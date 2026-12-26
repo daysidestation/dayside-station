@@ -44,8 +44,8 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
   const { container } = home();
   const report = refusalsFixture({ limit: 500 });
   expect(block().querySelector('.access__refusals-total').textContent.replace(/\s+/g, ' ').trim())
-    .toBe(`${report.refusals.toLocaleString()} requests would have been refused in the last 24 hours, of ${report.total} kinds, from ${report.callers.length} callers on ${report.routes.length} routes.`);
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were judged across the house/);
+    .toBe(`${report.refusals.toLocaleString()} requests would have been refused in the last 24 hours, in ${report.total} warnings, from ${report.callers.length} who asked, on ${report.routes.length} APIs.`);
+  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were checked across the house/);
   const links = hrefs(container);
   for (const caller of report.callers.filter(row => row.callerId)) expect(links).toContain(linkTo({ kind: caller.callerKind, id: caller.callerId }));
   for (const route of report.routes.filter(row => row.operationId)) expect(links).toContain(linkTo({ kind: 'operation', id: route.operationId }));
@@ -53,7 +53,7 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
   // Each caller says why in a few words, how much and how lately; opened, each kind says it in full.
   const screenRow = [...block().querySelectorAll('details')].find(row => row.querySelector('summary').textContent.includes('tablet-b'));
   expect(screenRow.querySelector('.access__group-reasons').textContent).toBe('outside its areas');
-  expect(screenRow.querySelector('.access__group-count').textContent).toBe('415 requests, 2 kinds, last 4 min ago');
+  expect(screenRow.querySelector('.access__group-count').textContent).toBe('415 requests, 2 warnings, last 4 min ago');
   expect(within(screenRow).getByText(/Pairing it again with the area/).textContent).toMatch(/^Outside the screen’s areas\. Pairing it again with the area media opens it\./);
   expect(within(screenRow).getByText('Outside the screen’s areas, and no area opens it.', { exact: false })).toBeTruthy();
   expect(screenRow.querySelector('.access__seen').textContent).toMatch(/^412 requestsfirst .+last .+\(4 min ago\)$/);
@@ -61,12 +61,12 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
 
 it('never guesses a caller the log did not record, and gives it no link', () => {
   const { container } = home();
-  const unnamed = [...block().querySelectorAll('details')].filter(row => row.querySelector('summary').textContent.includes('caller not recorded'));
-  expect(unnamed.map(row => row.querySelector('.access__refusals-who').textContent)).toEqual(['A person', 'A shared screen']);
+  const unnamed = [...block().querySelectorAll('details')].filter(row => row.querySelector('summary').textContent.includes('not recorded which'));
+  expect(unnamed.map(row => row.querySelector('.access__refusals-who').textContent)).toEqual(['A person', 'A screen']);
   for (const row of unnamed) expect(row.querySelector('summary a')).toBeNull();
   // Nobody signed in, and a program, are callers of their own with no page.
   expect(within(block()).getAllByText('Nobody signed in').length).toBeGreaterThan(0);
-  expect(within(block()).getAllByText('A program').length).toBeGreaterThan(0);
+  expect(within(block()).getAllByText('Something outside the house’s pages').length).toBeGreaterThan(0);
   expect(hrefs(container).some(href => /\/(person|screen|service)\/(null|undefined)?$/.test(href))).toBe(false);
   // A route no contract names is shown as text.
   expect(within(block()).getAllByText('GET /api/v1/legacy/feed')[0].closest('a')).toBeNull();
@@ -79,10 +79,10 @@ it('reads another period when the switch is used, for the block and for Not chec
   await click(within(block()).getByRole('radio', { name: '3 days' }));
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=3d&limit=500`);
   expect(within(block()).getAllByText('DELETE /api/v1/school/items/:id').length).toBeGreaterThan(0);
-  expect(within(block()).getAllByText(/Last judged by revision 3\. The policy is now revision 4\./).length).toBe(2);
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
+  expect(within(block()).getAllByText(/Last checked against revision 3\. The policy is now revision 4\./).length).toBe(2);
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('In the last 3 days, from the warning log')).toBeTruthy();
-  expect(notChecked.getByText('Judged').nextSibling.textContent).toMatch(/^171,400 requests and live messages, in \d+ summaries$/);
+  expect(notChecked.getByText('Checked').nextSibling.textContent).toMatch(/^171,400 requests and live messages, in \d+ summaries$/);
 });
 
 it('says the warning log cannot be asked and why, and the rest of the page works', () => {
@@ -91,8 +91,8 @@ it('says the warning log cannot be asked and why, and the rest of the page works
   expect(within(block()).getByRole('button', { name: 'Ask again' })).toBeTruthy();
   expect(block().querySelector('details')).toBeNull();
   expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(notChecked.getByText('Routes the judge cannot speak for')).toBeTruthy();
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
+  expect(notChecked.getByText('APIs that check for themselves')).toBeTruthy();
   expect(notChecked.getByText('The warning log cannot be asked, so there are no figures for the period.')).toBeTruthy();
   cleanup();
   home({ [REFUSALS]: refusalsUnavailable('log_store_not_configured') });
@@ -108,45 +108,45 @@ it('says what was judged when nothing would be refused, so quiet is not read as 
   home({ [REFUSALS]: refusalsFixture({ kinds: [] }) });
   expect(within(block()).getByText('Nothing would have been refused in the last 24 hours.')).toBeTruthy();
   expect(block().querySelector('.access__refusals-judged').textContent)
-    .toMatch(/^58,220 requests and live messages were judged across the house, between .+ 312 more were on routes the judge cannot speak for, so a quiet list does not cover them\. These figures are low\. Not checked says why\.$/);
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(notChecked.getByText('On routes the judge cannot speak for').nextSibling.textContent).toBe('312 requests');
-  expect(notChecked.getByText('GET /api/v1/devices/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'devices.sessions.get' }));
+    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ 312 mores? reached APIs that are not covered, so a quiet list does not vouch for them\. These figures are low\. Not covered says why\.$/);
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
+  expect(notChecked.getByText('On APIs that are not covered').nextSibling.textContent).toBe('312 requests');
+  expect(notChecked.getByText('GET /api/v1/hardware/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'hardware.sessions.get' }));
   expect(notChecked.getByText(/^Warnings never look at: scheduled jobs, command-line tools/)).toBeTruthy();
   cleanup();
   // No summary at all is not "nothing to refuse".
   home({ [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, firstSummary: null, lastSummary: null, gaps: [], unchecked: 0 } }) });
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
-  expect(within(block()).getByText('No request was judged in the last 24 hours, so this says nothing about what Enforce would refuse.')).toBeTruthy();
+  expect(within(block()).getByText('No request was checked in the last 24 hours, so this says nothing about what Enforce would refuse.')).toBeTruthy();
 });
 
 it('does not say nothing was judged beside refusals that were logged before the first summary', () => {
   home({ [REFUSALS]: refusalsFixture({ notJudged: { checked: 0, summaries: 0, firstSummary: null, lastSummary: null, gaps: [],
     uncheckedRoutes: [{ route: null, operationId: null, count: 7 }] } }) });
   expect(block().querySelector('.access__refusals-total').textContent).toMatch(/requests would have been refused/);
-  expect(block().querySelector('.access__refusals-judged').textContent).toBe('No summary has been logged in this period yet, so how many requests were judged is not known.');
+  expect(block().querySelector('.access__refusals-judged').textContent).toBe('No summary has been logged in this period yet, so how many requests were checked is not known.');
   expect(within(block()).queryByText(/says nothing about what Enforce would refuse/)).toBeNull();
   // Live traffic the log could not place has no route to name.
-  expect(within(screen.getByRole('region', { name: 'Not checked' })).getByText('Live connections and messages, not named')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Not covered' })).getByText('Live connections and messages, not named')).toBeTruthy();
 });
 
 it('names what makes a period’s counts low, and shows “?” for a figure the period did not count', () => {
   expect(cautions(fixtureNotJudged({ complete: false, listWasFull: true, failed: 0, gaps: [] }))).toEqual([
     'The log store returned fewer rows than it holds, so these counts are low.',
-    'The judge’s list of kinds filled up in this period, so kinds after that were not recorded.']);
+    'The list of warnings filled up in this period, so later ones were not recorded.']);
   expect(cautions(null)).toEqual([]);
   home({ [REFUSALS]: refusalsFixture({ notJudged: { alreadyRefused: null, listWasFull: true } }) });
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('Already refused by a route today').nextSibling.textContent).toBe('? not counted in this period');
-  expect(notChecked.getByText('List of kinds').nextSibling.textContent).toMatch(/^It filled up/);
+  expect(notChecked.getByText('List of warnings').nextSibling.textContent).toMatch(/^It filled up/);
   expect(notChecked.getByText('Stretches with no summary').nextSibling.textContent).toMatch(/ to /);
 });
 
 it('says in Off that warnings are not being produced', () => {
   const off = { [MODEL]: { ...fixtureModel, mode: 'off', liveState: 'open' } };
   home({ ...off, [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, gaps: [] } }) });
-  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is judged\.\s+Switch to Warn above/);
-  expect(within(screen.getByRole('region', { name: 'Not checked' })).queryByText('Stretches with no summary')).toBeNull();
+  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is checked\.\s+Switch to Warn above/);
+  expect(within(screen.getByRole('region', { name: 'Not covered' })).queryByText('Stretches with no summary')).toBeNull();
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
   cleanup();
   // What was logged before the switch is still there to read, and is said to be from before.
@@ -158,10 +158,10 @@ it('says in Off that warnings are not being produced', () => {
 it('shows a person, a screen and a service what Enforce would refuse them', () => {
   page(<PrincipalPage kind="person" />, 'person', 'teen-one');
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&callerKind=person&callerId=teen-one&limit=500`);
-  expect(block().querySelector('.access__refusals-total').textContent).toBe('16 requests would have been refused in the last 24 hours, of 2 kinds.');
+  expect(block().querySelector('.access__refusals-total').textContent).toBe('16 requests would have been refused in the last 24 hours, in 2 warnings.');
   expect(within(block()).getByText('POST /api/v1/media/exports').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'media.exports.post' }));
   expect(within(block()).getByText('media.exports.write').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'permission', id: 'media.exports.write' }));
-  expect(within(block()).getByText(/Signed in, without the permission\. A role or a personal setting that grants it/)).toBeTruthy();
+  expect(within(block()).getByText(/Signed in, without the permission\. A role or a personal setting that gives it/)).toBeTruthy();
   expect(within(block()).getByText(/“last” shows whether one is still happening/)).toBeTruthy();
   cleanup();
   page(<PrincipalPage kind="screen" />, 'screen', 'tablet-b');
@@ -173,7 +173,7 @@ it('shows a person, a screen and a service what Enforce would refuse them', () =
   cleanup();
   page(<PrincipalPage kind="service" />, 'service', 'relay-one');
   expect(within(block()).getByText('Nothing this service asked for would have been refused in the last 24 hours.')).toBeTruthy();
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were judged across the house/);
+  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were checked across the house/);
 });
 
 it('shows an operation and a permission who would be refused, with a caller that was not recorded', () => {
@@ -181,8 +181,8 @@ it('shows an operation and a permission who would be refused, with a caller that
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&operation=media.queue.get&limit=500`);
   expect(within(block()).getByText('tablet-b').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'tablet-b' }));
   cleanup();
-  page(<OperationPage />, 'operation', 'devices.sessions.get');
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/Warnings do not judge this route/);
+  page(<OperationPage />, 'operation', 'hardware.sessions.get');
+  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/Warnings do not cover this API/);
   expect(within(block()).queryByText(/^Nothing asked of this/)).toBeNull();
   cleanup();
   page(<OperationPage />, 'operation', 'status.ping');
@@ -192,7 +192,7 @@ it('shows an operation and a permission who would be refused, with a caller that
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&permission=fitness.history.read&limit=500`);
   const row = block().querySelector('.access__rows--refusals > li');
   expect(row.querySelector('.access__refusals-who').textContent).toBe('A person');
-  expect(within(row).getByText('caller not recorded')).toBeTruthy();
+  expect(within(row).getByText('not recorded which')).toBeTruthy();
   expect(within(row).getByText('roles member')).toBeTruthy();
   expect(within(row).getByText('GET /api/v1/fitness/history').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'fitness.history.get' }));
   expect(row.querySelector('a[href*="/person/"]')).toBeNull();
@@ -235,7 +235,7 @@ it('keeps the publish note and the re-reads when the next change is started', as
 });
 
 it('puts reasons and times in plain words', () => {
-  expect(shortReason('not_permitted')).toBe('lacks the permission');
+  expect(shortReason('not_permitted')).toBe('without the permission');
   expect(shortReason('something_new')).toBe('something new');
   expect(ago('2031-03-12T16:44:40Z', '2031-03-12T16:45:00Z')).toBe('just now');
   expect(ago('2031-03-12T13:45:00Z', '2031-03-12T16:45:00Z')).toBe('3 h ago');

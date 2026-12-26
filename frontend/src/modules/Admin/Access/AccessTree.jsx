@@ -134,7 +134,7 @@ function PermissionCells({ node, effects }) {
     <Figure value={stats.owner} label="owner" />
     <Figure value={stats.admin} label="admin" />
     <Figure value={stats.member} label="member" />
-    <Figure value={stats.operations} label={stats.operations === 1 ? 'operation' : 'operations'} />
+    <Figure value={stats.operations} label={stats.operations === 1 ? 'API or view' : 'APIs and views'} />
     <span className="access-tree__held" />
   </>;
 }
@@ -155,7 +155,7 @@ function PermissionLeaf({ node, under, reasons, effects }) {
       : <span key={effect} className="access-tree__blank" />))}
     <span className="access-tree__sensitive">{row.sensitive && 'sensitive'}</span>
     <span className="access-tree__roles">{roles.length ? roles.join(', ') : <span className="access-tree__quiet">no role</span>}</span>
-    <span className="access-tree__figure" data-label={row.operations === 1 ? 'operation' : 'operations'}>{row.operations.toLocaleString()}</span>
+    <span className="access-tree__figure" data-label={row.operations === 1 ? 'API or view' : 'APIs and views'}>{row.operations.toLocaleString()}</span>
     <span className="access-tree__held">
       {unknown.length > 0 && <span className="access__unknown-figure" title={unknown.map(reasonText).join('; ')}>?</span>}
       {unknown.length > 0 && ' '}{quiet ? <span className="access-tree__quiet">nobody</span> : holdersText(row.holders)}
@@ -193,7 +193,7 @@ export default function PermissionTree({ query = '' }) {
       summary={words.length ? `${shown.toLocaleString()} of ${total.toLocaleString()} permissions match, in ${plural(tree.length, 'group')}`
         : `${total.toLocaleString()} permissions in ${plural(tree.length, 'group')}`} />
     {Object.entries(reasons).map(([what, reason]) => <p key={what} className="access-tree__why">
-      {what === 'people' ? 'People holding each permission' : 'Screens holding each permission'} show “?” because {reasonText(reason)}.</p>)}
+      {what === 'people' ? 'People who can use each permission' : 'Screens that can use each permission'} show “?” because {reasonText(reason)}.</p>)}
     <div className="access-tree__head" aria-hidden="true">
       <span />
       <span>Permissions</span>
@@ -201,15 +201,15 @@ export default function PermissionTree({ query = '' }) {
         {effects.map(effect => <i key={effect}>{effect.charAt(0).toUpperCase() + effect.slice(1)}</i>)}</span>
       <span>Sensitive</span>
       <span className="access-tree__head-span access-tree__head-span--roles"><b>Given by default to</b><i>Owner</i><i>Admin</i><i>Member</i></span>
-      <span>Operations</span>
-      <span className="access-tree__head-held">Held by</span>
+      <span>Opens</span>
+      <span className="access-tree__head-held">Who can use it</span>
     </div>
     <TreeRows nodes={tree} rows={rows} />
   </div>;
 }
 
 const queryString = params => new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null)).toString();
-const NOUN = { http: ['HTTP request', 'HTTP requests'], ws: ['live topic', 'live topics'], cli: ['command', 'commands'], job: ['scheduled job', 'scheduled jobs'], spa: ['UI view', 'UI views'] };
+const NOUN = { http: ['API', 'APIs'], ws: ['live topic', 'live topics'], cli: ['command', 'commands'], job: ['scheduled job', 'scheduled jobs'], spa: ['view', 'views'] };
 // With a filter on, a service opens by itself only while the matches are few enough to read.
 const OPENS_ITSELF_UP_TO = 150;
 
@@ -220,7 +220,7 @@ function OperationLeaf({ node }) {
     <span className="access-tree__leaf-name">
       <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link>
       {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
-      {row.unchecked && <em className="access__flag access__flag--unchecked">not judged</em>}
+      {row.unchecked && <em className="access__flag access__flag--unchecked">not covered</em>}
     </span>
     <span className="access-tree__blank" />
     <span className="access-tree__needs">{row.action ? <EntityLink kind="permission" id={row.action} />
@@ -244,7 +244,7 @@ function ServiceRows({ node, depth, channel, query, rows }) {
 }
 
 /**
- * APIs or UI views as one tree: the same groups as the permissions, then each
+ * APIs or views as one tree: the same groups as the permissions, then each
  * service, then its operations by path prefix. The outline is counts only; a
  * service's operations are read when it is opened.
  */
@@ -294,7 +294,7 @@ export function OperationTree({ channel = 'http', query = '' }) {
       summary={`${data.total.toLocaleString()} ${data.total === 1 ? one : many}${filtering ? ' match' : ''}, in ${plural(tree.length, 'group')}`} />
     <div className="access-tree__head" aria-hidden="true">
       <span />
-      <span>{channel === 'spa' ? 'UI views' : 'APIs'}</span>
+      <span>{channel === 'spa' ? 'Views' : 'APIs'}</span>
       <span className="access-tree__head-held">Needs the permission</span>
     </div>
     <TreeRows nodes={tree} rows={rows} />

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, SegmentedControl, Select } from '@mantine/core';
 import { EntityLink, Facts, PagedRows, Section } from './EntityPage.jsx';
+import { WORD } from './words.js';
 import ChangeReview, { EditingLock } from './ChangeReview.jsx';
 
 const BUILT_IN = ['owner', 'admin', 'member'];
@@ -11,17 +12,17 @@ const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.()
 export function decidesText(decidedBy, mode) {
   if (decidedBy === 'policy') return 'The access policy decides for this person: the roles and personal settings below.';
   if (decidedBy === 'profile') {
-    return mode === 'warn' ? 'Today’s checks decide for this person, from the Assigned Roles on their profile. The access policy below is what warnings judge by; it blocks nothing.'
-      : mode === 'off' ? 'Today’s checks decide for this person, from the Assigned Roles on their profile. The access policy below is not used until warnings are on.'
-        : 'Today’s checks decide for this person, from the Assigned Roles on their profile.';
+    return mode === 'warn' ? 'The old checks decide for this person, from the roles on their profile. The access policy below is what warnings use; it refuses nothing.'
+      : mode === 'off' ? 'The old checks decide for this person, from the roles on their profile. The access policy below is not used until warnings are on.'
+        : 'The old checks decide for this person, from the roles on their profile.';
   }
   return 'It could not be read which rules decide for this person today.';
 }
 
 /**
  * The roles this person has in the policy. With the policy read, assignments
- * come from it, so a published change shows at once; membership roles come
- * from the member list either way.
+ * come from it, so a published change shows at once; the place comes from
+ * the household's people either way.
  */
 export function rolesOf(data, policy) {
   if (!policy) return data.roles.map(row => ({ ...row, assignmentId: null }));
@@ -42,16 +43,16 @@ export function cannotGive(data, policy) {
   if (!policy) return null;
   if ((policy.assignmentSubjects ?? []).some(row => row.kind === 'person' && row.id === data.id)) return null;
   if (!data.signIn) return 'This person has no account, so a role would give them nothing.';
-  if (data.ageClass !== 'adult') return 'Roles are given to adults who can sign in. This person’s access comes from the member list.';
+  if (data.ageClass !== 'adult') return 'Roles are given to adults who can sign in. This person’s access comes from their place in the household.';
   return 'This is the sign-in you are using. An administrator cannot give themself a role; another administrator can.';
 }
 
 const THROUGH = {
-  membership: 'as a household member with this role; set on the member list',
+  membership: 'comes with the place',
   assignment: 'given in the access policy',
   idle: 'given in the access policy, and not in force: this person cannot use it as things stand',
 };
-const ACCESS = { allowed: 'Allowed', conditional: 'Allowed when signed in', denied: 'Not allowed', unavailable: 'Cannot use it' };
+const ACCESS = { allowed: 'Allowed', conditional: 'Allowed when signed in', denied: 'Not allowed', unavailable: 'Not available to them' };
 
 function whyOf(row) {
   if (row.exceptions?.length) return 'by the personal setting';
@@ -69,7 +70,7 @@ function GiveRole({ data, editing }) {
   const empty = role => !role.direct?.length && !role.inherited?.length && !role.future?.length;
   const options = (policy?.roles ?? []).filter(role => !BUILT_IN.includes(role.id) && !held.has(role.id))
     .map(role => ({ value: role.id, disabled: !household.has(role.id), bound: !household.has(role.id) && !empty(role),
-      label: household.has(role.id) ? role.name : empty(role) ? `${role.name} (gives no permission yet)` : `${role.name} (bound to one device)` }));
+      label: household.has(role.id) ? role.name : empty(role) ? `${role.name} (gives no permission yet)` : `${role.name} (bound to one machine)` }));
   const blocked = Boolean(editing.lock) || Boolean(reason) || editing.held;
   const bound = options.some(option => option.bound);
   return <div className="access__give">
@@ -82,8 +83,8 @@ function GiveRole({ data, editing }) {
       <Link to="/admin/access/new-role">Create a role</Link>
     </div>
     {reason && !editing.lock && <p className="access__row-note">{reason}</p>}
-    {!reason && !editing.lock && <p className="access__row-note">Owner, Administrator and Member come from the member list, not from here: see Place in the household above.
-      {bound && ' A role with a permission bound to one device cannot be assigned yet.'}</p>}
+    {!reason && !editing.lock && <p className="access__row-note">Owner, Administrator and Member are places, not roles: see Place in the household above.
+      {bound && ' A role with a permission bound to one machine cannot be given yet.'}</p>}
   </div>;
 }
 
@@ -107,7 +108,7 @@ function PersonalSettings({ data, editing }) {
     </li>;
   };
   return <>
-    <h3>Personal allow and deny<span className="access__count">{rows.filter(row => row.exceptions?.length).length + others.length}</span></h3>
+    <h3>{WORD.personalSettings}<span className="access__count">{rows.filter(row => row.exceptions?.length).length + others.length}</span></h3>
     {!editing.lock && <p className="access__row-note access__caption">{anyEditable
       ? 'A personal allow or deny can be set for the money permissions that are plain reads. Everything else is given through roles.'
       : 'A personal allow or deny can be set only for another adult who can sign in, and only for the money permissions that are plain reads. Everything else is given through roles.'}</p>}
@@ -137,11 +138,11 @@ export default function PersonAccess({ data, model, editing = null, membership =
   return <Section title="How this person gets access" job="A person gets access through roles and personal settings in the access policy.">
     <Facts rows={[
       ['Decides today', <>{decidesText(data.decidedBy, model?.mode)}</>],
-      ['Assigned Roles on the profile', data.profileRoles === undefined ? null
+      ['Roles on the profile', data.profileRoles === undefined ? null
         : data.profileRoles === null ? <><span className="access__unknown-figure">?</span> <span className="access__row-extra">the profile could not be read</span></>
           : <>{data.profileRoles.length ? <span className="access__run">{data.profileRoles.map(id => <span key={id} className="access__id">{id}</span>)}</span>
             : <span className="access__none">none</span>}
-          <span className="access__row-extra">used by today’s checks; <Link to="/admin/household/members">edited on the Members page</Link>{membership ? ', except Owner and Administrator, which are set above' : ''}</span></>],
+          <span className="access__row-extra">used by the old checks; <Link to="/admin/household/members">edited on the Members page</Link>{membership ? ', except Owner and Administrator, which are set above' : ''}</span></>],
     ]} />
     {editing && <EditingLock editing={editing} />}
     {editing && <ChangeReview editing={editing} roles={policy?.roles} />}
@@ -167,7 +168,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
     </div>
     <div>
     {canEdit ? <PersonalSettings data={data} editing={editing} /> : <>
-      <h3>Personal allow and deny<span className="access__count">{data.exceptions.length}</span></h3>
+      <h3>{WORD.personalSettings}<span className="access__count">{data.exceptions.length}</span></h3>
       <PagedRows rows={data.exceptions} label="settings" none="none" textOf={row => `${row.permission} ${row.effect} ${row.id}`}
         renderRow={row => <li key={row.id}>
           <span className="access__row-main"><EntityLink kind="permission" id={row.permission} /></span>

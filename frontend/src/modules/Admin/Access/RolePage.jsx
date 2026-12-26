@@ -5,12 +5,13 @@ import EntityPage, { EntityLink, Facts, LinkRun, PagedRows, Section } from './En
 import ChangeReview from './ChangeReview.jsx';
 import RoleEditing from './RoleEditing.jsx';
 import { RoleContent, RoleSelections } from './RoleLimits.jsx';
+import { HEADING, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
 const THROUGH = {
-  membership: 'as a household member with this role',
-  assignment: 'by an assignment in the access policy',
+  membership: WORD.comesWithPlace,
+  assignment: 'given in the access policy',
 };
 
 function PermissionRows({ rows, none, why }) {
@@ -30,7 +31,7 @@ export function GroupsWithRole({ roleId, editing, ownReview = false }) {
   const rows = (policy?.assignments ?? []).filter(row => row.roleId === roleId && row.subject?.kind === 'group');
   if (!rows.length) return null;
   return <Section title="Given to groups" count={rows.length}
-    job="Everyone in the group holds the role. A person leaves a group on their own page.">
+    job="Everyone in the group has the role. A person leaves a group on their own page.">
     {/* A built-in role has no editor above to show the review in. */}
     {ownReview && <ChangeReview editing={editing} roles={policy.roles} />}
     <ul className="access__rows access__rows--edit">{rows.map(row => {
@@ -56,12 +57,12 @@ export function RoleView({ data, editing = null }) {
       ['Parent roles', <LinkRun kind="role" ids={data.parents} none="none" />],
     ]} />
     {editing && <RoleEditing data={data} editing={editing} />}
-    <Section title="Named in the role" count={data.direct.length} width={stored ? 'third' : 'half'} job="Permissions the role lists by id.">
+    <Section title="By name" count={data.direct.length} width={stored ? 'third' : 'half'} job="Permissions the role lists by id.">
       <PermissionRows rows={asRows(data.direct)} none="none" />
     </Section>
     {stored && <RoleSelections role={stored} />}
-    <Section title="By default or selection" count={data.selected.length} width={stored ? 'third' : 'half'}
-      job="Permissions the role gets because they name it as a default role, or because the role selects a whole service.">
+    <Section title="By default, or through a whole app" count={data.selected.length} width={stored ? 'third' : 'half'}
+      job="Permissions the role gets because they name it as a default role, or because the role takes a whole app.">
       <PermissionRows rows={asRows(data.selected)} none="none" />
     </Section>
     <Section title="From parent roles" count={data.inherited.length} job="Permissions that arrive through a role this one inherits.">
@@ -81,8 +82,8 @@ export function RoleView({ data, editing = null }) {
     </Section>}
     {stored && <RoleContent role={stored} mode={editing.policy.mode} />}
     {editing && <GroupsWithRole roleId={data.id} editing={editing} ownReview={Boolean(data.builtIn)} />}
-    <Section title="Held by" count={data.holders.length} width="third" job="Only people hold roles. Shared screens and background services never do.">
-      <PagedRows rows={data.holders} label="people" none="Nobody holds this role."
+    <Section title={HEADING.whoHas} count={data.holders.length} width="third" job="The people this role is given to.">
+      <PagedRows rows={data.holders} label="people" none="Nobody has this role."
         textOf={row => row.id}
         renderRow={row => <li key={row.id}>
           <span className="access__row-main"><EntityLink kind="person" id={row.id} /></span>

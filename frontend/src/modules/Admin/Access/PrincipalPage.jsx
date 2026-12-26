@@ -25,18 +25,18 @@ function ServiceGroup({ serviceId, summary, children }) {
 export function PersonView({ data, model, editing = null, membership = null }) {
   return <>
     <Facts rows={[
-      ['Sign-in', data.signIn ? 'Has an account and can sign in.' : 'No account. This person can sign in nowhere, so they hold nothing.'],
+      ['Sign-in', data.signIn ? 'Has an account and can sign in.' : 'No account. This person can sign in nowhere, so they can use nothing.'],
       ['Age class', data.ageClass],
     ]} />
     <Membership data={data} editing={membership} />
     <PersonAccess data={data} model={model} editing={editing} membership={membership?.membership ?? null} />
     <RefusalsFor kind="person" id={data.id} model={model} published={editing?.published?.revision ?? null} />
-    <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'service') : null}
-      job="Permissions held, by service. Open a service to see each permission and why it is held.">
-      <PagedRows rows={data.services} label="services" none="Nothing." pageSize={GROUPS_PAGE}
+    <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'app') : null}
+      job="Permissions, by app. Open an app to see each permission and what it comes through.">
+      <PagedRows rows={data.services} label="apps" none="Nothing." pageSize={GROUPS_PAGE}
         textOf={group => `${group.serviceId} ${group.permissions.map(row => row.id).join(' ')}`}
         renderList={groups => <div className="access__groups">{groups.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
-          summary={`${plural(group.permissions.length, 'permission')}, ${plural(group.operations, 'operation')}`}>
+          summary={`${plural(group.permissions.length, 'permission')}, ${plural(group.operations, 'API', 'APIs')}`}>
           <PagedRows rows={group.permissions} label="permissions" className="access__rows--cols" textOf={row => `${row.id} ${row.via?.id ?? ''}`}
             renderRow={row => <li key={row.id}>
               <span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span>
@@ -48,11 +48,11 @@ export function PersonView({ data, model, editing = null, membership = null }) {
 }
 
 function OperationGroups({ services, reason }) {
-  return <PagedRows rows={services} label="services" none="Nothing." pageSize={GROUPS_PAGE}
+  return <PagedRows rows={services} label="apps" none="Nothing." pageSize={GROUPS_PAGE}
     textOf={group => `${group.serviceId} ${group.operations.map(row => row.operation).join(' ')}`}
     renderList={groups => <div className="access__groups">{groups.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
-      summary={plural(group.operations.length, 'operation')}>
-      <PagedRows rows={group.operations} label="operations" textOf={row => `${row.operation} ${row.id} ${row.action ?? ''}`}
+      summary={plural(group.operations.length, 'API', 'APIs')}>
+      <PagedRows rows={group.operations} label="APIs" textOf={row => `${row.operation} ${row.id} ${row.action ?? ''}`}
         renderRow={row => <OperationRow key={`${row.id}:${row.via?.area ?? row.via?.entry ?? ''}`} row={row} reason={reason(row.via)} />} />
     </ServiceGroup>)}</div>} />;
 }
@@ -64,11 +64,11 @@ export function ScreenView({ data, model, onChanged = null }) {
       ['Paired', data.paired ? 'Yes' : 'Not paired. It can be paired, and opens nothing until it is.'],
     ]} />
     <Section title="How this screen gets access" count={data.areas.length} width="half"
-      job="A shared screen gets access through its areas, kept in its pairing record. It never holds a role.">
+      job="A screen gets access through its areas, kept in its pairing record.">
       <ScreenAreas data={data} model={model} onChanged={onChanged} />
     </Section>
-    <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'service') : null} width="half"
-      job="The APIs its areas open, by service, each with the area that opens it.">
+    <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'app') : null} width="half"
+      job="The APIs its areas open, by app, each with the area that opens it.">
       <OperationGroups services={data.services} reason={screenReason} />
     </Section>
     <RefusalsFor kind="screen" id={data.id} model={model} />
@@ -88,14 +88,14 @@ export function ServiceView({ data, model }) {
       ['Editable', <>No. This list is set in code: <span className="access__id">{data.source ?? 'source not given'}</span></>],
     ]} />
     <Section title="How this service gets access" count={data.calls.length}
-      job="A background service gets access through its call list. It never holds a role, and the list cannot be changed in Admin.">
-      <PagedRows rows={data.calls} label="entries" none="Its call list is empty."
+      job="A service gets access through its call list, which is set in code.">
+      <PagedRows rows={data.calls} label="lines" none="Its call list is empty."
         textOf={row => `${row.entry} ${row.operation ?? ''}`}
         renderRow={row => <li key={row.entry}>
           <span className="access__row-main"><span className="access__id">{row.entry}</span>
             {row.conditional && <span className="access__row-note">also checks what is asked for</span>}</span>
           <span className="access__row-why">{row.operation
-            ? <>declared as <EntityLink kind="operation" id={row.operation} /></> : 'no declared operation matches'}</span>
+            ? <>declared as <EntityLink kind="operation" id={row.operation} /></> : 'no declared API matches'}</span>
         </li>} />
     </Section>
     <RefusalsFor kind="service" id={data.id} model={model} />
@@ -106,8 +106,8 @@ export function ServiceView({ data, model }) {
           <span className="access__row-why">{row.way}</span>
         </li>} />
     </Section>}
-    <Section title="What this service can do" count={data.services.length ? plural(data.services.length, 'service') : null}
-      job="The declared APIs its call list reaches, by service, each with the entry that reaches it.">
+    <Section title="What this service can do" count={data.services.length ? plural(data.services.length, 'app') : null}
+      job="The declared APIs its call list reaches, by app, each with the line that reaches it.">
       <OperationGroups services={data.services} reason={serviceReason} />
     </Section>
   </>;

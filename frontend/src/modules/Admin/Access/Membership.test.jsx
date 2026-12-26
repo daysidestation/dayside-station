@@ -122,7 +122,7 @@ it('works in Off, where the policy below is read only', async () => {
 
 it.each([
   [[403, { code: 'owner_only' }], /Only the owner can change this/],
-  [[409, { code: 'stale' }], /The member list changed while this was open/],
+  [[409, { code: 'stale' }], /The household’s people changed while this was open/],
   [[409, { code: 'not_adult' }], /A child’s account cannot be an administrator or the owner\. Nothing was changed/],
   [[503, { code: 'history_unavailable' }], /could not be written to the history, so it was not made/],
   [[503, { code: 'membership_unavailable' }], /Open the History to see whether anything was recorded/],
@@ -154,6 +154,6 @@ it('lists a change of membership in the history, in plain words, with nothing to
   cleanup();
   render(inAdmin(<PolicyHistory />, { at: '/admin/access/history', path: '/admin/access/history' }));
   const first = screen.getAllByRole('listitem')[0];
-  expect(first.textContent).toMatch(/^Membership.*adult-three made an administrator by adult-one\./);
+  expect(first.textContent).toMatch(/^Place.*adult-three made an administrator by adult-one\./);
   expect(within(first).queryByRole('button')).toBeNull();
 });

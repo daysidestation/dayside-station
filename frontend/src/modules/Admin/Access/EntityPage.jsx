@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
+import { ACCESS_STATE } from './words.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import './Access.scss';
@@ -15,8 +16,8 @@ export function policyNote(model) {
   const saved = model.policySaved && model.policyRevision != null ? `the saved policy, revision ${model.policyRevision}` : null;
   if (model.mode === 'off') return saved ? `This is ${saved}. It is not used while the station is in Off, and nothing is enforced.`
     : 'This is the policy WARN would save. Nothing is enforced.';
-  if (!saved) return 'This is a proposed policy: the one warnings judge by until a policy is saved. Nothing is enforced.';
-  return `Warnings judge requests by ${saved}, and log what it would refuse. Nothing is blocked.`;
+  if (!saved) return 'This is a proposed policy: the one warnings use until a policy is saved. Nothing is enforced.';
+  return `Warnings check requests against ${saved}, and log what it would refuse. Nothing is refused.`;
 }
 
 /** A failed read, said plainly, with the next step. */
@@ -121,7 +122,7 @@ export function Pager({ page, pages, total, pageSize, onPage, label }) {
   </div>;
 }
 
-export const ACCESS_WORD = { protected: null, public: 'open to anyone', refused: 'closed to everyone', invalid: 'contract error' };
+export const ACCESS_WORD = ACCESS_STATE;
 
 /** One operation as a row: what it is, what it needs, and anything odd about it. */
 export function OperationRow({ row, reason = null, showPermission = false }) {
@@ -131,7 +132,7 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
       <EntityLink kind={kindOfOperation(row)} id={row.id}>{soft(row.operation)}</EntityLink>
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
-        {row.unchecked && <em className="access__flag access__flag--unchecked">not judged</em>}
+        {row.unchecked && <em className="access__flag access__flag--unchecked">not covered</em>}
       </span>
     </span>
     {showPermission && <span className="access__row-why">{row.action

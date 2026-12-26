@@ -64,7 +64,7 @@ function Review({ editing }) {
   return <section ref={panel} className="access__review" aria-label="Review the change">
     <h3>{handover ? `Hand over ownership to ${summary.personId}` : summary.to === 'admin' ? `Make ${summary.personId} an administrator` : `Make ${summary.personId} a member`}</h3>
     <ul className="access__review-lines">{lines.map(line => <li key={line}><span>{line}</span></li>)}</ul>
-    <p className="access__review-after">{handover ? 'Nothing is changed until you confirm on the next step.' : 'Publishing changes the member’s profile and records it in the History.'} Nobody else’s place changes.</p>
+    <p className="access__review-after">{handover ? 'Nothing is changed until you confirm on the next step.' : 'Publishing changes the person’s profile and records it in the History.'} Nobody else’s place changes.</p>
     <div className="access__actions">
       {handover ? <Button size="sm" disabled={busy} onClick={editing.proceed}>Continue</Button>
         : <Button size="sm" loading={busy} onClick={editing.publish}>Publish</Button>}
@@ -86,7 +86,7 @@ export default function Membership({ data, editing }) {
     return <Section title="Place in the household" job="Member, administrator or owner.">
       <p className="access__lock">{editing.error.status === 403 || editing.error.status === 401
         ? 'Only an administrator can read who the owner and the administrators are.'
-        : 'The member list could not be read just now, so this person’s place is not shown and cannot be changed from here.'}</p>
+        : 'The household’s people could not be read just now, so this person’s place is not shown and cannot be changed from here.'}</p>
     </Section>;
   }
   const person = membership.people.find(row => row.id === data.id);
@@ -99,7 +99,7 @@ export default function Membership({ data, editing }) {
   const successors = membership.people.filter(row => row.id !== you && !row.unfit);
   // One thing at a time: while a change is on screen its own buttons are the only ones.
   const quiet = editing.held || handedOver;
-  return <Section title="Place in the household" width="aside" job="Member, administrator or owner. Today’s checks read it from the member’s profile, and only the owner changes it.">
+  return <Section title="Place in the household" width="aside" job="Member, administrator or owner. The old checks read it from the person’s profile, and only the owner changes it.">
     <ol className="access-place" aria-label="Place in the household">
       {PLACES.map(([id, label]) => <li key={id} className={`access-place__step${id === place ? ' access-place__step--current' : ''}`}
         aria-current={id === place ? 'true' : undefined}>{label}</li>)}

@@ -11,15 +11,15 @@ import { reasonText, useAccessRead } from './useAccessModel.js';
 /** The seven kinds, in the order the model is read: who, then what they hold, then what it opens. */
 export const KINDS = [
   { kind: 'person', count: 'people', label: 'People', index: 'people' },
-  { kind: 'screen', count: 'screens', label: 'Shared screens', tally: 'Paired screens', index: 'screens' },
-  { kind: 'service', count: 'services', label: 'Background services', index: 'services' },
+  { kind: 'screen', count: 'screens', label: 'Screens', index: 'screens' },
+  { kind: 'service', count: 'services', label: 'Services', index: 'services' },
   { kind: 'role', count: 'roles', label: 'Roles', index: 'roles' },
   { kind: 'permission', count: 'permissions', label: 'Permissions', tree: true },
   { kind: 'operation', count: 'apis', label: 'APIs', tree: true },
-  { kind: 'view', count: 'views', label: 'UI views', tree: true },
+  { kind: 'view', count: 'views', label: 'Views', tree: true },
 ];
 const API_CHANNELS = [
-  { value: 'http', label: 'HTTP requests' }, { value: 'ws', label: 'Live topics' },
+  { value: 'http', label: 'Over HTTP' }, { value: 'ws', label: 'Live topics' },
   { value: 'cli', label: 'Commands' }, { value: 'job', label: 'Scheduled jobs' },
 ];
 const SEARCH_LIMIT = 50;
@@ -107,7 +107,7 @@ export default function AccessSearch({ model }) {
 
   return <section className="access__search" aria-label="Search and browse">
     <TextInput size="md" type="search" aria-label="Search the access model" leftSection={<IconSearch size={18} stroke={1.5} />}
-      placeholder={entry ? `Filter ${entry.label.replace(/^(?!APIs|UI)./, letter => letter.toLowerCase())}` : 'Search people, screens, services, roles, permissions, APIs and UI views'}
+      placeholder={entry ? `Filter ${entry.label.replace(/^(?!APIs)./, letter => letter.toLowerCase())}` : 'Search people, screens, services, roles, permissions, APIs and views'}
       value={text} onChange={event => setText(event.currentTarget.value)} />
     <div className="access__ledger" role="group" aria-label="Browse by kind" ref={ledger}>
       {KINDS.map(item => {
@@ -116,12 +116,12 @@ export default function AccessSearch({ model }) {
           className={`access__tally${kind === item.kind ? ' access__tally--current' : ''}`}
           onClick={() => set({ kind: kind === item.kind ? null : item.kind, page: null, channel: null })}>
           <span className="access__tally-number">{count == null ? '?' : count.toLocaleString()}</span>
-          <span className="access__tally-label">{item.tally ?? item.label}</span>
+          <span className="access__tally-label">{item.label}</span>
         </UnstyledButton>;
       })}
     </div>
     {unknown.length > 0 && <ul className="access__unknown">{unknown.map(item => <li key={item.kind}>
-      {item.tally ?? item.label} shows “?” because {reasonText(model.reasons?.[item.count])}.</li>)}</ul>}
+      {item.label} shows “?” because {reasonText(model.reasons?.[item.count])}.</li>)}</ul>}
 
     {(entry || query) && <div className="access__results" role="region" aria-label="Results" aria-live="polite">
       <div className="access__results-head">

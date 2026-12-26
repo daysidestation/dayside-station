@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, SegmentedControl } from '@mantine/core';
 import { EntityLink, Facts, Figure, Figures, PagedRows, Pager, soft } from './EntityPage.jsx';
 import { ACCESS_API } from './accessLinks.js';
+import { KIND } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
 
 // What Enforce would refuse, read back from the warning log: on the Overview
@@ -57,12 +58,12 @@ const UNAVAILABLE = {
 /** A reason in a few words, for a line that sums up several. */
 const SHORT = {
   sign_in_required: 'not signed in',
-  sign_in_or_enrolled_device_required: 'not signed in, and the device is not paired',
+  sign_in_or_enrolled_device_required: 'not signed in, and the screen is not paired',
   needs_enrolled_device_or_service: 'no credential of its own',
   not_on_the_service_list: 'not on its call list',
   not_open_to_this_screen: 'outside its areas',
-  not_permitted: 'lacks the permission',
-  no_rule_for_route: 'the route has no reviewed rule',
+  not_permitted: 'without the permission',
+  no_rule_for_route: 'the API has no reviewed rule',
   no_permission_for_topic: 'the live topic has no permission',
   rules_unavailable: 'the rules could not decide',
 };
@@ -75,24 +76,24 @@ export function refusalReason(kind) {
   switch (kind.reason) {
     case 'sign_in_required': return 'Nobody was signed in, and only a signed-in person may use this.';
     case 'sign_in_or_enrolled_device_required':
-      return area ? <>Nobody was signed in and the device is not paired. Signing in opens it, or pairing the screen with {area === 'any' ? 'any area' : <>the area <span className="access__id">{area}</span></>}.</>
-        : 'Nobody was signed in and the device is not paired. Signing in opens it; pairing the screen does not.';
-    case 'needs_enrolled_device_or_service': return 'It came with no credential of its own. Pair the device, or issue the service its key.';
+      return area ? <>Nobody was signed in and the screen is not paired. Signing in opens it, or pairing the screen with {area === 'any' ? 'any area' : <>the area <span className="access__id">{area}</span></>}.</>
+        : 'Nobody was signed in and the screen is not paired. Signing in opens it; pairing the screen does not.';
+    case 'needs_enrolled_device_or_service': return 'It came with no credential of its own. Pair the screen, or issue the service its key.';
     case 'not_on_the_service_list': return 'The service’s call list does not have this call. The list is in code: add the call there, or stop the service making it.';
     case 'not_open_to_this_screen':
       return area === 'any' ? 'Every paired screen may do this, and this one asked without its pairing.'
         : area ? <>Outside the screen’s areas. Pairing it again with the area <span className="access__id">{area}</span> opens it.</>
           : 'Outside the screen’s areas, and no area opens it.';
-    case 'not_permitted': return 'Signed in, without the permission. A role or a personal setting that grants it stops the warning.';
-    case 'no_rule_for_route': return 'The route has no reviewed permission, so Enforce refuses it for everyone. It needs a rule in its contract.';
+    case 'not_permitted': return 'Signed in, without the permission. A role or a personal setting that gives it stops the warning.';
+    case 'no_rule_for_route': return 'The API has no reviewed permission, so Enforce refuses it for everyone. It needs a rule in its contract.';
     case 'no_permission_for_topic': return 'The live topic has no permission in code. Roles and pairing cannot change that.';
     case 'rules_unavailable': return 'The rules could not decide. Enforce would answer that it is unavailable.';
     default: return `${words(kind.reason).replace(/^./, letter => letter.toUpperCase())}.`;
   }
 }
 
-const KIND_OF_CALLER = { person: 'Person', screen: 'Shared screen', service: 'Background service' };
-const UNRECORDED = { person: 'A person', screen: 'A shared screen', service: 'A background service' };
+const KIND_OF_CALLER = { person: KIND.person.one, screen: KIND.screen.one, service: KIND.service.one };
+const UNRECORDED = { person: 'A person', screen: 'A screen', service: 'A service' };
 const sameCaller = (a, b) => a.callerKind === b.callerKind && (a.callerId ?? null) === (b.callerId ?? null);
 
 /** Who asked. A caller the log does not name is said to be unnamed, and is never guessed. */
@@ -101,10 +102,10 @@ export function Caller({ row }) {
   if (callerId && KIND_OF_CALLER[callerKind]) {
     return <><EntityLink kind={callerKind} id={callerId} /><span className="access__row-note">{KIND_OF_CALLER[callerKind]}</span></>;
   }
-  if (callerKind === 'anonymous') return <><span className="access__refusals-who">Nobody signed in</span><span className="access__row-note">no person, paired screen or service</span></>;
-  if (callerKind === 'program') return <><span className="access__refusals-who">A program</span><span className="access__row-note">not signed in, and no page behind it</span></>;
-  return <><span className="access__refusals-who">{UNRECORDED[callerKind] ?? 'A caller'}</span>
-    <span className="access__row-note">caller not recorded</span></>;
+  if (callerKind === 'anonymous') return <><span className="access__refusals-who">Nobody signed in</span><span className="access__row-note">no person, screen or service</span></>;
+  if (callerKind === 'program') return <><span className="access__refusals-who">Something outside the house’s pages</span><span className="access__row-note">not signed in, and no page behind it</span></>;
+  return <><span className="access__refusals-who">{UNRECORDED[callerKind] ?? 'Somebody'}</span>
+    <span className="access__row-note">not recorded which</span></>;
 }
 
 function Route({ kind }) {
@@ -126,7 +127,7 @@ export function KindRow({ kind, show = 'both', until, revision = null }) {
     </span>
     <span className="access__row-why">{refusalReason(kind)}
       {kind.permission && <span className="access__refusals-needs">needs <EntityLink kind="permission" id={kind.permission} /></span>}
-      {stale && <span className="access__refusals-stale">Last judged by revision {kind.policyRevision}. The policy is now revision {revision}.</span>}
+      {stale && <span className="access__refusals-stale">Last checked against revision {kind.policyRevision}. The policy is now revision {revision}.</span>}
     </span>
     <span className="access__seen">
       <span><Figure count={kind.count} one="request" /></span>
@@ -138,7 +139,7 @@ export function KindRow({ kind, show = 'both', until, revision = null }) {
 
 const textOfKind = kind => `${kind.callerId ?? kind.callerKind} ${kind.route ?? ''} ${kind.operationId ?? ''} ${kind.permission ?? ''} ${shortReason(kind.reason)}`;
 function KindRows({ kinds, show, until, revision }) {
-  return <PagedRows rows={kinds} label="kinds" className="access__rows--refusals" textOf={textOfKind}
+  return <PagedRows rows={kinds} label="warnings" className="access__rows--refusals" textOf={textOfKind}
     renderRow={kind => <KindRow key={`${kind.callerKind}:${kind.callerId}:${kind.roles}:${kind.route}:${kind.permission}:${kind.reason}`}
       kind={kind} show={show} until={until} revision={revision} />} />;
 }
@@ -165,10 +166,10 @@ function Groups({ groups, label, keyOf, head, kindsOf, show, until, revision }) 
         <summary>
           <span className="access__group-name">{head(group)}</span>
           <span className="access__group-reasons">{reasons.slice(0, 2).join('; ')}{reasons.length > 2 && `; ${reasons.length - 2} more`}</span>
-          <span className="access__group-count"><span><Figure count={group.count} one="request" /></span><span className="access__sep">, </span><span>{plural(group.kinds, 'kind')}{last && <>, last {ago(last, until)}</>}</span></span>
+          <span className="access__group-count"><span><Figure count={group.count} one="request" /></span><span className="access__sep">, </span><span>{plural(group.kinds, 'warning')}{last && <>, last {ago(last, until)}</>}</span></span>
         </summary>
         <KindRows kinds={listed} show={show} until={until} revision={revision} />
-        {listed.length < group.kinds && <p className="access__row-note access__group-rest">{plural(group.kinds - listed.length, 'more kind')} of this are not listed: the report holds the 500 most frequent.</p>}
+        {listed.length < group.kinds && <p className="access__row-note access__group-rest">{plural(group.kinds - listed.length, 'more warning')} of this are not listed: the report holds the 500 most frequent.</p>}
       </details>;
     })}
     <Pager page={current} pages={pages} total={groups.length} pageSize={GROUP_PAGE} onPage={setPage} label={label} />
@@ -180,9 +181,9 @@ export function cautions(notJudged) {
   if (!notJudged) return [];
   return [
     notJudged.complete === false && 'The log store returned fewer rows than it holds, so these counts are low.',
-    notJudged.listWasFull && 'The judge’s list of kinds filled up in this period, so kinds after that were not recorded.',
-    notJudged.gaps?.length > 0 && `${plural(notJudged.gaps.length, 'stretch', 'stretches')} of the period had no summary: nobody was judging then.`,
-    notJudged.failed > 0 && `The judge broke on ${plural(notJudged.failed, 'request')}, which were not judged.`,
+    notJudged.listWasFull && 'The list of warnings filled up in this period, so later ones were not recorded.',
+    notJudged.gaps?.length > 0 && `${plural(notJudged.gaps.length, 'stretch', 'stretches')} of the period had no summary: warnings were not running then.`,
+    notJudged.failed > 0 && `Warnings broke on ${plural(notJudged.failed, 'request')}, which were not checked.`,
   ].filter(Boolean);
 }
 
@@ -207,7 +208,7 @@ function standing({ resource, mode, overview = false }) {
       {data.reason !== 'log_store_not_configured' && <Button size="compact-xs" variant="default" onClick={reload}>Ask again</Button>}</p>;
   }
   if (mode === 'off' && !data.total) {
-    return <p className="access__lock" role="status">The station is in Off, so warnings are not being produced and nothing is judged.
+    return <p className="access__lock" role="status">The station is in Off, so warnings are not being produced and nothing is checked.
       Switch to Warn {overview ? 'above' : 'on the Access overview'} to see what Enforce would refuse.</p>;
   }
   return null;
@@ -220,10 +221,10 @@ const OFF_NOTE = <p className="access__lock" role="status">The station is in Off
 function judgedLine(notJudged, since, total = 0) {
   if (!notJudged) return null;
   if (!notJudged.summaries || !notJudged.checked) {
-    if (total > 0) return 'No summary has been logged in this period yet, so how many requests were judged is not known.';
-    return `No request was judged in ${periodWords(since)}, so this says nothing about what Enforce would refuse.`;
+    if (total > 0) return 'No summary has been logged in this period yet, so how many requests were checked is not known.';
+    return `No request was checked in ${periodWords(since)}, so this says nothing about what Enforce would refuse.`;
   }
-  return `${plural(notJudged.checked, 'request')} and live messages were judged across the house, between ${when(notJudged.firstSummary)} and ${when(notJudged.lastSummary)}.`;
+  return `${plural(notJudged.checked, 'request')} and live messages were checked across the house, between ${when(notJudged.firstSummary)} and ${when(notJudged.lastSummary)}.`;
 }
 
 function Frame({ job, since, onSince, loading, children }) {
@@ -245,27 +246,27 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
   const low = cautions(notJudged);
   return <Frame since={since} onSince={onSince} loading={resource.loading && Boolean(report)}
-    job="Requests that worked, and that Enforce would turn away under the policy shown. Read from the warning log; nothing was blocked.">
+    job="Requests that worked, and that Enforce would refuse under the saved policy. Read from the warning log; nothing was refused.">
     {blocked ?? <>
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <p className="access__refusals-total">
-        <b>{plural(report.refusals, 'request')}</b> would have been refused in {periodWords(since)}, of <b>{plural(report.total, 'kind')}</b>,
-        from <b>{plural(report.callers.length, 'caller')}</b> on <b>{plural(report.routes.length, 'route')}</b>.
+        <b>{plural(report.refusals, 'request')}</b> would have been refused in {periodWords(since)}, in <b>{plural(report.total, 'warning')}</b>,
+        from <b>{report.callers.length.toLocaleString()}</b> who asked, on <b>{plural(report.routes.length, 'API')}</b>.
       </p> : !nothingJudged && <p className="access__refusals-total">Nothing would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
-        {!nothingJudged && notJudged?.unchecked > 0 && <> {plural(notJudged.unchecked, 'more was', 'more were')} on routes the judge cannot speak for, so a quiet list does not cover them.</>}
-        {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#access-not-checked">Not checked</a> says why.</>}
+        {!nothingJudged && notJudged?.unchecked > 0 && <> {plural(notJudged.unchecked, 'more')} reached APIs that are not covered, so a quiet list does not vouch for them.</>}
+        {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#access-not-checked">Not covered</a> says why.</>}
       </p>
       {report.total > 0 && <div className="access__split access__refusals-lists">
         <div>
-          <h3>By caller<span className="access__count">{report.callers.length}</span></h3>
-          <Groups groups={report.callers} label="callers" until={report.until} revision={model?.policyRevision} show="route"
+          <h3>By who<span className="access__count">{report.callers.length}</span></h3>
+          <Groups groups={report.callers} label="who asked" until={report.until} revision={model?.policyRevision} show="route"
             keyOf={group => `${group.callerKind}:${group.callerId}`} head={group => <Caller row={group} />}
             kindsOf={group => report.kinds.filter(kind => sameCaller(kind, group))} />
         </div>
         <div>
-          <h3>By route<span className="access__count">{report.routes.length}</span></h3>
-          <Groups groups={report.routes} label="routes" until={report.until} revision={model?.policyRevision} show="caller"
+          <h3>By API<span className="access__count">{report.routes.length}</span></h3>
+          <Groups groups={report.routes} label="APIs" until={report.until} revision={model?.policyRevision} show="caller"
             keyOf={group => String(group.route)} head={group => <Route kind={group} />}
             kindsOf={group => report.kinds.filter(kind => kind.route === group.route)} />
         </div>
@@ -296,15 +297,15 @@ export function PeriodNotJudged({ resource, since }) {
   return <div>
     <h3>In {periodWords(since)}, from the warning log</h3>
     <Figures rows={[
-      ['Judged', notJudged.summaries ? <><Figure count={notJudged.checked} one="request" /> and live messages, in {plural(notJudged.summaries, 'summary', 'summaries')}</> : 'None. No summary was logged in this period.'],
-      judged && ['On routes the judge cannot speak for', <Figure count={notJudged.unchecked} one="request" />],
+      ['Checked', notJudged.summaries ? <><Figure count={notJudged.checked} one="request" /> and live messages, in {plural(notJudged.summaries, 'summary', 'summaries')}</> : 'None. No summary was logged in this period.'],
+      judged && ['On APIs that are not covered', <Figure count={notJudged.unchecked} one="request" />],
       judged && ['Already refused by a route today', notJudged.alreadyRefused == null ? unknown('not counted in this period') : <><Figure count={notJudged.alreadyRefused} one="request" />
-        <span className="access__row-extra">answered 400 or above, so not judged</span></>],
-      judged && ['The judge broke on', notJudged.failed ? <Figure count={notJudged.failed} one="request" /> : <b className="access__figure">None</b>],
+        <span className="access__row-extra">answered 400 or above, so not checked</span></>],
+      judged && ['Warnings broke on', notJudged.failed ? <Figure count={notJudged.failed} one="request" /> : <b className="access__figure">None</b>],
     ]} />
     <Facts rows={[
       judged && ['Stretches with no summary', notJudged.gaps?.length ? <span className="access__run">{notJudged.gaps.map(gap => <span key={gap.from}>{when(gap.from)} to {when(gap.to)}</span>)}</span> : 'None'],
-      notJudged.listWasFull && ['List of kinds', 'It filled up in this period. Kinds after that were not recorded.'],
+      notJudged.listWasFull && ['List of warnings', 'It filled up in this period. Later ones were not recorded.'],
       notJudged.complete === false && ['Log store', 'It returned fewer rows than it holds, so the counts for the period are low.'],
     ]} />
   </div>;
@@ -318,15 +319,15 @@ export function PeriodRoutes({ resource, since }) {
   return <>
     <div className="access__split">
       {routes.length > 0 && <div>
-        <h3>Routes the judge could not speak for, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
-        <PagedRows rows={routes} label="routes" pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
+        <h3>Requests to APIs that are not covered, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
+        <PagedRows rows={routes} label="APIs" pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
           renderRow={row => <li key={row.route ?? 'unnamed'}>
             <span className="access__row-main"><Route kind={row} /></span>
             <span className="access__row-why"><Figure count={row.count} one="request" /></span>
           </li>} />
       </div>}
       {notJudged.notCovered?.length > 0 && <div>
-        <h3>Never judged</h3>
+        <h3>Never looked at</h3>
         <p className="access__decides">Warnings never look at: {notJudged.notCovered.map(id => NOT_COVERED[id] ?? words(id)).join(', ')}.</p>
       </div>}
     </div>
@@ -334,11 +335,11 @@ export function PeriodRoutes({ resource, since }) {
 }
 
 const SCOPE = {
-  person: { job: 'What this person asked for that worked, and that Enforce would turn away under the policy shown.', what: 'this person asked for', show: 'route' },
-  screen: { job: 'What this screen asked for that worked, and that Enforce would turn away.', what: 'this screen asked for', show: 'route' },
-  service: { job: 'What this service asked for that worked, and that Enforce would turn away.', what: 'this service asked for', show: 'route' },
-  operation: { job: 'Who asked for this, got it, and would be turned away by Enforce.', what: 'asked of this', show: 'caller' },
-  permission: { job: 'Requests that need this permission, worked, and would be turned away by Enforce; and for whom.', what: 'that needs this permission', show: 'both' },
+  person: { job: 'What this person asked for that worked, and that Enforce would refuse under the saved policy.', what: 'this person asked for', show: 'route' },
+  screen: { job: 'What this screen asked for that worked, and that Enforce would refuse.', what: 'this screen asked for', show: 'route' },
+  service: { job: 'What this service asked for that worked, and that Enforce would refuse.', what: 'this service asked for', show: 'route' },
+  operation: { job: 'Who asked for this, got it, and would be refused by Enforce.', what: 'asked of this', show: 'caller' },
+  permission: { job: 'Requests that need this permission, worked, and would be refused by Enforce; and for whom.', what: 'that needs this permission', show: 'both' },
 };
 
 /**
@@ -375,13 +376,13 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
     {blocked ?? <>
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <>
-        <p className="access__refusals-total"><b>{plural(report.refusals, 'request')}</b> would have been refused in {periodWords(since)}, of <b>{plural(report.total, 'kind')}</b>.</p>
+        <p className="access__refusals-total"><b>{plural(report.refusals, 'request')}</b> would have been refused in {periodWords(since)}, in <b>{plural(report.total, 'warning')}</b>.</p>
         <KindRows kinds={report.kinds} show={said.show} until={report.until} revision={model?.policyRevision} />
-        {report.total > report.kinds.length && <p className="access__row-note">{plural(report.total - report.kinds.length, 'more kind')} are not listed: the report holds the 500 most frequent.</p>}
-        {kind === 'person' && !saved && <p className="access__decides">After a change to this person’s roles is published, the judge uses it within seconds. Earlier warnings stay here until they leave the period: “last” shows whether one is still happening.</p>}
+        {report.total > report.kinds.length && <p className="access__row-note">{plural(report.total - report.kinds.length, 'more warning')} are not listed: the report holds the 500 most frequent.</p>}
+        {kind === 'person' && !saved && <p className="access__decides">After a change to this person’s roles is published, warnings use it within seconds. Earlier warnings stay here until they leave the period: “last” shows whether one is still happening.</p>}
       </> : !nothingJudged && !unjudged && <p className="access__refusals-total">Nothing {said.what} would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
-        {unjudged && <> Warnings do not judge this route: its handler checks its own proof. Nothing is ever listed for it, whatever Enforce would do.</>}</p>
+        {unjudged && <> Warnings do not cover this API: its handler checks its own proof. Nothing is ever listed for it, whatever Enforce would do.</>}</p>
       {!nothingJudged && cautions(notJudged).map(line => <p key={line} className="access__row-note">{line}</p>)}
     </>}
   </Frame>;

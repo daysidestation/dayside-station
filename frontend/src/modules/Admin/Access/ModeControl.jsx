@@ -8,15 +8,15 @@ import { useAccessRead } from './useAccessModel.js';
 const MODE_PATH = `${ACCESS_API}/mode`;
 
 const MEANS = {
-  off: 'Requests are answered by today\u2019s checks. Nothing is logged.',
-  warn: 'Requests are answered by today\u2019s checks. What the access rules would refuse is logged as a warning.',
+  off: 'Requests are answered by the old checks. Nothing is logged.',
+  warn: 'Requests are answered by the old checks. What the saved policy would refuse is logged as a warning.',
   enforce: 'The access rules decide. A request the policy does not allow is refused.',
 };
 // Switching to Warn takes nothing away, so its confirmation is plain. Switching to Off stops the log, so it is a caution.
 const CONFIRM = {
   off: { title: 'Switch to Off', message: 'Warnings will stop being logged.', color: 'yellow',
     impact: 'While the station is in Off nothing records what the access rules would refuse, and the policy cannot be edited.' },
-  warn: { title: 'Switch to Warn', message: 'Requests will be judged and would-be refusals logged; nothing is blocked.', color: null },
+  warn: { title: 'Switch to Warn', message: 'Requests are checked against the policy and what it would refuse is logged. Nothing is refused.', color: null },
 };
 const REFUSALS = {
   administrator_required: 'This station lets the house network into Admin, and that is not enough to change the mode. Sign in as an administrator.',

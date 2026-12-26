@@ -4,6 +4,7 @@ import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
 import { PagedRows } from './EntityPage.jsx';
+import { VERB, areaLevel } from './words.js';
 import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
@@ -68,7 +69,7 @@ function lockOf({ data, mode, list }) {
 }
 
 /**
- * A shared screen's areas, and the control that changes them. The areas live in
+ * A screen's areas, and the control that changes them. The areas live in
  * the screen's pairing record, not in the access policy: the change goes to the
  * pairing route, after a review that says what the screen gains and loses.
  */
@@ -116,7 +117,7 @@ export default function ScreenAreas({ data, model, onChanged }) {
     setDraft(null);
     if (body) {
       setList(now => ({ ...now, row: { ...now.row, ...body } }));
-      setNotice({ done: true, text: `Saved. ${data.label ?? data.id} may now show ${body.areas.map(row => `${labelOf(row.id)}${row.act ? '' : ' (look only)'}`).join(', ')}. The screen follows within a minute.` });
+      setNotice({ done: true, text: `Published. ${data.label ?? data.id} may now show ${body.areas.map(row => `${labelOf(row.id)}${row.act ? '' : ' (look only)'}`).join(', ')}. The screen follows within a minute.` });
       onChanged?.();
       clearTimeout(later.current);
       later.current = setTimeout(() => onChanged?.(), MODEL_KEPT_MS);
@@ -132,7 +133,7 @@ export default function ScreenAreas({ data, model, onChanged }) {
       renderRow={row => <li key={row.id}>
         <span className="access__row-main"><span className="access__id">{row.id}</span>
           {labelOf(row.id) !== row.id && <span className="access__row-note">{labelOf(row.id)}</span>}</span>
-        <span className="access__row-why">{row.act ? 'may view and act' : 'may view'}</span>
+        <span className="access__row-why">{areaLevel(row.act) === 'use' ? 'look and use' : 'look'}</span>
       </li>} />
     {notice && !reviewing && <div className={`access__review access__review--${notice.done ? 'done' : 'problem'}`} role={notice.done ? 'status' : 'alert'}>
       <p>{notice.text}</p>
@@ -147,23 +148,22 @@ export default function ScreenAreas({ data, model, onChanged }) {
         const line = changeLine(change, data, draft);
         return <li key={change.id}><span>{line.text}</span>{line.detail && <span className="access__review-detail">{line.detail}</span>}</li>;
       })}</ul>
-      <p className="access__review-after">Saving changes the screen’s pairing record at once, and the screen follows within a minute. It does not need to be paired again.
-        {mode === 'warn' ? ' Today’s checks still answer the screen, so nothing is blocked; warnings judge it by the new areas.' : ''}</p>
+      <p className="access__review-after">Publishing changes the screen’s pairing record at once, and the screen follows within a minute. It does not need to be paired again.
+        {mode === 'warn' ? ' The old checks still answer the screen, so nothing is refused; warnings use the new areas.' : ''}</p>
       <div className="access__actions">
-        <Button size="sm" loading={busy} onClick={save}>Save areas</Button>
-        <Button size="sm" variant="subtle" disabled={busy} onClick={() => setReviewing(false)}>Back</Button>
+        <Button size="sm" loading={busy} onClick={save}>{VERB.publish}</Button>
+        <Button size="sm" variant="subtle" disabled={busy} onClick={() => setReviewing(false)}>{VERB.cancel}</Button>
       </div>
     </section> : draft ? <div className="access__form access__form--areas">
       <AreaChoice areas={list.all} value={draft} onChange={setDraft} disabled={busy} />
       {!draft.length && <p className="access__row-note">A paired screen keeps at least one area. To take them all away, unpair it on the Screens page.</p>}
       <div className="access__actions">
-        <Button size="sm" variant="default" disabled={!draft.length || !changes.length} onClick={() => { setNotice(null); setReviewing(true); }}>Review changes</Button>
-        <Button size="sm" variant="subtle" onClick={() => setDraft(null)}>Cancel</Button>
+        <Button size="sm" variant="default" disabled={!draft.length || !changes.length} onClick={() => { setNotice(null); setReviewing(true); }}>{VERB.review}</Button>
+        <Button size="sm" variant="subtle" onClick={() => setDraft(null)}>{VERB.cancel}</Button>
       </div>
     </div> : <div className="access__actions access__actions--areas">
       {data.paired && <Button size="xs" variant="default" disabled={Boolean(lock) || !list?.row} onClick={() => { setNotice(null); setDraft(areas); }}>Change areas</Button>}
-      <span className="access__row-note">Pairing a screen, replacing it and unpairing it are on the <Link to={SCREENS_PAGE}>Screens page</Link>.
-        Its settings as a device are on <Link to={`/admin/household/devices/${encodeURIComponent(data.id)}`}>its device page</Link>.</span>
+      <span className="access__row-note">Pairing a screen, replacing it and unpairing it are on the <Link to={SCREENS_PAGE}>Screens page</Link>.</span>
     </div>}
   </>;
 }

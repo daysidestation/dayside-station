@@ -28,7 +28,7 @@ const FAILURES = {
   stale: 'The policy was changed somewhere else while this was open. It has been read again and nothing was published. Make the change again.',
   off: 'The station is in Off now, so the policy cannot be changed. Nothing was published.',
   signedOut: 'The sign-in has ended. Sign in again to change the policy. Nothing was published.',
-  refused: 'The server refused this change, and nothing was saved. Among the things it refuses: a change to an administrator’s own access, a permission this sign-in may not hand on, a permission bound to one device, and content limits or a whole-service selection it does not accept.',
+  refused: 'The server refused this change, and nothing was saved. Among the things it refuses: a change to an administrator’s own access, a permission this sign-in may not hand on, a permission bound to one machine, and content limits or a whole-app selection it does not accept.',
   contracts: 'A contract file cannot be read, so publishing is paused: the permissions it declares would be dropped. Nothing was saved. The Access overview names the file.',
   unavailable: 'The server could not check or save this change just now. Nothing was changed.',
   unreachable: 'The server could not be reached. Nothing was changed.',

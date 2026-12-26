@@ -31,7 +31,7 @@ it('links every operation, role and holder of a permission to its own page', () 
   for (const row of data.holders.people) expect(links).toContain(linkTo({ kind: 'person', id: row.id }));
   for (const row of data.holders.screens) expect(links).toContain(linkTo({ kind: 'screen', id: row.id }));
   expect(data.holders.screens.length).toBeGreaterThan(0);
-  expect(within(screen.getByRole('region', { name: 'Granted by' })).getAllByText('by default').length).toBe(data.roles.length);
+  expect(within(screen.getByRole('region', { name: 'Roles that give it' })).getAllByText('by default').length).toBe(data.roles.length);
 });
 
 it('shows an API with its method, path, permission and three groups of callers', () => {
@@ -40,19 +40,18 @@ it('shows an API with its method, path, permission and three groups of callers',
   expect(screen.getByText('API', { selector: '.access__kind' })).toBeTruthy();
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'media.queue.write' }));
   expect(screen.getByRole('group', { name: 'People' })).toBeTruthy();
-  expect(within(screen.getByRole('group', { name: 'Shared screens' })).getByText(/through area/).textContent).toBe('through area media (may act)');
+  expect(within(screen.getByRole('group', { name: 'Screens' })).getByText(/through area/).textContent).toBe('through area media (use)');
   expect(screen.getByText(/Live requests need the API catalog/)).toBeTruthy();
 });
 
 it('shows a UI view as a route that people open, with no request runner', () => {
   open(<OperationPage />, 'view', 'browser.admin.access');
-  expect(screen.getByText('UI view', { selector: '.access__kind' })).toBeTruthy();
-  expect(screen.getByRole('region', { name: 'Who can open it' })).toBeTruthy();
+  expect(screen.getByText('View', { selector: '.access__kind' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
   expect(screen.getByText('it is inside the administration area')).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Send a live request' })).toBeNull();
   // Screens and services are not worked out for a view, so the page does not say "none" for them.
-  expect(screen.queryByRole('group', { name: 'Shared screens' })).toBeNull();
-  expect(screen.getByText(/worked out for HTTP requests only/)).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Screens' })).toBeNull();
 });
 
 it('lists no callers for an open operation and says why', () => {
@@ -64,7 +63,7 @@ it('lists no callers for an open operation and says why', () => {
 it('shows a role with its permissions by how it has them, and only people as holders', () => {
   const { container } = open(<RolePage />, 'role', 'helper');
   expect(screen.getByText('Custom, defined in the access policy.')).toBeTruthy();
-  expect(within(screen.getByRole('region', { name: 'Named in the role' })).getByRole('link', { name: 'school.reports.write' })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'By name' })).getByRole('link', { name: 'school.reports.write' })).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'From parent roles' })).getAllByRole('link', { name: 'member' }).length).toBeGreaterThan(0);
   expect(hrefs(container)).toContain(linkTo({ kind: 'person', id: 'teen-one' }));
   expect(hrefs(container)).toContain(linkTo({ kind: 'role', id: 'member' }));
@@ -76,15 +75,14 @@ it('shows a background service by its call list, names the file that holds it, a
   expect(screen.getByText(/This list is set in code/)).toBeTruthy();
   expect(hrefs(container).some(href => href.startsWith('/admin/access/role/'))).toBe(false);
   expect(hrefs(container)).toContain(linkTo({ kind: 'operation', id: 'fitness.sessions.post' }));
-  expect(screen.getByText('no declared operation matches')).toBeTruthy();
+  expect(screen.getByText('no declared API matches')).toBeTruthy();
 });
 
 it('shows a shared screen by its areas, with what each area opens and no role', () => {
   const { container } = open(<PrincipalPage kind="screen" />, 'screen', 'screen-a');
   const how = within(screen.getByRole('region', { name: 'How this screen gets access' }));
-  expect(how.getByText('may view and act')).toBeTruthy();
+  expect(how.getByText('look and use')).toBeTruthy();
   expect(hrefs(container).some(href => href.startsWith('/admin/access/role/'))).toBe(false);
-  expect(hrefs(container)).toContain('/admin/household/devices/screen-a');
   expect(screen.getByText('GET /api/v1/media/artwork/:id')).toBeTruthy();
 });
 
@@ -92,7 +90,7 @@ it('shows a person by roles and personal grants, and says which rules decide in 
   const { container } = open(<PrincipalPage kind="person" />, 'person', 'teen-one');
   expect(hrefs(container)).toContain(linkTo({ kind: 'role', id: 'helper' }));
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
-  expect(screen.getByText(/Today’s checks decide for this person, from the Assigned Roles on their profile\. The access policy below is what warnings judge by/)).toBeTruthy();
+  expect(screen.getByText(/The old checks decide for this person, from the roles on their profile\. The access policy below is what warnings use/)).toBeTruthy();
   expect(hrefs(container)).toContain('/admin/household/members');
   // What they can do is grouped by service and closed until asked for.
   expect(container.querySelectorAll('details.access__group').length).toBeGreaterThan(1);
@@ -116,7 +114,7 @@ it('says the policy shown is proposed, and that nothing is enforced, while it is
   expect(screen.getByRole('note').textContent).toBe('This is the policy WARN would save. Nothing is enforced.');
   cleanup();
   open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'warn', policySaved: true, policyRevision: 4 } });
-  expect(screen.getByRole('note').textContent).toBe('Warnings judge requests by the saved policy, revision 4, and log what it would refuse. Nothing is blocked.');
+  expect(screen.getByRole('note').textContent).toBe('Warnings check requests against the saved policy, revision 4, and log what it would refuse. Nothing is refused.');
   cleanup();
   open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off', policySaved: true, policyRevision: 4 } });
   expect(screen.getByRole('note').textContent).toMatch(/the saved policy, revision 4\. It is not used while the station is in Off/);

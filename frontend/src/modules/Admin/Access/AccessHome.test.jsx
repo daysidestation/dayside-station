@@ -24,13 +24,13 @@ it('shows computed counts, and “?” with the reason for one that could not be
   expect(ledger.getByRole('button', { name: /APIs/ }).textContent).toBe('?APIs');
   expect(ledger.getByRole('button', { name: /Permissions/ }).textContent).toBe(`${fixtureModel.counts.permissions}Permissions`);
   expect(screen.getByText('APIs shows “?” because contracts unreadable.')).toBeTruthy();
-  expect(screen.getByText('People shows “?” because the member list could not be read.')).toBeTruthy();
+  expect(screen.getByText('People shows “?” because the household’s people could not be read.')).toBeTruthy();
 });
 
 it('does not list a kind whose count could not be computed as if there were none', () => {
   open(model({ counts: { ...fixtureModel.counts, screens: null }, reasons: { screens: 'pairing_records_unreadable' }, index: { ...fixtureModel.index, screens: [] } }), '/admin/access?kind=screen');
   const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toBe('Shared screens cannot be listed: the pairing records could not be read.');
+  expect(results.getByRole('status').textContent).toBe('Screens cannot be listed: the pairing records could not be read.');
   expect(results.queryByText('none')).toBeNull();
 });
 
@@ -55,7 +55,7 @@ it('opens the permission tree for an older address that names a page of permissi
 
 it('names the saved revision once the policy is saved, and links to its history', () => {
   const { container } = open(model({ policySaved: true, policyRevision: 4 }));
-  expect(screen.getByRole('note').textContent).toBe('Warnings judge requests by the saved policy, revision 4, and log what it would refuse. Nothing is blocked.');
+  expect(screen.getByRole('note').textContent).toBe('Warnings check requests against the saved policy, revision 4, and log what it would refuse. Nothing is refused.');
   expect(screen.queryByText(/proposed/i)).toBeNull();
   expect(screen.getByText(/Saved, revision 4/)).toBeTruthy();
   expect(hrefs(container)).toContain('/admin/access/history');
@@ -91,7 +91,7 @@ it('says what the mode is, that the policy is proposed, and what is not checked'
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('Proposed. No policy has been saved yet.')).toBeTruthy();
   expect(screen.getByRole('note').textContent).toMatch(/proposed policy/);
-  const unchecked = within(screen.getByRole('region', { name: 'Not checked' }));
+  const unchecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(unchecked.getByText('measured by the contract check, not while the server runs')).toBeTruthy();
   expect(unchecked.getByText('__app_modules/widgets')).toBeTruthy();
   expect(unchecked.getByText('operations[1].access must be one of protected, public, refused')).toBeTruthy();
@@ -123,7 +123,7 @@ it.each([
   respond.mockResolvedValue(new Response(JSON.stringify({ code }), { status }));
   open({ 'api/v1/admin/access/mode': { ...fixtureMode, mode: 'off' }, ...model({ mode: 'off' }) });
   fireEvent.click(screen.getByRole('button', { name: 'Warn' }));
-  expect(await screen.findByText('Requests will be judged and would-be refusals logged; nothing is blocked.')).toBeTruthy();
+  expect(await screen.findByText('Requests are checked against the policy and what it would refuse is logged. Nothing is refused.')).toBeTruthy();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Switch to Warn' })); });
   expect((await screen.findByRole('alert')).textContent).toMatch(text);
 });
@@ -145,7 +145,7 @@ it('browses APIs and UI views as a tree, the kind of API kept in the address, an
   cleanup();
   open(undefined, '/admin/access?kind=view');
   results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toMatch(/^\d+ UI views, in 6 groups$/);
+  expect(results.getByRole('status').textContent).toMatch(/^\d+ views, in 6 groups$/);
   expect(screen.queryByRole('combobox', { name: 'Kind of API' })).toBeNull();
   cleanup();
   open(undefined, '/admin/access?kind=person');
@@ -155,8 +155,8 @@ it('browses APIs and UI views as a tree, the kind of API kept in the address, an
 it('searches across every kind and links each result to its page', () => {
   const { container } = open(undefined, '/admin/access?q=screen');
   const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('link', { name: 'Shared screen A' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'screen-a' }));
-  expect(results.getAllByText('Shared screen').length).toBeGreaterThan(0);
+  expect(results.getByRole('link', { name: 'Display A' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'screen-a' }));
+  expect(results.getAllByText('Screen').length).toBeGreaterThan(0);
   expect(hrefs(container)).toContain(linkTo({ kind: 'screen', id: 'screen-a' }));
 });
 

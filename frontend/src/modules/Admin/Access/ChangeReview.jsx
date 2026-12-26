@@ -21,7 +21,7 @@ export function summarize(preview, roles = [], policy = null) {
   const lines = [];
   let title = 'Review this change';
   if (diff.kind === 'restore') {
-    title = `Go back to revision ${diff.sourceRevision}`;
+    title = `Restore revision ${diff.sourceRevision}`;
     lines.push({ text: `Roles, assignments and personal settings return to what revision ${diff.sourceRevision} held. It is saved as a new revision, so this can be undone too.` });
   }
   for (const { before, after } of diff.assignmentChanges ?? []) {
@@ -76,7 +76,7 @@ export function summarize(preview, roles = [], policy = null) {
       selections();
       limits();
     } else if (!change.after) {
-      lines.push({ text: `Retire the role ${quoted(name)}.`, detail: 'Nobody holds it and no role inherits from it.' });
+      lines.push({ text: `Retire the role ${quoted(name)}.`, detail: 'Nobody has it and no role inherits from it.' });
     } else {
       lines.push({ text: `Change the role ${quoted(name)}.`,
         detail: [change.before.name !== change.after.name ? `Renamed from ${quoted(change.before.name)}.` : null,
@@ -125,7 +125,7 @@ function Ids({ ids }) {
 }
 
 const AFTER = {
-  warn: 'Warnings judge by the new revision within a few seconds. Nothing is blocked.',
+  warn: 'Warnings use the new revision within a few seconds. Nothing is refused.',
   enforce: 'The access rules use the new revision at once.',
 };
 
@@ -157,7 +157,7 @@ export default function ChangeReview({ editing, roles = [] }) {
       {line.detail && <span className="access__review-detail">{line.detail}</span>}
     </li>)}</ul>
     <h4>What changes for people</h4>
-    {summary.nobody ? <p>{limited ? 'No permission moves, and nobody holds a role whose limits change.' : 'Nobody’s access changes with this.'}</p> : <ul className="access__review-people">
+    {summary.nobody ? <p>{limited ? 'No permission moves, and nobody has a role whose limits change.' : 'Nobody’s access changes with this.'}</p> : <ul className="access__review-people">
       {summary.people.map(person => <li key={person.id}>
         <EntityLink kind="person" id={person.id} />
         <span>

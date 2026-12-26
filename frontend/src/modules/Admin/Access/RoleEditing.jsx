@@ -80,7 +80,7 @@ export function RoleForm({ draft, onChange, policy, creating = false, disabled =
     {catalog?.permissions && <SelectionsField draft={draft} onChange={onChange} permissions={catalog.permissions} allowed={allowed} disabled={disabled} />}
     <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
     <div className="access__actions">
-      <Button size="sm" variant="default" disabled={disabled || unchanged || disagree.length > 0 || !draft.name.trim() || (creating && !draft.id)} onClick={onReview}>Review changes</Button>
+      <Button size="sm" variant="default" disabled={disabled || unchanged || disagree.length > 0 || !draft.name.trim() || (creating && !draft.id)} onClick={onReview}>Review</Button>
       <Button size="sm" variant="subtle" disabled={disabled} onClick={onCancel}>Cancel</Button>
     </div>
   </div>;
@@ -100,7 +100,7 @@ export default function RoleEditing({ data, editing }) {
     && same(draft.parents, role.definition.parents) && same(draft.direct, role.definition.direct)
     && same((draft.selectors ?? []).map(selectionKey), (role.definition.selectors ?? []).map(selectionKey))
     && limits(draft.content) === limits(role.definition.content));
-  if (data.builtIn) return <p className="access__lock">Built-in roles are not edited here. Their permissions follow each permission’s default roles, and who holds them comes from the member list.</p>;
+  if (data.builtIn) return <p className="access__lock">Built-in roles are not edited here. Their permissions follow each permission’s default roles, and who has them comes from each person’s place in the household.</p>;
   if (!policy) return <EditingLock editing={editing} />;
   const stuck = role?.definition ? cannotRetire(role, policy) : null;
   const blocked = Boolean(editing.lock) || editing.held;

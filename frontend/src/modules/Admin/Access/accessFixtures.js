@@ -1,7 +1,7 @@
 // An invented household for the Access view's specs and renders. Nothing here
 // describes a real installation. `answer(path)` plays the projection routes.
 
-const SERVICES = ['media', 'school', 'finance', 'fitness', 'iam', 'devices'];
+const SERVICES = ['media', 'school', 'finance', 'fitness', 'iam', 'hardware'];
 const VERBS = [['GET', 'read'], ['POST', 'write'], ['PUT', 'write'], ['DELETE', 'write']];
 const NOUNS = ['queue', 'items', 'sessions', 'reports', 'settings', 'history', 'targets', 'drafts', 'exports', 'notes', 'labels', 'limits'];
 
@@ -23,7 +23,7 @@ for (const serviceId of SERVICES) {
         operations.push({
           id: `${serviceId}.${noun}.${method.toLowerCase()}${tail ? '.one' : ''}`, channel: 'http', operation: `${method} ${path}`,
           serviceId, action: `${serviceId}.${noun}.${effect}`, access: 'protected',
-          ...(serviceId === 'devices' && noun === 'sessions' ? { unchecked: true } : {}),
+          ...(serviceId === 'hardware' && noun === 'sessions' ? { unchecked: true } : {}),
         });
       }
     }
@@ -33,7 +33,7 @@ for (const serviceId of SERVICES) {
   operations.push({ id: `live.${serviceId}.updates`, channel: 'ws', operation: `${serviceId}:updates`, serviceId, action: `${serviceId}.items.read`, access: 'protected' });
   operations.push({ id: `job.${serviceId}.nightly`, channel: 'job', operation: `${serviceId}.nightly`, serviceId, action: `${serviceId}.settings.write`, access: 'protected' });
 }
-operations.push({ id: 'status.ping', channel: 'http', operation: 'GET /api/v1/ping', serviceId: 'devices', action: null, access: 'public' });
+operations.push({ id: 'status.ping', channel: 'http', operation: 'GET /api/v1/ping', serviceId: 'hardware', action: null, access: 'public' });
 operations.push({ id: 'legacy.upload', channel: 'http', operation: 'POST /api/v1/legacy/upload', serviceId: 'media', action: null, access: 'refused' });
 operations.push({ id: 'media.clips/raw.v2~wide', channel: 'http', operation: 'GET /api/v1/media/clips/raw', serviceId: 'media', action: 'media.items.read', access: 'protected' });
 operations.push({ id: 'browser.admin.access', channel: 'spa', operation: '/admin/access', serviceId: 'iam', action: 'iam.settings.read', access: 'protected' });
@@ -47,7 +47,7 @@ const ROLES = [
   { id: 'helper', name: 'Helper', builtIn: false, parents: ['member'], direct: ['school.reports.write', 'school.drafts.write'], denied: ['media.exports.read'] },
   { id: 'tutor', name: 'Tutor', builtIn: false, parents: [], direct: ['school.items.write', 'school.notes.write'] },
   // Holds a permission bound to one device, so it cannot be given across the household.
-  { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['devices.labels.write'], deviceBound: true },
+  { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['hardware.labels.write'], deviceBound: true },
   // Selects a whole service, and limits what its holders are shown. The second inherits both and sets one limit of its own.
   { id: 'reader', name: 'Reader', builtIn: false, parents: [], direct: ['media.queue.read'],
     selectors: [{ serviceId: 'school', effects: ['read'], includeFuture: true }], content: { maxRating: 'PG', blockLabels: ['private'] } },
@@ -80,9 +80,9 @@ export function resetFixtures() {
   roles = copy(ROLES); people = copy(PEOPLE); screens = copy(SCREENS); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
 }
 const SCREENS = [
-  { id: 'screen-a', label: 'Shared screen A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
-  { id: 'tablet-b', label: 'Shared tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
-  { id: 'panel-c', label: 'Wall panel C', paired: false, version: null, areas: [] },
+  { id: 'screen-a', label: 'Display A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
+  { id: 'tablet-b', label: 'Tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
+  { id: 'panel-c', label: 'Panel C', paired: false, version: null, areas: [] },
 ];
 resetFixtures();
 const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
@@ -440,7 +440,7 @@ export const REFUSAL_KINDS = [
 ];
 export const fixtureNotJudged = (changes = {}) => ({
   checked: 58220, unchecked: 312, failed: 2, alreadyRefused: 140, live: 'on', policyRevision: 4, listWasFull: false,
-  uncheckedRoutes: [{ route: 'GET /api/v1/devices/sessions', operationId: 'devices.sessions.get', count: 280 }, { route: 'POST /api/v1/devices/sessions', operationId: 'devices.sessions.post', count: 32 }],
+  uncheckedRoutes: [{ route: 'GET /api/v1/hardware/sessions', operationId: 'hardware.sessions.get', count: 280 }, { route: 'POST /api/v1/hardware/sessions', operationId: 'hardware.sessions.post', count: 32 }],
   summaries: 143, firstSummary: new Date(REFUSALS_UNTIL - 24 * HOUR + 240_000).toISOString(), lastSummary: new Date(REFUSALS_UNTIL - 180_000).toISOString(),
   gaps: [{ from: new Date(REFUSALS_UNTIL - 11 * HOUR).toISOString(), to: new Date(REFUSALS_UNTIL - 10.25 * HOUR).toISOString() }],
   notCovered: ['scheduled_jobs', 'command_line_tools', 'mqtt_inputs', 'checks_inside_handlers', 'content_limits', 'playback_rules', 'secure_connection_and_recent_sign_in'],
@@ -529,7 +529,7 @@ export function membershipServer({ you = FIXTURE_SELF, refuse = {} } = {}) {
 const GROUPS = [
   { id: 'learning', label: 'Learning', kind: 'apps', services: ['school'] }, { id: 'media', label: 'Media', kind: 'apps', services: ['media'] },
   { id: 'money', label: 'Money', kind: 'apps', services: ['finance'] }, { id: 'wellness', label: 'Wellness', kind: 'apps', services: ['fitness'] },
-  { id: 'services', label: 'Shared services', kind: 'shared', services: ['iam'] }, { id: 'core', label: 'Station core', kind: 'shared', services: ['devices'] },
+  { id: 'services', label: 'Shared services', kind: 'shared', services: ['iam'] }, { id: 'core', label: 'Station core', kind: 'shared', services: ['hardware'] },
 ];
 const groupOf = serviceId => GROUPS.find(group => group.services.includes(serviceId))?.id ?? 'core';
 /** What `permission-tree` answers for the invented household. */

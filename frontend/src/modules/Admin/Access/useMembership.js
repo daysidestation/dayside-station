@@ -13,8 +13,8 @@ const REFUSED = {
   no_sign_in: 'This person has no password yet, so they cannot be an administrator or the owner. Nothing was changed.',
   no_profile: 'This person has no profile, so their place cannot be changed. Nothing was changed.',
   no_change: 'This person already has that place. Nothing was changed.',
-  no_such_member: 'This person is no longer on the member list. Nothing was changed.',
-  stale: 'The member list changed while this was open, or the review is more than five minutes old. It has been read again and nothing was changed. Make the change again.',
+  no_such_member: 'This person is no longer in the household. Nothing was changed.',
+  stale: 'The household’s people changed while this was open, or the review is more than five minutes old. It has been read again and nothing was changed. Make the change again.',
   history_unavailable: 'The change could not be written to the history, so it was not made.',
   login_required: 'The sign-in has ended. Sign in again as the owner. Nothing was changed.',
 };
@@ -35,7 +35,7 @@ function failureOf(status, code) {
  * and the page then shows the place without a control.
  */
 export function useMembership({ enabled = true, onChanged = null } = {}) {
-  const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, 'household membership');
+  const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, 'household places');
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

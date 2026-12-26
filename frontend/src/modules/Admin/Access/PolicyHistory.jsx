@@ -6,6 +6,7 @@ import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_HOME } from './accessLinks.js';
 import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.jsx';
 import ChangeReview, { EditingLock } from './ChangeReview.jsx';
+import { VERB } from './words.js';
 import { useAccessModel } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
@@ -27,7 +28,7 @@ export function describeRevision(row) {
     return `${what}.`;
   }
   if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
-  if (row.sourceRevision !== undefined) return `Went back to revision ${row.sourceRevision}.`;
+  if (row.sourceRevision !== undefined) return `Restored revision ${row.sourceRevision}.`;
   if (row.note) return NOTES[row.note] ?? row.note;
   return row.affectedCount ? `Changed access for ${people(row.affectedCount)}.` : 'Changed the policy. Nobody’s access changed.';
 }
@@ -45,7 +46,7 @@ export function HistoryRows({ editing }) {
       const actions = row.actions ?? [];
       return <li key={row.receipt}>
         <span className="access__row-main">
-          <span className="access__revision">{row.kind === 'membership' ? 'Membership' : `Revision ${number}`}</span>
+          <span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${number}`}</span>
           <span className="access__row-note">{when(row.at)}</span>
           {current && <em className="access__flag">current</em>}
         </span>
@@ -57,7 +58,7 @@ export function HistoryRows({ editing }) {
         </span>
         {row.kind === 'published' && !current
           ? <Button size="compact-xs" variant="subtle" color="gray" disabled={Boolean(editing.lock) || editing.held}
-            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>Go back to this</Button>
+            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>{VERB.restore}</Button>
           : <span />}
       </li>;
     }} />;
@@ -74,7 +75,7 @@ export default function PolicyHistory() {
     <header className="access__head">
       <p className="access__kind">Access policy</p>
       <h1 className="access__title">History</h1>
-      <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Going back to a revision is itself previewed and published as a new revision.</p>
+      <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Restoring a revision is itself reviewed and published as a new revision.</p>
       {note && <p className="access__note" role="note">{note}</p>}
     </header>
     {editing.loading ? <LoadingState label="the policy history" rows={4} />

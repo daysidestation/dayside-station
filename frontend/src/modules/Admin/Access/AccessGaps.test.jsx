@@ -45,19 +45,19 @@ const pick = async (name, option) => {
 
 it('shows a custom role’s whole-service selections, its own and its parents’, with what each means', () => {
   role('reader');
-  const services = part('Whole services');
+  const services = part('Whole apps');
   expect(services.getByText('school')).toBeTruthy();
   expect(services.getByText('chosen on this role')).toBeTruthy();
   expect(services.getByText('Everything in school that reads, and whatever is added there later.')).toBeTruthy();
   // What the selection gives today is the projection's own list.
-  expect(part('By default or selection').getByText('school.items.read')).toBeTruthy();
+  expect(part('By default, or through a whole app').getByText('school.items.read')).toBeTruthy();
   cleanup();
   const { container } = role('older-reader');
-  expect(part('Whole services').getByText('from').textContent).toBe('from reader');
+  expect(part('Whole apps').getByText('from').textContent).toBe('from reader');
   expect(hrefs(container)).toContain('/admin/access/role/reader');
   cleanup();
   role('tutor');
-  expect(part('Whole services').getByText('none')).toBeTruthy();
+  expect(part('Whole apps').getByText('none')).toBeTruthy();
 });
 
 it('shows a role’s content limits with where each comes from, and that they hide nothing before Enforce', () => {
@@ -65,15 +65,15 @@ it('shows a role’s content limits with where each comes from, and that they hi
   const limits = part('Content limits');
   expect(limits.getByText('Rated PG-13, TV-14 or below; unrated items are hidden').nextSibling.textContent).toBe('set on this role');
   expect(limits.getByText('Always hide items tagged: private').nextSibling.textContent).toBe('from a parent role');
-  expect(limits.getByText(/saved with the role and hide nothing yet\. They apply once Enforce is on, and warnings do not judge them\./)).toBeTruthy();
+  expect(limits.getByText(/saved with the role and hide nothing yet\. They apply once Enforce is on, and warnings do not look at them\./)).toBeTruthy();
   cleanup();
   role('tutor');
-  expect(part('Content limits').getByText('No limit. Holders are shown whatever their permissions reach.')).toBeTruthy();
+  expect(part('Content limits').getByText('No limit. People with the role are shown whatever their permissions reach.')).toBeTruthy();
   cleanup();
   // A built-in role has neither, and a policy that cannot be read claims nothing about them.
   role('admin');
   expect(screen.queryByRole('region', { name: 'Content limits' })).toBeNull();
-  expect(screen.queryByRole('region', { name: 'Whole services' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Whole apps' })).toBeNull();
   cleanup();
   role('reader', { [POLICY]: 503 });
   expect(screen.queryByRole('region', { name: 'Content limits' })).toBeNull();
@@ -83,13 +83,13 @@ it('adds a whole-service selection in the role editor, saying what it gives toda
   role('tutor');
   await click(screen.getByRole('button', { name: 'Edit this role' }));
   expect(screen.getByRole('button', { name: 'Add selection' }).disabled).toBe(true);
-  await pick('Service to select', 'media');
+  await pick('App to take whole', 'media');
   expect(screen.getByText('Everything in media that reads, and whatever is added there later. That is 12 permissions today.')).toBeTruthy();
   await click(screen.getByRole('checkbox', { name: 'writes' }));
   expect(screen.getByText('Everything in media that reads or writes, and whatever is added there later. That is 24 permissions today.')).toBeTruthy();
   await click(screen.getByRole('button', { name: 'Add selection' }));
   expect(screen.getByRole('button', { name: 'Remove the selection of media that reads or writes' })).toBeTruthy();
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'saveRole', householdId: 'home', role: { id: 'tutor', name: 'Tutor', parents: [],
     direct: ['school.items.write', 'school.notes.write'], selectors: [{ serviceId: 'media', effects: ['read', 'write'], includeFuture: true }] } } }]);
   const review = part('Review the change');
@@ -102,7 +102,7 @@ it('takes a selection away, and says who loses what it gave', async () => {
   role('reader');
   await click(screen.getByRole('button', { name: 'Edit this role' }));
   await click(screen.getByRole('button', { name: 'Remove the selection of school that reads' }));
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role).toEqual({ id: 'reader', name: 'Reader', parents: [], direct: ['media.queue.read'], selectors: [],
     content: { maxRating: 'PG', blockLabels: ['private'] } });
   const review = part('Review the change');
@@ -116,10 +116,10 @@ it('does not offer a selection this sign-in may not hand on, or one the role alr
   const policy = policyNow();
   role('reader', { [POLICY]: { ...policy, roleActions: policy.roleActions.filter(id => id !== 'fitness.items.read') } });
   await click(screen.getByRole('button', { name: 'Edit this role' }));
-  await pick('Service to select', 'fitness');
+  await pick('App to take whole', 'fitness');
   expect(screen.getByRole('status').textContent).toBe('This sign-in may not hand on fitness.items.read, so the server would refuse this selection.');
   expect(screen.getByRole('button', { name: 'Add selection' }).disabled).toBe(true);
-  await pick('Service to select', 'school');
+  await pick('App to take whole', 'school');
   expect(screen.getByRole('status').textContent).toBe('The role already has this selection.');
   expect(screen.getByRole('button', { name: 'Add selection' }).disabled).toBe(true);
 });
@@ -128,7 +128,7 @@ it('edits a role’s content limits, and the review names the holders whose view
   role('reader');
   await click(screen.getByRole('button', { name: 'Edit this role' }));
   await pick('Highest rating', 'G, TV-Y, TV-G');
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role.content).toEqual({ maxRating: 'G', blockLabels: ['private'] });
   const review = part('Review the change');
   expect(review.getByText('Content limits for “Reader”: Rated G, TV-Y, TV-G or below; unrated items are hidden. Always hide items tagged: private.')).toBeTruthy();
@@ -146,13 +146,13 @@ it('takes every limit away by clearing the form, and sends no empty limits', asy
   expect(screen.getByText(/A limit set here replaces the parent’s\. Tags always hidden add up\./).textContent).toMatch(/From Reader: Rated PG/);
   await click(screen.getByRole('checkbox', { name: 'Lift the limits from parent roles' }));
   expect(screen.getByRole('textbox', { name: 'Highest rating' }).disabled).toBe(true);
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role).toEqual({ id: 'older-reader', name: 'Older reader', parents: ['reader'], direct: [], selectors: [], content: { unrestricted: true } });
   // Nobody holds this role, and the review does not read as if somebody's access were checked and unchanged.
-  expect(part('Review the change').getByText('No permission moves, and nobody holds a role whose limits change.')).toBeTruthy();
+  expect(part('Review the change').getByText('No permission moves, and nobody has a role whose limits change.')).toBeTruthy();
   await click(part('Review the change').getByRole('button', { name: 'Cancel' }));
   await click(screen.getByRole('checkbox', { name: 'Lift the limits from parent roles' }));
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(Object.keys(sent('preview')[1].candidate.role)).not.toContain('content');
 });
 
@@ -163,17 +163,17 @@ it('says before the server does that two parent roles disagree about a limit, un
   expect(screen.queryByRole('alert')).toBeNull();
   await pick('Parent roles', 'Older reader');
   expect(screen.getByRole('alert').textContent).toMatch(/^The parent roles disagree about the highest rating\. Set it here, or change the parent roles\./);
-  expect(screen.getByRole('button', { name: 'Review changes' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
   await pick('Highest rating', 'PG-13, TV-14');
   expect(screen.queryByRole('alert')).toBeNull();
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role).toEqual({ id: 'both-readers', name: 'Both readers', direct: [], parents: ['reader', 'older-reader'], selectors: [], content: { maxRating: 'PG-13' } });
   expect(part('Review the change').getByText(/^Content limits for “Both readers”: Rated PG-13/)).toBeTruthy();
 });
 
 it('keeps the selections and limits on the page in Off, with the editor switched off', () => {
   role('reader', { ...OFF, [POLICY]: policyInOff() });
-  expect(part('Whole services').getByText('school')).toBeTruthy();
+  expect(part('Whole apps').getByText('school')).toBeTruthy();
   expect(part('Content limits').getByText(/hide nothing yet/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Edit this role' }).disabled).toBe(true);
   expect(respond).not.toHaveBeenCalled();
@@ -210,27 +210,27 @@ it('changes a shared screen’s areas on its page, after saying what it gains an
   const { container } = await shared('screen-a');
   const how = part('How this screen gets access');
   expect(sent('screens')).toEqual([{}]);
-  expect(hrefs(container)).toEqual(expect.arrayContaining(['/admin/household/screens', '/admin/household/devices/screen-a']));
+  expect(hrefs(container)).toEqual(expect.arrayContaining(['/admin/household/screens']));
   await click(how.getByRole('button', { name: 'Change areas' }));
   // Nothing changed yet, so there is nothing to review.
-  expect(how.getByRole('button', { name: 'Review changes' }).disabled).toBe(true);
+  expect(how.getByRole('button', { name: 'Review' }).disabled).toBe(true);
   await click(how.getByRole('checkbox', { name: 'Media' }));
   await click(how.getByRole('checkbox', { name: 'People can use School' }));
   await click(how.getByRole('checkbox', { name: 'Fitness' }));
   await click(how.getByRole('checkbox', { name: 'People can use Fitness' }));
-  await click(how.getByRole('button', { name: 'Review changes' }));
+  await click(how.getByRole('button', { name: 'Review' }));
   const review = part('Review the change');
-  expect(review.getByRole('heading').textContent).toBe('Change what Shared screen A may show');
+  expect(review.getByRole('heading').textContent).toBe('Change what Display A may show');
   expect([...review.getByRole('list').children].map(row => row.firstChild.textContent)).toEqual([
     'It gains Fitness, to look at only.', 'People can use School on it, where they could only look.', 'It loses Media.']);
   expect(review.getByText(/APIs? it can call today will be closed to it\./)).toBeTruthy();
-  expect(review.getByText(/Today’s checks still answer the screen, so nothing is blocked; warnings judge it by the new areas\./)).toBeTruthy();
+  expect(review.getByText(/The old checks still answer the screen, so nothing is refused; warnings use the new areas\./)).toBeTruthy();
   expect(sent('areas')).toEqual([]);
-  await click(review.getByRole('button', { name: 'Save areas' }));
+  await click(review.getByRole('button', { name: 'Publish' }));
   expect(sent('areas')).toEqual([{ screenId: 'screen-a', expectedVersion: 3, areas: [{ id: 'school', act: true }, { id: 'fitness', act: false }] }]);
-  expect(screen.getByRole('status').textContent).toMatch(/^Saved\. Shared screen A may now show School, Fitness \(look only\)\. The screen follows within a minute\./);
+  expect(screen.getByRole('status').textContent).toMatch(/^Published\. Display A may now show School, Fitness \(look only\)\. The screen follows within a minute\./);
   // The rows are the pairing record's at once; the page's own lists are read again.
-  expect(how.getByText('fitness').closest('li').textContent).toMatch(/may view$/);
+  expect(how.getByText('fitness').closest('li').textContent).toMatch(/look$/);
   expect(how.queryByText('media')).toBeNull();
   expect(reload).toHaveBeenCalled();
 });
@@ -240,7 +240,7 @@ it('keeps at least one area on a paired screen, and sends unpairing to the Scree
   await click(screen.getByRole('button', { name: 'Change areas' }));
   await click(screen.getByRole('checkbox', { name: 'School' }));
   expect(screen.getByText('A paired screen keeps at least one area. To take them all away, unpair it on the Screens page.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Review changes' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
 });
 
 it('says so when the screen changed somewhere else, was refused, or could not be saved', async () => {
@@ -252,8 +252,8 @@ it('says so when the screen changed somewhere else, was refused, or could not be
     await shared('tablet-b', {}, { areas: [status, null] });
     await click(screen.getByRole('button', { name: 'Change areas' }));
     await click(screen.getByRole('checkbox', { name: 'Media' }));
-    await click(screen.getByRole('button', { name: 'Review changes' }));
-    await click(screen.getByRole('button', { name: 'Save areas' }));
+    await click(screen.getByRole('button', { name: 'Review' }));
+    await click(screen.getByRole('button', { name: 'Publish' }));
     expect([status, screen.getByRole('alert').textContent]).toEqual([status, expect.stringMatching(said)]);
     expect(sent('screens')).toHaveLength(status === 409 ? 2 : 1);
     // What the screen has is unchanged.
@@ -275,7 +275,7 @@ it('switches the control off, with the reason, when the areas cannot be changed 
     expect(screen.getByText(said)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Change areas' }).disabled).toBe(true);
     // The areas the model knows are still shown.
-    expect(part('How this screen gets access').getByText('may view and act')).toBeTruthy();
+    expect(part('How this screen gets access').getByText('look and use')).toBeTruthy();
     cleanup(); respond.mockReset();
   }
   // A screen that is not paired has no areas to change, and is paired elsewhere.

@@ -34,14 +34,14 @@ const how = () => within(screen.getByRole('region', { name: 'How this person get
 
 it('shows the roles on the profile beside the policy’s, and says which of the two decides today', () => {
   person('adult-three');
-  expect(how().getByText(/Today’s checks decide for this person, from the Assigned Roles on their profile\. The access policy below is what warnings judge by; it blocks nothing\./)).toBeTruthy();
-  const profile = how().getByText('Assigned Roles on the profile').parentElement;
+  expect(how().getByText(/The old checks decide for this person, from the roles on their profile\. The access policy below is what warnings use; it refuses nothing\./)).toBeTruthy();
+  const profile = how().getByText('Roles on the profile').parentElement;
   expect(profile.querySelector('.access__run').textContent).toBe('member');
-  expect(profile.textContent).toMatch(/used by today’s checks/);
+  expect(profile.textContent).toMatch(/used by the old checks/);
   // In the policy: Member from the member list, with nothing to remove; Helper by assignment, removable.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(false);
   expect(how().queryByRole('button', { name: 'Remove role member' })).toBeNull();
-  expect(how().getByText('as a household member with this role; set on the member list')).toBeTruthy();
+  expect(how().getByText('comes with the place')).toBeTruthy();
 });
 
 it('takes a role away through a preview in plain words, then publishes and reloads the page', async () => {
@@ -57,7 +57,7 @@ it('takes a role away through a preview in plain words, then publishes and reloa
   expect(sent('activate')).toEqual([]);
   await click(review.getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toEqual([{ revision: 4, digest: previewDigest }]);
-  expect(screen.getByRole('status').textContent).toMatch(/Published\. The policy is now revision 5\. Warnings judge by the new revision within a few seconds/);
+  expect(screen.getByRole('status').textContent).toMatch(/Published\. The policy is now revision 5\. Warnings use the new revision within a few seconds/);
   expect(reload).toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: 'Review the change' })).toBeNull();
 });
@@ -67,8 +67,8 @@ it('gives a role with an explicit household-wide assignment, and says who gains 
   person('adult-two');
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
   const options = await screen.findAllByRole('option');
-  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one device)', 'Reader', 'Older reader']);
-  expect(how().getByText(/A role with a permission bound to one device cannot be assigned yet/)).toBeTruthy();
+  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one machine)', 'Reader', 'Older reader']);
+  expect(how().getByText(/A role with a permission bound to one machine cannot be given yet/)).toBeTruthy();
   expect(options[2].getAttribute('data-combobox-disabled')).toBe('true');
   await click(options[1]);
   await click(how().getByRole('button', { name: 'Review' }));
@@ -172,11 +172,11 @@ it('edits a custom role’s name, parents and permissions, sending the stored ro
   role('tutor');
   await click(screen.getByRole('button', { name: 'Edit this role' }));
   // Nothing changed yet, so there is nothing to review.
-  expect(screen.getByRole('button', { name: 'Review changes' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: ' Reading tutor ' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Filter permissions' }), { target: { value: 'school.labels.read' } });
   await click(screen.getByRole('checkbox', { name: 'school.labels.read' }));
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'saveRole', householdId: 'home',
     role: { id: 'tutor', name: 'Reading tutor', parents: [], selectors: [], direct: ['school.items.write', 'school.notes.write', 'school.labels.read'] } } }]);
   const review = within(screen.getByRole('region', { name: 'Review the change' }));
@@ -209,12 +209,12 @@ it('shows a role’s editor switched off in Off', () => {
 
 it('creates a custom role whose id comes from its name and does not collide', async () => {
   open(<NewRolePage />, '/admin/access/new-role', '/admin/access/new-role');
-  expect(screen.getByRole('button', { name: 'Review changes' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Helper' } });
   expect(screen.getByText('helper-2')).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Story reader' } });
   expect(screen.getByText('story-reader')).toBeTruthy();
-  await click(screen.getByRole('button', { name: 'Review changes' }));
+  await click(screen.getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate).toEqual({ kind: 'saveRole', householdId: 'home', role: { id: 'story-reader', name: 'Story reader', direct: [], parents: [], selectors: [] } });
   expect(screen.getByText('Create the role “Story reader”.')).toBeTruthy();
   expect(screen.getByText('It names no permission by id.')).toBeTruthy();
@@ -231,10 +231,10 @@ it('lists the saved revisions newest first and goes back to one through the same
   expect(within(rows[0]).queryByRole('button')).toBeNull();
   expect(rows[0].textContent).toMatch(/Changed access for 1 person\./);
   expect(rows[3].textContent).toMatch(/Saved when Warn was switched on, from the member profiles and each permission’s default roles\./);
-  await click(within(rows[1]).getByRole('button', { name: 'Go back to this' }));
+  await click(within(rows[1]).getByRole('button', { name: 'Restore' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'restore', sourceRevision: 3, householdId: 'home' } }]);
   const review = within(screen.getByRole('region', { name: 'Review the change' }));
-  expect(review.getByRole('heading', { name: 'Go back to revision 3' })).toBeTruthy();
+  expect(review.getByRole('heading', { name: 'Restore revision 3' })).toBeTruthy();
   expect(review.getByText('loses').parentElement.textContent).toBe('loses finance.reports.read');
   await click(review.getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toHaveLength(1);
@@ -244,11 +244,11 @@ it('lists the saved revisions newest first and goes back to one through the same
 it('shows the history read-only in Off, and refused to somebody who is not an administrator', () => {
   open(<PolicyHistory />, '/admin/access/history', '/admin/access/history', { [POLICY]: policyInOff() });
   expect(screen.getByText(/The station is in Off/)).toBeTruthy();
-  expect(screen.getAllByRole('button', { name: 'Go back to this' }).every(button => button.disabled)).toBe(true);
+  expect(screen.getAllByRole('button', { name: 'Restore' }).every(button => button.disabled)).toBe(true);
   cleanup();
   open(<PolicyHistory />, '/admin/access/history', '/admin/access/history', { 'api/v1/admin/access': 403 });
   expect(screen.getByRole('alert').textContent).toMatch(/Only an administrator can read the access model/);
-  expect(screen.queryByRole('button', { name: 'Go back to this' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
 });
 
 it('keeps an address no page answers inside the Access view', () => {
@@ -290,7 +290,7 @@ it('lets an assignment that is not in force be taken away, and names a role that
   expect(how().getByText(/not in force: this person cannot use it as things stand/)).toBeTruthy();
   expect(how().getByRole('button', { name: 'Remove role tutor' }).disabled).toBe(false);
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
-  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one device)', 'Reader', 'Older reader']);
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one machine)', 'Reader', 'Older reader']);
 });
 
 it('holds the controls after a publish until the policy has been read again, and closes a role form opened on an older policy', async () => {
