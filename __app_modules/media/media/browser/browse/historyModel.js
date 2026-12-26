@@ -114,6 +114,46 @@ export function groupByDay(sittings, { tz, now = new Date() } = {}) {
   return days;
 }
 
+/** The hour (0-23) an instant falls in, in the household's zone; null when it has no time. */
+function hourIn(value, tz) {
+  const date = parseInstant(value);
+  if (!date) return null;
+  const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: zone(tz) }).format(date));
+  return Number.isFinite(hour) ? hour % 24 : null;
+}
+
+// Newest first, as a day's sittings are listed.
+const PARTS = [
+  { key: 'night', label: 'Night', from: 21 },
+  { key: 'evening', label: 'Evening', from: 17 },
+  { key: 'afternoon', label: 'Afternoon', from: 12 },
+  { key: 'morning', label: 'Morning', from: 5 },
+  { key: 'early', label: 'Early morning', from: 0 },
+];
+
+/** The part of the day a sitting started in: { key, label }; null when it has no start time. */
+export function partOfDay(sitting, tz) {
+  const hour = hourIn(sitting?.startedAt, tz);
+  if (hour == null) return null;
+  const { key, label } = PARTS.find((part) => hour >= part.from);
+  return { key, label };
+}
+
+/**
+ * One day's sittings (already newest first) as runs by part of the day:
+ * [{ key, label, sittings }]. A sitting with no start time joins the run before it.
+ */
+export function groupByPart(sittings, tz) {
+  const parts = [];
+  for (const sitting of Array.isArray(sittings) ? sittings : []) {
+    const part = partOfDay(sitting, tz);
+    const last = parts[parts.length - 1];
+    if (last && (!part || part.key === last.key)) last.sittings.push(sitting);
+    else parts.push({ key: part?.key ?? 'unknown', label: part?.label ?? null, sittings: [sitting] });
+  }
+  return parts;
+}
+
 function clockParts(date, tz) {
   const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: zone(tz) }).formatToParts(date);
   const period = parts.find((p) => p.type === 'dayPeriod')?.value ?? '';
