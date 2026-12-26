@@ -1,7 +1,11 @@
+import { formatDisplayRange } from '@shared-contracts/media/commands.mjs';
+
 export function buildDispatchUrl({
   deviceId,
   play,
   queue,
+  // A paged document to open: `{ contentId, page, range }`, the range being the article's first and last page.
+  document = null,
   dispatchId,
   shader,
   volume,
@@ -20,10 +24,14 @@ export function buildDispatchUrl({
 }) {
   if (!deviceId) throw new Error('buildDispatchUrl: deviceId is required');
   if (!dispatchId) throw new Error('buildDispatchUrl: dispatchId is required');
-  if (!play && !queue) throw new Error('buildDispatchUrl: play or queue is required');
+  if (!play && !queue && !document?.contentId) throw new Error('buildDispatchUrl: play, queue or document is required');
 
   const params = new URLSearchParams();
-  if (play) params.set('play', play);
+  if (document?.contentId) {
+    params.set('display', document.contentId);
+    if (document.page) params.set('page', String(document.page));
+    if (document.range) params.set('range', formatDisplayRange(document.range));
+  } else if (play) params.set('play', play);
   else {
     params.set('queue', queue);
     params.set('op', 'add');

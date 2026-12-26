@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render as renderView, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -647,5 +647,38 @@ describe('DispatchTargetPicker: smart long list (addendum 2026-11-26 (b))', () =
     castTargetState = { targetIds: ['garage-tv'], mode: 'transfer' };
     render(<DispatchTargetPicker source={film} verb="Play" />);
     expect(screen.getByTestId('picker-device-garage-tv')).toBeInTheDocument();
+  });
+});
+
+describe('a document', () => {
+  const before = fleetDevices;
+  afterEach(() => { fleetDevices = before; });
+
+  it('is offered only to screens that show documents, and a tap sends its page', async () => {
+    dispatchToTarget.mockResolvedValue(['d1']);
+    fleetDevices = [
+      { id: 'livingroom-tv', name: 'Living Room TV' },
+      { id: 'office-tv', name: 'Office TV' },
+      { id: 'panel', name: 'Hall Panel' },
+      { id: 'browser:abc', name: 'A laptop', type: 'browser' },
+      { id: 'den-speaker', name: 'Den Speaker', type: 'speaker' },
+    ];
+    const byId = new Map([
+      ['fleet:livingroom-tv', { capabilities: { reading: ['turn', 'close'] } }],
+      ['fleet:panel', { capabilities: { display: ['content'] } }],
+    ]);
+    const source = { document: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
+    renderView(<MantineProvider>
+      <FleetContext.Provider value={{ devices: fleetDevices, store: fleetStore, registry: { ...fleetRegistry, byId }, identity: null }}>
+        <DispatchTargetPicker source={source} verb="Read" />
+      </FleetContext.Provider>
+    </MantineProvider>);
+    fireEvent.click(screen.queryByText(/^More/) ?? document.body);
+    expect(screen.getByText('Living Room TV')).toBeTruthy();
+    expect(screen.getByText('Office TV')).toBeTruthy();
+    for (const name of ['Hall Panel', 'A laptop', 'Den Speaker']) expect(screen.queryByText(name)).toBeNull();
+    fireEvent.click(screen.getByText('Office TV'));
+    await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());
+    expect(dispatchToTarget.mock.lastCall[0]).toMatchObject({ targetIds: ['office-tv'], document: source.document, mode: 'fork', title: 'Kaziranga' });
   });
 });

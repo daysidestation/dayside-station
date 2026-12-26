@@ -428,3 +428,28 @@ describe('DispatchProvider — duplicate suppression', () => {
     );
   });
 });
+
+describe('DispatchProvider — a document', () => {
+  const READ = { targetIds: ['office-tv'], document: { contentId: 'komga:b1', page: 125, range: [125, 128] }, mode: 'fork', title: 'Kaziranga' };
+
+  it('goes out as a display, and Retry sends the same page again', async () => {
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'offline' });
+    const { result } = renderHook(() => useDispatch(), { wrapper });
+    let ids;
+    await act(async () => { ids = await result.current.dispatchToTarget(READ); await Promise.resolve(); });
+    expect(DaysideAPI.mock.calls[0][0]).toContain('display=komga%3Ab1&page=125&range=125-128');
+    expect(result.current.dispatches.get(ids[0]).kind).toBe('read');
+    await act(async () => { result.current.retry(ids[0]); await Promise.resolve(); });
+    expect(DaysideAPI.mock.calls[1][0]).toContain('display=komga%3Ab1&page=125&range=125-128');
+  });
+
+  it('sent again at another page is another send', async () => {
+    DaysideAPI.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useDispatch(), { wrapper });
+    await act(async () => { await result.current.dispatchToTarget(READ); });
+    await act(async () => { await result.current.dispatchToTarget(READ); });
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    await act(async () => { await result.current.dispatchToTarget({ ...READ, document: { contentId: 'komga:b1', page: 40 } }); });
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
+  });
+});
