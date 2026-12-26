@@ -1354,17 +1354,33 @@ a look reach outside this device):
    household verbs, and Move to…'s **This device**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
-   Each entry carries a mark beside its words (`household/ItemMenu.jsx`), on
-   two shared edges. Beside a pointer the ⋯ opens a dropdown at the control,
-   headed by the item's name; when More opens the rest the dropdown is placed
-   again, so it never runs past the window.
+   Each of the four first entries carries a mark beside its words
+   (`household/ItemMenu.jsx`), on two shared edges. Beside a pointer the ⋯
+   opens a dropdown at the control, headed by the item's name; its first entry
+   (what the row's ▶ does) is the one strong line and the other three step
+   back to grey. When More opens the rest the dropdown is placed again, so it
+   never runs past the window.
    On a phone (600px and under) it opens the shared bottom `Sheet`, titled
    with the item's name, over a page set well back: the first entry (Play Now,
-   or Continue) is the sheet's one filled button across its width, the others
-   are plain rows 44px tall, and **More (k)** opens the rest in the sheet,
-   below a hairline. A pick closes the sheet and returns focus to the ⋯. The
-   entries, their order, their test ids and what each does are the same in
-   both forms.
+   or Continue) is the sheet's one filled button across its width, the other
+   three are plain rows 44px tall, and **More (k)** opens the rest in the
+   sheet, below a hairline. A pick closes the sheet and returns focus to the ⋯.
+   **Behind More the entries stand in groups, not in one more run of equal
+   rows** (`ItemMenu.groupMoreEntries`): **Play** (Play here, Shuffle, Open
+   <screen>), **Queue** (Play First, Add on…), **This item** (Quality…, Open
+   detail, Keep on Phone) and **Household** (favourites, watched marks, Remove
+   from household list), each under its small label, a group with nothing in
+   it left out. In the phone's sheet each entry of a group is a row like
+   those above it, its mark and its words, one to a line and 44px tall (plain
+   words two to a line read as careless there: 0.24 to 0.26 against a limit
+   of 0.15). In the dropdown the entries of a group are plain words with no
+   mark, two to a line, words longer than twenty letters taking the whole
+   line (rows with marks read there as a grid of cards). The editions a tile stands for are a group
+   of their own after This item ("3 editions": Open edition 1, …). The
+   table's dividers are not drawn there: the labels part the groups. The
+   entries, their test ids (`<id>-verb-<kind>`, `<id>-edition-<n>`; the groups
+   are `<id>-group-<key>`) and what each does are the same in both forms, and
+   the same as before the groups.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
@@ -1629,11 +1645,60 @@ remain generic filesystem media.
 - **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
   they lie over the row's end and show when the row is pointed at or holds
   focus. On touch an index row has neither: a library's page and a source's
-  page each open with Play, Shuffle and More for the whole shelf. Every other
-  Browse row keeps its ▶ and ⋮ in view, as plain marks without a box.
-- **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
+  page each open with Play, Shuffle and More for the whole shelf.
+- **An item listing is one column of rows** (a library's films, a season's
+  episodes, an album's tracks, a folder's hymns; `BrowseView.renderRow`,
+  styles in `browse/Browse.scss`). A row is the item's picture in the shape
+  it has (a poster 2:3, an episode still 16:9, else a square), its name, and
+  under it one dimmer line: its facts and, wider than a phone, what it is
+  about, running on and cut at the row's end (`aboutLine`). Names share one
+  edge. A watched item's name steps back to grey. Rows have no chevron: every
+  row opens on a tap, a container as its page and an item as its info view.
+  - **Rows that would all show one picture lead with their number**
+    (`numberedList`: an album's tracks, a hymnbook's hymns). The header shows
+    the picture once. Such a row is one line: number, name, length, and a
+    note of what is particular to it (an artist who is not the album's,
+    "Watched", "2 min left"); the kind and the album artist are said by the
+    page. A numbered list that is all on its first page (50 rows or fewer) is
+    two columns from 1200px, read down the first and then the second.
+  - **A handful of pictured rows is larger** (`fewRows`: six or fewer, a
+    show's seasons): a bigger picture, a larger name, the facts, and two
+    lines of what it is about.
+  - **A library's page opens with Recently added** (`shelfModel.recentPathOf`:
+    `GET /api/v1/list/plex/library/sections/<n>/recentlyAdded?take=4`, read
+    and kept like a shelf summary): its four latest arrivals as larger rows,
+    then **All (k)** over the whole library in the server's order. Curated
+    before alphabetical. A library with nothing recent has no such lead.
+  - **The row's ▶ and ⋮ are marks without a box.** With a pointer they lie
+    over the row's end and show when the row is pointed at or holds focus. On
+    touch they are not drawn: a mark on every row of a page read as a column
+    of buttons. A tap opens the item, whose page has Play and every verb, and
+    **pressing and holding a row opens its menu** (`browse/rowHold.js`: half a
+    second without moving; Android's long-press context menu does the same;
+    the release is not a tap). The ⋮ stays in the page at the row's end for
+    a screen reader and to anchor the menu. An item that is on a screen keeps
+    its "On <screen>" control with its pause in view.
+  - **From 1200px with a pointer the listing has a second column, a look at
+    one row** (`browse/BrowseLook.jsx`): the row the pointer or the keyboard
+    is on, else the first row in view as the list scrolls. It shows the
+    picture at a size worth looking at, the name, the facts, the whole of
+    what it is about (eight lines at most), a numbered row's place ("Hymn
+    15"), the year and studio when the row has them, and one link, **Open
+    details** (or **Open** for a container). A numbered row's picture is the
+    header's, so the look does not repeat it; a row that is a text to sing
+    (`metadata.textKind`) shows its first verse there instead, read from
+    `GET /api/v1/info/<id>` once the pointer has rested 150ms
+    (`firstVerse`). It
+    stays in view while the list scrolls, and the row it shows is tinted.
+    Nothing in it plays. A handful of rows, a two-column numbered list and an
+    index page have no such column.
+- **Every container page has a header** (`browse/BrowseHeader.jsx`), also one
+  whose info says only that it lists (a hymnbook opened by its address).
+  A library has no picture (the server's stock drawing of its kind is not
+  shown: `browseHeaderModel.headerArt`). Otherwise: picture
   (round for an author or artist, square for an album or book, 2:3 for a show
-  or season), the name, the parent as a linked chip with its picture (a book's
+  or season, and then 160px wide above a phone's width, so it stands no
+  taller than the words and buttons beside it), the name, the parent as a linked chip with its picture (a book's
   author, an album's artist, a season's show) also when the breadcrumb above
   names the same parent, a chip for any other container the page is in only
   where neither the breadcrumb nor that chip shows it, one muted facts line
@@ -1692,9 +1757,10 @@ remain generic filesystem media.
 - **A show without a summary** shows its first season's, when that has one.
 - **A one-file book** (its single track is the book itself) shows only its
   header, no list of itself.
-- **Width**: Browse runs to 1280px on a wide screen, with its rows in two
-  columns from 1200px (index pages: one table per kind); header text keeps a
-  ~760px measure.
+- **Width**: Browse runs to 1280px on a wide screen. Index pages are one
+  table per kind; an item listing is one column beside its look (above); a
+  list with neither a sentence nor a look keeps a ~760px measure, as header
+  text does.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
@@ -1702,7 +1768,7 @@ remain generic filesystem media.
 
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
-`browse.shelf-summary-failed` (warn), `list.more-expanded` (`surface:
+`browse.shelf-summary-failed` (warn), `browse.row-hold-menu`, `list.more-expanded` (`surface:
 browse-section-<kind>`, `browse-other-sources` when the Other sources line is followed to its page).
 
 ### The info view's layout (2026-12-25)

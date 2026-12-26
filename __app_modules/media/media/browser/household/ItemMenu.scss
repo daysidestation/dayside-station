@@ -27,7 +27,11 @@
 }
 .item-menu__lead-label { display: inline-flex; align-items: center; gap: var(--mantine-spacing-xs); }
 .item-menu__divider { height: 1px; margin-block: 6px; background: var(--media-line); }
-.item-menu__label { padding-block: 6px 2px; color: var(--media-muted); font-size: 0.8125rem; }
+.item-menu__label { display: block; padding-block: 6px 0; color: var(--media-muted); opacity: 0.82; font-size: 0.8125rem; }
+// Behind More: a group is its label over its entries, each a row like the
+// ones above it.
+.item-menu__group + .item-menu__group { padding-top: 2px; }
+.item-menu__words { margin: 0; padding: 0; list-style: none; }
 
 // The page is set well back: the sheet is named for the item, and the rows
 // its edge crosses are not left half readable.
@@ -50,3 +54,18 @@
   white-space: nowrap;
 }
 .item-menu-dropdown .mantine-Menu-itemSection { color: var(--media-muted); }
+// The first verb is the dropdown's one strong entry; the other three step back.
+.item-menu-dropdown .mantine-Menu-item { color: var(--media-muted); }
+.item-menu-dropdown .item-menu-dropdown__lead {
+  color: var(--media-text);
+  font-weight: 600;
+  .mantine-Menu-itemSection { color: var(--media-text); }
+}
+// Behind More: each group's label over its entries as words, two to a line.
+.item-menu-dropdown__label { padding-bottom: 0; color: var(--media-muted); opacity: 0.82; font-size: 0.75rem; }
+.item-menu-dropdown__words {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  > [data-wide] { grid-column: 1 / -1; }
+}
+.item-menu-dropdown .item-menu-dropdown__word { min-width: 0; font-size: 0.8125rem; }

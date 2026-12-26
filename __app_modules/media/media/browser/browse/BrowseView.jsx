@@ -35,6 +35,7 @@
 // kind too. See shelfModel.js.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Text, Stack, Title } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
@@ -54,22 +55,28 @@ import { useRowExtras } from "../search/useRowLabels.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { PlayChoice } from "../search/PlayChoice.jsx";
 import { sourceIconFor, dedupeSourceRows } from "./sourceIcons.jsx";
-import { sourceRootPresentation } from "../search/resultPresentation.js";
+import { formatDuration, sourceRootPresentation } from "../search/resultPresentation.js";
 import { useDismissLayer } from "@/lib/ui/dismiss/useDismissLayer.js";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
 import { BrowseHeader } from "./BrowseHeader.jsx";
+import { BrowseLook } from "./BrowseLook.jsx";
 import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
+import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
+import { rowHoldProps } from "./rowHold.js";
 import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
 import { LibraryGroups, OtherSourcesLink, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
 import "./Browse.scss";
 
+// A library's page opens with this many of its most recent arrivals.
+const RECENT_SHOWN = 4;
+// A numbered list this short is all on its first page: two columns on a wide screen.
+const TWO_COLUMN_ROWS = 50;
 // A person page shows this many of each kind before "More (k)".
 const SECTION_SHOWN = 10;
 import { sourceLabel } from "../../../../../__capabilities/content-catalog/browser/source-labels.mjs";
@@ -126,7 +133,33 @@ function headerWorthy(item) {
   if (!item) return false;
   const type = item.type ?? item.metadata?.type;
   // A library's info names it a container only by its category.
-  return isContainer(item) || LISTABLE_TYPES.has(type) || item.metadata?.category === 'container';
+  // A page read by its address may say only that it lists (a hymnbook).
+  return isContainer(item) || LISTABLE_TYPES.has(type) || item.metadata?.category === 'container'
+    || (Array.isArray(item.capabilities) && item.capabilities.includes('listable'));
+}
+
+/**
+ * A list whose rows all carry one picture (an album's tracks, a hymnbook's
+ * hymns): the page's header shows that picture once, and each row leads with
+ * its number in its place.
+ */
+export function numberedList(items) {
+  if (!Array.isArray(items) || items.length < 2) return false;
+  const picture = items[0]?.thumbnail;
+  return !!picture && items.every((row) => row.itemType !== 'container' && row.thumbnail === picture
+    && Number(row.itemIndex ?? row.metadata?.itemIndex) > 0);
+}
+
+/** How many pictured rows still count as a handful. */
+const FEW_ROWS = 6;
+export function fewRows(items) {
+  return Array.isArray(items) && items.length > 0 && items.length <= FEW_ROWS && items.every((row) => !!row.thumbnail);
+}
+
+/** What a row says of itself in a sentence, for the wide page's third column. */
+export function aboutLine(row) {
+  const text = row?.episodeDescription ?? row?.metadata?.summary ?? row?.tagline ?? null;
+  return typeof text === 'string' && text.trim() ? text.trim() : null;
 }
 
 function splitPath(path) {
@@ -433,6 +466,76 @@ export function BrowseView({
     return sum > 0 ? sum : null;
   }, [items, total]);
 
+  // An album's tracks, a hymnbook's hymns: a number leads each row.
+  const numbered = useMemo(() => numberedList(items), [items]);
+  // A handful of pictured rows (a show's seasons): each is larger and says what it is about.
+  const few = !numbered && fewRows(items);
+  const twoColumns = numbered && total <= TWO_COLUMN_ROWS && items.length === total;
+  // Curated before alphabetical: a library's page opens with what came in last.
+  const recentPath = recentPathOf(splitPath(path).join('/'));
+  const recent = useShelfRows(recentPath ? browseListUrl(recentPath, { take: RECENT_SHOWN }) : null);
+  const recentRows = useMemo(
+    () => (recentPath && !few && !numbered ? (recent.items ?? []).filter((row) => row.id ?? row.itemId).slice(0, RECENT_SHOWN) : []),
+    [recentPath, recent.items, few, numbered],
+  );
+  // Touch: pressing and holding a row opens its menu (rowHold.js).
+  const holdState = useRef({ timer: 0, fired: false });
+  const holdProps = rowHoldProps(holdState.current, (rowElement) => {
+    const trigger = rowElement.querySelector('[data-testid^="result-more-"]');
+    if (!trigger) return;
+    log.info('browse.row-hold-menu', { contentId: rowElement.dataset.lookId ?? null });
+    trigger.click();
+  });
+  // A listing of items (not an index of shelves) on a wide screen with a
+  // pointer has a second column: a look at one row (BrowseLook.jsx). It is the
+  // row the pointer or the keyboard is on, else the first row in view.
+  const wide = useMediaQuery('(min-width: 1200px) and (hover: hover)') ?? false;
+  const isIndex = isRoot || isSources || isLibraryIndex(items);
+  const withLook = wide && !loading && !error && !hideSelfList && !isIndex && !twoColumns && !few && items.length > 0;
+  const [lookedAt, setLookedAt] = useState(null);
+  const lookedRow = withLook
+    ? ((lookedAt?.path === path && [...recentRows, ...items].find((row) => String(row.id ?? row.itemId) === lookedAt.id)) || recentRows[0] || items[0])
+    : null;
+  const lookedId = lookedRow ? String(lookedRow.id ?? lookedRow.itemId) : null;
+  const lookedIdRef = useRef(null);
+  lookedIdRef.current = lookedId;
+  const lookAt = (id) => { if (withLook && lookedIdRef.current !== String(id)) setLookedAt({ path, id: String(id) }); };
+  useEffect(() => {
+    if (!withLook) return undefined;
+    const host = findScrollHost(rootRef.current);
+    if (!host) return undefined;
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      const box = host.getBoundingClientRect();
+      const inView = (node) => { const r = node.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom; };
+      const rows = [...(rootRef.current?.querySelectorAll('[data-look-id]') ?? [])];
+      const current = rows.find((node) => node.dataset.lookId === lookedIdRef.current);
+      if (current && inView(current)) return;
+      const first = rows.find(inView);
+      if (first) setLookedAt({ path, id: first.dataset.lookId });
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(follow); };
+    host.addEventListener('scroll', onScroll, { passive: true });
+    return () => { host.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame); };
+  }, [withLook, path, rootRef]);
+  // An item row's facts line: an episode's place and length, else its kind and length, with its watch state.
+  // An item row's facts line: an episode's place and length, else its kind and length, with its watch state.
+  const factsOf = (row, id) => (
+    <RowSubtitle row={{ ...row, id }} base={episodeRows && String(row.type ?? row.metadata?.type) === 'episode'
+      ? episodeSubtitle(row)
+      : watchedSubtitle(sourceRootPresentation(episodeRows ? withoutLibrary(row) : inLibraryOf(row, headerItem)).subtitle, watchState(row))} />
+  );
+  // In a numbered list the page says the kind and the maker once: a row keeps
+  // its length, and beside it a note of what is particular to it (an artist who
+  // is not the album's, how far it has been heard).
+  const lengthOf = (row) => formatDuration(Number(row.duration ?? row.metadata?.duration));
+  const noteOf = (row) => {
+    const state = watchState(row);
+    const heard = state?.kind === 'watched' ? 'Watched' : state?.kind === 'partial' && formatDuration(state.leftSeconds) ? `${formatDuration(state.leftSeconds)} left` : null;
+    return [row.artist && row.albumArtist && row.artist !== row.albumArtist ? row.artist : null, heard].filter(Boolean).join(' · ') || null;
+  };
+
   // `tag`: the featured source's own row heads its section, so it is not a list item.
   // `lead`: the library that leads its kind: a larger name.
   const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false } = {}) => {
@@ -452,11 +555,18 @@ export function BrowseView({
             const rowIsContainer = row.itemType === 'container';
             // A source ("Movies & TV") is entered, not played: › opens it, Play lives in ⋮.
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
+            // An item's row: its picture in the shape it has, or its number.
+            const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
+            const shape = shelf || number ? null : row.thumbnail ? (row.art?.shape ?? null) : null;
+            const about = shelf ? null : aboutLine(row);
+            const watched = !shelf && watchState(row)?.kind === 'watched';
             return (
               <Tag key={id} data-testid={`browse-row-${id}`}
-                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}`}
-                onPointerEnter={rowIsContainer && !isSourceRow ? () => prefetchBrowse(id, { modifiers }) : undefined}
-                onFocus={rowIsContainer && !isSourceRow ? () => prefetchBrowse(id, { modifiers }) : undefined}>
+                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}${shelf ? '' : ' browse-row--item'}${number ? ' browse-row--numbered' : ''}${shape === 'tall' || shape === 'landscape' ? ` browse-row--${shape}` : ''}${watched ? ' browse-row--watched' : ''}${lookedId === String(id) ? ' browse-row--looked' : ''}`}
+                data-look-id={shelf ? undefined : String(id)}
+                {...(shelf ? {} : holdProps)}
+                onPointerEnter={() => { if (rowIsContainer && !isSourceRow) prefetchBrowse(id, { modifiers }); if (!shelf) lookAt(id); }}
+                onFocus={() => { if (rowIsContainer && !isSourceRow) prefetchBrowse(id, { modifiers }); if (!shelf) lookAt(id); }}>
                 <ResultRow
                   item={{ ...row, id }}
                   title={sourceRootPresentation(row).title}
@@ -475,11 +585,20 @@ export function BrowseView({
                         )}
                       </>
                     ) : null)
-                    ?? (shelf ? null : <RowSubtitle row={{ ...row, id }} base={episodeRows && String(row.type ?? row.metadata?.type) === 'episode'
-                      ? episodeSubtitle(row)
-                      : watchedSubtitle(sourceRootPresentation(episodeRows ? withoutLibrary(row) : inLibraryOf(row, headerItem)).subtitle, watchState(row))} />)}
+                    // An item: its facts, then (on a wide page) what it is about.
+                    ?? (shelf ? null : (
+                      <>
+                        {number ? (
+                          <>
+                            {lengthOf(row) && <span className="browse-row-facts">{lengthOf(row)}</span>}
+                            {noteOf(row) && <span className="browse-row-note">{noteOf(row)}</span>}
+                          </>
+                        ) : <span className="browse-row-facts">{factsOf(row, id)}</span>}
+                        {about && <span className="browse-row-about">{about}</span>}
+                      </>
+                    ))}
                   thumbnail={row.thumbnail}
-                  leading={row.thumbnail ? null : sourceIconFor(row)}
+                  leading={number ? <span className="browse-row-number">{number}</span> : row.thumbnail ? null : sourceIconFor(row)}
                   testId={`browse-open-${id}`}
                   focusId={id}
                   onTap={() => rowIsContainer ? openContainer(row, id) : openDetail(id)}
@@ -583,11 +702,11 @@ export function BrowseView({
         <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="Nothing here yet" />
       )}
 
-      {!loading && !error && !hideSelfList && (sections
+      {!loading && !error && !hideSelfList && (() => { let listing = (sections
         ? sections.map((section) => (
           <section key={section.key} aria-label={section.label} data-testid={`browse-section-${section.key}`}>
             <Text component="h2" className="browse-section-title">{section.label} ({section.items.length})</Text>
-            <ul className="browse-list">
+            <ul className="browse-list browse-list--items browse-list--plain">
               <TopMoreList items={section.items} n={SECTION_SHOWN} getId={(row) => row.id ?? row.itemId}
                 keepIds={focusedId ? [focusedId] : []} moreAs="li" testId={`browse-section-${section.key}`}
                 onExpand={(counts) => mediaLog.listMoreExpanded({ surface: `browse-section-${section.key}`, ...counts })}
@@ -641,10 +760,42 @@ export function BrowseView({
           </div>
         )
         : (
-          <ul className="browse-list">
+          <ul className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
+            // A short numbered list reads down its first column, then its second.
+            style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>
             {items.map((row) => renderRow(row))}
           </ul>
-        ))}
+        ));
+        // A library: its latest arrivals lead, larger, then the whole of it under its count.
+        if (recentRows.length > 0 && !sections && !isIndex) {
+          listing = (
+            <>
+              <section className="browse-recent" aria-label="Recently added" data-testid="browse-recent">
+                <Text component="h2" className="browse-section-title">Recently added</Text>
+                <ul className="browse-list browse-list--items browse-list--few">
+                  {recentRows.map((row) => renderRow(row))}
+                </ul>
+              </section>
+              <section className="browse-all" aria-label="All" data-testid="browse-all">
+                <Text component="h2" className="browse-section-title">{`All (${Number(total).toLocaleString('en-US')})`}</Text>
+                {listing}
+              </section>
+            </>
+          );
+        }
+        if (!lookedRow) return listing;
+        const id = lookedRow.id ?? lookedRow.itemId;
+        const container = lookedRow.itemType === 'container';
+        return (
+          <div className="browse-listing">
+            <div className="browse-listing__rows">{listing}</div>
+            <BrowseLook row={lookedRow} title={sourceRootPresentation(lookedRow).title}
+              facts={numbered ? [lengthOf(lookedRow), noteOf(lookedRow)].filter(Boolean).join(' · ') : factsOf(lookedRow, id)}
+              place={numbered ? (lookedRow.terms?.ordinal ?? null) : null} shared={numbered} about={aboutLine(lookedRow)} container={container}
+              onOpen={() => (container ? openContainer(lookedRow, id) : openDetail(id))} />
+          </div>
+        );
+      })()}
       {appendError && (
         <StateMessage state="error" role="alert" detail="More titles couldn't be loaded.">
           <Button ref={retryButtonRef} density="compact" variant="secondary"

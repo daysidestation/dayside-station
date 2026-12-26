@@ -89,7 +89,9 @@ export function headerShape(item) {
 
 /** The header picture: the poster/thumb, else the background art. */
 export function headerArt(item) {
-  return item?.thumbnail || item?.image || item?.metadata?.art || null;
+  const art = item?.thumbnail || item?.image || item?.metadata?.art || null;
+  // A library has the server's stock drawing of its kind, not a picture of its own.
+  return art && /\/:\/resources\//.test(String(art)) ? null : art;
 }
 
 /**

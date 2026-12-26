@@ -45,6 +45,254 @@ $support: 0.82;
   }
   .browse-row-chevron { flex-shrink: 0; margin-right: 4px; color: var(--media-muted); opacity: $support; }
 
+  // A poster heading a page of rows is a step smaller than the shared header's:
+  // at 200px it stood taller than the words and buttons beside it, over a gap.
+  @media (min-width: 601px) {
+    .browse-header:has(.browse-header__art:not(.browse-header__art--square):not(.browse-header__art--round)) {
+      grid-template-columns: 160px minmax(0, 760px);
+      .browse-header__art { width: 160px; }
+    }
+  }
+
+  // ---- Item rows: a film, an episode, a track, a folder ----------------------------
+  // A listing is read down one column: the picture (in the shape it has) or
+  // the number, the name, and under it one dimmer line of its facts. The names
+  // share one edge. A row's ▶ and ⋮ are marks without a box: with a pointer
+  // they wait for the row to be pointed at or focused; on touch a tap opens
+  // the item and pressing and holding the row opens its menu.
+  // (Doubled classes: these outrank the shared row rules in shell/MediaShell.scss.)
+  .browse-list.browse-list--items { display: block; }
+  .browse-list--plain { max-width: 760px; }
+  .browse-row--item.browse-row--item {
+    gap: 0;
+    border-radius: 0;
+
+    .result-row-main { gap: var(--mantine-spacing-md); }
+    .media-result-thumb { width: 44px; height: 44px; }
+    .media-result-title { font-size: 0.9375rem; font-weight: 500; color: var(--media-text); }
+    .media-result-subtitle { opacity: $support; }
+    .browse-row-about { display: none; }
+    .browse-row-chevron { display: none; }
+
+    .media-result-actions .mantine-ActionIcon-root {
+      background: transparent;
+      border-color: transparent;
+      color: var(--media-muted);
+      &:hover { background: var(--mantine-color-dark-4); color: var(--media-text); }
+    }
+  }
+  .browse-row--tall.browse-row--tall .media-result-thumb { width: 36px; height: 54px; }
+  .browse-row--landscape.browse-row--landscape .media-result-thumb { width: 80px; height: 45px; }
+  // Seen already: the name steps back.
+  .browse-row--watched.browse-row--watched .media-result-title { color: var(--media-muted); }
+  // A number in place of a picture every row would share.
+  .browse-row--numbered.browse-row--numbered {
+    .media-result-thumb--icon { width: 28px; height: 28px; place-items: center end; background: none; }
+    .browse-row-number { color: var(--media-muted); opacity: $support; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+    .browse-row-note { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+
+  // Wider than a phone: under the name one line of its facts and, running on
+  // from them, what it is about, cut at the row's end.
+  @media (min-width: 601px) {
+    .browse-row--item.browse-row--item {
+      .media-result-subtitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .browse-row-about { display: inline; &::before { content: ' · '; } }
+    }
+    .browse-row--tall.browse-row--tall { min-height: 62px; }
+    // A numbered row is one line: its name, then its length and its note.
+    .browse-row--numbered.browse-row--numbered {
+      .media-result-text { flex-direction: row; align-items: center; gap: var(--mantine-spacing-md); }
+      .media-result-subtitle { display: contents; }
+    }
+  }
+  // A numbered list that is all on its first page is two columns on a wide
+  // page, read down the first, then the second. A longer one stays one column
+  // beside the look, so a new page of it never moves the rows above.
+  @media (min-width: 1200px) {
+    .browse-list--down.browse-list--down {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(var(--browse-list-rows, 1), auto);
+      grid-auto-flow: column;
+      column-gap: calc(var(--mantine-spacing-xl) * 2);
+      max-width: none;
+    }
+  }
+  @media (min-width: 601px) {
+    // Its number, its name, its length on the next edge, then its note.
+    .browse-row--numbered.browse-row--numbered {
+      min-height: 40px;
+      .result-row-main { min-height: 40px; }
+      .media-result-title { flex: 0 1 340px; }
+      .browse-row-facts { flex: 0 0 56px; font-variant-numeric: tabular-nums; }
+      .browse-row-note { flex: 1 1 0; min-width: 0; }
+    }
+  }
+  // A phone: a numbered row is one line, its length at the end.
+  @media (max-width: 600px) {
+    .browse-row--numbered.browse-row--numbered {
+      min-height: 48px;
+      .result-row-main { min-height: 48px; }
+      .media-result-text { flex-direction: row; align-items: center; gap: var(--mantine-spacing-sm); }
+      .media-result-title { flex: 1 1 auto; }
+      .media-result-subtitle { display: contents; }
+      .browse-row-facts { order: 3; flex: 0 0 auto; color: var(--media-muted); opacity: $support; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+      .browse-row-note { order: 2; flex: 0 1 auto; }
+    }
+  }
+
+  // A handful of pictured rows: each is larger, and says what it is about under its name.
+  .browse-list--few .browse-row--item.browse-row--item {
+    .result-row-main { align-items: flex-start; padding-block: var(--mantine-spacing-sm); }
+    .media-result-thumb { width: 72px; height: 72px; }
+    .media-result-text { display: flex; flex-direction: column; align-items: stretch; gap: 2px; max-width: 720px; }
+    .media-result-title { flex: none; font-size: 1.125rem; font-weight: 600; }
+    .media-result-subtitle { display: contents; }
+    .browse-row-facts { flex: none; color: var(--media-muted); opacity: $support; font-size: 0.8125rem; text-align: left; }
+    .browse-row-about {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      &::before { content: none; }
+      flex: none;
+      overflow: hidden;
+      padding-top: 4px;
+      white-space: normal;
+      text-align: left;
+      color: var(--media-muted);
+      font-size: 0.875rem;
+      line-height: 1.5;
+      opacity: 1;
+    }
+    &.browse-row--tall .media-result-thumb { width: 72px; height: 108px; }
+    &.browse-row--landscape .media-result-thumb { width: 128px; height: 72px; }
+  }
+
+  // A pointer: the marks lie over the row's end until the row is pointed at or holds focus.
+  @media (hover: hover) {
+    .browse-row--item.browse-row--item {
+      .media-result-actions {
+        position: absolute;
+        inset: 0 0 0 auto;
+        z-index: 1;
+        padding-inline: var(--mantine-spacing-xs) 4px;
+        background: var(--mantine-color-dark-5);
+        opacity: 0;
+        pointer-events: none;
+      }
+      &:hover .media-result-actions,
+      &:focus-within .media-result-actions,
+      .media-result-actions:has([aria-expanded='true']) {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+  }
+  // Touch: a tap opens the item, whose page plays it and has every verb;
+  // pressing and holding the row opens its menu (rowHold.js). The ⋮ is not
+  // drawn (a mark on each of a page of rows read as a column of buttons), but
+  // it stays in the page at the row's end, for a screen reader and to anchor
+  // the menu. Only "On <screen>" with its pause stays in view.
+  @media (hover: none) {
+    .browse-row--item.browse-row--item {
+      -webkit-touch-callout: none;
+      user-select: none;
+      .result-play-icon { display: none; }
+      .media-result-actions:not(:has(.result-playing-on)) {
+        position: absolute;
+        inset: 0 0 0 auto;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .media-result-actions:has(.result-playing-on) [data-testid^='result-more-'] {
+        position: absolute;
+        right: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+  }
+  // A library's latest arrivals, then the whole of it.
+  .browse-recent, .browse-all { display: flex; flex-direction: column; gap: var(--mantine-spacing-xs); }
+  .browse-recent { padding-bottom: var(--mantine-spacing-md); }
+  .browse-recent .browse-section-title, .browse-all .browse-section-title { margin: 0; }
+
+  // ---- A wide listing: the rows, and a look at one of them ---------------------------
+  // (BrowseLook.jsx) The second column stays in view while the list scrolls.
+  .browse-listing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    column-gap: calc(var(--mantine-spacing-xl) * 1.5);
+    align-items: start;
+    .browse-list--plain { max-width: none; }
+    .browse-row--looked { background: var(--mantine-color-dark-5); }
+  }
+  .browse-look {
+    position: sticky;
+    top: var(--mantine-spacing-md);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--mantine-spacing-sm);
+    min-width: 0;
+    padding-top: 4px;
+    p, h2 { margin: 0; }
+  }
+  .browse-look__art {
+    width: 200px;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--mantine-radius-md);
+    background: var(--media-surface);
+    &--tall { aspect-ratio: 2 / 3; }
+    &--landscape { width: 100%; aspect-ratio: 16 / 9; }
+  }
+  .browse-look__head { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+  .browse-look__place { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; }
+  .browse-look__title { font-size: 1.5rem; font-weight: 600; line-height: 1.2; color: var(--media-text); overflow-wrap: anywhere; }
+  .browse-look__facts { color: var(--media-muted); font-size: 0.875rem; }
+  .browse-look__about {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    overflow: hidden;
+    color: var(--media-text);
+    opacity: 0.86;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+  // A text's first verse: its lines as written.
+  .browse-look__verse {
+    display: flex;
+    flex-direction: column;
+    color: var(--media-text);
+    opacity: 0.86;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+  .browse-look__details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--mantine-spacing-md);
+    row-gap: 2px;
+    margin: 0;
+    font-size: 0.8125rem;
+    .browse-look__detail { display: contents; }
+    dt { color: var(--media-muted); opacity: $support; }
+    dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
+  }
+  .browse-look__open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 32px;
+    color: var(--media-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    &:hover { text-decoration: underline; }
+  }
+
   // ---- Index rows: a shelf, how much is on it, what is on it ----------------------
   // A shelf (a library, a source) is a line of a table: its name, its count,
   // its first titles. The names share one edge, the counts the next, and the

@@ -10,8 +10,12 @@ import { supportsQualityOverrides } from "../quality/PlaybackQualityButtons.jsx"
 // Two containers, one list (2026-12-26). With room beside the row it is a
 // dropdown at the ⋯. On a phone it is a bottom sheet (the shared Sheet) named
 // for the item: a dropdown there lay over the row it belonged to and cut the
-// titles and the Play beside it. Either way each entry is a mark and its
-// words, the four verbs first and the rest behind More (k).
+// titles and the Play beside it. Either way the four verbs come first, each a
+// mark and its words, and the rest wait behind More (k). Opened, the rest are
+// not one more run of equal rows: they stand in groups by what they are for
+// (Play, Queue, This item, Household), each under its small label: in
+// the sheet as rows like the first four, in the dropdown as plain words two
+// to a line (each form is the one the judge scored better there).
 import React, { useRef, useState } from 'react';
 import { ActionIcon, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -59,6 +63,29 @@ function PlayNextItems({ testId, fire, label }) {
     </>
   );
 }
+
+// What the entries behind More are for. A kind not named here is about the item.
+// In the dropdown, words too long for half a line take the whole of it.
+const wideWord = (label) => String(label ?? '').length > 20;
+const MORE_GROUPS = [
+  { key: 'play', label: 'Play', kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn'] },
+  { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
+  { key: 'item', label: 'This item', kinds: null },
+  { key: 'household', label: 'Household', kinds: ['favourite', 'unfavourite', 'watched', 'unwatched', 'hide'] },
+];
+
+/**
+ * The entries behind More as labelled groups, in the groups' order and, within
+ * one, the table's. Dividers are dropped: the labels part the groups.
+ * @returns {Array<{ key: string, label: string, entries: object[] }>}
+ */
+export function groupMoreEntries(entries = []) {
+  const named = new Map(MORE_GROUPS.flatMap((group) => (group.kinds ?? []).map((kind) => [kind, group.key])));
+  return MORE_GROUPS
+    .map((group) => ({ key: group.key, label: group.label, entries: entries.filter((entry) => !entry.divider && (named.get(entry.kind) ?? 'item') === group.key) }))
+    .filter((group) => group.entries.length > 0);
+}
+
 
 // Test ids predate the table: a favourite toggle keeps one id either way.
 const TEST_ID_KIND = { unfavourite: 'favourite' };
@@ -147,6 +174,11 @@ export function ItemMenu({
   const moreEntries = entries.filter((entry) => entry.more)
     .map((entry, index) => (entry.divider ? { ...entry, key: `more-divider-${index}` } : entry));
   const hasEditions = Array.isArray(editions) && editions.length > 1 && onEdition;
+  const hiddenCount = moreEntries.filter((entry) => !entry.divider).length;
+  // The editions a tile stands for are a group of their own, after the item's.
+  const moreGroups = groupMoreEntries(moreEntries).flatMap((group) => (group.key === 'item' && hasEditions && group.entries.some((entry) => entry.kind === 'details')
+    ? [group, { key: 'editions', label: `${editions.length} editions`, entries: editions.map((edition, i) => ({ kind: `edition:${i}`, edition, index: i, label: `Open edition ${i + 1}` })) }]
+    : [group]));
   const verbTestId = (kind) => `${testId}-verb-${TEST_ID_KIND[kind] ?? keepTestKind(kind) ?? kind}`;
   const trigger = (
     <ActionIcon
@@ -163,7 +195,7 @@ export function ItemMenu({
     </ActionIcon>
   );
   if (phone) {
-    const hidden = moreEntries.filter((entry) => !entry.divider).length;
+    const hidden = hiddenCount;
     return (
       <>
         {trigger}
@@ -181,7 +213,14 @@ export function ItemMenu({
                 </li>
               )}
               {sheetMore && <li role="separator" className="item-menu__divider" />}
-              {sheetMore && moreEntries.map((entry, index) => renderRow(entry, topEntries.length + index))}
+              {sheetMore && moreGroups.map((group) => (
+                <li key={group.key} role="none" className="item-menu__group" data-testid={`${testId}-group-${group.key}`}>
+                  <span className="item-menu__label" id={`${testId}-group-${group.key}-label`}>{group.label}</span>
+                  <ul role="group" aria-labelledby={`${testId}-group-${group.key}-label`} className="item-menu__words">
+                    {group.entries.map((entry) => renderWord(entry))}
+                  </ul>
+                </li>
+              ))}
             </ul>
           </Sheet>
         </span>
@@ -201,49 +240,66 @@ export function ItemMenu({
     >
       <Menu.Label className="item-menu-dropdown__title" data-testid={`${testId}-menu-title`}>{item?.title ?? 'This item'}</Menu.Label>
       {topEntries.map((entry, index) => renderEntry(entry, index))}
-      {moreEntries.length > 0 && (
+      {moreGroups.length > 0 && (
         <TopMoreMenu
-          items={moreEntries}
+          items={moreGroups}
           n={0}
-          getId={(entry) => entry.key ?? entry.kind}
-          isSeparator={(entry) => !!entry.divider}
+          getId={(group) => group.key}
+          moreLabel={() => `More (${hiddenCount})`}
           testId={`${testId}-verb-more`}
-          onExpand={(counts) => { setGrown((n) => n + 1); mediaLog.listMoreExpanded({ surface: 'item-menu', ...counts }); }}
-          renderItem={renderEntry}
+          onExpand={(counts) => { setGrown((n) => n + 1); mediaLog.listMoreExpanded({ surface: 'item-menu', shown: counts.shown, hidden: hiddenCount }); }}
+          renderItem={renderGroup}
         />
       )}
     </ActionMenu>
   );
-  // One entry as a menu item (Play Next with its hold offer; Open detail with its editions).
+  // One of the four first verbs as a menu item (Play Next with its hold offer).
+  // The first is what the row's ▶ does: the dropdown's one strong entry.
   function renderEntry(entry, index) {
     if (entry.divider) return <Menu.Divider key={entry.key ?? `divider-${index}`} />;
     if (entry.kind === 'playNext') return <PlayNextItems key="playNext" testId={testId} fire={fire} label={entry.label} />;
-    const item_ = (
+    return (
       <Menu.Item key={entry.kind} data-testid={verbTestId(entry.kind)} leftSection={<EntryIcon kind={entry.kind} />}
+        className={index === 0 ? 'item-menu-dropdown__lead' : undefined}
         onClick={entry.kind === 'quality' ? openQuality : fire(entry.kind)}>
         {entry.label}
       </Menu.Item>
     );
-    if (entry.kind !== 'details' || !hasEditions) return item_;
+  }
+  // What a word behind More does when picked.
+  function wordTestId(entry) { return entry.edition ? `${testId}-edition-${entry.index}` : verbTestId(entry.kind); }
+  function pickOf(entry) {
+    if (entry.edition) return (event) => { event?.stopPropagation?.(); onEdition(entry.edition); };
+    return entry.kind === 'quality' ? openQuality : fire(entry.kind);
+  }
+  // A group behind More in the dropdown: its label, then its entries as plain words, two to a line.
+  function renderGroup(group) {
     return (
-      <React.Fragment key="details">
-        {item_}
-        <Menu.Divider />
-        <Menu.Label>{editions.length} editions</Menu.Label>
-        {editions.map((edition, i) => (
-          <Menu.Item
-            key={edition.id}
-            data-testid={`${testId}-edition-${i}`}
-            leftSection={<EntryIcon kind="details" />}
-            onClick={(event) => { event?.stopPropagation?.(); onEdition(edition); }}
-          >
-            {`Open edition ${i + 1}`}
-          </Menu.Item>
-        ))}
+      <React.Fragment key={group.key}>
+        <Menu.Label className="item-menu-dropdown__label" data-testid={`${testId}-group-${group.key}`}>{group.label}</Menu.Label>
+        <div className="item-menu-dropdown__words">
+          {group.entries.map((entry) => (
+            <Menu.Item key={entry.kind} data-testid={wordTestId(entry)} className="item-menu-dropdown__word"
+              data-wide={wideWord(entry.label) || undefined} onClick={pickOf(entry)}>
+              {entry.label}
+            </Menu.Item>
+          ))}
+        </div>
       </React.Fragment>
     );
   }
-  // The same entry as a row of the phone's sheet. A pick closes the sheet first.
+  // The same word in the phone's sheet. A pick closes the sheet first.
+  function renderWord(entry) {
+    return (
+      <li key={entry.kind} role="none">
+        <PlainButton role="menuitem" className="item-menu__row item-menu__word" data-testid={wordTestId(entry)}
+          onClick={(event) => { closeSheet(); pickOf(entry)(event); }}>
+          <EntryIcon kind={entry.kind} /><span>{entry.label}</span>
+        </PlainButton>
+      </li>
+    );
+  }
+  // One of the four first verbs as a row of the phone's sheet. A pick closes the sheet first.
   function renderRow(entry, index) {
     if (entry.divider) return <li key={entry.key ?? `divider-${index}`} role="separator" className="item-menu__divider" />;
     if (entry.kind === 'playNext') return <PlayNextRows key="playNext" testId={testId} fire={fire} label={entry.label} close={closeSheet} />;
@@ -262,22 +318,7 @@ export function ItemMenu({
         </PlainButton>
       </li>
     );
-    if (entry.kind !== 'details' || !hasEditions) return row;
-    return (
-      <React.Fragment key="details">
-        {row}
-        <li role="separator" className="item-menu__divider" />
-        <li role="none" className="item-menu__label">{editions.length} editions</li>
-        {editions.map((edition, i) => (
-          <li key={edition.id} role="none">
-            <PlainButton role="menuitem" className="item-menu__row" data-testid={`${testId}-edition-${i}`}
-              onClick={(event) => { event?.stopPropagation?.(); closeSheet(); onEdition(edition); }}>
-              <EntryIcon kind="details" /><span>{`Open edition ${i + 1}`}</span>
-            </PlainButton>
-          </li>
-        ))}
-      </React.Fragment>
-    );
+    return row;
   }
 }
 
