@@ -37,6 +37,8 @@ describe('formatDuration / formatLeft', () => {
     expect(formatLeft(720, 2760)).toBe('34 min left');
     expect(formatLeft(0, 7200)).toBe('2 h left');
     expect(formatLeft(7190, 7200)).toBe('almost done');
+    expect(formatLeft(8, 35)).toBe('under a minute left');
+    expect(formatLeft(33, 35)).toBe('almost done');
     expect(formatLeft(10, null)).toBeNull();
   });
 });

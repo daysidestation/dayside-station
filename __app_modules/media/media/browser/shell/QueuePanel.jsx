@@ -143,6 +143,34 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     return playedEarlier;
   }
 
+  const reportedRepeat = snapshot?.config?.repeat ?? 'off';
+  const repeat = repeatIntent?.showIntent ? repeatIntent.value : reportedRepeat;
+  const intentAttr = (v) => (showsIntent(v?.state) ? v.state : undefined);
+  const repeatCue = intentCue(repeatIntent);
+  const repeatWords = intentWords(repeatIntent);
+  // One item playing alone can still loop: "all" and "one" mean the same for
+  // it, so the button is on or off (on asks for "one").
+  const soloRepeat = !locked.has('repeat') && (
+    <>
+      <Button
+        data-testid="queue-repeat"
+        size="compact-sm"
+        className="queue-tool queue-tool--solo"
+        variant={repeat !== 'off' ? 'light' : 'subtle'}
+        color="gray"
+        aria-pressed={repeat !== 'off'}
+        data-intent={intentAttr(repeatIntent)}
+        leftSection={<IconRepeatOnce size={16} aria-hidden />}
+        disabled={!controlsAvailable}
+        onClick={() => dispatch(() => config.setRepeat?.(askedNow('repeat', reportedRepeat) === 'off' ? 'one' : 'off'))}
+      >
+        Repeat this
+      </Button>
+      {repeatCue && <span className="media-sr-only" role="status" data-testid="queue-toggle-cue">{repeatCue}</span>}
+      {repeatWords && <Text size="xs" className="queue-toggle-words" role="status" data-testid="queue-toggle-words">{repeatWords}</Text>}
+    </>
+  );
+
   if (!q || !Array.isArray(q.items) || q.items.length === 0) {
     // A single dispatched item plays with an empty queue array (the device
     // has no up-next list) — "Queue is empty, add something" then reads as a
@@ -157,8 +185,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
               ? 'Nothing queued up next.'
               : remoteId ? 'The queue is empty.' : 'The queue is empty. Add something from Search or Browse.'}
           </Text>
-          {/* A single playing item still ends: its end-of-queue choice applies. */}
-          {playingSolo && <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />}
+          {playingSolo && soloRepeat}
+          {/* A single playing item still ends, unless it repeats: its end-of-queue choice applies. */}
+          {playingSolo && repeat === 'off' && <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />}
         </div>
         {editNotes}
         {playedEarlier}
@@ -168,15 +197,16 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
 
   // A queue of only what plays now has nothing to list: its one row would
   // repeat the title, art and "Now" the player above already shows (peek UX,
-  // 2026-11-27). What comes after it is the end-of-queue choice; Shuffle and
-  // Repeat return once there is a second item.
+  // 2026-11-27). It keeps Repeat, to loop it, and (while it does not) the end-of-queue choice;
+  // Shuffle and Clear return once there is a second item.
   const onlyCurrent = q.items.length === 1 && q.currentIndex === 0
     && !!snapshot?.currentItem && q.items[0]?.contentId === snapshot.currentItem.contentId;
   if (onlyCurrent) {
     return (
       <div data-testid="queue-panel" className="queue-panel queue-panel--solo" data-solo="true">
         {editNotes}
-        <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />
+        {soloRepeat}
+        {repeat === 'off' && <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />}
         {playedEarlier}
       </div>
     );
@@ -296,12 +326,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     );
   };
   const reportedShuffle = !!snapshot.config?.shuffle;
-  const reportedRepeat = snapshot.config?.repeat ?? 'off';
   const shuffle = shuffleIntent?.showIntent ? !!shuffleIntent.value : reportedShuffle;
-  const repeat = repeatIntent?.showIntent ? repeatIntent.value : reportedRepeat;
-  const intentAttr = (v) => (showsIntent(v?.state) ? v.state : undefined);
-  const toggleCue = intentCue(repeatIntent) ?? intentCue(shuffleIntent);
-  const toggleWords = intentWords(repeatIntent) ?? intentWords(shuffleIntent);
+  const toggleCue = repeatCue ?? intentCue(shuffleIntent);
+  const toggleWords = repeatWords ?? intentWords(shuffleIntent);
 
   return (
     <div data-testid="queue-panel" className="queue-panel">

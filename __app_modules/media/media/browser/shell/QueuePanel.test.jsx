@@ -182,8 +182,8 @@ it('a row opens its info view; its ⋯ holds Play Now and the edits from the one
   expect(jump).toHaveBeenCalledWith('q1');
 });
 
-const mountRemote = (snapshot) => {
-  const controller = { getSnapshot: () => snapshot, subscribe: () => () => {}, queue: {}, config: {} };
+const mountRemote = (snapshot, config = {}) => {
+  const controller = { getSnapshot: () => snapshot, subscribe: () => () => {}, queue: {}, config };
   return render(
     <MantineProvider>
       <PeekContext.Provider value={{ getController: () => controller }}>
@@ -195,7 +195,7 @@ const mountRemote = (snapshot) => {
   );
 };
 
-it('a queue of only what plays now lists nothing: no count, no row, no Shuffle/Repeat/Clear; the end choice and history stay (peek UX 2026-11-27)', () => {
+it('a queue of only what plays now lists nothing: no count, no row, no Shuffle/Clear; Repeat, the end choice and history stay (peek UX 2026-11-27)', () => {
   const only = { queueItemId: 'q1', contentId: 'plex:purgatory', title: 'Purgatory' };
   mountRemote({ state: 'playing', currentItem: { contentId: 'plex:purgatory', title: 'Purgatory' }, queue: { items: [only], currentIndex: 0 }, config: {} });
   expect(screen.getByTestId('queue-panel')).toBeInTheDocument();
@@ -206,6 +206,31 @@ it('a queue of only what plays now lists nothing: no count, no row, no Shuffle/R
   expect(screen.queryByTestId('queue-clear')).toBeNull();
   expect(screen.getByTestId('queue-end-choice')).toBeInTheDocument();
   expect(screen.getByTestId('played-history-owner')).toHaveTextContent('tv-a');
+});
+
+it.each([
+  ['its own one-item queue', { items: [{ queueItemId: 'q1', contentId: 'plex:clip', title: 'Clip' }], currentIndex: 0 }],
+  ['an empty queue', { items: [], currentIndex: -1 }],
+])('one item playing alone with %s can be repeated, and turned off again', (_name, queue) => {
+  for (const [reported, pressed, asked] of [['off', 'false', 'one'], ['one', 'true', 'off'], ['all', 'true', 'off']]) {
+    const setRepeat = vi.fn();
+    const view = mountRemote({ state: 'playing', currentItem: { contentId: 'plex:clip', title: 'Clip' }, queue, config: { repeat: reported } }, { setRepeat });
+    const button = screen.getByRole('button', { name: 'Repeat this' });
+    expect(button).toHaveAttribute('aria-pressed', pressed);
+    // Repeating, it never ends: no choice of what happens then.
+    expect(Boolean(screen.queryByTestId('queue-end-choice'))).toBe(reported === 'off');
+    fireEvent.click(button);
+    expect(setRepeat).toHaveBeenCalledWith(asked);
+    view.unmount();
+  }
+});
+
+it('offers no repeat for one item on a speaker that locks it, nor on a screen with nothing playing', () => {
+  const locked = mountRemote({ state: 'playing', currentItem: { contentId: 'plex:clip' }, queue: { items: [], currentIndex: -1 }, config: { locked: ['repeat'] } });
+  expect(screen.queryByTestId('queue-repeat')).toBeNull();
+  locked.unmount();
+  mountRemote({ state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1 }, config: {} });
+  expect(screen.queryByTestId('queue-repeat')).toBeNull();
 });
 
 it('a one-item queue that is not playing yet still lists its item', () => {

@@ -2450,7 +2450,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       (executionOrder.length > 1 && executionOrder[0] === executionOrder[1])
       || (repeatMode === 'all' && queueSnapshot.items.length === 1 && executionOrder.length === 1)
     );
-    if (isQueue && repeatMode === 'one') {
+    // Repeat one also holds for an item sent on its own, not only in a queue.
+    if (repeatMode === 'one') {
       restartNativeVisit(mediaKey);
     } else if (isQueue) {
       advance();
