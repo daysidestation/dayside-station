@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { resolve } from 'node:path';
 import { assessRelease, proofResults, requiredChecks, requiredDocs } from './api-iam-acceptance.mjs';
 
 const build = 'a'.repeat(64);
@@ -21,6 +22,23 @@ it('reports only the evidence for a single reviewed candidate', () => {
   expect(clean.summary.docs).toEqual(requiredDocs);
 });
 
+it('requires refusal at dispatch as well as detection by the inventory', () => {
+  for (const check of ['unclassifiedMethod', 'unknownOperation', 'unknownVariant']) {
+    const row = evidence();
+    delete row.observations.checks[check];
+    expect(assessRelease(row), check).toEqual({ ready: false, failures: ['observations'], summary: null });
+  }
+});
+
+it('requires both the Admin controls and decisions that enforce their scope', () => {
+  for (const check of ['targetSelection', 'enrolledPhones', 'missingTarget', 'groupChange',
+    'workloadReview', 'agentRevocation', 'contentLimits']) {
+    const row = evidence();
+    delete row.observations.checks[check];
+    expect(assessRelease(row), check).toEqual({ ready: false, failures: ['observations'], summary: null });
+  }
+});
+
 it('rejects a partial or substituted rehearsal even when the aggregate says it passed', () => {
   for (const scenarios of [1, 9, { 'meal-capture': true }, { ...evidence().journeys.scenarios, 'shared-tv': false }]) {
     const row = evidence();
@@ -41,6 +59,10 @@ it('incomplete or unsafe evidence blocks closure', () => {
     row => { row.observations.checks.simulation = false; },
     row => { row.observations.checks.evaluatorRecovery = false; },
     row => { row.observations.checks.phoneEnforced = false; },
+    row => { delete row.observations.checks.browser; },
+    row => { delete row.observations.checks.memberSession; },
+    row => { row.observations.checks.memberSession = false; },
+    row => { row.observations.checks.browser = false; },
     row => { row.observations.checks.isolation = false; },
     row => { row.journeys.build = 'b'.repeat(64); },
     row => { row.coverage.build = 'b'.repeat(64); },
@@ -78,4 +100,38 @@ it('requires the named assertion in its own suite and ignores private test outpu
   expect(checks.revocation).toBe(false);
   expect(JSON.stringify(checks)).not.toContain('CANARY');
   expect(proofResults([suite(file, 'passed')]).revocation).toBe(true);
+});
+
+it('requires one real browser pass for the named Admin and Explorer journey', () => {
+  function report() {
+    return { config: { rootDir: resolve('tests') }, errors: [], suites: [{ specs: [{
+      file: 'isolated/e2e/apiIamAcceptance.runtime.test.mjs', title: 'same context same decision',
+      tests: [{ projectName: 'default', expectedStatus: 'passed', status: 'expected',
+        results: [{ status: 'passed', stdout: ['CANARY'] }] }],
+    }] }] };
+  }
+  expect(proofResults([]).browser).toBe(false);
+  expect(proofResults([], report()).browser).toBe(true);
+  const paired = report();
+  const member = structuredClone(paired.suites[0].specs[0]);
+  member.file = 'isolated/e2e/iamAdmin.runtime.test.mjs';
+  member.title = 'applies a role and its revocation to the next request in one member session';
+  paired.suites.push({ specs: [member] });
+  expect(proofResults([], paired)).toMatchObject({ browser: true, memberSession: true });
+  member.tests[0].results[0].status = 'skipped';
+  expect(proofResults([], paired)).toMatchObject({ browser: true, memberSession: false });
+  expect(JSON.stringify(proofResults([], report()))).not.toContain('CANARY');
+  for (const change of [
+    row => { row.errors.push({ message: 'CANARY' }); },
+    row => { row.suites[0].specs[0].file = 'other.test.mjs'; },
+    row => { row.suites[0].specs[0].title = 'some other test'; },
+    row => { row.suites[0].specs[0].tests[0].results[0].status = 'skipped'; },
+    row => { row.suites[0].specs[0].tests[0].expectedStatus = 'failed'; },
+    row => { row.suites[0].specs[0].tests[0].status = 'flaky'; },
+    row => { row.suites.push(row.suites[0]); },
+  ]) {
+    const result = report();
+    change(result);
+    expect(proofResults([], result).browser).toBe(false);
+  }
 });

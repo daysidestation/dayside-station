@@ -76,6 +76,8 @@ In a simulation, `verified_resource` under the unmet conditions means that the r
 ## Collect evidence for a candidate
 
 Use a [clean Linux checkout with the frontend built](api-contract-playbook.md#1-capture-the-installed-surface).
+The browser check uses the local Playwright Chromium build. Install it with
+`npx playwright install chromium` if this checkout has never run browser tests.
 Run from the repository root. Set the baseline to the commit you are comparing with.
 
 ```sh
@@ -84,10 +86,38 @@ API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" \
 ```
 
 The command runs the installed capture, inventory, contract tests, nine scenarios,
-warning comparison and named access tests in sequence. It prints the current step
+warning comparison, named access tests and two browser journeys in sequence. It prints the current step
 to standard error. The JSON report contains the installed build digest, counts,
 verified checks and links to local documentation. It leaves out request details,
 screenshots, browser state and test output.
+
+The dispatch tests send an unclassified method and an unknown command variant
+to mounted test handlers. They also exercise undeclared jobs, subscriptions and
+CLI operations. The report requires these refusals even when inventory passes.
+
+The Admin checks cover [one-phone assignments](../reference/iam/administration.md#assigning-a-role-to-one-phone),
+rejection of deleted targets, group changes, content-limit review and revocation
+of an agent's next call with the same credential. These checks cover the scoped
+assignment editor and the Access role page separately.
+
+The browser signs in to a temporary household with a password and an authenticator
+code. It compares Effective access with Explorer's simulation, confirms that
+simulation sent no request to the target, then sends one GET and matches the two
+request IDs to separate outcomes in the log.
+
+In the second visit the administrator creates a role, grants it and revokes it.
+A member keeps the same session. Preview leaves the member's access unchanged,
+and the first request after each publication follows the saved policy. A missing,
+skipped or flaky browser test blocks the report. To repeat these visits, run
+
+```sh
+BASE_URL=https://default.test npm run test:browser -- --project=default \
+  tests/isolated/e2e/apiIamAcceptance.runtime.test.mjs \
+  tests/isolated/e2e/iamAdmin.runtime.test.mjs --workers=1
+```
+
+The fixture opens its own loopback server. Setting `BASE_URL` keeps Playwright
+from starting the development server. No household credentials are needed.
 
 `ready: true` means the disposable checks passed on one build. Review `unchecked`
 and `other` with the [warning coverage inventory](../reference/iam/warning-coverage.md).

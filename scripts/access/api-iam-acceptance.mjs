@@ -19,6 +19,16 @@ export const requiredChecks = {
   upgrade: [upgrade, 'carries a new service action from release to use, denial, revocation and restart'],
   mandatory: [upgrade, 'keeps an explicit denial above the default an administrator receives'],
   scope: ['tests/isolated/api/access/accessMatrix.test.mjs', 'only offers routers that serve this household, even for the other household’s owner'],
+  unclassifiedMethod: ['__backend/src/5_composition/access/inheritedHttp.test.mjs', 'lets HEAD skip earlier unsupported command layers but refuses a supported unclassified method'],
+  unknownOperation: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'rejects unknown operations even without CI'],
+  unknownVariant: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'dispatches actual mounted variants once against the compiled action and refuses an unknown selector'],
+  targetSelection: ['frontend/src/modules/Admin/Household/TargetPicker.test.jsx', 'offers the eligible label and clears selection when the subject changes'],
+  enrolledPhones: ['tests/isolated/api/access/assignmentTargets.test.mjs', 'lists and publishes only currently verified enrolled NFC phones in composition'],
+  missingTarget: ['tests/isolated/api/access/assignmentTargets.test.mjs', 'deleted target never becomes household scope'],
+  groupChange: ['frontend/src/modules/Admin/Household/RoleAssignments.test.jsx', 'sends group changes through shared preview and publication with support reference'],
+  workloadReview: ['frontend/src/modules/Admin/Household/RoleAssignments.test.jsx', 'publishes a workload revocation through the shared review and reloads the assignments'],
+  agentRevocation: ['tests/isolated/api/access/workloadRoles.test.mjs', 'limited agent loses next call with the same credential'],
+  contentLimits: ['frontend/src/modules/Admin/Access/AccessGaps.test.jsx', 'edits a role’s content limits, and the review names the people whose view changes'],
   phoneEnforced: [phone, 'preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=true)'],
   phoneOptional: [phone, 'preserves NFC rollout modes and rechecks exact permissions after revocation (enforce=false)'],
   parity: [trace, 'reports the same decision for the same owner in Admin, Explorer and dispatch'],
@@ -35,6 +45,8 @@ export const requiredChecks = {
   scaffold: ['scripts/access/scaffold-api-contract.test.mjs', 'reports source and preserves both edited files byte for byte on repeat'],
   explorer: [explorer, 'browses permissions by keyboard and binds confirmation to token edits'],
   credentials: [explorer, 'clears credentials and cancels pending execution on identity change'],
+  browser: ['tests/isolated/e2e/apiIamAcceptance.runtime.test.mjs', 'same context same decision'],
+  memberSession: ['tests/isolated/e2e/iamAdmin.runtime.test.mjs', 'applies a role and its revocation to the next request in one member session'],
 };
 export const requiredDocs = [
   '__docs/runbooks/api-contract-playbook.md', '__docs/runbooks/iam-observability.md',
@@ -45,8 +57,21 @@ const requiredScenarios = [
   'sole-owner-repair', 'on-off-on', 'post-revocation-delivery', 'bridge-parity',
 ];
 
-export function proofResults(suites) {
+const browserFile = file => file.endsWith('.runtime.test.mjs');
+
+function browserPassed(report, file, title) {
+  if (!report?.config?.rootDir || report.errors?.length !== 0) return false;
+  const specs = report.suites.flatMap(suite => suite.specs).filter(spec =>
+    resolve(report.config.rootDir, spec.file) === resolve(file) && spec.title === title);
+  if (specs.length !== 1 || specs[0].tests.length !== 1) return false;
+  const [test] = specs[0].tests;
+  return test.projectName === 'default' && test.expectedStatus === 'passed' && test.status === 'expected'
+    && test.results.length === 1 && test.results[0].status === 'passed';
+}
+
+export function proofResults(suites, browser) {
   return Object.fromEntries(Object.entries(requiredChecks).map(([id, [file, title]]) => {
+    if (browserFile(file)) return [id, browserPassed(browser, file, title)];
     const matches = suites.filter(row => resolve(row.name) === resolve(file))
       .flatMap(row => row.assertionResults).filter(test => test.title === title);
     return [id, matches.length === 1 && matches[0].status === 'passed'];
@@ -116,10 +141,16 @@ function collect() {
     run('comparison', 'npm', 'run', 'access:differential', '--', '--out', path('comparison'));
     const comparison = read('comparison');
     const files = [...new Set(Object.values(requiredChecks).map(([file]) => file))];
-    run('journeys', 'npm', 'run', 'test:file', '--', '--maxWorkers=1', '--no-file-parallelism', ...files,
+    run('journeys', 'npm', 'run', 'test:file', '--', '--maxWorkers=1', '--no-file-parallelism',
+      ...files.filter(file => !browserFile(file)),
       '--reporter=json', '--outputFile=' + path('journeys'));
     const results = read('journeys');
     if (!results.success || results.numFailedTests || results.numPendingTests) return failed(['journeys']);
+    // These tests start their own isolated backends. Keep Playwright off the dev
+    // server and keep its private report inside the temporary directory.
+    run('browser', 'env', 'BASE_URL=https://default.test', 'PLAYWRIGHT_JSON_OUTPUT_FILE=' + path('browser'),
+      'npm', 'run', 'test:browser', '--', '--project=default', ...files.filter(browserFile), '--workers=1',
+      '--reporter=json', '--output', join(directory, 'browser-results'));
     return assessRelease({
       build,
       coverage: { build: comparison.build, operations: inventory.rows.length, owners: owners.length, issues,
@@ -127,7 +158,7 @@ function collect() {
         unknown: comparison.unknown, unchecked: comparison.byKind.unchecked, other: comparison.byKind.other },
       journeys: { build: rehearsal.build, scenarios: rehearsal.scenarios,
         passed: rehearsal.scenariosPassed, restart: rehearsal.restartVerified, anonymousChanges: rehearsal.anonymousChangedEntries },
-      observations: { build: installedBuild(), checks: proofResults(results.testResults) },
+      observations: { build: installedBuild(), checks: proofResults(results.testResults, read('browser')) },
       docs: requiredDocs.filter(file => existsSync(file)),
     });
   } catch { return failed([phase]); }
