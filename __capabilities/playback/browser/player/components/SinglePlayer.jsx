@@ -47,6 +47,7 @@ export function SinglePlayer(props = {}) {
     // title goes. The Player publishes it (getRequestHold) and the session
     // snapshot reports a load in progress instead of the exposed node.
     onRequestHold = null,
+    onMediaInfoError,
     // Told while the installed intro's frame says the playing source is a
     // stand-in for a better one being prepared (`frame.provisional`: a shared
     // video playing from its stream while its file is fetched), and null
@@ -541,6 +542,8 @@ export function SinglePlayer(props = {}) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clipBuffer, effectiveContentId, plex, media, open, shuffle, continuous, play?.maxVideoBitrate, play?.maxResolution, play?.transcode, play?.adaptive, play?.seconds, play?.resume, plexClientSession, remountDiagnostics, introHoldsRequest]);
 
+  const infoErrorRef = useRef(onMediaInfoError);
+  infoErrorRef.current = onMediaInfoError;
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
   useEffect(() => {
     // The descriptor transport logs genuine request failures. The initial read
@@ -554,7 +557,14 @@ export function SinglePlayer(props = {}) {
     const ask = () => fetchVideoInfo().then(() => {
       if (attempt && !retired) playbackLog('media-info-recovered', { attempts: attempt, waitedMs: Date.now() - startedAt }, { level: 'info' });
     }, (error) => {
-      if (retired || !error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
+      if (retired) return;
+      // An interactive owner can offer an immediate retry before a renderer
+      // exists. Unattended screens still wait out transient server outages.
+      if (infoErrorRef.current) {
+        infoErrorRef.current(error);
+        return;
+      }
+      if (!error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
       attempt += 1;
       timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));
     });
@@ -832,6 +842,7 @@ SinglePlayer.propTypes = {
   onRegisterResilienceBridge: PropTypes.func,
   seekToIntentSeconds: PropTypes.number,
   onSeekRequestConsumed: PropTypes.func,
+  onMediaInfoError: PropTypes.func,
   resilienceSessionKey: PropTypes.string,
   remountDiagnostics: PropTypes.shape({
     reason: PropTypes.string,

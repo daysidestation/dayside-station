@@ -17,8 +17,9 @@ import FeedErrorBoundary from "./FeedErrorBoundary.jsx";
 import FeedDataControls from "./FeedDataControls.jsx";
 import FeedPlayerMiniBar from "./players/FeedPlayerMiniBar.jsx";
 import FeedPlayerSheet from "./players/FeedPlayerSheet.jsx";
-import PersistentPlayer from "./Scroll/PersistentPlayer.jsx";
-import { usePlaybackObserver } from "./Scroll/hooks/usePlaybackObserver.js";
+import { MediaPlaybackProvider } from '../../media/browser/embedded.mjs';
+import { useFeedPlayback } from "./players/useFeedPlayback.js";
+import { FeedPlaybackStatus } from "./players/FeedPlayback.jsx";
 import { useApiResource } from "../../../../frontend/src/lib/hooks/useApiResource.js";
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import { wsService } from "../../../../frontend/src/services/WebSocketService.js";
@@ -153,8 +154,8 @@ function FeedLayout() {
   const currentHeadlinePage = isHeadlines ? location.pathname.split('/').filter(Boolean)[2] : '';
   const { density, setDensity, readingPreferences, summary, retrySync, pendingMutations, workspaceReady } = useFeedWorkspace();
 
-  const { activeMedia, playerRef, stop, speed, volume } = useFeedPlayer();
-  const playback = usePlaybackObserver(playerRef, !!activeMedia, activeMedia?.contentId);
+  const { activeMedia, stop } = useFeedPlayer();
+  const playback = useFeedPlayback();
   const showMiniBar = Boolean(activeMedia);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -232,13 +233,7 @@ function FeedLayout() {
         item={activeMedia?.item}
         playback={playback}
       />}
-      player={<PersistentPlayer
-        ref={playerRef}
-        speed={speed}
-        volume={volume}
-        media={activeMedia}
-        onEnd={stop}
-      />}
+      player={<FeedPlaybackStatus />}
       data-density={density}
       data-reading-theme={readingPreferences.theme}
       style={{
@@ -286,7 +281,7 @@ function FeedLayout() {
       <main className="feed-content" ref={scrollRef} tabIndex={-1} aria-label="Feed">
         {workspaceReady ? (
           <FeedErrorBoundary route={location.pathname}>
-            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback: { ...playback, progressElRef: playback.detailProgressElRef } }} /></Suspense>
+            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback }} /></Suspense>
           </FeedErrorBoundary>
         ) : <LoadingState className="feed-state" role="status" label="your reading workspace" />}
       </main>
@@ -304,19 +299,21 @@ const FeedApp = () => {
       <FeedToastHost />
       <DismissStackProvider>
         <FeedWorkspaceProvider key={JSON.stringify(owner)} owner={owner}>
-          <FeedPlayerProvider>
-            <Routes>
-              <Route element={<FeedLayout />}>
-                <Route index element={<Navigate to="/feed/scroll" replace />} />
-                <Route path="reader" element={<Reader />} />
-                <Route path="headlines/:pageId" element={<HeadlinesPage />} />
-                <Route path="headlines" element={<Navigate to="/feed/headlines/mainstream" replace />} />
-                <Route path="scroll/:feedItemId?" element={<Scroll />} />
-                <Route path="search" element={<FeedSearch />} />
-                <Route path="paper/:date?" element={<Paper />} />
-              </Route>
-            </Routes>
-          </FeedPlayerProvider>
+          <MediaPlaybackProvider embedded>
+            <FeedPlayerProvider>
+              <Routes>
+                <Route element={<FeedLayout />}>
+                  <Route index element={<Navigate to="/feed/scroll" replace />} />
+                  <Route path="reader" element={<Reader />} />
+                  <Route path="headlines/:pageId" element={<HeadlinesPage />} />
+                  <Route path="headlines" element={<Navigate to="/feed/headlines/mainstream" replace />} />
+                  <Route path="scroll/:feedItemId?" element={<Scroll />} />
+                  <Route path="search" element={<FeedSearch />} />
+                  <Route path="paper/:date?" element={<Paper />} />
+                </Route>
+              </Routes>
+            </FeedPlayerProvider>
+          </MediaPlaybackProvider>
         </FeedWorkspaceProvider>
       </DismissStackProvider>
     </AppThemeProvider>

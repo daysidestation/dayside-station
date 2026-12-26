@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
+import { FeedVideo, FeedPlayOn } from './FeedPlayback.jsx';
+import { useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useDialogFocus } from '@/lib/ui/dismiss/useDialogFocus.js';
@@ -18,7 +19,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 export default function FeedPlayerSheet({ open, onClose, item, playback, openerRef }) {
   const {
     speed, setSpeed, volume, setVolume, muted, toggleMute,
-    activeMedia, pausedMedia, resumePaused,
+    controller, activeMedia, pausedMedia, resumePaused,
   } = useFeedPlayer();
 
   const { playing, currentTime, duration, toggle, seek } = playback || {};
@@ -167,7 +168,9 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
           onTouchStart={handleTouchStart} onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd} onTouchCancel={cancelSwipe} />
 
-        {thumb ? (
+        {controller?.getSnapshot().currentItem?.format === 'video' ? (
+          <FeedVideo active={active} priority={3} />
+        ) : thumb ? (
           <img
             key={thumb}
             src={thumb}
@@ -266,6 +269,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
         </div>
 
         {/* Speed selector */}
+        {active && <FeedPlayOn />}
         <div className="sheet-speed-row" role="group" aria-label="Playback speed">
           {SPEED_STEPS.map((s) => (
             <Button bare

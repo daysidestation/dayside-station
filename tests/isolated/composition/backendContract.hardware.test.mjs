@@ -125,9 +125,11 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
     readChecks: () => [{ id: 'sample-bike', name: 'Bike', do: 'Pedal' }] });
   const repo = { save: vi.fn(), read: vi.fn(async () => ({ state: null, invalid: false })) };
   const shutdownService = new ShutdownService({ repo, notifier: { publishState: vi.fn() }, getPolicy: () => ({}), logger });
+  const deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: null })) };
+  let operator = 'account:owner';
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
-  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 12, mount(app) {
-    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks }));
+  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 13, mount(app) {
+    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, operatorOf: async () => operator }));
     app.use(shutdown, createShutdownRouter({ shutdownService }));
   } });
   await guard('installation.fleet.read', client => client.get(fleet + '/sample-relay'), { account: 'owner', spies: [read, queryLogs], without: ['installation.shutdown.read'] });
@@ -141,6 +143,18 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed') });
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('maybe'), status: 400 });
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/unknown', build: answer('passed'), status: 404 });
+  const commands = fleet + '/{id}/commands', reload = request => request.send({ action: 'reload' });
+  const command = extra => allowed('owner', 'post', commands, { at: fleet + '/den-tv/commands', build: reload, ...extra });
+  await guard('installation.fleet.write', client => client.post(fleet + '/den-tv/commands').send({ action: 'reload' }), { account: 'owner', spies: [deviceCommands.run], without: ['installation.fleet.read'] });
+  await command();
+  for (const [status, answer] of [[409, { state: 'in_use', reason: 'It is making sound' }], [422, { state: 'unsupported', commands: [] }],
+    [502, { state: 'failed', error: 'no window' }], [504, { state: 'no_answer', fetched: true }], [409, { state: 'offline', lastSeenAt: '2026-01-01T08:00:00.000Z' }]]) {
+    deviceCommands.run.mockResolvedValueOnce(answer);
+    await command({ status });
+  }
+  await command({ build: request => request.send({}), status: 400 });
+  operator = null;
+  await command({ status: 401 });
   const build = request => request.query({ q: 'connected', hours: 24 });
   expect((await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/sample-relay', build })).body.logs.events).toHaveLength(1);
   await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/plain' });

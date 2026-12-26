@@ -40,10 +40,15 @@ function SessionSideEffects() {
   return null;
 }
 
-export function LocalSessionProvider({ children }) {
+export function LocalSessionProvider({ children, embedded = false }) {
   const { clientId } = useClientIdentity();
 
   const controller = useMemo(() => {
+    if (embedded) {
+      const session = createLocalSessionController({ clientId });
+      session.detachers = [attachLogging(session.store), attachSlowStartWatchdog(session.store)];
+      return session;
+    }
     // Restore hydrates before any default persistence is attached: an
     // older or malformed record is discarded (and logged), never guessed at.
     const persisted = readPersistedSession();
@@ -84,7 +89,7 @@ export function LocalSessionProvider({ children }) {
       mediaLog.sessionCreated({ sessionId: ctl.getSnapshot().sessionId });
     }
     return ctl;
-  }, [clientId]);
+  }, [clientId, embedded]);
 
   const committedController = useRef(null);
   useLayoutEffect(() => {
@@ -98,7 +103,7 @@ export function LocalSessionProvider({ children }) {
     return () => {
       // A route exit commits its final snapshot. A replaced controller no
       // longer owns persistence once the new controller has committed.
-      controller.detachPersistence({ flush: committedController.current === controller });
+      controller.detachPersistence?.({ flush: committedController.current === controller });
       controller.detachers?.forEach((d) => d());
       queueMicrotask(() => {
         if (recoveryLifecycleRef.current?.controller !== controller || recoveryLifecycleRef.current?.lifecycle === lifecycle) controller.disposeRecovery?.();
@@ -111,9 +116,9 @@ export function LocalSessionProvider({ children }) {
   return (
     <LocalSessionContext.Provider value={value}>
       <PlayerHostProvider>
-        <SessionSideEffects />
+        {!embedded && <SessionSideEffects />}
         {children}
-        <PlayerBridge />
+        <PlayerBridge reportLookupFailure={embedded} />
         <MusicBehindHost />
       </PlayerHostProvider>
     </LocalSessionContext.Provider>

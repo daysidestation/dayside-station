@@ -1,3 +1,4 @@
+import { FlingButton } from '../../../media/browser/embedded.mjs';
 import { useRef } from 'react';
 import { proxyImage, safeImage } from "../Scroll/cards/utils.js";
 import { feedLog } from "../Scroll/feedLog.js";
@@ -10,12 +11,12 @@ import { Button } from '@/lib/ui/Button.jsx';
 
 export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, openerRef }) {
   // All hooks must run before any early return (rules-of-hooks).
-  const { speed, cycleSpeed, pausedMedia, resumePaused } = useFeedPlayer();
+  const { speed, cycleSpeed, setTarget, pausedMedia, resumePaused } = useFeedPlayer();
   const touchRef = useRef({ startY: 0 });
 
   if (!item) return null;
 
-  const { playing, currentTime, duration, toggle, seek, progressElRef } = playback || {};
+  const { playing, currentTime, duration, toggle, seek } = playback || {};
   const seekMax = getSeekMax(duration);
   const resumeLabel = pausedMedia?.item?.title ? `Resume: ${pausedMedia.item.title}` : 'Resume previous';
 
@@ -74,6 +75,7 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
       >
         <UiIcon name={playing ? 'pause' : 'play'} size={18} />
       </Button>
+      <FlingButton onTransferred={setTarget} />
       <Button variant="secondary" density="compact" tone="muted"
         className="feed-mini-bar-speed ds-touch-target"
         onClick={(e) => { e.stopPropagation(); cycleSpeed(); }}
@@ -99,7 +101,7 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
         </Button>
       )}
       <div className="feed-mini-bar-progress">
-        <div className="feed-mini-bar-progress-fill" ref={progressElRef} />
+        <div className="feed-mini-bar-progress-fill" style={{ width: `${seekMax ? Math.min(100, currentTime / seekMax * 100) : 0}%` }} />
         <input className="feed-mini-bar-progress-input" type="range" min="0" max={seekMax} step="1" value={Math.min(currentTime || 0, seekMax)} disabled={seekMax === 0} onChange={handleProgressChange} aria-label="Playback position"
           aria-valuetext={`${formatFeedPlaybackTime(currentTime)} of ${formatFeedPlaybackTime(duration)}`} />
       </div>

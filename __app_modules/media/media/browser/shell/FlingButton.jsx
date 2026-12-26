@@ -40,7 +40,7 @@ import "./Fling.scss";
 const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
 
 /** Plain words for a fling that did not finish. Local playback is untouched. */
-export function flingFailureCopy(result, targetName) {
+function flingFailureCopy(result, targetName) {
   if (result?.status === 'adopted') return `Started on ${targetName}, but this device kept playing.`;
   if (result?.error === 'no-snapshot' || result?.error === 'invalid-source') return 'Nothing here can be sent right now.';
   return `${targetName} did not confirm. Still playing here.`;
@@ -59,7 +59,7 @@ export function FlingButton(props) {
   return <FlingControl {...props} fleet={fleet} outcomes={outcomes} />;
 }
 
-function FlingControl({ fleet, outcomes, position: placement = 'top-end', size = 44, variant = 'subtle' }) {
+function FlingControl({ fleet, outcomes, onTransferred, position: placement = 'top-end', size = 44, variant = 'subtle' }) {
   const controller = useContext(LocalSessionContext)?.controller ?? null;
   const snapshot = useControllerSnapshot(controller);
   const live = usePlaybackPosition(controller);
@@ -152,6 +152,7 @@ function FlingControl({ fleet, outcomes, position: placement = 'top-end', size =
       mediaLog.flingDispatched({ targetId: device.id, contentId, startMode: effectiveMode, startAt: Math.round(startAt) });
       mediaLog.flingLocalStopped({ targetId: device.id, contentId, sourceStopped: result.sourceStopped === true });
       outcomes.resolveLocal?.(attemptId, { phase: 'confirmed' });
+      onTransferred?.(device.id);
       if (mounted.current) { setPendingId(null); setOpen(false); }
       return;
     }
