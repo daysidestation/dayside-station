@@ -87,7 +87,7 @@ export const TreeFigure = ({ value, label }) => (
  * where the tree is a picker) and `nameOf(node, open)` names its button.
  */
 export function TreeRows({ nodes, depth = 0, under = '', rows }) {
-  const { isOpen, toggle, branchCells, leafRow, inside = null, lead = null, nameOf = null, onPick = null, current = null, isCurrentLeaf = null } = rows;
+  const { isOpen, toggle, held = null, branchCells, leafRow, inside = null, lead = null, nameOf = null, onPick = null, current = null, isCurrentLeaf = null } = rows;
   return <ul className="access-tree__rows" onKeyDown={depth === 0 ? treeKeyDown : undefined}>{nodes.map(node => {
     const indent = { '--depth': depth };
     if (node.leaf) return <li key={node.key} className={`access-tree__row access-tree__row--leaf${isCurrentLeaf?.(node) ? ' access-tree__row--current' : ''}`} style={indent}>{leafRow(node, under)}</li>;
@@ -102,7 +102,8 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
           onKeyDown={event => {
             if (event.key === 'Enter') { event.preventDefault(); press(); }
             // The arrows open and close a branch where it stands. They never go to its page: that is Enter's.
-            if ((event.key === 'ArrowRight' && !open) || (event.key === 'ArrowLeft' && open)) { event.preventDefault(); event.stopPropagation(); toggle(node.key); }
+            // A row the page keeps open (it leads to what is shown) cannot close: Left then goes to the branch above it.
+            if ((event.key === 'ArrowRight' && !open) || (event.key === 'ArrowLeft' && open && !held?.(node.key))) { event.preventDefault(); event.stopPropagation(); toggle(node.key); }
           }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.label}</span>
@@ -229,7 +230,7 @@ export default function PermissionTree({ query = '', pane = null }) {
   if (pane) {
     // The rows above the permission whose page is open stay open, so it is always in sight.
     const trail = new Set(pane.leaf ? trailTo(tree, node => node.leaf?.id === pane.leaf) ?? [] : []);
-    const paneRows = { ...openRows, isOpen: key => trail.has(key) || openRows.isOpen(key), current: pane.at, onPick: pane.onPick, isCurrentLeaf: node => node.leaf.id === pane.leaf,
+    const paneRows = { ...openRows, isOpen: key => trail.has(key) || openRows.isOpen(key), held: key => trail.has(key), current: pane.at, onPick: pane.onPick, isCurrentLeaf: node => node.leaf.id === pane.leaf,
       branchCells: node => <TreeFigure value={node.stats.permissions} label={TREE.figure.permissions(node.stats.permissions)} />,
       leafRow: (node, under) => <PaneLeaf to={linkTo({ kind: 'permission', id: node.leaf.id })} id={node.leaf.id} under={under} current={node.leaf.id === pane.leaf} /> };
     return <div className="access-tree access-tree--pane" ref={frame}>
@@ -286,7 +287,7 @@ function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
   const nested = useMemo(() => (data ? buildOperationTree(data.items, node.key) : []), [data, node.key]);
   // The path rows above the API whose page is open stay open.
   const trail = useMemo(() => new Set(leaf ? trailTo(nested, entry => entry.leaf?.id === leaf) ?? [] : []), [nested, leaf]);
-  const shown = useMemo(() => (trail.size ? { ...rows, isOpen: key => trail.has(key) || rows.isOpen(key) } : rows), [rows, trail]);
+  const shown = useMemo(() => (trail.size ? { ...rows, isOpen: key => trail.has(key) || rows.isOpen(key), held: key => trail.has(key) } : rows), [rows, trail]);
   const indent = { '--depth': depth };
   if (error) return <div className="access-tree__inside" style={indent}><AccessProblem error={error} what={TREE.thisService} onRetry={reload} /></div>;
   if (!data) return <p className="access-tree__inside access__none" style={indent} role="status">{TREE.reading(node.label)}</p>;
@@ -339,7 +340,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
   const trail = new Set(pane?.service ? tree.flatMap(group => group.children.filter(service => service.service === pane.service || service.leaf?.id === pane.leaf)
     .flatMap(service => [group.key, service.key])) : []);
   const rows = {
-    isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)),
+    isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)), held: key => trail.has(key),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
     branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
     leafRow: node => (pane ? <PaneLeaf to={linkTo({ kind: kindOfOperation(node.leaf), id: node.leaf.id })} id={node.leaf.id} current={node.leaf.id === pane.leaf}>{node.leaf.operation}</PaneLeaf>

@@ -158,3 +158,17 @@ it('leaves out a count the server did not give, and the kinds altogether when it
   open(model({ counts: {}, index: {} }));
   expect(screen.queryByRole('navigation', { name: 'In this household' })).toBeNull();
 });
+
+// A label with its value, wherever the page sets the two side by side: a row of a list or a table, a term with its figure.
+const pairsOn = root => [
+  ...[...root.querySelectorAll('li, tbody tr')].map(row => row.textContent.replace(/\s+/g, ' ').trim()),
+  ...[...root.querySelectorAll('dt')].map(term => `${term.textContent.trim()} ${term.nextElementSibling?.textContent.trim()}`),
+].filter(pair => /\d/.test(pair));
+
+it('says no label and value twice on the Overview, and says the mode there', () => {
+  const { container } = open();
+  const pairs = pairsOn(container);
+  expect(pairs.length).toBeGreaterThan(3);
+  expect(pairs.filter((pair, index) => pairs.indexOf(pair) !== index)).toEqual([]);
+  expect(container.querySelectorAll('.access-mode__means').length).toBe(1);
+});

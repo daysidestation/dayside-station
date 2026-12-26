@@ -156,7 +156,11 @@ const PAGES = [
   ['person', <PrincipalPage kind="person" />, 'adult-three'], ['screen', <PrincipalPage kind="screen" />, 'screen-a'],
   ['service', <PrincipalPage kind="service" />, 'relay-one'], ['role', <RolePage />, 'helper'], ['permission', <PermissionPage />, 'media.queue.write'],
   ['operation', <OperationPage />, 'media.queue.post'], ['view', <OperationPage />, 'browser.admin.access'],
+  // A built-in role keeps the same parts as one the owner made.
+  ['role', <RolePage />, 'admin'],
 ];
+// What the header shows as the id, where it is not the id as addressed.
+const SHOWN_ID = {};
 it.each(PAGES)('gives a %s the one skeleton: identity and state in the header, the same parts in the same order', async (kind, element, id) => {
   const { container } = open(element, kind, id);
   await act(async () => {});
@@ -165,6 +169,15 @@ it.each(PAGES)('gives a %s the one skeleton: identity and state in the header, t
   const head = container.querySelector('header.access-head');
   expect(head.querySelector('.access__kind').textContent).toBe({ operation: 'API', view: 'View' }[kind] ?? KIND[kind].one);
   expect(head.querySelector('.access-head__state').children.length).toBeGreaterThan(0);
+  // The name is there, and the id: in the name itself, or beside the state where the name is a word for it.
+  const name = screen.getByRole('heading', { level: 1 }).textContent.trim();
+  expect(name.length).toBeGreaterThan(0);
+  if (name !== id && !name.includes(id)) expect(head.textContent).toContain(SHOWN_ID[kind]?.(id) ?? id);
+  // The mode is the Overview's to say.
+  expect(container.querySelector('.access-mode__means')).toBeNull();
+  expect(container.textContent).not.toMatch(/answered by the old checks/);
+  // How much it can use is said once on the page: in the header's sentence.
+  expect((container.textContent.match(/\d[\d,]* APIs? in \d+ apps?/g) ?? []).length).toBeLessThanOrEqual(1);
   expect(head.querySelector('.access-head__summary').textContent.length).toBeGreaterThan(10);
   // Where the page is edited from, or the two words that say why it is not: always the same spot.
   const slot = head.querySelector('.access-head__top > .access-head__edit');

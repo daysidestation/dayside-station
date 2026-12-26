@@ -323,11 +323,12 @@ export function RefusalsOverview({ model, resource, since, onSince, filter = nul
         {/* With the server's classes only one of them is what Enforce would really refuse: the total is what was logged. */}
         <b>{REFUSAL.requests(report.refusals)}</b> {classesOf(report) ? REFUSAL.raised : REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>, {REFUSAL.from} <Lists filter={filter} label={FILTER.who} count={report.callers.length}>{report.callers.length.toLocaleString()}</Lists> {REFUSAL.whoAskedOn} <Lists filter={filter} label={FILTER.api} count={report.routes.length}>{REFUSAL.apis(report.routes.length)}</Lists>.
       </p> : !nothingJudged && <p className="access__refusals-total">{REFUSAL.nothingRefused(periodWords(since))}</p>}
-      <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
+      {/* With nothing said about what was checked there is no line at all. */}
+      {notJudged && <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
         {/* How many is said once, under Not covered, with the list of them. */}
         {!nothingJudged && notJudged?.unchecked > 0 && <> {WARN.someNotCovered}</>}
         {!nothingJudged && low.length > 0 && <> {REFUSAL.figuresLow} <a href="#not-covered">{WORD.notCovered}</a> {REFUSAL.saysWhy}</>}
-      </p>
+      </p>}
       {report.total > 0 && classesOf(report) && <WarningClasses report={report} revision={model?.policyRevision} />}
       {report.total > 0 && !classesOf(report) && <div className="access__split access__refusals-lists">
         <div>

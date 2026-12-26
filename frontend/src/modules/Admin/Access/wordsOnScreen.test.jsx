@@ -40,6 +40,7 @@ const PAGES = [
 const MODES = {
   warn: { 'api/v1/admin/access/model': { ...fixtureModel, policySaved: true, policyRevision: 4 } },
   off: { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off' }, '=api/v1/admin/access': policyInOff() },
+  enforce: { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'enforce', policySaved: true, policyRevision: 4 } },
 };
 
 /** What a person reads or hears: the text, and the names of controls. Ids, paths and addresses are data. */

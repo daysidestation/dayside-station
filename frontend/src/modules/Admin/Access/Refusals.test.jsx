@@ -468,3 +468,25 @@ it('says the requests of a screen raised a warning, not that all would be refuse
   expect(said).toMatch(/: 5 would be refused, 3 noise\.$/);
   expect(said).not.toMatch(/would have been refused/);
 });
+
+it('draws no empty line where the server says nothing about what was checked', () => {
+  home({ [REFUSALS]: { ...refusalsFixture(), notJudged: null } });
+  for (const line of block().querySelectorAll('p')) expect(line.textContent.trim()).not.toBe('');
+  expect(block().querySelector('.access__refusals-judged')).toBeNull();
+  expect(block().querySelector('.access__refusals-total')).toBeTruthy();
+});
+
+// A label with its value, wherever the page sets the two side by side: a row of a list or a table, a term with its figure.
+const pairsOn = root => [
+  ...[...root.querySelectorAll('li, tbody tr')].map(row => row.textContent.replace(/\s+/g, ' ').trim()),
+  ...[...root.querySelectorAll('dt')].map(term => `${term.textContent.trim()} ${term.nextElementSibling?.textContent.trim()}`),
+].filter(pair => /\d/.test(pair));
+
+it('says no label and value twice on Warnings, and nothing about the mode', () => {
+  const { container } = home();
+  const pairs = pairsOn(container);
+  expect(pairs.length).toBeGreaterThan(3);
+  expect(pairs.filter((pair, index) => pairs.indexOf(pair) !== index)).toEqual([]);
+  expect(container.querySelector('.access-mode__means')).toBeNull();
+  expect(container.textContent).not.toMatch(/answered by the old checks|logged as a warning\./);
+});

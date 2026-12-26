@@ -157,7 +157,8 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
           </li>} />
       </Section>
     </div>
-    {!data.builtIn && <EntityChanges kind="role" id={data.id} />}
+    {/* A built-in role has the part too: the server is asked, and one line says there is nothing. */}
+    <EntityChanges kind="role" id={data.id} />
   </>;
 }
 
