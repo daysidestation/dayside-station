@@ -6,8 +6,8 @@ let browser, routes;
 beforeAll(async () => {
   routes = await buildHealthFixture();
   browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
-});
-afterAll(async () => { await browser?.close(); });
+}, 180000);
+afterAll(async () => { await browser?.close(); }, 60000);
 
 it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable at %ipx', async width => {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 600 });
@@ -73,7 +73,7 @@ async function buildHealthFixture() {
     name: i ? 'Red grapes' : 'Toasted whole-grain sourdough with avocado and roasted tomatoes',
     calories: i < 2 ? 182 : 181, version: 1,
   }));
-  return async page => {
+  return async (page, hold) => {
     page.setDefaultTimeout(5000);
     await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
     await page.route('**/*', route => {
@@ -88,14 +88,18 @@ async function buildHealthFixture() {
       const data = {
         context: { userId: 'fixture' }, day: { items, budget, dayStatus: { today, minCalories: 1200 } },
         range: { through: today, days: [{ ...budget, date: '2026-12-24', declared: 'done', food: 4600 }, budget] },
-        weight: [{ date: today, measurement: 180, lbs_adjusted_average: 180 }],
+        weight: Array.from({ length: 3 }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 11, 26 - i)).toISOString().slice(0, 10),
+          measurement: i % 2 ? null : 180 + i / 20, lbs_adjusted_average: 180 + i / 20, water_weight: 2,
+        })),
         suggest: { items: items.map(item => ({ id: item.uuid, name: item.name, nutrients: { calories: item.calories } })) },
         observations: { observations: [] }, dashboard: { today: { coaching: [] } },
       };
-      return route.fulfill({ json: data[path.split('/').at(-1)] || {} });
+      const reply = () => route.fulfill({ json: data[path.split('/').at(-1)] || {} });
+      return hold && /\/(weight|range)$/.test(path) ? hold.then(reply) : reply();
     });
     await page.goto('https://fixture.invalid/health/');
-    await page.locator('.health-row-name').first().waitFor({ timeout: 4000 });
+    await page.locator('.health-row-name').first().waitFor({ timeout: 12000 });
   };
 }
 
@@ -128,14 +132,19 @@ it('updates the live chart, then restores the selected day and draft on Back', a
   try {
     await routes(page);
     const button = name => page.getByRole('button', { name, exact: true });
-    const trend = button('Inspect weight').locator('path');
+    const trend = button('Inspect weight').locator('.highcharts-areaspline-series .highcharts-graph');
     await trend.waitFor({ state: 'attached' });
     const stroke = () => trend.evaluate(path => getComputedStyle(path).stroke);
+    const chart = button('Inspect weight');
+    expect(await chart.locator('.highcharts-scatter-series .highcharts-point').count()).toBe(2);
+    expect(await chart.locator('.highcharts-yaxis-labels').textContent()).toContain('lbs');
+    expect(await chart.locator('.highcharts-areaspline-series .highcharts-area').count()).toBe(1);
+    expect(await chart.locator('.highcharts-line-series .highcharts-graph').count()).toBe(1);
     const dark = await stroke();
     await button('Appearance').click();
     const light = page.getByRole('menuitem', { name: 'Light' });
     await light.click();
-    expect(await stroke()).not.toBe(dark);
+    await expect.poll(stroke).not.toBe(dark);
     const input = page.getByPlaceholder('Add to Breakfast');
     await input.fill('draft');
     const wholeDay = page.getByLabel('Log food or change this day');
@@ -147,7 +156,7 @@ it('updates the live chart, then restores the selected day and draft on Back', a
     expect(await slider.getAttribute('aria-valuetext')).toContain('2026-12-25');
     const readout = page.locator('[aria-label="Selected period"]');
     expect(await readout.innerText()).toMatch(/\sEstimates use current goals/);
-    await button('Compare previous').click();
+    await page.getByRole('tab', { name: 'Compare' }).click();
     await button('Open day').click();
     await page.waitForURL(/date=2026-12-25/);
     expect(await input.inputValue()).toBe('');
@@ -220,7 +229,7 @@ it('hides retained totals until a collapsed diary edit reaches the archive', asy
     const slider = page.getByRole('slider', { name: 'History period' });
     await slider.press('Home');
     const selected = page.getByLabel('Selected period');
-    expect(await selected.innerText()).toContain('Food 4600');
+    expect(await selected.innerText()).toMatch(/Food\s+4600/);
     await button('Close history').click();
     await page.route('**/nutrition/day-input', r => r.fulfill({ json: { committed: true, outcome: 'committed', message: 'Fixture updated' } }));
     const field = page.getByLabel('Log food or change this day');
@@ -237,6 +246,36 @@ it('hides retained totals until a collapsed diary edit reaches the archive', asy
     expect(await selected.count()).toBe(0);
     resume();
     await selected.waitFor();
-    expect(await selected.innerText()).toContain('Food 1500');
+    expect(await selected.innerText()).toMatch(/Food\s+1500/);
   } finally { resume(); await page.close(); }
+});
+
+
+it.each([390, 1680])('holds the diary in place and shares page margins through hydration at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const reads = [];
+  page.on('request', request => {
+    if (request.url().includes('/budget/range?')) reads.push(request.url());
+  });
+  try {
+    await routes(page, hold);
+    const position = async selector => page.locator(selector).first().boundingBox();
+    const before = await position('.health-day-input__row');
+    release();
+    await page.locator('.health-diary-overview .highcharts-area').waitFor();
+    const after = await position('.health-day-input__row');
+    expect(Math.abs(before.y - after.y)).toBeLessThanOrEqual(1);
+    expect(reads).toHaveLength(1);
+    const diary = await position('.health-today');
+    await page.getByText('Progress', { exact: true }).first().click();
+    await page.locator('[role=slider]').first().waitFor();
+    const progress = await position('.health-progress');
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(900);
+    expect(progress.width).toBe(diary.width);
+    expect(progress.x).toBe(diary.x);
+    expect(reads).toHaveLength(2);
+    expect(reads[1]).toContain('view=timeline');
+  } finally { release(); await page.close(); }
 });

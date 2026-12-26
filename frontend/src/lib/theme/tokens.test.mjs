@@ -198,10 +198,11 @@ it('compiles the shared Sass mixins at the JavaScript breakpoint boundaries', ()
   expect(css).toContain(`(min-width: ${md}px) and (max-width: ${lg - 1}px)`);
 });
 
-it.each([['dark', '#1D1F1C'], ['light', '#FAF8F3']])('Health keeps text and marks legible on every %s surface', (scheme, background) => {
+it.each([['dark', DS_TOKENS.colors.background], ['light', '#FAF8F3']])('Health keeps text and marks legible on every %s surface', (scheme, background) => {
   const pack = packForScheme(PACKS.health, scheme);
   const vars = dsCssVars(pack);
   expect(vars['--ds-background']).toBe(background);
+  expect(contrast(vars['--ds-text-high'], vars['--ds-text-mid'])).toBeGreaterThan(1.75);
   for (const panel of ['background', 'surface', 'surface-alt']) {
     for (const role of ['text-high', 'text-mid', 'text-low', 'accent', 'success', 'danger', 'info', 'warning', 'live', 'rose', 'border']) {
       expect(contrast(vars['--ds-' + role], vars['--ds-' + panel]), role + ' on ' + panel)

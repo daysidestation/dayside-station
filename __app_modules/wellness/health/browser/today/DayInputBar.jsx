@@ -327,13 +327,13 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
       <TextInput ref={field} className="health-day-input__field" aria-label="Log food or change this day" autoComplete="off" enterKeyHint="send"
         placeholder={busy ? working : 'Log a whole day, or say what to change…'}
         value={text} onChange={event => setText(event.currentTarget.value)} readOnly={Boolean(busy)} />
-      <VoiceCapture active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
-        onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
-      <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
       {entries.length ? <Button ref={moveButton} size="compact-sm" variant="subtle" className="health-day-input__move" aria-label="Move this day's food" title="Move this day's food"
         leftSection={<MoveDayIcon />} onClick={() => { logger.info('day-input.move-day.open', { date, count: entries.length }); setMoving(true); }}>
         <span className="health-day-input__move-text">Move this day's food</span>
       </Button> : null}
+      <VoiceCapture active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
+        onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
+      <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
       <span role="status" className="health-day-input__status">{statusText}</span>
     </form>
     {question || failure || micError || waiting.length ? <div className="health-day-input__overlay">

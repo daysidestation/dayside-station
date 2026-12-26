@@ -12,6 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { HouseholdAdminService } from './HouseholdAdminService.mjs';
+import { AuthPublicContextService } from '#apps/auth/AuthPublicContextService.mjs';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import { ValidationError, NotFoundError, ConflictError } from '#apps/common/errors/SemanticErrors.mjs';
 
@@ -117,6 +119,28 @@ describe('household', () => {
       users: ['learner-a', 'learner-b'],
       timezone: 'America/Los_Angeles',
     });
+  });
+
+  it('trims a new name, and refuses one that first-time setup would refuse without writing anything', () => {
+    service.updateHousehold({ name: '  The Sample House ' });
+    expect(readYaml('household/household.yml').name).toBe('The Sample House');
+    service.updateHousehold({ name: 'x'.repeat(100) });
+    const before = fs.readFileSync(file('household/household.yml'), 'utf8');
+    for (const name of ['', '   ', null, 42, ['A name'], 'x'.repeat(101), 'two\nlines']) {
+      expect(() => service.updateHousehold({ name, apps: { fitness: true } }), JSON.stringify(name)).toThrow(ValidationError);
+    }
+    expect(fs.readFileSync(file('household/household.yml'), 'utf8')).toBe(before);
+  });
+
+  it('shows the new name on the sign-in page at once, through its own reader', () => {
+    const data = new DataService({ configService: { getDataDir: () => root, getHouseholdPath: rel => file(`household/${rel}`) } });
+    const signIn = new AuthPublicContextService({
+      defaultHouseholdId: () => 'hh-test', listUserProfiles: () => new Map(),
+      readHousehold: () => data.household.read('household') || {},
+    });
+    expect(signIn.get().householdName).toBe('Test Household');
+    service.updateHousehold({ name: 'Renamed' });
+    expect(signIn.get().householdName).toBe('Renamed');
   });
 
   it('leaves fields it was not given untouched', () => {

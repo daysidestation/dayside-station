@@ -44,14 +44,12 @@ function tabForPath(pathname) {
 // Start reading the disk cache while the bundle is still evaluating.
 hydrateHealthCache();
 
-// Restore before the first read, but only show snapshots after confirming
-// the current account with the server.
-const HealthApp = () => (useHealthCacheHydrated() ? <HealthGate />
-  : <AppThemeProvider pack="health"><LoadingState label="Health" /></AppThemeProvider>);
-
-const HealthGate = () => {
+// Start the account check alongside IndexedDB restoration. The diary still
+// waits for both reads and a confirmed owner before using any cached records.
+const HealthApp = () => {
+  const hydrated = useHealthCacheHydrated();
   const context = useApiResource(HEALTH_CONTEXT_PATH, { swr: true });
-  const confirmedContext = !context.revalidating && !context.loading && !context.error ? context.data : null;
+  const confirmedContext = hydrated && !context.revalidating && !context.loading && !context.error ? context.data : null;
   const [claimedUserId, setClaimedUserId] = useState(null);
   useEffect(() => {
     if (!confirmedContext?.userId) return;

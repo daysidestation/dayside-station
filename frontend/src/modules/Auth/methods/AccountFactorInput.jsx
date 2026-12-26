@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { AuthLead, AuthTitle } from '../AuthFrame.jsx';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration, WebAuthnAbortService } from '@simplewebauthn/browser';
 import PasswordInput from './PasswordInput.jsx';
 import { submitBrowserSession } from '../browserEnrollment.js';
@@ -121,17 +122,17 @@ export default function AccountFactorInput({ householdId, purpose, methods: acce
 
   if (!methods.length) return (
     <Stack gap="md">
-      <Title order={3}>{headings[purpose]}</Title>
-      <Text>This needs a passkey, and passkeys do not work here. Open this page in a browser that has yours.</Text>
-      <Button type="button" variant="default" onClick={cancel}>Cancel</Button>
+      <AuthTitle>{headings[purpose]}</AuthTitle>
+      <AuthLead>This needs a passkey, and passkeys do not work here. Open this page in a browser that has yours.</AuthLead>
+      <Button type="button" variant="default" fullWidth onClick={cancel}>Cancel</Button>
     </Stack>
   );
   return (
     <form onSubmit={submit}>
       <Stack gap="md">
-        <Title order={3}>{headings[purpose]}</Title>
+        <AuthTitle>{headings[purpose]}</AuthTitle>
         {!pending && methods.length > 1 && (
-          <Group gap="xs" role="group" aria-label="Verification method">
+          <Group gap="xs" grow role="group" aria-label="Verification method">
             {methods.map(value => (
               <Button key={value} aria-pressed={method === value} variant={method === value ? 'filled' : 'default'} disabled={busy}
                 onClick={() => { reset(); setMethod(value); }}>
@@ -152,11 +153,11 @@ export default function AccountFactorInput({ householdId, purpose, methods: acce
         {pending && <TextInput label="Six-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
           value={code} onChange={event => setCode(event.currentTarget.value.replace(/[^\d]/g, ''))} />}
         {error && <Alert color="red" role="alert">{error}</Alert>}
-        <Button type="submit" loading={busy} disabled={pending ? !/^\d{6}$/.test(code)
+        <Button type="submit" fullWidth loading={busy} disabled={pending ? !/^\d{6}$/.test(code)
           : (signingIn && !username.trim()) || (!enrolling && method === 'totp' && !password)}>
           {pending ? 'Verify code' : method === 'passkey' ? 'Continue with passkey' : 'Continue'}
         </Button>
-        <Button type="button" variant="default" onClick={cancel}>Cancel</Button>
+        <Button type="button" variant="default" fullWidth onClick={cancel}>Cancel</Button>
       </Stack>
     </form>
   );

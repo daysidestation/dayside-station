@@ -3269,7 +3269,8 @@ operations:
       "403": *householdResponse2
       "503": *householdResponse3
       "500": *householdResponse4
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {"name": "Updated"}}}}}}
+      "400": {"description": "The name is empty, not text, over 100 characters or has a line break", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Enter a household name of 1 to 100 characters", "code": "VALIDATION_ERROR"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}}, "required": [], "additionalProperties": false}, "examples": {"sample": {"value": {"name": "Updated"}}}}}}
 - surfaceId: "http.household"
   channel: http
   operation: "PUT /api/v1/admin/household/devices/:deviceId"

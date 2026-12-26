@@ -206,7 +206,7 @@ export function buildWeightChartOptions({ entries, tokens, goalLbs = null, heigh
       plotLines: monthBoundaries(windowed, tokens.textLow),
     },
     plotOptions: {
-      areaspline: { marker: { enabled: false }, lineWidth: 2, fillOpacity: 0.15,
+      areaspline: { marker: { enabled: false }, lineWidth: 2, lineColor: tokens.accent, fillOpacity: 0.22,
         tooltip: { pointFormatter: lbsTip } },
       line: { marker: { enabled: false }, tooltip: { pointFormatter: lbsTip } },
       scatter: { tooltip: { pointFormatter: lbsTip } },
@@ -216,7 +216,7 @@ export function buildWeightChartOptions({ entries, tokens, goalLbs = null, heigh
       // The evidence: only days actually weighed. Recessive ink, and a hit
       // target wider than the dot so it is still hoverable at r 2.5.
       { type: 'scatter', name: 'Measured', color: tokens.textMid, data: measurementData, zIndex: 4,
-        marker: { radius: 2.5, symbol: 'circle' }, stickyTracking: false,
+        marker: { radius: 2.5, symbol: 'diamond' }, stickyTracking: false,
         states: { hover: { halo: { size: 8 } } } },
       { type: 'line', name: 'Less water weight', color: tokens.textLow, data: waterData,
         lineWidth: 0.5, connectNulls: false, zIndex: 2, enableMouseTracking: false },

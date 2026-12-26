@@ -43,8 +43,8 @@ async function signedIn(id) {
   current = page;
   await page.goto(ORIGIN + '/admin/access', { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Username').fill(id);
-  await page.getByPlaceholder('Enter your password').fill(state.passwords[id]);
-  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.getByLabel('Password', { exact: true }).fill(state.passwords[id]);
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByLabel('Username').waitFor({ state: 'detached', timeout: 30000 });
   return visitor;
 }

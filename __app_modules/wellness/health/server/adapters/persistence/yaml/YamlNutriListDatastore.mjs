@@ -815,7 +815,21 @@ export class YamlNutriListDatastore extends INutriListDatastore {
    */
   #itemsInDayWindow(userId, startDate, endDate) {
     this.#recover(userId);
-    let items = this.#readFile(this.#getPath(userId));
+    // Visit each month once. Keep hot rows first when an archive still
+    // contains the same entry and avoid copying prior months on every pass.
+    const items = [];
+    const seen = new Set();
+    const collect = rows => {
+      for (const item of rows) {
+        const date = item?.date || item?.createdAt?.substring(0, 10);
+        if (!(date && date >= startDate && date <= endDate)) continue;
+        const key = item.uuid || item.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(item);
+      }
+    };
+    collect(this.#readFile(this.#getPath(userId)));
 
     const now = new Date();
     const cutoffDate = new Date(now.setDate(now.getDate() - ARCHIVE_RETENTION_DAYS))
@@ -832,25 +846,12 @@ export class YamlNutriListDatastore extends INutriListDatastore {
           .filter(ym => ym >= startMonth && ym <= endMonth);
 
         for (const yearMonth of archiveFiles) {
-          items = [...items, ...this.#loadArchive(userId, yearMonth)];
+          collect(this.#loadArchive(userId, yearMonth));
         }
       }
     }
 
-    items = items.filter(item => {
-      const itemDate = item?.date || item?.createdAt?.substring(0, 10);
-      return itemDate && itemDate >= startDate && itemDate <= endDate;
-    });
-
-    // A row merged in from an archive that was never pruned from the hot file
-    // must not be counted twice.
-    const seen = new Set();
-    return items.filter(item => {
-      const key = item.uuid || item.id;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    return items;
   }
 
   /**

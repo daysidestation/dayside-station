@@ -81,7 +81,7 @@ const baseApi = (overrides = {}) => async (path) => {
   return {};
 };
 
-it('requests only the visible week and selected 30 days on a wide screen after the day settles', async () => {
+it('reuses the trailing window for a visible week and keeps it stable across adjacent days', async () => {
   resetApiResourceCache();
   apiMock.mockReset().mockImplementation(baseApi());
   const media = window.matchMedia;
@@ -96,8 +96,7 @@ it('requests only the visible week and selected 30 days on a wide screen after t
     await waitFor(() => expect(apiMock.mock.calls.some(([path]) => path.endsWith('/health/dashboard'))).toBe(true));
     expect(screen.getAllByRole('group', { name: 'Week navigator' })).toHaveLength(1);
     expect(apiMock.mock.calls.map(([path]) => path).filter(path => path.includes('budget/range')).sort()).toEqual([
-      'api/v1/health/budget/range?from=2020-12-06&to=2021-01-04',
-      'api/v1/health/budget/range?from=2020-12-28&to=2021-01-03',
+      'api/v1/health/budget/range?from=2020-12-06&to=2021-01-10',
     ]);
     expect(screen.queryByText('Weight history')).toBeNull();
   } finally { window.matchMedia = media; }
@@ -408,7 +407,7 @@ const NUTRILIST_WITH_TWO_ROWS = {
 describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place capture pending', () => {
   beforeEach(() => { apiMock.mockReset(); resetApiResourceCache(); });
 
-  it('renders the Lunch and Dinner headings during a true cold load, with the shimmer confined to section bodies', async () => {
+  it('renders the Lunch and Dinner headings during a true cold load, with loading confined to meal headers', async () => {
     apiMock.mockImplementation(async (path) => {
       if (path.includes('health/day?')) return new Promise(() => {}); // never resolves — stay cold
       if (path.includes('budget')) return BUDGET;
@@ -419,15 +418,17 @@ describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place captu
 
     r(<TodayView onSetupGoals={() => {}} onCoachTap={() => {}} />);
 
+    expect(screen.getByRole('status', { name: 'Daily nutrition summary' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('0 eaten')).toBeNull();
     // Synchronously, before anything resolves: structure is already there.
     // All four meals are permanent.
     for (const meal of ['Breakfast', 'Lunch', 'Dinner', 'Snacks']) expect(screen.getByText(meal)).toBeTruthy();
     expect(screen.getAllByRole('combobox', { name: /^Add to / }).length).toBe(4);
-    // The shimmer lives INSIDE a section body, not as a page-level spinner. The follow-up
+    // The loading marker occupies only the meal subtotal slot. The follow-up
     // menu button (370361ee4e) is a header control whose label also starts with "Loading".
     const shimmers = screen.getAllByLabelText(/^Loading /).filter(node => !node.matches('.health-followups__button'));
     expect(shimmers.length).toBeGreaterThan(0);
-    for (const shimmer of shimmers) expect(shimmer.closest('section')).toBeTruthy();
+    for (const shimmer of shimmers) expect(shimmer.closest('.health-meal__header')).toBeTruthy();
   });
 
   it('a cached day renders immediately on mount with no shimmer and rows already present (SWR cache hit)', async () => {
@@ -1593,7 +1594,8 @@ it('keeps an inline inspection and breakfast draft on Back and restores its trig
   const inspect = screen.getByLabelText('Inspect weight');
   fireEvent.click(inspect);
   fireEvent.click(await screen.findByText('Reset'));
-  fireEvent.click(screen.getByText('Previous'));
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));
   fireEvent.click(screen.getByText('Last year'));
   fireEvent.click(screen.getByText('Open day'));
   expect(screen.queryByLabelText('Health history')).toBeNull();

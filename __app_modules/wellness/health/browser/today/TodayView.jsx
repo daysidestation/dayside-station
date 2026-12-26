@@ -165,7 +165,6 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const date = isISODate(dateParam) && dateParam <= todayISO() ? dateParam : todayISO();
   const setDate = (value) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('date', value); next.set('week', weekEnd(value)); return next; });
   const location = useLocation();
-  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date });
   const drafts = useRef(new Map());
   const inspection = useRef(null);
   const inlineReturn = useRef(null);
@@ -214,6 +213,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const weekParam = searchParams.get('week');
   const viewportEnd = isISODate(weekParam) && weekParam <= weekEnd(todayISO()) ? weekEnd(weekParam) : weekEnd(date);
   const day = useHealthDay(date, { enabled: active });
+  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date, week: weekEnd(date) });
   const setDayStatus = (submittedDate, status, reloadDay) => dayStatusSubmission.run(submittedDate, async () => {
     setDayStatusErrors(previous => {
       const updated = new Map(previous);
@@ -797,8 +797,8 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   };
 
   // The day's STRUCTURE (headings, section frames, add rows) renders
-  // unconditionally via LogTable below — this only decides whether a
-  // section's BODY shows a shimmer in place of its (still-empty) entries.
+  // unconditionally. Show a loading marker in each meal's subtotal slot
+  // without inserting extra rows above the add controls.
   // True cold start = never loaded this date before (no SWR cache hit) AND
   // still loading; a background revalidation after a mutation leaves
   // `day.loading` false the whole time, so it never re-triggers this.
@@ -881,7 +881,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
           busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
           onSet={status => setDayStatus(date, status, day.reload)} /> : null}
       </div>
-      <EquationStrip budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
+      <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
         macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
         onSetupGoals={onSetupGoals} />
       {/* Watch-micro bars sit directly under the summary (F4.1); the macros
