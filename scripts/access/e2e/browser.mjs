@@ -78,9 +78,10 @@ export async function openBrowser(state) {
           if (HOP.has(name)) continue;
           for (const one of Array.isArray(value) ? value : [value]) out.push({ name, value: one });
         }
-        await route.fulfill({ status: answer.status, headers: Object.fromEntries(out.filter(row => row.name !== 'set-cookie').map(row => [row.name, row.value])), body: answer.raw });
+        // The page requests /auth/me as soon as sign-in completes.
         const cookies = out.filter(row => row.name === 'set-cookie').map(row => row.value);
         if (cookies.length) await context.addCookies(cookies.map(text => cookieOf(text)).filter(Boolean));
+        await route.fulfill({ status: answer.status, headers: Object.fromEntries(out.filter(row => row.name !== 'set-cookie').map(row => [row.name, row.value])), body: answer.raw });
       } catch { await route.abort().catch(() => {}); }
     });
     const page = await context.newPage();

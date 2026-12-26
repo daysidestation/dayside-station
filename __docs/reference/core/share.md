@@ -293,6 +293,9 @@ link stays a note.
   gets the next choice for the page, then the choices sent after it (`url:` ones), then the page itself. With none left it
   gets the first again and shows its own "stopped" card, and the share page that sent it says that the screen could not
   play it, for as long as the page is open (the screen publishes it as `meta.problem`). Logged as `web-media.would-not-play` with the site.
+- A library item (`immich:`, `plex:`) that will not play on the screen moves on in the same way, to the first `url:` choice
+  sent after it that has something to play, then to the page. Logged as `play.next-choice`. With none, the item is asked for
+  again. This is for video and sound; a photo has no second try.
 - `more: true` means the cover is still being looked for. The page offers the screens at once and asks one more time.
 - Several recordings on a page and nothing to tell them apart: a client that sends the feature `choices` gets
   `{ kind: 'choices', title, choices: [{ url, title, cover }] }` and asks which one. Any other client gets a note. The

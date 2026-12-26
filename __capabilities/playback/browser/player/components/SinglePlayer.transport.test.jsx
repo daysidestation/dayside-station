@@ -95,6 +95,23 @@ describe('SinglePlayer transport descriptor', () => {
     expect(fetchMediaInfo).not.toHaveBeenCalled();
   });
 
+  // A shared clip that the screen could not play: the station knows what was sent to play instead.
+  it('a shared library clip asks for the next choice when it would not play, and only then', async () => {
+    fetchMediaInfo.mockResolvedValue({ id: 'url:https://m.example/7.mp4', mediaUrl: '/next.mp4', mediaType: 'video', format: 'video' });
+    const clip = { contentId: 'immich:abc', mediaUrl: '/clip.mp4', mediaType: 'video', format: 'video', clear: vi.fn(), advance: vi.fn() };
+    const failed = { reason: 'media-error-unplayable' };
+    const first = render(<SinglePlayer {...clip} share={{ jobId: 's000000000001' }} />);
+    expect(await screen.findByTestId('video-transport')).toHaveAttribute('data-url', '/clip.mp4');
+    first.unmount();
+    const unshared = render(<SinglePlayer {...clip} remountDiagnostics={failed} />);
+    expect(await screen.findByTestId('video-transport')).toHaveAttribute('data-url', '/clip.mp4');
+    unshared.unmount();
+    expect(fetchMediaInfo).not.toHaveBeenCalled();
+    render(<SinglePlayer {...clip} share={{ jobId: 's000000000001' }} remountDiagnostics={failed} />);
+    expect(await screen.findByTestId('video-transport')).toHaveAttribute('data-url', '/next.mp4');
+    expect(fetchMediaInfo).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'immich:abc', unplayable: true }));
+  });
+
   // Queue-built Immich items (saved queries) carry playback shape that only the
   // queue knows: a photo's preview URL + slideshow config, a clip's segment.
   // `/play` returns none of it — a photo comes back with no mediaUrl and renders

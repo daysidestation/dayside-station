@@ -351,9 +351,11 @@ export function SinglePlayer(props = {}) {
     const isResolvedImmichMedia = Boolean(directMediaUrl)
       && String(effectiveContentId || '').startsWith('immich:')
       && (directFormat === 'image' || isMediaFormat(directFormat));
+    // A shared item that would not play: only the station knows what was sent to play instead.
+    const asksForNextChoice = remountDiagnostics?.reason === 'media-error-unplayable' && Boolean(shareOfItem(play)?.jobId);
     const isSelfContainedFormat = directFormat === 'titlecard'
       || (directFormat === 'image' && Boolean(directMediaUrl))
-      || isResolvedImmichMedia;
+      || (isResolvedImmichMedia && !asksForNextChoice);
     // A queue item may carry an opaque transport URL plus a stale format. When
     // it has a canonical content id, `/play` is the transport authority (and
     // may correctly describe that same opaque Plex stream as HLS). Reserve the

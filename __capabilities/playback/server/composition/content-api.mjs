@@ -172,7 +172,7 @@ export function createPlaybackSettingsOperations({ contentCatalog, configService
   return { resolvePlaybackSettings, recordPlaybackChoice, decideQualityStep };
 }
 
-export function createPlaybackReadOperations({ contentCatalog, contentIdResolver, contentQueryService, playResponseService, mediaProgressMemory = null, configService = null, riskMemory = null, admission = null, logger }) {
+export function createPlaybackReadOperations({ contentCatalog, contentIdResolver, contentQueryService, playResponseService, mediaProgressMemory = null, configService = null, riskMemory = null, admission = null, choiceAfter = null, logger }) {
   // A book plays on the play route as it does in the queue: the same library-kinds
   // rule (play_on_demand.library_kinds) decides what is a book, it ignores shuffle,
   // and a play starts where the queue would (QueueService.orderedStart).
@@ -189,6 +189,7 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
     pickOrderedStart: (playables, source) => orderedWorks.orderedStart(playables, source),
     riskMemory,
     admission,
+    choiceAfter,
     logger,
   });
 
