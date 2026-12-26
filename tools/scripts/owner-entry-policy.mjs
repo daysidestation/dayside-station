@@ -50,6 +50,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/personal/journalist/browser/capture.js': null,
   '__app_modules/wellness/nutribot/browser/capture.js': null,
   '__app_modules/media/media/browser/playback.mjs': null,
+  '__app_modules/media/media/browser/embedded.mjs': null,
   '__app_modules/media/media/browser/debug.mjs': null,
   '__capabilities/playback/browser/presentation.mjs': null,
   '__capabilities/playback/browser/timeline.mjs': null,

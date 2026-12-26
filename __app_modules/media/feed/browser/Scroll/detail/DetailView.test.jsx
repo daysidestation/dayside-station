@@ -132,10 +132,12 @@ describe('DetailView recovery and navigation', () => {
     }
   });
 
-  test('falls back to a YouTube embed when loading finishes without sections', () => {
+  test('starts the shared player even without detail sections', () => {
     const video = { ...article, id: 'youtube:abc', title: 'Video', contentType: 'youtube', meta: { videoId: 'abc' } };
-    render(<DetailView item={video} sections={[]} loading={false} onBack={vi.fn()} />);
+    const onPlay = vi.fn();
+    render(<DetailView item={video} onPlay={onPlay} sections={[]} loading={false} onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Play video' }));
-    expect(screen.getByTitle('Video')).toHaveAttribute('src', expect.stringContaining('youtube.com/embed/abc'));
+    expect(onPlay).toHaveBeenCalledWith(video, 'youtube:abc');
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });
