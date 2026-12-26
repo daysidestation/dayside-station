@@ -7,7 +7,6 @@ export default function PasswordInput({ value, onChange, label = 'Password' }) {
       label={label}
       value={value}
       onChange={(e) => onChange(e.currentTarget.value)}
-      placeholder="Enter your password"
     />
   );
 }

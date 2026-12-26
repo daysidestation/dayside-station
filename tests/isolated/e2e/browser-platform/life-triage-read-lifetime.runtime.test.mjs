@@ -123,7 +123,7 @@ test('Life Triage times out a held read and still honors active login-required r
     await expect(main.getByText('Sign in to answer triage cards.')).toBeVisible();
     await main.getByRole('textbox', { name: 'Username' }).fill(member.username);
     await main.getByLabel('Password', { exact: true }).fill('fixture-password');
-    await main.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await main.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(main.getByText('Current fixture card')).toBeVisible();
     expect(reads.map(([, operation]) => operation)).toEqual(['summary', 'session', 'summary', 'session', 'summary', 'session']);
     expect(commands).toEqual([]);

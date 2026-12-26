@@ -48,8 +48,8 @@ async function installPortableDataFixture(page, context) {
     const invite = await context.newPage();
     await invite.goto('/invite/bob');
     await invite.getByLabel('Password', { exact: true }).fill('test-password');
-    await invite.getByLabel('Confirm Password', { exact: true }).fill('test-password');
-    await invite.getByRole('button', { name: 'Create Account' }).click();
+    await invite.getByLabel('Confirm password', { exact: true }).fill('test-password');
+    await invite.getByRole('button', { name: 'Create account' }).click();
     await expect(invite).not.toHaveURL(/\/invite\//);
     await expect(page.getByText('bob story', { exact: true })).toBeVisible();
     await invite.close();

@@ -21,7 +21,7 @@ export class AuthPublicContextService {
     }
     return {
       householdId: resolvedHouseholdId,
-      householdName: household?.name || 'DaysideStation',
+      householdName: household?.name || 'Dayside Station',
       setupAdmin,
     };
   }
