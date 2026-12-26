@@ -294,7 +294,7 @@ describe('DetailView Play Now', () => {
     const play = screen.getByTestId('detail-play-now');
     await waitFor(() => expect(document.activeElement).toBe(play));
     expect(play).toHaveAttribute('data-arrival-focus');
-    fireEvent.keyDown(document, { key: 'Shift' });
+    fireEvent.keyDown(play, { key: 'Shift' });
     expect(play).not.toHaveAttribute('data-arrival-focus');
   });
 
