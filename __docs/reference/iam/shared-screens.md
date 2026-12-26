@@ -19,6 +19,9 @@ screens:
   garage: { ssh: garage.example, areas: "fitness:use,media:use" }
 ```
 
+The screen and service key commands write the same private credential store. Both refuse
+to run as root when another user owns the data folder. Use the server account shown above.
+
 Then run `node tools/cli/pair-screens.cli.mjs fleet.yml`. Name screens after the file to pair
 only those. A screen that already works is skipped, so run it again after any install.
 

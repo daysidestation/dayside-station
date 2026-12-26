@@ -1,10 +1,9 @@
 # The access model, read-only
 
-Eight routes under `/api/v1/admin/access/` describe who can use what: every API
-operation and UI view, the permission it needs, the roles that grant the
-permission, the people, shared screens and background services that can
-call it, and what full enforcement would refuse of what they ask for today.
-They change nothing. Admin's Access view reads them.
+The read-only routes under `/api/v1/admin/access/` show who can use each API
+operation and UI view. Admin's Access view reads the permission each needs,
+the roles that grant it, the people, shared screens and background services
+that can call it, and what full enforcement would refuse today.
 
 They answer in every mode (`off`, `warn`, `enforce`), with or without scoped
 sign-in, and whether or not the API contracts are installed.
@@ -90,9 +89,10 @@ permission `access.policy.read`.
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
 | `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
-| `permissions/:id` | `{ id, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how }], holders: Callers }` |
-| `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
-| `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
+| `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
+| `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
+| `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
+| `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
 | `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
 | `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
@@ -102,9 +102,12 @@ built answers 503 `{ code: 'access_model_unavailable' }`.
 ```
 OperationRow  { id, channel, operation, serviceId, action, access }
               plus invalid: true, or unchecked: true, where they apply
-Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id }, own? }],
+Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id, pattern?, from? }, own? }],
                 screens:  [{ id, via: { area, kind } }],
                 services: [{ id, via: { entry, conditional? } }] }
+Pattern       { pattern, label, effects?, ordinary?, without?, from, inherited }
+Covers        { total, sensitive, administratorLevel, apps: [{ app, serviceId, count, of }],
+                withheld: { administratorOnly, ownerOnly, personal, installation, other } }
 ```
 
 An operation's `id` is its `operationId` in the contract, followed by `~` and
@@ -113,8 +116,24 @@ the variant where one operation has several. `channel` is `http`, `spa`, `ws`,
 
 `holders` on a permission is the people who hold it, and the screens and
 services that can call any operation needing it. `how` on a role says whether
-the role names the permission (`direct`), gets it by default or by a future
-selection (`default`), or from a parent role (`inherited`).
+the role names the permission (`direct`), covers it by a pattern of its own or
+as a built-in role (`default`), or gets it from a parent role (`inherited`).
+`pattern` is the [pattern](permission-matrix.md) responsible, as people read
+it, and `from` the parent role that holds it. A person's `via` carries the same
+two when a role covers the permission through a pattern. `path` is what a
+pattern is matched against.
+
+A role's `patterns` are its own, then each parent's with `inherited: true` and
+the parent in `from`. The owner's is `*`; an administrator's is `*` with
+`without: 'owner-only'`; a member has none. `label` is the pattern as people
+read it, such as `school.* (read)`. `selected` is what the role's own patterns
+cover today, and `inherited` what its parents give. `covers` counts all of it:
+`apps` by the owner and service that declare the permissions, with `of` the
+number that service declares, and `withheld` the permissions that sit under
+the role's blankets by name and that a mandatory check keeps back.
+`administratorLevel` counts what the role holds that only an administrator
+could use before it. `withheld.administratorOnly` is the Admin console's own
+operations and the administration of access, which no pattern gives.
 
 ### Summary
 
@@ -122,11 +141,19 @@ selection (`default`), or from a parent role (`inherited`).
 { mode, live, liveState, policyRevision, policySaved, rosterSaved,
   counts:  { people, screens, services, roles, permissions, apis, views },
   reasons: { people?, screens?, roles? },
-  unchecked: { routes, withoutRule, undeclared, live, reasons },
+  unchecked: { routes, withoutRule, withoutRuleRoutes, undeclared, undeclaredRoutes, live, reasons },
   invalid, invalidContracts: [{ owner, operations, errors }],
-  index: { people: [{ id, signIn }], screens: [{ id, label, paired }],
-           services: [{ id, label }], roles: [{ id, builtIn }] } }
+  apps: [{ app, grantable, prefixes: [{ pattern, serviceId, declared, grantable, administratorLevel, alsoIn? }] }],
+  index: { people: [{ id, signIn, place, roleCount, personalSettingCount }],
+           screens: [{ id, label, paired, areas: [{ id, act }], lastSeenAt }],
+           services: [{ id, label, apiCount, lastCalledAt }],
+           roles: [{ id, builtIn, peopleCount, screenCount, patternCount }] } }
 ```
+
+`apps` lists each app with the path prefixes that make it up: giving a role
+every `pattern` listed gives it the whole app. `declared` is what the app
+declares under the prefix, `grantable` what a pattern over it hands to a role,
+and `alsoIn` names another owner that declares under the same prefix.
 
 Every count is computed. One that cannot be computed is `null`, and `reasons`
 holds a word for why, such as `member_list_unreadable`, `pairing_unavailable`,
@@ -134,11 +161,53 @@ holds a word for why, such as `member_list_unreadable`, `pairing_unavailable`,
 screens; `index.screens` also lists the ones that could be paired. `apis` is
 every valid operation that is not a view.
 
-`unchecked.routes` is the number of routes the judge cannot speak for,
-`unchecked.withoutRule` the number with no reviewed rule, and `unchecked.live`
-is true while `liveState` is `open`.
-`unchecked.undeclared` is always `null`: routes missing from the contracts are
-measured by the [contract check](api-contracts.md), not while the server runs.
+The index supplies enough detail to draw each list in one read. No per-row
+lookup is needed.
+
+| List | How to read a row |
+| --- | --- |
+| People | `place` is the highest of `owner`, `admin` and `member` on the member list, or null. `roleCount` counts distinct assigned roles apart from that place, including those given through groups. Each permission with a personal setting counts once. |
+| Screens | Each area allows looking. `act: true` also allows using it. `lastSeenAt` is the paired screen's most recent sign-in or renewal. A renewal gives no evidence of a person standing at the screen. |
+| Services | `apiCount` counts distinct declared HTTP operations matched by the service's call list, including conditional entries. `lastCalledAt` records a completed HTTP request with a verified service key and a matching call in Warn or enforcement. |
+| Roles | People and paired screens count once per role. Screen holders require an explicit device assignment matching a paired screen. Selecting areas alone adds no role. `patternCount` includes inherited patterns shown on the role page. |
+
+Both times are epoch milliseconds observed since this server process started.
+Null means no observation is available. The five-second model cache also applies
+to activity updates. The activity record stores one time per listed service in
+memory. It excludes failed HTTP responses, preview checks and live sockets.
+
+`unchecked.routes` counts distinct HTTP method and path pairs that still need the
+handler's proof for at least one caller. The operation list can show multiple
+commands for a single pair. Meeting routes remain on the list because the
+account preview cannot verify a device credential. See [warning coverage](warning-coverage.md).
+`unchecked.live` is true while `liveState` is `open`.
+
+| Count | List | What the running server can establish |
+|---|---|---|
+| `unchecked.withoutRule` | `withoutRuleRoutes` | Unattributed HTTP routes for which the survey found no reviewed rule. |
+| `unchecked.undeclared` | `undeclaredRoutes` | Mounted HTTP routes missing at least one declaration in the owner contracts. |
+
+Each list contains up to 100 `{ id, method, path }` rows ordered by method and
+path. A method and mounted path count once. The path is a registered pattern.
+Use `id` to open an operation page only when it is present. A missing
+declaration has no operation ID. Compare the full count with the list length
+to see how many rows are omitted.
+
+The declaration check matches surface, channel, mounted operation and selector
+variant using the same inventory as the [contract check](api-contracts.md).
+It reads all owner declarations, including those awaiting activation. The
+contract check also covers static source changes and other channels.
+The active server and the scoped contract-check installation can mount
+different routes. For example, an unscoped provider or webhook forwarder can
+handle a whole prefix. The survey counts every HTTP method the listener
+accepts at that pattern, even when forwarding is idle. A scoped provider
+registers the root and the nested paths separately. A declaration for one
+of those paths does not cover the unscoped prefix. These counts measure
+registrations. They say nothing about how often a route was used.
+
+An unavailable survey leaves the counts and lists null. An incomplete HTTP
+capture or unreadable contract leaves the declaration count and list null.
+`unchecked.reasons` explains an unknown count. A measured zero has an empty list.
 
 ### One person, screen or service
 
@@ -165,6 +234,29 @@ A person's `operations` is the number of operations they can call in that
 service. A screen's `undeclared` lists what its areas open that no contract
 declares. A service call's `operation` is the declared operation's id, or null.
 
+For a compact tree, request
+`GET /api/v1/admin/access/principals/person/:id?sources=branch`.
+Each service groups permissions under the source that supplied them.
+
+```json
+{
+  "serviceId": "books",
+  "operations": 2,
+  "branches": [{
+    "via": { "kind": "role", "id": "reader", "pattern": "books.*" },
+    "permissions": [{ "id": "books.read" }, { "id": "books.search" }]
+  }]
+}
+```
+
+`via` identifies one winning source. Roles with different patterns or different
+inherited origins (`from`) have separate branches. The branch names the parent
+even when that parent listed the permission directly. A group or a personal
+exception has its own branch. `own: true` stays on the individual permission.
+Omit the query to keep the flat response with `via` on each permission.
+For the changes that affected a person, role, screen or permission, see
+[change history](administration.md#change-history).
+
 ### What enforcement would refuse
 
 `refusals` reads the [warning events](warning-mode.md#for-whom) back from the log store.
@@ -181,23 +273,40 @@ It is the report the `iam-rollout.mjs report` command prints.
 ```
 { available: true, since, from, until,
   total, refusals,
+  classTotals: [{ classification, kinds, count }],
   kinds:   [{ count, callerKind, callerId, roles, route, operationId, permission, reason,
-              screenArea, needs, apps: [..], claimedDevices: [..], policyRevision,
+              classification, nextStep, screenArea, needs, apps: [..], claimedDevices: [..], policyRevision,
               firstSeen, lastSeen }],
   callers: [{ callerKind, callerId, count, kinds }],
   routes:  [{ route, operationId, permission, count, kinds }],
   notJudged: { checked, unchecked, failed, alreadyRefused, live, policyRevision, listWasFull,
                uncheckedRoutes: [{ route, operationId, count }],
+               alreadyRefusedRoutes: [{ id, method, path, count }], alreadyRefusedUnlisted,
+               failedRoutes: [{ id, method, path, count }], failedUnlisted,
                summaries, firstSummary, lastSummary, gaps: [{ from, to }],
                notCovered: [..], complete } }
 ```
 
 `total` is the number of kinds that match and `refusals` the requests in them; `kinds`
 holds the most frequent, up to `limit`. `callers` and `routes` count every matching kind.
-Each list is sorted by count. `callerId`, `operationId`, `permission` and `roles` are null
+Those lists are sorted by count. `callerId`, `operationId`, `permission` and `roles` are null
 where there is none: a caller that is not signed in or paired, a route no contract names.
 `claimedDevices` are names such a caller only claimed, and `apps` the pages that asked.
 Times are ISO 8601.
+
+Each kind has a [classification](warning-mode.md#where-to-start) and a short suggestion
+in `nextStep`. The four `classTotals` rows always appear in the order `identity_missing`,
+`wrong_declaration`, `real_refusal`, `noise`, including zeroes. They cover all matching
+kinds before the list limit. Their `kinds` add up to `total` and their `count` to `refusals`.
+For example, a single listed kind with seven repeats counts as one kind and eight requests.
+
+`alreadyRefusedRoutes` reports requests a matched route answered with HTTP
+400 or higher. `failedRoutes` reports errors in the access judge. Both list
+up to 100 HTTP patterns with the largest recorded counts first. The matching
+`Unlisted` field counts all requests outside that list, including old summaries
+without API details, live failures and overflow. It is null if no summary
+counted that outcome. A refusal before a route is reached remains outside
+these figures. See [warning mode](warning-mode.md).
 
 `notJudged` always covers the whole house for the period, whatever is kept. Its counts are
 summed over the period's summaries; `live` and `policyRevision` are the latest summary's.
@@ -293,7 +402,7 @@ carries it as `item`, so it can be shown without being opened.
 
 `app.mjs` mounts the router on the Admin parent at `/access`, in front of the
 policy routes described in [administration](administration.md). It answers its
-own eight paths and passes every other request on to them.
+own eleven paths and passes every other request on to them.
 
 ## The Access view in Admin
 
@@ -306,10 +415,11 @@ through the [policy operations](administration.md#policy-operations).
 | `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. Permissions, APIs and UI views open as a [tree](#the-trees-in-admin); `?page=` on one of them is dropped. |
 | `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
-| `/admin/access/role/<id>` | One role: its permissions by how it has them, the whole services a custom role selects, its content limits with where each comes from, and its holders |
+| `/admin/access/role/<id>` | One role: the patterns it holds, its permissions by how it has them, its content limits with where each comes from, and its holders |
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
-| `/admin/access/new-role` | A new custom role: name, parent roles, the permissions it names, whole-service selections and content limits |
+| `/admin/access/roles/new` | A new custom role: name, parent roles, the patterns it holds and content limits |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
+| `/admin/access/system` | What runs without a person, read-only: the services' call lists, the scheduled jobs and the test roles |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
 Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
@@ -381,7 +491,7 @@ publish, and once more when the five-second copy of the model has expired.
 | Page | What is edited |
 |---|---|
 | Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | A custom role's name, parent roles, named permissions, whole-service selections and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
+| Role | A custom role's name, parent roles, patterns and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
 | Shared screen | Its areas, through the [pairing routes](shared-screens.md#pair-a-screen-with-a-code), not the policy. |
 | New role | The id is made from the name and never collides with an existing role. |
 | History | Go back to any revision but the current one, through the same preview and publish. |
@@ -394,14 +504,13 @@ is not an adult with an account, a role with a permission bound to one device.
 A `409` reads the policy again and says so; `403` and `503` say what was not
 saved. A background service has nothing to edit here.
 
-**Whole-service selections.** A selection names a service and effects (reads,
-writes, runs things) and gives the role every ordinary permission of that
-service whose effects are all among them, with whatever the service adds
-later (`selectors: [{ serviceId, effects, includeFuture: true }]`). The role's
-page lists its own selections and its parents'; what they give today is the
-projection's `selected`. The form counts what a selection would give and does
-not offer one this sign-in may not hand on. The review says which selection is
-added or dropped and lists the permissions the role gains and loses.
+**Patterns.** A role is saved with the [patterns](permission-matrix.md) it
+holds (`patterns: ['school.*', { pattern: 'media.*', effects: ['read'] }]`).
+The preview's `diff.roleChanges[].addedPatterns` and `removedPatterns` say, for
+each, what it covers today by service (`covers`), and in `text` that it also
+covers what is declared under it later. `added` and `removed` list the
+permissions the role gains and loses. A whole-service selection saved earlier
+is shown as an ordinary-only pattern.
 
 **Content limits.** The role's page lists the [limits](content-limits.md) in
 force and whether each is set on the role or comes from a parent. The form

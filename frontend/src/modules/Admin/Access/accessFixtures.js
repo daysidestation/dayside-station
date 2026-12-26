@@ -1,7 +1,9 @@
 // An invented household for the Access view's specs and renders. Nothing here
 // describes a real installation. `answer(path)` plays the projection routes.
 
-const SERVICES = ['media', 'school', 'finance', 'fitness', 'iam', 'devices'];
+import { parsePattern, patternCovers, patternLabel, selectorPatterns } from './rolePatterns.js';
+
+const SERVICES = ['media', 'school', 'finance', 'fitness', 'iam', 'hardware'];
 const VERBS = [['GET', 'read'], ['POST', 'write'], ['PUT', 'write'], ['DELETE', 'write']];
 const NOUNS = ['queue', 'items', 'sessions', 'reports', 'settings', 'history', 'targets', 'drafts', 'exports', 'notes', 'labels', 'limits'];
 
@@ -23,7 +25,7 @@ for (const serviceId of SERVICES) {
         operations.push({
           id: `${serviceId}.${noun}.${method.toLowerCase()}${tail ? '.one' : ''}`, channel: 'http', operation: `${method} ${path}`,
           serviceId, action: `${serviceId}.${noun}.${effect}`, access: 'protected',
-          ...(serviceId === 'devices' && noun === 'sessions' ? { unchecked: true } : {}),
+          ...(serviceId === 'hardware' && noun === 'sessions' ? { unchecked: true } : {}),
         });
       }
     }
@@ -33,7 +35,7 @@ for (const serviceId of SERVICES) {
   operations.push({ id: `live.${serviceId}.updates`, channel: 'ws', operation: `${serviceId}:updates`, serviceId, action: `${serviceId}.items.read`, access: 'protected' });
   operations.push({ id: `job.${serviceId}.nightly`, channel: 'job', operation: `${serviceId}.nightly`, serviceId, action: `${serviceId}.settings.write`, access: 'protected' });
 }
-operations.push({ id: 'status.ping', channel: 'http', operation: 'GET /api/v1/ping', serviceId: 'devices', action: null, access: 'public' });
+operations.push({ id: 'status.ping', channel: 'http', operation: 'GET /api/v1/ping', serviceId: 'hardware', action: null, access: 'public' });
 operations.push({ id: 'legacy.upload', channel: 'http', operation: 'POST /api/v1/legacy/upload', serviceId: 'media', action: null, access: 'refused' });
 operations.push({ id: 'media.clips/raw.v2~wide', channel: 'http', operation: 'GET /api/v1/media/clips/raw', serviceId: 'media', action: 'media.items.read', access: 'protected' });
 operations.push({ id: 'browser.admin.access', channel: 'spa', operation: '/admin/access', serviceId: 'iam', action: 'iam.settings.read', access: 'protected' });
@@ -47,10 +49,12 @@ const ROLES = [
   { id: 'helper', name: 'Helper', builtIn: false, parents: ['member'], direct: ['school.reports.write', 'school.drafts.write'], denied: ['media.exports.read'] },
   { id: 'tutor', name: 'Tutor', builtIn: false, parents: [], direct: ['school.items.write', 'school.notes.write'] },
   // Holds a permission bound to one device, so it cannot be given across the household.
-  { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['devices.labels.write'], deviceBound: true },
+  { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['hardware.labels.write'], deviceBound: true },
   // Selects a whole service, and limits what its holders are shown. The second inherits both and sets one limit of its own.
   { id: 'reader', name: 'Reader', builtIn: false, parents: [], direct: ['media.queue.read'],
     selectors: [{ serviceId: 'school', effects: ['read'], includeFuture: true }], content: { maxRating: 'PG', blockLabels: ['private'] } },
+  // Holds a whole app as a pattern, so it covers what the app declares later.
+  { id: 'coach', name: 'Coach', builtIn: false, parents: [], direct: [], patterns: ['fitness.*'] },
   { id: 'older-reader', name: 'Older reader', builtIn: false, parents: ['reader'], direct: [], content: { maxRating: 'PG-13' } },
 ];
 const PEOPLE = [
@@ -67,23 +71,65 @@ const EXCEPTIONS = [{ id: 'grant-7', person: 'teen-one', permission: 'finance.re
   { id: 'grant-11', person: 'adult-three', permission: 'finance.reports.read', effect: 'allow' }];
 const HISTORY = [
   { kind: 'published', receipt: 'receipt-1', at: Date.UTC(2031, 2, 3, 9, 12), oldRevision: 0, newRevision: 1, actions: [], affectedCount: 0, note: 'seeded from profiles and declared defaults' },
-  { kind: 'published', receipt: 'receipt-2', at: Date.UTC(2031, 2, 3, 9, 40), oldRevision: 1, newRevision: 2, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 0 },
-  { kind: 'published', receipt: 'receipt-3', at: Date.UTC(2031, 2, 4, 18, 5), oldRevision: 2, newRevision: 3, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 2 },
-  { kind: 'published', receipt: 'receipt-4', at: Date.UTC(2031, 2, 9, 7, 30), oldRevision: 3, newRevision: 4, actions: ['finance.reports.read'], affectedCount: 1 },
+  { kind: 'published', receipt: 'receipt-2', at: Date.UTC(2031, 2, 3, 9, 40), oldRevision: 1, newRevision: 2, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 0, about: [['role', 'helper', 'created']] },
+  { kind: 'published', receipt: 'receipt-3', at: Date.UTC(2031, 2, 4, 18, 5), oldRevision: 2, newRevision: 3, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 2,
+    about: [['role', 'helper', 'given'], ['person', 'adult-three'], ['person', 'teen-one']] },
+  { kind: 'published', receipt: 'receipt-4', at: Date.UTC(2031, 2, 9, 7, 30), oldRevision: 3, newRevision: 4, actions: ['finance.reports.read'], affectedCount: 1, about: [['person', 'adult-three', 'allowed']] },
 ];
+// What the server says of a revision since it names what changed: one sentence with the names beside the ids, and the
+// people, roles and screens it changed. `older` plays a server from before it did: the rows as they are stored.
+let older = false;
+/** Plays a server from before the index carried facts, the history named what changed and a person's sources came by branch. */
+export function setOlderServer(on) { older = Boolean(on); }
+const labelOf = (kind, id) => (kind === 'role' ? byId(roles, id)?.name : kind === 'person' ? byId(people, id)?.name : kind === 'screen' ? byId(screens, id)?.label : null) ?? null;
+const named = (kind, id) => (labelOf(kind, id) ? `${labelOf(kind, id)} (${id})` : id);
+const listed = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
+function sentenceOf(row) {
+  if (row.kind === 'membership') return row.change === 'handover' ? `${named('person', row.actor)} handed the ownership to ${named('person', row.person)}.`
+    : `${named('person', row.actor)} made ${named('person', row.person)} ${row.to === 'admin' ? 'an administrator' : 'a member'}.`;
+  if (row.sourceRevision !== undefined) return `Restored revision ${row.sourceRevision}.`;
+  if (row.note) return 'Saved when Warn was switched on, from the profiles and each permission\u2019s default roles.';
+  const about = row.about ?? [];
+  const role = about.find(entry => entry[0] === 'role');
+  const who = about.filter(entry => entry[0] === 'person').map(entry => named('person', entry[1]));
+  if (role?.[2] === 'created') return `Created the role ${named('role', role[1])}.`;
+  if (role?.[2] === 'given') return `Gave the role ${named('role', role[1])} to ${listed(who)}.`;
+  if (role?.[2] === 'taken') return `Took the role ${named('role', role[1])} from ${listed(who)}.`;
+  if (role) return `Changed the role ${named('role', role[1])}${who.length ? `, which changed access for ${listed(who)}` : ''}.`;
+  const screen = about.find(entry => entry[0] === 'screen');
+  if (screen) return `Changed the areas of the screen ${named('screen', screen[1])}.`;
+  const person = about.find(entry => entry[0] === 'person');
+  if (person) return `${person[2] === 'denied' ? 'Denied' : 'Allowed'} ${named('person', person[1])} ${row.actions.length === 1 ? row.actions[0] : `${row.actions.length} permissions`} personally.`;
+  return row.affectedCount ? `Changed access for ${row.affectedCount} ${row.affectedCount === 1 ? 'person' : 'people'}.` : 'Changed the policy. Nobody\u2019s access changed.';
+}
+const entitiesOf = row => (row.kind === 'membership' ? [...new Set([row.person, ...(row.change === 'handover' ? [row.actor] : [])])].map(id => ['person', id]) : row.about ?? [])
+  .map(([kind, id]) => ({ kind, id, label: labelOf(kind, id) ?? id }));
+const historyNow = () => copy(history).map(({ about: _about, ...row }) => (older ? row : { ...row, sentence: sentenceOf({ ...row, about: _about }), entities: entitiesOf({ ...row, about: _about }) }));
+/** What `history` answers: every row newest first, or the rows that changed one entity. A permission is matched by the rows that name it. */
+export function historyFixture({ kind = null, id = null } = {}) {
+  const rows = historyNow().sort((a, b) => b.at - a.at || (b.newRevision ?? 0) - (a.newRevision ?? 0));
+  return { revision, history: kind && id ? rows.filter(row => (kind === 'permission' ? (row.actions ?? []).includes(id) : row.entities?.some(entry => entry.kind === kind && entry.id === id))) : rows };
+}
+/** The moment the invented household is looked at: its log was read then, and its screens and services are that long unseen. */
+export const FIXTURE_NOW = Date.UTC(2031, 2, 12, 16, 45);
 /** The administrator the invented household's pages are opened by. */
 export const FIXTURE_SELF = 'adult-one';
 const copy = value => JSON.parse(JSON.stringify(value));
-let roles, people, exceptions, history, revision, screens;
+let roles, people, exceptions, history, revision, screens, classing = false;
 /** Puts the invented household back as it starts. Specs that publish call it afterwards. */
 export function resetFixtures() {
+  classing = false;
+  older = false;
   roles = copy(ROLES); people = copy(PEOPLE); screens = copy(SCREENS); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
 }
 const SCREENS = [
-  { id: 'screen-a', label: 'Shared screen A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
-  { id: 'tablet-b', label: 'Shared tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
-  { id: 'panel-c', label: 'Wall panel C', paired: false, version: null, areas: [] },
+  { id: 'screen-a', label: 'Display A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
+  { id: 'tablet-b', label: 'Tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
+  { id: 'panel-c', label: 'Panel C', paired: false, version: null, areas: [] },
 ];
+// When each screen last signed in and each service last called, before the moment the invented log was read. Null: never seen.
+const MINUTE = 60_000;
+const LAST_SEEN = { 'screen-a': 4 * MINUTE, 'tablet-b': 52 * 60 * MINUTE, 'panel-c': null, 'relay-one': 2 * MINUTE, scheduler: null };
 resetFixtures();
 const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
 const throughOf = roleId => (builtInRole(roleId) ? 'membership' : 'assignment');
@@ -98,8 +144,23 @@ const permission = id => byId(permissions, id);
 const roleDirect = role => role.direct ?? [];
 const selectedBy = selector => (selector.includeFuture ? permissions.filter(row => !row.sensitive && row.defaultRoles.includes('admin')
   && row.serviceId === selector.serviceId && (selector.effects === '*' || row.effects.every(effect => selector.effects.includes(effect)))).map(row => row.id) : []);
+const patternsOf = role => [...(role.patterns ?? []), ...selectorPatterns(role.selectors)];
+const coveredBy = entry => permissions.filter(row => patternCovers(parsePattern(entry), row)).map(row => row.id);
 const roleSelected = role => role.builtIn ? permissions.filter(row => row.defaultRoles.includes(role.id)).map(row => row.id)
-  : [...new Set((role.selectors ?? []).flatMap(selectedBy))];
+  : [...new Set(patternsOf(role).flatMap(coveredBy))];
+// What `roles/:id` says a role holds: its own patterns, then each parent's with the parent named.
+const heldPatterns = (role, top = true, seen = new Set()) => (seen.has(role.id) ? [] : (seen.add(role.id), [
+  ...(role.builtIn ? (top && role.id !== 'member' ? [{ pattern: '*', ...(role.id === 'admin' ? { without: 'owner-only', label: '* (without owner-only actions)' } : { label: '*' }), from: role.id, inherited: false }] : [])
+    : patternsOf(role).map(entry => ({ ...(typeof entry === 'string' ? { pattern: entry } : entry), label: patternLabel(entry), from: role.id, inherited: !top }))),
+  ...(role.parents ?? []).map(id => byId(roles, id)).filter(Boolean).flatMap(parent => heldPatterns(parent, false, seen)),
+]));
+function coverageOf(role) {
+  const ids = [...new Set([...roleDirect(role), ...roleSelected(role), ...roleInherited(role).map(row => row.id)])];
+  const apps = [...new Set(permissions.map(row => row.serviceId))].map(serviceId => ({ app: groupOf(serviceId), serviceId,
+    count: ids.filter(id => permission(id)?.serviceId === serviceId).length, of: permissions.filter(row => row.serviceId === serviceId).length })).filter(row => row.count);
+  return { total: ids.length, sensitive: ids.filter(id => permission(id)?.sensitive).length, administratorLevel: 0, apps,
+    withheld: { administratorOnly: 0, ownerOnly: 0, personal: 0, installation: 0, other: 0 } };
+}
 // A role's own limits over its parents'; blocked tags add up. Null when two parents disagree and the role does not settle it.
 function roleContent(role, all = roles) {
   const inherited = (role.parents ?? []).map(id => all.find(row => row.id === id)).filter(Boolean).map(parent => roleContent(parent, all)).filter(Boolean);
@@ -153,6 +214,7 @@ const callers = row => row.access !== 'protected' ? { people: [], screens: [], s
 const unique = list => [...new Map(list.map(row => [row.id + JSON.stringify(row.via), row])).values()];
 const grouped = list => [...new Set(list.map(row => row.serviceId))].sort().map(serviceId => ({ serviceId, list: list.filter(row => row.serviceId === serviceId) }));
 
+const seenAt = id => (LAST_SEEN[id] == null ? null : FIXTURE_NOW - LAST_SEEN[id]);
 function modelNow() {
   return {
   mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 0, policySaved: false, rosterSaved: false,
@@ -166,9 +228,16 @@ function modelNow() {
     reasons: { undeclared: 'measured_by_the_contract_check' } },
   invalid: 2,
   invalidContracts: [{ owner: '__app_modules/widgets', operations: 2, errors: ['operations[1].access must be one of protected, public, refused'] }],
-  index: {
+  index: older ? {
     people: people.map(({ id, signIn }) => ({ id, signIn })), screens: screens.map(({ id, label, paired }) => ({ id, label, paired })),
     services: services.map(({ id, label }) => ({ id, label })), roles: roles.map(({ id, builtIn }) => ({ id, builtIn })),
+  } : {
+    people: people.map(({ id, signIn, roles: held }) => ({ id, signIn, place: ['owner', 'admin', 'member'].find(place => held.includes(place)) ?? null,
+      roleCount: held.filter(role => !builtInRole(role)).length, personalSettingCount: exceptions.filter(row => row.person === id).length })),
+    screens: screens.map(({ id, label, paired, areas }) => ({ id, label, paired, areas, lastSeenAt: seenAt(id) })),
+    services: services.map(({ id, label, calls }) => ({ id, label, apiCount: calls.filter(call => operations.some(row => row.operation === call.entry)).length, lastCalledAt: seenAt(id) })),
+    roles: roles.map(role => ({ id: role.id, builtIn: role.builtIn, peopleCount: people.filter(person => person.roles.includes(role.id)).length, screenCount: 0,
+      patternCount: heldPatterns(role).length })),
   },
 };
 }
@@ -182,7 +251,7 @@ export const fixtureMode = {
     procedure: '__docs/runbooks/identity-access-rollout.md' },
 };
 
-function entity(kind, id) {
+export function entity(kind, id) {
   if (kind === 'operations') {
     const row = byId(operations, id);
     return row && { ...row, permission: row.action ? { id: row.action, serviceId: permission(row.action).serviceId, sensitive: permission(row.action).sensitive } : null,
@@ -198,12 +267,12 @@ function entity(kind, id) {
   if (kind === 'roles') {
     const row = byId(roles, id);
     return row && { id, name: row.name, builtIn: row.builtIn, parents: row.parents, direct: roleDirect(row), inherited: roleInherited(row),
-      selected: roleSelected(row).filter(action => !roleDirect(row).includes(action)),
+      selected: roleSelected(row).filter(action => !roleDirect(row).includes(action)), patterns: heldPatterns(row), covers: coverageOf(row),
       denied: row.denied ?? [], holders: people.filter(person => person.roles.includes(id)).map(person => ({ kind: 'person', id: person.id, through: throughOf(id) })) };
   }
   return null;
 }
-function principal(kind, id) {
+function principal(kind, id, { branches = false } = {}) {
   if (kind === 'person') {
     const row = byId(people, id);
     if (!row) return null;
@@ -212,7 +281,10 @@ function principal(kind, id) {
       roles: row.roles.map(role => ({ id: role, through: throughOf(role) })),
       profileRoles: row.profileRoles, decidedBy: 'profile',
       exceptions: exceptions.filter(grant => grant.person === id).map(({ id: grantId, permission: action, effect }) => ({ id: grantId, permission: action, effect })),
-      services: grouped(held).map(({ serviceId, list }) => ({ serviceId, permissions: list.map(({ serviceId: _drop, ...rest }) => rest),
+      services: grouped(held).map(({ serviceId, list }) => ({ serviceId,
+        ...(branches && !older ? { branches: [...new Set(list.map(entry => JSON.stringify(entry.via)))].map(via => ({ via: JSON.parse(via),
+          permissions: list.filter(entry => JSON.stringify(entry.via) === via).map(entry => ({ id: entry.id, ...(entry.own ? { own: true } : {}) })) })) }
+          : { permissions: list.map(({ serviceId: _drop, ...rest }) => rest) }),
         operations: list.reduce((sum, entry) => sum + operations.filter(op => op.action === entry.id).length, 0) })) };
   }
   if (kind === 'screen') {
@@ -276,7 +348,7 @@ export function policyNow(changes = {}) {
     householdId: HOUSEHOLD, revision, canChange: true, catalogAvailable: true, mode: 'warn', policySaved: true,
     roles: roles.map(role => ({ ...summaryOf(role), canChange: custom(role),
       ...(custom(role) ? { definition: { id: role.id, name: role.name, direct: roleDirect(role), parents: role.parents, selectors: role.selectors ?? [],
-        ...(role.content ? { content: role.content } : {}) } } : {}) })),
+        ...(role.patterns ? { patterns: role.patterns } : {}), ...(role.content ? { content: role.content } : {}) } } : {}) })),
     roleActions: permissions.filter(row => !row.sensitive).map(row => row.id),
     assignments: assignments.map(row => ({ ...row, available: true })),
     directAssignments: assignments.map(row => ({ ...row, personId: row.subject.id })), derivedAssignments: [], unavailableAssignments: [],
@@ -284,7 +356,7 @@ export function policyNow(changes = {}) {
     assignmentSubjects: people.filter(person => assignable(person) && person.id !== FIXTURE_SELF).map(person => ({ kind: 'person', id: person.id, label: person.id })),
     householdRoles: roles.filter(role => !role.deviceBound).map(role => role.id),
     groups: [], membershipSources: people.map(person => ({ personId: person.id, roles: person.roles.filter(builtInRole) })),
-    services: [], history: copy(history),
+    services: [], history: historyNow(),
     // The real answer lists every person against every permission; the invented one keeps the money reads.
     permissions: people.flatMap(person => moneyReads().map(row => ({
       personId: person.id, editable: assignable(person) && person.id !== FIXTURE_SELF, action: row.id, service: null,
@@ -330,13 +402,24 @@ export function previewFixture(candidate) {
     const before = byId(roles, candidate.role.id) ?? null;
     const after = { ...candidate.role, builtIn: false };
     // What the server refuses: limits that say nothing, a selection of nothing, and parents that disagree.
-    if ((after.content && !Object.keys(after.content).length) || (after.selectors ?? []).some(row => row.effects !== '*' && !row.effects.length)) return null;
+    if ((after.content && !Object.keys(after.content).length) || (after.selectors ?? []).some(row => row.effects !== '*' && !row.effects.length)
+      || (after.patterns ?? []).some(entry => typeof entry !== 'string' && entry.effects && !entry.effects.length)) return null;
     const next = [...roles.filter(role => role.id !== after.id), after];
     if (next.some(role => roleContent(role, next) === null)) return null;
     const own = role => [...new Set([...roleDirect(role), ...roleSelected(role)])];
     const was = before ? leaves(before) : [];
     const added = own(after).filter(id => !was.includes(id)), removed = before ? own(before).filter(id => !own(after).includes(id)) : [];
     const key = row => JSON.stringify([row.serviceId, row.effects]);
+    const labels = role => new Map(patternsOf(role ?? {}).map(entry => [patternLabel(entry), entry]));
+    const said = (from, to, gain) => [...labels(from)].filter(([label]) => !labels(to).has(label)).map(([label, entry]) => {
+      const ids = coveredBy(entry), blanket = parsePattern(entry).blanket;
+      const where = [...new Set(ids.map(id => permission(id).serviceId))].map(serviceId => `${serviceId} ${ids.filter(id => permission(id).serviceId === serviceId).length}`).join(', ');
+      const counted = ids.length === 1 ? '1 permission' : `${ids.length} permissions`;
+      return { ...(typeof entry === 'string' ? { pattern: entry } : entry), label, future: blanket,
+        covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] },
+        text: gain ? `Adds ${label}: covers ${counted} today (${where}).${blanket ? ` It will also cover every permission added under ${parsePattern(entry).prefix.join('.')} later.` : ''}`
+          : `Removes ${label}: the role no longer covers ${counted} (${where}) through it, or anything added under it later.` };
+    });
     const futures = (from, to) => (from?.selectors ?? []).filter(row => row.includeFuture && !(to?.selectors ?? []).some(other => other.includeFuture && key(other) === key(row)))
       .map(row => ({ path: [after.id], ...row, actions: selectedBy(row) }));
     // A role that inherits from this one is listed too when its limits move with it.
@@ -344,7 +427,8 @@ export function previewFixture(candidate) {
       && JSON.stringify(roleContent(role)) !== JSON.stringify(roleContent(role, next)));
     return { digest, diff: { kind: 'saveRole', roleChanges: [
       { roleId: after.id, before: before && summaryOf(before), after: summaryOf(after, next), added, removed,
-        addedSources: [], removedSources: [], addedFuture: futures(after, before), removedFuture: futures(before, after) },
+        addedSources: [], removedSources: [], addedFuture: futures(after, before), removedFuture: futures(before, after),
+        addedPatterns: said(after, before, true), removedPatterns: said(before, after, false) },
       ...children.map(role => ({ roleId: role.id, before: summaryOf(role), after: summaryOf(role, next), added: [], removed: [],
         addedSources: [], removedSources: [], addedFuture: [], removedFuture: [] })),
     ] },
@@ -414,7 +498,7 @@ export function changeAreasFixture({ screenId, areas, expectedVersion } = {}) {
 }
 
 // ---- What enforcement would refuse, as `refusals` answers it ------------------
-const REFUSALS_UNTIL = Date.UTC(2031, 2, 12, 16, 45);
+const REFUSALS_UNTIL = FIXTURE_NOW;
 const HOUR = 3600_000;
 const PERIODS = { '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR };
 const seen = (firstHoursAgo, lastMinutesAgo) => ({
@@ -440,14 +524,29 @@ export const REFUSAL_KINDS = [
 ];
 export const fixtureNotJudged = (changes = {}) => ({
   checked: 58220, unchecked: 312, failed: 2, alreadyRefused: 140, live: 'on', policyRevision: 4, listWasFull: false,
-  uncheckedRoutes: [{ route: 'GET /api/v1/devices/sessions', operationId: 'devices.sessions.get', count: 280 }, { route: 'POST /api/v1/devices/sessions', operationId: 'devices.sessions.post', count: 32 }],
+  uncheckedRoutes: [{ route: 'GET /api/v1/hardware/sessions', operationId: 'hardware.sessions.get', count: 280 }, { route: 'POST /api/v1/hardware/sessions', operationId: 'hardware.sessions.post', count: 32 }],
   summaries: 143, firstSummary: new Date(REFUSALS_UNTIL - 24 * HOUR + 240_000).toISOString(), lastSummary: new Date(REFUSALS_UNTIL - 180_000).toISOString(),
   gaps: [{ from: new Date(REFUSALS_UNTIL - 11 * HOUR).toISOString(), to: new Date(REFUSALS_UNTIL - 10.25 * HOUR).toISOString() }],
   notCovered: ['scheduled_jobs', 'command_line_tools', 'mqtt_inputs', 'checks_inside_handlers', 'content_limits', 'playback_rules', 'secure_connection_and_recent_sign_in'],
   complete: true, ...changes,
 });
 /** What `refusals` answers for a question, grouped as the server groups it. `kinds` replaces the household's own. */
-export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {} } = {}) {
+// As the server's report classes them: an unidentified caller is "identity missing", an undeclared route or topic a
+// "wrong declaration", and everything else something Enforce would really refuse. Its next steps, in its words.
+const CLASS_OF = { sign_in_required: 'identity_missing', sign_in_or_enrolled_device_required: 'identity_missing', needs_enrolled_device_or_service: 'identity_missing',
+  no_rule_for_route: 'wrong_declaration', no_permission_for_topic: 'wrong_declaration' };
+const NEXT_STEP = { identity_missing: 'Verify the caller, then check the sign-in session or enrolled device credential.',
+  wrong_declaration: 'Check the route and declare its permission in the API contract.',
+  real_refusal: 'Review the caller and the requested access. Leave the refusal in place if it is intended.',
+  noise: 'Public build metadata was checked as a screen request. Check for repeats after the server update.' };
+const classOf = kind => (kind.route === 'GET /build.txt' ? 'noise'
+  : CLASS_OF[kind.reason] === 'identity_missing' && !['anonymous', 'program'].includes(kind.callerKind) ? 'real_refusal' : CLASS_OF[kind.reason] ?? 'real_refusal');
+const CLASSES = ['identity_missing', 'wrong_declaration', 'real_refusal', 'noise'];
+/** The classes the server adds to each kind and totals for the report. `classed: false` plays a server from before it did. */
+export const classed = kind => { const classification = classOf(kind); return { ...kind, classification, nextStep: NEXT_STEP[classification] }; };
+/** Whether the invented server classes its warnings. Off, as the server was before it did, unless a spec turns it on. */
+export function setWarningClasses(on) { classing = Boolean(on); }
+export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {
   const length = PERIODS[since] ?? PERIODS['24h'];
   const from = REFUSALS_UNTIL - length;
   const listed = kinds.filter(kind => Date.parse(kind.lastSeen) >= from
@@ -465,7 +564,11 @@ export function refusalsFixture({ since = '24h', callerKind = null, callerId = n
   };
   return {
     available: true, since, from: new Date(from).toISOString(), until: new Date(REFUSALS_UNTIL).toISOString(),
-    total: listed.length, refusals: listed.reduce((sum, kind) => sum + kind.count, 0), kinds: listed.slice(0, limit),
+    total: listed.length, refusals: listed.reduce((sum, kind) => sum + kind.count, 0), kinds: listed.slice(0, limit).map(kind => (classes ? classed(kind) : kind)),
+    ...(classes ? { classTotals: CLASSES.map(classification => {
+      const mine = listed.filter(kind => classed(kind).classification === classification);
+      return { classification, kinds: mine.length, count: mine.reduce((sum, kind) => sum + kind.count, 0) };
+    }) } : {}),
     callers: group(kind => [kind.callerKind, kind.callerId], ({ callerKind: kindOf, callerId: id }) => ({ callerKind: kindOf, callerId: id })),
     routes: group(kind => [kind.route], ({ route, operationId, permission: action }) => ({ route, operationId, permission: action })),
     notJudged: fixtureNotJudged({ ...(length > PERIODS['24h'] ? { checked: 171400, summaries: Math.round(length / 600_000) - 4, firstSummary: new Date(from + 240_000).toISOString() } : {}), ...notJudged }),
@@ -529,7 +632,7 @@ export function membershipServer({ you = FIXTURE_SELF, refuse = {} } = {}) {
 const GROUPS = [
   { id: 'learning', label: 'Learning', kind: 'apps', services: ['school'] }, { id: 'media', label: 'Media', kind: 'apps', services: ['media'] },
   { id: 'money', label: 'Money', kind: 'apps', services: ['finance'] }, { id: 'wellness', label: 'Wellness', kind: 'apps', services: ['fitness'] },
-  { id: 'services', label: 'Shared services', kind: 'shared', services: ['iam'] }, { id: 'core', label: 'Station core', kind: 'shared', services: ['devices'] },
+  { id: 'services', label: 'Shared services', kind: 'shared', services: ['iam'] }, { id: 'core', label: 'Station core', kind: 'shared', services: ['hardware'] },
 ];
 const groupOf = serviceId => GROUPS.find(group => group.services.includes(serviceId))?.id ?? 'core';
 /** What `permission-tree` answers for the invented household. */
@@ -563,10 +666,21 @@ export function operationTreeFixture({ channel = 'http', query = '', group = nul
   }) };
 }
 
+/** What `system` answers: what runs without a person and is never given by a role. */
+export function systemFixture() {
+  return { readOnly: true,
+    services: services.map(row => ({ id: row.id, label: row.label, source: SOURCE, calls: row.calls.map(call => ({ entry: call.entry, conditional: Boolean(call.conditional) })) })),
+    jobs: operations.filter(row => row.channel === 'job').map(row => ({ id: row.id, name: row.operation, serviceId: row.serviceId, permission: row.action })),
+    harnessRoles: [['oculusDei', '*.read', 'Reads everything, for checks that only look.'], ['manusDei', '*.write', 'Writes anything, for checks that set a scene.'],
+      ['opusDei', 'all seven', 'Every harness power at once.']].map(([id, capability, meaning]) => ({ id, capability, meaning, testInstallationOnly: true, grantable: false })) };
+}
+
 export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) {
   const url = new URL(path.replace(/^\/?/, '/'), 'http://station.invalid');
   const parts = url.pathname.replace(/^\/api\/v1\/admin\/access\/?/, '').split('/').map(decodeURIComponent);
   const found = body => body ? { status: 200, body } : { status: 404, body: { code: 'not_found' } };
+  // The household's own list: the names people are called by. The invented people have none unless a spec gives one.
+  if (url.pathname === '/api/v1/admin/household') return found({ household: { id: 'home' }, members: people.map(row => ({ username: row.id, ...(row.name ? { display_name: row.name } : {}) })) });
   if (parts[0] === 'model') return found(model);
   if (parts[0] === 'mode') return found(mode);
   if (parts[0] === 'membership') return found(membershipNow());
@@ -591,6 +705,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
     const offset = Number(url.searchParams.get('offset') ?? 0), limit = Number(url.searchParams.get('limit') ?? 100);
     return found({ total: rows.length, items: rows.slice(offset, offset + limit) });
   }
-  if (parts[0] === 'principals') return found(principal(parts[1], parts.slice(2).join('/')));
+  if (parts[0] === 'principals') return found(principal(parts[1], parts.slice(2).join('/'), { branches: url.searchParams.get('sources') === 'branch' }));
+  if (parts[0] === 'history') return older ? { status: 404, body: { code: 'not_found' } } : found(historyFixture({ kind: url.searchParams.get('kind'), id: url.searchParams.get('id') }));
+  if (parts[0] === 'system') return found(systemFixture());
   return found(entity(parts[0], parts.slice(1).join('/')));
 }

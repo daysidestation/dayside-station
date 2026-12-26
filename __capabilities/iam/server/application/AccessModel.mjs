@@ -1,6 +1,8 @@
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { resolveGrants } from '../domain/resolveGrants.mjs';
-import { describeRoles, expandRoleGrants } from '../domain/roleGrants.mjs';
+import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable, roleAssignmentMatches } from '../domain/roleGrants.mjs';
+import { administratorLevel, parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
+import { harnessRoleList } from '../domain/harnessRoles.mjs';
 import { createGrouping } from './accessGroups.mjs';
 
 /**
@@ -90,6 +92,7 @@ export function createAccessModel({
   }
   const rows = [...operations.values()];
   const valid = rows.filter(row => !row.invalid);
+  const declared = new Map(valid.filter(row => row.channel === 'http').map(row => [row.operation, row]));
   const operationsOf = memo(action => valid.filter(row => row.action === action));
 
   // People: the same decision the access rules make, for someone who has signed in
@@ -120,13 +123,19 @@ export function createAccessModel({
       return granted;
     });
     if (decision.effect !== 'allow' || !granted) return null;
-    const role = granted.roleSources?.[0]?.roleId
+    const source = granted.roleSources?.[0];
+    const role = source?.roleId
       ?? snapshot.grants.find(row => granted.sources.includes(row.id) && row.grantee.kind === 'role')?.grantee.id;
-    if (role) return { kind: 'role', id: role };
+    if (role) {
+      const path = source?.paths?.[0];
+      const through = system ? null : patternFor(role, permission.id, path);
+      const from = path?.at(-1) ?? through?.from;
+      return { kind: 'role', id: role, ...(through ? { pattern: through.pattern } : {}), ...(from && from !== role ? { from } : {}) };
+    }
     const won = snapshot.grants.find(row => granted.sources.includes(row.id));
     return won?.grantee.kind === 'group' ? { kind: 'group', id: won.grantee.id } : { kind: 'exception', id: granted.sources[0] };
   }
-  const peopleHolding = memo(action => {
+  const peopleBySource = memo(action => {
     const permission = permissions.get(action);
     if (!permission) return [];
     return members.flatMap(member => {
@@ -134,6 +143,13 @@ export function createAccessModel({
       return via ? [{ id: member.personId, via, ...(permission.scope === 'person' ? { own: true } : {}) }] : [];
     }).sort(byId);
   });
+
+  // The flat caller format has always named a parent only for patterns.
+  const peopleHolding = memo(action => peopleBySource(action).map(row => {
+    if (!row.via.from || row.via.pattern) return row;
+    const { from: _parent, ...via } = row.via;
+    return { ...row, via };
+  }));
 
   // Screens and services: by the reviewed lists, never by a role.
   const screensOpening = memo(operation => paired.flatMap(screen => {
@@ -164,23 +180,93 @@ export function createAccessModel({
   const roleIds = [...new Set([...builtIns, ...described.keys(),
     ...(policy?.grants ?? []).filter(row => row.grantee?.kind === 'role').map(row => row.grantee.id),
     ...members.flatMap(member => member.roles ?? [])])].sort();
-  function roleHolders(id) {
-    const groups = new Map((policy?.groups ?? []).map(group => [group.id, group.personIds]));
-    const assigned = new Set((policy?.assignments ?? []).filter(row => row.roleId === id).flatMap(({ subject }) =>
-      subject.kind === 'person' ? [subject.id]
-        : subject.kind === 'account' ? members.filter(member => member.accountId === subject.id).map(member => member.personId)
-          : subject.kind === 'group' ? groups.get(subject.id) ?? [] : []));
+  const groups = new Map((policy?.groups ?? []).map(group => [group.id, group]));
+  const screenIds = new Set(paired.map(row => row.id));
+
+  const assignedPeople = memo(id => {
+    const assignments = (policy?.assignments ?? []).filter(row => row.roleId === id);
+    return new Set(members.filter(member => member.householdId === householdId && assignments.some(row =>
+      roleAssignmentMatches(row, { kind: 'account', id: member.accountId }, member, groups))).map(member => member.personId));
+  });
+  const roleHolders = memo(id => {
+    const assigned = assignedPeople(id);
     return members.filter(member => member.roles?.includes(id) || assigned.has(member.personId))
       .map(member => ({ kind: 'person', id: member.personId, through: member.roles?.includes(id) ? 'membership' : 'assignment' })).sort(byId);
+  });
+  // What a role holds, as patterns: its own, then each parent's with the parent named.
+  const heldPatterns = memo(id => {
+    const own = id => builtIns.includes(id)
+      ? builtInPatterns[id].map(entry => ({ ...entry, label: entry.without ? `${entry.pattern} (without ${entry.without} actions)` : entry.pattern }))
+      : (() => {
+        try { return rolePatterns(policy?.roles?.find(row => row.id === id) ?? {}).map(({ pattern, effects, ordinary }) => ({
+          pattern, ...(effects ? { effects } : {}), ...(ordinary ? { ordinary: true } : {}), label: patternLabel({ pattern, effects, ordinary }) })); }
+        catch { return []; }
+      })();
+    const seen = new Set();
+    const from = (roleId, top) => {
+      if (seen.has(roleId)) return [];
+      seen.add(roleId);
+      // A parent that is a built-in gives its reviewed defaults, never its `*`.
+      const rows = top || !builtIns.includes(roleId) ? own(roleId).map(entry => ({ ...entry, from: roleId, inherited: !top })) : [];
+      return [...rows, ...(described.get(roleId)?.parents ?? []).flatMap(parent => from(parent, false))];
+    };
+    return from(id, true);
+  });
+  /** The pattern through which a role covers a permission, and the role that holds it. Null when it is named or a default. */
+  function patternFor(roleId, action, path) {
+    if (builtIns.includes(roleId)) {
+      const [entry] = heldPatterns(roleId);
+      return entry ? { pattern: entry.label, from: roleId } : null;
+    }
+    const entry = (described.get(roleId)?.covered ?? []).find(row => row.action === action
+      && (!path || (row.path.length === path.length && row.path.every((id, i) => id === path[i]))));
+    return entry ? { pattern: entry.pattern, from: entry.path.at(-1) } : null;
+  }
+  const pathOf = memo(id => permissionPath(permissions.get(id) ?? { id }));
+  /** What a role covers today, counted by the app and the service that declare it, with what its patterns leave out. */
+  function coverage(row) {
+    const ids = [...new Set([...row.direct, ...row.selected, ...row.inherited.map(entry => entry.id)])].filter(id => permissions.has(id));
+    const held = new Set(ids);
+    const groups = new Map();
+    for (const permission of permissions.values()) {
+      const key = permission.owner + ' ' + permission.serviceId;
+      if (!groups.has(key)) groups.set(key, { app: permission.owner, serviceId: permission.serviceId, count: 0, of: 0 });
+      const group = groups.get(key);
+      group.of += 1;
+      if (held.has(permission.id)) group.count += 1;
+    }
+    // Under one of the role's blankets by name, and not given by it: the mandatory checks keep these.
+    const blankets = heldPatterns(row.id).filter(entry => entry.pattern.endsWith('*')).map(entry => {
+      try { return parsePattern(entry.pattern); } catch { return null; }
+    }).filter(Boolean);
+    const under = permission => blankets.some(parsed => parsed.kind === 'all'
+      || parsed.prefix.every((part, index) => pathOf(permission.id).split('.')[index] === part));
+    const withheld = { administratorOnly: 0, ownerOnly: 0, personal: 0, installation: 0, other: 0 };
+    for (const permission of permissions.values()) {
+      if (held.has(permission.id) || !under(permission)) continue;
+      const reason = permission.scope === 'system' ? 'installation' : permission.scope === 'person' ? 'personal'
+        : permission.authority === 'owner' ? 'ownerOnly'
+          : administratorLevel(permission) ? 'administratorOnly' : 'other';
+      withheld[reason] += 1;
+    }
+    return {
+      total: ids.length, sensitive: ids.filter(id => permissions.get(id).sensitive).length,
+      // Held through the role, and an administrator's alone before a role was given a pattern over it.
+      administratorLevel: ids.filter(id => administratorLevel(permissions.get(id))).length,
+      apps: [...groups.values()].filter(group => group.count).sort((a, b) => a.app.localeCompare(b.app) || a.serviceId.localeCompare(b.serviceId)),
+      withheld,
+    };
   }
   const role = memo(id => {
     if (!roleIds.includes(id)) return null;
     const summary = described.get(id);
     const granted = (policy?.grants ?? []).filter(row => row.grantee?.kind === 'role' && row.grantee.id === id);
-    const selected = new Set(summary?.futureActions ?? []);
+    // Covered by a pattern of the role's own. What a parent's pattern covers is inherited, with the parent named.
+    const selected = new Set(builtIns.includes(id) ? summary?.futureActions ?? []
+      : (summary?.covered ?? []).filter(entry => entry.path.length === 1).map(entry => entry.action));
     const direct = new Set([...granted.filter(row => row.effect === 'allow').map(row => row.action),
       ...(summary?.direct ?? []).filter(action => !selected.has(action))]);
-    return {
+    const row = {
       id, name: summary?.name ?? id, builtIn: builtIns.includes(id), parents: summary?.parents ?? [],
       direct: [...direct].sort(),
       inherited: (summary?.inherited ?? []).map(({ action, path }) => ({ id: action, from: path.at(-1) })),
@@ -188,12 +274,14 @@ export function createAccessModel({
       denied: [...new Set(granted.filter(row => row.effect === 'deny').map(row => row.action))].sort(),
       holders: roleHolders(id),
     };
+    return { ...row, patterns: heldPatterns(id), covers: coverage(row) };
   });
   const rolesGranting = memo(action => roleIds.flatMap(id => {
     const row = role(id);
     const how = row.direct.includes(action) ? 'direct' : row.selected.includes(action) ? 'default'
       : row.inherited.some(entry => entry.id === action) ? 'inherited' : null;
-    return how ? [{ id, how }] : [];
+    const through = how && how !== 'direct' ? patternFor(id, action) : null;
+    return how ? [{ id, how, ...(through ? { pattern: through.pattern, ...(through.from !== id ? { from: through.from } : {}) } : {}) }] : [];
   }));
 
   const byService = list => {
@@ -206,16 +294,30 @@ export function createAccessModel({
   };
   const screenLabel = screen => screen.label ?? screen.id;
 
-  function person(id) {
+  function branches(list) {
+    const groups = new Map();
+    for (const { via, id, own } of list) {
+      const key = JSON.stringify(via);
+      if (!groups.has(key)) groups.set(key, { via, permissions: [] });
+      groups.get(key).permissions.push({ id, ...(own ? { own: true } : {}) });
+    }
+    return [...groups.values()];
+  }
+
+  const personalSettings = member => (policy?.grants ?? []).filter(({ grantee }) =>
+      (grantee?.kind === 'person' && grantee.id === member.personId)
+      || (grantee?.kind === 'account' && member.accountId && grantee.id === member.accountId));
+
+  function person(id, sources) {
     const member = members.find(row => row.personId === id);
     if (!member) return null;
     const signIn = Boolean(member.accountId);
+    const holders = sources === 'branch' ? peopleBySource : peopleHolding;
     const held = [...permissions.values()].flatMap(permission => {
-      const entry = peopleHolding(permission.id).find(row => row.id === id);
+      const entry = holders(permission.id).find(row => row.id === id);
       return entry ? [{ id: permission.id, serviceId: permission.serviceId, via: entry.via, ...(entry.own ? { own: true } : {}) }] : [];
     });
-    const personal = (policy?.grants ?? []).filter(row => ['person', 'account'].includes(row.grantee?.kind)
-      && (row.grantee.id === id || row.grantee.id === member.accountId));
+    const personal = personalSettings(member);
     return {
       kind: 'person', id, signIn, ...(signIn ? {} : { reason: 'no_account' }), ageClass: member.ageClass ?? null,
       roles: roleIds.flatMap(roleId => roleHolders(roleId).filter(row => row.id === id).map(row => ({ id: roleId, through: row.through }))),
@@ -224,7 +326,9 @@ export function createAccessModel({
       decidedBy: mode === 'enforce' ? 'policy' : 'profile',
       exceptions: personal.map(row => ({ id: row.id, permission: row.action, effect: row.effect })),
       services: byService(held).map(([serviceId, list]) => ({
-        serviceId, permissions: list.map(({ serviceId: _service, ...rest }) => rest),
+        serviceId,
+        ...(sources === 'branch' ? { branches: branches(list) }
+          : { permissions: list.map(({ serviceId: _service, ...rest }) => rest) }),
         operations: list.reduce((sum, entry) => sum
           + operationsOf(entry.id).filter(needing => callers(needing).people.some(caller => caller.id === id)).length, 0),
       })),
@@ -234,7 +338,6 @@ export function createAccessModel({
     const known = (screens?.paired ?? []).find(row => row.id === id);
     if (!known) return null;
     const opened = known.paired === false ? [] : known.opens ?? [];
-    const declared = new Map(valid.filter(row => row.channel === 'http').map(row => [row.operation, row]));
     const matched = opened.flatMap(entry => declared.has(entry.operation)
       ? [{ ...declared.get(entry.operation), via: { area: entry.area ?? 'any', kind: entry.kind } }] : []);
     return {
@@ -246,7 +349,6 @@ export function createAccessModel({
   function service(id) {
     const known = services.find(row => row.id === id);
     if (!known) return null;
-    const declared = new Map(valid.filter(row => row.channel === 'http').map(row => [row.operation, row]));
     const matched = known.calls.flatMap(call => declared.has(call.operation)
       ? [{ ...declared.get(call.operation), via: { entry: call.entry, ...(call.conditional ? { conditional: true } : {}) } }] : []);
     return {
@@ -259,6 +361,52 @@ export function createAccessModel({
 
   const counted = (value, name, missing) => value === null
     ? [null, { [name]: reasons[name] ?? missing }] : [value, {}];
+  /**
+   * Each app with the path prefixes that make it up, so "the whole app" is the few
+   * patterns listed. `alsoIn` names another owner that declares under the same prefix.
+   */
+  function apps() {
+    const byApp = new Map();
+    for (const permission of permissions.values()) {
+      if (!permission.owner || !permission.serviceId) continue;
+      const services = byApp.get(permission.owner) ?? byApp.set(permission.owner, new Map()).get(permission.owner);
+      const row = services.get(permission.serviceId) ?? services.set(permission.serviceId, { declared: 0, grantable: 0, administratorLevel: 0 }).get(permission.serviceId);
+      row.declared += 1;
+      if (isPatternReachable(permission)) {
+        row.grantable += 1;
+        if (administratorLevel(permission)) row.administratorLevel += 1;
+      }
+    }
+    return [...byApp].sort(([a], [b]) => a.localeCompare(b)).map(([app, services]) => ({
+      app,
+      prefixes: [...services].sort(([a], [b]) => a.localeCompare(b)).map(([serviceId, counts]) => {
+        const alsoIn = [...byApp].filter(([other, rows]) => other !== app && rows.has(serviceId)).map(([other]) => other).sort();
+        return { pattern: serviceId + '.*', serviceId, ...counts, ...(alsoIn.length ? { alsoIn } : {}) };
+      }),
+    })).map(row => ({ ...row, grantable: row.prefixes.reduce((sum, prefix) => sum + prefix.grantable, 0) }));
+  }
+  function personIndex(member) {
+    const place = builtIns.find(id => member.roles?.includes(id)) ?? null;
+    const settings = personalSettings(member);
+    const assigned = roleIds.filter(id => id !== place && assignedPeople(id).has(member.personId));
+    return {
+      id: member.personId, signIn: Boolean(member.accountId), place,
+      roleCount: policy ? assigned.length : null,
+      personalSettingCount: policy ? new Set(settings.map(row => row.action)).size : null,
+    };
+  }
+
+  function roleIndex(id) {
+    const devices = (policy?.assignments ?? []).filter(({ roleId, subject }) =>
+      roleId === id && subject.kind === 'device' && screenIds.has(subject.id));
+    return {
+      id, builtIn: builtIns.includes(id),
+      peopleCount: policy && roster ? new Set(roleHolders(id).map(row => row.id)).size : null,
+      screenCount: policy && screens?.paired ? new Set(devices.map(row => row.subject.id)).size : null,
+      patternCount: policy || builtIns.includes(id) ? heldPatterns(id).length : null,
+    };
+  }
+
   function summary() {
     const [people, peopleWhy] = counted(roster ? members.length : null, 'people', 'member_list_unavailable');
     const [screenCount, screensWhy] = counted(screens?.paired ? paired.length : null, 'screens', 'pairings_unavailable');
@@ -271,19 +419,29 @@ export function createAccessModel({
       },
       reasons: { ...peopleWhy, ...screensWhy, ...rolesWhy },
       unchecked: {
-        routes: unchecked?.routes ?? null, withoutRule: unchecked?.withoutRule ?? null, undeclared: null,
+        routes: unchecked?.routes ?? null, withoutRule: unchecked?.withoutRule ?? null, undeclared: unchecked?.undeclared ?? null,
+        withoutRuleRoutes: unchecked?.withoutRuleRoutes ?? null, undeclaredRoutes: unchecked?.undeclaredRoutes ?? null,
         live: liveState === 'open',
         reasons: { ...(unchecked?.routes == null ? { routes: unchecked?.reason ?? 'routes_not_surveyed' } : {}),
           ...(unchecked?.withoutRule == null ? { withoutRule: unchecked?.reason ?? 'routes_not_surveyed' } : {}),
-          undeclared: 'measured_by_the_contract_check' },
+          ...(unchecked?.undeclared == null ? { undeclared: unchecked?.undeclaredReason ?? unchecked?.reason ?? 'routes_not_surveyed' } : {}) },
       },
       invalid: rows.filter(row => row.invalid).length,
       invalidContracts,
+      apps: apps(),
       index: {
-        people: members.map(member => ({ id: member.personId, signIn: Boolean(member.accountId) })).sort(byId),
-        screens: (screens?.paired ?? []).map(row => ({ id: row.id, label: screenLabel(row), paired: row.paired !== false })).sort(byId),
-        services: services.map(row => ({ id: row.id, label: row.name ?? row.id })).sort(byId),
-        roles: roleIds.map(id => ({ id, builtIn: builtIns.includes(id) })),
+        people: members.map(personIndex).sort(byId),
+        screens: (screens?.paired ?? []).map(row => ({
+          id: row.id, label: screenLabel(row), paired: row.paired !== false,
+          areas: (row.areas ?? []).map(({ id, act }) => ({ id, act })),
+          lastSeenAt: Number.isFinite(row.lastSeenAt) ? row.lastSeenAt : null,
+        })).sort(byId),
+        services: services.map(row => ({
+          id: row.id, label: row.name ?? row.id,
+          apiCount: row.calls ? new Set(row.calls.map(call => call.operation).filter(name => declared.has(name))).size : null,
+          lastCalledAt: Number.isFinite(row.lastCalledAt) ? row.lastCalledAt : null,
+        })).sort(byId),
+        roles: roleIds.map(roleIndex),
       },
     };
   }
@@ -406,7 +564,7 @@ export function createAccessModel({
       const permission = permissions.get(row.action);
       return {
         ...row,
-        permission: permission ? { id: permission.id, serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
+        permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
         alsoNeeds: row.invalid ? [] : alsoNeeds(row).filter(action => action !== row.action),
         callers: callers(row),
       };
@@ -417,7 +575,7 @@ export function createAccessModel({
       const needing = operationsOf(id);
       const { serviceId, effects, scope, sensitive, defaultRoles } = row;
       return {
-        id, serviceId, effects, scope, sensitive, defaultRoles, operations: needing, roles: rolesGranting(id),
+        id, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles, operations: needing, roles: rolesGranting(id),
         holders: {
           people: peopleHolding(id),
           screens: union(needing.map(entry => callers(entry).screens)),
@@ -426,8 +584,25 @@ export function createAccessModel({
       };
     },
     role,
-    principal(kind, id) {
-      return kind === 'person' ? person(id) : kind === 'screen' ? screen(id) : kind === 'service' ? service(id) : null;
+    /**
+     * What runs without a person, and is never given by a role: the background
+     * services with their call lists, the jobs, and the test-harness roles, which
+     * exist only in a test installation. Read-only.
+     */
+    system() {
+      return {
+        readOnly: true,
+        services: services.map(row => ({
+          id: row.id, label: row.name ?? row.id, source: row.source ?? null,
+          calls: row.calls.map(call => ({ entry: call.entry, conditional: Boolean(call.conditional) })),
+        })).sort(byId),
+        jobs: valid.filter(row => row.channel === 'job')
+          .map(row => ({ id: row.id, name: row.operation, serviceId: row.serviceId, permission: row.action })).sort(byId),
+        harnessRoles: harnessRoleList.map(entry => ({ ...entry, testInstallationOnly: true, grantable: false })),
+      };
+    },
+    principal(kind, id, { sources } = {}) {
+      return kind === 'person' ? person(id, sources) : kind === 'screen' ? screen(id) : kind === 'service' ? service(id) : null;
     },
     search,
     searchPage,

@@ -56,7 +56,11 @@ completed from a free-form value gets no key: list the calls it makes instead.
 
 `--header` writes the line `Authorization: Bearer <key>`, which `curl -H @file` reads
 without showing the key in the process list. The hub sends its key only to the
-station's own HTTPS address. The garage sensors send theirs over HTTPS, and when their live connection opens over WSS. Without a key, each service calls as it did before.
+station's own HTTPS address. On a connection failure, playback reads can still try a configured LAN address
+without the key. An HTTP refusal or an unreadable track (503) ends that attempt. Retrying the same request on
+the LAN would appear in Warn as a second, anonymous caller. For logs, a hub with a key holds the batch in its
+capped spool until the HTTPS station is available again. An unkeyed hub can still use the LAN fallback for logs.
+The garage sensors send their key over HTTPS and when their live connection opens over WSS.
 
 ## Replace or revoke
 

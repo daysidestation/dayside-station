@@ -5,6 +5,11 @@ import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.m
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
+import { httpMiddlewareOperations } from '#system/http/terminalHttpMount.mjs';
+
+it('declares the live browser check as middleware with no HTTP operations of its own', () => {
+  expect(httpMiddlewareOperations(liveBrowserAccess({ policy: { enabled: () => false } }))).toEqual([]);
+});
 
 function fixture() {
   const state = { config: { enabled: true }, sessions: [{ id: 'session', username: 'adult' }], effects: 0, audit: [], auditAvailable: true,

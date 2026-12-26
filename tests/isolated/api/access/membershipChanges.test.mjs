@@ -217,6 +217,11 @@ describe.each(modes)('membership routes in %s', (_name, record) => {
     expect(policy.status).toBe(200);
     expect(policy.body.history.filter(row => row.kind === 'membership')).toMatchObject([
       { change: 'handover', actor: 'adult-a', person: 'adult-e', from: 'member', to: 'owner' }]);
+    for (const id of ['adult-a', 'adult-e']) {
+      const filtered = await as('adult-e').get('/history?kind=person&id=' + id);
+      expect(filtered.body.history).toContainEqual(policy.body.history.find(row => row.kind === 'membership'));
+    }
+    expect((await as('adult-e').get('/history?kind=person&id=adult-b')).body.history).toEqual([]);
   });
 });
 

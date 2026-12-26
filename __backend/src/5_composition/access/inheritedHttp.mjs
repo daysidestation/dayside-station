@@ -10,13 +10,15 @@ import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { admittedStationRequest, currentSharedScreen, currentStationRequest, isSharedScreenRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { currentService, isServiceRequest } from '#api/middleware/serviceAccess.mjs';
 import { contractBinding, contractParentKey, noteOperation } from './contractDispatch.mjs';
-import { learningAssetPolicy } from './registeredDispatch.mjs';
+import { learningAssetPolicy, routerServesHousehold } from './registeredDispatch.mjs';
 import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { policyForHttp } from './routerPolicies.mjs';
 
 const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist|feed|triage)(?:\/|$)/;
 const machineIntake = /^\/api\/v1\/journalist\/(?:webhook|voice|memo|text)(?:\/|$)/;
 const shared = /^\/api\/v1\/(?:home|home-dashboard|home-automation|screens|camera|piano)(?:\/|$)/;
+
+export const publicPlatform = policy => policy?.owner === 'platform' && policy.proof.includes('open');
 
 // Each layer can be mounted at several paths. Never let the first mount
 // determine the authority of a second mount with a different policy.
@@ -105,13 +107,13 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
-      || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate|mode))?$/.test(path)
+      || /^\/api\/v1\/admin\/access(?:\/(?:history|preview|activate|mode))?$/.test(path)
       // Before scoped sign-in, membership has its own administrator and owner checks.
       || /^\/api\/v1\/admin\/access\/membership(?:\/(?:preview|activate))?$/.test(path)
       // The read-only access model asks again, in every mode, whether the caller is an administrator.
-      || /^\/api\/v1\/admin\/access\/(?:model|search|refusals|permission-tree|operation-tree|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
+      || /^\/api\/v1\/admin\/access\/(?:model|system|search|refusals|permission-tree|operation-tree|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
-    const isPublic = owner === 'platform' && policy.proof.includes('open');
+    const isPublic = publicPlatform(policy);
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite
@@ -133,7 +135,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
         if (existing && permits && existing.permits !== permits) return hold();
         if (!existing) catalog.registerProjection({
           action, id: projectionId, audience: 'actor',
-          permits: permits ?? (({ ctx, resource }) => ctx.actor?.kind === 'account' && (owner === 'calendar' || ctx.householdId === primary)
+          permits: permits ?? (({ ctx, resource }) => ctx.actor?.kind === 'account' && routerServesHousehold(owner, ctx.householdId, primary)
             && resource.type === 'router' && resource.id === owner),
         });
         catalog.registerSurface({ ...binding, projectionId });
@@ -202,7 +204,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     // These checks run after the existing middleware has resolved the exact
     // person (including guardians) or station. Never infer either from a URL.
     if (rule.isPersonal) return req.personal && req.personalAdmission === rule.action ? invoke() : res.sendStatus(403);
-    if (req.householdId !== primary && rule.policy.owner !== 'calendar') return res.sendStatus(403);
+    if (!routerServesHousehold(rule.policy.owner, req.householdId, primary)) return res.sendStatus(403);
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>

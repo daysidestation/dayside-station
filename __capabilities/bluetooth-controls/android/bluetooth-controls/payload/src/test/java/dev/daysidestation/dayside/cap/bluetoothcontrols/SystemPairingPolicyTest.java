@@ -6,6 +6,16 @@ import static org.junit.Assert.*;
 public class SystemPairingPolicyTest {
     private static final String MAC = "12:34:56:78:9A:BC";
 
+    @Test public void gamepadInterceptsOnlyPromptsTheAppCanAnswer() {
+        assertTrue(SystemPairingPolicy.gamepadHandlesPrompt(0, true, false));
+        assertFalse(SystemPairingPolicy.gamepadHandlesPrompt(0, false, false));
+        assertFalse(SystemPairingPolicy.gamepadHandlesPrompt(2, true, false));
+        assertFalse(SystemPairingPolicy.gamepadHandlesPrompt(3, true, false));
+        assertTrue(SystemPairingPolicy.gamepadHandlesPrompt(2, true, true));
+        assertFalse(SystemPairingPolicy.gamepadHandlesPrompt(1, true, true));
+        assertFalse(SystemPairingPolicy.gamepadHandlesPrompt(-1, true, true));
+    }
+
     @Test public void theLockTaskGrantIsSettingsPairingDialogOnly() {
         dev.daysidestation.dayside.core.kiosk.AllowRules r =
                 dev.daysidestation.dayside.core.kiosk.AllowRules.parse(SystemPairingPolicy.LOCK_TASK_RULE);

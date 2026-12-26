@@ -31,6 +31,8 @@ final class ShelfTiles {
             this.pinned = pinned; this.mediaId = mediaId;
         }
 
+        String pinAction() { return pinned ? "Unpin" : "Pin"; }
+
         /** The pin record home keeps (screen-pin's item). */
         JSONObject item() throws org.json.JSONException {
             JSONObject o = new JSONObject().put("id", id).put("kind", kind).put("title", title);

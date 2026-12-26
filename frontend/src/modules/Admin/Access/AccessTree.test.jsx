@@ -9,7 +9,9 @@ import { permissionTreeFixture } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 
-beforeEach(() => window.sessionStorage.clear());
+// These specs start from a tree somebody has closed: what a first visit shows has its own spec below.
+const closeAll = () => { for (const name of ['permission', 'operation.http', 'operation.spa', 'operation.job', 'operation.ws', 'operation.cli']) window.sessionStorage.setItem(`access.tree.open.${name}`, '[]'); };
+beforeEach(() => { window.sessionStorage.clear(); closeAll(); });
 afterEach(cleanup);
 const TREE = 'api/v1/admin/access/permission-tree';
 const open = ({ query = '', overrides } = {}) => {
@@ -30,7 +32,7 @@ it('starts with every group closed, each saying what is under it', () => {
   // Money: twelve nouns, read and write. Writes are sensitive and no role gets them by default.
   // Each effect is counted by its own name, and one that does not occur has no column.
   expect(figures(rowOf(branch(/Money/)))).toEqual(['24 permissions', '24 read', '12 write', '12 sensitive',
-    '12 owner', '12 admin', '0 member', '88 operations']);
+    '12 owner', '12 admin', '0 member', '88 APIs and views']);
   expect(container.querySelector('.access-tree__head-span--effects').textContent).toBe('EffectsReadWrite');
   expect(branch(/Money/).querySelector('.access-tree__names').textContent).toBe('finance');
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
@@ -41,7 +43,7 @@ it('opens a group to the parts of the id, then to the permission with its own fa
   fireEvent.click(branch(/Money/));
   expect(branch(/Money/).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(branch('finance'));
-  expect(figures(rowOf(branch('reports')))).toEqual(['2 permissions', '2 read', '1 write', '1 sensitive', '1 owner', '1 admin', '0 member', '7 operations']);
+  expect(figures(rowOf(branch('reports')))).toEqual(['2 permissions', '2 read', '1 write', '1 sensitive', '1 owner', '1 admin', '0 member', '7 APIs and views']);
   fireEvent.click(branch('reports'));
   const leaf = container.querySelector(`a[href="${linkTo({ kind: 'permission', id: 'finance.reports.read' })}"]`);
   expect(leaf.textContent).toBe('finance.reports.read');
@@ -50,7 +52,7 @@ it('opens a group to the parts of the id, then to the permission with its own fa
   const effectsOf = row => [...row.querySelectorAll('.access-tree__effect')].map(cell => cell.textContent);
   expect(effectsOf(rowOf(leaf))).toEqual(['read']);
   expect(row.getByText('owner, admin')).toBeTruthy();
-  expect(figures(rowOf(leaf))).toEqual(['2 operations']);
+  expect(figures(rowOf(leaf))).toEqual(['2 APIs and views']);
   // Two administrators by role and two people by a personal grant.
   expect(rowOf(leaf).querySelector('.access-tree__held').textContent).toBe('4 people');
   const write = rowOf(container.querySelector(`a[href="${linkTo({ kind: 'permission', id: 'finance.reports.write' })}"]`));
@@ -73,14 +75,14 @@ it('a filter keeps what matches with the rows above it, opens them, and counts o
   const { container } = open({ query: 'reports write' });
   expect(screen.getByRole('status').textContent).toMatch(/^6 of \d+ permissions match, in 6 groups$/);
   expect([...container.querySelectorAll('.access-tree__row--leaf a')].map(link => link.textContent))
-    .toEqual(['school', 'media', 'finance', 'fitness', 'iam', 'devices'].map(service => `${service}.reports.write`));
+    .toEqual(['school', 'media', 'finance', 'fitness', 'iam', 'hardware'].map(service => `${service}.reports.write`));
   expect(figures(rowOf(branch(/Wellness/)))[0]).toBe('1 permission');
   // A row closed by hand stays closed until the filter changes.
   fireEvent.click(branch(/Wellness/));
   expect(container.querySelectorAll('.access-tree__row--leaf')).toHaveLength(5);
   cleanup();
   open({ query: 'no-such-thing' });
-  expect(screen.getByText(/No permission matches “no-such-thing”/)).toBeTruthy();
+  expect(screen.getByText(/Nothing matches “no-such-thing”/)).toBeTruthy();
 });
 
 it('remembers what was open for the visit, so coming back shows the same tree', () => {
@@ -103,7 +105,7 @@ it('remembers what was open for the visit, so coming back shows the same tree', 
 
 it('shows “?” with the reason for holders it could not count, never a number', () => {
   const { container } = open({ overrides: { [TREE]: permissionTreeFixture({ reasons: { people: 'member_list_unreadable' } }) } });
-  expect(screen.getByText('People holding each permission show “?” because the member list could not be read.')).toBeTruthy();
+  expect(screen.getByText('People who can use each permission show “?” because the household’s people could not be read.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
   const held = [...container.querySelectorAll('.access-tree__row--leaf .access-tree__held')];
   expect(held.every(cell => cell.querySelector('.access__unknown-figure')?.textContent === '?')).toBe(true);
@@ -130,16 +132,16 @@ const asked = () => resource.mock.calls.map(([path]) => path).filter(path => Str
 it('outlines the APIs by group and service with counts, and reads no operations until a service is opened', () => {
   resource.mockClear();
   const { container } = openOperations();
-  expect(screen.getByRole('status').textContent).toMatch(/^\d+ HTTP requests, in 6 groups$/);
-  expect(figures(rowOf(branch(/Money/)))).toEqual(['84 HTTP requests']);
+  expect(screen.getByRole('status').textContent).toMatch(/^\d+ APIs, in 6 groups$/);
+  expect(figures(rowOf(branch(/Money/)))).toEqual(['84 APIs']);
   fireEvent.click(branch(/Money/));
-  expect(figures(rowOf(branch('finance')))).toEqual(['84 HTTP requests']);
+  expect(figures(rowOf(branch('finance')))).toEqual(['84 APIs']);
   expect(asked().every(path => !path.includes('rows=1'))).toBe(true);
   expect(container.querySelectorAll('.access-tree__row--leaf')).toHaveLength(0);
   fireEvent.click(branch('finance'));
   expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=http&group=money&service=finance&rows=1');
   // Twelve nouns of seven operations each: a list and its items are one path prefix, with a row of its own.
-  expect(figures(rowOf(branch('/finance/reports')))).toEqual(['7 HTTP requests']);
+  expect(figures(rowOf(branch('/finance/reports')))).toEqual(['7 APIs']);
   fireEvent.click(branch('/finance/reports'));
   const leaf = container.querySelector(`a[href="${linkTo({ kind: 'operation', id: 'finance.reports.get.one' })}"]`);
   expect(leaf.textContent).toBe('GET /api/v1/finance/reports/:id');
@@ -148,7 +150,7 @@ it('outlines the APIs by group and service with counts, and reads no operations 
 
 it('lists UI views under the same groups, each linking to its page', () => {
   const { container } = openOperations({ channel: 'spa' });
-  expect(screen.getByRole('status').textContent).toMatch(/^\d+ UI views, in 6 groups$/);
+  expect(screen.getByRole('status').textContent).toMatch(/^\d+ views, in 6 groups$/);
   fireEvent.click(branch(/Wellness/));
   fireEvent.click(branch('fitness'));
   expect(hrefs(container)).toContain(linkTo({ kind: 'view', id: 'browser.fitness' }));
@@ -158,7 +160,7 @@ it('lists UI views under the same groups, each linking to its page', () => {
 it('a filter narrows the outline on the server; few matches open by themselves, many wait to be asked for', () => {
   resource.mockClear();
   const { container } = openOperations({ query: 'reports delete' });
-  expect(screen.getByRole('status').textContent).toBe('12 HTTP requests match, in 6 groups');
+  expect(screen.getByRole('status').textContent).toBe('12 APIs match, in 6 groups');
   expect(container.querySelectorAll('.access-tree__row--leaf')).toHaveLength(12);
   expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=http&query=reports+delete&group=money&service=finance&rows=1');
   cleanup();
@@ -171,8 +173,8 @@ it('a filter narrows the outline on the server; few matches open by themselves, 
 });
 
 it('marks an operation that is open to anyone, closed, or not judged, and says when nothing matches', () => {
-  const { container } = openOperations({ query: 'devices sessions' });
-  expect(within(container).getAllByText('not judged').length).toBeGreaterThan(0);
+  const { container } = openOperations({ query: 'hardware sessions' });
+  expect(within(container).getAllByText('not covered').length).toBeGreaterThan(0);
   cleanup();
   openOperations({ query: 'ping' });
   expect(screen.getByText('open to anyone')).toBeTruthy();
@@ -210,4 +212,40 @@ it('"Expand groups" leaves an opened service open', () => {
   expect(service().getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Expand groups' }));
   expect(service().getAttribute('aria-expanded')).toBe('true');
+});
+
+it('stands open to the first level under each group on a first visit, and as it was left after that', () => {
+  window.sessionStorage.clear();
+  resource.mockImplementation(fixtureResource());
+  const first = render(inAdmin(<PermissionTree />));
+  expect(screen.getAllByRole('button', { expanded: true }).map(button => button.querySelector('.access-tree__group-name')?.textContent))
+    .toEqual(['Learning', 'Media', 'Money', 'Wellness', 'Shared services', 'Station core']);
+  expect(screen.getByRole('button', { name: 'finance' }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: /Money/ }));
+  first.unmount();
+  render(inAdmin(<PermissionTree />));
+  expect(screen.getByRole('button', { name: /Money/ }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('button', { name: /Media/ }).getAttribute('aria-expanded')).toBe('true');
+  cleanup();
+  window.sessionStorage.clear();
+  render(inAdmin(<OperationTree channel="http" />));
+  expect(screen.getAllByRole('button', { expanded: true }).length).toBeGreaterThan(0);
+});
+
+it('beside a page shows names and one count, marks what is chosen, and tells the page which branch was picked', () => {
+  const picked = [];
+  resource.mockImplementation(fixtureResource());
+  const { container } = render(inAdmin(<PermissionTree pane={{ at: 'money', leaf: null, onPick: node => { picked.push(node.key); return false; } }} />));
+  expect(container.querySelector('.access-tree--pane')).toBeTruthy();
+  expect(container.querySelector('.access-tree__head')).toBeNull();
+  const money = screen.getByRole('button', { name: /Money/ });
+  expect(money.getAttribute('aria-current')).toBe('true');
+  expect([...money.closest('.access-tree__row').querySelectorAll('.access-tree__figure')].map(cell => cell.textContent)).toEqual(['24']);
+  // Closed and picked: it opens. Open and picked: it stays open, the page changes.
+  fireEvent.click(money);
+  expect(money.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'finance' }));
+  fireEvent.click(screen.getByRole('button', { name: 'finance' }));
+  expect(screen.getByRole('button', { name: 'finance' }).getAttribute('aria-expanded')).toBe('true');
+  expect(picked).toEqual(['money', 'money/finance', 'money/finance']);
 });

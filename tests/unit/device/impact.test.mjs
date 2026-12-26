@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
-import { affected } from '../../../tools/device/impact.mjs'
+import { affected, matches } from '../../../tools/device/impact.mjs'
 import AdmZip from 'adm-zip'
 import { runTool } from '../../../tools/device/publicOutput.mjs'
 import { registry } from '../../../tools/device/registry.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, matchesGlob } from 'node:path'
 import { parse } from 'yaml'
 import { resolve } from '../../../tools/device/resolve.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
@@ -54,6 +54,10 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(full.filter(row => row.platform === 'macos')).toEqual([{ id: 'food journal links personal', platform: 'macos' }])
   const graph = run(['graph'])
   writeFileSync(file, JSON.stringify(graph))
+  const adminView = 'frontend/src/modules/Admin/Access/AccessLayout.jsx'
+  expect(graph.some(selection => matches(adminView, selection))).toBe(false)
+  expect(matrix(adminView + '\0__platforms/android/settings.gradle\0').filter(row => row.platform === 'android'))
+    .toEqual(full.filter(row => row.platform === 'android'))
   expect(matrix('__capabilities/notifications/android/changed.kt\0').map(row => row.id))
     .toEqual(['capture', 'combined', 'notifications'])
   expect(matrix('__platforms/chromium/shell/package.mjs\0')).toHaveLength(2)
@@ -65,6 +69,22 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   expect(run(['build', 'share']).digest).toMatch(/^[a-f0-9]{64}$/)
 }, 60000)
+
+it('skips pushes confined to browser source and retains mixed, PR and manual device checks', () => {
+  const { push, pull_request, workflow_dispatch } = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8')).on
+  expect(push['paths-ignore']).toEqual(['frontend/src/**'])
+  const skipped = paths => paths.every(path => push['paths-ignore'].some(glob => matchesGlob(path, glob)))
+  const views = ['frontend/src/modules/Admin/Access/AccessList.jsx', 'frontend/src/modules/Admin/Access/AccessLayout.scss']
+  expect(skipped(views)).toBe(true)
+  expect(skipped(['frontend/src/Apps/AdminApp.jsx'])).toBe(true)
+  for (const path of ['frontend/api.contract.yml', 'frontend/package.json', 'package-lock.json', 'tools/device/build.mjs',
+    '.github/workflows/device-builds.yml', '__platforms/android/build.gradle', '__capabilities/notifications/android/changed.kt',
+    '__capabilities/playback/services/playback-hub/web.py']) {
+    expect(skipped([...views, path]), path).toBe(false)
+  }
+  expect(pull_request).toBeNull()
+  expect(workflow_dispatch).toBeNull()
+})
 
 it('limits public builds to read access without publishing outputs', () => {
   const workflow = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8'))
@@ -139,4 +159,24 @@ it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them fr
   expect(result.status).toBe(1)
   expect(result.stdout + result.stderr).not.toContain(secret)
   expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
+})
+
+it.for([
+  { category: 'wrapper download, timeout', reason: 'Downloading from https://private-text/gradle.zip failed: timeout\n at org.gradle.wrapper.Download.downloadInternal(Download.java:1)' },
+  { category: 'dependency resolution, rate limited', reason: 'Could not GET https://private-text. Received status code 429 from server' },
+  { category: 'dependency resolution, DNS', reason: 'Could not GET https://private-text.\njava.net.UnknownHostException: private-text' },
+  { category: 'daemon', reason: 'Gradle build daemon disappeared unexpectedly (private-text)' },
+  { category: 'task', reason: "Execution failed for task ':private-text'." },
+  { category: 'unknown', reason: 'unrecognised private-text' },
+  { category: 'unsafe', reason: secret + ' Could not GET https://private-text' },
+])('reports only the Gradle failure category $category', ({ reason, category }, ctx) => {
+  const dir = scratch(ctx)
+  writeFileSync(join(dir, 'bash'), '#!/bin/sh\nprintf "%s\\n" "$FIXTURE_ERROR" >&2\nexit 17\n', { mode: 0o700 })
+  const result = spawnSync(process.execPath, [cli, 'build', 'display'], {
+    encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', FIXTURE_ERROR: reason, PATH: dir + ':' + process.env.PATH },
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toBe('')
+  const failure = category === 'unsafe' ? 'tool output' : 'Android preparation (bash gradlew, exit 17, ' + category + ')'
+  expect(result.stderr.trim()).toBe('Public device display failed during ' + failure)
 })

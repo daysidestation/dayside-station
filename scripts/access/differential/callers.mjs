@@ -14,6 +14,7 @@ import { SHARED_SCREEN_AREAS } from '#apps/auth/sharedScreen.mjs';
 import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 import { hashPassword } from '#system/auth/password.mjs';
 import { createAccountFactors } from '#composition/access/accountFactors.mjs';
+import { INSTALLED_STATE_GATES_POLICY } from '#composition/modules/installedStateGatesPolicy.mjs';
 import { createMembershipRuntime } from '#composition/access/memberships.mjs';
 import { createScreenKeys } from '../../../tools/cli/screen-key.cli.mjs';
 import { createServiceKeys } from '../../../tools/cli/service-key.cli.mjs';
@@ -59,6 +60,16 @@ export async function provisionCallers(env) {
     writeFileSync(file, JSON.stringify(value));
   };
   const secrets = { passwords: {}, screens: {}, services: {}, phone: 'p_' + randomBytes(24).toString('base64url') };
+  // One manual statement for the owner to record and retract. No gate depends on it.
+  const gates = INSTALLED_STATE_GATES_POLICY;
+  write('household/state-gates/config', {
+    ...gates, policy_revision: gates.policy_revision + 1,
+    publishers: { ...gates.publishers, 'manual-attestation': { description: 'Differential' } },
+    claim_types: { ...gates.claim_types, 'sample.finished': {
+      schema_version: 1, value: { type: 'boolean' }, subject_kinds: ['learner'], period_kinds: ['occurrence'],
+      accepted_publishers: ['manual-attestation'], visibility: 'subscriber',
+    } },
+  });
   for (const { id, profile } of Object.values(people)) {
     secrets.passwords[id] = randomBytes(24).toString('hex');
     if (profile) write(`users/${id}/profile`, { version: '1.0', username: id, household_id: HOUSEHOLD, display_name: id, ...profile });

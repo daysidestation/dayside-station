@@ -1,49 +1,53 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import EntityPage, { EntityLink, Facts, LinkRun, OperationRow, PagedRows, Section } from './EntityPage.jsx';
+import EntityPage, { EditSlot, EntityLink, OperationRow, PagedRows, Section } from './EntityPage.jsx';
+import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
 import RefusalsFor from './Refusals.jsx';
+import { COMMON, HEADING, PERMISSION_PAGE, TREE, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 
-const HOW = {
-  direct: 'named in the role',
-  default: 'by default',
-  inherited: 'from a parent role',
-};
+const HOW = PERMISSION_PAGE.how;
+
+export function permissionHead(data) {
+  const people = data.holders?.people?.length ?? 0;
+  return {
+    states: [data.serviceId, data.effects?.length ? data.effects.join(', ') : null, data.sensitive ? TREE.sensitiveWord : null, data.scope && data.scope !== 'household' ? PERMISSION_PAGE.scope(data.scope) : null,
+      data.path && data.path !== data.id ? <>{PERMISSION_PAGE.path} <span className="access__id">{data.path}</span></> : null],
+    summary: PERMISSION_PAGE.summary(data.operations.length, people, data.sensitive),
+  };
+}
 
 export function PermissionView({ data, model }) {
+  const defaults = new Set(data.defaultRoles ?? []);
   return <>
-    <Facts rows={[
-      ['Service', data.serviceId],
-      ['Effects', data.effects?.length ? data.effects.join(', ') : null],
-      ['Scope', data.scope],
-      ['Sensitive', data.sensitive ? 'Yes. No role gets it by default; it is granted by name.' : 'No'],
-      ['Default roles', <LinkRun kind="role" ids={data.defaultRoles} none="none" />],
-    ]} />
-    <Section title="Needed by" count={data.operations.length} job="The APIs and UI views that ask for this permission.">
-      <PagedRows rows={data.operations} label="operations" none="Nothing asks for this permission."
+    <Section title={HEADING.opens} count={data.operations.length}>
+      <PagedRows rows={data.operations} label={PERMISSION_PAGE.opens} none={PERMISSION_PAGE.nothingAsks}
         textOf={row => `${row.operation} ${row.id} ${row.channel}`}
         renderRow={row => <OperationRow key={row.id} row={row} />} />
     </Section>
-    <Section title="Granted by" count={data.roles.length} job="The roles that give this permission, and how each comes to have it.">
-      <PagedRows rows={data.roles} label="roles" none="No role grants it. It reaches a person only through a personal grant."
+    <Section title={HEADING.rolesGive} count={data.roles.length}>
+      <PagedRows rows={data.roles} label={PERMISSION_PAGE.roles} none={PERMISSION_PAGE.noRole}
         textOf={row => row.id}
         renderRow={row => <li key={row.id}>
           <span className="access__row-main"><EntityLink kind="role" id={row.id} /></span>
-          <span className="access__row-why">{HOW[row.how] ?? row.how}</span>
+          <span className="access__row-why">{row.pattern ? <>{COMMON.through} <span className="access__id">{row.pattern}</span></> : HOW[row.how] ?? row.how}
+            {defaults.has(row.id) && row.how !== 'default' && <span className="access__row-extra">{PERMISSION_PAGE.alsoDefault}</span>}</span>
         </li>} />
     </Section>
-    <Section title="Held by" job="People hold the permission. A screen or a service is listed when it can call something that needs it.">
+    <Section title={HEADING.whoCanUse}>
       <CallersList callers={data.holders} />
     </Section>
     <RefusalsFor kind="permission" id={data.id} model={model} />
+    <EntityChanges kind="permission" id={data.id} />
   </>;
 }
 
 export default function PermissionPage() {
   const { id } = useParams();
   const resource = useAccessEntity('permission', id);
-  return <EntityPage kind="permission" id={id} resource={resource}>
+  return <EntityPage kind="permission" id={id} resource={resource}
+    head={data => ({ ...permissionHead(data), edit: <EditSlot reason={WORD.setInCode} /> })}>
     {(data, model) => <PermissionView data={data} model={model} />}
   </EntityPage>;
 }

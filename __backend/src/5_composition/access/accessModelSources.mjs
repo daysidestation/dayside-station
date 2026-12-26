@@ -2,11 +2,13 @@ import { createAccessModel, rolePermissions } from '../../../../__capabilities/i
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
+import { API_LIST_LIMIT, httpApi } from '#apps/auth/AccessWarnings.mjs';
 import { pairableScreens, sharedScreenAreas, sharedScreenOpens } from '#apps/auth/sharedScreen.mjs';
-import { createJudgeRuntime } from './accessWarningMode.mjs';
+import { createJudgeRuntime, installedWarningBindings } from './accessWarningMode.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedContracts } from './foundation.mjs';
+import { inventory, operationKey } from './operationInventory.mjs';
 
 /**
  * What the access model is read from: the contracts, the household's policy and
@@ -42,21 +44,51 @@ export function readContractManifests(owners = [...new Set(installedContracts.ow
 export const liveState = ({ record, liveEnforced = false }) => (
   liveEnforced ? 'enforced' : record?.warn === true ? 'judged' : 'open');
 
-/** The routes warning mode marks `unchecked`, and those with no rule at all. */
-export function uncheckedRoutes(survey) {
+// Match the contract check by surface, channel, mounted operation and variant.
+// A route with any missing selector is listed once. An unmounted declaration
+// says nothing about this server, and an incomplete survey cannot prove zero.
+function missingDeclarations(survey, manifests, surfaces, declared) {
+  const unknown = undeclaredReason => ({ undeclared: null, undeclaredRoutes: null, undeclaredReason });
+  if (!survey.mounted?.length || survey.opaque?.length !== 0) return unknown('incomplete_route_survey');
+  if (!manifests || manifests.some(row => row.invalid)) return unknown('contracts_unavailable');
+  const { rows, issues } = inventory({ mounted: survey.mounted, registrations: { surfaces, contracts: [...declared.values()] } });
+  if (issues.some(issue => issue.code === 'opaque')) return unknown('incomplete_route_survey');
+  const missing = new Set();
+  for (const row of rows) {
+    if (row.channel === 'http' && row.observed && !declared.has(operationKey(row))) missing.add(row.operation);
+  }
+  return { undeclared: missing.size, undeclaredRoutes: [...missing].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route)).filter(Boolean) };
+}
+
+/** The routes warning mode marks unchecked, and those with no rule or declaration. */
+export function uncheckedRoutes(survey, nativeWarningFor, manifests = null, surfaces = []) {
   if (!survey) return { routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' };
+  const declared = new Map();
+  for (const manifest of manifests ?? []) {
+    if (manifest.invalid) continue;
+    for (const row of manifest.operations ?? []) if (row.channel === 'http') declared.set(operationKey(row), row);
+  }
   const operations = [];
-  let withoutRule = 0;
+  const withoutRule = new Map();
   for (const [layer, rows] of survey.routes) {
     for (const row of rows) {
       const operation = row.mountedOperation ?? row.operation;
       const rule = survey.rules.ruleFor(layer, operation.split(' ', 1)[0]);
-      if (!rule) withoutRule += row.surfaceId === 'unattributed-http' ? 1 : 0;
-      else if (rule.nativeContract || ['embedded', 'provider'].includes(rule.deviceBinding)) operations.push(operation);
+      if (!rule) {
+        if (row.surfaceId !== 'unattributed-http') continue;
+        const entry = declared.get(operationKey({ ...row, operation }));
+        const id = entry?.operationId && entry.operationId + (entry.variant ? '~' + entry.variant : '');
+        if (!withoutRule.has(operation) || id) withoutRule.set(operation, id);
+      } else if ((rule.nativeContract && !nativeWarningFor?.(rule, operation)?.allCallers)
+          || ['embedded', 'provider'].includes(rule.deviceBinding)) operations.push(operation);
     }
   }
   const unique = [...new Set(operations)].sort();
-  return { routes: unique.length, withoutRule, operations: unique };
+  return {
+    routes: unique.length, operations: unique, withoutRule: withoutRule.size,
+    withoutRuleRoutes: [...withoutRule.keys()].sort().slice(0, API_LIST_LIMIT).map(route => httpApi(route, withoutRule.get(route))).filter(Boolean),
+    ...missingDeclarations(survey, manifests, surfaces, declared),
+  };
 }
 
 /**
@@ -83,6 +115,15 @@ export function accessModelAuthority({ scopedAuth = null, checkAuthority, househ
       householdId, accountId: identity.actor.id, sid: identity.session.id,
     })) return refuse(401, 'unauthenticated');
     return decision.effect === 'allow' ? { allowed: true } : refuse(403, 'forbidden');
+  };
+}
+
+/** Recording and Access require a signed-in person. Starter Library keeps its legacy check until scoped sign-in. */
+export function adminRouteAuthorities({ scopedAuth = null, checkAuthority, householdId }) {
+  const signedInAdmin = accessModelAuthority({ scopedAuth, checkAuthority, householdId });
+  return {
+    signedInAdmin,
+    starterLibrary: req => scopedAuth?.routes.enabledFor(req) ? signedInAdmin(req) : checkAuthority(req),
   };
 }
 
@@ -116,7 +157,8 @@ export function readAccessRules({ configService, dataService, clock = Date.now, 
     const { callerKinds, surfaces, proof, relationship } = action ?? {};
     return { ...permission, ...(action ? { callerKinds, surfaces, proof, relationship } : {}), authority: known.get(permission.id)?.authority ?? null };
   }) });
-  return { runtime, manifests: described, unchecked: uncheckedRoutes(survey), surveyed: survey !== null };
+  const { nativeWarningFor } = installedWarningBindings(manifests, { configService, dataService, clock });
+  return { runtime, manifests: described, unchecked: uncheckedRoutes(survey, nativeWarningFor, manifests, runtime.catalog.surfaces()), surveyed: survey !== null };
 }
 
 /**
@@ -135,9 +177,22 @@ export function profileRolesOf(runtime, roster) {
   return roles;
 }
 
+// One slot per listed service for this installation, shared by Warn and enforcement.
+export function createAccessActivity({ householdId, clock }) {
+  const calls = new Map();
+  return {
+    record(home, id) {
+      if (home !== householdId || !Object.hasOwn(BACKGROUND_SERVICES, id)) return;
+      const at = clock();
+      if (Number.isSafeInteger(at) && at >= 0) calls.set(id, at);
+    },
+    lastCalledAt: (home, id) => home === householdId ? calls.get(id) ?? null : null,
+  };
+}
+
 export function createAccessModelSources({
   configService, dataService, clock = Date.now, stations = null, readMode = () => ({ mode: 'off', live: 'on' }), liveEnforced = () => false,
-  appRoutes = {}, logger = null, keepMs = 5000,
+  appRoutes = {}, logger = null, keepMs = 5000, activity = null,
 }) {
   let advise = null;
   let fixed = null;
@@ -168,7 +223,9 @@ export function createAccessModelSources({
       const found = await stations.registry.stations({ householdId, ids: known.map(row => row.id) });
       return { paired: found.map((row, index) => {
         const grants = row.credentialId ? row.grants ?? [] : null;
+        const at = row.signedIn?.at;
         return { id: row.id, label: known[index].name, paired: grants !== null,
+          lastSeenAt: grants && Number.isSafeInteger(at) && at >= 0 ? at : null,
           areas: grants ? sharedScreenAreas(grants) : [], opens: grants ? sharedScreenOpens(grants) : [] };
       }) };
     } catch (error) {
@@ -200,7 +257,8 @@ export function createAccessModelSources({
     const roster = attempt('member_list', 'people', () => runtime.directory.snapshot(primary));
     const installationPolicy = attempt('installation_policy', 'installation', () => runtime.policies.read(null));
     return {
-      manifests, policy, roster, services, unchecked, reasons,
+      manifests, policy, roster, unchecked, reasons,
+      services: services.map(row => ({ ...row, lastCalledAt: activity?.lastCalledAt(primary, row.id) ?? null })),
       profileRoles: roster ? attempt('profile', 'profileRoles', () => profileRolesOf(runtime, roster)) : null,
       screens: await pairedScreens(primary, reasons),
       policySaved: Boolean(policy) && attempt('policy', 'roles', () => runtime.policySaved(primary)) === true,

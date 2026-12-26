@@ -6,13 +6,13 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import AccessHome from './AccessHome.jsx';
+import WarningsPage from './WarningsPage.jsx';
 import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
-import { REREAD_AFTER_MS, ago, cautions, refusalsPath, shortReason } from './Refusals.jsx';
-import { REFUSAL_KINDS, fixtureModel, fixtureNotJudged, policyNow, refusalsFixture, refusalsUnavailable, resetFixtures } from './accessFixtures.js';
+import { REREAD_AFTER_MS, ago, cautions, classesOf, refusalsPath, shortReason } from './Refusals.jsx';
+import { REFUSAL_KINDS, fixtureModel, fixtureNotJudged, policyNow, refusalsFixture, refusalsUnavailable, resetFixtures, setWarningClasses } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 
@@ -28,9 +28,10 @@ function open(element, at, path, overrides = {}) {
   respond.mockImplementation(policyServer());
   return render(inAdmin(element, { at, path }));
 }
-const home = overrides => open(<AccessHome />, '/admin/access', '/admin/access', overrides);
+const home = overrides => open(<WarningsPage />, '/admin/access/warnings', '/admin/access/warnings', overrides);
 const page = (element, kind, id, overrides) => open(element, linkTo({ kind, id }), `/admin/access/${kind}/:id`, overrides);
 const block = () => screen.getByRole('region', { name: 'What Enforce would refuse' });
+const warn = () => screen.getByRole('region', { name: 'Warnings' });
 const asked = () => resource.mock.calls.map(([path]) => path).filter(path => path?.startsWith(REFUSALS));
 const click = async element => { await act(async () => { fireEvent.click(element); }); };
 
@@ -44,8 +45,8 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
   const { container } = home();
   const report = refusalsFixture({ limit: 500 });
   expect(block().querySelector('.access__refusals-total').textContent.replace(/\s+/g, ' ').trim())
-    .toBe(`${report.refusals.toLocaleString()} requests would have been refused in the last 24 hours, of ${report.total} kinds, from ${report.callers.length} callers on ${report.routes.length} routes.`);
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were judged across the house/);
+    .toBe(`${report.refusals.toLocaleString()} requests would have been refused in the last 24 hours, in ${report.total} warnings, from ${report.callers.length} who asked, on ${report.routes.length} APIs.`);
+  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were checked across the house/);
   const links = hrefs(container);
   for (const caller of report.callers.filter(row => row.callerId)) expect(links).toContain(linkTo({ kind: caller.callerKind, id: caller.callerId }));
   for (const route of report.routes.filter(row => row.operationId)) expect(links).toContain(linkTo({ kind: 'operation', id: route.operationId }));
@@ -53,7 +54,7 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
   // Each caller says why in a few words, how much and how lately; opened, each kind says it in full.
   const screenRow = [...block().querySelectorAll('details')].find(row => row.querySelector('summary').textContent.includes('tablet-b'));
   expect(screenRow.querySelector('.access__group-reasons').textContent).toBe('outside its areas');
-  expect(screenRow.querySelector('.access__group-count').textContent).toBe('415 requests, 2 kinds, last 4 min ago');
+  expect(screenRow.querySelector('.access__group-count').textContent).toBe('415 requests, 2 warnings, last 4 min ago');
   expect(within(screenRow).getByText(/Pairing it again with the area/).textContent).toMatch(/^Outside the screen’s areas\. Pairing it again with the area media opens it\./);
   expect(within(screenRow).getByText('Outside the screen’s areas, and no area opens it.', { exact: false })).toBeTruthy();
   expect(screenRow.querySelector('.access__seen').textContent).toMatch(/^412 requestsfirst .+last .+\(4 min ago\)$/);
@@ -61,12 +62,12 @@ it('shows the Overview’s totals, then callers and routes that link to their pa
 
 it('never guesses a caller the log did not record, and gives it no link', () => {
   const { container } = home();
-  const unnamed = [...block().querySelectorAll('details')].filter(row => row.querySelector('summary').textContent.includes('caller not recorded'));
-  expect(unnamed.map(row => row.querySelector('.access__refusals-who').textContent)).toEqual(['A person', 'A shared screen']);
+  const unnamed = [...block().querySelectorAll('details')].filter(row => row.querySelector('summary').textContent.includes('not recorded which'));
+  expect(unnamed.map(row => row.querySelector('.access__refusals-who').textContent)).toEqual(['A person', 'A screen']);
   for (const row of unnamed) expect(row.querySelector('summary a')).toBeNull();
   // Nobody signed in, and a program, are callers of their own with no page.
   expect(within(block()).getAllByText('Nobody signed in').length).toBeGreaterThan(0);
-  expect(within(block()).getAllByText('A program').length).toBeGreaterThan(0);
+  expect(within(block()).getAllByText('Something outside the house’s pages').length).toBeGreaterThan(0);
   expect(hrefs(container).some(href => /\/(person|screen|service)\/(null|undefined)?$/.test(href))).toBe(false);
   // A route no contract names is shown as text.
   expect(within(block()).getAllByText('GET /api/v1/legacy/feed')[0].closest('a')).toBeNull();
@@ -79,10 +80,10 @@ it('reads another period when the switch is used, for the block and for Not chec
   await click(within(block()).getByRole('radio', { name: '3 days' }));
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=3d&limit=500`);
   expect(within(block()).getAllByText('DELETE /api/v1/school/items/:id').length).toBeGreaterThan(0);
-  expect(within(block()).getAllByText(/Last judged by revision 3\. The policy is now revision 4\./).length).toBe(2);
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
+  expect(within(block()).getAllByText(/Last checked against revision 3\. The policy is now revision 4\./).length).toBe(2);
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('In the last 3 days, from the warning log')).toBeTruthy();
-  expect(notChecked.getByText('Judged').nextSibling.textContent).toMatch(/^171,400 requests and live messages, in \d+ summaries$/);
+  expect(notChecked.getByText(/^Read from \d+ summaries of the warning log\./)).toBeTruthy();
 });
 
 it('says the warning log cannot be asked and why, and the rest of the page works', () => {
@@ -90,9 +91,9 @@ it('says the warning log cannot be asked and why, and the rest of the page works
   expect(within(block()).getByRole('status').textContent).toMatch(/^The warning log cannot be asked: the log store did not answer\./);
   expect(within(block()).getByRole('button', { name: 'Ask again' })).toBeTruthy();
   expect(block().querySelector('details')).toBeNull();
-  expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(notChecked.getByText('Routes the judge cannot speak for')).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'Warnings' })).toBeTruthy();
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
+  expect(notChecked.getByText('APIs that check for themselves')).toBeTruthy();
   expect(notChecked.getByText('The warning log cannot be asked, so there are no figures for the period.')).toBeTruthy();
   cleanup();
   home({ [REFUSALS]: refusalsUnavailable('log_store_not_configured') });
@@ -101,52 +102,53 @@ it('says the warning log cannot be asked and why, and the rest of the page works
   cleanup();
   home({ [REFUSALS]: 503 });
   expect(within(block()).getByRole('alert').textContent).toMatch(/could not be read just now/);
-  expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'Warnings' })).toBeTruthy();
 });
 
 it('says what was judged when nothing would be refused, so quiet is not read as covered', () => {
   home({ [REFUSALS]: refusalsFixture({ kinds: [] }) });
   expect(within(block()).getByText('Nothing would have been refused in the last 24 hours.')).toBeTruthy();
   expect(block().querySelector('.access__refusals-judged').textContent)
-    .toMatch(/^58,220 requests and live messages were judged across the house, between .+ 312 more were on routes the judge cannot speak for, so a quiet list does not cover them\. These figures are low\. Not checked says why\.$/);
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(notChecked.getByText('On routes the judge cannot speak for').nextSibling.textContent).toBe('312 requests');
-  expect(notChecked.getByText('GET /api/v1/devices/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'devices.sessions.get' }));
+    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ Some more reached APIs that are not covered, so a quiet list does not vouch for them\. These figures are low\. Not covered says why\.$/);
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
+  expect(notChecked.getByText('On APIs that are not covered').nextSibling.textContent).toBe('312 requests');
+  expect(notChecked.getByText('GET /api/v1/hardware/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'hardware.sessions.get' }));
   expect(notChecked.getByText(/^Warnings never look at: scheduled jobs, command-line tools/)).toBeTruthy();
   cleanup();
   // No summary at all is not "nothing to refuse".
   home({ [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, firstSummary: null, lastSummary: null, gaps: [], unchecked: 0 } }) });
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
-  expect(within(block()).getByText('No request was judged in the last 24 hours, so this says nothing about what Enforce would refuse.')).toBeTruthy();
+  expect(within(block()).getByText('No request was checked in the last 24 hours, so this says nothing about what Enforce would refuse.')).toBeTruthy();
 });
 
 it('does not say nothing was judged beside refusals that were logged before the first summary', () => {
   home({ [REFUSALS]: refusalsFixture({ notJudged: { checked: 0, summaries: 0, firstSummary: null, lastSummary: null, gaps: [],
     uncheckedRoutes: [{ route: null, operationId: null, count: 7 }] } }) });
   expect(block().querySelector('.access__refusals-total').textContent).toMatch(/requests would have been refused/);
-  expect(block().querySelector('.access__refusals-judged').textContent).toBe('No summary has been logged in this period yet, so how many requests were judged is not known.');
+  expect(block().querySelector('.access__refusals-judged').textContent).toBe('No summary has been logged in this period yet, so how many requests were checked is not known.');
   expect(within(block()).queryByText(/says nothing about what Enforce would refuse/)).toBeNull();
   // Live traffic the log could not place has no route to name.
-  expect(within(screen.getByRole('region', { name: 'Not checked' })).getByText('Live connections and messages, not named')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Not covered' })).getByText('Live connections and messages, not named')).toBeTruthy();
 });
 
 it('names what makes a period’s counts low, and shows “?” for a figure the period did not count', () => {
   expect(cautions(fixtureNotJudged({ complete: false, listWasFull: true, failed: 0, gaps: [] }))).toEqual([
     'The log store returned fewer rows than it holds, so these counts are low.',
-    'The judge’s list of kinds filled up in this period, so kinds after that were not recorded.']);
+    'The list of warnings filled up in this period, so later ones were not recorded.']);
   expect(cautions(null)).toEqual([]);
   home({ [REFUSALS]: refusalsFixture({ notJudged: { alreadyRefused: null, listWasFull: true } }) });
-  const notChecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(notChecked.getByText('Already refused by a route today').nextSibling.textContent).toBe('? not counted in this period');
-  expect(notChecked.getByText('List of kinds').nextSibling.textContent).toMatch(/^It filled up/);
-  expect(notChecked.getByText('Stretches with no summary').nextSibling.textContent).toMatch(/ to /);
+  const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
+  // What the period did not count is said in words, never as a figure.
+  expect(notChecked.getByText('How many requests a route had already refused was not counted in this period.')).toBeTruthy();
+  expect(notChecked.getByText(/^The list of warnings filled up in this period/)).toBeTruthy();
+  expect(notChecked.getByText(/Stretches with no summary:/).textContent).toMatch(/ to /);
 });
 
 it('says in Off that warnings are not being produced', () => {
   const off = { [MODEL]: { ...fixtureModel, mode: 'off', liveState: 'open' } };
   home({ ...off, [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, gaps: [] } }) });
-  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is judged\.\s+Switch to Warn above/);
-  expect(within(screen.getByRole('region', { name: 'Not checked' })).queryByText('Stretches with no summary')).toBeNull();
+  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is checked\.\s+Switch to Warn on the Overview/);
+  expect(within(screen.getByRole('region', { name: 'Not covered' })).queryByText('Stretches with no summary')).toBeNull();
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
   cleanup();
   // What was logged before the switch is still there to read, and is said to be from before.
@@ -158,41 +160,43 @@ it('says in Off that warnings are not being produced', () => {
 it('shows a person, a screen and a service what Enforce would refuse them', () => {
   page(<PrincipalPage kind="person" />, 'person', 'teen-one');
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&callerKind=person&callerId=teen-one&limit=500`);
-  expect(block().querySelector('.access__refusals-total').textContent).toBe('16 requests would have been refused in the last 24 hours, of 2 kinds.');
-  expect(within(block()).getByText('POST /api/v1/media/exports').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'media.exports.post' }));
-  expect(within(block()).getByText('media.exports.write').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'permission', id: 'media.exports.write' }));
-  expect(within(block()).getByText(/Signed in, without the permission\. A role or a personal setting that grants it/)).toBeTruthy();
-  expect(within(block()).getByText(/“last” shows whether one is still happening/)).toBeTruthy();
+  expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
+  expect(within(warn()).getByText('POST /api/v1/media/exports').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'media.exports.post' }));
+  expect(within(warn()).getByText('media.exports.write').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'permission', id: 'media.exports.write' }));
+  expect(within(warn()).getByText(/Signed in, without the permission\. A role or a personal setting that gives it/)).toBeTruthy();
   cleanup();
   page(<PrincipalPage kind="screen" />, 'screen', 'tablet-b');
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&callerKind=screen&callerId=tablet-b&limit=500`);
-  expect(block().querySelectorAll('.access__rows--refusals > li').length).toBe(2);
+  expect(warn().querySelectorAll('.access__rows--refusals > li').length).toBe(2);
   cleanup();
   page(<PrincipalPage kind="service" />, 'service', 'scheduler');
-  expect(within(block()).getByText(/The service’s call list does not have this call\. The list is in code/)).toBeTruthy();
+  expect(within(warn()).getByText(/The service’s call list does not have this call\. The list is in code/)).toBeTruthy();
   cleanup();
   page(<PrincipalPage kind="service" />, 'service', 'relay-one');
-  expect(within(block()).getByText('Nothing this service asked for would have been refused in the last 24 hours.')).toBeTruthy();
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/^58,220 requests and live messages were judged across the house/);
+  // Nothing to say is one grey line.
+  expect(within(warn()).getByText('No warnings in the last 24 hours.')).toBeTruthy();
+  expect(warn().querySelectorAll('p').length).toBe(1);
 });
 
 it('shows an operation and a permission who would be refused, with a caller that was not recorded', () => {
   page(<OperationPage />, 'operation', 'media.queue.get');
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&operation=media.queue.get&limit=500`);
-  expect(within(block()).getByText('tablet-b').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'tablet-b' }));
+  expect(within(warn()).getByText('tablet-b').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'tablet-b' }));
   cleanup();
-  page(<OperationPage />, 'operation', 'devices.sessions.get');
-  expect(block().querySelector('.access__refusals-judged').textContent).toMatch(/Warnings do not judge this route/);
-  expect(within(block()).queryByText(/^Nothing asked of this/)).toBeNull();
+  page(<OperationPage />, 'operation', 'hardware.sessions.get');
+  expect(within(warn()).getByText(/Warnings do not cover this API/)).toBeTruthy();
+  expect(within(warn()).queryByText(/^No warnings in/)).toBeNull();
   cleanup();
   page(<OperationPage />, 'operation', 'status.ping');
-  expect(screen.queryByRole('region', { name: 'What Enforce would refuse' })).toBeNull();
+  // Nothing is asked for there, so there is nothing to refuse and no part that says so.
+  expect(screen.queryByRole('region', { name: 'Warnings' })).toBeNull();
+  expect(asked().some(path => path.includes('operation=status.ping'))).toBe(false);
   cleanup();
   page(<PermissionPage />, 'permission', 'fitness.history.read');
   expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&permission=fitness.history.read&limit=500`);
-  const row = block().querySelector('.access__rows--refusals > li');
+  const row = warn().querySelector('.access__rows--refusals > li');
   expect(row.querySelector('.access__refusals-who').textContent).toBe('A person');
-  expect(within(row).getByText('caller not recorded')).toBeTruthy();
+  expect(within(row).getByText('not recorded which')).toBeTruthy();
   expect(within(row).getByText('roles member')).toBeTruthy();
   expect(within(row).getByText('GET /api/v1/fitness/history').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'fitness.history.get' }));
   expect(row.querySelector('a[href*="/person/"]')).toBeNull();
@@ -201,13 +205,14 @@ it('shows an operation and a permission who would be refused, with a caller that
 it('reads a person’s refusals again after a publish, and says old warnings stay with their last seen time', async () => {
   vi.useFakeTimers();
   page(<PrincipalPage kind="person" />, 'person', 'adult-three');
-  const how = within(screen.getByRole('region', { name: 'How this person gets access' }));
+  const how = within(screen.getByRole('region', { name: 'Gets access through' }));
+  await click(screen.getByRole('button', { name: 'Edit' }));
   await click(how.getByRole('button', { name: 'Remove role helper' }));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   reload.mockClear();
   await click(screen.getByRole('button', { name: 'Publish' }));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  expect(block().querySelector('.access__refusals-after').textContent)
+  expect(warn().querySelector('.access__refusals-after').textContent)
     .toMatch(/^Revision 5 was published at .+\. Warnings logged before then stay listed until they leave the period\. One that has stopped keeps a last seen time before then\. This list is read again twice in the next 70 seconds\.$/);
   const before = reload.mock.calls.length;
   expect(before).toBeGreaterThan(0);
@@ -219,23 +224,25 @@ it('reads a person’s refusals again after a publish, and says old warnings sta
 it('keeps the publish note and the re-reads when the next change is started', async () => {
   vi.useFakeTimers();
   page(<PrincipalPage kind="person" />, 'person', 'adult-three');
-  const how = () => within(screen.getByRole('region', { name: 'How this person gets access' }));
+  const how = () => within(screen.getByRole('region', { name: 'Gets access through' }));
+  await click(screen.getByRole('button', { name: 'Edit' }));
   await click(how().getByRole('button', { name: 'Remove role helper' }));
   await click(screen.getByRole('button', { name: 'Publish' }));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await click(screen.getByRole('button', { name: 'Edit' }));
   // The editor drops its "published" as the next preview is asked for.
   await click(within(how().getByRole('radiogroup', { name: 'Personal setting for finance.reports.read' })).getByText('Deny'));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
-  expect(block().querySelector('.access__refusals-after').textContent).toMatch(/^Revision 5 was published at /);
+  expect(warn().querySelector('.access__refusals-after').textContent).toMatch(/^Revision 5 was published at /);
   const before = reload.mock.calls.length;
   await act(async () => { await vi.advanceTimersByTimeAsync(REREAD_AFTER_MS.at(-1) + 100); });
   expect(reload.mock.calls.length).toBeGreaterThanOrEqual(before + REREAD_AFTER_MS.length);
-  expect(block().querySelector('.access__refusals-after').textContent).toMatch(/^Revision 5 was published at /);
+  expect(warn().querySelector('.access__refusals-after').textContent).toMatch(/^Revision 5 was published at /);
 });
 
 it('puts reasons and times in plain words', () => {
-  expect(shortReason('not_permitted')).toBe('lacks the permission');
+  expect(shortReason('not_permitted')).toBe('without the permission');
   expect(shortReason('something_new')).toBe('something new');
   expect(ago('2031-03-12T16:44:40Z', '2031-03-12T16:45:00Z')).toBe('just now');
   expect(ago('2031-03-12T13:45:00Z', '2031-03-12T16:45:00Z')).toBe('3 h ago');
@@ -253,13 +260,50 @@ const withGroup = () => {
   return { [POLICY]: { ...policy, groups: [GROUP], assignments: [...policy.assignments, { ...GROUP_ROW, available: true }],
     derivedAssignments: GROUP.personIds.map(personId => ({ ...GROUP_ROW, personId, groupId: GROUP.id })) } };
 };
+it('makes the Warnings page of the four classes when the server classes them, each with its share and its next step', () => {
+  setWarningClasses(true);
+  home();
+  const classes = within(block()).getByRole('group', { name: 'Warnings by what would stop them' });
+  const rows = [...classes.querySelectorAll('details')];
+  // What somebody can act on first, noise last, whatever order the server gave.
+  expect(rows.map(row => row.querySelector('.access-classes__name').textContent)).toEqual(['Would be refused', 'Wrong declaration', 'Not identified', 'Noise']);
+  const report = refusalsFixture({ limit: 500, classes: true });
+  const total = report.classTotals.reduce((sum, row) => sum + row.count, 0);
+  expect(total).toBe(report.refusals);
+  const unidentified = report.classTotals.find(row => row.classification === 'identity_missing');
+  expect(rows[2].querySelector('.access-classes__count').textContent).toBe(`${unidentified.count.toLocaleString()} requests, ${Math.round(100 * unidentified.count / total)}%`);
+  expect(rows[2].querySelector('.access-classes__kinds').textContent).toBe(`${unidentified.kinds} warnings`);
+  expect(rows[2].querySelector('.access-classes__means').textContent).toMatch(/nothing that says who or what sent it/);
+  // The totals are the page: every class starts closed. A class whose warnings share one next step says it once.
+  expect(rows.map(row => row.open)).toEqual([false, false, false, false]);
+  expect(within(rows[0]).getAllByText(/^Next: Review the caller and the requested access\. Leave the refusal in place if it is intended\.$/)).toHaveLength(1);
+  // The two lists by who and by API are not repeated beside the classes.
+  expect(within(block()).queryByRole('heading', { name: /By who/ })).toBeNull();
+});
+
+it('falls back to who and which API when the server does not class its warnings, and names the classes on an entity’s page when it does', () => {
+  home();
+  expect(within(block()).queryByRole('group', { name: 'Warnings by what would stop them' })).toBeNull();
+  expect(within(block()).getByRole('heading', { name: /By who/ })).toBeTruthy();
+  cleanup();
+  setWarningClasses(true);
+  page(<PrincipalPage kind="person" />, 'person', 'teen-one');
+  // All of one class is what the sentence already says.
+  expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
+  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(2);
+  // A class the report does not know is shown by its own word, not dropped.
+  expect(classesOf({ classTotals: [{ classification: 'something_new', kinds: 1, count: 3 }], kinds: [] })[0]).toMatchObject({ classification: 'something_new', listed: [] });
+  expect(classesOf({ kinds: [] })).toBeNull();
+});
+
 const sent = () => respond.mock.calls.filter(([path]) => path === 'api/v1/admin/access/preview').map(([, init]) => init.data.candidate);
 
 it('takes a person out of a group that gives them a role, through the same preview', async () => {
   page(<PrincipalPage kind="person" />, 'person', 'adult-three', withGroup());
   respond.mockImplementation(async () => new Response(JSON.stringify({ digest: 'd', diff: { kind: 'saveGroup', groupChanges: [{ id: GROUP.id, added: [], removed: ['adult-three'] }] }, changes: [] }), { status: 200 }));
-  const how = within(screen.getByRole('region', { name: 'How this person gets access' }));
+  const how = within(screen.getByRole('region', { name: 'Gets access through' }));
   expect(how.getByText(/through the group/).textContent).toBe('through the group policy.helpers');
+  await click(screen.getByRole('button', { name: 'Edit' }));
   await click(how.getByRole('button', { name: 'Leave group policy.helpers, which gives role tutor' }));
   expect(sent()).toEqual([{ kind: 'saveGroup', group: { id: GROUP.id, personIds: ['adult-two'] }, householdId: 'home' }]);
   expect(screen.getByText('Change the group policy.helpers.')).toBeTruthy();
@@ -270,14 +314,79 @@ it('takes a person out of a group that gives them a role, through the same previ
 it('takes a role away from a whole group on the role’s page', async () => {
   const { container } = page(<RolePage />, 'role', 'tutor', withGroup());
   respond.mockImplementation(async () => new Response(JSON.stringify({ digest: 'd', diff: { kind: 'revoke', assignmentChanges: [{ before: GROUP_ROW, after: null }] }, changes: [] }), { status: 200 }));
-  const groups = within(screen.getByRole('region', { name: 'Given to groups' }));
-  expect(groups.getByText('policy.helpers')).toBeTruthy();
+  const groups = within(screen.getByRole('region', { name: 'Made of' }));
+  expect(groups.getByText('policy.helpers').closest('li').textContent).toMatch(/^Given to group/);
+  await click(screen.getByRole('button', { name: 'Edit' }));
   for (const id of GROUP.personIds) expect(hrefs(container)).toContain(linkTo({ kind: 'person', id }));
   await click(groups.getByRole('button', { name: 'Take the role from group policy.helpers' }));
   expect(sent()).toEqual([{ kind: 'revoke', assignmentId: GROUP_ROW.id, householdId: 'home' }]);
   expect(screen.getByText('Take the role “Tutor” away from the group policy.helpers.')).toBeTruthy();
   cleanup();
-  // A role no group holds has no such section.
+  // A role given to no group has no such row.
   page(<RolePage />, 'role', 'helper');
-  expect(screen.queryByRole('region', { name: 'Given to groups' })).toBeNull();
+  expect(screen.queryByText('Given to group')).toBeNull();
+});
+
+it('opens the list behind every figure under Not covered that has one, and names the ones that have none', async () => {
+  open(<WarningsPage />);
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  // A figure stands in the part only when it opens the list of what it counted.
+  const opens = Object.fromEntries([...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('dl.access__facts--figures > div')].map(row => {
+    const way = row.querySelector('dd a, dd button');
+    return [row.querySelector('dt').textContent, way ? way.getAttribute('href') ?? way.getAttribute('aria-controls') : null];
+  }));
+  expect(opens).toEqual({
+    'APIs that check for themselves': 'self-checked',
+    'APIs with a contract error': '#contract-errors',
+    'On APIs that are not covered': '#not-covered-requests',
+  });
+  // What is counted without a list is a sentence that says so, never a bare figure.
+  const said = [...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('.access-gaps li')].map(row => row.textContent);
+  expect(said.some(line => /have no reviewed rule\. The server counts them when it starts and keeps no list of them\.$/.test(line))).toBe(true);
+  expect(said.some(line => /^APIs missing from the contracts are found by the contract check/.test(line))).toBe(true);
+  expect(said.some(line => /already refused by a route .* The log keeps the total, not which APIs\.$/.test(line))).toBe(true);
+  expect(said.some(line => /^Warnings broke on 2 requests, which were not checked\./.test(line))).toBe(true);
+  expect(said.some(line => /^Read from 143 summaries of the warning log\./.test(line))).toBe(true);
+  expect(document.getElementById('contract-errors')).toBeTruthy();
+  expect(document.getElementById('not-covered-requests')).toBeTruthy();
+  // The list is read only when it is asked for, and every API in it opens its page.
+  expect(document.getElementById('self-checked')).toBeNull();
+  await act(async () => { fireEvent.click(part.getByRole('button', { name: String(fixtureModel.unchecked.routes) })); });
+  const list = within(screen.getByRole('list', { name: 'APIs that check for themselves' }));
+  const links = list.getAllByRole('link');
+  expect(links).toHaveLength(fixtureModel.unchecked.routes);
+  expect(links[0].getAttribute('href')).toMatch(/^\/admin\/access\/operation\//);
+});
+
+it('states no figure twice on the Warnings page or the Overview', () => {
+  // Every figure a person reads as a fact: the bold ones in the sentences and the values under labels.
+  const figures = root => [...root.querySelectorAll('.access__refusals-total b, .access__refusals-judged, dl.access__facts--figures dd, .access-over__rows a, .access-over__kinds b')]
+    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []);
+  const { container } = open(<WarningsPage />);
+  const warned = figures(container);
+  expect(warned.length).toBeGreaterThan(3);
+  expect(warned.filter((value, index) => warned.indexOf(value) !== index)).toEqual([]);
+  // A label and its value are said once.
+  const pairs = [...container.querySelectorAll('dl > div')].map(row => `${row.querySelector('dt').textContent}: ${row.querySelector('dd').textContent}`);
+  expect(new Set(pairs).size).toBe(pairs.length);
+  // The mode is the Overview's to explain.
+  expect(container.textContent).not.toMatch(/answered by the old checks/);
+});
+
+it('filters the warnings by who asked, by API and by class, from the address, and asks the log for that scope', async () => {
+  setWarningClasses(true);
+  open(<WarningsPage />, '/admin/access/warnings?who=screen:tablet-b', '/admin/access/warnings');
+  expect(asked().some(path => /callerKind=screen&callerId=tablet-b/.test(path))).toBe(true);
+  const filters = within(screen.getByRole('group', { name: 'Filter warnings' }));
+  expect(filters.getByRole('combobox', { name: 'Who asked' }).value).toBe('screen:tablet-b');
+  // A filtered page is the warnings themselves, each with why.
+  expect(block().querySelectorAll('.access__rows--refusals > li').length).toBeGreaterThan(0);
+  expect(block().querySelector('.access-classes')).toBeNull();
+  // Clearing returns to the classes.
+  await click(filters.getByRole('button', { name: 'Clear filters' }));
+  expect(block().querySelector('.access-classes')).toBeTruthy();
+  // A class alone narrows what is already read.
+  await act(async () => { fireEvent.change(within(screen.getByRole('group', { name: 'Filter warnings' })).getByRole('combobox', { name: 'Class' }), { target: { value: 'real_refusal' } }); });
+  expect(block().querySelector('.access-classes')).toBeNull();
+  expect(block().querySelector('[role=status]').textContent).toMatch(/requests? in \d+ warnings? match\.$/);
 });

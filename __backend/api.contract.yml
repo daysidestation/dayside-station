@@ -3531,9 +3531,9 @@ operations:
   operation: POST /api/v1/device/:deviceId/keeps
   variant: ""
   operationId: device.deviceId.keeps.post
-  action: device.write
+  action: device.inbox.write
   access: protected
-  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.write"}
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.inbox.write"}
   http:
     description: "Replace this phone install’s kept-item report and reconcile received commands. Requires the phone inbox token for the exact served device. A verified workload request cannot use the unauthenticated transition. The primary household context is required, account sessions are refused."
     requestBody: {"required": true,"content": {"application/json": {"schema": {"type": "object","properties": {"installId": {"type": "string","pattern": "^[A-Za-z0-9_-]{8,64}$"},"items": {"type": "array","items": {"$ref": "#/components/schemas/DeviceKeptItem"}},"freeBytes": {"type": "integer","minimum": 0},"limitBytes": {"type": "integer","minimum": 0}},"required": ["installId","items"]},"examples": {"sample": {"value": {"installId": "install-a","items": [{"contentId": "plex:1","state": "ready","bytes": 20}]}}}}}}

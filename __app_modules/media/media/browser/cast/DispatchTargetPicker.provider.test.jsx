@@ -7,7 +7,7 @@ const render = (ui) => renderView(ui, { wrapper: ({ children }) => <MantineProvi
 
 const DaysideAPI = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => DaysideAPI(...args) }));
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {} }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {} }));
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [{ id: 'livingroom-tv', name: 'Living Room TV' }] }),
 }));

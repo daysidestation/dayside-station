@@ -11,17 +11,15 @@
  *   handleMessage(data);
  * });
  * 
- * // Subscribe with a predicate function
- * const unsubscribe = wsService.subscribe(
- *   (data) => data.menu || data.playback,
- *   handleCommand
- * );
+ * // Match the exact wire topic. Predicate filters request all topics.
+ * const stop = wsService.subscribeTopic('playback_state', handlePlayback);
  * 
  * // Cleanup on unmount
  * useEffect(() => unsubscribe, []);
  */
 import { createClipQueueWire } from '@shared-contracts/media/clipQueueWire.mjs';
 import getLogger from '../lib/logging/Logger.js';
+import { subscribeToken } from '../lib/auth.js';
 import { HOMELINE_CALL_TOPIC_PREFIX } from '@shared-contracts/media/topics.mjs';
 
 // Adaptive throttling: progressive delays that never give up
@@ -46,7 +44,7 @@ class WebSocketService {
   constructor() {
     this.logger = getLogger().child({ component: 'WebSocketService' });
     this.ws = null;
-    this.subscribers = new Map(); // key -> { filter, callback }
+    this.subscribers = new Map(); // key -> { filter, callback, localOnly }
     this._syncedTopics = new Set();
     this.connected = false;
     this.connecting = false;
@@ -86,7 +84,17 @@ class WebSocketService {
     const wsUrl = this._getWsUrl();
     this.logger.info('websocket.connecting', { url: wsUrl });
 
-    this.ws = new WebSocket(wsUrl);
+    try {
+      this.ws = new WebSocket(wsUrl);
+    } catch (error) {
+      // A browser can refuse the connection synchronously, even after a valid sign-in.
+      this.connecting = false;
+      this.connected = false;
+      this.logger.info('websocket.error', { reason: error.name, reconnectTier: this.reconnectTier });
+      this._notifyStatusListeners();
+      this._scheduleReconnect();
+      return;
+    }
 
     this.ws.onopen = () => {
       this.logger.info('websocket.connected');
@@ -147,16 +155,39 @@ class WebSocketService {
       this.reconnectTimeout = null;
     }
 
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
-
-    this.connected = false;
-    this.connecting = false;
     this.reconnectTier = 0;
     this.degradedMode = false;
+    this._clearAutoReloadTimer();
+    this._detachSocket();
+  }
+
+  _detachSocket() {
+    // A late close from this socket must not clear its replacement.
+    const old = this.ws;
+    this.ws = null;
+    this.connected = false;
+    this.connecting = false;
+    this._stopStaleCheck();
+    if (old) {
+      old.onopen = old.onmessage = old.onclose = old.onerror = null;
+      old.close();
+    }
     this._notifyStatusListeners();
+  }
+
+  /** The server reads the session cookie only when the connection opens. */
+  sessionChanged() {
+    const active = this.ws || this.reconnectTimeout;
+    // Never send a previous caller's queued work or call credentials as the new one.
+    this.messageQueue.length = 0;
+    for (const [id, { filter }] of this.subscribers) {
+      if (this.authorizedTopics.has(filter)) this.subscribers.delete(id);
+    }
+    this.authorizedTopics.clear();
+    if (!active) return;
+    this.logger.info('websocket.session-changed');
+    this.disconnect();
+    this.connect();
   }
 
   /** Reassert every consumer's desired topics, including authorized call topics. */
@@ -208,18 +239,7 @@ class WebSocketService {
       const requested = this._recoveryOwners.size > 0;
       this._recoveryOwners.clear();
       this._ordinaryReconnectPending = false;
-      if (requested && this.ws) {
-        // Detach the obsolete socket before closing: its late close must not
-        // clear a replacement socket or schedule another reconnect.
-        const oldSocket = this.ws;
-        oldSocket.onopen = oldSocket.onmessage = oldSocket.onclose = oldSocket.onerror = null;
-        this.ws = null;
-        this.connected = false;
-        this.connecting = false;
-        this._stopStaleCheck();
-        oldSocket.close();
-        this._notifyStatusListeners();
-      }
+      if (requested && this.ws) this._detachSocket();
       this.reconnectTier++;
       this.connect();
     }, delay);
@@ -347,7 +367,8 @@ class WebSocketService {
     const topics = new Set();
     let needsWildcard = false;
 
-    for (const { filter } of this.subscribers.values()) {
+    for (const { filter, localOnly } of this.subscribers.values()) {
+      if (localOnly) continue;
       if (typeof filter === 'string') {
         topics.add(filter);
       } else if (Array.isArray(filter)) {
@@ -355,8 +376,7 @@ class WebSocketService {
       } else if (filter === null || filter === undefined) {
         needsWildcard = true;
       } else if (typeof filter === 'function') {
-        // Predicate functions currently require a wildcard because we can't 
-        // evaluate them on the backend. Phase 3 will migrate these to topics.
+        // Predicates run here after delivery, so the server must send every topic.
         needsWildcard = true;
       }
     }
@@ -427,12 +447,12 @@ class WebSocketService {
    * @param {function} callback - Called with matching messages
    * @returns {function} Unsubscribe function
    */
-  subscribe(filter, callback) {
+  subscribe(filter, callback, { localOnly = false } = {}) {
     // Generate a unique key for this subscription
     const id = ++this._subscriberIdCounter;
     const key = `sub_${id}`;
 
-    this.subscribers.set(key, { filter, callback });
+    this.subscribers.set(key, { filter, callback, localOnly });
 
     // Inform backend of new subscription interests
     this._syncSubscriptions();
@@ -447,6 +467,12 @@ class WebSocketService {
       this.subscribers.delete(key);
       this._syncSubscriptions(); // Update backend after unsubscription
     };
+  }
+
+  /** Direct protocol replies have a type and no topic. They need no bus subscription. */
+  subscribeLocalType(type, callback) {
+    if (typeof type !== 'string' || !type.trim()) return () => {};
+    return this.subscribe(message => message?.type === type && message.topic == null, callback, { localOnly: true });
   }
 
   /** Subscribe to one actual topic, even when an envelope's type has the same name. */
@@ -550,6 +576,8 @@ export const wsService = new WebSocketService();
 // Expose for watchdog health checks via DevTools Protocol
 if (typeof window !== 'undefined') {
   window.__wsService = wsService;
+  const unsubscribe = subscribeToken(() => wsService.sessionChanged());
+  import.meta.hot?.dispose(unsubscribe);
 }
 
 // Also export the class for testing

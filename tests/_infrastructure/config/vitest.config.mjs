@@ -23,6 +23,11 @@ const frontendNodeModules = candidates.find((p) => existsSync(p)) || frontendNod
 
 const RUNNING_IN_WORKTREE = /[\\/]\.(claude[\\/]|claire[\\/])?worktrees[\\/]/.test(__dirname);
 
+// These specs install a server in the test process. Its file creation mask
+// must be set before the stores are created, which Node only permits outside
+// worker threads. Keep every other spec on the normal threads pool.
+const installedAccess = ['tests/isolated/api/access/{decisionTrace,testHarness,warningMode}.test.mjs'];
+
 export default {
   root: __dirname,
   // Numeric loopback avoids DNS during confined middleware-only test startup.
@@ -185,7 +190,8 @@ export default {
     // resolves the name to frontend-env.mjs: vitest reads only a NAME there).
     projects: [
       { extends: true, test: { name: 'dom', include: ['**/*.{test,spec}.?(c|m)[jt]sx'], environment: path.resolve(__dirname, 'tests/_infrastructure/frontend-env.mjs') } },
-      { extends: true, test: { name: 'node', include: ['**/*.{test,spec}.?(c|m)[jt]s'], environment: 'node' } },
+      { extends: true, test: { name: 'node', include: ['**/*.{test,spec}.?(c|m)[jt]s'], exclude: installedAccess, environment: 'node' } },
+      { extends: true, test: { name: 'installed-access', include: installedAccess, environment: 'node', pool: 'forks' } },
     ],
   },
 };

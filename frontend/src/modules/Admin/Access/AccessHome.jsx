@@ -1,100 +1,107 @@
-import React, { useContext, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
-import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
-import AccessSearch from './AccessSearch.jsx';
-import { ACCESS_HOME } from './accessLinks.js';
+import { ACCESS_API, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
+import { useAccessShell } from './accessShell.js';
 import ModeControl from './ModeControl.jsx';
-import { AccessProblem, Facts, Figures, Section, policyNote } from './EntityPage.jsx';
-import { PeriodNotJudged, PeriodRoutes, RefusalsOverview, useRefusals } from './Refusals.jsx';
-import { reasonText, useAccessModel } from './useAccessModel.js';
+import { AccessProblem, Section } from './EntityPage.jsx';
+import { describeRevision, whenSaved } from './PolicyHistory.jsx';
+import { useRefusals } from './Refusals.jsx';
+import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital } from './words.js';
 import './Access.scss';
 
-const LIVE = {
-  enforced: 'Decided by the access rules.',
-  judged: 'Judged by warnings. Nothing is blocked.',
-  open: 'Open. Nothing checks them.',
-};
+const MOST = 5;
+const NEED = OVERVIEW.need;
 
-const figure = (value, reason) => value == null
-  ? <><span className="access__unknown-figure">?</span> <span className="access__row-extra">{reasonText(reason)}</span></>
-  : <b className="access__figure">{value.toLocaleString()}</b>;
+/**
+ * What needs somebody next, most pressing first and at most five: each row is
+ * there only while it is true, and each opens the page that lists what it counted.
+ */
+export function attention(model, report = null, { unread = false } = {}) {
+  const rows = [];
+  if (!model) return rows;
+  if (!model.policySaved) rows.push({ key: 'policy', text: NEED.noPolicy, note: NEED.noPolicyNote, to: HISTORY_PATH });
+  // A log that cannot be read is not a quiet one.
+  if (model.mode !== 'off' && unread) rows.push({ key: 'unread', text: NEED.unread, note: NEED.unreadNote, to: WARNINGS_PATH });
+  if (model.mode !== 'off' && report) {
+    const classes = new Map((report.classTotals ?? []).map(row => [row.classification, row.count]));
+    const refused = report.classTotals ? classes.get('real_refusal') ?? 0 : report.refusals ?? 0;
+    if (refused) rows.push({ key: 'refused', text: NEED.refused(refused), note: NEED.lastDay, to: WARNINGS_PATH });
+    const unknown = classes.get('identity_missing') ?? 0;
+    if (unknown) rows.push({ key: 'unidentified', text: NEED.unidentified(unknown), note: NEED.lastDay, to: WARNINGS_PATH });
+  }
+  const uncovered = (model.unchecked?.routes ?? 0) + (model.unchecked?.withoutRule ?? 0);
+  if (uncovered) rows.push({ key: 'uncovered', text: NEED.uncovered(uncovered), to: `${WARNINGS_PATH}#not-covered` });
+  const broken = model.invalidContracts?.length ?? 0;
+  if (broken) rows.push({ key: 'contracts', text: NEED.contracts(broken), to: `${WARNINGS_PATH}#not-covered` });
+  const unpaired = (model.index?.screens ?? []).filter(row => !row.paired).length;
+  if (unpaired) rows.push({ key: 'screens', text: NEED.unpaired(unpaired), to: LIST_PATH.screen });
+  return rows.slice(0, MOST);
+}
 
-/** What the model cannot vouch for, so that "nothing to fix" is never read from a gap. */
-export function NotChecked({ model, refusals = null, since = '24h' }) {
-  const { unchecked, invalid, invalidContracts = [] } = model;
-  return <Section title="Not checked" id="access-not-checked" job="What warnings cannot speak for. A quiet log does not cover these.">
-    <div className="access__split">
-      <div>
-        <h3>In the routes and contracts</h3>
-        <Figures rows={[
-          ['Routes the judge cannot speak for', figure(unchecked?.routes, unchecked?.reasons?.routes)],
-          ['Routes with no reviewed rule', figure(unchecked?.withoutRule, unchecked?.reasons?.withoutRule)],
-          ['Routes missing from the contracts', figure(unchecked?.undeclared, unchecked?.reasons?.undeclared)],
-          ['Operations with a contract error', invalid ? <b className="access__figure">{invalid.toLocaleString()}</b> : <b className="access__figure">None</b>],
-        ]} />
-        <Facts rows={[['Live connections', LIVE[model.liveState] ?? model.liveState]]} />
-      </div>
-      <PeriodNotJudged resource={refusals} since={since} />
-    </div>
-    {invalidContracts.length > 0 && <ul className="access__rows access__rows--problems">
-      {invalidContracts.map(contract => <li key={contract.owner}>
-        <span className="access__row-main"><span className="access__id">{contract.owner}</span>
-          <span className="access__row-note">{contract.operations == null ? 'its operations could not be read' : `${contract.operations.toLocaleString()} operations listed without callers`}</span></span>
-        <span className="access__row-why">{contract.errors?.[0] ?? 'The file could not be read.'}</span>
-      </li>)}
-    </ul>}
-    <PeriodRoutes resource={refusals} since={since} />
-  </Section>;
+const newestFirst = policy => [...(policy?.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
+const labelOf = row => (row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.kind === 'published' ? row.newRevision : row.revision));
+
+/** The newest thing the history records, or null when there is none to show. */
+export function lastChange(policy) {
+  const [row] = newestFirst(policy);
+  if (!row) return null;
+  return { what: labelOf(row), at: row.at, text: row.sentence ?? describeRevision(row) };
+}
+
+const RECENT = 5;
+/** How many there are of each kind, each count the way into its list. A count the server did not give is left out. */
+export function kindCounts(model) {
+  const counts = model?.counts ?? {};
+  return [['person', counts.people], ['screen', model?.index?.screens?.length ?? counts.screens], ['service', counts.services], ['role', counts.roles],
+    ['permission', counts.permissions], ['operation', counts.apis], ['view', counts.views]]
+    .filter(([, value]) => Number.isFinite(value)).map(([kind, value]) => ({ kind, label: KIND[kind].many, value, to: LIST_PATH[kind] }));
 }
 
 /**
- * The Access overview: the mode, what the policy shown is, a search across the
- * whole model, and what is not checked.
+ * The Access overview, one composed screen: the mode and how far Enforce is,
+ * what needs somebody next and the last few changes, with how many there are
+ * of each kind beside them. Each line opens the page behind it.
  */
 export default function AccessHome() {
   const { data: model, loading, error, reload } = useAccessModel();
-  const scoped = useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
-  const note = policyNote(model);
-  // One period for the page: the refusals and what was not judged are the same report.
-  const [since, setSince] = useState('24h');
-  const refusals = useRefusals({ limit: 500 }, since, Boolean(model));
-  const related = <nav className="access__related" aria-label="Related pages">
-    <Link to={`${ACCESS_HOME}/new-role`}>Create a role</Link>{' '}
-    <Link to={`${ACCESS_HOME}/history`}>Policy history</Link>{' '}
-    {scoped && <><Link to="/admin/household/access">Change roles and assignments</Link>{' '}
-      <Link to="/admin/developer/api-explorer">API Explorer</Link>{' '}</>}
-    <Link to="/admin/household/members">Members</Link>{' '}
-    <Link to="/admin/household/devices">Devices</Link>{' '}
-    <Link to="/admin/household/screens">Screens</Link>{' '}
-    <Link to="/admin/household/sessions">Sessions</Link>
-  </nav>;
-  return <div className="access">
-    <header className="access__head access__head--home">
-      <div>
-        <h1 className="access__title">Access</h1>
-        <p className="access__lede">Every API and UI view, the permission it needs, the roles that grant it, and the people, shared screens and background services that can use it.</p>
-      </div>
-      {model && related}
-    </header>
-    {loading && !model ? <LoadingState label="the access model" rows={5} />
-      : error || !model ? <AccessProblem error={error} what="The access model" onRetry={reload} />
-        : <>
-          <section className="access__status" aria-label="Mode and policy">
-            <ModeControl fallbackMode={model.mode} onChanged={reload} />
-            <Facts rows={[
-              ['Policy', <>{model.policyRevision == null ? <><span className="access__unknown-figure">?</span> <span className="access__row-extra">{reasonText(model.reasons?.roles ?? 'policy_unavailable')}</span></>
-                : model.policySaved ? <>Saved, revision {model.policyRevision} <Link className="access__row-extra" to={`${ACCESS_HOME}/history`}>History</Link></>
-                  : 'Proposed. No policy has been saved yet.'}
-              {/* What the policy shown means in this mode: the Policy row's own small print. */}
-              {note && <span className="access__note" role="note">{note}</span>}</>],
-              ['Member list', model.counts?.people == null ? null : model.rosterSaved ? 'Saved' : 'Read from the member profiles. It is not saved with the policy.'],
-              ['Live connections', LIVE[model.liveState] ?? model.liveState],
-            ]} />
-          </section>
-          <AccessSearch model={model} />
-          <RefusalsOverview model={model} resource={refusals} since={since} onSince={setSince} />
-          <NotChecked model={model} refusals={refusals} since={since} />
-        </>}
+  const shell = useAccessShell();
+  const refusals = useRefusals({ limit: 1 }, '24h', Boolean(model) && model.mode !== 'off');
+  const policy = useAccessRead(model ? ACCESS_API : null, LOG_NAME.policy);
+  const rows = attention(model, refusals.data, { unread: Boolean(refusals.error) });
+  const recent = newestFirst(policy.data).slice(0, RECENT);
+  const kinds = kindCounts(model);
+  const reading = loading && !model;
+  const failed = !reading && Boolean(error || !model);
+  return <div className="access access--overview">
+    <header className="access__head"><h1 className="access__title">{OVERVIEW.title}</h1></header>
+    {reading && <LoadingState label={COMMON.thing.model} rows={5} />}
+    {failed && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
+    {!reading && !failed && <div className="access-over">
+          <div className="access-over__main">
+            <section className="access-over__mode" aria-label={MODE.label} id="mode">
+              <ModeControl fallbackMode={model.mode} onChanged={() => { reload(); shell.reloadModel(); }} />
+            </section>
+            <Section title={OVERVIEW.attention}>
+              {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>
+                <Link to={row.to}>{row.text}</Link>{row.note && <span className="access-over__note">{row.note}</span>}
+              </li>)}</ul> : <p className="access__none">{OVERVIEW.nothing}</p>}
+            </Section>
+            {policy.data && <Section title={OVERVIEW.recent} aside={recent.length ? <Link className="access__section-link" to={HISTORY_PATH}>{HISTORY.title}</Link> : null}>
+              {recent.length ? <ol className="access-over__changes">{recent.map(row => <li key={row.receipt ?? row.at}>
+                <Link to={`${HISTORY_PATH}?rev=${encodeURIComponent(row.receipt ?? '')}`}>
+                  <span className="access-over__note">{whenSaved(row.at)}</span>
+                  <span className="access-over__label">{labelOf(row)}</span>
+                  <span className="access-over__words">{row.sentence ?? describeRevision(row)}</span>
+                </Link>
+              </li>)}</ol> : <p className="access__none">{OVERVIEW.unpublished}</p>}
+            </Section>}
+          </div>
+          {kinds.length > 0 && <nav className="access-over__kinds" aria-label={OVERVIEW.kinds}>
+            <h2>{OVERVIEW.kinds}</h2>
+            <ul>{kinds.map(row => <li key={row.kind}><Link to={row.to}><span>{row.label}</span><b>{row.value.toLocaleString()}</b></Link></li>)}</ul>
+          </nav>}
+        </div>}
   </div>;
 }

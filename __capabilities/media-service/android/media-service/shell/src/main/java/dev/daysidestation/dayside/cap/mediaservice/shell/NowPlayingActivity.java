@@ -4952,6 +4952,7 @@ public class NowPlayingActivity extends Activity {
             MoveState m = move;
             // The target answered the hand-off (or the clock ran out): the render's move check acts on it.
             if (m.untilTimeout() == 0 && m.moving() || moveReport(c, m)) { renderLoop.postRender(); return; }
+            checkLateStart(m);
             // The place the phone already had, held still (the target has not started it yet).
             long d = m.durationMs, at = d > 0 ? Math.min(m.startMs, d) : m.startMs;
             wave.setEnabled(false);
@@ -6211,7 +6212,7 @@ public class NowPlayingActivity extends Activity {
                 }
                 JSONObject reply = new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS));
                 if (!moveId.isEmpty()) {
-                    main.post(() -> moveAnswered(moveId, device, name, reply));
+                    main.post(() -> moveAnswered(moveId, 1, device, name, reply));
                     return;
                 }
                 boolean ok = reply.optBoolean("accepted", false);
@@ -6231,7 +6232,7 @@ public class NowPlayingActivity extends Activity {
                 line = "Can't reach home";
                 Log.w(TAG, "start on screen failed", failed);
                 if (!moveId.isEmpty()) {
-                    main.post(() -> moveAnswered(moveId, device, name, null));
+                    main.post(() -> moveAnswered(moveId, 1, device, name, null));
                     return;
                 }
             }
@@ -6418,18 +6419,46 @@ public class NowPlayingActivity extends Activity {
         m = move;
         if (m != null && hasItem && c != null && c.getCurrentMediaItem() != null
                 && readFromTarget(c, m) && m.report(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()))) {
-            note("move.confirmed", "moveId", m.moveId, "ms", m.confirmedMs(), "to", m.targetId, "attempt", m.attempts(),
-                    "atMs", Math.max(0, c.getCurrentPosition()));
-            // The target plays it: the Move's frame goes and the target's own session is drawn (the line clears in place).
-            if (starting == moveStart) starting = null;
-            handOffStart = null;
-            move = null;
-            moveRequest = null;
-            moveStart = null;
+            finishMove(m, Math.max(0, c.getCurrentPosition()));
         }
         m = move;
         if (m != null && m.tick()) noteMoveTimeout(m);
         if (moveBar != null) moveBar.setVisibility(moveHolds() && move.moving() ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private MoveState pollingMove;
+    private long nextMovePoll;
+
+    // Normal starts use the live controller. Only a missed confirmation needs a second read.
+    private void checkLateStart(MoveState m) {
+        if (!started || !m.canPollStatus() || pollingMove != null || SystemClock.elapsedRealtime() < nextMovePoll) return;
+        pollingMove = m;
+        int attempt = m.attempts();
+        io.execute(() -> {
+            JSONObject result = null;
+            try { result = media.screenStartStatus(m.targetId, PlayBudget.SCREEN_MS); }
+            catch (Exception unavailable) { /* Keep the recovery actions available. */ }
+            JSONObject status = result;
+            main.post(() -> {
+                pollingMove = null;
+                nextMovePoll = SystemClock.elapsedRealtime() + 2_000;
+                if (!started || isFinishing() || move != m || !moveHolds() || attempt != m.attempts() || status == null) return;
+                if (m.reportStart(status.optString("moveId"), status.optString("dispatchId"), status.optString("phase"))) {
+                    finishMove(m, -1);
+                    render();
+                }
+            });
+        });
+    }
+
+    private void finishMove(MoveState m, long positionMs) {
+        note("move.confirmed", "moveId", m.moveId, "ms", m.confirmedMs(), "to", m.targetId, "attempt", m.attempts(),
+                "atMs", positionMs);
+        if (starting == moveStart) starting = null;
+        handOffStart = null;
+        move = null;
+        moveRequest = null;
+        moveStart = null;
     }
 
     private void noteMoveTimeout(MoveState m) {
@@ -6437,20 +6466,16 @@ public class NowPlayingActivity extends Activity {
     }
 
     /** Home answered a Move's load (null: not reached). Accepted, the Move waits; refused, it shows its two ways out. */
-    private void moveAnswered(String moveId, String device, String name, JSONObject reply) {
+    private void moveAnswered(String moveId, int attempt, String device, String name, JSONObject reply) {
         MoveState m = move;
-        if (isFinishing() || m == null || !m.moveId.equals(moveId)) {
-            // No Move holds it any more: the plain hand-off's answer, as before.
-            if (reply != null || device.equals(target)) handOffAnswered(device, name, reply);
-            return;
-        }
+        if (isFinishing() || m == null || !m.targetId.equals(device) || !m.acceptsReply(moveId, attempt)) return;
         handOffStart = null;
         boolean ok = reply != null && reply.optBoolean("accepted", false);
         String code = reply == null ? "unreachable" : reply.optString("code", "");
         note("move.sent", "moveId", m.moveId, "to", m.targetId, "accepted", ok, "code", code, "attempt", m.attempts(), "ms", m.sinceTap());
         if (!ok) Log.w(TAG, "move " + m.moveId + " refused by " + device + ": " + (code.isEmpty() ? "?" : code)
                 + (reply == null ? "" : " " + startLine(reply, name)));
-        if (m.sent(ok, code.isEmpty() ? "refused" : code) && !ok) noteMoveTimeout(m);
+        if (m.sent(ok, code.isEmpty() ? "refused" : code, reply == null ? "" : reply.optString("commandId")) && !ok) noteMoveTimeout(m);
         render();
     }
 
@@ -6459,6 +6484,7 @@ public class NowPlayingActivity extends Activity {
         MoveState m = move;
         JSONObject request = moveRequest;
         if (m == null || request == null || !moveHolds() || !m.retry()) return;
+        int attempt = m.attempts();
         note("move.retry", "moveId", m.moveId, "to", m.targetId, "attempt", m.attempts());
         String device = m.targetId, name = m.targetName, moveId = m.moveId;
         startIo.execute(() -> {
@@ -6466,7 +6492,7 @@ public class NowPlayingActivity extends Activity {
             try { reply = new JSONObject(media.screenCommand(request, PlayBudget.SCREEN_MS)); }
             catch (Exception failed) { reply = null; Log.w(TAG, "move " + moveId + ": try again failed: " + failed.getClass().getSimpleName()); }
             JSONObject answer = reply;
-            main.post(() -> moveAnswered(moveId, device, name, answer));
+            main.post(() -> moveAnswered(moveId, attempt, device, name, answer));
         });
         main.postDelayed(this::render, MoveState.TIMEOUT_MS + 50);
         render();
@@ -7063,7 +7089,7 @@ public class NowPlayingActivity extends Activity {
                 String moveId = MoveState.newId();
                 note("move.tap", "moveId", moveId, "act", "hand_off", "from", "local", "to", id);
                 QueueVerbs.Handed handed = QueueVerbs.handOff(this, id, media, justItem, moveId,
-                        reply -> main.post(() -> moveAnswered(moveId, id, label, reply)));
+                        reply -> main.post(() -> moveAnswered(moveId, 1, id, label, reply)));
                 if (handed != null) note("move.source-paused", "moveId", moveId, "from", "local", "ok", true);
                 // The view goes to the target at once, in this same turn: the header never shows the source again.
                 switchTo(id, label, snapshot);

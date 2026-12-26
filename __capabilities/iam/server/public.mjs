@@ -5,10 +5,12 @@ export { DEVICE_UNLOCK, requireRecentProof, needsRecentProof } from './applicati
 export { resolveGrants } from './domain/resolveGrants.mjs';
 export { Provisioning } from './application/Provisioning.mjs';
 export { createAdministration, mountAdministration, bindCatalogDispatch, takeCatalogDispatch } from './composition.mjs';
+export { assignmentRole } from './application/AssignmentTargets.mjs';
 export { mountAccessMode } from './api/accessMode.mjs';
 export { createHouseholdMembership } from './application/HouseholdMembership.mjs';
 export { mountMembership } from './api/membership.mjs';
 export { createAccessModel } from './application/AccessModel.mjs';
+export { projectAccessHistory } from './application/AccessHistory.mjs';
 export { createAccessModelRouter } from './api/accessModel.mjs';
 export { workloadScope } from './application/WorkloadScope.mjs';
 export { contentRulesFor } from './domain/roleGrants.mjs';

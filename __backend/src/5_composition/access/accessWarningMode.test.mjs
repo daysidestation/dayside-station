@@ -1,11 +1,29 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 import { AccessWarnings } from '#apps/auth/AccessWarnings.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { inheritHttp } from './inheritedHttp.mjs';
 import { appOf, createJudge, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
 import { routeOperationIds } from './warningOperations.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
+
+it('identifies an unreadable credential store without logging the household or the key', async () => {
+  const layer = { handle: (_req, _res, next) => next() };
+  const warnings = { record: vi.fn() }, logger = { error: vi.fn() };
+  const operation = 'GET /api/v1/ping';
+  const problem = Object.assign(new Error('Household credential store is unavailable'), {
+    code: 'store_unreadable', context: { householdId: 'private-canary', credentialId: 'secret-canary' },
+  });
+  watchRoutes({ routes: new Map([[layer, [{ operation, surfaceId: 'http.platform' }]]]), warnings, logger,
+    judge: async () => { throw problem; } });
+  await request(layer);
+  expect(logger.error).toHaveBeenCalledWith('iam.warning.judge_failed', {
+    route: operation, code: 'store_unreadable', error: 'Household credential store is unavailable',
+  });
+  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: operation });
+});
 
 function request(layer, statusCode = 200) {
   const req = { method: 'GET', params: { id: 'one' }, get: () => undefined };
@@ -35,9 +53,44 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   watchRoutes({ routes: new Map([[other, [row]]]), judge, warnings: counted });
   await request(other, 404);
   expect(counted.skipped).toHaveBeenCalledTimes(1);
+  expect(counted.skipped).toHaveBeenCalledWith(row.operation);
   expect(counted.record).not.toHaveBeenCalled();
   stop();
   expect(layer.handle).toBe(original);
+});
+
+it('lets a separate observer sample only terminal authorization refusals after the answer', async () => {
+  const original = vi.fn();
+  const layer = { handle: original };
+  const result = { effect: 'allow', permission: 'example.read', route: row.operation };
+  const judge = vi.fn(async ({ observeService }) => {
+    expect(observeService).toBeUndefined();
+    return result;
+  });
+  const observed = vi.fn();
+  const warnings = { record: vi.fn(), skipped: vi.fn(), sampleRefusal: vi.fn(() => observed) };
+  watchRoutes({ routes: new Map([[layer, [row]]]), judge, warnings });
+  for (const status of [400, 401, 403, 404, 409, 500]) await request(layer, status);
+  expect(original).toHaveBeenCalledTimes(6);
+  expect(warnings.skipped).toHaveBeenCalledTimes(6);
+  expect(warnings.record).not.toHaveBeenCalled();
+  expect(warnings.sampleRefusal).toHaveBeenCalledTimes(2);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(observed).toHaveBeenCalledTimes(2);
+  // Do not manufacture agreement from the response status.
+  expect(observed).toHaveBeenCalledWith({ ...result, app: null });
+  warnings.sampleRefusal.mockReturnValue(null);
+  await request(layer, 401);
+  expect(judge).toHaveBeenCalledTimes(2);
+  // A broken harness must leave the sample missing, never surface an
+  // unhandled rejection from a response's close listener or log a live event.
+  const broken = vi.fn(() => { throw new Error('observer failed'); });
+  warnings.sampleRefusal.mockReturnValue(broken);
+  await request(layer, 403);
+  expect(broken).toHaveBeenCalledTimes(1);
+  warnings.sampleRefusal.mockImplementation(broken);
+  await request(layer, 401);
+  expect(warnings.record).not.toHaveBeenCalled();
 });
 
 it('a judge that breaks is reported once and never reaches the request', async () => {
@@ -49,7 +102,19 @@ it('a judge that breaks is reported once and never reaches the request', async (
   await request(layer);
   expect(layer.handle.mock === undefined).toBe(true);
   expect(logger.error).toHaveBeenCalledTimes(1);
-  expect(warnings.record.mock.calls).toEqual([[{ effect: 'failed' }], [{ effect: 'failed' }]]);
+  expect(warnings.record.mock.calls).toEqual([[{ effect: 'failed', route: row.operation }], [{ effect: 'failed', route: row.operation }]]);
+});
+
+it('reports the mounted pattern for a refusal and a judge failure without the concrete URL', async () => {
+  const layer = { handle: vi.fn() };
+  const warnings = { record: vi.fn(), skipped: vi.fn() };
+  const mountedOperation = 'GET /api/v1/things/:id';
+  watchRoutes({ routes: new Map([[layer, [{ ...row, operation: 'GET /things/:id', mountedOperation }]]]),
+    warnings, judge: () => { throw new Error('private'); } });
+  await request(layer, 401);
+  await request(layer);
+  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation);
+  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: mountedOperation });
 });
 
 it('a switch that cannot be read, or a judge that cannot be built, leaves the house running', () => {
@@ -92,6 +157,40 @@ const asked = (operation, headers = {}) => {
   const req = { method, originalUrl: path, path, headers, get: name => headers[name] };
   return { layer: {}, row: { operation, surfaceId: 'http.sample' }, req, params: {} };
 };
+
+function pairedJudge() {
+  const runtime = { primary: 'home', identityFor: () => null, catalog: createFoundationActionCatalog(),
+    routes: { enabledFor: () => true } };
+  const rules = inheritHttp({ runtime, primary: 'home', enforce: true }, []);
+  const verifyStation = vi.fn(async () => ({ kind: 'device', householdId: 'home', id: 'panel', grants: [] }));
+  const judge = createJudge({ runtime, rules, stations: { registry: { verifyStation } }, appRoutes: {} });
+  const check = (operation, surfaceId) => {
+    const sample = asked(operation, { Cookie: '__Host-dayside_station=sample', Host: 'example.test' });
+    sample.req.secure = true;
+    sample.row = surfaceId ? { channel: 'http', surfaceId, operation }
+      : rules.classify(sample.req.method, sample.req.path, sample.layer, false);
+    return judge(sample);
+  };
+  return { check, verifyStation };
+}
+
+it.each(['GET', 'HEAD'])('honours the public %s build route before the screen filter', async method => {
+  const { check, verifyStation } = pairedJudge();
+  expect(await check(method + ' /build.txt')).toMatchObject({ effect: 'allow', permission: null });
+  expect(verifyStation).not.toHaveBeenCalled();
+});
+
+it('retains the screen check for routes inside the API where the middleware actually runs', async () => {
+  const { check } = pairedJudge();
+  expect(await check('GET /api/v1/ping')).toMatchObject({ effect: 'refuse', reason: 'not_open_to_this_screen' });
+});
+
+it('attributes a paired screen refusal to the same finance permission as a browser', async () => {
+  const { check } = pairedJudge();
+  expect(await check('GET /api/v1/finance/data/daytoday', 'finance-household')).toMatchObject({
+    effect: 'refuse', reason: 'not_open_to_this_screen', caller: 'screen', permission: 'finance.daytoday.read', needs: ['account'],
+  });
+});
 
 it('refuses a route that no contract will cover, as enforcement does', async () => {
   const route = 'GET /api/v1/sample-approvals/screens';

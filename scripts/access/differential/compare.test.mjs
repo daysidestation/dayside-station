@@ -1,11 +1,74 @@
 import { describe, expect, it } from 'vitest';
-import { verdictReader } from './verdicts.mjs';
+import { requestTag, reviewVerdict, verdictReader } from './verdicts.mjs';
+import { requests } from './requests.mjs';
+import { readBaseline } from '../contract-baseline.mjs';
 import { compare, exitCode, unusedKnown } from './compare.mjs';
 
 const legacy = (id, verdict, status = 200, reason = null) => ({ id, status, verdict, reason });
 const enforcing = (id, status) => ({ id, status });
 const one = (verdict, status, { legacyStatus = 200, known = [] } = {}) => compare({
   legacy: [legacy('sample', verdict, legacyStatus)], enforcing: [enforcing('sample', status)], known });
+
+describe('separate measurement of terminal refusals', () => {
+  const reviewed = new Map(readBaseline().permissions.map(p => [p.id, p.operations]));
+  const probes = requests.filter(r => r.permissionProbe && !r.id.startsWith('sessions.'));
+  it.each(probes)('pins $id to the reviewed permission and HTTP template', row => {
+    const operation = row.method + ' /api/v1' + (row.routeTemplate ?? row.path);
+    const matching = reviewed.get(row.permissionProbe)?.filter(e => e.channel === 'http' && e.operation === operation);
+    expect(matching).toHaveLength(1);
+    const observed = { app: requestTag(row), effect: 'refuse', permission: row.permissionProbe, route: operation };
+    expect(reviewVerdict(row, 403, observed)).toBe(observed);
+  });
+  const trial = { id: 'sample', method: 'GET', path: '/sample', permissionProbe: 'sample.read' };
+  it('needs a matching, independently observed permission, regardless of the enforcing answer', () => {
+    const observed = { app: requestTag(trial), effect: 'allow', permission: trial.permissionProbe, route: 'GET /api/v1/sample' };
+    expect(requestTag(trial)).not.toBe(requestTag({ id: trial.id }));
+    expect(reviewVerdict(trial, 403, observed)).toBe(observed);
+    expect(one('allow', 403, { legacyStatus: 403 }).differences[0].kind).toBe('judge_lenient');
+    expect(one('refuse', 200, { legacyStatus: 401 }).differences[0].kind).toBe('judge_strict');
+    expect(reviewVerdict(trial, 401, undefined).effect).toBe('unchecked');
+    for (const change of [{ app: 'other' }, { permission: 'another.read' }, { route: null },
+      { route: 'GET /api/v1/other' }, { route: 'POST /api/v1/sample' }]) {
+      expect(reviewVerdict(trial, 401, { ...observed, ...change }).effect).toBe('unchecked');
+    }
+    expect(reviewVerdict(trial, 404, observed).effect).toBe('unchecked');
+    expect(reviewVerdict({ id: trial.id }, 401, observed).effect).toBe('unchecked');
+  });
+  it('measures anonymous challenges separately from parent authority and invalid requests', () => {
+    const challenges = requests.filter(r => r.permissionProbe && r.as === 'anonymous');
+    expect(challenges).toHaveLength(10);
+    expect(new Set(challenges.map(r => r.permissionProbe)).size).toBe(10);
+    const device = challenges.find(r => r.method === 'PUT');
+    const answer = { app: requestTag(device), effect: 'refuse', permission: device.permissionProbe, route: 'PUT /api/v1/device-trust/devices/:deviceId/lost' };
+    expect(reviewVerdict(device, 401, answer)).toBe(answer);
+    expect(reviewVerdict(device, 401, { ...answer, route: 'PUT /api/v1' + device.path }).effect).toBe('unchecked');
+    expect(requests.find(r => r.as === 'admin' && r.path === '/supervision/diagnostics').permissionProbe).toBeUndefined();
+    expect(requests.find(r => r.as === 'member' && r.path === '/admin/access/targets').permissionProbe).toBeUndefined();
+  });
+  it.each(['owner', 'admin'])('exercises the missing and named target roles as %s', as => {
+    const rows = requests.filter(r => r.as === as && r.path.startsWith('/admin/access/targets'));
+    expect(rows.map(r => r.path)).toEqual(['/admin/access/targets', ...['member', 'admin', 'owner'].map(roleId =>
+      '/admin/access/targets?roleId=' + roleId)]);
+    expect(rows[0].permissionProbe).toBe('admin.enter');
+    expect(new Set(rows.map(r => r.id)).size).toBe(4);
+  });
+  it.each(['owner', 'admin'])('exercises self and household session permissions separately as %s', as => {
+    const rows = requests.filter(r => r.as === as && r.id.startsWith('sessions.'));
+    expect(rows.map(r => [r.method, r.path, r.permissionProbe])).toEqual([
+      ['HEAD', '/auth/sessions', 'access.sessions.self'],
+      ['GET', '/auth/sessions?scope=household', 'access.sessions.manage'],
+    ]);
+    expect(new Set(rows.map(r => r.id)).size).toBe(2);
+  });
+  it.each(['GET', 'HEAD', 'POST'])('checks the permission for a denied meeting %s with a valid request', method => {
+    const row = requests.find(r => r.method === method && r.path === '/device/screen-media/meetings/zoom');
+    expect(row).toMatchObject({ as: 'owner', routeTemplate: '/device/:deviceId/meetings/zoom',
+      permissionProbe: method === 'POST' ? 'device.meetings.join' : 'device.meetings.read' });
+    if (method === 'POST') expect(row.body).toMatchObject({ url: expect.any(String), dispatchId: expect.any(String) });
+    expect(reviewVerdict(row, 403, { app: requestTag(row), effect: 'refuse', permission: row.permissionProbe,
+      route: method + ' /api/v1/device/:deviceId/meetings/zoom' }).effect).toBe('refuse');
+  });
+});
 
 describe('compare', () => {
   it('agrees when the judge refuses and enforcement answers 401 or 403', () => {

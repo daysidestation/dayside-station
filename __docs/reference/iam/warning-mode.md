@@ -75,7 +75,7 @@ keys of background services are not touched.
 | `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, operation, permission, reason, caller, roles, device and app. |
 | `iam.warning.repeated` | Every ten minutes, how often a known kind came back. |
 | `iam.warning.unchecked` | Every ten minutes, each route the judge could not speak for, by name, and how often it was asked for. |
-| `iam.warning.summary` | Every ten minutes, even with no refusals: what was judged and what was not. |
+| `iam.warning.summary` | Every ten minutes, counts since the preceding summary, including intervals without refusals. Each available HTTP breakdown travels with its count. |
 | `iam.warning.kinds_capped` | Once, when 2,000 kinds are listed. Later kinds are counted in the summary and not listed. |
 | `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
 | `iam.warning.unavailable` | The judge could not start. The house runs as with `off`. |
@@ -83,6 +83,19 @@ keys of background services are not touched.
 | `iam.policy.seed_failed` | The policy could not be saved. The judge uses the proposed one and tries again. |
 | `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
 | `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
+
+Each summary can include `alreadyRefusedRoutes` and `failedRoutes` as JSON
+strings. Each encodes up to 100 rows within 16 KiB, drawn from the first 500
+distinct HTTP patterns seen for that outcome during the interval. The fields
+carry only the operation ID when known, method, mounted pattern and count.
+Requests contribute to the totals even when the pattern is unavailable or
+the list is full. Counters reset with each summary. A request URL, parameter
+value or caller identity has no place in these fields.
+
+The [Admin report](access-model.md) adds these counts across the selected
+period. A missing or malformed breakdown leaves its requests in the unlisted
+count. A lost summary can lower the total itself. Check the report's gaps
+and completeness before interpreting a quiet period.
 
 | Reason | What fixes it |
 |---|---|
@@ -92,6 +105,8 @@ keys of background services are not touched.
 | `not_on_the_service_list` | A [background service](background-services.md) used its key for a call its list lacks. Add the call in code, or stop the service making it. |
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
+| `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
+| `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
 | `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
@@ -194,6 +209,24 @@ To ask the log store directly:
 _time:24h _msg:"iam.warning.would_refuse" | stats by (data.callerKind, data.callerId, data.operationId, data.reason) count() n | sort by (n desc)
 ```
 
+### Where to start
+
+Admin and the command line suggest a next step for each kind of refusal. The
+[JSON report](access-model.md#what-enforcement-would-refuse) includes the same
+`classification` and `nextStep`. The suggestions explain recorded events. They never
+change permissions, enroll callers or remove requests from the counts.
+
+| Classification | What to check |
+|---|---|
+| `identity_missing` | An anonymous caller or program reached a sign-in or enrollment check. Verify who should be calling. A claimed device name proves nothing. Live connections need a new handshake after sign-in. |
+| `wrong_declaration` | A route lacks a contract or a topic lacks a permission. Older phone reports can also show the superseded `device.write` declaration. Check the contract first, then the credential. |
+| `real_refusal` | Review the request against its intended scope. Examples include an area outside a screen's assignment, a service calling beyond its list, and a subscription to every topic. An unfamiliar reason or unavailable rules also requires review. |
+| `noise` | Previously, the judge applied a screen check to the public `GET /build.txt` route. Look for repeats after upgrading. The report keeps a service denial under review even on a route often used to test denials. |
+
+An `identity_missing` result describes the check that failed. A log entry alone cannot
+tell whether a script has approval to run or a shared screen should show a private
+widget. In either case it may be appropriate to stop the request and keep the refusal.
+
 ## When it is safe to turn enforcement on
 
 Leave warning mode on for at least a week, so weekly routines are seen. Every
@@ -204,10 +237,13 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 
 ## What it does not cover
 
-- Requests with a proof only their handler can check (screen pairing, contract-only
-  meeting and phone tag routes) count as `unchecked`, and the report names each route.
-- A check a handler makes for itself is not run. The judge reports such a request as
-  allowed; see [What warnings cannot tell you](#what-warnings-cannot-tell-you).
+- A phone key, pairing claim or provider challenge can require proof that only the
+  handler can check. Those requests count as `unchecked`. The judge can still check
+  the account branch of a meeting and every command on an activated household NFC route.
+  See [the route inventory](warning-coverage.md).
+- The judge reuses the scoped session and invitation permissions and checks whether a
+  requested role can be assigned. It does not execute the handler. A permission verdict
+  cannot establish which records will be returned or whether a command will succeed.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
 - A play from a paired screen is checked for its area, not for
@@ -224,18 +260,30 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 ## What warnings cannot tell you
 
 `npm run access:differential` measures the judge against the enforcing stack. It builds
-a disposable installation with invented data, sends 704 requests on today's checks with
-warnings on, restarts the same data with access enforced, sends them again and compares.
+a disposable installation with invented data and sends the
+[request set](../../../scripts/access/differential/requests.mjs) with warnings on.
+It restarts with the same data and access enforced, then repeats the requests and
+compares results. Both the owner and an administrator read the Access index,
+filter History to a role and inspect a person's permissions grouped by source.
 The school screen pairs with the school area and presents a supervised kiosk session.
 It acknowledges the browser command and waits for a permit before reading the roster
 or requesting a quiz. It has a separate supervision scope so the earlier stop request
 does not lock it. A household account alone cannot satisfy this guard. The teacher
 page also exercises a refusal that the judge predicts for the school screen.
 
+Live warnings skip failed requests. In the disposable comparison only, selected
+401 and 403 responses also get a separate read-only judgment after a matched route
+finishes. Look for `refusalSample: true` in the artifact. The request tag, HTTP
+method, mounted route template and permission must all match. The judge's verdict
+is compared with enforcement independently of the first response. An unmatched
+route or permission stays unchecked. The samples never enter the household's
+warning counts or service activity.
+
 In the [first passing CI job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), the judge and enforcement agreed on 467 requests. Both allowed 183 and refused 284. The
-other 235 are listed, each with its reason, in
-[known.json](../../../scripts/access/differential/known.json), and the command fails when
-a difference appears that is not listed there. CI publishes `/tmp/access-differential.json`
+[original list](https://github.com/daysidestation/dayside-station/blob/f41d2d65f6a8be51b56fe8633a4d596b16b21806/scripts/access/differential/known.json)
+explains the other 235. See the [coverage review](warning-coverage.md) for what has changed.
+The command fails on any difference outside the current
+[known.json](../../../scripts/access/differential/known.json). CI publishes `/tmp/access-differential.json`
 alongside `api-contract-coverage.json` in the `api-contract-coverage` artifact. A difference
 has `known: false` when its request ID or kind differs from the reviewed entry, or the
 enforcing status differs from the recorded status. Any such row fails CI. An agreement
@@ -252,9 +300,11 @@ neither `judge_lenient` nor `judge_strict` occurred.
 | An address that is no household's | 4 | 404 in both, before any access check. |
 | A feature the disposable installation lacks (503 today) | 6 | Speech and the agenda rules check were not measured. |
 
-The judge does not run a handler's own checks. The differential includes the household
+The judge does not execute a handler's side effects. The differential includes the household
 owner's and administrator's requests, as well as client logs sent by paired screens and
-the playback hub, to catch a handler refusing a caller the judge allowed.
+the playback hub, to catch a handler refusing a caller the judge allowed. The owner activates
+the state-gates policy, reads policy and assertions, and records and retracts a sample statement.
+The second pass advances the statement revisions because it uses the same data.
 
 The measurement also had to do these things before the two stacks could be compared, and
 warning mode assumes each of them:

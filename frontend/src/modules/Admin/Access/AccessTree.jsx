@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { treeKeyDown } from './treeKeys.js';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
@@ -7,6 +8,7 @@ import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_WORD, AccessProblem, EntityLink } from './EntityPage.jsx';
 import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
 import { reasonText, useAccessRead } from './useAccessModel.js';
+import { API_PAGE, COMMON, HEADING, LOG_NAME, TREE, WORD, capital } from './words.js';
 
 const stored = name => {
   try { return JSON.parse(window.sessionStorage.getItem(name) ?? 'null'); } catch { return null; }
@@ -20,10 +22,18 @@ const store = (name, value) => {
  * tree. While a filter is on, every match is open and what is closed by hand
  * is remembered only until the filter changes.
  */
-export function useOpenRows(name, { filtering = false, filterKey = '' } = {}) {
+// On a phone the tree starts as its groups: ten lines that fit one screen.
+const NONE_OPEN = [];
+// A tree this short is read open: closed, it would leave most of the screen empty.
+const FITS_OPEN = 28;
+
+export function useOpenRows(name, { filtering = false, filterKey = '', initial = null } = {}) {
   // A tree with no name keeps what is open only while it is on the page.
   const storeName = name ? `access.tree.open.${name}` : null;
-  const [open, setOpen] = useState(() => new Set((storeName && stored(storeName)) ?? []));
+  // Until somebody opens or closes a row, the tree stands as `initial` says: open far enough to read.
+  const [kept, setOpen] = useState(() => { const was = storeName && stored(storeName); return Array.isArray(was) ? new Set(was) : null; });
+  const first = useMemo(() => new Set(initial ?? []), [initial]);
+  const open = kept ?? first;
   const [shut, setShut] = useState(() => new Set());
   useEffect(() => { setShut(new Set()); }, [filterKey]);
   const change = useCallback(next => { setOpen(next); if (storeName) store(storeName, [...next]); }, [storeName]);
@@ -39,7 +49,7 @@ export function useOpenRows(name, { filtering = false, filterKey = '' } = {}) {
 }
 
 /** Puts the page back where it was scrolled to when it is returned to with Back. */
-function useScrollBack(ref, ready) {
+export function useScrollBack(ref, ready) {
   const location = useLocation();
   const back = useNavigationType() === 'POP';
   const name = `access.tree.scroll.${location.pathname}${location.search}`;
@@ -64,7 +74,7 @@ function useScrollBack(ref, ready) {
 }
 
 /** A number in a column. Zero is there to be skipped past. */
-const Figure = ({ value, label }) => (
+export const TreeFigure = ({ value, label }) => (
   <span className={`access-tree__figure${value ? '' : ' access-tree__figure--zero'}`} data-label={label}>{value.toLocaleString()}</span>
 );
 
@@ -76,16 +86,19 @@ const Figure = ({ value, label }) => (
  * where the tree is a picker) and `nameOf(node, open)` names its button.
  */
 export function TreeRows({ nodes, depth = 0, under = '', rows }) {
-  const { isOpen, toggle, branchCells, leafRow, inside = null, lead = null, nameOf = null } = rows;
-  return <ul className="access-tree__rows">{nodes.map(node => {
+  const { isOpen, toggle, branchCells, leafRow, inside = null, lead = null, nameOf = null, onPick = null, current = null, isCurrentLeaf = null } = rows;
+  return <ul className="access-tree__rows" onKeyDown={depth === 0 ? treeKeyDown : undefined}>{nodes.map(node => {
     const indent = { '--depth': depth };
-    if (node.leaf) return <li key={node.key} className="access-tree__row access-tree__row--leaf" style={indent}>{leafRow(node, under)}</li>;
+    if (node.leaf) return <li key={node.key} className={`access-tree__row access-tree__row--leaf${isCurrentLeaf?.(node) ? ' access-tree__row--current' : ''}`} style={indent}>{leafRow(node, under)}</li>;
     const open = isOpen(node.key);
+    // Where a row has a page of its own, opening it shows that page; the row closes only when it is the page already shown.
+    // A row with no page of its own opens and closes; one whose page is already shown closes; one just chosen stays open.
+    const press = () => { const answer = onPick?.(node); if (answer !== false || !open) toggle(node.key); };
     return <li key={node.key}>
-      <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}`} style={indent}>
+      <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}${current === node.key ? ' access-tree__row--current' : ''}`} style={indent}>
         {lead?.(node)}
-        <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} onClick={() => toggle(node.key)}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); toggle(node.key); } }}>
+        <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} aria-current={current === node.key ? 'true' : undefined} onClick={press}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); press(); } }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.label}</span>
           {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}
@@ -98,43 +111,44 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
 }
 
 /** The two controls every tree has. They are text, not slabs. */
-export function TreeControls({ summary, onOpenAll, onCloseAll, openLabel = 'Expand all' }) {
+export function TreeControls({ summary, onOpenAll, onCloseAll, openLabel = TREE.expandAll }) {
   return <div className="access-tree__controls">
     <span className="access-tree__summary" role="status">{summary}</span>
     <UnstyledButton className="access-tree__control" onClick={onOpenAll}>{openLabel}</UnstyledButton>
-    <UnstyledButton className="access-tree__control" onClick={onCloseAll}>Collapse all</UnstyledButton>
+    <UnstyledButton className="access-tree__control" onClick={onCloseAll}>{TREE.collapseAll}</UnstyledButton>
   </div>;
 }
 
 /** An id that may break after any dot. */
-const dotted = id => id.split('.').flatMap((part, index, all) => [
-  <span key={`p${index}`} className="access-tree__part">{part}{index < all.length - 1 ? '.' : ''}</span>,
-  ...(index < all.length - 1 ? [<wbr key={`b${index}`} />] : [])]);
-const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const dotted = id => id.split('.').flatMap((part, index, all) => {
+  const more = index < all.length - 1;
+  const piece = <span key={`p${index}`} className="access-tree__part">{part}{more ? '.' : ''}</span>;
+  return more ? [piece, <wbr key={`b${index}`} />] : [piece];
+});
 const ROLE_ORDER = ['owner', 'admin', 'member'];
 
-function holdersText(holders) {
+export function holdersText(holders) {
   const { people, screens, services } = holders;
-  const parts = [people == null ? null : people === 0 ? 'no people' : plural(people, 'person', 'people')];
-  if (screens) parts.push(plural(screens, 'screen'));
-  if (services) parts.push(plural(services, 'service'));
+  const parts = [people == null ? null : people === 0 ? TREE.noPeople : API_PAGE.people(people)];
+  if (screens) parts.push(API_PAGE.screens(screens));
+  if (services) parts.push(API_PAGE.services(services));
   return parts.filter(Boolean).join(', ');
 }
 
 /** An effect's count under a node. An effect that does not occur there has no figure at all. */
 const EffectFigures = ({ effects, held }) => effects.map(effect => (held[effect]
-  ? <Figure key={effect} value={held[effect]} label={effect} /> : <span key={effect} className="access-tree__blank" />));
+  ? <TreeFigure key={effect} value={held[effect]} label={effect} /> : <span key={effect} className="access-tree__blank" />));
 
 function PermissionCells({ node, effects }) {
   const { stats } = node;
   return <>
-    <Figure value={stats.permissions} label={stats.permissions === 1 ? 'permission' : 'permissions'} />
+    <TreeFigure value={stats.permissions} label={TREE.figure.permissions(stats.permissions)} />
     <EffectFigures effects={effects} held={stats.effects} />
-    <Figure value={stats.sensitive} label="sensitive" />
-    <Figure value={stats.owner} label="owner" />
-    <Figure value={stats.admin} label="admin" />
-    <Figure value={stats.member} label="member" />
-    <Figure value={stats.operations} label={stats.operations === 1 ? 'operation' : 'operations'} />
+    <TreeFigure value={stats.sensitive} label={TREE.sensitiveWord} />
+    <TreeFigure value={stats.owner} label="owner" />
+    <TreeFigure value={stats.admin} label="admin" />
+    <TreeFigure value={stats.member} label="member" />
+    <TreeFigure value={stats.operations} label={TREE.figure.opens(stats.operations)} />
     <span className="access-tree__held" />
   </>;
 }
@@ -153,14 +167,32 @@ function PermissionLeaf({ node, under, reasons, effects }) {
     <span className="access-tree__blank" />
     {effects.map(effect => (row.effects?.includes(effect) ? <span key={effect} className="access-tree__effect">{effect}</span>
       : <span key={effect} className="access-tree__blank" />))}
-    <span className="access-tree__sensitive">{row.sensitive && 'sensitive'}</span>
-    <span className="access-tree__roles">{roles.length ? roles.join(', ') : <span className="access-tree__quiet">no role</span>}</span>
-    <span className="access-tree__figure" data-label={row.operations === 1 ? 'operation' : 'operations'}>{row.operations.toLocaleString()}</span>
+    <span className="access-tree__sensitive">{row.sensitive && TREE.sensitiveWord}</span>
+    <span className="access-tree__roles">{roles.length ? roles.join(', ') : <span className="access-tree__quiet">{TREE.noRole}</span>}</span>
+    <span className="access-tree__figure" data-label={TREE.figure.opens(row.operations)}>{row.operations.toLocaleString()}</span>
     <span className="access-tree__held">
       {unknown.length > 0 && <span className="access__unknown-figure" title={unknown.map(reasonText).join('; ')}>?</span>}
-      {unknown.length > 0 && ' '}{quiet ? <span className="access-tree__quiet">nobody</span> : holdersText(row.holders)}
+      {unknown.length > 0 && ' '}{quiet ? <span className="access-tree__quiet">{COMMON.nobody}</span> : holdersText(row.holders)}
     </span>
   </>;
+}
+
+/** The keys of the rows above the first node that `is` what is looked for, or null when it is not in the tree. */
+function trailTo(nodes, is, above = []) {
+  for (const node of nodes) {
+    if (is(node)) return above;
+    const below = node.children ? trailTo(node.children, is, [...above, node.key]) : null;
+    if (below) return below;
+  }
+  return null;
+}
+
+/** A leaf of a tree that stands beside a page: its name, the part the row above already says muted. */
+function PaneLeaf({ to, id, under = '', current = false, children = null }) {
+  const prefix = under && id.startsWith(under + '.') ? under + '.' : '';
+  return <Link className="access-tree__leaf-name access__id" to={to} aria-current={current ? 'page' : undefined}>
+    {children ?? <>{prefix && <span className="access-tree__prefix">{dotted(prefix)}</span>}{dotted(id.slice(prefix.length))}</>}
+  </Link>;
 }
 
 /**
@@ -168,48 +200,61 @@ function PermissionLeaf({ node, under, reasons, effects }) {
  * the dotted parts of each id down to the permission. Closed, each row says
  * what is under it; nothing is paged.
  */
-export default function PermissionTree({ query = '' }) {
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, 'permissions');
+export default function PermissionTree({ query = '', pane = null }) {
+  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
   const words = useMemo(() => wordsOf(query), [query]);
   const tree = useMemo(() => (data ? buildPermissionTree(data, words) : []), [data, words]);
   const keys = useMemo(() => openableKeys(tree), [tree]);
-  const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query });
+  // Open to the first level under each group: enough to read what there is without opening anything.
+  const groups = useMemo(() => tree.map(group => group.key), [tree]);
+  const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query, initial: pane?.closed && tree.reduce((sum, group) => sum + 1 + group.children.length, 0) > FITS_OPEN ? NONE_OPEN : groups });
   const frame = useRef(null);
   useScrollBack(frame, Boolean(data));
-  if (error) return <AccessProblem error={error} what="The permissions" onRetry={reload} />;
-  if (!data) return <LoadingState label="permissions" rows={6} />;
+  if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
+  if (!data) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   const total = data.permissions.length;
   const shown = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
-  if (!shown) return <p className="access__none">{query ? `No permission matches “${query}”. Try part of an id, an app, an effect or a role.` : 'none'}</p>;
+  if (!shown) return <p className="access__none">{query ? [TREE.nothingMatches(query), TREE.tryFor.permission].join(' ') : COMMON.none}</p>;
   const reasons = data.reasons ?? {};
   // The columns are the effects that occur in what is shown, so every row's figures line up.
   const effects = effectsIn(tree);
+  const summary = words.length ? TREE.matchIn(shown, total, tree.length) : TREE.allIn(total, tree.length);
+  // Beside a page the tree is names and one count: the page says the rest.
+  if (pane) {
+    // The rows above the permission whose page is open stay open, so it is always in sight.
+    const trail = new Set(pane.leaf ? trailTo(tree, node => node.leaf?.id === pane.leaf) ?? [] : []);
+    const paneRows = { ...openRows, isOpen: key => trail.has(key) || openRows.isOpen(key), current: pane.at, onPick: pane.onPick, isCurrentLeaf: node => node.leaf.id === pane.leaf,
+      branchCells: node => <TreeFigure value={node.stats.permissions} label={TREE.figure.permissions(node.stats.permissions)} />,
+      leafRow: (node, under) => <PaneLeaf to={linkTo({ kind: 'permission', id: node.leaf.id })} id={node.leaf.id} under={under} current={node.leaf.id === pane.leaf} /> };
+    return <div className="access-tree access-tree--pane" ref={frame}>
+      <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)} summary={summary} />
+      <TreeRows nodes={tree} rows={paneRows} />
+    </div>;
+  }
   const rows = { ...openRows, branchCells: node => <PermissionCells node={node} effects={effects} />,
     leafRow: (node, under) => <PermissionLeaf node={node} under={under} reasons={reasons} effects={effects} /> };
   // A long effect name (impersonate, provision) needs a wider column than read or write.
   const effectWidth = Math.max(58, ...effects.map(effect => effect.length * 7 + 14));
   return <div className="access-tree access-tree--permissions" ref={frame} style={{ '--effects': effects.length, '--effect-width': `${effectWidth}px` }}>
-    <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
-      summary={words.length ? `${shown.toLocaleString()} of ${total.toLocaleString()} permissions match, in ${plural(tree.length, 'group')}`
-        : `${total.toLocaleString()} permissions in ${plural(tree.length, 'group')}`} />
+    <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)} summary={summary} />
     {Object.entries(reasons).map(([what, reason]) => <p key={what} className="access-tree__why">
-      {what === 'people' ? 'People holding each permission' : 'Screens holding each permission'} show “?” because {reasonText(reason)}.</p>)}
+      {TREE.unknownWhy(what, reasonText(reason))}</p>)}
     <div className="access-tree__head" aria-hidden="true">
       <span />
-      <span>Permissions</span>
-      <span className="access-tree__head-span access-tree__head-span--effects"><b>Effects</b>
-        {effects.map(effect => <i key={effect}>{effect.charAt(0).toUpperCase() + effect.slice(1)}</i>)}</span>
-      <span>Sensitive</span>
-      <span className="access-tree__head-span access-tree__head-span--roles"><b>Given by default to</b><i>Owner</i><i>Admin</i><i>Member</i></span>
-      <span>Operations</span>
-      <span className="access-tree__head-held">Held by</span>
+      <span>{TREE.column.permissions}</span>
+      <span className="access-tree__head-span access-tree__head-span--effects"><b>{TREE.column.effects}</b>
+        {effects.map(effect => <i key={effect}>{capital(effect)}</i>)}</span>
+      <span>{TREE.column.sensitive}</span>
+      <span className="access-tree__head-span access-tree__head-span--roles"><b>{TREE.column.byDefault}</b>{ROLE_ORDER.map(role => <i key={role}>{TREE.place[role]}</i>)}</span>
+      <span>{HEADING.opens}</span>
+      <span className="access-tree__head-held">{TREE.column.whoCanUse}</span>
     </div>
     <TreeRows nodes={tree} rows={rows} />
   </div>;
 }
 
 const queryString = params => new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null)).toString();
-const NOUN = { http: ['HTTP request', 'HTTP requests'], ws: ['live topic', 'live topics'], cli: ['command', 'commands'], job: ['scheduled job', 'scheduled jobs'], spa: ['UI view', 'UI views'] };
+const NOUN = TREE.noun;
 // With a filter on, a service opens by itself only while the matches are few enough to read.
 const OPENS_ITSELF_UP_TO = 150;
 
@@ -220,43 +265,47 @@ function OperationLeaf({ node }) {
     <span className="access-tree__leaf-name">
       <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link>
       {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
-      {row.unchecked && <em className="access__flag access__flag--unchecked">not judged</em>}
+      {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}
     </span>
     <span className="access-tree__blank" />
     <span className="access-tree__needs">{row.action ? <EntityLink kind="permission" id={row.action} />
-      : <span className="access-tree__quiet">no permission</span>}</span>
+      : <span className="access-tree__quiet">{TREE.noPermission}</span>}</span>
   </>;
 }
 
 /** One service's operations, read when the service is opened and filed by path prefix. */
-function ServiceRows({ node, depth, channel, query, rows }) {
-  const path = `${ACCESS_API}/operation-tree?${queryString({ channel, query, group: node.groupId, service: node.service, rows: 1 })}`;
+function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
+  const path = ACCESS_API + '/operation-tree?' + queryString({ channel, query, group: node.groupId, service: node.service, rows: 1 });
   const { data, error, reload } = useAccessRead(path, 'operations');
   const nested = useMemo(() => (data ? buildOperationTree(data.items, node.key) : []), [data, node.key]);
+  // The path rows above the API whose page is open stay open.
+  const trail = useMemo(() => new Set(leaf ? trailTo(nested, entry => entry.leaf?.id === leaf) ?? [] : []), [nested, leaf]);
+  const shown = useMemo(() => (trail.size ? { ...rows, isOpen: key => trail.has(key) || rows.isOpen(key) } : rows), [rows, trail]);
   const indent = { '--depth': depth };
-  if (error) return <div className="access-tree__inside" style={indent}><AccessProblem error={error} what="This service" onRetry={reload} /></div>;
-  if (!data) return <p className="access-tree__inside access__none" style={indent} role="status">Reading {node.label}…</p>;
+  if (error) return <div className="access-tree__inside" style={indent}><AccessProblem error={error} what={TREE.thisService} onRetry={reload} /></div>;
+  if (!data) return <p className="access-tree__inside access__none" style={indent} role="status">{TREE.reading(node.label)}</p>;
   return <>
-    <TreeRows nodes={nested} depth={depth} rows={rows} />
+    <TreeRows nodes={nested} depth={depth} rows={shown} />
     {data.total > data.items.length && <p className="access-tree__inside access__none" style={indent}>
-      The first {data.items.length.toLocaleString()} of {data.total.toLocaleString()} are listed. Filter to see the rest.</p>}
+      {TREE.firstListed(data.items.length, data.total)}</p>}
   </>;
 }
 
 /**
- * APIs or UI views as one tree: the same groups as the permissions, then each
+ * APIs or views as one tree: the same groups as the permissions, then each
  * service, then its operations by path prefix. The outline is counts only; a
  * service's operations are read when it is opened.
  */
-export function OperationTree({ channel = 'http', query = '' }) {
-  const read = useAccessRead(`${ACCESS_API}/operation-tree?${queryString({ channel, query })}`, 'operations');
+export function OperationTree({ channel = 'http', query = '', pane = null }) {
+  const read = useAccessRead(ACCESS_API + '/operation-tree?' + queryString({ channel, query }), 'operations');
   const { error, reload } = read;
   // While a narrower outline is read, the last one of this channel stays, so the tree does not blink between letters.
   const last = useRef(null);
   if (read.data) last.current = { channel, data: read.data };
   const data = read.data ?? (last.current?.channel === channel ? last.current.data : null);
   const filtering = wordsOf(query).length > 0;
-  const openRows = useOpenRows(`operation.${channel}`, { filtering, filterKey: `${channel} ${query}` });
+  const groupsOpen = useMemo(() => (data?.groups ?? []).map(group => group.id), [data]);
+  const openRows = useOpenRows(`operation.${channel}`, { filtering, filterKey: `${channel} ${query}`, initial: pane?.closed && (data?.groups ?? []).reduce((sum, group) => sum + 1 + (group.services?.length ?? 0), 0) > FITS_OPEN ? NONE_OPEN : groupsOpen });
   // The services opened by hand while a filter matches too much. They belong to that filter: another starts with none.
   const pickedFor = `${channel} ${query}`;
   const [pick, setPick] = useState({ for: pickedFor, keys: new Set() });
@@ -273,30 +322,38 @@ export function OperationTree({ channel = 'http', query = '' }) {
     children: group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }
       : { key: `${group.id}/${service.id}`, label: service.id, service: service.id, groupId: group.id, children: [], stats: { permissions: service.operations } })),
   })), [data]);
-  if (error) return <AccessProblem error={error} what="The list" onRetry={reload} />;
+  if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
   if (!data) return <LoadingState label={NOUN[channel][1]} rows={6} />;
-  if (!data.total) return <p className="access__none">{query ? `Nothing matches “${query}”. Try part of a path, an id or a permission.` : 'none'}</p>;
+  if (!data.total) return <p className="access__none">{query ? [TREE.nothingMatches(query), TREE.tryFor.operation].join(' ') : COMMON.none}</p>;
   const [one, many] = NOUN[channel];
   // Too many matches to read at once: the groups open, and a service waits to be asked for.
   const waits = filtering && data.total > OPENS_ITSELF_UP_TO;
   const isService = key => tree.some(group => group.children.some(service => service.key === key));
+  // Beside an API's page, the group and the service it is filed under stay open.
+  const trail = new Set(pane?.service ? tree.flatMap(group => group.children.filter(service => service.service === pane.service || service.leaf?.id === pane.leaf)
+    .flatMap(service => [group.key, service.key])) : []);
   const rows = {
-    isOpen: key => (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)),
+    isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
-    branchCells: node => <><Figure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
-    leafRow: node => <OperationLeaf node={node} />,
+    branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
+    leafRow: node => (pane ? <PaneLeaf to={linkTo({ kind: kindOfOperation(node.leaf), id: node.leaf.id })} id={node.leaf.id} current={node.leaf.id === pane.leaf}>{node.leaf.operation}</PaneLeaf>
+      : <OperationLeaf node={node} />),
+    ...(pane ? { current: pane.at, isCurrentLeaf: node => node.leaf.id === pane.leaf,
+      // A group and a service have a page; a path prefix inside a service only opens.
+      onPick: node => (node.group || node.service ? pane.onPick(node) : undefined),
+      branchCells: node => <TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /> } : {}),
   };
-  rows.inside = (node, depth) => (node.service ? <ServiceRows node={node} depth={depth} channel={channel} query={query} rows={rows} /> : null);
+  rows.inside = (node, depth) => (node.service ? <ServiceRows node={node} depth={depth} channel={channel} query={query} rows={rows} leaf={pane?.leaf ?? null} /> : null);
   const groupKeys = tree.map(group => group.key);
-  return <div className="access-tree access-tree--operations" ref={frame}>
-    <TreeControls openLabel="Expand groups" onOpenAll={() => openRows.openAll(groupKeys)}
+  return <div className={`access-tree access-tree--operations${pane ? ' access-tree--pane' : ''}`} ref={frame}>
+    <TreeControls openLabel={TREE.expandGroups} onOpenAll={() => openRows.openAll(groupKeys)}
       onCloseAll={() => { setPicked(new Set()); openRows.closeAll([...groupKeys, ...tree.flatMap(group => group.children.map(service => service.key))]); }}
-      summary={`${data.total.toLocaleString()} ${data.total === 1 ? one : many}${filtering ? ' match' : ''}, in ${plural(tree.length, 'group')}`} />
-    <div className="access-tree__head" aria-hidden="true">
+      summary={TREE.countIn(data.total, NOUN[channel], filtering, tree.length)} />
+    {!pane && <div className="access-tree__head" aria-hidden="true">
       <span />
-      <span>{channel === 'spa' ? 'UI views' : 'APIs'}</span>
-      <span className="access-tree__head-held">Needs the permission</span>
-    </div>
+      <span>{channel === 'spa' ? TREE.column.views : TREE.column.apis}</span>
+      <span className="access-tree__head-held">{TREE.column.needs}</span>
+    </div>}
     <TreeRows nodes={tree} rows={rows} />
   </div>;
 }

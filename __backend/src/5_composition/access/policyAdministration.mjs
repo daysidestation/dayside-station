@@ -1,20 +1,32 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey, supportsExplorerAssumption } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption } from '../../../../__capabilities/iam/server/public.mjs';
+import { assignmentRole, createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption, projectAccessHistory } from '../../../../__capabilities/iam/server/public.mjs';
+import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
-import { registeredResolver } from './registeredDispatch.mjs';
+import { registeredResolver, routerServesHousehold } from './registeredDispatch.mjs';
 import { membershipHistory } from './householdMembership.mjs';
 
-const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
+const targetsPath = '/api/v1/admin/access/targets';
+export const listsAssignmentTargets = operation => operation === 'GET ' + targetsPath || operation === 'HEAD ' + targetsPath;
+const catalogPaths = ['/api/v1/admin/access/catalog', targetsPath, '/api/v1/admin/api-explorer/catalog'];
 const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
+// With who may call each: a role's pattern covers what a person can use, never what only a device or a service calls.
 function householdPermissions(catalog) {
   return catalog.permissions().filter(permission => permission.scope !== 'system'
-    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)));
+    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)))
+    .map(permission => {
+      const callerKinds = permission.callerKinds ?? catalog.action(permission.id)?.callerKinds;
+      return callerKinds ? { ...permission, callerKinds: [...callerKinds] } : permission;
+    });
+}
+
+export function targetRoleExists(catalog, policy, roleId) {
+  return Boolean(assignmentRole(policy, householdPermissions(catalog), roleId));
 }
 
 // Registered routes keep their router policy until the full reviewed assembly is
@@ -40,7 +52,16 @@ export const iamContracts = Object.freeze({
   ]))),
 });
 
-function householdActions(catalog, browserCutover, householdId, services) {
+// Both Admin and Explorer can name the household router that dispatch checks.
+// Its own records and the proof needed to use them remain up to the handler.
+function registeredRouterTarget(ctx, rule, primary) {
+  if (rule?.resolver !== registeredResolver || rule.scope !== 'household' || rule.resourceType !== 'router'
+      || !rule.registeredDispatch?.owner || !ctx.householdId
+      || !routerServesHousehold(rule.registeredDispatch.owner, ctx.householdId, primary)) return null;
+  return { type: 'router', id: rule.registeredDispatch.owner, householdId: ctx.householdId };
+}
+
+function householdActions(catalog, browserCutover, householdId, services, primary) {
   const finance = browserCutover.surface('finance-household');
   const enabled = finance.enabledFor({ householdId }) && finance.revisionFor(householdId) !== null;
   const { actions, surfaces } = catalog.inventory();
@@ -65,12 +86,29 @@ function householdActions(catalog, browserCutover, householdId, services) {
       continue;
     }
     if (permission) {
+      const descriptor = { ...action, serviceId: permission.serviceId, effects: permission.effects,
+        resource: { type: permission.resourceType, id: null, householdId }, editable: false };
+      if (permission.scope === 'household' && permission.resourceType === 'router') {
+        const targets = new Map();
+        for (const key of permission.operations) {
+          const rule = catalog.contractOperation(key);
+          if (rule?.action !== permission.id) continue;
+          const target = registeredRouterTarget({ householdId }, rule, primary);
+          if (target) targets.set(target.id, target);
+        }
+        // A permission shared across routers has no single default target.
+        // Keep each choice for the matrix without changing assignment scope.
+        if (targets.size) {
+          const resourceOptions = [...targets.values()];
+          rows.push({ ...descriptor, resourceOptions, resource: resourceOptions.length === 1 ? resourceOptions[0] : descriptor.resource });
+          continue;
+        }
+      }
       const binding = catalog.contractOperation(permission.operations[0]);
       const requirement = binding?.action === permission.id
         ? binding : binding?.additionalPermissions?.find(row => row.action === permission.id);
       const resolver = catalog.contractResolver(requirement?.resolver);
-      rows.push({ ...action, serviceId: permission.serviceId, effects: permission.effects,
-        resource: { type: permission.resourceType, id: null, householdId }, editable: false,
+      rows.push({ ...descriptor,
         async resolveResource(ctx) {
           try {
             const resolved = await resolver(ctx, {});
@@ -107,7 +145,8 @@ function householdActions(catalog, browserCutover, householdId, services) {
   return rows;
 }
 
-export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
+export function createPolicyAdministration({ runtime, dataService, browserCutover, configService }) {
+  const primary = configService?.getDefaultHouseholdId?.();
   function enrolledWorkloads(householdId) {
     const permissions = new Map(rolePermissions(runtime.catalog).filter(isDelegableRolePermission).map(entry => [entry.id, entry]));
     if (!permissions.size) return [];
@@ -235,18 +274,18 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     return verified;
   }
 
-  const history = id => {
-    const committed = (runtime.policies.read(id).changes ?? []).map(row => ({
-      kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
-      actions: row.actions, affectedCount: row.subjects.length,
-      ...(row.sourceRevision !== undefined ? { sourceRevision: row.sourceRevision } : {}),
-      ...(row.note ? { note: row.note } : {}),
-    }));
-    const legacy = dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
-    return [...committed, ...legacy.map(row => ({
-      kind: 'authorization', receipt: row.receipt, at: row.at, revision: row.revision,
-    })), ...membershipHistory(dataService, id)];
-  };
+  const history = (id, policy = runtime.policies.read(id)) => projectAccessHistory({
+    policy, members: runtime.directory.snapshot(id).members,
+    screens: pairableScreens(configService?.getHouseholdDevices?.(id)),
+    personName(personId) {
+      try {
+        const profile = runtime.profileForHousehold(id, personId);
+        return profile?.household_id && profile.household_id !== id ? null : profile?.display_name;
+      } catch { return null; }
+    },
+    authorizations: dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [],
+    membership: membershipHistory(dataService, id),
+  });
   const current = identity => {
     const { householdId, actor, session } = identity;
     if (!runtime.routes.isCurrent(identity) || runtime.eligibilityConflicts(householdId, identity.membership)) return false;
@@ -340,7 +379,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     catalogVersion: () => runtime.catalog.inventory(),
     current,
     actions(id, services) {
-      return householdActions(runtime.catalog, browserCutover, id, services);
+      return householdActions(runtime.catalog, browserCutover, id, services, primary);
     },
     services(id) {
       const ceilings = dataService.system.readStrict('config/auth')?.iam?.integrationCeilings ?? {};
@@ -368,10 +407,8 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       .filter(target => target.ownerId === ctx.membership.personId);
   }
   async function resolveTarget(ctx, rule, params) {
-    // The same resource the installed dispatcher checks for a household-wide operation.
-    if (rule.resolver === registeredResolver && rule.scope === 'household' && rule.resourceType === 'router' && rule.registeredDispatch) {
-      return { type: 'router', id: rule.registeredDispatch.owner, householdId: ctx.householdId };
-    }
+    const router = registeredRouterTarget(ctx, rule, primary);
+    if (router) return router;
     const resolver = runtime.catalog.contractResolver(rule.resolver);
     if (!resolver) return null;
     if (rule.resolver === 'nfc.device') {

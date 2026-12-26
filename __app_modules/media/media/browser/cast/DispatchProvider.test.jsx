@@ -3,15 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const DaysideAPI = vi.fn();
-let homelineCallback = null;
+const homelineCallbacks = new Map();
+const emitHomeline = (message) => homelineCallbacks.get(message.topic)?.(message);
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({
-  subscribeTopicKind: (_kind, callback) => { homelineCallback = callback; return () => {}; },
-  parseDeviceTopic: (topic) => {
-    if (typeof topic !== 'string') return null;
-    const separator = topic.indexOf(':');
-    return separator < 0 ? null : { kind: topic.slice(0, separator), deviceId: topic.slice(separator + 1) };
-  },
+  subscribeTopic: (topic, callback) => { homelineCallbacks.set(topic, callback); return () => { if (homelineCallbacks.get(topic) === callback) homelineCallbacks.delete(topic); }; },
 }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -55,7 +51,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
     expect(moveIds).toEqual(keepIds);
     expect(DaysideAPI).toHaveBeenCalledTimes(1);
     expect(onConfirmed).not.toHaveBeenCalled();
-    act(() => homelineCallback({ dispatchId: keepIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: keepIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +61,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let keepIds;
     await act(async () => { keepIds = await result.current.dispatchToTarget({ ...CAST }); await Promise.resolve(); });
-    act(() => homelineCallback({ dispatchId: keepIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: keepIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     await act(async () => { await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
@@ -77,7 +73,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
     let moveIds;
     await act(async () => { moveIds = await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
     await act(async () => { await result.current.dispatchToTarget({ ...CAST }); await Promise.resolve(); });
-    act(() => homelineCallback({ dispatchId: moveIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: moveIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 
@@ -88,9 +84,9 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
     expect(onConfirmed).not.toHaveBeenCalled(); // accepted, not yet playing
-    act(() => homelineCallback({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     expect(onConfirmed).toHaveBeenCalledTimes(1);
-    act(() => homelineCallback({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 
@@ -102,7 +98,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
     DaysideAPI.mockResolvedValueOnce({ ok: true });
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget({ ...CAST, play: 'plex:2', onConfirmed: unconfirmed }); await Promise.resolve(); });
-    act(() => homelineCallback({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'timeout' }));
+    act(() => emitHomeline({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'timeout' }));
     expect(failed).not.toHaveBeenCalled();
     expect(unconfirmed).not.toHaveBeenCalled();
     expect(mediaLog.followUpDropped).toHaveBeenCalledTimes(2);
@@ -121,7 +117,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     await act(async () => { ids = await result.current.dispatchToTarget(CAST); await Promise.resolve(); });
 
     expect(recordConfirmedDispatch).not.toHaveBeenCalled();
-    act(() => homelineCallback({
+    act(() => emitHomeline({
       dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed',
       sessionId: 'session-1', ownerId: 'livingroom-tv', ownerInstanceId: 'owner-1', playbackRevision: 2,
     }));
@@ -148,11 +144,11 @@ describe('DispatchProvider — duplicate suppression', () => {
       dispatchId: ids[0], step: 'playback', status: 'confirmed',
       sessionId: 'session-1', ownerId: 'acceptance-media', ownerInstanceId: 'owner-1', playbackRevision: 2,
     };
-    act(() => homelineCallback({ topic: 'homeline:other-tv', ...confirmed }));
-    act(() => homelineCallback({ topic: 'homeline:acceptance-media', deviceId: 'other-tv', ...confirmed }));
+    act(() => emitHomeline({ topic: 'homeline:other-tv', ...confirmed }));
+    act(() => emitHomeline({ topic: 'homeline:acceptance-media', deviceId: 'other-tv', ...confirmed }));
     expect(recordConfirmedDispatch).not.toHaveBeenCalled();
 
-    act(() => homelineCallback({ topic: 'homeline:acceptance-media', ...confirmed }));
+    act(() => emitHomeline({ topic: 'homeline:acceptance-media', ...confirmed }));
     expect(recordConfirmedDispatch).toHaveBeenCalledWith({
       deviceId: 'acceptance-media', ownerId: 'acceptance-media',
       playback: { sessionId: 'session-1', contentId: 'plex:665668', ownerInstanceId: 'owner-1', playbackRevision: 2 },
@@ -172,7 +168,7 @@ describe('DispatchProvider — duplicate suppression', () => {
       { deviceId: 'other-tv', ownerId: 'livingroom-tv', step: 'playback', status: 'confirmed' },
       { deviceId: 'livingroom-tv', ownerId: 'other-tv', step: 'playback', status: 'confirmed' },
       { deviceId: 'livingroom-tv', ownerId: 'livingroom-tv', step: 'load', status: 'done' },
-    ]) act(() => homelineCallback({ dispatchId: ids[0], sessionId: 'session-1', ...message }));
+    ]) act(() => emitHomeline({ dispatchId: ids[0], sessionId: 'session-1', ...message }));
     expect(recordConfirmedDispatch).not.toHaveBeenCalled();
   });
 

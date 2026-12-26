@@ -50,7 +50,7 @@ node scripts/access/rehearse-installed.mjs
 
 The harness creates and removes a private starter installation with two adult owners who have matching display names. It restricts server listeners to loopback, denies outbound connections and submits real operator commands and anonymous Chromium requests. It compares data snapshots, probes recovery and rollback, then restarts the server to recheck the owner and policy revision. The JSON includes separate fixture results for meal capture, visiting child credit, shared TV and piano, offline recovery, revoked delivery and policy rollback.
 
-For a scenario-only check, append `--verify-scenarios`. Exit 0 in that mode requires all eight [installed scenarios](../reference/iam/enforcement.md#what-passed) and the component checks. The harness publishes a temporary build-matched baseline only inside its disposable tree after coverage passes.
+For a scenario-only check, append `--verify-scenarios`. Exit 0 in that mode requires all nine [installed scenarios](../reference/iam/enforcement.md#what-passed) and the component checks. The harness publishes a temporary build-matched baseline only inside its disposable tree after coverage passes.
 
 Without that flag, expect exit 2 on this fresh installation. It has no seven-day observation history or verified release. Exit 1 means the harness failed to finish. Check `unverified` before interpreting any fixture results. HTTP 503 means the installed handler could not be exercised. The temporary baseline cannot authorize production or retire the bridge.
 

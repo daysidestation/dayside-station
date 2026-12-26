@@ -4,10 +4,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 
-const wsHandlers = vi.hoisted(() => ({ kinds: new Map() }));
+const wsHandlers = vi.hoisted(() => ({ topics: new Map() }));
 vi.mock("../net/ws.js", () => ({
   onStatus: cb => { wsHandlers.status = cb; return () => { wsHandlers.status = null; }; },
-  subscribeTopicKind: (kind, cb) => { wsHandlers.kinds.set(kind, cb); return () => wsHandlers.kinds.delete(kind); },
+  subscribeTopic: (topic, cb) => { wsHandlers.topics.set(topic, cb); return () => wsHandlers.topics.delete(topic); },
   parseDeviceTopic: (topic) => { const i = topic.indexOf(':'); return { kind: topic.slice(0, i), deviceId: topic.slice(i + 1) }; },
 }));
 
@@ -20,22 +20,36 @@ function StatusProbe({ ids, api }) {
 }
 
 describe('useStartStatuses', () => {
-  beforeEach(() => wsHandlers.kinds.clear());
+  beforeEach(() => wsHandlers.topics.clear());
+
+  it('keeps exact start topics for the current physical screens without replaying unchanged rows', () => {
+    const api = { startStatus: vi.fn(() => new Promise(() => {})) };
+    const view = render(<StatusProbe ids={['panel-a', 'browser:tab', 'panel-b']} api={api} />);
+    expect([...wsHandlers.topics.keys()]).toEqual(['device-start:panel-a', 'device-start:panel-b']);
+    const kept = wsHandlers.topics.get('device-start:panel-b');
+    act(() => kept({ topic: 'device-start:panel-b', deviceId: 'panel-c', phase: 'failed' }));
+    expect(statuses.size).toBe(0);
+    view.rerender(<StatusProbe ids={['panel-b', 'panel-c']} api={api} />);
+    expect([...wsHandlers.topics.keys()]).toEqual(['device-start:panel-b', 'device-start:panel-c']);
+    expect(wsHandlers.topics.get('device-start:panel-b')).toBe(kept);
+    view.unmount();
+    expect(wsHandlers.topics.size).toBe(0);
+  });
 
   it('reads each screen once and then follows device-start broadcasts', async () => {
     const api = { startStatus: vi.fn(async (id) => ({ ok: true, status: id === 'office-tv' ? { deviceId: id, phase: 'failed', updatedAt: '2026-10-03T14:00:00.000Z' } : null })) };
     render(<StatusProbe ids={['office-tv', 'livingroom-tv', 'browser:x']} api={api} />);
     await waitFor(() => expect(screen.getByTestId('s')).toHaveTextContent('office-tv=failed,livingroom-tv=-'));
     expect(api.startStatus.mock.calls.map(([id]) => id)).toEqual(['office-tv', 'livingroom-tv']);
-    act(() => wsHandlers.kinds.get('device-start')({ topic: 'device-start:livingroom-tv', deviceId: 'livingroom-tv', phase: 'starting', step: 'power', updatedAt: '2026-10-03T14:01:00.000Z' }));
+    act(() => wsHandlers.topics.get('device-start:livingroom-tv')({ topic: 'device-start:livingroom-tv', deviceId: 'livingroom-tv', phase: 'starting', step: 'power', updatedAt: '2026-10-03T14:01:00.000Z' }));
     expect(screen.getByTestId('s')).toHaveTextContent('livingroom-tv=starting');
   });
 
   it('ignores an older broadcast arriving after a newer one', async () => {
     const api = { startStatus: vi.fn(async () => ({ ok: true, status: null })) };
     render(<StatusProbe ids={['office-tv']} api={api} />);
-    act(() => wsHandlers.kinds.get('device-start')({ topic: 'device-start:office-tv', phase: 'started', updatedAt: '2026-10-03T14:05:00.000Z' }));
-    act(() => wsHandlers.kinds.get('device-start')({ topic: 'device-start:office-tv', phase: 'starting', updatedAt: '2026-10-03T14:04:00.000Z' }));
+    act(() => wsHandlers.topics.get('device-start:office-tv')({ topic: 'device-start:office-tv', phase: 'started', updatedAt: '2026-10-03T14:05:00.000Z' }));
+    act(() => wsHandlers.topics.get('device-start:office-tv')({ topic: 'device-start:office-tv', phase: 'starting', updatedAt: '2026-10-03T14:04:00.000Z' }));
     expect(screen.getByTestId('s')).toHaveTextContent('office-tv=started');
   });
 });
@@ -210,7 +224,7 @@ it('recovers missed start status once per reconnect and keeps a newer live updat
   const [[, first], [, second]] = api.startStatus.mock.calls;
   expect(first.signal.aborted).toBe(true);
   expect(second.signal.aborted).toBe(false);
-  act(() => wsHandlers.kinds.get('device-start')({ topic: 'device-start:tv', phase: 'started', updatedAt: '2026-10-01T10:00:00Z' }));
+  act(() => wsHandlers.topics.get('device-start:tv')({ topic: 'device-start:tv', phase: 'started', updatedAt: '2026-10-01T10:00:00Z' }));
   await act(async () => finish({ status: { phase: 'starting', updatedAt: '2026-10-01T09:59:00Z' } }));
   expect(screen.getByTestId('s')).toHaveTextContent('tv=started');
   unmount();
@@ -235,7 +249,7 @@ it('clears start history lost at the server and preserves a live event after the
   api.startStatus.mockImplementation(id => new Promise(resolve => pending.set(id, resolve)));
   act(() => {
     for (const connected of [true, false, true]) wsHandlers.status({ connected });
-    wsHandlers.kinds.get('device-start')({ topic: 'device-start:right', phase: 'started' });
+    wsHandlers.topics.get('device-start:right')({ topic: 'device-start:right', phase: 'started' });
   });
   await act(async () => { for (const finish of pending.values()) finish({ status: null }); });
   expect(screen.getByTestId('s')).toHaveTextContent('left=-,right=started');
@@ -245,7 +259,7 @@ it.each([undefined, '2026-10-01T10:00:00Z'])('keeps live status when a later HTT
   let finish;
   const api = { startStatus: vi.fn(() => new Promise(resolve => { finish = resolve; })) };
   render(<StatusProbe api={api} ids={['tv']} />);
-  act(() => wsHandlers.kinds.get('device-start')({ topic: 'device-start:tv', phase: 'started', updatedAt }));
+  act(() => wsHandlers.topics.get('device-start:tv')({ topic: 'device-start:tv', phase: 'started', updatedAt }));
   await act(async () => finish({ status: { phase: 'starting', updatedAt } }));
   expect(screen.getByTestId('s')).toHaveTextContent('tv=started');
 });

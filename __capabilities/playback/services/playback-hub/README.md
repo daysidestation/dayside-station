@@ -488,9 +488,11 @@ loops, its subshells and `web.py` never interleave, and it never fails or blocks
 caller (an unwritable spool just loses the line). The daemon's `telemetry_ship_loop`
 runs `telemetry_ship.py --once` every 5 s: it renames the spool away and POSTs it to
 `{dayside_station.base_url}/api/v1/client-log` with `source: "playback-hub"` and
-`X-Dayside-Device: playback-hub`, in batches of at most 200 events and 120 KB. When
-the base does not answer, it tries the LAN fallback (`PLAYBACK_HUB_API_FALLBACK`) once
-and keeps using it for that run.
+`X-Dayside-Device: playback-hub`, in batches of at most 200 events and 120 KB.
+With a service key it uses only the configured HTTPS station and holds unsent
+events in the capped spool until that address works again. Without a key, if
+the base does not answer, it tries the LAN fallback (`PLAYBACK_HUB_API_FALLBACK`)
+once and keeps using it for that run.
 
 **Event shape.**
 

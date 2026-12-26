@@ -24,7 +24,7 @@ vi.mock("../fleet/useFleetContext.js", () => ({
 }));
 vi.mock("../cast/useCastTarget.js", () => ({ useCastTarget: () => ({ targetIds: [] }) }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => null }));
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
 vi.mock("../peek/usePeek.js", () => ({ usePeek: () => ({ enterPeek() {}, exitPeek() {} }) }));
 vi.mock("../house/useHouseSignals.js", () => ({ useStartedBy: () => null }));
 

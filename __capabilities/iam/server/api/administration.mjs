@@ -37,9 +37,11 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
         ? await api.catalog(identity, dispatch)
         : method === 'effective' ? await api.effective(identity, req.body, dispatch)
         : method === 'targets' ? await api.targets(identity, req.query.roleId, dispatch)
+        : method === 'history' ? await api.history(identity, req.query)
         : method === 'inspect' ? await api.inspect(identity, { catalogAvailable: includeCatalog })
         : await api[method](identity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog }), method);
-      res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(result);
+      const body = method === 'history' && result.status === 400 ? { code: result.code } : result;
+      res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(body);
     };
     if (!before) return answer;
     // The mounting side's own checks read stored records. One that cannot be read refuses the request.
@@ -52,6 +54,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
     };
   }
   router.get(path, handle('inspect'));
+  router.get(`${prefix}/history`, handle('history'));
   if (includeCatalog) {
     router.get(`${prefix}/catalog`, handle('catalog'));
     router.get(`${prefix}/targets`, handle('targets'));

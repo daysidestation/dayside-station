@@ -1,0 +1,374 @@
+// The frame around every Access page: one bar with the ten places, the search
+// and the mode. The bar is text on the page's own ground with one rule under
+// it: the place you are in is the only thing marked. Three runs (who, what,
+// what happened) are told apart by a gap, not by boxes.
+.access-shell {
+  container-type: inline-size;
+  --access-bar-height: 44px;
+}
+
+.access-bar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 4px 20px;
+  min-height: var(--access-bar-height);
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--ds-border);
+  // The ground the Admin pages stand on, so the bar is part of the page and covers what scrolls under it.
+  background: var(--ds-surface);
+  font-size: 0.875rem; line-height: 1.3;
+  a { text-decoration: none; }
+  a:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; border-radius: 3px; }
+}
+
+.access-bar__places { display: flex; align-items: stretch; align-self: stretch; gap: 0 30px; min-width: 0; flex: 0 1 auto; }
+.access-bar__run { display: flex; align-items: stretch; gap: 0 14px; }
+.access-bar__place {
+  display: inline-flex; align-items: center;
+  // The rule under the current place sits on the bar's own rule.
+  margin-bottom: -1px; border-bottom: 2px solid transparent;
+  color: var(--ds-text-mid); white-space: nowrap;
+  &:hover { color: var(--ds-text-high); }
+}
+.access-bar__place--current { color: var(--ds-text-high); font-weight: 600; border-bottom-color: var(--ds-accent); }
+
+.access-bar__picker { display: none; flex: 0 1 190px; min-width: 0; }
+
+.access-bar__search { position: relative; flex: 1 1 180px; min-width: 120px; max-width: 300px; margin-left: auto; }
+.access-bar__key {
+  font: inherit; font-size: 0.75rem; line-height: 1; padding: 2px 5px;
+  color: var(--ds-text-low); border: 1px solid var(--ds-border); border-radius: 3px;
+}
+.access-bar__found {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+  width: min(440px, 92cqw); max-height: min(70vh, 560px); overflow-y: auto;
+  padding: 6px 0 8px;
+  background: var(--ds-surface-alt, var(--ds-surface));
+  border: 1px solid var(--ds-border); border-radius: 6px;
+  box-shadow: var(--mantine-shadow-lg);
+  ul { margin: 0; padding: 0; list-style: none; }
+  li > a {
+    display: flex; align-items: baseline; gap: 10px; padding: 5px 14px;
+    color: var(--ds-text-high); min-width: 0;
+    &:hover, &:focus-visible { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); outline: 0; }
+  }
+}
+.access-bar__found-kind { margin: 0; padding: 8px 14px 2px; font-size: 0.75rem; color: var(--ds-text-low); }
+.access-bar__found-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.access-bar__found-id { color: var(--ds-text-low); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.access-bar__found-all { display: block; padding: 3px 14px 4px; font-size: 0.8125rem; color: var(--ds-accent); }
+.access-bar__found-none { margin: 0; padding: 8px 14px; color: var(--ds-text-mid); }
+
+.access-bar__mode {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  color: var(--ds-text-high); font-weight: 600; white-space: nowrap;
+  svg { color: var(--ds-text-low); }
+}
+.access-bar__mode-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ds-text-low); }
+.access-bar__mode--warn .access-bar__mode-dot { background: var(--mantine-color-yellow-5); }
+.access-bar__mode--enforce .access-bar__mode-dot { background: var(--mantine-color-green-5); }
+
+// Ten words do not fit under about a thousand pixels: one control holds the same ten places.
+@container (max-width: 1040px) {
+  .access-bar__places { display: none; }
+  .access-bar__picker { display: block; }
+  .access-bar { gap: 4px 12px; }
+  .access-bar__search { max-width: none; }
+}
+@container (max-width: 520px) {
+  .access-bar__picker { flex-basis: 150px; }
+  .access-bar__key { display: none; }
+}
+
+// ---- A list page: the name of the list, its filter, its one action ------------
+.access-list__head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  margin-bottom: 14px;
+  .access__title { margin-right: auto; }
+  .access__title:has(+ .access-list__count) { margin-right: 0; }
+  .access-list__count { margin: 6px auto 0 -10px; font-size: 0.9375rem; }
+}
+.access-list__filter { flex: 0 1 260px; min-width: 160px; }
+.access-list__new { font-weight: 600; white-space: nowrap; }
+
+// ---- An index: one kind as a table, a name and the facts that tell rows apart ----
+// The table takes the room there is and what the kind comes to stands beside it,
+// so a list of seven does not leave a wide screen empty.
+.access.access--index { max-width: 1240px; }
+.access-index__frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 48px; align-items: start; }
+@container (min-width: 900px) {
+  .access-index__frame { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+}
+.access-index {
+  width: 100%; border-collapse: collapse;
+  font-size: 0.875rem; line-height: 1.35;
+  th, td { padding: 8px 28px 8px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { padding: 0 28px 6px 0; color: var(--ds-text-low); font-size: 0.8125rem; border-bottom: 1px solid var(--ds-border); white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
+  tbody tr:hover { background: color-mix(in srgb, var(--ds-text-high) 3%, transparent); }
+  tbody th { white-space: nowrap; }
+  td { color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
+  // Figures line up at the right of their column, under a heading that does the same.
+  .access-index__number { text-align: right; width: 1%; white-space: nowrap; padding-right: 44px; }
+}
+.access-index__sort {
+  display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit;
+  &:hover { color: var(--ds-text-high); }
+  svg { color: var(--ds-accent); }
+}
+th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .access-index__sort { color: var(--ds-text-high); }
+.access-index__name { font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
+.access-index__id { margin-left: 10px; color: var(--ds-text-low); }
+.access-index td.access-index__blank, .access-index td.access-index__quiet { color: var(--ds-text-low); }
+// What wants somebody's eye is marked where it is said: a dot and brighter words, no badge.
+.access-index td.access-index__needs, .access-pane__fact--needs {
+  color: var(--access-attention);
+}
+
+// What the kind comes to, beside the table.
+.access-about {
+  font-size: 0.875rem; line-height: 1.5;
+  h2 { margin: 22px 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); }
+  a { font-weight: 600; }
+}
+.access-about__means { color: var(--ds-text-mid); max-width: 44ch; }
+.access-about__states {
+  margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0;
+  div { display: contents; }
+  dt, dd { padding: 5px 0; border-top: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
+  dt { color: var(--ds-text-mid); }
+  dd { color: var(--ds-text-high); font-variant-numeric: tabular-nums; text-align: right; }
+}
+.access-about__needs {
+  li { padding: 4px 0; }
+  li + li { margin-top: 4px; }
+}
+.access-about__who { display: block; color: var(--ds-text-high); }
+.access-about__what { display: block; color: var(--ds-text-mid); }
+.access-about__made { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--ds-border); color: var(--ds-text-low); max-width: 44ch; }
+
+// Under about nine hundred pixels the summary follows the table, and the columns a phone has no room for go.
+@container (max-width: 700px) {
+  .access-index .access-index__wide { display: none; }
+}
+@container (max-width: 560px) {
+  .access-index { display: block;
+    thead { display: none; }
+    tbody { display: block; }
+    // One line a row: the name, then its facts at the right.
+    tbody tr { display: flex; align-items: baseline; gap: 0 14px; padding: 10px 0; }
+    tbody th { flex: 1 1 auto; min-width: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    td { flex: none; padding: 0; font-size: 0.8125rem; color: var(--ds-text-low); width: auto; }
+    .access-index__number { width: auto; padding-right: 0; }
+  }
+  .access-index td.access-index__blank, .access-index__id { display: none; }
+  .access-index__frame { gap: 20px; }
+}
+
+// ---- Two panes: the list of a kind beside the page that is open ----------------
+.access-pane { display: none; }
+@container (min-width: 960px) {
+  .access-shell__body--panes { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 0 36px; align-items: start; }
+  .access-pane {
+    display: block; position: sticky; top: calc(var(--access-bar-height) + 22px);
+    max-height: calc(100vh - var(--access-bar-height) - 120px); overflow-y: auto;
+    padding-right: 20px; border-right: 1px solid var(--ds-border);
+    font-size: 0.875rem; line-height: 1.3;
+  }
+}
+@container (min-width: 1400px) {
+  .access-shell__body--panes { grid-template-columns: 340px minmax(0, 1fr); }
+}
+.access-pane__head { display: flex; align-items: baseline; margin-bottom: 10px; }
+.access-pane__title { font-weight: 600; color: var(--ds-text-high); text-decoration: none; &:hover { text-decoration: underline; } }
+.access-pane__new { margin-left: auto; font-weight: 600; text-decoration: none; }
+.access-pane__filter { margin-bottom: 8px; }
+.access-pane__rows {
+  list-style: none; margin: 0; padding: 0;
+  a {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 5px 8px; margin: 0 -8px; border-radius: 4px;
+    color: var(--ds-text-mid); text-decoration: none;
+    &:hover { color: var(--ds-text-high); }
+    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+  }
+  a[aria-current='page'] { color: var(--ds-text-high); background: var(--ds-surface-alt); .access-pane__name { font-weight: 600; } }
+}
+.access-pane__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-pane__fact { margin-left: auto; flex: none; color: var(--ds-text-low); font-size: 0.8125rem; }
+
+// ---- System and test: what runs without a person, read-only ------------------
+.access.access--system { max-width: 1240px; }
+.access-system__lede { max-width: 70ch; margin-bottom: 26px; }
+.access-system__parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 56px; align-items: start; }
+@container (min-width: 1000px) {
+  .access-system__parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.access-system__part {
+  h2 { font-size: 1rem; font-weight: 600; color: var(--ds-text-high); .access__count { margin-left: 8px; font-weight: 400; } }
+}
+.access-system__job { margin: 2px 0 10px; font-size: 0.875rem; color: var(--ds-text-low); max-width: 60ch; }
+.access-system__table td { white-space: normal; }
+.access-system__calls { li { padding: 1px 0; } em { margin-left: 10px; font-style: normal; color: var(--ds-text-low); font-size: 0.8125rem; } }
+
+// ---- A tree with the page of what is chosen beside it -------------------------
+.access-shell__body--tree { display: grid; grid-template-columns: minmax(300px, 378px) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.access-pane.access-pane--tree {
+  display: block; position: sticky; top: calc(var(--access-bar-height) + 22px);
+  max-height: calc(100vh - var(--access-bar-height) - 96px); overflow-y: auto;
+  padding-right: 18px; border-right: 1px solid var(--ds-border);
+  font-size: 0.875rem; line-height: 1.3;
+  .access-pane__type { margin-bottom: 8px; }
+}
+// Names and one count: no column heads, no rules between rows.
+.access-tree.access-tree--pane {
+  --tree-columns: minmax(0, 1fr) auto; --tree-indent: 14px;
+  font-size: 0.8125rem;
+  .access-tree__controls { margin-bottom: 4px; gap: 0 12px; flex-wrap: wrap; font-size: 0.75rem; }
+  .access-tree__summary { flex: 1 0 100%; margin-bottom: 2px; }
+  .access-tree__row { display: grid; grid-template-columns: var(--tree-columns); min-height: 0; padding: 3px 6px 3px 0; border-bottom: 0; border-radius: 4px; }
+  .access-tree__row--group { padding-top: 7px; padding-bottom: 3px; }
+  .access-tree__row--current { background: var(--ds-surface-alt); .access-tree__name, .access-tree__leaf-name { color: var(--ds-text-high); font-weight: 600; } }
+  .access-tree__names { display: none; }
+  .access-tree__figure { padding-left: 10px; color: var(--ds-text-low); font-weight: 400; &::after { content: none; } }
+  .access-tree__leaf-name { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
+  .access-tree__part { white-space: normal; }
+  .access-tree__inside { border-bottom: 0; }
+}
+.access-branch__back { margin-bottom: 10px; font-size: 0.875rem; }
+.access-branch__table { margin-top: 4px; }
+.access-branch__table td { white-space: normal; }
+.access-give { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 10px; }
+.access-tree-about { .access__job { margin: 8px 0 18px; } }
+.access-tree-about__means { max-width: 70ch; }
+.access-tree-about .access-index { width: auto; min-width: min(100%, 520px); .access-index__number { width: auto; padding-left: 28px; padding-right: 0; } }
+.access-pane--tree .access-tree a { color: var(--ds-text-mid); text-decoration: none; &:hover, &:focus-visible { color: var(--ds-accent); } }
+.access-pane--tree .access-tree a[aria-current='page'] { color: var(--ds-text-high); }
+
+// ---- History: a timeline, one line a change, the detail beside it --------------
+.access.access--history { max-width: 1240px; }
+.access-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
+.access-history__beside { display: none; }
+.access-history--picked .access-history__list { display: none; }
+.access-history--picked .access-history__beside { display: block; }
+@container (min-width: 900px) {
+  .access-history { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+  .access-history .access-history__list, .access-history .access-history__beside { display: block; }
+  .access-history__beside { position: sticky; top: calc(var(--access-bar-height) + 22px); padding-left: 32px; border-left: 1px solid var(--ds-border); }
+  .access-history__back { display: none; }
+  // The line whose detail stands beside the list is marked only where the detail is beside it.
+  .access-history__day li > a[aria-current='true'] { background: var(--ds-surface-alt); .access-history__words { color: var(--ds-text-high); } }
+}
+.access-history__filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 6px; }
+.access-history__count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
+.access-history__about { display: inline-flex; align-items: baseline; gap: 10px; font-size: 0.875rem; }
+.access-history__day {
+  h2 { margin: 18px 0 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li > a {
+    display: grid; grid-template-columns: 52px 92px minmax(0, 1fr); gap: 0 12px; align-items: baseline;
+    padding: 5px 8px; margin: 0 -8px; border-radius: 4px;
+    font-size: 0.875rem; line-height: 1.4; color: var(--ds-text-mid); text-decoration: none;
+    &:hover { text-decoration: none; background: color-mix(in srgb, var(--ds-text-high) 4%, transparent); }
+  }
+  time { color: var(--ds-text-low); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
+}
+.access-history__label { color: var(--ds-text-low); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.access-history__words { color: var(--ds-text-mid); .access__flag { margin-left: 10px; } }
+.access-history__detail {
+  font-size: 0.875rem;
+  h2 { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; color: var(--ds-text-high); .access__flag { margin-left: 10px; vertical-align: 2px; } }
+  h3 { margin: 18px 0 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); .access__count { margin-left: 8px; font-weight: 400; } }
+}
+.access-history__when { font-size: 0.8125rem; color: var(--ds-text-low); }
+.access-history__sentence { color: var(--ds-text-high); max-width: 46ch; }
+.access-history__who { margin-top: 4px; color: var(--ds-text-mid); }
+.access-history__entities { margin-top: 12px; li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 10px; padding: 2px 0; } }
+.access-history__entity-kind { color: var(--ds-text-low); }
+.access-history__actions { li { padding: 1px 0; overflow-wrap: anywhere; } }
+.access-history__restore { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--ds-border); .access__job { margin-top: 8px; max-width: 46ch; } }
+.access-history__back { margin-bottom: 12px; font-size: 0.875rem; }
+@container (max-width: 560px) {
+  .access-history__day li > a { grid-template-columns: 48px minmax(0, 1fr); .access-history__label { display: none; } }
+}
+
+// What every job shares is one sentence; the names then stand in columns.
+.access-system__shared { margin: 0 0 8px; font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-system__names { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ds-border); columns: 3 220px; column-gap: 28px; font-size: 0.8125rem;
+  li { padding: 3px 0; break-inside: avoid; overflow-wrap: anywhere; } a { text-decoration: none; &:hover { text-decoration: underline; } } }
+
+// The same tree as the page of a narrow screen: no pane edge, no inner scroll, rows a finger can hit.
+.access-pane.access-pane--tree.access-pane--page {
+  position: static; max-height: none; overflow: visible; padding-right: 0; border-right: 0;
+  .access-pane__filter { max-width: 360px; }
+  .access-pane__type { max-width: 220px; }
+  .access-tree.access-tree--pane { font-size: 0.875rem; .access-tree__row { min-height: 40px; align-items: center; } }
+}
+
+.access-system__column { display: grid; gap: 34px; align-content: start; min-width: 0; }
+.access-pane.access-pane--tree.access-pane--page { padding-left: 8px; }
+@container (max-width: 560px) {
+  // A service's name stands over its call list where there is no room beside it.
+  .access .access-system__table thead { display: none; }
+  .access .access-system__table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--ds-border); }
+  .access .access-system__table tbody th, .access .access-system__table tbody td { display: block; width: auto; padding: 1px 0; border: 0; }
+}
+
+// ---- One colour for one job -----------------------------------------------------
+// A name that opens its page is the name: near-white, the accent only under the pointer. The accent is kept for
+// what does something (Edit, New role, Give, Restore) and for the way to another place said in words.
+.access .access-index__name, .access .access-over__rows a, .access .access-about__who a, .access .access-branch__table th a {
+  color: var(--ds-text-high); &:hover { color: var(--ds-accent); }
+}
+.access .access-system__names a, .access .access-selfcheck a { color: var(--ds-text-mid); &:hover { color: var(--ds-accent); } }
+// A short choice is as wide as its longest value, not as the pane.
+.access-pane--tree .access-pane__type { max-width: 200px; }
+
+.access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding: 4px 0; } &[open] > summary { margin-bottom: 6px; } }
+
+// A button that is a link keeps the button's own label colour.
+.access .access-give a.mantine-Button-root { color: var(--mantine-color-white); }
+// Said only when no group listed any: the line is hidden as soon as one does.
+.access-selfcheck__none { color: var(--ds-text-low); }
+.access-selfcheck > li:not(.access-selfcheck__none) ~ .access-selfcheck__none { display: none; }
+// Without their column heads on a narrow screen, bare counts say nothing: they go with the heads.
+@container (max-width: 560px) { .access-branch__table .access-index__number { display: none; } }
+
+// ---- Round 4 -----------------------------------------------------------------
+// The two ways a tree of APIs is narrowed share one line; one alone stays short.
+.access-pane__narrow { display: flex; gap: 8px; margin-bottom: 8px; > * { flex: 1 1 0; min-width: 0; max-width: 220px; margin: 0; } }
+// The rows of a tree in one state, under the group each is filed in.
+.access-shown { margin-top: 16px; }
+.access-shown__group th { padding-top: 18px; font-weight: 600; color: var(--ds-text-high); a { color: inherit; } }
+.access-shown tbody:first-of-type .access-shown__group th { padding-top: 10px; }
+.access-shown td:last-child { width: 1%; white-space: nowrap; }
+.access-tree-about tfoot th, .access-tree-about tfoot td { border-top: 1px solid var(--ds-border); border-bottom: 0; color: var(--ds-text-mid); font-weight: 400; }
+.access-tree-about__few { margin-top: 8px; }
+.access-tree-about__list li { padding: 5px 0; border-bottom: 1px solid var(--ds-border); }
+// A pattern shown whole: a part that opens further heads the permissions it holds.
+.access-branch__table--whole th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); }
+.access-branch__under th { padding-top: 14px; color: var(--ds-text-mid); font-weight: 400; }
+// The filters of the Warnings page: three short choices on one line.
+.access-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; > .mantine-NativeSelect-root { flex: 0 1 220px; min-width: 0; } }
+.access-filters__clear { font-size: 0.8125rem; color: var(--ds-accent); padding: 4px 2px; }
+@container (max-width: 560px) { .access-filters > .mantine-NativeSelect-root { flex: 1 1 140px; } }
+// The way into Edit from a list: the last cell of a row, as quiet as the row's facts.
+.access-index .access-index__edit { width: 1%; text-align: right; white-space: nowrap; padding-left: 16px; a { font-size: 0.8125rem; } }
+// What is counted and cannot be listed: sentences under the figures that do open a list.
+.access-gaps { margin-top: 10px; max-width: 62ch; color: var(--ds-text-mid); font-size: 0.875rem; li { padding: 6px 0; border-top: 1px solid var(--ds-border); } li:first-child { border-top: 0; } }
+.access__facts--figures + .access-gaps li:first-child { border-top: 1px solid var(--ds-border); }
+// The screens by area, under the table of screens.
+.access-index__areas { margin-top: 36px; h2 { font-size: 1rem; font-weight: 600; color: var(--ds-text-high); } .access__job { margin: 2px 0 8px; } td { white-space: normal; } }
+// What runs without a person: the long list of jobs has the width, the test roles stand beside it.
+.access--system .access-system__parts { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 900px) { .access--system .access-system__parts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.access-index--service td { white-space: normal; vertical-align: top; }
+// On a phone the tree is the page: a closed group says under its name what it holds, so ten rows are not ten bare words.
+.access-pane.access-pane--page .access-tree--pane {
+  .access-tree__row--group .access-tree__name { flex-wrap: wrap; row-gap: 0; }
+  .access-tree__names { display: block; flex: 1 0 100%; margin-left: 20px; font-size: 0.75rem; }
+}
+// Words that want somebody's eye. The yellow that reads on the dark theme is 1.3:1 on white, so the light theme darkens it.
+:root { --access-attention: var(--mantine-color-yellow-4); }
+:root[data-mantine-color-scheme='light'] { --access-attention: color-mix(in srgb, var(--mantine-color-yellow-9) 55%, var(--ds-text-high)); }
+.access .mantine-InputWrapper-required { color: var(--ds-danger, var(--access-attention)); }

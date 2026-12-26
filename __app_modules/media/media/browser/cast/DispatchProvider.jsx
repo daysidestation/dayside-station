@@ -3,7 +3,7 @@ import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 // frontend/src/modules/Media/cast/DispatchProvider.jsx
 // The one outcome system for /media (PR-6, RELY.1a–RELY.6a). It owns:
 //  - dispatch orchestration: client-side fan-out (one /load per target,
-//    independent attempt ids), live wake-progress via homeline:* broadcasts,
+//    independent attempt ids), live wake-progress on exact target topics,
 //    idempotency dedupe window (C9.8), and retry of the exact attempt (C6.4);
 //  - the immutable outcome record per {attemptId, targetId}, far or local
 //    (dispatchReducer.js), its Retry / another-screen replay and its Undo;
@@ -14,7 +14,8 @@ import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 // SessionSnapshot with mode:"adopt" (§4.7).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
-import { parseDeviceTopic, subscribeTopicKind } from "../net/ws.js";
+import { subscribeTopic } from "../net/ws.js";
+import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { reduceDispatch, initialDispatchState, outcomePhase } from "./dispatchReducer.js";
 import { buildDispatchUrl } from "./dispatchUrl.js";
 import { TIMING } from "../constants.js";
@@ -83,6 +84,7 @@ export function DispatchProvider({ children }) {
   // Fan-out rows retain independent replay inputs so one failed target can
   // be retried without replaying successful siblings.
   const attemptsRef = useRef(new Map());
+  const homelineListenersRef = useRef(new Map());
   const dedupCacheRef = useRef(new Map());
   const followUpsRef = useRef(new Map());
   // Identical dispatches still IN FLIGHT, keyed the same way as the dedupe
@@ -94,44 +96,75 @@ export function DispatchProvider({ children }) {
   // long it has been running. Kept in a ref, not reducer state, so
   // dispatchToTarget's identity stays stable.
   const inFlightRef = useRef(new Map());
-  useEffect(() => {
-    return subscribeTopicKind('homeline', (msg) => {
-      const { dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
-        sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, appliedAs } = msg;
-      const parsedTopic = parseDeviceTopic(msg.topic);
-      const topicDeviceId = parsedTopic?.kind === 'homeline' ? parsedTopic.deviceId : null;
-      if (typeof dispatchId !== 'string' || !dispatchId) return;
-      if (!step || !status) return;
-      const attempt = attemptsRef.current.get(dispatchId);
-      if (step === 'playback' && status === 'confirmed'
-        && attempt?.play && topicDeviceId && attempt.targetIds?.[0] === topicDeviceId
-        && (msg.deviceId == null || msg.deviceId === topicDeviceId)
-        && ownerId === topicDeviceId
-        && typeof sessionId === 'string' && sessionId) {
-        peek?.recordConfirmedDispatch?.({
-          deviceId: topicDeviceId,
-          ownerId,
-          playback: {
-            sessionId,
-            contentId: msg.contentId ?? attempt.play,
-            ...(typeof ownerInstanceId === 'string' && ownerInstanceId ? { ownerInstanceId } : {}),
-            ...(Number.isInteger(playbackRevision) ? { playbackRevision } : {}),
-          },
-        });
-      }
-      mediaLog.dispatchStep({ dispatchId, step, status, elapsedMs });
-      if ((step === 'playback' || step === 'queue') && attempt) {
-        mediaLog.outcomeResolved({ attemptId: dispatchId, targetId: topicDeviceId ?? attempt.targetIds?.[0] ?? null, step, status });
-      }
-      dispatch({
-        type: 'STEP', dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
-        sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision,
-        ...(appliedAs ? { appliedAs } : {}),
-        // A late step must locate its exact {attemptId, targetId}.
-        targetId: topicDeviceId ?? (typeof msg.deviceId === 'string' ? msg.deviceId : undefined),
+  const handleHomeline = useCallback((msg, topicDeviceId) => {
+    const { dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
+      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision, appliedAs } = msg;
+    if (typeof dispatchId !== 'string' || !dispatchId) return;
+    if (!step || !status) return;
+    const attempt = attemptsRef.current.get(dispatchId);
+    if (!attempt || (msg.deviceId != null && msg.deviceId !== topicDeviceId)) return;
+    if (step === 'playback' && status === 'confirmed'
+      && attempt.play && topicDeviceId
+      && ownerId === topicDeviceId
+      && typeof sessionId === 'string' && sessionId) {
+      peek?.recordConfirmedDispatch?.({
+        deviceId: topicDeviceId,
+        ownerId,
+        playback: {
+          sessionId,
+          contentId: msg.contentId ?? attempt.play,
+          ...(typeof ownerInstanceId === 'string' && ownerInstanceId ? { ownerInstanceId } : {}),
+          ...(Number.isInteger(playbackRevision) ? { playbackRevision } : {}),
+        },
       });
+    }
+    mediaLog.dispatchStep({ dispatchId, step, status, elapsedMs });
+    if (step === 'playback' || step === 'queue') {
+      mediaLog.outcomeResolved({ attemptId: dispatchId, targetId: topicDeviceId, step, status });
+    }
+    dispatch({
+      type: 'STEP', dispatchId, step, status, elapsedMs, error, operation, queueLength, ordinal, count,
+      sessionId, ownerId, ownerInstanceId, playbackRevision, queueRevision,
+      ...(appliedAs ? { appliedAs } : {}),
+      targetId: topicDeviceId,
     });
   }, [peek]);
+  const handleHomelineRef = useRef(handleHomeline);
+  handleHomelineRef.current = handleHomeline;
+
+  // Keep listening through HTTP completion and timeouts. A late confirmation
+  // still belongs to an attempt until its outcome is retired.
+  const retireAttempt = useCallback((dispatchId) => {
+    const attempt = attemptsRef.current.get(dispatchId);
+    if (!attempt) return;
+    attemptsRef.current.delete(dispatchId);
+    const { deviceId } = splitInstallTarget(attempt.targetIds[0]);
+    const listener = homelineListenersRef.current.get(deviceId);
+    if (!listener) return;
+    listener.dispatchIds.delete(dispatchId);
+    if (!listener.dispatchIds.size) {
+      listener.unsubscribe?.();
+      homelineListenersRef.current.delete(deviceId);
+    }
+  }, []);
+
+  const retainHomelineAttempt = useCallback((dispatchId, deviceId) => {
+    let listener = homelineListenersRef.current.get(deviceId);
+    if (!listener) {
+      const dispatchIds = new Set();
+      const unsubscribe = subscribeTopic(HOMELINE_TOPIC(deviceId), (message) => {
+        if (dispatchIds.has(message.dispatchId)) handleHomelineRef.current(message, deviceId);
+      });
+      listener = { dispatchIds, unsubscribe };
+      homelineListenersRef.current.set(deviceId, listener);
+    }
+    listener.dispatchIds.add(dispatchId);
+  }, []);
+
+  useEffect(() => () => {
+    for (const listener of homelineListenersRef.current.values()) listener.unsubscribe?.();
+    homelineListenersRef.current.clear();
+  }, []);
 
   // Register a follow-up on an existing dispatch. If that attempt is already
   // confirmed it runs now; if it already failed it is dropped unrun; otherwise
@@ -241,6 +274,7 @@ export function DispatchProvider({ children }) {
         targetIds: [targetId], play, queue, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
         ...(brief ? { brief: true } : {}),
       });
+      retainHomelineAttempt(dispatchId, deviceId);
       dispatch({
         type: 'INITIATED', dispatchId, deviceId, contentId, title: contentTitle,
         mode: mode ?? 'transfer', operation: queue ? 'add' : 'play-now',
@@ -284,7 +318,7 @@ export function DispatchProvider({ children }) {
 
     dedupCacheRef.current.set(key, { ts: Date.now(), dispatchIds });
     return dispatchIds;
-  }, [peek, getQualityOverrides]);
+  }, [peek, getQualityOverrides, retainHomelineAttempt]);
 
   const retry = useCallback((attemptId) => {
     const record = recordsRef.current.get(attemptId);
@@ -315,10 +349,10 @@ export function DispatchProvider({ children }) {
     mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.play ?? attempt.queue ?? null });
     const replay = dispatchToTarget(attempt, { bypassDedupe: true });
     // Retire the record Retry replayed once the new attempt is initiated.
-    attemptsRef.current.delete(attemptId);
+    retireAttempt(attemptId);
     dispatch({ type: 'REMOVED', dispatchId: attemptId });
     return replay;
-  }, [dispatchToTarget, localController, peek]);
+  }, [dispatchToTarget, localController, peek, retireAttempt]);
 
   // RELY.6a/AC2: the same attempt, sent to another chosen screen instead.
   const sendElsewhere = useCallback((attemptId, targetId) => {
@@ -382,9 +416,9 @@ export function DispatchProvider({ children }) {
   const removeDispatch = useCallback((attemptId) => {
     const record = recordsRef.current.get(attemptId);
     if (record) mediaLog.outcomeDismissed({ attemptId, targetId: record.targetId, phase: record.phase });
-    attemptsRef.current.delete(attemptId);
+    retireAttempt(attemptId);
     dispatch({ type: 'REMOVED', dispatchId: attemptId });
-  }, []);
+  }, [retireAttempt]);
 
   // Local outcomes: this device's own plays, adds, queue edits and playback
   // problems, through the same records as far screens.
@@ -509,9 +543,9 @@ export function DispatchProvider({ children }) {
   // reducer superseded or removed can never be replayed afterwards.
   useEffect(() => {
     for (const id of attemptsRef.current.keys()) {
-      if (!state.byId.has(id)) attemptsRef.current.delete(id);
+      if (!state.byId.has(id)) retireAttempt(id);
     }
-  }, [state.byId]);
+  }, [state.byId, retireAttempt]);
 
   const value = useMemo(
     () => ({

@@ -1,4 +1,5 @@
 import { canonicalRoutePath, routePathWithin } from '#system/http/routePath.mjs';
+import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
@@ -23,7 +24,9 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
     if (app === 'finance' || routePathWithin(path, '/finance') || routePathWithin(path, '/cost')) return 'finance.enter';
     return null;
   }
-  return async (req, res, next) => {
+  // The router serves each operation, including /auth/context. This check
+  // either prepares the request and continues or refuses it.
+  return markHttpMiddleware(async (req, res, next) => {
     const action = actionFor(req);
     const context = canonicalRoutePath(req.path) === '/auth/context';
     if (!action && !context) return next();
@@ -71,5 +74,5 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
       if (status === 503) logger?.error?.('access.live.unavailable', { action });
       return res.status(status).json({ code: status === 503 ? 'policy_adapter_unavailable' : error.code });
     }
-  };
+  });
 }

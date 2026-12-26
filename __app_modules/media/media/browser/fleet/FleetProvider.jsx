@@ -2,12 +2,15 @@ import { readSnapshot } from '../../../../../shared/contracts/device-activity/re
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 // frontend/src/modules/Media/fleet/FleetProvider.jsx
 // Wires the fleet store to the world: device roster from the Device API
-// (refreshed when the tab regains focus), live state from device-state:*
-// broadcasts, staleness from WS connection status.
+// (refreshed when the tab regains focus), live state from each device's
+// state topic, staleness from WS connection status.
 import React, { createContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
 import { observeSocketStatus } from '../../../../../frontend/src/services/observeSocketStatus.js';
-import { subscribeTopic, subscribeTopicKind, onStatus, topics } from "../net/ws.js";
+import { DEVICE_STATE_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { subscribeTopic, onStatus, topics } from "../net/ws.js";
+import { useDeviceTopics } from "../net/useDeviceTopics.js";
+import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
@@ -108,29 +111,38 @@ export function FleetProvider({ children }) {
     });
   }), [store]);
 
-  useEffect(() => {
-    return subscribeTopicKind('device-state', (msg) => {
-      if (!msg.snapshot && msg.reason !== 'offline') return;
-      // `staleAfterMs` is left at the store's default (DEVICE_STALE_AFTER_MS,
-      // 25s: the server's unsure threshold, so 2.5 missed beats of a 10s heartbeat). `isStale` here feeds
-      // several OTHER consumers (RemoteSessionController, PeekPanel,
-      // CastTargetProvider, AimLabel, useRemoteStopFeedback, FleetView's
-      // "Out of date") that all expect this 25s meaning — widening it to the
-      // fleet's own two-minute uncertainty window (previously done here)
-      // silently widened staleness for all of them too. The two-minute
-      // uncertainty re-render below is driven independently, without
-      // touching this store timer or its `isStale` flag at all.
-      store.receive({
-        deviceId: msg.deviceId,
-        snapshot: msg.snapshot ?? null,
-        reason: msg.reason ?? 'change',
-        ts: msg.ts,
-        // Present only on a server replay of a cached snapshot (server-clock
-        // age); keeps a long-silent screen from looking freshly heard.
-        ageMs: msg.ageMs,
-      });
+  // Physical screens come from the configured fleet (or the activity
+  // directory). A named browser can still go offline under its previous ID.
+  const stateIds = useMemo(() => {
+    const ids = devices.map(device => device.id);
+    for (const screen of registry.screens ?? []) if (screen.id?.startsWith('browser:')) ids.push(screen.id);
+    return ids.flatMap(id => {
+      const screen = registry.byId.get(screenIdFor(id));
+      const aliases = Array.isArray(screen?.aliases) ? screen.aliases.map(deviceIdForScreen) : [];
+      return screen ? [id, deviceIdForScreen(screen.id), ...aliases] : [id];
     });
-  }, [store]);
+  }, [devices, registry.screens, registry.byId]);
+  useDeviceTopics(stateIds, DEVICE_STATE_TOPIC, (msg, deviceId) => {
+    if (!msg.snapshot && msg.reason !== 'offline') return;
+    // `staleAfterMs` is left at the store's default (DEVICE_STALE_AFTER_MS,
+    // 25s: the server's unsure threshold, so 2.5 missed beats of a 10s heartbeat). `isStale` here feeds
+    // several OTHER consumers (RemoteSessionController, PeekPanel,
+    // CastTargetProvider, AimLabel, useRemoteStopFeedback, FleetView's
+    // "Out of date") that all expect this 25s meaning — widening it to the
+    // fleet's own two-minute uncertainty window (previously done here)
+    // silently widened staleness for all of them too. The two-minute
+    // uncertainty re-render below is driven independently, without
+    // touching this store timer or its `isStale` flag at all.
+    store.receive({
+      deviceId,
+      snapshot: msg.snapshot ?? null,
+      reason: msg.reason ?? 'change',
+      ts: msg.ts,
+      // Present only on a server replay of a cached snapshot (server-clock
+      // age); keeps a long-silent screen from looking freshly heard.
+      ageMs: msg.ageMs,
+    });
+  });
 
   // Nothing else re-renders this provider purely from the passage of time —
   // `browserEntries` only changes when a new message arrives or the WS

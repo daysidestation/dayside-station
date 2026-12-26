@@ -320,6 +320,11 @@ final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPi
     }
 
     /** What one screen is doing now: {ok, status, snapshot?, lastSeenAt?}. */
+    JSONObject screenStartStatus(String device, long waitMs) throws Exception {
+        String request = new JSONObject().put("op", "screen-start-status").put("device", device).toString();
+        return new JSONObject(port.call(request, waitMs)).optJSONObject("status");
+    }
+
     @Override public String screenSession(String device, long waitMs) throws Exception {
         long at = android.os.SystemClock.elapsedRealtime();
         try {

@@ -23,7 +23,7 @@ vi.mock("../household/PlayedEarlier.jsx", async () => {
     },
   };
 });
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
 
 it('resets played-history local state when QueuePanel changes remote screen owner', () => {
   const snapshots = {

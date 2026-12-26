@@ -2,8 +2,8 @@
  * The requests both runs send: `{ id, as, method, path, body? }`. `as` names a caller in
  * callers.mjs. Paths are under /api/v1. Every person, screen and thing named is invented.
  *
- * The judge speaks only for a request that today's checks answer below 400, so each
- * sample is one that an installation with invented data can answer.
+ * Live warnings speak for successful requests. For the named challenges below
+ * the disposable comparison separately asks the judge after an actual 401/403.
  */
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { SHARED_SCREEN_AREAS } from '#apps/auth/sharedScreen.mjs';
@@ -72,10 +72,30 @@ const services = [
   ['starter-library', '/starter-library/items', 'POST', '/admin/starter-library/packs/sample-pack/disable', {}],
   ['state-gates', '/state-gates', 'POST', '/state-gates/parent-unlock/renew', { deviceId: 'sample' }],
 ];
+// Credential challenges that actually reach the registered route. Pin the
+// permission observed there, never the decision. Parent authority and enrolled
+// device proof remain independent checks for callers who present credentials.
+const anonymousChallenges = new Map([
+  ['GET /emulator/effects', 'emulator.manage.read'],
+  ['POST /emulator/bt/pair', 'emulator.manage.write'],
+  ['GET /supervision/diagnostics', 'supervision.parent.read'],
+  ['POST /supervision/stop', 'supervision.parent.write'],
+  ['POST /triage/run', 'triage.write'],
+  ['POST /nutribot/upc', 'nutrition.intake.write'],
+  ['GET /device-trust/keys', 'device.trust.read'],
+  ['PUT /device-trust/devices/sample-phone/lost', 'device.trust.write'],
+  ['GET /location/places', 'location.places.read'],
+  ['POST /location/places', 'location.places.write'],
+]);
 const byService = services.flatMap(([service, read, method, write, body]) => [
   ...(read ? ['owner', 'admin', 'member', 'child', 'anonymous'].map(as => one('service.' + service, as, 'GET', read)) : []),
   ...(method ? ['owner', 'member', 'anonymous'].map(as => one('service.' + service, as, method, write, body)) : []),
-]);
+]).map(row => {
+  const permissionProbe = row.as === 'anonymous' && anonymousChallenges.get(row.method + ' ' + row.path);
+  if (!permissionProbe) return row;
+  const routeTemplate = permissionProbe === 'device.trust.write' ? '/device-trust/devices/:deviceId/lost' : row.path;
+  return { ...row, permissionProbe, routeTemplate };
+});
 // School routes require an authenticated, supervised kiosk; ordinary callers above
 // intentionally have no kiosk proof.
 byService.push(
@@ -155,6 +175,20 @@ const phone = ['phone-token', 'phone-no-token'].flatMap(as => [
   one('phone', as, 'GET', '/finance/accounts'),
 ]);
 
+// The same installation keeps the first pass's revisions. Advance them on the second pass.
+const observedAt = Date.now();
+const fact = { assertionId: 'sample-one', claimTypeId: 'sample.finished', subject: { kind: 'learner', id: CHILD },
+  period: { kind: 'occurrence', id: 'sample', startsAt: observedAt }, observedAt, value: true };
+const stateGates = [
+  one('state-gates', 'owner', 'POST', '/admin/state-gates/policy/activate'),
+  one('state-gates', 'owner', 'GET', '/admin/state-gates/policy'),
+  one('state-gates', 'owner', 'GET', '/admin/state-gates/assertions'),
+  { ...one('state-gates', 'owner', 'POST', '/state-gates/attestations', { ...fact, sourceRevision: 1 }),
+    replayBody: { ...fact, sourceRevision: 3 } },
+  { ...one('state-gates', 'owner', 'DELETE', '/state-gates/attestations/sample-one', { sourceRevision: 2 }),
+    replayBody: { sourceRevision: 4 } },
+];
+
 // Administration of access itself, and the areas that refuse non-administrators in every mode.
 const administration = ['owner', 'admin', 'member', 'child', 'anonymous', 'screen-home', 'service-outside'].flatMap(as => [
   one('administration', as, 'GET', '/auth/sessions'),
@@ -162,14 +196,35 @@ const administration = ['owner', 'admin', 'member', 'child', 'anonymous', 'scree
   one('administration', as, 'POST', '/admin/access/workloads/screens'),
   one('administration', as, 'GET', '/finance/memos'),
   one('administration', as, 'GET', '/admin/access/catalog'),
-  one('administration', as, 'GET', '/admin/access/targets'),
+  { ...one('administration', as, 'GET', '/admin/access/targets'),
+    ...(['owner', 'admin'].includes(as) && { permissionProbe: 'admin.enter' }) },
 ]);
+
+// The three reads used to browse Access as either household administrator.
+const projection = ['owner', 'admin'].flatMap(as => [
+  one('administration', as, 'GET', '/admin/access/model'),
+  one('administration', as, 'GET', '/admin/access/history?kind=role&id=member'),
+  one('administration', as, 'GET', '/admin/access/principals/person/admin?sources=branch'),
+  ...['member', 'admin', 'owner'].map(roleId =>
+    one('targets.' + roleId, as, 'GET', '/admin/access/targets?roleId=' + roleId)),
+  { ...one('sessions', as, 'HEAD', '/auth/sessions'), permissionProbe: 'access.sessions.self' },
+  { ...one('sessions', as, 'GET', '/auth/sessions?scope=household'), permissionProbe: 'access.sessions.manage' },
+]);
+
+// An account with no meeting grant. Supply a valid command so the dispatcher
+// reaches its authorization check. The installation has no external transport.
+const meetings = ['GET', 'HEAD', 'POST'].map(method => ({
+  ...one('native', 'owner', method, '/device/screen-media/meetings/zoom', method === 'POST'
+    ? { url: 'https://zoom.us/j/123456789', dispatchId: 'a9f34503-020b-4aa9-a7f1-db5dff3f176d' } : undefined),
+  routeTemplate: '/device/:deviceId/meetings/zoom',
+  permissionProbe: method === 'POST' ? 'device.meetings.join' : 'device.meetings.read',
+}));
 
 // The owner's session, sent to an address that is not this household's.
 const elsewhere = ['/auth/sessions', '/calendar/events', '/admin/people', '/finance/accounts'].map(path => one('elsewhere', 'owner-elsewhere', 'GET', path));
 
 export const requests = [...byService, ...byArea, ...ownScreen, ...meantRefused, ...stillOpen, ...byBackgroundService, ...outside, ...phone,
-  ...administration, ...elsewhere];
+  ...administration, ...projection, ...meetings, ...stateGates, ...elsewhere];
 
 const seen = new Set();
 for (const { id } of requests) {

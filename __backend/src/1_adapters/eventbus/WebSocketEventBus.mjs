@@ -718,9 +718,8 @@ export class WebSocketEventBus {
       }
     }
 
-    // Wildcard subscribers (every /media tab — predicate filters sync as
-    // '*') get ALL cached device-states replayed, or a fresh tab shows
-    // "Not reporting" for every idle device until its next heartbeat.
+    // Wildcard subscribers get all cached device states. Ordinary Media
+    // tabs receive the exact per-device replays above.
     if (topicList.includes('*') && this.#livenessService?.knownDeviceIds) {
       for (const deviceId of this.#livenessService.knownDeviceIds()) {
         this.#maybeReplayDeviceState(client, `device-state:${deviceId}`);

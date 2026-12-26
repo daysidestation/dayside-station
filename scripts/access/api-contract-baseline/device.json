@@ -95,7 +95,8 @@
     "operations": [
       {"surfaceId":"http.device","channel":"http","operation":"GET /api/v1/device/:deviceId/commands","variant":"","operationId":"device.deviceId.commands.get"},
       {"surfaceId":"http.device","channel":"http","operation":"HEAD /api/v1/device/:deviceId/commands","variant":"","operationId":"device.deviceId.commands.head"},
-      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/ack","variant":"","operationId":"device.deviceId.ack.post"}
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/ack","variant":"","operationId":"device.deviceId.ack.post"},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keeps","variant":"","operationId":"device.deviceId.keeps.post"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
@@ -207,7 +208,6 @@
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/input","variant":"","operationId":"device.deviceId.input.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keep","variant":"","operationId":"device.deviceId.keep.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keep/cancel","variant":"","operationId":"device.deviceId.keep.cancel.post"},
-      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keeps","variant":"","operationId":"device.deviceId.keeps.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/prepare","variant":"","operationId":"device.deviceId.prepare.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/presence","variant":"","operationId":"device.deviceId.presence.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/session/brief/close","variant":"","operationId":"device.deviceId.session.brief.close.post"},

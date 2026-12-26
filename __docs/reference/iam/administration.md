@@ -8,8 +8,8 @@ An administrator manages access at **Admin → Access** (`/admin/access`), under
 | --- | --- |
 | Overview, `/admin/access` | Reads the mode and switches it between Off and Warn, each behind a confirmation. Enforce is shown with what its activation still needs and is not a button. Searches every API, UI view, permission, role, person, screen and service, browses each kind by its count, and reads [what Enforce would refuse](access-model.md#what-enforce-would-refuse-in-admin) and what is not checked. |
 | A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
-| A role | Edits a custom role's name, parent roles, named permissions, whole-service selections and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
-| New role, `/admin/access/new-role` | Creates a custom role. |
+| A role | Edits a custom role's name, parent roles, [patterns](permission-matrix.md) and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
+| New role, `/admin/access/roles/new` | Creates a custom role. |
 | History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
 | A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
 | An API, UI view, permission or service | Read-only. A background service's call list is in code. |
@@ -37,17 +37,28 @@ With scoped sign-in, the older role editors at `/admin/household/access` and the
 | Operation | Mounted HTTP interface |
 | --- | --- |
 | Read the policy, roles, assignments, people and history | `GET /api/v1/admin/access` |
+| Read all [change history](#change-history) or filter by entity | `GET /api/v1/admin/access/history` with optional `?kind=role&id=reader` |
 | List the declared permissions | `GET /api/v1/admin/access/catalog` |
 | List what a role can be given on | `GET /api/v1/admin/access/targets?roleId=` |
 | Explain one decision | `POST /api/v1/admin/access/effective` with `{ revision, subject, action, resource }` |
 | Preview a change | `POST /api/v1/admin/access/preview` with `{ revision, candidate }` |
 | Publish a previewed change | `POST /api/v1/admin/access/activate` with `{ revision, digest }` from a successful preview |
 
+For installed catalog operations, choose a subject and one of that subject's
+listed resources from `effectiveSubjects`. For household permissions on a
+registered router, Admin and API Explorer use the owner recorded by the
+dispatcher. If one permission covers several routers, each appears once.
+Only the primary household can select installation-bound routers. Calendar
+can serve each household separately, so it is also available to other households.
+The decision applies to the selected router. A request for a particular
+record can still need proof or a check by the service. Another household
+or an unlisted target is refused.
+
 A `candidate` always carries `householdId` and is one of:
 
 | Change | Candidate |
 | --- | --- |
-| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role], selectors?: [{ serviceId, effects, includeFuture }], content?: limits } }`. The role is stored as sent: a field left out is removed. `effects` is `'*'` or a list of `read`, `write`, `execute`. A role the policy does not accept (an unknown service, limits that say nothing, parents that disagree about a limit) is refused with `403`. |
+| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role], patterns?: [pattern], content?: limits } }`. A pattern is its text (`'*'`, `'school.*'`, `'school.reports.*'`, or one permission's id) or `{ pattern, effects?: [read, write, execute], ordinary?: true }`. The role is stored as sent: a field left out is removed. `selectors` from an older page is still accepted and is stored as the ordinary-only patterns it means. A role the policy does not accept (a blanket for a service nobody declares, a pattern written twice, limits that say nothing, parents that disagree about a limit) is refused with `403`, and so is a pattern [the one asking may not give](permission-matrix.md#who-may-give-a-pattern). |
 | Remove a role nobody holds | `{ kind: 'retireRole', roleId }` |
 | Give a role to a person | `{ kind: 'assign', assignment: { id, roleId, subject: { kind: 'person', id }, resource: null } }` |
 | Take a role away | `{ kind: 'revoke', assignmentId }` |
@@ -55,7 +66,7 @@ A `candidate` always carries `householdId` and is one of:
 | Create or change a group | `{ kind: 'saveGroup', group: { id, personIds } }` |
 | Go back to an earlier revision | `{ kind: 'restore', sourceRevision }` |
 
-Preview answers `{ digest, diff, changes }` and saves nothing. Activation answers `{ revision }`. A refusal is `403`, a policy that changed since it was read is `409`, and unreadable storage is `503`, each with `{ status }`.
+Preview answers `{ digest, diff, changes }` and saves nothing. For a role, `diff.roleChanges[]` carries `addedPatterns` and `removedPatterns`: each `{ pattern, effects?, ordinary?, label, covers: { total, sensitive, administratorLevel, services: [{ serviceId, count }] }, future, text }`, where `text` says in words what the pattern covers today, how many of those only administrators can do today, and that it also covers what is declared under it later. Activation answers `{ revision }`. A refusal is `403`, a policy that changed since it was read is `409`, and unreadable storage is `503`, each with `{ status }`.
 
 ### By mode
 
@@ -78,11 +89,41 @@ Without scoped sign-in (`unscopedPolicyAdministration.mjs`):
 - While an installed contract cannot be read, preview and publish answer `503 { code: 'contracts_invalid' }`: its grants would look retired, and publishing would drop them. Reading still works.
 - `GET` returns every person against every permission and is large (about half a megabyte for three people). Read it once for a page.
 
-The read-only [access model](access-model.md) is mounted on the same parent at `/access`, ahead of these routes and in every mode. It answers its own eight paths and passes everything else on.
+The read-only [access model](access-model.md) is mounted on the same parent at `/access`, ahead of these routes and in every mode. It answers its own eleven paths and passes everything else on.
 
 The Access view and the older role editors both use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
 
 The separate workload-management routes under `/api/v1/admin/access/workloads` manage workload credentials. Device authentication and eligibility, household routing, transport checks and operation-specific proof remain at their own boundaries because each verifies a different part of the invocation. Household grant changes cannot confer device identity or satisfy a proof challenge.
+
+## Change history
+
+An administrator can read the same history through either the policy or
+`GET /api/v1/admin/access/history`. The dedicated read returns
+`{ revision, history }`, newest first, without building the permission matrix.
+GET and HEAD require `access.policy.read` under the same household and session
+checks as the policy read. Both use `Cache-Control: no-store`.
+
+Omit the query for the full list. Supply only `kind` and `id` together
+for one person, role, screen or permission. Partial, unknown, invalid or repeated filters
+return HTTP 400 with `invalid_history_filter`. An exact id with no matching
+change gives an empty list. An operation page can pass `kind=permission` and
+the permission id to find rows that name it in `actions`.
+
+Each row has a `sentence` and an `entities` list of `{ kind, id, label }`.
+The sentence puts names beside ids. A missing name gets a descriptive label.
+The reader compares the stored snapshots immediately before and after a
+publication. This identifies changes such as editing an unused role, as well
+as assignments, group membership changes and personal settings. A restored
+revision retains `sourceRevision`. If an adjacent snapshot is unavailable,
+only recorded subjects and targets can identify the change.
+
+Only devices known as household screens are identified as screens. Pairing
+and area edits outside the policy store do not create policy revisions.
+A change of place belongs to the person whose place changed. A handover
+belongs to both people. Failed and incomplete attempts remain marked.
+The legacy audit kept up to 50 authorizations. An authorization without a
+published revision has no changed entities.
+The response excludes recovery snapshots, credentials and publishing account ids.
 
 ## Owner, administrator and member
 
@@ -117,9 +158,9 @@ Under scoped sign-in the place comes from the saved member list and these routes
 
 ## Household role defaults and assignments
 
-Household policies use the optional `roles`, `assignments` and `groups` arrays in `household-access/v1`. Existing policies load with empty arrays and retain their stored grants. Role access is calculated for each request, including read-only explanations. The built-in owner, admin and member bundles follow reviewed service permission declarations for active household members. Every ordinary household action defaults to admin and owner, so an administrator does not lose a feature when contracts are turned on. Sensitive actions and actions with an authority have no defaults and are granted by name. An adult with verified admin membership can inherit a newly declared ordinary admin action without editing household data. The action's authority, proof, caller, resource and eligibility checks still apply. In particular, the `admin.enter` default requires adult administrator membership and session proof, and an applicable explicit denial takes precedence.
+Household policies use the optional `roles`, `assignments` and `groups` arrays in `household-access/v1`. Existing policies load with empty arrays and retain their stored grants. Role access is calculated for each request, including read-only explanations. The built-in roles are a rule over the declared permissions and verified membership, with nothing stored: the owner holds `*`, an adult administrator `*` without the owner-only actions, and a member the declared member defaults. A household permission declared later is theirs without editing household data. The action's authority, proof, caller, resource and eligibility checks still apply. In particular, `admin.enter` requires adult administrator membership and session proof, and an applicable explicit denial takes precedence.
 
-Custom role definitions hold fixed action IDs in `direct` and explicit ancestor IDs in `parents`. The policy validates the inheritance graph and excludes privileged, person-scoped, installation and test-only actions from custom roles. An administrator who holds a sensitive household action can place it in a role only by naming it in `direct`; built-in bundles and future selections never add one. Custom inheritance of a built-in role is restricted to reviewed ordinary administrator defaults. A service selector with `includeFuture: true` matches its stable service ID and selected semantic effects against those same defaults. Fixed service selections store their action IDs in `direct` and have `includeFuture: false`. A read selection requires every effect of a selected action to be read. Assignments bind the resulting actions to their own subject and optional resource, including its type and ID. Workload assignments expand fixed actions and require the independently verified credential grants. Denying or removing a policy assignment affects the next decision.
+Custom role definitions hold [patterns](permission-matrix.md) in `patterns`, single permissions in `direct` and explicit ancestor IDs in `parents`. The policy validates the inheritance graph and keeps owner-only, access-administration, person-scoped, installation and test-only actions out of custom roles, whatever pattern they hold. A pattern is an explicit grant: it covers the sensitive and the administrator-level permissions on its path, for an adult of the household, and makes its holder an administrator of nothing. A permission named in `direct` is still an ordinary one. A role starts with no pattern. Custom inheritance of a built-in role is restricted to that role's reviewed ordinary defaults. A `selectors` entry in a revision saved earlier is read as the ordinary-only pattern with the same coverage. Assignments bind the resulting actions to their own subject and optional resource, including its type and ID. Workload assignments expand fixed actions and require the independently verified credential grants; a pattern gives a device or a service nothing. Denying or removing a policy assignment affects the next decision.
 
 Contract checks use the same role expansion for effective access diffs. Review changes to the catalog's authority, default-role and effect classifications before deployment. The reviewed permission snapshot records each action's authority explicitly. Historical snapshots without recorded authority are treated as restricted in custom role diffs, and the checker reports the newly resolved classification for review. The checker accepts `syntheticRoles` in its programmatic input for testing custom ancestor and selector changes. Keep these definitions synthetic and keep household policies in external scoped data.
 

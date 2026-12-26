@@ -2,10 +2,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 
 // Reserved for the existing server-owned resource/identity checks. There is
-// no generic effect dispatcher for these registrations. Discovery can only
-// report an unresolved target because the original handler owns its resolution.
+// no generic effect dispatcher for these registrations. Only the handler can
+// resolve individual records, even when the household router itself is known.
 export const unresolvedRegisteredResource = () => null;
 export const learningAssetPolicy = 'learning-asset-visibility';
+
+// Calendar resolves each household separately. The other household routers
+// use the installation's primary household for both reads and writes.
+export const routerServesHousehold = (owner, householdId, primary) => owner === 'calendar' || householdId === primary;
 
 // Learning asset visibility uses the existing mounted learningAssetBinding.
 export function conditionalLearningPermission(permission, action) {

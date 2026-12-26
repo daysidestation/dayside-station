@@ -43,12 +43,8 @@ export function useWebSocketStatus() {
  *   console.log('Received:', data);
  * }, []);
  * 
- * // Subscribe with a predicate
- * useWebSocketSubscription(
- *   (data) => data.menu || data.playback,
- *   handleCommand,
- *   [handleCommand]
- * );
+ * // Use named topics. A predicate requests the parent-only wildcard on the wire.
+ * useWebSocketSubscription('playback_state', handlePlayback, [handlePlayback]);
  */
 export function useWebSocketSubscription(filter, callback, deps = []) {
   // Memoize callback to prevent unnecessary re-subscriptions

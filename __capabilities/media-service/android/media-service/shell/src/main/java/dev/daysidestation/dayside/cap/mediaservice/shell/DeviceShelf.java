@@ -11,6 +11,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.PopupMenu;
 
 import dev.daysidestation.dayside.shellkit.AdaptiveGrid;
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
@@ -30,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 /**
  * A player's shelf on its page: what is pinned to it, then what was played on it, four across and
  * at most two rows (ShelfTiles). Home keeps both, so every phone shows the same shelf. A tap plays
- * the tile on the player; a long press pins it or takes the pin off. The last answer per player is
+ * the tile on the player; the menu or a long press toggles its pin. The last answer per player is
  * kept for the life of the process, so the shelf draws at once and is refreshed behind.
  *
  * <p>Shown on a screen's start panel in Now playing and above Recent searches when search plays on
@@ -125,10 +126,29 @@ final class DeviceShelf {
             ring.setColor(t.surface);
             pin.setBackground(ring);
             pin.setPadding(dp(3), dp(3), dp(3), dp(3));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(22), dp(22), android.view.Gravity.TOP | android.view.Gravity.END);
-            lp.setMargins(0, dp(4), dp(4), 0);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(22), dp(22), android.view.Gravity.TOP | android.view.Gravity.START);
+            lp.setMargins(dp(4), dp(4), dp(4), 0);
             frame.addView(pin, lp);
         }
+        ImageView more = new ImageView(activity);
+        more.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_more);
+        more.setImageTintList(ColorStateList.valueOf(t.ink));
+        more.setBackground(t.pressable(t.round(t.surface, DaysideTheme.Radius.SMALL)));
+        more.setPadding(dp(12), dp(12), dp(12), dp(12));
+        String action = tile.pinAction();
+        more.setContentDescription(action + " " + tile.title + ", menu");
+        more.setFocusable(true);
+        more.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(activity, v);
+            menu.getMenu().add(action);
+            menu.setOnMenuItemClickListener(item -> {
+                togglePin(tile);
+                return true;
+            });
+            menu.show();
+        });
+        frame.addView(more, new FrameLayout.LayoutParams(dp(48), dp(48),
+                android.view.Gravity.TOP | android.view.Gravity.END));
         cell.addView(frame, new LinearLayout.LayoutParams(-1, -2));
         TextView title = t.text(activity, tile.title, Type.LABEL, t.ink, false);
         title.setMaxLines(2);

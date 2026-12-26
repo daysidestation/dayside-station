@@ -32,11 +32,11 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(140);
+  expect(operations).toHaveLength(156);
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(140);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(156);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
@@ -57,7 +57,7 @@ function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInsta
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(140);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(156);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);
@@ -117,8 +117,9 @@ it('keeps the preinstalled admin guard live and requires independent finance/API
   expect((await browserAccess(identity, { policies, accessService })).apps).toContain('admin');
   await request(app).get('/admin/content/lists').expect(200);
   grants.pop();
-  expect((await browserAccess(identity, { policies, accessService })).apps).not.toContain('finance');
+  // An administrator holds every household permission by rule; it is the member who needs the grant.
   member.roles = ['member'];
+  expect((await browserAccess(identity, { policies, accessService })).apps).not.toContain('finance');
   await request(app).get('/admin/content/lists').expect(403);
   expect(effects).toHaveBeenCalledOnce();
   await expect(dispatchContract({ key: { channel: 'spa', surfaceId: 'admin', operation: '/admin/*' },

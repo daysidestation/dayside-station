@@ -19,6 +19,10 @@ final class SystemPairingPolicy {
         return privileged ? "native" : enabled && accessibilityBound ? "system-dialog" : "unsupported";
     }
 
+    static boolean gamepadHandlesPrompt(int variant, boolean pinSupported, boolean privileged) {
+        return variant == 0 && pinSupported || (variant == 2 || variant == 3) && privileged;
+    }
+
     /** The original system broadcast must launch protected OEM dialogs under Settings' own identity. */
     static String pairingRoute(boolean owned, int variant, String mode) {
         if (!owned) return "untouched";

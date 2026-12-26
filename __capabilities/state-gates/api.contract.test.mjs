@@ -26,13 +26,13 @@ afterEach(() => { module?.dispose(); module = null; rmSync(root, { recursive: tr
  * The real State Gates module over a temp folder. The parent-unlock service is real too;
  * its code check, its phone and the claim it publishes are spies, so nothing is unlocked or sent.
  */
-const mounted = async ({ installed = policy(1) } = {}) => {
+const mounted = async ({ installed = policy(1), people } = {}) => {
   const source = { policy: installed }, clock = { t: now }, publish = vi.fn(async () => {}), observe = vi.fn(async () => {});
   const phone = { raise: vi.fn(async () => ({ ok: true, requestId: 'apr-1', expiresAt: clock.t + 120_000 })), withdraw: vi.fn(async () => {}), devicesOwnedBy: () => ['phone-1'],
     keysOf: async deviceId => [{ deviceId, keyId: 'bio-1', purpose: 'biometric', status: 'active', confirmedBy: 'owner', userAuth: 'biometric-per-use', securityLevel: 'StrongBox' }] };
   const verify = vi.fn(async (_home, code, steps) => code === '000000' ? { credentialId: 'app', kind: 'app', step: steps[0], owner: { type: 'role', id: 'parent' } } : null);
   let operations;
-  const fixture = await routerFixture({ owner: '__capabilities/state-gates', count: 25, owned: row => ['http.state-gates', 'http.entitlements'].includes(row.surfaceId),
+  const fixture = await routerFixture({ owner: '__capabilities/state-gates', count: 25, people, owned: row => ['http.state-gates', 'http.entitlements'].includes(row.surfaceId),
     mount: async app => {
       module = await createStateGatesModule({ householdId: 'home', eventBus: { publish }, clock: { now: () => clock.t }, logger,
         configService: { getHouseholdPath: () => join(root, 'current'), reloadHouseholdAppConfig: () => source.policy, getHouseholdAppConfig: () => source.policy, getHouseholdUsers: () => ['learner-1'], getHouseholdDevices: () => ({ devices: {} }), getHouseholdTimezone: () => 'UTC', getAllHouseholdIds: () => ['home'] } });
@@ -185,6 +185,28 @@ it('unlocks parent areas, or asks a parent\'s phone, only with the write grant',
   await member.get(polled).expect(403);
   expect(observe).not.toHaveBeenCalled();
   expect(phone.raise).not.toHaveBeenCalled();
+});
+
+it('lets an owner with no second role administer the policy after the route grant', async () => {
+  const { as, grant, state } = await mounted({ people: { owner: ['owner'] } });
+  state.installationOwner = false;
+  const person = as('owner');
+  await person.post(admin + '/policy/activate').expect(403);
+  grant('admin.state-gates.write', 'owner');
+  await person.post(admin + '/policy/activate').expect(200);
+  grant('admin.state-gates.read', 'owner');
+  await person.get(admin + '/policy').expect(200);
+  await person.get(admin + '/assertions').expect(200);
+});
+
+it('lets the same owner attest and retract only after the write grant', async () => {
+  const { as, grant, state } = await mounted({ people: { owner: ['owner'] } });
+  state.installationOwner = false;
+  const person = as('owner'), path = gates + '/attestations';
+  await person.post(path).send(fact).expect(403);
+  grant('state-gates.write', 'owner');
+  await person.post(path).send(fact).expect(200);
+  await person.delete(path + '/' + fact.assertionId).send({ sourceRevision: 2 }).expect(200);
 });
 
 it('administers the policy only for an administrator holding each grant', async () => {

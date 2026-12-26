@@ -57,6 +57,8 @@ final class MoveState {
     private Phase phase = Phase.TAPPED;
     private long sentAt;
     private int attempts;
+    private String dispatchId = "";
+    private static final long STATUS_WINDOW_MS = 60_000;
     private String why = "";
     private long confirmedMs = -1;
 
@@ -99,6 +101,7 @@ final class MoveState {
         if (phase != Phase.TAPPED) return false;
         phase = Phase.SENDING;
         sentAt = clock.now();
+        dispatchId = "";
         attempts++;
         return true;
     }
@@ -108,7 +111,32 @@ final class MoveState {
      * it ends as a timeout does, at once, with {@code why} for the log. False when the answer is stale.
      */
     boolean sent(boolean accepted, String refusal) {
+        return sent(accepted, refusal, "");
+    }
+
+    boolean acceptsReply(String id, int attempt) {
+        return moveId.equals(id) && attempts == attempt && phase == Phase.SENDING;
+    }
+
+    // The Move id survives a retry. Only the load's dispatch id identifies that attempt.
+    private boolean uncertain() {
+        return "timeout".equals(why) || "no_answer".equals(why) || "unreachable".equals(why);
+    }
+
+    boolean canPollStatus() {
+        return phase == Phase.TIMED_OUT && uncertain() && clock.now() - sentAt <= STATUS_WINDOW_MS
+                && (attempts == 1 || !dispatchId.isEmpty());
+    }
+
+    boolean reportStart(String id, String dispatch, String result) {
+        if (!canPollStatus() || moveId.isEmpty() || !moveId.equals(id) || !"started".equals(result)) return false;
+        if (!dispatchId.isEmpty() && !dispatchId.equals(dispatch)) return false;
+        return confirmed();
+    }
+
+    boolean sent(boolean accepted, String refusal, String commandId) {
         if (phase != Phase.SENDING && phase != Phase.WAITING) return false;
+        dispatchId = nz(commandId);
         if (accepted) {
             if (phase == Phase.SENDING) phase = Phase.WAITING;
             return true;
@@ -144,6 +172,10 @@ final class MoveState {
     boolean report(String reportedContentId, String state, long positionMs) {
         if (!holdsFrame()) return false;
         if (!confirms(reportedContentId, state, positionMs) && !playingElsewhereInIt(reportedContentId, state)) return false;
+        return confirmed();
+    }
+
+    private boolean confirmed() {
         phase = Phase.CONFIRMED;
         confirmedMs = sinceTap();
         return true;
@@ -184,9 +216,12 @@ final class MoveState {
     /** The device Now playing shows for this Move: the target from the tap on, the source only after Back. */
     String viewTarget() { return phase == Phase.BACK ? sourceId : targetId; }
 
-    /** The reserved status line: "Moving to Tablet…", then "Tablet didn't start · Try again · Back to Office". */
+    /** The reserved status line: "Moving to Tablet…", then "Tablet unconfirmed · Try again · Back to Office". */
     String line() {
         if (moving()) return movingLine(targetName);
+        if (phase == Phase.TIMED_OUT && uncertain()) {
+            return targetName + " unconfirmed · " + TRY_AGAIN + " · " + backLabel(sourceName);
+        }
         if (phase == Phase.TIMED_OUT) return timedOutLine(targetName, sourceName);
         return "";
     }

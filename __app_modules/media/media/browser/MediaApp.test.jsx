@@ -6,20 +6,9 @@ import { notifications } from '@mantine/notifications';
 vi.mock("../../../../__capabilities/playback/browser/player/Player.jsx", () => ({
   default: ({ play }) => <div data-testid="player-stub">Player: {play?.contentId ?? 'none'}</div>,
 }));
-vi.mock("../../../../frontend/src/services/WebSocketService.js", () => ({
-  // suppressAutoReload is held on mount (C9.4/C9.7 — a backend outage must
-  // not reload the page out from under local playback); without it the mount
-  // effect throws and the render assertion never runs.
-  wsService: {
-    send: vi.fn(),
-    subscribe: vi.fn(() => () => {}),
-    subscribeTopic: vi.fn(() => () => {}),
-    onStatusChange: vi.fn(() => () => {}),
-    suppressAutoReload: vi.fn(() => vi.fn()),
-  },
-  default: { send: vi.fn(), subscribe: vi.fn(() => () => {}), onStatusChange: vi.fn(() => () => {}) },
-}));
+import { wsService } from "../../../../frontend/src/services/WebSocketService.js";
 vi.mock("../../../../frontend/src/lib/api.mjs", () => ({
+  daysideApiResponse: vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ devices: [], screens: [] }) })),
   DaysideAPI: vi.fn(async (path) => {
     if (path === 'api/v1/media/config') {
       return { browse: [], searchScopes: [{ label: 'All', key: 'all', params: 'take=50' }] };
@@ -36,8 +25,36 @@ import { createLocalSessionController } from "./session/LocalSessionController.j
 import { writePersistedSession } from "./session/persistence.js";
 
 describe('MediaApp', () => {
-  beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { cleanup(); notifications.clean(); });
+  beforeEach(() => {
+    localStorage.clear();
+    // Exercise real subscription synchronization against a socket that never leaves this test.
+    wsService.ws = { readyState: WebSocket.OPEN, send: vi.fn() };
+    wsService.connected = true;
+  });
+  afterEach(() => {
+    cleanup();
+    wsService.connected = false;
+    wsService.ws = null;
+    notifications.clean();
+  });
+
+  it('subscribes to exact topics through identification, reconnection and unmount', async () => {
+    const frames = () => wsService.ws.send.mock.calls.map(([raw]) => JSON.parse(raw));
+    const subscriptions = () => frames().filter(frame => frame.action === 'subscribe').flatMap(frame => frame.topics);
+    const view = render(<MediaApp />);
+    const identify = frames().find(frame => frame.type === 'identify');
+    expect(identify?.clientId).toBeTruthy();
+    await act(async () => wsService._dispatch({ ...identify, type: 'identify_ack', ok: true }));
+    const expected = ['playback_state', 'client-ack:' + identify.clientId, 'client-control:' + identify.clientId];
+    expect(subscriptions()).toEqual(expect.arrayContaining(expected));
+    expect(subscriptions()).not.toContain('*');
+    wsService.ws.send.mockClear();
+    wsService._syncSubscriptions({ reassert: true });
+    expect(subscriptions()).toEqual(expect.arrayContaining(expected));
+    expect(subscriptions()).not.toContain('*');
+    view.unmount();
+    expect(wsService.getStatus().subscriberCount).toBe(0);
+  });
 
   it('reports a queue edit through the one outcome tray, with Undo outside the mini-player controls', async () => {
     const controller = createLocalSessionController({ clientId: 'notice-layout' });

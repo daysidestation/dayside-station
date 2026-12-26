@@ -43,6 +43,7 @@ Exit 0 requires coverage, every installed scenario, component checks, unchanged 
 | --- | --- |
 | Meal capture | An authenticated Telegram update and retries produced one meal in the secondary household, one sponsored AI invocation and one usage record. An invalid secret or unknown sender could not write. Only the external AI response was simulated. |
 | Shared TV | A paired station could load its app. Anonymous, wrong-screen and admin probes failed. |
+| Shared screen | A paired screen passed the access check for weather and received an activity lease for itself. Finance, health, Home Assistant state, the media list and a lease for another screen each returned 403. |
 | Visiting child | The signed activity produced one linked host and personal receipt. A changed reading and a different event ID failed. A retry earned no extra credit. |
 | Idle piano | A paired station fetched display configuration twice without an adult login. Both requests used private, uncached responses. |
 | Sole-owner repair | A real TOTP enrollment and offline recovery invalidated the old session. Reused offline proof, a second repair claim and the old password failed. Repair issued no login cookie. A new password worked. |

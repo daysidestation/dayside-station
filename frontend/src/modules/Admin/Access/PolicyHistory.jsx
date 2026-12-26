@@ -1,90 +1,204 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '@mantine/core';
+import React, { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
-import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_HOME } from './accessLinks.js';
-import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.jsx';
-import ChangeReview, { EditingLock } from './ChangeReview.jsx';
-import { useAccessModel } from './useAccessModel.js';
+import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
+import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
+import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
+import { COMMON, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital } from './words.js';
+import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
 
-const SHOWN = 4;
-const NOTES = {
-  'seeded from profiles and declared defaults': 'Saved when Warn was switched on, from the member profiles and each permission’s default roles.',
-};
-const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
+export const whenSaved = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** What one saved revision was, from what the history records about it. */
 export function describeRevision(row) {
   if (row.kind === 'membership') {
-    const what = row.change === 'handover' ? `Ownership handed over from ${row.actor} to ${row.person}`
-      : `${row.person} made ${row.to === 'admin' ? 'an administrator' : 'a member'} by ${row.actor}`;
-    if (row.failed) return `${what}: started, and not made. Nothing changed.`;
-    if (row.incomplete) return `${what}. It did not finish cleanly: open both people and check their place.`;
-    return `${what}.`;
+    const what = row.change === 'handover' ? HISTORY.handedOver(row.actor, row.person)
+      : HISTORY.placeMade(row.person, row.to === 'admin' ? 'admin' : 'member', row.actor);
+    if (row.failed) return HISTORY.notMade(what);
+    if (row.incomplete) return HISTORY.notClean(what);
+    return what + '.';
   }
-  if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
-  if (row.sourceRevision !== undefined) return `Went back to revision ${row.sourceRevision}.`;
-  if (row.note) return NOTES[row.note] ?? row.note;
-  return row.affectedCount ? `Changed access for ${people(row.affectedCount)}.` : 'Changed the policy. Nobody’s access changed.';
+  if (row.kind !== 'published') return HISTORY.authorized;
+  if (row.sourceRevision !== undefined) return HISTORY.restored(row.sourceRevision);
+  if (row.note) return HISTORY.notes[row.note] ?? row.note;
+  return row.affectedCount ? HISTORY.changedFor(row.affectedCount) : HISTORY.changedNobody;
 }
 
-/** Newest first. A revision that is not the current one can be gone back to. */
-export function HistoryRows({ editing }) {
+/** The rows of the history that are about one entity, as far as the history records it. */
+export function changesFor(kind, id, history = [], { permission = null } = {}) {
+  const about = kind === 'person' ? row => row.kind === 'membership' && (row.person === id || row.actor === id && row.change === 'handover')
+    : kind === 'permission' ? row => (row.actions ?? []).includes(id)
+      : kind === 'operation' && permission ? row => (row.actions ?? []).includes(permission) : () => false;
+  return [...history].filter(about).sort((a, b) => b.at - a.at);
+}
+
+const CHANGES_SHOWN = 5;
+// What the history is asked about: an API or a view is changed by changing its permission.
+const ASKED = { person: 'person', role: 'role', screen: 'screen', permission: 'permission', operation: 'permission' };
+
+/**
+ * "Changes", the last part of an entity's page: the saved changes that touched
+ * it, newest first, in the server's words, and the way to all of it. The
+ * server is asked for this entity's rows; one from before it could say falls
+ * back to what the whole history records by person or permission.
+ */
+export function EntityChanges({ kind, id, history = undefined, permission = null }) {
+  const about = kind === 'operation' ? permission : id;
+  const query = ASKED[kind] && about ? new URLSearchParams({ kind: ASKED[kind], id: about }) : null;
+  const asked = useAccessRead(query ? `${ACCESS_API}/history?${query}` : null, LOG_NAME.history);
+  const older = Boolean(asked.error) || (ASKED[kind] && !about);
+  // Only an older server leaves the page to read the whole history for itself.
+  const own = useAccessRead(older && history === undefined ? ACCESS_API : null, LOG_NAME.policy);
+  const rows = asked.data?.history ?? (older ? changesFor(kind, id, history ?? own.data?.history ?? [], { permission }) : []);
+  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={query && !older ? `${HISTORY_PATH}?${query}` : HISTORY_PATH}>{HISTORY.title}</Link>}>
+    {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
+      <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.newRevision ?? row.revision)}</span>
+        <span className="access__row-note">{whenSaved(row.at)}</span></span>
+      <span className="access__row-why">{row.sentence ?? describeRevision(row)}</span>
+    </li>)}</ul>}
+    {rows.length > CHANGES_SHOWN && <p className="access__row-note">{HISTORY.earlier(rows.length - CHANGES_SHOWN)}</p>}
+    {!rows.length && (asked.data || older) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
+  </Section>;
+}
+
+const numberOf = row => (row.kind === 'published' ? row.newRevision : row.revision);
+const dayOf = at => { const day = new Date(at); return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(); };
+const DAY = 24 * 3600_000;
+function dayWord(day, now = Date.now()) {
+  const today = dayOf(now);
+  if (day === today) return HISTORY.today;
+  if (day === today - DAY) return HISTORY.yesterday;
+  return new Date(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+const timeOf = at => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const FILTERED = ['person', 'role', 'screen'];
+/** Whether a change touched the entity asked about. A permission is matched by the changes that name it. */
+const touches = (row, kind, id) => (kind === 'permission' ? (row.actions ?? []).includes(id)
+  : (row.entities ?? []).some(entry => entry.kind === kind && (!id || entry.id === id)));
+
+/** What one change did, beside the list: what it changed, for whom, and the one place a revision is restored from. */
+function ChangeDetail({ row, editing }) {
   const { policy } = editing;
-  // By when it was made: a change of membership has no revision of the policy to be placed by.
-  const rows = [...(policy.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
-  return <PagedRows rows={rows} label="revisions" none="No revision has been saved yet."
-    textOf={row => `${row.newRevision ?? row.revision} ${describeRevision(row)} ${(row.actions ?? []).join(' ')}`}
-    renderRow={row => {
-      const number = row.kind === 'published' ? row.newRevision : row.revision;
-      const current = row.kind === 'published' && number === policy.revision;
-      const actions = row.actions ?? [];
-      return <li key={row.receipt}>
-        <span className="access__row-main">
-          <span className="access__revision">{row.kind === 'membership' ? 'Membership' : `Revision ${number}`}</span>
-          <span className="access__row-note">{when(row.at)}</span>
-          {current && <em className="access__flag">current</em>}
-        </span>
-        <span className="access__row-why">{describeRevision(row)}
-          {actions.length > 0 && <span className="access__history-actions">
-            {actions.slice(0, SHOWN).map(id => <EntityLink key={id} kind="permission" id={id} />)}
-            {actions.length > SHOWN && <span className="access__row-note">and {(actions.length - SHOWN).toLocaleString()} more</span>}
-          </span>}
-        </span>
-        {row.kind === 'published' && !current
-          ? <Button size="compact-xs" variant="subtle" color="gray" disabled={Boolean(editing.lock) || editing.held}
-            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>Go back to this</Button>
-          : <span />}
-      </li>;
-    }} />;
+  const number = numberOf(row);
+  const revision = row.kind === 'published';
+  const current = revision && number === policy.revision;
+  const actions = row.actions ?? [];
+  const entities = (row.entities ?? []).filter(entry => FILTERED.includes(entry.kind));
+  return <article className="access-history__detail" aria-label={HISTORY.about}>
+    <p className="access-history__when">{whenSaved(row.at)}</p>
+    <h2>{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(number)}{current && <em className="access__flag">{HISTORY.current}</em>}</h2>
+    <p className="access-history__sentence">{row.sentence ?? describeRevision(row)}</p>
+    {revision && row.affectedCount != null && <p className="access-history__who">{HISTORY.whoFor(row.affectedCount)}</p>}
+    {entities.length > 0 && <ul className="access-history__entities">{entities.map(entry => <li key={`${entry.kind}:${entry.id}`}>
+      <span className="access-history__entity-kind">{KIND[entry.kind].one}</span><EntityLink kind={entry.kind} id={entry.id} mono={false}>{entry.label ?? entry.id}</EntityLink>
+    </li>)}</ul>}
+    {revision && <>
+      <h3>{HISTORY.changed}<span className="access__count">{actions.length}</span></h3>
+      {actions.length ? <ul className="access-history__actions">{actions.map(id => <li key={id}><EntityLink kind="permission" id={id} /></li>)}</ul>
+        : <p className="access__none">{HISTORY.changedNone}</p>}
+    </>}
+    <div className="access-history__restore">
+      {!revision && <p className="access__job">{HISTORY.placeNote}</p>}
+      {revision && current && <p className="access__job">{HISTORY.isCurrent}</p>}
+      {revision && !current && <>
+        <Button size="xs" variant="default" disabled={Boolean(editing.lock) || editing.held}
+          onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>{VERB.restore}</Button>
+        <p className="access__job">{HISTORY.restoreJob(number)}</p>
+      </>}
+    </div>
+  </article>;
 }
 
-/** `/admin/access/history`: every saved revision of the policy, and the way back to one. */
+/**
+ * The saved changes as a timeline: a day, then one line a change in words,
+ * newest first. `?kind=` and `?id=` keep the changes to one kind or one
+ * entity; `?rev=` is the change whose detail stands beside the list, where
+ * there is room, or in its place where there is not.
+ */
+export function HistoryTimeline({ editing }) {
+  const { policy } = editing;
+  const [params, setParams] = useSearchParams();
+  // A kind the history cannot be kept to is no filter at all.
+  const kind = [...FILTERED, 'permission'].includes(params.get('kind')) ? params.get('kind') : null;
+  const id = params.get('id');
+  const all = useMemo(() => [...(policy.history ?? [])].sort((a, b) => b.at - a.at || (numberOf(b) ?? 0) - (numberOf(a) ?? 0)), [policy.history]);
+  // A server from before the history named what changed has nothing to filter by.
+  const named = all.some(row => row.entities);
+  const rows = kind && (named || kind === 'permission') ? all.filter(row => touches(row, kind, id)) : all;
+  const picked = rows.find(row => row.receipt === params.get('rev')) ?? null;
+  const shown = picked ?? rows[0] ?? null;
+  const set = changes => setParams(previous => {
+    const next = new URLSearchParams(previous);
+    for (const [key, value] of Object.entries(changes)) if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true });
+  const to = receipt => { const next = new URLSearchParams(params); next.set('rev', receipt); return `?${next}`; };
+  const back = (() => { const next = new URLSearchParams(params); next.delete('rev'); const text = next.toString(); return text ? `?${text}` : HISTORY_PATH; })();
+  const choices = useMemo(() => {
+    const seen = new Map();
+    for (const row of all) for (const entry of row.entities ?? []) if (entry.kind === kind && !seen.has(entry.id)) seen.set(entry.id, entry.label ?? entry.id);
+    return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [all, kind]);
+  const days = [];
+  for (const row of rows) { const day = dayOf(row.at); if (days.at(-1)?.day !== day) days.push({ day, rows: [] }); days.at(-1).rows.push(row); }
+  if (!all.length) return <p className="access__none">{HISTORY.none}</p>;
+  return <div className={`access-history${picked ? ' access-history--picked' : ''}`}>
+    <div className="access-history__list">
+      {(named || kind) && <div className="access-history__filter">
+        {named && <SegmentedControl size="xs" aria-label={HISTORY.filterKind} value={FILTERED.includes(kind) ? kind : ''}
+          data={[{ value: '', label: HISTORY.any }, ...FILTERED.map(value => ({ value, label: KIND[value].many }))]}
+          onChange={value => set({ kind: value, id: null, rev: null })} />}
+        {FILTERED.includes(kind) && choices.length > 0 && <NativeSelect size="xs" aria-label={HISTORY.filterEntity} value={id ?? ''}
+          data={[{ value: '', label: HISTORY.anyOf(KIND[kind].one.toLowerCase()) }, ...choices]} onChange={event => set({ id: event.currentTarget.value, rev: null })} />}
+        {kind === 'permission' && id && <span className="access-history__about"><span className="access__id">{id}</span>
+          <UnstyledButton className="access-tree__control" onClick={() => set({ kind: null, id: null, rev: null })}>{HISTORY.any}</UnstyledButton></span>}
+        <span className="access-history__count" role="status">{HISTORY.shown(rows.length, all.length)}</span>
+      </div>}
+      {!rows.length ? <p className="access__none">{HISTORY.nothingMatches}</p> : days.map(group => <section key={group.day} className="access-history__day" aria-label={dayWord(group.day)}>
+        <h2>{dayWord(group.day)}</h2>
+        <ol>{group.rows.map(row => {
+          const current = row.kind === 'published' && numberOf(row) === policy.revision;
+          return <li key={row.receipt}>
+            <Link to={to(row.receipt)} replace aria-current={shown?.receipt === row.receipt ? 'true' : undefined}>
+              <time dateTime={new Date(row.at).toISOString()}>{timeOf(row.at)}</time>
+              <span className="access-history__label">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(numberOf(row))}</span>
+              <span className="access-history__words">{row.sentence ?? describeRevision(row)}{current && <em className="access__flag">{HISTORY.current}</em>}</span>
+            </Link>
+          </li>;
+        })}</ol>
+      </section>)}
+    </div>
+    <div className="access-history__beside">
+      {picked && <p className="access-history__back"><Link to={back} replace>{HISTORY.back}</Link></p>}
+      {shown && <ChangeDetail key={shown.receipt} row={shown} editing={editing} />}
+    </div>
+  </div>;
+}
+
+/** `/admin/access/history`: every saved change, newest first, and the way back to a revision. */
 export default function PolicyHistory() {
   const model = useAccessModel();
   const editing = usePolicyEditing({ onPublished: model.reload });
-  useBreadcrumbLabel(`${ACCESS_HOME}/history`, 'History');
   const { policy } = editing;
-  const note = policyNote(model.data);
-  return <div className="access access--entity">
-    <header className="access__head">
-      <p className="access__kind">Access policy</p>
-      <h1 className="access__title">History</h1>
-      <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Going back to a revision is itself previewed and published as a new revision.</p>
-      {note && <p className="access__note" role="note">{note}</p>}
+  const change = policyChange(editing);
+  return <div className="access access--history">
+    <header className="access__head access-head">
+      <div className="access-head__top">
+        <h1 className="access__title">{HISTORY.title}</h1>
+        <EditSlot done={change.done} busy={Boolean(change.dock)} />
+      </div>
     </header>
-    {editing.loading ? <LoadingState label="the policy history" rows={4} />
+    {editing.loading ? <LoadingState label={COMMON.thing.history} rows={4} />
       : !policy ? (editing.lock?.reason === 'refused'
-        ? <AccessProblem error={{ status: 403 }} what="The policy history" />
-        : <><EditingLock editing={editing} /><p className="access__related"><Link to={ACCESS_HOME}>Back to Access</Link></p></>)
+        ? <AccessProblem error={{ status: 403 }} what={capital(COMMON.thing.history)} />
+        : <EditingLock editing={editing} />)
         : <>
           <EditingLock editing={editing} />
-          <ChangeReview editing={editing} roles={policy.roles} />
-          <div className="access__history"><HistoryRows editing={editing} /></div>
+          <div className="access__history"><HistoryTimeline editing={editing} /></div>
+          <ReviewDock change={change.dock} />
         </>}
   </div>;
 }
