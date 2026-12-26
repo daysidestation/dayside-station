@@ -28,7 +28,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import {
   groupByDay, sittingWhereLine, sittingTimes, sittingTitle, sittingMore, itemTitle, spanLabel, countLabel, sittingPlayTarget,
-  clockLabel, sittingDate,
+  clockLabel, sittingDate, partOfDay, groupByPart,
 } from "./historyModel.js";
 
 const HISTORY = 'api/v1/media/household/history?days=14&limit=60';
@@ -348,9 +348,59 @@ describe('HistoryView', () => {
       window.matchMedia = before;
     }
   });
+
+  it('on a phone a day is headed by its parts, and an opened sitting\'s items carry their time in the support line', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    });
+    try {
+      const evening = { ...filmSitting, id: 'fleet:test-tv|today', startedAt: localAt(0, 19, 5), lastStartedAt: localAt(0, 19, 5),
+        items: [{ ...filmSitting.items[0], startedAt: localAt(0, 19, 5) }] };
+      historyAnswer = () => Promise.resolve({ sittings: [evening, carSitting, pianoSitting], degraded: false });
+      renderView();
+      await screen.findByTestId('history-sitting-0');
+      const today = screen.getAllByRole('region')[0];
+      // Today ran through an evening and a morning: two headings, newest first. Yesterday had one part: none.
+      expect(within(today).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Evening', 'Morning']);
+      expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2);
+      // Positions still count down the whole list.
+      expect(screen.getByTestId('history-sitting-1')).toHaveTextContent('In the car');
+      expect(screen.getByTestId('history-sitting-2')).toHaveTextContent('Piano lesson');
+
+      fireEvent.click(screen.getByTestId('history-sitting-1-toggle'));
+      const first = await screen.findByTestId('history-sitting-1-item-0');
+      expect(first.querySelector('.history-time')).toBeNull();
+      expect(first.querySelector('.history-meta')).toHaveTextContent(clockLabel(carSongs[0].startedAt));
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
+  it('an item\'s picture that will not load gives way to the icon for its sitting\'s kind', async () => {
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    const first = await screen.findByTestId('history-sitting-0-item-0');
+    fireEvent.error(first.querySelector('img.history-item-thumb'));
+    expect(first.querySelector('img.history-item-thumb')).toBeNull();
+    expect(first.querySelector('.history-item-thumb svg')).not.toBeNull();
+    // An item with no picture has the icon from the start, never an empty square.
+    expect(screen.getByTestId('history-sitting-0-item-5').querySelector('.history-item-thumb svg')).not.toBeNull();
+  });
 });
 
 describe('historyModel', () => {
+  it('a sitting belongs to the part of the day it started in, in the household\'s zone', () => {
+    const at = (h) => ({ startedAt: `2026-12-01T${String(h).padStart(2, '0')}:30:00Z` });
+    expect([23, 21, 20, 17, 16, 12, 11, 5, 4, 0].map((h) => partOfDay(at(h), 'UTC').label)).toEqual(
+      ['Night', 'Night', 'Evening', 'Evening', 'Afternoon', 'Afternoon', 'Morning', 'Morning', 'Early morning', 'Early morning']);
+    expect(partOfDay(at(10), 'Pacific/Kiritimati').label).toBe('Early morning'); // 12:30 AM there
+    expect(partOfDay({}, 'UTC')).toBe(null);
+    const parts = groupByPart([at(22), at(21), at(18), {}, at(9)], 'UTC');
+    expect(parts.map((part) => [part.label, part.sittings.length])).toEqual([['Night', 2], ['Evening', 2], ['Morning', 1]]);
+    expect(groupByPart(null, 'UTC')).toEqual([]);
+  });
   it('spans read as one clock when they share a half of the day, two when they cross it', () => {
     const at = (h, m) => new Date(2026, 11, 1, h, m).toISOString();
     expect(spanLabel(at(8, 28), at(9, 8))).toBe('8:28 to 9:08 AM');

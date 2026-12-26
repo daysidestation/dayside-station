@@ -2257,10 +2257,20 @@ contexts plays come from are the things the start page offers to start.
       episodes, films, videos); an item with no kind takes the kind its file
       name shows, and does not hide what the rest are; "plays" when the
       kinds are mixed or unknown.
-    On a phone (480px and under) the row is picture, text, then the start
-    time at the end of the name's line; the support line has the full width
-    under the name and names are never cut. When the sitting's last play
-    started is then in the opened sitting, where each item has its time.
+    Three tones of text: near-white for the page's titles and the names of
+    what a screen showed, a softer grey for music's names and an opened
+    sitting's items, and the dimmest (still over 4.5:1) for where, when and
+    how many. A day's heading stays at the top while its rows scroll under
+    it, and the list fades out at the lower edge.
+    On a phone (480px and under) the row is picture, then the name on the
+    row's full width, then the support line ending in the start time. A
+    closed row's name keeps to two lines and the open row shows it whole; a
+    long support line breaks into two even lines. A day that ran through
+    more than one part is headed by them, newest first: "Night" (from 9 PM),
+    "Evening" (5 PM), "Afternoon" (noon), "Morning" (5 AM), "Early morning"
+    (`groupByPart` in `browse/historyModel.js`); there is no clock column
+    to read down. When the sitting's last play started is in the opened
+    sitting, where each item has its time.
   - Names: an occasion by its list ("Family Home Evening"), a routine by its
     name, an app by its activity ("Piano lesson", "Workout", "School"),
     listening in the car as "In the car", a media sitting by
@@ -2312,7 +2322,11 @@ contexts plays come from are the things the start page offers to start.
     what plays next.
   - Under Play again are the sitting's items, each with picture, title, what
     it is from and the time it started, a press to open it, and the full ⋯
-    verbs (`useItemVerbs`); a play from there records the entry point
+    verbs (`useItemVerbs`). An item with no picture, or one that fails to
+    load, has the icon for its sitting's kind. On a phone the opened
+    sitting starts at the names' left edge, Play again is as wide as its
+    words, and an item's time starts its support line ("4:48 PM · Mega
+    Man"). A play from there records the entry point
     `{ point: 'history', position }`. A sitting of one item has no list
     repeating its row: Details (open it) and its ⋯ sit beside Play again.
   - A read the server marks `degraded` (catalog lookups ran out of time, so
