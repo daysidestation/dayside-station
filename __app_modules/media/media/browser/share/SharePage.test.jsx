@@ -205,3 +205,14 @@ it('keeps a link share in the address, follows back/forward, and lists recent sh
   await waitFor(() => expect(location.hash).toBe(''));
   expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
 });
+
+it('looks a link up once while the household\'s screens are still arriving', async () => {
+  const all = ['tv', 'a', 'b', 'c', 'd'].map(id => ({ id, name: id === 'tv' ? 'Living Room TV' : id }));
+  const page = count => <PublicAuthContext.Provider value={null}><MantineProvider><FleetContext.Provider value={{ devices: all.slice(0, count) }}>
+    <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal({ url })} destinations={destinations} onSent={onSent} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>;
+  const view = render(page(1));
+  for (const count of [2, 3, 4, 5]) view.rerender(page(count));
+  await screen.findByText('Living Room TV');
+  expect(describeShare).toHaveBeenCalledTimes(1);
+});

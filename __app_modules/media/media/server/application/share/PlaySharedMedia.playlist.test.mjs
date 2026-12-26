@@ -405,6 +405,24 @@ describe('playlist review fixes', () => {
   });
 });
 
+describe('the same list asked for again while it is being read', () => {
+  it('is one read, and every asker gets the answer; two other lists still fill the limit', async () => {
+    const src = source();
+    const answer = await src.playlist('x', { limit: 5 });
+    src.playlist.mockClear();
+    const finish = [];
+    src.playlist.mockImplementation(() => new Promise(resolve => finish.push(() => resolve(answer))));
+    const { useCase } = build({ src });
+    const ask = list => useCase.preview(`https://www.youtube.com/playlist?list=${list}`, { features: ['playlist'] });
+    const same = [ask(PL), ask(PL), ask(PL), ask(PL)];
+    const second = ask(`${PL}2`);
+    expect(await ask(`${PL}3`)).toMatchObject({ failure: 'playlist-unavailable' });
+    expect(src.playlist).toHaveBeenCalledTimes(2);
+    finish.forEach(done => done());
+    for (const found of await Promise.all([...same, second])) expect(found).toMatchObject({ kind: 'playlist', title: 'A list', count: 5 });
+  });
+});
+
 describe('the preview for a client that does not advertise playlists', () => {
   it('a bare playlist link is described by kind alone (the bare answer the router gave it before); a video in a list is just the video', async () => {
     const { useCase } = build();

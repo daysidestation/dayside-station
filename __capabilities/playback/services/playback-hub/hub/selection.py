@@ -5,7 +5,7 @@ Pure: no clock, no files. `now` is a datetime in the household's local time.
 import re
 from urllib.parse import quote
 
-DEFAULT_QUEUE_BASE = 'https://daylightlocal.kckern.net/api/v1/queue/plex/'
+DEFAULT_QUEUE_BASE = 'https://daysidestation.kckern.net/api/v1/queue/plex/'
 FIRE_WINDOW_SECONDS = 60
 
 DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')

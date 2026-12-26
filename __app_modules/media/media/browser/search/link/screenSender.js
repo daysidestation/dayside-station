@@ -13,6 +13,9 @@ import { PeekContext } from '../../peek/PeekContext.js';
 import mediaLink from './mediaLink.js';
 import zoomLink from './zoomLink.js';
 
+// The household's screens arrive one at a time; looking again for each would repeat a slow lookup.
+const SETTLE_MS = 150;
+
 // First match wins. A kind that must see the text before anything is looked up comes first.
 const kinds = [zoomLink, mediaLink];
 
@@ -39,11 +42,11 @@ export function useScreenSender(url) {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
-    findLink({ url, text: url }).kind.open({
+    const timer = setTimeout(() => findLink({ url, text: url }).kind.open({
       url, signal, devices: live.current.devices, nameOf: device => deviceName(device),
       controllerFor: id => live.current.peek.getController(id),
-    }).then(offer => settle({ state: offer ? 'ready' : 'none', offer }), () => settle({ state: 'failed' }));
-    return () => ctrl.abort();
+    }).then(offer => settle({ state: offer ? 'ready' : 'none', offer }), () => settle({ state: 'failed' })), SETTLE_MS);
+    return () => { clearTimeout(timer); ctrl.abort(); };
   }, [url, loading, known]);
 
   if (!url) return { state: 'idle' };
