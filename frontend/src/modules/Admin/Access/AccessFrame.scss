@@ -246,3 +246,50 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-tree-about .access-index { width: auto; min-width: min(100%, 520px); .access-index__number { width: auto; padding-left: 28px; padding-right: 0; } }
 .access-pane--tree .access-tree a { color: var(--ds-text-mid); text-decoration: none; &:hover, &:focus-visible { color: var(--ds-accent); } }
 .access-pane--tree .access-tree a[aria-current='page'] { color: var(--ds-text-high); }
+
+// ---- History: a timeline, one line a change, the detail beside it --------------
+.access.access--history { max-width: 1240px; }
+.access-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
+.access-history__beside { display: none; }
+.access-history--picked .access-history__list { display: none; }
+.access-history--picked .access-history__beside { display: block; }
+@container (min-width: 900px) {
+  .access-history { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+  .access-history .access-history__list, .access-history .access-history__beside { display: block; }
+  .access-history__beside { position: sticky; top: calc(var(--access-bar-height) + 22px); padding-left: 32px; border-left: 1px solid var(--ds-border); }
+  .access-history__back { display: none; }
+  // The line whose detail stands beside the list is marked only where the detail is beside it.
+  .access-history__day li > a[aria-current='true'] { background: var(--ds-surface-alt); .access-history__words { color: var(--ds-text-high); } }
+}
+.access-history__filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 6px; }
+.access-history__count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
+.access-history__about { display: inline-flex; align-items: baseline; gap: 10px; font-size: 0.875rem; }
+.access-history__day {
+  h2 { margin: 18px 0 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li > a {
+    display: grid; grid-template-columns: 52px 92px minmax(0, 1fr); gap: 0 12px; align-items: baseline;
+    padding: 5px 8px; margin: 0 -8px; border-radius: 4px;
+    font-size: 0.875rem; line-height: 1.4; color: var(--ds-text-mid); text-decoration: none;
+    &:hover { text-decoration: none; background: color-mix(in srgb, var(--ds-text-high) 4%, transparent); }
+  }
+  time { color: var(--ds-text-low); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
+}
+.access-history__label { color: var(--ds-text-low); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.access-history__words { color: var(--ds-text-mid); .access__flag { margin-left: 10px; } }
+.access-history__detail {
+  font-size: 0.875rem;
+  h2 { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; color: var(--ds-text-high); .access__flag { margin-left: 10px; vertical-align: 2px; } }
+  h3 { margin: 18px 0 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); .access__count { margin-left: 8px; font-weight: 400; } }
+}
+.access-history__when { font-size: 0.8125rem; color: var(--ds-text-low); }
+.access-history__sentence { color: var(--ds-text-high); max-width: 46ch; }
+.access-history__who { margin-top: 4px; color: var(--ds-text-mid); }
+.access-history__entities { margin-top: 12px; li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 10px; padding: 2px 0; } }
+.access-history__entity-kind { color: var(--ds-text-low); }
+.access-history__actions { li { padding: 1px 0; overflow-wrap: anywhere; } }
+.access-history__restore { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--ds-border); .access__job { margin-top: 8px; max-width: 46ch; } }
+.access-history__back { margin-bottom: 12px; font-size: 0.875rem; }
+@container (max-width: 560px) {
+  .access-history__day li > a { grid-template-columns: 48px minmax(0, 1fr); .access-history__label { display: none; } }
+}

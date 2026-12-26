@@ -344,33 +344,13 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__form-label { margin-bottom: 6px; font-size: 0.875rem; font-weight: 500; color: var(--ds-text-high); }
 .access__picker { margin: 0; padding: 0; border: 0; min-width: 0; }
 .access__revision { font-weight: 600; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
-.access__history-actions { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; }
 // A log: one line a revision, no rule between lines; what changed and the permissions it touched have a column each.
-.access__history .access__rows > li { grid-template-columns: 300px minmax(0, 1fr) minmax(120px, auto); padding: 5px 0; border: 0; }
-.access__history .access__rows { padding: 6px 0; border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border); }
-.access__history .access__rows > li:has(.access__flag) { padding: 8px 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--ds-border); }
-.access__history .access__row-why:has(.access__history-actions) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: baseline; }
-.access__history .access__history-actions { margin-top: 0; }
-.access__history .access__row-main { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; }
-.access__history .access__row-why { color: var(--ds-text-mid); }
 // The revision in force is the one that stands out; the rest are the record behind it.
-.access__history .access__revision { color: var(--ds-text-mid); }
-.access__history li:has(.access__flag) .access__revision { color: var(--ds-text-high); }
-.access__history li:has(.access__flag) .access__flag { background: color-mix(in srgb, var(--ds-accent) 22%, transparent); color: var(--ds-text-high); }
-.access__history .access__history-actions { font-size: 0.875rem; }
 // What a revision touched is detail: it takes the accent only when pointed at.
-.access .access__history .access__history-actions a { color: var(--ds-text-mid); &:hover { color: var(--ds-accent); } }
-@container (max-width: 760px) { .access__history .access__history-actions a { display: inline-block; padding: 6px 0; } }
-.access__history .access__rows > li > :last-child { justify-self: end; }
 @container (max-width: 760px) {
   .access__rows--edit > li, .access__split .access__rows--edit > li { grid-template-columns: minmax(0, 1fr); }
   .access__rows--edit > li > :last-child { justify-self: start; }
   // A revision and the way back to it share a line; what it was is under them.
-  .access__history .access__rows > li { grid-template-columns: minmax(0, 1fr) auto; }
-  .access__history .access__rows > li > .access__row-why, .access__history .access__rows > li > .access__row-why:has(.access__history-actions) { grid-column: 1 / -1; grid-row: 2; display: block; }
-  .access__history .access__rows > li { padding: 8px 0; }
-  .access__history .access__rows > li > :last-child { grid-column: 2; grid-row: 1; }
-  .access__history .access__row-main { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; }
 }
 .access__picker .access__row-main { align-items: center; gap: 2px 10px; }
 .access__group--settings { margin-top: 10px; > .access__rows { margin: 0 0 12px 18px; } }

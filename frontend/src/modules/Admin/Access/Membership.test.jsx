@@ -169,7 +169,9 @@ it('lists a change of membership in the history, in plain words, with nothing to
   await click(review().getByRole('button', { name: 'Publish' }));
   cleanup();
   render(inAdmin(<PolicyHistory />, { at: '/admin/access/history', path: '/admin/access/history' }));
-  const first = screen.getAllByRole('listitem')[0];
-  expect(first.textContent).toMatch(/^Place.*adult-three made an administrator by adult-one\./);
-  expect(within(first).queryByRole('button')).toBeNull();
+  const first = document.querySelector('.access-history__day li');
+  expect(first.textContent).toMatch(/Place.*adult-one made adult-three an administrator\./);
+  // A change of place is not a revision: there is nothing to restore.
+  expect(screen.getByText(/A change of place is not a revision of the policy/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
 });

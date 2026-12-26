@@ -13,7 +13,7 @@ import AccessNotFound from './AccessNotFound.jsx';
 import { NewRolePage, useRoleDraft } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
 import { lockOf } from './usePolicyEditing.js';
-import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures } from './accessFixtures.js';
+import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures, setOlderServer } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
 
 const POLICY = '=api/v1/admin/access';
@@ -349,29 +349,69 @@ it('creates a custom role whose id comes from its name and does not collide', as
   expect(screen.getByRole('link', { name: 'the role’s page' }).getAttribute('href')).toBe('/admin/access/role/story-reader');
 });
 
-it('lists the saved revisions newest first and goes back to one through the same review', async () => {
-  const { container } = open(<PolicyHistory />, '/admin/access/history', '/admin/access/history');
-  const rows = [...container.querySelectorAll('.access__history .access__rows > li')];
-  expect(rows.map(row => row.querySelector('.access__revision').textContent)).toEqual(['Revision 4', 'Revision 3', 'Revision 2', 'Revision 1']);
-  expect(within(rows[0]).getByText('current')).toBeTruthy();
-  expect(within(rows[0]).queryByRole('button')).toBeNull();
-  expect(rows[0].textContent).toMatch(/Changed access for 1 person\./);
-  expect(rows[3].textContent).toMatch(/Saved when Warn was switched on, from the member profiles and each permission’s default roles\./);
-  await click(within(rows[1]).getByRole('button', { name: 'Restore' }));
+const HISTORY_AT = '/admin/access/history';
+const lines = () => [...document.querySelectorAll('.access-history__day li > a')];
+const detail = () => within(screen.getByRole('article', { name: 'What it changed' }));
+
+it('shows the saved changes as a timeline: a day, then one line a change in the server’s words, newest first, and no box', () => {
+  const { container } = open(<PolicyHistory />, HISTORY_AT, HISTORY_AT);
+  expect(lines().map(line => line.querySelector('.access-history__label').textContent)).toEqual(['Revision 4', 'Revision 3', 'Revision 2', 'Revision 1']);
+  expect(lines()[1].querySelector('.access-history__words').textContent).toBe('Gave the role Helper (helper) to adult-three and teen-one.');
+  expect(within(lines()[0]).getByText('current')).toBeTruthy();
+  // Three days of changes, each under its own heading.
+  expect(container.querySelectorAll('.access-history__day > h2')).toHaveLength(3);
+  // The line has nothing to press but itself: Restore is in one place, beside the list.
+  expect(container.querySelectorAll('.access-history__list button')).toHaveLength(0);
+  expect(screen.queryAllByRole('button', { name: 'Restore' }).length).toBeLessThanOrEqual(1);
+});
+
+it('opens the newest change beside the list, and another when its line is chosen, with the one Restore', async () => {
+  open(<PolicyHistory />, HISTORY_AT, HISTORY_AT);
+  expect(detail().getByRole('heading', { level: 2 }).textContent).toBe('Revision 4current');
+  expect(detail().getByText('This is the policy in use now.')).toBeTruthy();
+  expect(detail().queryByRole('button', { name: 'Restore' })).toBeNull();
+  await click(lines()[1]);
+  expect(lines()[1].getAttribute('aria-current')).toBe('true');
+  expect(detail().getByRole('heading', { level: 2 }).textContent).toBe('Revision 3');
+  expect(detail().getByText('Access changed for 2 people.')).toBeTruthy();
+  expect(detail().getByRole('link', { name: 'Helper' }).getAttribute('href')).toBe('/admin/access/role/helper');
+  expect(detail().getByRole('link', { name: 'school.reports.write' })).toBeTruthy();
+  await click(detail().getByRole('button', { name: 'Restore' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'restore', sourceRevision: 3, householdId: 'home' } }]);
   expect(review().getByRole('heading', { name: 'Restore revision 3' })).toBeTruthy();
-  expect(review().getByText('loses').parentElement.textContent).toBe('loses 1 permission in finance');
   await click(review().getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toHaveLength(1);
   expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
 });
 
-it('shows the history read-only in Off, and refused to somebody who is not an administrator', () => {
-  open(<PolicyHistory />, '/admin/access/history', '/admin/access/history', { [POLICY]: policyInOff() });
+it('keeps the timeline to one kind or one entity, said in the address, and says how many are shown', async () => {
+  open(<PolicyHistory />, `${HISTORY_AT}?kind=role&id=helper`, HISTORY_AT);
+  expect(lines().map(line => line.querySelector('.access-history__label').textContent)).toEqual(['Revision 3', 'Revision 2']);
+  expect(screen.getByRole('status').textContent).toBe('2 of 4 changes');
+  expect(screen.getByRole('combobox', { name: 'Which one' }).value).toBe('helper');
+  await click(screen.getByRole('radio', { name: 'People' }));
+  expect(lines().map(line => line.querySelector('.access-history__label').textContent)).toEqual(['Revision 4', 'Revision 3']);
+  cleanup();
+  // A permission's page sends here with the permission to keep to.
+  open(<PolicyHistory />, `${HISTORY_AT}?kind=permission&id=finance.reports.read`, HISTORY_AT);
+  expect(lines()).toHaveLength(1);
+});
+
+it('offers no filter and keeps its own words for a server whose history does not name what changed', () => {
+  setOlderServer(true);
+  open(<PolicyHistory />, HISTORY_AT, HISTORY_AT);
+  expect(screen.queryByRole('radiogroup', { name: 'Changes to' })).toBeNull();
+  expect(lines()[0].querySelector('.access-history__words').textContent).toBe('Changed access for 1 person.current');
+  expect(lines()[3].textContent).toMatch(/Saved when Warn was switched on, from the member profiles and each permission’s default roles\./);
+  setOlderServer(false);
+});
+
+it('shows the history read-only in Off, and refused to somebody who is not an administrator', async () => {
+  open(<PolicyHistory />, `${HISTORY_AT}?rev=receipt-3`, HISTORY_AT, { [POLICY]: policyInOff() });
   expect(screen.getByText(/The station is in Off/)).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Restore' }).every(button => button.disabled)).toBe(true);
   cleanup();
-  open(<PolicyHistory />, '/admin/access/history', '/admin/access/history', { 'api/v1/admin/access': 403 });
+  open(<PolicyHistory />, HISTORY_AT, HISTORY_AT, { 'api/v1/admin/access': 403 });
   expect(screen.getByRole('alert').textContent).toMatch(/Only an administrator can read the access model/);
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
 });
