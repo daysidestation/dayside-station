@@ -5,7 +5,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, kindOfOperation, linkTo } from './accessLinks.js';
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
-import { AccessProblem, EntityLink, Section, soft } from './EntityPage.jsx';
+import { AccessProblem, EntityLink, Section, soft, softId } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
 import { useBuiltInGives } from './builtInGives.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
@@ -183,7 +183,7 @@ function PermissionBranch({ at }) {
             <Link className="access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link><span className="access__count">{child.stats.permissions.toLocaleString()}</span></th></tr>;
           const quiet = row.holders?.people === 0 && !row.holders?.screens && !row.holders?.services;
           return <tr key={child.key}>
-            <th scope="row" style={{ '--depth': depth }}><Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })}>{row.id}</Link></th>
+            <th scope="row" style={{ '--depth': depth }}><Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>{softId(row.id)}</Link></th>
             <td>{(row.effects ?? []).join(', ')}</td>
             {show.sensitive && <td>{row.sensitive ? TREE.sensitiveWord : ''}</td>}
             {show.roles && <td className="access-index__wide">{rolesOf(child).map(role => PLACE[role]).join(', ')}</td>}
@@ -199,7 +199,7 @@ function PermissionBranch({ at }) {
           const row = child.leaf;
           const roles = rolesOf(child);
           return <tr key={child.key}>
-            <th scope="row">{row ? <Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })}>{row.id}</Link>
+            <th scope="row">{row ? <Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>{softId(row.id)}</Link>
               : <Link className="access-index__name access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link>}</th>
             {show.count && <td className="access-index__number">{row ? '' : child.stats.permissions.toLocaleString()}</td>}
             <td>{(row ? row.effects ?? [] : Object.entries(child.stats.effects).filter(([, count]) => count).map(([effect]) => effect)).join(', ')}</td>

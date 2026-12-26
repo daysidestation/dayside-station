@@ -8,7 +8,7 @@ import { useAccessRead } from './useAccessModel.js';
 import { useNameOf } from './accessShell.js';
 
 // What Enforce would refuse, read back from the warning log: on the Overview
-// for the whole house, and on a caller's, an operation's, a permission's or a role's
+// for the whole house, and on a caller's, an operation's, a permission's, a role's or a group's
 // page for that one thing. __docs/reference/iam/access-model.md
 
 export const PERIODS = Object.entries(REFUSAL.period).map(([value, { label, words }]) => ({ value, label, words }));
@@ -17,10 +17,10 @@ const GROUP_PAGE = 10;
 /** The server keeps one answer for thirty seconds; a published change shows in the log after that. */
 export const REREAD_AFTER_MS = [35_000, 70_000];
 
-/** The route that answers for a scope: `{ callerKind, callerId }`, `{ operation }`, `{ permission }`, `{ role }` or the whole house. */
+/** The route that answers for a scope: `{ callerKind, callerId }`, `{ operation }`, `{ permission }`, `{ role }`, `{ group }` or the whole house. */
 export function refusalsPath(scope = {}, since = '24h') {
   const query = new URLSearchParams({ since });
-  for (const key of ['callerKind', 'callerId', 'operation', 'permission', 'role']) if (scope[key]) query.set(key, scope[key]);
+  for (const key of ['callerKind', 'callerId', 'operation', 'permission', 'role', 'group']) if (scope[key]) query.set(key, scope[key]);
   if (scope.limit) query.set('limit', String(scope.limit));
   return `${ACCESS_API}/refusals?${query}`;
 }
@@ -451,7 +451,7 @@ export function PeriodRoutes({ resource, since }) {
 
 const SCOPE = REFUSAL.scope;
 /** Which of who asked and the API the list around a row has not already said. */
-const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'caller', permission: 'both', role: 'both' };
+const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'caller', permission: 'both', role: 'both', group: 'both' };
 
 /**
  * The block on an entity's page. `kind` and `id` name the entity. `published`
@@ -461,7 +461,7 @@ const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'c
  */
 export default function RefusalsFor({ kind, id, model, published = null, unjudged = false, quiet = false }) {
   const [since, setSince] = useState('24h');
-  const scope = kind === 'operation' ? { operation: id } : kind === 'permission' ? { permission: id } : kind === 'role' ? { role: id } : { callerKind: kind, callerId: id };
+  const scope = ['operation', 'permission', 'role', 'group'].includes(kind) ? { [kind]: id } : { callerKind: kind, callerId: id };
   const resource = useRefusals({ ...scope, limit: 500 }, since, Boolean(model) && !quiet);
   // The editor forgets its last publish when the next change starts; the note and the re-reads outlive that.
   const [saved, setSaved] = useState(null);

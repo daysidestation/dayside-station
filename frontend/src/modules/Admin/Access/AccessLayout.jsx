@@ -5,10 +5,11 @@ import { useClickOutside, useHotkeys } from '@mantine/hooks';
 import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_API, ACCESS_HOME, HISTORY_PATH, LIST_PATH, MODE_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
+import { ACCESS_API, ACCESS_HOME, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
 import { useAccessEntity, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { BAR, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, TREE } from './words.js';
+import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, TREE } from './words.js';
 import { Shell, useNameOf, useWide } from './accessShell.js';
+import { groupName } from './groups.js';
 import { TreePane } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
@@ -28,7 +29,8 @@ export const DESTINATIONS = [
 const FLAT = DESTINATIONS.flat();
 const MODE_WORD = MODE.name;
 // An entity's address names its kind in the singular; its place in the bar is the list of that kind.
-const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', role: 'role', permission: 'permission', operation: 'operation', view: 'view' };
+const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', role: 'role', permission: 'permission', operation: 'operation', view: 'view',
+  group: 'person', groups: 'person' };
 
 /** Which destination an address belongs to: its own list, or the list of the entity it shows. */
 export function destinationOf(pathname) {
@@ -48,7 +50,7 @@ function useNames(model) {
     for (const row of household.data?.members ?? []) if (row.display_name && row.display_name !== row.username) names.set(`person:${row.username}`, row.display_name);
     for (const row of model?.index?.screens ?? []) if (row.label && row.label !== row.id) names.set(`screen:${row.id}`, row.label);
     for (const row of model?.index?.services ?? []) if (row.label && row.label !== row.id) names.set(`service:${row.id}`, row.label);
-    return (kind, id) => names.get(`${kind}:${id}`) ?? null;
+    return (kind, id) => (kind === 'group' ? groupName(id) : names.get(`${kind}:${id}`) ?? null);
   }, [household.data, model]);
 }
 
@@ -163,6 +165,9 @@ export function treeBesideOf(pathname) {
 export function besideOf(pathname) {
   const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
   if ([ACCESS_HOME, first, rest.join('/')].join('/') === NEW_ROLE_PATH) return { kind: 'role', id: null };
+  // A group stands with the people it is made of.
+  if (first === 'group' && rest.length) return { kind: 'person', id: null, group: decodeURIComponent(rest.join('/')) };
+  if ([ACCESS_HOME, first, rest.join('/')].join('/') === NEW_GROUP_PATH) return { kind: 'person', id: null, group: null };
   return LISTED.includes(first) && rest.length ? { kind: first, id: decodeURIComponent(rest.join('/')) } : null;
 }
 
@@ -177,6 +182,9 @@ function useCrumbs() {
   useBreadcrumbLabel(LIST_PATH.operation, KIND.operation.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/view`, KIND.view.many);
   useBreadcrumbLabel(NEW_ROLE_PATH, ROLE_EDIT.newRole);
+  useBreadcrumbLabel(`${ACCESS_HOME}/group`, GROUP.many);
+  useBreadcrumbLabel(`${ACCESS_HOME}/groups`, GROUP.many);
+  useBreadcrumbLabel(NEW_GROUP_PATH, GROUP.new);
 }
 
 /**
@@ -199,7 +207,7 @@ export default function AccessLayout() {
       <AccessBar model={model.data} />
       {/* With room for both, the list of a kind stays beside whichever of its pages is open. */}
       <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
-        {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} />}
+        {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
         {treed && <TreePaneFor treed={treed} />}
         <div className="access-shell__page"><Outlet /></div>
       </div>
@@ -216,5 +224,5 @@ function TreePaneFor({ treed }) {
 
 /** An entity address without an id (the kind crumb) opens the list of that kind. */
 export function ToList({ kind }) {
-  return <Navigate to={LIST_PATH[kind]} replace />;
+  return <Navigate to={LIST_PATH[kind] ?? GROUPS_PATH} replace />;
 }

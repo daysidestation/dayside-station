@@ -71,6 +71,9 @@ export const soft = text => (typeof text === 'string'
   ? text.split('/').flatMap((part, index, parts) => [/\S$/.test(parts[index - 1] ?? '') ? <wbr key={index} /> : null, parts.length - 1 > index ? `${part}/` : part])
   : text);
 
+/** A permission's id with a place to break after each dot, under the same rule. */
+export const softId = id => id.split(/(?<=\.)/).flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
+
 /**
  * A neighbour, always through linkTo. A person, a screen, a service or a role
  * is shown by its name with the id muted beside it; anything without a name is
@@ -79,7 +82,8 @@ export const soft = text => (typeof text === 'string'
  */
 export function EntityLink({ kind, id, children, label, mono = true, bare = false }) {
   const name = useNameOf()(kind, id);
-  if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })} aria-label={label}>{children ?? id}</Link>;
+  const plain = children == null && kind === 'permission';
+  if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })} aria-label={label ?? (plain ? id : undefined)}>{children ?? (plain ? softId(id) : id)}</Link>;
   return <span className="access__named"><Link to={linkTo({ kind, id })}>{name}</Link>{!bare && <span className="access__id access__named-id">{id}</span>}</span>;
 }
 

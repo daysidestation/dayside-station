@@ -1,15 +1,16 @@
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
-import { fixtureModel, policyInOff } from './accessFixtures.js';
+import { fixtureModel, policyInOff, resetFixtures, seedGroups } from './accessFixtures.js';
 import { fixtureResource, inAccess } from './accessTestKit.jsx';
 import { DEAD_WORDS } from './words.js';
 
-afterEach(cleanup);
+beforeEach(() => seedGroups());
+afterEach(() => { cleanup(); resetFixtures(); });
 
 // Every page of the view, on the invented household. Ids in the fixtures are server data, not copy: they are taken out before the check.
 const PAGES = [
@@ -35,12 +36,15 @@ const PAGES = [
   ['a service', '/admin/access/service/relay-one'],
   ['the history', '/admin/access/history'],
   ['a new role', '/admin/access/roles/new'],
+  ['a group', '/admin/access/group/policy.weekend-helpers'],
+  ['a group not made here', '/admin/access/group/imported-list'],
+  ['a new group', '/admin/access/groups/new'],
   ['an address with no page', '/admin/access/nothing/here'],
 ];
 const MODES = {
-  warn: { 'api/v1/admin/access/model': { ...fixtureModel, policySaved: true, policyRevision: 4 } },
-  off: { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off' }, '=api/v1/admin/access': policyInOff() },
-  enforce: { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'enforce', policySaved: true, policyRevision: 4 } },
+  warn: () => ({ 'api/v1/admin/access/model': { ...fixtureModel, policySaved: true, policyRevision: 4 } }),
+  off: () => ({ 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off' }, '=api/v1/admin/access': policyInOff() }),
+  enforce: () => ({ 'api/v1/admin/access/model': { ...fixtureModel, mode: 'enforce', policySaved: true, policyRevision: 4 } }),
 };
 
 /** What a person reads or hears: the text, and the names of controls. Ids, paths and addresses are data. */
@@ -53,7 +57,7 @@ function said(container) {
 
 for (const [mode, overrides] of Object.entries(MODES)) {
   it.each(PAGES)(`shows no dead word on %s in ${mode}`, (_name, at) => {
-    resource.mockImplementation(fixtureResource(overrides));
+    resource.mockImplementation(fixtureResource(overrides()));
     const { container } = render(inAccess(at));
     for (const details of container.querySelectorAll('details')) details.open = true;
     const text = said(container);

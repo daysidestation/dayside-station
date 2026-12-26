@@ -69,7 +69,7 @@ function MadeOf({ data, stored, editing, state, edit }) {
         const members = (policy.groups ?? []).find(group => group.id === row.subject.id)?.personIds ?? [];
         return <li key={row.id} className="access-through__row">
           <span className="access-through__label">{ROLE_PAGE.group}</span>
-          <span className="access-through__value"><span className="access__id">{row.subject.id}</span>
+          <span className="access-through__value"><EntityLink kind="group" id={row.subject.id} />
             {row.resource && <span className="access__row-note">{PERSON.onlyOn(row.resource)}</span>}
             {members.length ? <LinkRun kind="person" ids={members} /> : <span className="access__none">{ROLE_PAGE.emptyGroup}</span>}</span>
           {edit && <span className="access-through__edit"><Button size="compact-xs" variant="subtle" disabled={blocked} aria-label={ROLE_PAGE.takeFromGroup(row.subject.id)}
