@@ -1,7 +1,7 @@
 // @vitest-environment node
 // A release adds one ordinary action to a service by following the API
 // playbook. Two households keep their saved policies across the upgrade. Every
-// step below uses the real policy store, administration API and request guard.
+// step below uses the real policy store, Admin and Explorer APIs and request guard.
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import request from 'supertest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
+import { createApiExplorerRouter } from '#api/v1/routers/apiExplorer.mjs';
 import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import { createAdministration, mountAdministration, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
 import { createAccessFoundation } from './foundation.mjs';
@@ -19,6 +20,12 @@ import { inventory } from './operationInventory.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 
 const account = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+const adminActions = ['admin.enter', 'grants.change'];
+const explorerActions = ['explorer.view', 'explorer.simulate'];
+const existingActions = [
+  ...adminActions.map(id => ({ id, ...account, authority: 'admin' })),
+  ...explorerActions.map(id => ({ id, ...account })),
+];
 const homes = ['home', 'other'];
 // A person lives in one household, so each household has its own four people.
 const people = {
@@ -37,7 +44,7 @@ const explain = (error, _req, res, _next) => res.status(500).json({ error: error
 async function boot(version) {
   const dataService = new DataService({ configService });
   const catalog = new ActionCatalog([
-    ...['admin.enter', 'grants.change'].map(id => ({ id, ...account, authority: 'admin' })),
+    ...existingActions,
     ...names[version].map(name => ({ id: `laundry.${name}`, ...account })),
   ]);
   const runtime = createAccessFoundation({ dataService, configService, catalog });
@@ -51,7 +58,8 @@ async function boot(version) {
   const guard = createAccessGuard({ catalog, accessService: runtime.accessService, modeFor: () => 'enforce',
     authorization: ports => createAuthorization({ catalog, accessService: runtime.accessService, ...ports }),
     resolveContext: req => req.identity ? { ...req.identity, surface: 'browser' } : null });
-  const resource = req => ({ type: 'router', id: 'washer', householdId: req.query.household ?? req.identity.householdId });
+  const target = householdId => ({ type: 'router', id: 'washer', householdId });
+  const resource = req => target(req.query.household ?? req.identity.householdId);
   const answer = (_req, res) => res.json({ running: started });
   const run = (_req, res) => { started += 1; res.json({ running: started }); };
   const identify = (req, _res, next) => {
@@ -86,10 +94,17 @@ async function boot(version) {
   const administration = createAdministration({ ...runtime, history: () => [], current: () => true, eligibleTargets: async () => [],
     householdWide: entry => entry.resourceType === 'router', permissions, services: () => [],
     actions: householdId => permissions().map(entry => ({ ...catalog.action(entry.id), serviceId: entry.serviceId, effects: entry.effects,
-      resource: { type: entry.resourceType, id: null, householdId }, editable: false })) });
+      resource: target(householdId), editable: false })) });
   const admin = express().use(express.json(), identify);
+  admin.use('/explorer', createApiExplorerRouter({ ...runtime, current: () => true, roleIds: () => [],
+    resolveTarget: ctx => target(ctx.householdId) }));
   admin.use(mountAdministration(express.Router(), administration)).use(explain);
   const as = (who, home = 'home') => ({
+    catalog: async () => (await request(admin).get('/explorer/catalog').set('X-Fixture-Account', `${home}/${who}`).expect(200)).body,
+    simulate: (operationId, params = {}) => request(admin).post('/explorer/explain').set('X-Fixture-Account', `${home}/${who}`)
+      .send({ operationId, variant: '', params }),
+    review: (action, revision) => request(admin).post('/effective').set('X-Fixture-Account', `${home}/${who}`)
+      .send({ action, subject: { kind: 'person', id: who }, resource: target(home), revision }),
     read: (query = '') => request(capture.result).get('/laundry/read' + query).set('X-Fixture-Account', `${home}/${who}`),
     start: (query = '') => request(capture.result).post('/laundry/start' + query).set('X-Fixture-Account', `${home}/${who}`),
   });
@@ -117,14 +132,20 @@ beforeEach(() => {
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
     homes: homes.map((householdId, index) => ({ householdId, primary: index === 0, personIds: Object.keys(people[householdId]) })) });
-  const catalog = new ActionCatalog(['admin.enter', 'grants.change'].map(id => ({ id, ...account, authority: 'admin' })));
+  const catalog = new ActionCatalog(existingActions);
   const runtime = createAccessFoundation({ dataService, configService, catalog });
   for (const householdId of homes) {
     runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1,
       members: Object.entries(people[householdId]).map(([personId, roles]) => ({ householdId, personId, accountId: `${householdId}.${personId}`,
         storageKey: personId, ageClass: 'adult', active: true, revision: 1, roles })) });
-    runtime.policies.activate(householdId, 0, { roles: [], groups: [], grants: ['admin.enter', 'grants.change'].map(id => ({
-      id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
+    // Every signed-in participant can ask Explorer. The catalog must still
+    // filter each operation by the caller's current grants.
+    const grant = (action, role) => ({ id: role + '.' + action, action, scope: 'household',
+      effect: 'allow', grantee: { kind: 'role', id: role } });
+    runtime.policies.activate(householdId, 0, { roles: [], groups: [], grants: [
+      ...adminActions.map(action => grant(action, 'admin')),
+      ...explorerActions.flatMap(action => [grant(action, 'admin'), grant(action, 'member')]),
+    ] });
   }
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -139,18 +160,37 @@ it('carries a new service action from release to use, denial, revocation and res
   await before.as('pat').read().expect(200);
   await before.as('kim').read().expect(200);
   expect(before.permissions().map(row => row.id)).not.toContain('laundry.start');
+  const original = await before.as(owners.home).catalog();
+  expect(original.openApi.paths['/laundry/read'].get).toBeTruthy();
+  expect(original.openApi.paths['/laundry/start']).toBeUndefined();
 
   // The release arrives. The administration API lists the action by itself.
   const after = await boot('v2');
   const listed = await after.inspect('home');
   expect(listed.roleActions).toContain('laundry.start');
   expect(listed.roles.find(role => role.id === 'admin').direct).toContain('laundry.start');
+  const discovered = await after.as(owners.home).catalog();
+  const start = discovered.openApi.paths['/laundry/start'].post;
+  const operationId = start['x-dayside-iam'].registeredOperationId ?? start.operationId;
+  expect(discovered.permissions.find(row => row.id === 'laundry.start').operations)
+    .toContainEqual(expect.objectContaining({ operationId }));
+  const previewed = await after.as(owners.home).simulate(operationId).expect(200);
+  expect(previewed.body).toMatchObject({ mode: 'simulation', effect: 'allow', conditional: false, policyRevision: listed.revision });
+  const reviewed = await after.as(owners.home).review('laundry.start', listed.revision).expect(200);
+  expect(reviewed.body).toMatchObject({ effect: previewed.body.effect, reason: previewed.body.reason,
+    policyRevision: listed.revision, conditional: false });
+  expect(started).toBe(0);
 
   // Administrators gain it. Members and both limited roles do not.
   await after.anonymous().expect(401);
   for (const who of ['ola', 'ada']) await after.as(who).start().expect(200);
   expect(started).toBe(2);
   for (const who of ['pat', 'kim']) {
+    const restricted = await after.as(who).catalog();
+    expect(restricted.openApi.paths['/laundry/read'].get).toBeTruthy();
+    expect(restricted.openApi.paths['/laundry/start']).toBeUndefined();
+    expect(restricted.permissions.map(row => row.id)).not.toContain('laundry.start');
+    await after.as(who).simulate(operationId).expect(404);
     await after.as(who).read().expect(200);
     await after.as(who).start().expect(403);
   }
@@ -160,11 +200,18 @@ it('carries a new service action from release to use, denial, revocation and res
   await after.change(saveRole('starter', ['laundry.start']));
   const preview = await after.change(saveRole('viewer', ['laundry.read'], [], ['starter']));
   expect(preview.changes).toContainEqual(expect.objectContaining({ subject: { kind: 'person', id: 'pat' }, action: 'laundry.start' }));
+  expect((await after.as('pat').catalog()).openApi.paths['/laundry/start'].post).toEqual(start);
+  const inherited = await after.as('pat').simulate(operationId).expect(200);
+  expect(inherited.body).toMatchObject({ mode: 'simulation', effect: 'allow', conditional: false });
+  expect(started).toBe(2);
   await after.as('pat').start().expect(200);
   await after.as('kim').start().expect(403);
   expect(started).toBe(3);
 
   // The other household is unaffected, and nobody reaches across.
+  expect((await after.as('paz', 'other').catalog()).openApi.paths['/laundry/start']).toBeUndefined();
+  expect((await after.as('amir', 'other').catalog()).openApi.paths['/laundry/start'].post).toEqual(start);
+  await after.as('ada').simulate(operationId, { household: 'other' }).expect(403);
   await after.as('paz', 'other').start().expect(403);
   await after.as('amir', 'other').start().expect(200);
   await after.as('ada').start('?household=other').expect(404);
@@ -174,9 +221,12 @@ it('carries a new service action from release to use, denial, revocation and res
   const restarted = await boot('v2');
   await restarted.as('pat').start().expect(200);
   await restarted.change({ kind: 'revoke', assignmentId: 'pat.viewer' });
+  await restarted.as('pat').simulate(operationId).expect(404);
+  expect((await restarted.as('pat').catalog()).openApi.paths['/laundry/start']).toBeUndefined();
   await restarted.as('pat').start().expect(403);
   await restarted.as('pat').read().expect(403);
   const again = await boot('v2');
+  await again.as('pat').simulate(operationId).expect(404);
   await again.as('pat').start().expect(403);
   await again.as('kim').read().expect(200);
   expect(started).toBe(5);

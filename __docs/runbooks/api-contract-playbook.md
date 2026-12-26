@@ -167,6 +167,12 @@ Keep the [deployment settings](../reference/iam/api-contracts.md#deployment-sett
 
 ## Rehearsal exercise
 
+The [upgrade test](../../__backend/src/5_composition/access/newActionAcceptance.test.mjs) adds an action to a service in two disposable households. It compares Admin's decision with Explorer's simulation, checks the filtered OpenAPI document before and after inheritance, and counts actual effects. Revocation hides the action on the next request and after restart.
+
+```sh
+npm run test:file -- __backend/src/5_composition/access/newActionAcceptance.test.mjs
+```
+
 Use a separate clean checkout and discard the following sample changes afterward. Record its starting revision, make the isolated baseline capture from section 1 and run the scaffold commands for the two affected owners.
 
 ```sh
