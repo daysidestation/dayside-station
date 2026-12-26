@@ -18,6 +18,7 @@ import { liveSend, liveSendRefusal, liveTopicRefusal } from '#apps/auth/liveTopi
 import { sharedScreenArea, sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
+import { nfcContracts } from './deviceDispatch.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
@@ -46,6 +47,30 @@ function cached(clock, lifetimeMs, read) {
 }
 
 /** The rules as they would apply, reading live data and writing none. */
+const meetingActions = new Set(['device.meetings.read', 'device.meetings.join']);
+const deviceContractRecords = ['auth/nfc-contract-active', 'auth/nfc-contract-review'];
+
+/**
+ * Says whether a route will be left without a contract. With contracts on, enforcement
+ * refuses whatever no installed contract declares, and the device contract is installed
+ * only once its review is filed. Until then just its two meeting permissions are.
+ * __docs/reference/iam/api-contracts.md
+ */
+export function routesWithoutContract({ dataService, clock, contractsOn = () => process.env.DAYSIDE_IAM_CONTRACTS === '1',
+  manifests = () => loadContractManifests(nfcContracts.owners), expand = expandContractManifest }) {
+  let routes;
+  const filed = cached(clock, 5000, () => deviceContractRecords.some(path => dataService.system.readStrictEntry(path).found));
+  return operation => {
+    if (!contractsOn() || filed('device')) return false;
+    routes ??= new Set(manifests().flatMap(manifest => expand(manifest).declaration?.operations ?? [])
+      .filter(entry => !meetingActions.has(entry.action)).map(entry => entry.operation));
+    return routes.has(operation);
+  };
+}
+
+// A key the phone was enrolled with. The token an older build holds is not one, and enforcement refuses it.
+const enrolledKey = /^Bearer dlsc1~\S+$/;
+
 export function createJudgeRuntime({ configService, dataService, clock }) {
   const primary = configService.getDefaultHouseholdId();
   const foundation = createAccessFoundation({ configService, dataService, clock, logger: null,
@@ -89,6 +114,7 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
       }
       catalog.permissions = () => permissions;
     },
+    withoutContract: routesWithoutContract({ dataService, clock }),
     eligibilityConflicts: () => false,
     // Whose records they are, and no way to open them.
     personData: { personalStore: ({ ownerId, personId }) => {
@@ -192,6 +218,8 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       roles: copy.authIdentity?.membership.roles ?? null, device: req.get('X-Dayside-Device'),
     };
     if (row.unavailable) return null;
+    // No contract will cover this route, so enforcement refuses it whoever asks.
+    if (runtime.withoutContract?.(row.mountedOperation ?? row.operation)) return { ...about, effect: 'refuse', reason: 'no_rule_for_route' };
     // A key issued ahead of time is judged by the same list that enforcement uses.
     const service = await serviceFor(copy);
     if (service) {
@@ -224,9 +252,10 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
     // These carry a proof of their own, which only their handler can check.
     if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked' };
-    // The handler checks the phone's own token or signature. It has answered, so what the
-    // phone showed was right. An inbox request with no token is let in only until enforcement.
-    if (rule.deviceBinding === 'notification' || (rule.deviceBinding === 'phone' && /^Bearer \S+$/i.test(req.get('Authorization') ?? ''))) {
+    // The handler checks the phone's own key or signature. It has answered, so what the
+    // phone showed was right. An inbox request with no key, or with the token of a phone
+    // that was never enrolled, is let in only until enforcement.
+    if (rule.deviceBinding === 'notification' || (rule.deviceBinding === 'phone' && enrolledKey.test(req.get('Authorization') ?? ''))) {
       copy.verifyWorkload = async () => null;
     }
     const refused = await refusalFor(rule, copy);

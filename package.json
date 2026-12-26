@@ -108,6 +108,7 @@
     "api:scaffold": "node scripts/access/scaffold-api-contract.mjs",
     "api:contracts:check": "node scripts/access/check-api-contracts.mjs --mode local",
     "api:contracts:ci": "node scripts/access/check-api-contracts.mjs --mode ci --out /tmp/api-contract-coverage.json",
+    "access:differential": "node scripts/access/differential/run.mjs",
     "audit:fs": "node tools/scripts/audit-direct-fs-imports.mjs",
     "audit:layers": "node tools/scripts/audit-layer-imports.mjs",
     "audit:owners": "node tools/scripts/audit-owner-boundaries.mjs",

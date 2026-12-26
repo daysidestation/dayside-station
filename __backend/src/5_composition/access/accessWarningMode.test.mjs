@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
-import { appOf, createWarningMode, watchRoutes } from './accessWarningMode.mjs';
+import { appOf, createJudge, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
@@ -71,4 +71,58 @@ it('names the page that asked, or the kind of program when there is no page', ()
   expect(from({ 'User-Agent': 'curl/8.5.0' })).toBe('program:script');
   expect(from({ 'User-Agent': 'Mozilla/5.0 (X11)' })).toBe('browser');
   expect(from({})).toBeNull();
+});
+
+// What the judge needs of the rules, and no more: nobody is signed in and no key is a service's.
+function judgeOf({ rule = null, withoutContract = () => false, authorize = (_rule, _req, _res, next) => next() } = {}) {
+  const runtime = { primary: 'home', identityFor: () => null, withoutContract, accessService: {} };
+  return createJudge({ runtime, rules: { ruleFor: () => rule, authorize }, appRoutes: {} });
+}
+const asked = (operation, headers = {}) => {
+  const [method, path] = operation.split(' ');
+  const req = { method, originalUrl: path, path, headers, get: name => headers[name] };
+  return { layer: {}, row: { operation, surfaceId: 'http.sample' }, req, params: {} };
+};
+
+it('refuses a route that no contract will cover, as enforcement does', async () => {
+  const route = 'GET /api/v1/sample-approvals/screens';
+  const open = await judgeOf()(asked(route));
+  expect(open.effect).toBe('allow');
+  const closed = await judgeOf({ withoutContract: operation => operation === route })(asked(route));
+  expect(closed).toMatchObject({ effect: 'refuse', reason: 'no_rule_for_route', route });
+});
+
+it('knows which routes the device contract leaves uncovered until its review is filed', () => {
+  const manifests = () => [{ version: 1, owner: 'sample-owner', permissions: [], operations: [
+    { operation: 'POST /api/v1/sample/:deviceId/taps', action: 'sample.taps.submit' },
+    { operation: 'GET /api/v1/sample/:deviceId/meetings', action: 'device.meetings.read' },
+  ] }];
+  let filed = [];
+  let on = true;
+  let now = 0;
+  const dataService = { system: { readStrictEntry: path => ({ found: filed.includes(path) }) } };
+  const uncovered = routesWithoutContract({ dataService, clock: () => now, contractsOn: () => on, manifests,
+    expand: manifest => ({ declaration: manifest }) });
+  expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(true);
+  // The meeting permissions are installed with or without the review.
+  expect(uncovered('GET /api/v1/sample/:deviceId/meetings')).toBe(false);
+  expect(uncovered('GET /api/v1/elsewhere')).toBe(false);
+  on = false;
+  expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
+  on = true;
+  filed = ['auth/nfc-contract-review'];
+  now = 60_000;
+  expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
+});
+
+it('lets a phone into its inbox with the key it was enrolled with, and not with an older token', async () => {
+  const rule = { action: 'device.inbox.write', deviceBinding: 'phone', policy: { callerKinds: ['device'] } };
+  // The enforcing check: a phone is whoever its verified key says it is.
+  const authorize = (_rule, req, res, next) => (req.verifyWorkload ? next() : res.sendStatus(403));
+  const judge = judgeOf({ rule, authorize });
+  const poll = token => judge(asked('GET /api/v1/device/:deviceId/commands',
+    { 'X-Dayside-Device': 'fleet:sample-phone', ...(token && { Authorization: 'Bearer ' + token }) }));
+  expect((await poll('dlsc1~home~sample-phone~1~secret')).effect).toBe('allow');
+  expect(await poll('an-older-token')).toMatchObject({ effect: 'refuse', reason: 'needs_enrolled_device_or_service', device: 'fleet:sample-phone' });
+  expect(await poll(null)).toMatchObject({ effect: 'refuse', reason: 'needs_enrolled_device_or_service' });
 });

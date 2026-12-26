@@ -53,11 +53,11 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 |---|---|
 | `sign_in_required` | Someone used the app without signing in, on a route only people may use. |
 | `sign_in_or_enrolled_device_required` | Sign in, or enroll the screen. |
-| `needs_enrolled_device_or_service` | Issue the device or service its credential. |
+| `needs_enrolled_device_or_service` | Issue the device or service its credential. A phone that polls its inbox with the token of an older build, and not a key it was enrolled with, is reported here. |
 | `not_on_the_service_list` | A [background service](background-services.md) used its key for a call its list lacks. Add the call in code, or stop the service making it. |
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
-| `no_rule_for_route` | The route has no reviewed permission. |
+| `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
@@ -97,3 +97,49 @@ period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout
 - Enforcement also asks for a secure connection, a recent sign-in for some changes
   and the right address. Warning mode does not report those.
 - A connection that stays open, such as an event stream, is judged when it closes.
+
+## What warnings cannot tell you
+
+`npm run access:differential` measures the judge against the enforcing stack. It builds
+a disposable installation with invented data, sends 702 requests on today's checks with
+warnings on, restarts the same data with access enforced, sends them again and compares.
+The judge and enforcement agree on 443: 159 allowed by both, 284 refused by both. The
+other 259 are listed, each with its reason, in
+[known.json](../../../scripts/access/differential/known.json), and the command fails when
+a difference appears that is not listed there. The report is `/tmp/access-differential.json`.
+
+| What the measurement found | Requests | What it means for you |
+|---|---|---|
+| Refused today as well (401 or 403), and by enforcement | 168 | The judge is silent, and nothing changes. |
+| Today's handler answers 400, 404, 409 or 428 before it does anything | 56 | The judge is silent. Enforcement may refuse the same request first, with 401 or 403. |
+| Refused today, allowed by enforcement | 2 | A member may list their own sessions (`GET /auth/sessions`). |
+| Not served until enforcement is on | 4 | `GET /admin/access/catalog` answers 404 today. |
+| An address that is no household's | 4 | 404 in both, before any access check. |
+| The judge allows, a check inside the handler refuses | 9, and 2 that answer 404 | See below. |
+| The judge allows, a paired screen or service is refused at a router's root | 8 | See below. |
+| A feature the disposable installation lacks (503 today) | 6 | Speech and the agenda rules check were not measured. |
+
+The judge runs the access rules. It does not run the checks a handler makes for itself,
+so these are reported as allowed and refused once enforcement is on:
+
+- The owner is refused where a handler looks for the older role names: `GET /device-trust/keys`,
+  `PUT /device-trust/devices/:deviceId/lost`, `POST /location/places`, and `GET` and `PUT
+  /home-assistant/admin/exposure`. An admin is let in.
+- The owner and an admin are refused on `GET /admin/people` and `GET
+  /admin/content/agendas/_environment`, and `GET /admin/recording/overview` answers 404.
+- A paired screen and the playback hub are refused on `POST /client-log`, though their lists name it.
+
+The measurement also had to do these things before the two stacks could be compared, and
+warning mode assumes each of them:
+
+- The owner and each admin sign in with a second factor. A password alone does not open
+  the administration area under enforcement, and the judge takes every session for a strong one.
+- The household's owner is made the installation's owner, and the starter policy is saved
+  for the installation as well as for the household.
+- One household. An installation with two cannot run on today's checks at all, so the
+  judge was never measured there. A request for another household was measured only as a
+  session sent to an address that is not this household's.
+
+A route with a proof only its handler can check (`unchecked` in the summary) needs a real
+phone tag, pairing code or meeting approval. None could be sent with invented data, so
+none was measured: try each on a real device.

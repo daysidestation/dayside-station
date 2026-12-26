@@ -93,8 +93,13 @@ jobs:
         env:
           API_CONTRACT_BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+      - name: Measure the warning judge against the enforcing stack
+        if: always()
+        run: npm run access:differential
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: api-contract-coverage
-          path: /tmp/api-contract-coverage.json
+          path: |
+            /tmp/api-contract-coverage.json
+            /tmp/access-differential.json

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { install, withBackend } from './preflight/install.mjs';
 import { rehearseBridge } from './preflight/bridge.mjs';
@@ -16,13 +17,16 @@ import { fixtures } from './preflight/fixtures.mjs';
 import { probeBrowsers } from './preflight/browser.mjs';
 import { snapshotAccessData } from '../../tools/cli/_accessSnapshot.mjs';
 
-const root = mkdtempSync(join(tmpdir(), 'dayside-rehearsal-'));
-const inventory = join(root, 'inventory.json');
+// The differential run imports `command`. Only a direct run builds an installation.
+const direct = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+const root = direct ? mkdtempSync(join(tmpdir(), 'dayside-rehearsal-')) : null;
+const inventory = direct ? join(root, 'inventory.json') : null;
 const household = ['--household', 'default'];
 const owner = [...household, '--person', 'admin'];
 const admin = [...household, '--surface', 'admin'];
 
-function command(env, ...args) {
+/** Runs one of the installation's own commands. Used by scripts/access/differential/run.mjs too. */
+export function command(env, ...args) {
   const { status, stdout, stderr } = spawnSync(process.execPath, args, {
     env, timeout: 120000, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
   });
@@ -177,7 +181,7 @@ async function installed() {
   return result;
 }
 
-try {
+if (direct) try {
   const { values } = parseArgs({ options: { 'capture-only': { type: 'string' }, 'verify-scenarios': { type: 'boolean' } } });
   if (values['capture-only']) {
     await captureInstalled(values['capture-only']);
