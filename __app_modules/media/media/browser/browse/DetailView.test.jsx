@@ -125,6 +125,19 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     fireEvent.click(more);
     expect(more).toHaveTextContent('Show less');
   });
+  it('the facts are label and value pairs; on a phone they fold to one line that Details opens', () => {
+    contentState.info = { title: 'Arrival', type: 'movie', metadata: { type: 'movie', rating: 8, studio: 'Example Films', contentRating: 'PG-13' } };
+    render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    expect(screen.getByTestId('detail-fact-studio')).toHaveTextContent('Example Films');
+    const toggle = screen.getByTestId('detail-facts-toggle');
+    expect(toggle).toHaveTextContent('PG-13 · 8 out of 10 · Example Films');
+    expect(toggle).toHaveTextContent('Details');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Less');
+    expect(screen.getByTestId('detail-facts-table').closest('.detail-facts')).toHaveAttribute('data-open');
+  });
 });
 
 describe('DetailView in the server\'s words', () => {

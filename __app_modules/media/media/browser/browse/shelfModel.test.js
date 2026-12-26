@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl,
+  countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleArt, sampleLine, sourceOf, summaryOf, summaryUrl,
 } from './shelfModel.js';
 
 const library = (id, title, type) => ({ id: `plex:library/sections/${id}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
@@ -22,13 +22,30 @@ describe('Browse index model', () => {
     expect(orderSources(rows).map((row) => row.id)).toEqual(['plex:', 'plex-live:', 'app:', 'files:', 'newsource:', 'another:']);
   });
 
-  it('groups libraries by kind in the server order, and leaves one group without a label', () => {
+  it('groups libraries by kind, the lead of each kind first and the rest in the server order; one group has no label', () => {
     const rows = [library(12, 'Documentaries', 'movie'), library(8, 'TV Shows', 'show'), library(6, 'Movies', 'movie'), library(5, 'Music', 'artist'), library(30, 'Odd', 'photo')];
     const groups = groupLibraries(rows);
     expect(groups.map((group) => [group.label, group.items.map((row) => row.title)])).toEqual([
-      ['Films', ['Documentaries', 'Movies']], ['Series', ['TV Shows']], ['Audio', ['Music']], ['More', ['Odd']],
+      ['Films', ['Movies', 'Documentaries']], ['Series', ['TV Shows']], ['Audio', ['Music']], ['More', ['Odd']],
     ]);
+    expect(groups.map((group) => group.lead?.title ?? null)).toEqual(['Movies', 'TV Shows', 'Music', null]);
     expect(groupLibraries([library(6, 'Movies', 'movie')])[0].label).toBeNull();
+  });
+
+  it('the general library of a kind leads it; without one, the first in the server order', () => {
+    const rows = [library(12, 'Documentaries', 'movie'), library(7, 'Stage', 'movie'), library(9, 'Audiobooks', 'artist'), library(5, 'Music', 'artist')];
+    const [films, audio] = groupLibraries(rows);
+    expect(films.lead.title).toBe('Documentaries');
+    expect(films.items.map((row) => row.title)).toEqual(['Documentaries', 'Stage']);
+    expect(audio.lead.title).toBe('Music');
+    expect(audio.items.map((row) => row.title)).toEqual(['Music', 'Audiobooks']);
+    expect(audio.square).toBe(true);
+  });
+
+  it('pictures the first titles of a shelf, three at most, skipping a title without one', () => {
+    const items = [{ thumbnail: '/a' }, { title: 'No picture' }, { thumbnail: '/b' }, { thumbnail: '/c' }, { thumbnail: '/d' }];
+    expect(sampleArt({ items })).toEqual(['/a', '/b', '/c']);
+    expect(sampleArt(null)).toEqual([]);
   });
 
   it('reads a shelf with one small request, and the featured source with its own first page', () => {

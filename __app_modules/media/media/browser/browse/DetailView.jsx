@@ -13,10 +13,10 @@
 // a queue verb landing in an empty local queue starts a play.
 //
 // Layout (2026-12-25): the art on the left; beside it the title, one line of
-// place and facts, the links, where it stands, row 1, then the tagline and
-// the summary; in a third column the facts as a table and, for a collection,
-// its first rows (DetailAside.jsx). On a phone the art sits small beside the
-// title and the rest follows underneath, row 1 first.
+// place and facts, the links, where it stands, row 1, the tagline and the
+// summary, then the facts as label and value pairs that wrap like words; in a
+// third column, for a collection, its first rows (DetailAside.jsx). On a phone
+// the art sits small beside the title and the rest follows underneath, row 1 first.
 import React, { useEffect, useRef } from 'react';
 import { Stack, Title, Text, Button, Group } from '@mantine/core';
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconDeviceRemote } from '@tabler/icons-react';
@@ -183,17 +183,17 @@ export function DetailView({ contentId, focusPlay = false }) {
               )}
             </ItemActionRow>
           </div>
-        </div>
-        <aside className="detail-aside">
           <DetailFacts item={detailItem} />
-          {collection && (
+        </div>
+        {collection && (
+          <aside className="detail-aside">
             <DetailContents item={detailItem} contentId={contentId}
               onOpen={(row) => (isContainer(row)
                 ? push('browse', { path: pathFor(row.id), label: row.title, containerItem: row })
                 : push('detail', { contentId: row.id }))}
               onOpenAll={() => push('browse', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
-          )}
-        </aside>
+          </aside>
+        )}
       </div>
     );
   } else {

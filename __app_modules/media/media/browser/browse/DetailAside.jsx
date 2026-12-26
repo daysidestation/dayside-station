@@ -1,10 +1,10 @@
-// Beside an item's details (2026-12-25): its facts as a short table, and for a
-// collection its first rows, each a link to its own page, with "See all" for
-// the rest. Reading the rows is a GET of the collection's Browse page, kept
+// With an item's details (2026-12-25): its facts as label and value pairs
+// under the words, and beside them, for a collection, its first rows, each a
+// link to its own page, with "See all" for the rest. Reading the rows is a GET of the collection's Browse page, kept
 // like the index counts (shelfSummaries.js); nothing is played.
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
@@ -12,24 +12,41 @@ import { resultSubtitle } from "../search/resultPresentation.js";
 import { browseListUrl } from "./browsePath.js";
 import { episodeSubtitle, pathFor } from "./browseHeaderModel.js";
 import { useShelfRows } from "./shelfSummaries.js";
-import { contentsHeading, detailFacts } from "./detailFacts.js";
+import { briefFacts, contentsHeading, detailFacts } from "./detailFacts.js";
 import { sourceIconFor } from "./sourceIcons.jsx";
 
 const SHOWN = 5;
 
-/** Label and value rows: "Audio — Français 5.1, English commentary". */
+/**
+ * Label and value pairs that wrap like words: "Audio Français 5.1, English
+ * commentary". On a phone they fold into one line of the values that need no
+ * label ("1080p · 9.1 out of 10 · TS Productions") with Details beside it;
+ * wider, the pairs are always shown and there is no line (Browse.scss).
+ */
 export function DetailFacts({ item }) {
   const facts = detailFacts(item);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   if (!facts.length) return null;
   return (
-    <dl className="detail-facts-table" data-testid="detail-facts-table">
-      {facts.map((fact) => (
-        <React.Fragment key={fact.key}>
-          <dt>{fact.label}</dt>
-          <dd data-testid={`detail-fact-${fact.key}`}>{fact.value}</dd>
-        </React.Fragment>
-      ))}
-    </dl>
+    <div className="detail-facts" data-open={open || undefined}>
+      <PlainButton className="detail-facts__toggle" data-testid="detail-facts-toggle"
+        aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+        <span className="detail-facts__brief">{open ? '' : briefFacts(facts)}</span>
+        <span className="detail-facts__more">
+          {open ? 'Less' : 'Details'}
+          {open ? <IconChevronUp size={16} aria-hidden /> : <IconChevronDown size={16} aria-hidden />}
+        </span>
+      </PlainButton>
+      <dl id={listId} className="detail-facts-table" data-testid="detail-facts-table">
+        {facts.map((fact) => (
+          <div key={fact.key} className="detail-fact">
+            <dt>{fact.label}</dt>
+            <dd data-testid={`detail-fact-${fact.key}`}>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 

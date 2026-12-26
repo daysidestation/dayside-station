@@ -60,6 +60,20 @@ export function detailFacts(item) {
   return facts.filter(([, , value]) => value).map(([key, label, value]) => ({ key, label, value }));
 }
 
+// The facts that say something without their label, in the order they are said.
+const BRIEF = ['genre', 'rated', 'picture', 'score', 'studio'];
+
+/**
+ * One line for the folded facts (a phone): "1080p · 9.1 out of 10 · TS Productions".
+ * Up to three values that need no label; none of those, the first fact with its label.
+ */
+export function briefFacts(facts) {
+  const list = listOf(facts);
+  const said = BRIEF.map((key) => list.find((fact) => fact.key === key)?.value).filter(Boolean).slice(0, 3);
+  if (said.length) return said.join(' · ');
+  return list[0] ? `${list[0].label} ${list[0].value}` : '';
+}
+
 /** What a collection's rows are called on its details page: "Seasons", "Episodes", "Tracks". */
 export function contentsHeading(item, rows) {
   const types = new Set(listOf(rows).map((row) => String(row?.type ?? row?.metadata?.type ?? '').toLowerCase()));

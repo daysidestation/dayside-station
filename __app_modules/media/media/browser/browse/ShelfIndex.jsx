@@ -5,15 +5,19 @@ import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 
-/** Libraries under a heading per kind ("Films", "Series", "Audio"). One group has no heading. */
+/**
+ * Libraries under a heading per kind ("Films", "Series", "Audio"). One group
+ * has no heading. Each kind's lead library is its first row, shown larger with
+ * pictures of its first titles (`renderRow(row, { lead, square })`).
+ */
 export function LibraryGroups({ groups, renderRow }) {
   return (
     <div className="browse-groups" data-testid="browse-groups">
       {groups.map((group) => (
         <section key={group.key} className="browse-group" aria-label={group.label ?? undefined} data-testid={`browse-group-${group.key}`}>
           {group.label && <Text component="h3" className="browse-group-title">{group.label}</Text>}
-          <ul className="browse-list browse-list--single">
-            {group.items.map((row) => renderRow(row))}
+          <ul className="browse-list browse-group-list">
+            {group.items.map((row) => renderRow(row, { lead: row === group.lead, square: !!group.square }))}
           </ul>
         </section>
       ))}

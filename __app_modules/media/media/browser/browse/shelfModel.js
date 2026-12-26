@@ -6,6 +6,9 @@
 import { pathFor } from "./browseHeaderModel.js";
 import { browseListUrl } from "./browsePath.js";
 
+/** How many first titles a shelf's row reads and names: three say what the shelf is; more only lengthen the line. */
+const SAMPLES = 3;
+
 /** The source whose libraries the root lists outright, under its own heading. */
 export const FEATURED_SOURCE = 'plex';
 
@@ -31,10 +34,14 @@ const UNITS = {
 };
 
 // A library's rows by kind, in the order the groups are shown.
+// `lead`: the general library of its kind ("Movies" among the film libraries)
+// is shown first and larger, with pictures of its first titles; the
+// specialised ones follow as one line each. No library by such a name: the
+// first in the server's order leads.
 const GROUPS = [
-  { key: 'films', label: 'Films', types: ['movie', 'film'] },
-  { key: 'series', label: 'Series', types: ['show', 'series'] },
-  { key: 'audio', label: 'Audio', types: ['artist', 'album', 'track'] },
+  { key: 'films', label: 'Films', types: ['movie', 'film'], lead: /^(movies|films?)$/i },
+  { key: 'series', label: 'Series', types: ['show', 'series'], lead: /^(tv( shows| series)?|shows|series|television)$/i },
+  { key: 'audio', label: 'Audio', types: ['artist', 'album', 'track'], lead: /^music$/i, square: true },
 ];
 
 const idOf = (row) => String(row?.id ?? row?.itemId ?? '');
@@ -72,7 +79,8 @@ export function orderSources(rows) {
 
 /**
  * Libraries by kind: Films, Series, Audio, then anything else under "More".
- * The server's order is kept inside a group. One group has no label.
+ * Each kind's `lead` library comes first; the server's order is kept after it.
+ * One group has no label.
  */
 export function groupLibraries(rows) {
   const groups = GROUPS.map((group) => ({ ...group, items: [] }));
@@ -81,7 +89,11 @@ export function groupLibraries(rows) {
     const type = String(row?.type ?? row?.metadata?.type ?? '').toLowerCase();
     (groups.find((group) => group.types.includes(type)) ?? rest).items.push(row);
   }
-  const filled = [...groups, rest].filter((group) => group.items.length > 0);
+  const filled = [...groups, rest].filter((group) => group.items.length > 0).map(({ lead, ...group }) => {
+    const first = lead ? group.items.find((row) => lead.test(String(row?.title ?? '').trim())) ?? group.items[0] : null;
+    // The lead comes first; the others keep the server's order.
+    return { ...group, lead: first, items: first ? [first, ...group.items.filter((row) => row !== first)] : group.items };
+  });
   return filled.length === 1 ? [{ ...filled[0], label: null }] : filled;
 }
 
@@ -94,7 +106,7 @@ export function featuredUrl(row) {
 /** The first-page read that says how much a shelf holds and names its first titles. */
 export function summaryUrl(row) {
   const id = idOf(row);
-  return id ? browseListUrl(pathFor(id), { take: 3 }) : null;
+  return id ? browseListUrl(pathFor(id), { take: SAMPLES }) : null;
 }
 
 // A first title worth naming. A file's serial ("YK1028825"), a stand-in
@@ -132,6 +144,11 @@ export function countLabel(row, summary) {
 /** The shelf's first titles, as one line. */
 export function sampleLine(summary) {
   return summary?.samples?.length ? summary.samples.join(', ') : null;
+}
+
+/** Pictures of the shelf's first titles (SAMPLES at most), for the library that leads its kind. */
+export function sampleArt(summary) {
+  return (summary?.items ?? []).map((item) => item?.thumbnail).filter(Boolean).slice(0, SAMPLES);
 }
 
 /** A source that holds nothing, or whose read failed (`failed`): it has nothing to show. */

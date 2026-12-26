@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentsHeading, detailFacts } from './detailFacts.js';
+import { briefFacts, contentsHeading, detailFacts } from './detailFacts.js';
 
 const film = {
   id: 'plex:1', type: 'movie',
@@ -45,5 +45,18 @@ describe('detailFacts', () => {
     expect(contentsHeading({ type: 'show' }, [{ type: 'episode' }, { type: 'episode' }])).toBe('Episodes');
     expect(contentsHeading({ terms: { units: 'lessons' } }, [{ type: 'clip' }])).toBe('Lessons');
     expect(contentsHeading({}, [{ type: 'album' }, { type: 'track' }])).toBe('Inside');
+  });
+});
+
+describe('briefFacts', () => {
+  it('says up to three values that need no label', () => {
+    expect(briefFacts(detailFacts(film))).toBe('1080p · 9.1 out of 10 · Example Films');
+    expect(briefFacts([{ key: 'genre', label: 'Genres', value: 'Comedy, Drama' }, { key: 'rated', label: 'Rated', value: 'TV-MA' },
+      { key: 'studio', label: 'Studio', value: 'Example TV' }, { key: 'picture', label: 'Picture', value: '4K' }])).toBe('Comedy, Drama · TV-MA · 4K');
+  });
+
+  it('falls back to the first fact with its label, and to nothing', () => {
+    expect(briefFacts([{ key: 'added', label: 'Added', value: 'Nov 6, 2026' }])).toBe('Added Nov 6, 2026');
+    expect(briefFacts([])).toBe('');
   });
 });
