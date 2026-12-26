@@ -72,3 +72,29 @@ npm run test:file -- --maxWorkers=1 --no-file-parallelism tests/isolated/api/acc
 A live decision carries the operation ID of the route the request reached. A refusal before any route is matched has none.
 
 In a simulation, `verified_resource` under the unmet conditions means that the role covers the service, and the request can still name something its handler refuses.
+
+## Collect evidence for a candidate
+
+Use a [clean Linux checkout with the frontend built](api-contract-playbook.md#1-capture-the-installed-surface).
+Run from the repository root. Set the baseline to the commit you are comparing with.
+
+```sh
+API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" \
+  node scripts/access/api-iam-acceptance.mjs > /tmp/api-iam-acceptance.json
+```
+
+The command runs the installed capture, inventory, contract tests, nine scenarios,
+warning comparison and named access tests in sequence. It prints the current step
+to standard error. The JSON report contains the installed build digest, counts,
+verified checks and links to local documentation. It leaves out request details,
+screenshots, browser state and test output.
+
+`ready: true` means the disposable checks passed on one build. Review `unchecked`
+and `other` with the [warning coverage inventory](../reference/iam/warning-coverage.md).
+The [rollout requirements](identity-access-rollout.md) still apply, including the
+observation period and checks on actual devices. This command cannot change modes.
+
+On a nonzero exit, read `failures`, run the named step on its own to diagnose it,
+then repeat the complete run. If you rename a required test, update its title in
+[`requiredChecks`](../../scripts/access/api-iam-acceptance.mjs) so the report can
+still verify that the case ran.
