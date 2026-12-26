@@ -8,6 +8,7 @@ import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
+import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf } from './accessShell.js';
 import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
@@ -137,7 +138,7 @@ function Gives({ data, stored }) {
   </Section>;
 }
 
-export function RoleView({ data, editing = null, state = null, edit = false }) {
+export function RoleView({ data, model = null, editing = null, state = null, edit = false }) {
   // Limits and older selections are part of the stored role, which the policy read carries. Built-in roles have neither.
   const stored = data.builtIn ? null : editing?.policy?.roles?.find(row => row.id === data.id) ?? null;
   const editingNow = edit && Boolean(state?.draft);
@@ -157,6 +158,7 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
           </li>} />
       </Section>
     </div>
+    <RefusalsFor key={data.id} kind="role" id={data.id} model={model} published={editing?.published?.revision ?? null} />
     {/* A built-in role has the part too: the server is asked, and one line says there is nothing. */}
     <EntityChanges kind="role" id={data.id} />
   </>;
@@ -206,6 +208,6 @@ export default function RolePage() {
       edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
         onEdit={() => { setEdit(true); if (!data.builtIn) state.start(); }} onCancel={() => { setEdit(false); state.leave(); }}
         reason={data.builtIn ? capital(INDEX.builtIn) : lockWord(editing.lock) ?? (!state.stored && editing.policy ? ROLE_PAGE.notInPolicy : null)} /> })}>
-    {data => <RoleView data={data} editing={editing} state={state} edit={edit} />}
+    {(data, model) => <RoleView data={data} model={model} editing={editing} state={state} edit={edit} />}
   </EntityPage>;
 }

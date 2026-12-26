@@ -550,11 +550,14 @@ const CLASSES = ['identity_missing', 'wrong_declaration', 'real_refusal', 'noise
 export const classed = kind => { const classification = classOf(kind); return { ...kind, classification, nextStep: NEXT_STEP[classification] }; };
 /** Whether the invented server classes its warnings. Off, as the server was before it did, unless a spec turns it on. */
 export function setWarningClasses(on) { classing = Boolean(on); }
-export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {
+const hasRole = (personId, roleId) => Boolean(byId(people, personId)?.roles.includes(roleId));
+export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, role = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {
   const length = PERIODS[since] ?? PERIODS['24h'];
   const from = REFUSALS_UNTIL - length;
   const listed = kinds.filter(kind => Date.parse(kind.lastSeen) >= from
     && (!callerKind || kind.callerKind === callerKind) && (!callerId || kind.callerId === callerId)
+    // By role: the people the role's page lists as having it. Somebody the log does not name has no role to count.
+    && (!role || (kind.callerKind === 'person' && hasRole(kind.callerId, role)))
     && (!operation || kind.operationId === operation) && (!permission || kind.permission === permission)).sort((a, b) => b.count - a.count);
   const group = (key, start) => {
     const groups = new Map();
@@ -691,7 +694,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   if (parts[0] === '') return found(policyNow());
   if (parts[0] === 'catalog') return found(fixtureCatalog());
   if (parts[0] === 'refusals') {
-    const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission'].map(key => [key, url.searchParams.get(key) || undefined]));
+    const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission', 'role'].map(key => [key, url.searchParams.get(key) || undefined]));
+    if (ask.role && !byId(roles, ask.role)) return found(null);
     return found(refusalsFixture({ ...ask, limit: Number(url.searchParams.get('limit') ?? 100) }));
   }
   if (parts[0] === 'permission-tree') return found(permissionTreeFixture());

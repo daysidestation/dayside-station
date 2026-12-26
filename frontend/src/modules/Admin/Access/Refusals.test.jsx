@@ -459,6 +459,65 @@ it('makes the headline figures that the filters list open the filter that holds 
   expect(document.activeElement).toBe(within(block()).getByRole('combobox', { name: 'API' }));
 });
 
+it('shows a role the warnings from the people who have it, and does not blame the role', () => {
+  page(<RolePage />, 'role', 'helper');
+  expect(asked().at(-1)).toBe(`${REFUSALS}?since=24h&role=helper&limit=500`);
+  expect(warn().querySelector('h2').textContent).toBe('Warnings from people with this role2');
+  expect(within(warn()).getByText('They have the role now. It is not necessarily the cause.')).toBeTruthy();
+  expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests people with this role asked for would have been refused in the last 24 hours, in 2 warnings. They have the role now. It is not necessarily the cause.');
+  // Each row says who asked and for what; somebody the log does not name is never counted.
+  const rows = [...warn().querySelectorAll('.access__rows--refusals > li')];
+  expect(rows.map(row => within(row).getByText('teen-one').closest('a').getAttribute('href'))).toEqual(rows.map(() => linkTo({ kind: 'person', id: 'teen-one' })));
+  expect(within(warn()).queryByText('not recorded which')).toBeNull();
+  cleanup();
+  // A paired screen can be given a role too, and is then said to be among them.
+  const report = refusalsFixture({ role: 'helper', limit: 500 });
+  page(<RolePage />, 'role', 'helper', { [REFUSALS]: { ...report, callers: [...report.callers, { callerKind: 'screen', callerId: 'tablet-b', count: 2, kinds: 1 }] } });
+  expect(warn().querySelector('h2').textContent).toMatch(/^Warnings from people and screens with this role/);
+  cleanup();
+  // Nobody has it, or nobody was warned about: one grey line.
+  page(<RolePage />, 'role', 'tutor');
+  expect(within(warn()).getByText('No warnings in the last 24 hours.')).toBeTruthy();
+  expect(warn().querySelectorAll('p').length).toBe(1);
+});
+
+it('says on a role’s page what kept its warnings from being read', () => {
+  const role = overrides => { cleanup(); page(<RolePage />, 'role', 'helper', overrides); return within(warn()); };
+  // The server may not know a role this page was just given: said as that, not as a failure of the log.
+  const missing = role({ [REFUSALS]: 404 });
+  expect(missing.getByRole('status').textContent).toMatch(/^The server does not know this role yet/);
+  expect(missing.queryByRole('alert')).toBeNull();
+  fireEvent.click(missing.getByRole('button', { name: 'Ask again' }));
+  expect(reload).toHaveBeenCalled();
+  // Who has the role, or which screens are paired, could not be read: that is never shown as none.
+  const failed = role({ [REFUSALS]: 503 });
+  expect(failed.getByRole('alert').textContent).toMatch(/could not be read just now/);
+  expect(failed.queryByText(/No warnings/)).toBeNull();
+  expect(failed.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(role({ [REFUSALS]: refusalsUnavailable('log_store_unreachable') }).getByRole('status').textContent).toMatch(/the log store did not answer/);
+  const partial = role({ [REFUSALS]: refusalsFixture({ role: 'helper', limit: 500, notJudged: { complete: false } }) });
+  expect(partial.getByText('The household’s warning log could not be read whole, so some of these may be missing.')).toBeTruthy();
+  // The total is counted before the list is cut at 500, so what is left out is said.
+  const cut = refusalsFixture({ role: 'helper', limit: 500 });
+  expect(role({ [REFUSALS]: { ...cut, total: 640 } }).getByText(/^638 more warnings are not listed/)).toBeTruthy();
+  // The household's own figures are not shown as if they were about this role.
+  const whole = role({ [REFUSALS]: refusalsFixture({ role: 'helper', limit: 500, notJudged: { failed: 3, listWasFull: true } }) });
+  expect(whole.getByText('The household’s list of warnings filled up in this period, so some of these may be missing.')).toBeTruthy();
+  expect(whole.queryByText(/had no summary|were checked|58,220/)).toBeNull();
+  // None listed from a log that was not read whole is not "none".
+  const none = role({ [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { complete: false } }) });
+  expect(none.getByText('No warnings in the last 24 hours.')).toBeTruthy();
+  expect(none.getByText(/could not be read whole/)).toBeTruthy();
+  expect(role({ [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, gaps: [] } }) }).getByText('Nothing was checked in the household in the last 24 hours, so this says nothing about the people with this role.')).toBeTruthy();
+  // While it is read, the page says so and shows no figure.
+  cleanup();
+  const answers = fixtureResource(SAVED, { reload });
+  resource.mockImplementation(path => (path?.startsWith(REFUSALS) ? { data: null, loading: true, error: null, reload } : answers(path)));
+  render(inAdmin(<RolePage />, { at: linkTo({ kind: 'role', id: 'helper' }), path: '/admin/access/role/:id' }));
+  expect(within(warn()).getByRole('status').textContent).toBe('Reading the warning log…');
+  expect(warn().querySelector('.access__count')).toBeNull();
+});
+
 it('says the requests of a screen raised a warning, not that all would be refused, when some are of another class', () => {
   const report = refusalsFixture({ callerKind: 'screen', callerId: 'tablet-b', limit: 500 });
   const mixed = { ...report, classTotals: [{ classification: 'real_refusal', kinds: 1, count: 5 }, { classification: 'noise', kinds: 1, count: 3 }] };

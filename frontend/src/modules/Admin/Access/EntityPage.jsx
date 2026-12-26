@@ -27,16 +27,17 @@ export function AccessProblem({ error, what, onRetry }) {
 
 /**
  * A titled part of a page. Entity pages take `title` from HEADING, so every
- * page has the same parts in the same order. `count` sits beside the heading;
- * `aside` at its right (a period switch, say). `job` is one muted line under it.
+ * page has the same parts in the same order. `tail` finishes the heading where
+ * the part needs saying whose it is; `count` sits beside it, `aside` at its
+ * right (a period switch, say). `job` is one muted line under it.
  */
-export function Section({ title, count, job, id, width = null, aside = null, children }) {
+export function Section({ title, tail = null, count, job, id, width = null, aside = null, children }) {
   // A link to this part of the page (`#id`) brings it into view.
   const part = useRef(null);
   const { hash } = useLocation();
   useEffect(() => { if (id && hash === `#${id}`) part.current?.scrollIntoView?.({ block: 'start' }); }, [id, hash]);
   return <section ref={part} className={'access__section' + (width ? ' access__section--' + width : '')} aria-label={title} id={id}>
-    <div className="access__section-head"><h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>{aside}</div>
+    <div className="access__section-head"><h2>{title}{tail && <span className="access__section-tail"> {tail}</span>}{count != null && <span className="access__count">{count}</span>}</h2>{aside}</div>
     {job && <p className="access__job">{job}</p>}
     {children}
   </section>;
