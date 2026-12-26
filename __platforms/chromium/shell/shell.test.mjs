@@ -29,7 +29,7 @@ it('opens note drafts for pages, text and quotes', async () => {
 it('shares selection, link or page through the fragment, and only web addresses', async () => {
   const context = recorder()
   await share.menus[0].run({ selection: 'Text', url: 'https://example.org' }, context)
-  await share.menus[0].run({ link: 'https://example.org/a', url: 'https://example.org' }, context)
+  await share.menus[0].run({ link: 'https://example.org/a', url: 'https://example.org', tab: 3 }, context)
   await openShare({ url: 'chrome://settings' }, context)
   await youtube.onMessage({ type: 'youtube', url: 'https://evil.test/' }, { frameId: 0, url: 'https://www.youtube.com/watch' }, context)
   await youtube.onMessage({ type: 'youtube', url: 'https://youtu.be/a' }, { frameId: 0, url: 'https://evil.test/' }, context)

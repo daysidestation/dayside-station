@@ -17,8 +17,8 @@ const shell = () => ({
   version: '0.0.2',
   description: 'Capture and send to your Dayside Station from any page.',
   permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'storage'],
-  // Asked for one address only: the person's own station, to show it in the popout.
-  optional_host_permissions: ['https://*/*'],
+  // Asked for one address at a time: the person's own station, to show it in the popout, and a site they teach a feature to read.
+  optional_host_permissions: ['https://*/*', 'http://*/*'],
   incognito: 'not_allowed',
   icons,
   action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' },

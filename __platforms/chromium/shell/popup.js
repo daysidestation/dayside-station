@@ -34,6 +34,12 @@ async function show(station, url) {
   frame.title = 'Dayside Station';
   frame.allow = 'publickey-credentials-get';
   frame.src = url;
+  // The station's page can lead to Settings, saying which address it is about.
+  window.addEventListener('message', async ({ source, origin, data }) => {
+    if (source !== frame.contentWindow || origin !== station || data?.dayside !== 'settings') return;
+    await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
+    window.close();
+  });
   document.body.append(frame);
 }
 
@@ -41,7 +47,7 @@ async function show(station, url) {
 async function fromTab(station) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let path = null;
-  await features.find(f => f.button)?.button({ title: tab?.title, url: tab?.url }, { open: async asked => { path = asked; } });
+  await features.find(f => f.button)?.button({ id: tab?.id, title: tab?.title, url: tab?.url }, { browser: chrome, open: async asked => { path = asked; } });
   return path && new URL(path, station).href;
 }
 

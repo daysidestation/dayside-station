@@ -20,7 +20,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === 'install') chrome.runtime.openOptionsPage();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItemId)?.run({
-  title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText,
+  title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
 }, context));
 
 chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Send to Dayside' : 'This build takes no typed text' });

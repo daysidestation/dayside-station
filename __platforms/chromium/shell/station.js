@@ -37,6 +37,8 @@ async function openPopout(browser, url) {
 /** What a feature gets. It names a path on the station and never learns the address. */
 export function stationContext(browser) {
   return {
+    /** For the access a feature's own index.json asks for. */
+    browser,
     /**
      * Answers false, after opening Settings, when no station is saved yet.
      * `panel` opens it in the popout under the toolbar button, so the person keeps their page.
