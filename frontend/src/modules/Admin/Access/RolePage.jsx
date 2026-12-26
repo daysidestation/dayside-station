@@ -1,6 +1,8 @@
 import React from 'react';
+import { Button } from '@mantine/core';
 import { useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, LinkRun, PagedRows, Section } from './EntityPage.jsx';
+import ChangeReview from './ChangeReview.jsx';
 import RoleEditing from './RoleEditing.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -20,6 +22,28 @@ function PermissionRows({ rows, none, why }) {
 }
 
 const asRows = ids => (ids ?? []).map(id => ({ id }));
+
+/** The groups this role is given to in the policy. Taking it away goes through the same preview and publish. */
+export function GroupsWithRole({ roleId, editing, ownReview = false }) {
+  const policy = editing?.policy;
+  const rows = (policy?.assignments ?? []).filter(row => row.roleId === roleId && row.subject?.kind === 'group');
+  if (!rows.length) return null;
+  return <Section title="Given to groups" count={rows.length}
+    job="Everyone in the group holds the role. A person leaves a group on their own page.">
+    {/* A built-in role has no editor above to show the review in. */}
+    {ownReview && <ChangeReview editing={editing} roles={policy.roles} />}
+    <ul className="access__rows access__rows--edit">{rows.map(row => {
+      const members = (policy.groups ?? []).find(group => group.id === row.subject.id)?.personIds ?? [];
+      return <li key={row.id}>
+        <span className="access__row-main"><span className="access__id">{row.subject.id}</span>
+          {row.resource && <span className="access__row-note">only on {row.resource.type} {row.resource.id}</span>}</span>
+        <span className="access__row-why">{members.length ? <LinkRun kind="person" ids={members} /> : 'nobody is in this group'}</span>
+        <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held} aria-label={`Take the role from group ${row.subject.id}`}
+          onClick={() => editing.review({ kind: 'revoke', assignmentId: row.id })}>Remove</Button>
+      </li>;
+    })}</ul>
+  </Section>;
+}
 
 export function RoleView({ data, editing = null }) {
   return <>
@@ -42,6 +66,7 @@ export function RoleView({ data, editing = null }) {
     {data.denied?.length > 0 && <Section title="Denied" count={data.denied.length} job="Permissions this role is refused, whatever else grants them.">
       <PermissionRows rows={asRows(data.denied)} none="none" />
     </Section>}
+    {editing && <GroupsWithRole roleId={data.id} editing={editing} ownReview={Boolean(data.builtIn)} />}
     <Section title="Held by" count={data.holders.length} job="Only people hold roles. Shared screens and background services never do.">
       <PagedRows rows={data.holders} label="people" none="Nobody holds this role."
         textOf={row => row.id}

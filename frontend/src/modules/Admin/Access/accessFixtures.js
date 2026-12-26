@@ -348,6 +348,68 @@ export function publishFixture(candidate) {
   return { revision };
 }
 
+// ---- What enforcement would refuse, as `refusals` answers it ------------------
+const REFUSALS_UNTIL = Date.UTC(2031, 2, 12, 16, 45);
+const HOUR = 3600_000;
+const PERIODS = { '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR };
+const seen = (firstHoursAgo, lastMinutesAgo) => ({
+  firstSeen: new Date(REFUSALS_UNTIL - firstHoursAgo * HOUR).toISOString(), lastSeen: new Date(REFUSALS_UNTIL - lastMinutesAgo * 60_000).toISOString(),
+});
+const refusalKind = (count, callerKind, callerId, route, operationId, permission, reason, when, more = {}) => ({
+  count, callerKind, callerId, roles: null, route, operationId, permission, reason, screenArea: null, needs: null, apps: [], claimedDevices: [],
+  policyRevision: 4, ...when, ...more,
+});
+/** Every kind the invented household logged. Two have no recorded caller, as events from before warnings said for whom. */
+export const REFUSAL_KINDS = [
+  refusalKind(1208, 'anonymous', null, 'WS subscribe media', null, 'media.items.read', 'sign_in_or_enrolled_device_required', seen(23, 2), { apps: ['media'], claimedDevices: ['kiosk-d', 'kiosk-e'], screenArea: 'media' }),
+  refusalKind(412, 'screen', 'tablet-b', 'GET /api/v1/media/queue', 'media.queue.get', 'media.queue.read', 'not_open_to_this_screen', seen(22, 4), { screenArea: 'media', apps: ['school'] }),
+  refusalKind(96, 'service', 'scheduler', 'GET /api/v1/media/settings', 'media.settings.get', 'media.settings.read', 'not_on_the_service_list', seen(20, 15)),
+  refusalKind(31, 'anonymous', null, 'GET /api/v1/school/reports', 'school.reports.get', 'school.reports.read', 'sign_in_required', seen(19, 48), { apps: ['school'] }),
+  refusalKind(22, 'program', null, 'GET /api/v1/legacy/feed', null, null, 'no_rule_for_route', seen(18, 190)),
+  refusalKind(14, 'person', 'teen-one', 'POST /api/v1/media/exports', 'media.exports.post', 'media.exports.write', 'not_permitted', seen(9, 6), { roles: 'helper,member', apps: ['media'] }),
+  refusalKind(9, 'person', null, 'GET /api/v1/fitness/history', 'fitness.history.get', 'fitness.history.read', 'not_permitted', seen(21, 600), { roles: 'member', policyRevision: null }),
+  refusalKind(6, 'person', 'adult-three', 'DELETE /api/v1/school/items/:id', 'school.items.delete.one', 'school.items.write', 'not_permitted', seen(50, 1800), { roles: 'helper,member', policyRevision: 3 }),
+  refusalKind(4, 'screen', null, 'POST /api/v1/school/drafts', 'school.drafts.post', 'school.drafts.write', 'needs_enrolled_device_or_service', seen(20, 700), { policyRevision: null }),
+  refusalKind(3, 'screen', 'tablet-b', 'POST /api/v1/finance/reports', 'finance.reports.post', 'finance.reports.write', 'not_open_to_this_screen', seen(5, 130)),
+  refusalKind(2, 'person', 'teen-one', 'GET /api/v1/media/clips/raw', 'media.clips/raw.v2~wide', 'media.items.read', 'rules_unavailable', seen(3, 170), { roles: 'helper,member' }),
+];
+export const fixtureNotJudged = (changes = {}) => ({
+  checked: 58220, unchecked: 312, failed: 2, alreadyRefused: 140, live: 'on', policyRevision: 4, listWasFull: false,
+  uncheckedRoutes: [{ route: 'GET /api/v1/devices/sessions', operationId: 'devices.sessions.get', count: 280 }, { route: 'POST /api/v1/devices/sessions', operationId: 'devices.sessions.post', count: 32 }],
+  summaries: 143, firstSummary: new Date(REFUSALS_UNTIL - 24 * HOUR + 240_000).toISOString(), lastSummary: new Date(REFUSALS_UNTIL - 180_000).toISOString(),
+  gaps: [{ from: new Date(REFUSALS_UNTIL - 11 * HOUR).toISOString(), to: new Date(REFUSALS_UNTIL - 10.25 * HOUR).toISOString() }],
+  notCovered: ['scheduled_jobs', 'command_line_tools', 'mqtt_inputs', 'checks_inside_handlers', 'content_limits', 'playback_rules', 'secure_connection_and_recent_sign_in'],
+  complete: true, ...changes,
+});
+/** What `refusals` answers for a question, grouped as the server groups it. `kinds` replaces the household's own. */
+export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {} } = {}) {
+  const length = PERIODS[since] ?? PERIODS['24h'];
+  const from = REFUSALS_UNTIL - length;
+  const listed = kinds.filter(kind => Date.parse(kind.lastSeen) >= from
+    && (!callerKind || kind.callerKind === callerKind) && (!callerId || kind.callerId === callerId)
+    && (!operation || kind.operationId === operation) && (!permission || kind.permission === permission)).sort((a, b) => b.count - a.count);
+  const group = (key, start) => {
+    const groups = new Map();
+    for (const kind of listed) {
+      const id = JSON.stringify(key(kind));
+      const entry = groups.get(id) ?? groups.set(id, { ...start(kind), count: 0, kinds: 0 }).get(id);
+      entry.count += kind.count;
+      entry.kinds += 1;
+    }
+    return [...groups.values()].sort((a, b) => b.count - a.count);
+  };
+  return {
+    available: true, since, from: new Date(from).toISOString(), until: new Date(REFUSALS_UNTIL).toISOString(),
+    total: listed.length, refusals: listed.reduce((sum, kind) => sum + kind.count, 0), kinds: listed.slice(0, limit),
+    callers: group(kind => [kind.callerKind, kind.callerId], ({ callerKind: kindOf, callerId: id }) => ({ callerKind: kindOf, callerId: id })),
+    routes: group(kind => [kind.route], ({ route, operationId, permission: action }) => ({ route, operationId, permission: action })),
+    notJudged: fixtureNotJudged({ ...(length > PERIODS['24h'] ? { checked: 171400, summaries: Math.round(length / 600_000) - 4, firstSummary: new Date(from + 240_000).toISOString() } : {}), ...notJudged }),
+  };
+}
+export const refusalsUnavailable = (reason = 'log_store_unreachable', since = '24h') => ({
+  available: false, reason, since, total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null,
+});
+
 /** Plays a projection route. `path` is what the page asks for, with or without a leading slash. */
 export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) {
   const url = new URL(path.replace(/^\/?/, '/'), 'http://station.invalid');
@@ -357,6 +419,10 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   if (parts[0] === 'mode') return found(mode);
   if (parts[0] === '') return found(policyNow());
   if (parts[0] === 'catalog') return found(fixtureCatalog());
+  if (parts[0] === 'refusals') {
+    const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission'].map(key => [key, url.searchParams.get(key) || undefined]));
+    return found(refusalsFixture({ ...ask, limit: Number(url.searchParams.get('limit') ?? 100) }));
+  }
   if (parts[0] === 'search') {
     const all = search(url.searchParams.get('query') ?? '', url.searchParams.get('kind'));
     const offset = Number(url.searchParams.get('offset') ?? 0), limit = Math.min(50, Number(url.searchParams.get('limit') ?? 50));

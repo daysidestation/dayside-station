@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import { personReason, screenReason, serviceReason } from './CallersList.jsx';
 import PersonAccess from './PersonAccess.jsx';
+import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
@@ -23,6 +24,7 @@ export function PersonView({ data, model, editing = null }) {
       ['Age class', data.ageClass],
     ]} />
     <PersonAccess data={data} model={model} editing={editing} />
+    <RefusalsFor kind="person" id={data.id} model={model} published={editing?.published?.revision ?? null} />
     <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'service') : null}
       job="Permissions held, by service. Open a service to see each permission and why it is held.">
       {!data.services.length && <p className="access__none">Nothing.</p>}
@@ -47,7 +49,7 @@ function OperationGroups({ services, reason }) {
   </ServiceGroup>);
 }
 
-export function ScreenView({ data }) {
+export function ScreenView({ data, model }) {
   return <>
     <Facts rows={[
       ['Label', data.label && data.label !== data.id ? data.label : null],
@@ -63,6 +65,7 @@ export function ScreenView({ data }) {
         </li>} />
       <p className="access__decides">Areas are set by pairing the screen again. <Link to={`/admin/household/devices/${encodeURIComponent(data.id)}`}>Open this device</Link></p>
     </Section>
+    <RefusalsFor kind="screen" id={data.id} model={model} />
     <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'service') : null}
       job="The APIs its areas open, by service, each with the area that opens it.">
       <OperationGroups services={data.services} reason={screenReason} />
@@ -75,7 +78,7 @@ export function ScreenView({ data }) {
   </>;
 }
 
-export function ServiceView({ data }) {
+export function ServiceView({ data, model }) {
   const topics = [...(data.live?.sends ?? []).map(topic => ({ topic, way: 'sends' })), ...(data.live?.hears ?? []).map(topic => ({ topic, way: 'hears' }))];
   return <>
     <Facts rows={[
@@ -93,6 +96,7 @@ export function ServiceView({ data }) {
             ? <>declared as <EntityLink kind="operation" id={row.operation} /></> : 'no declared operation matches'}</span>
         </li>} />
     </Section>
+    <RefusalsFor kind="service" id={data.id} model={model} />
     {topics.length > 0 && <Section title="Live topics" count={topics.length} job="What it sends and hears over live connections.">
       <PagedRows rows={topics} label="topics" textOf={row => row.topic}
         renderRow={row => <li key={`${row.way}:${row.topic}`}>

@@ -17,7 +17,7 @@ const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 export function cannotRetire(role, policy) {
   const given = (policy?.assignments ?? []).filter(row => row.roleId === role.id);
   const group = given.find(row => row.subject?.kind === 'group');
-  if (group) return `The group ${group.subject.id} is given this role, and groups are not edited from here yet.`;
+  if (group) return `The group ${group.subject.id} is given this role. Take it away under “Given to groups” on this page first.`;
   if (given.length) return `This role is given to ${[...new Set(given.map(row => row.subject?.id))].join(', ')}. Take it away on that person’s page first.`;
   const child = (policy?.roles ?? []).find(row => row.parents?.includes(role.id));
   if (child) return `The role ${child.name} inherits from this one. Change its parent roles first.`;

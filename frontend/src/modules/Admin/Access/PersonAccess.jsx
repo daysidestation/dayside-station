@@ -29,7 +29,8 @@ export function rolesOf(data, policy) {
   const direct = (policy.directAssignments ?? []).filter(row => row.personId === data.id)
     .map(row => ({ id: row.roleId, through: 'assignment', assignmentId: row.id, resource: row.resource ?? null }));
   const derived = (policy.derivedAssignments ?? []).filter(row => row.personId === data.id)
-    .map(row => ({ id: row.roleId, through: 'group', groupId: row.groupId, assignmentId: null }));
+    .map(row => ({ id: row.roleId, through: 'group', groupId: row.groupId, assignmentId: null,
+      group: (policy.groups ?? []).find(group => group.id === row.groupId) ?? null }));
   // Given in the policy and not in force: the person cannot use it as things stand. It can still be taken away.
   const idle = (policy.unavailableAssignments ?? []).filter(row => row.personId === data.id && !row.groupId)
     .map(row => ({ id: row.roleId, through: 'idle', assignmentId: row.id, resource: row.resource ?? null }));
@@ -152,8 +153,14 @@ export default function PersonAccess({ data, model, editing = null }) {
       {canEdit && (row.assignmentId
         ? <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held} aria-label={`Remove role ${row.id}`}
           onClick={() => editing.review({ kind: 'revoke', assignmentId: row.assignmentId })}>Remove</Button>
-        : <span />)}
+        : row.group
+          // The role stays with the group. This person leaves it, which the same preview and publish cover.
+          ? <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held} aria-label={`Leave group ${row.groupId}, which gives role ${row.id}`}
+            onClick={() => editing.review({ kind: 'saveGroup', group: { id: row.group.id, personIds: row.group.personIds.filter(id => id !== data.id) } })}>Leave group</Button>
+          : <span />)}
     </li>)}</ul> : <p className="access__none">none</p>}
+    {canEdit && roles.some(row => row.group) && <p className="access__row-note">A role held through a group is taken from one person by taking them out of the group.
+      To take it from the whole group, open the role.</p>}
     {canEdit && <GiveRole data={data} editing={editing} />}
     {canEdit ? <PersonalSettings data={data} editing={editing} /> : <>
       <h3>Personal allow and deny<span className="access__count">{data.exceptions.length}</span></h3>

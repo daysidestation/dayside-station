@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
@@ -6,6 +6,7 @@ import AccessSearch from './AccessSearch.jsx';
 import { ACCESS_HOME } from './accessLinks.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Facts, Section, policyNote } from './EntityPage.jsx';
+import { PeriodNotJudged, RefusalsOverview, useRefusals } from './Refusals.jsx';
 import { reasonText, useAccessModel } from './useAccessModel.js';
 import './Access.scss';
 
@@ -20,9 +21,9 @@ const figure = (value, reason) => value == null
   : value.toLocaleString();
 
 /** What the model cannot vouch for, so that "nothing to fix" is never read from a gap. */
-export function NotChecked({ model }) {
+export function NotChecked({ model, refusals = null, since = '24h' }) {
   const { unchecked, invalid, invalidContracts = [] } = model;
-  return <Section title="Not checked" job="What warnings cannot speak for. A quiet log does not cover these.">
+  return <Section title="Not checked" id="access-not-checked" job="What warnings cannot speak for. A quiet log does not cover these.">
     <Facts rows={[
       ['Routes the judge cannot speak for', figure(unchecked?.routes, unchecked?.reasons?.routes)],
       ['Routes with no reviewed rule', figure(unchecked?.withoutRule, unchecked?.reasons?.withoutRule)],
@@ -37,6 +38,7 @@ export function NotChecked({ model }) {
         <span className="access__row-why">{contract.errors?.[0] ?? 'The file could not be read.'}</span>
       </li>)}
     </ul>}
+    <PeriodNotJudged resource={refusals} since={since} />
   </Section>;
 }
 
@@ -48,6 +50,9 @@ export default function AccessHome() {
   const { data: model, loading, error, reload } = useAccessModel();
   const scoped = useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
   const note = policyNote(model);
+  // One period for the page: the refusals and what was not judged are the same report.
+  const [since, setSince] = useState('24h');
+  const refusals = useRefusals({ limit: 500 }, since, Boolean(model));
   return <div className="access">
     <header className="access__head">
       <h1 className="access__title">Access</h1>
@@ -68,7 +73,8 @@ export default function AccessHome() {
           </section>
           {note && <p className="access__note" role="note">{note}</p>}
           <AccessSearch model={model} />
-          <NotChecked model={model} />
+          <RefusalsOverview model={model} resource={refusals} since={since} onSince={setSince} />
+          <NotChecked model={model} refusals={refusals} since={since} />
           <p className="access__related">
             <Link to={`${ACCESS_HOME}/new-role`}>Create a role</Link>{' '}
             <Link to={`${ACCESS_HOME}/history`}>Policy history</Link>{' '}

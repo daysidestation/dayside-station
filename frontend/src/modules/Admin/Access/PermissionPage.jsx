@@ -2,6 +2,7 @@ import React from 'react';
 import { useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, LinkRun, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import CallersList from './CallersList.jsx';
+import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 
 const HOW = {
@@ -10,7 +11,7 @@ const HOW = {
   inherited: 'from a parent role',
 };
 
-export function PermissionView({ data }) {
+export function PermissionView({ data, model }) {
   return <>
     <Facts rows={[
       ['Service', data.serviceId],
@@ -35,6 +36,7 @@ export function PermissionView({ data }) {
     <Section title="Held by" job="People hold the permission. A screen or a service is listed when it can call something that needs it.">
       <CallersList callers={data.holders} />
     </Section>
+    <RefusalsFor kind="permission" id={data.id} model={model} />
   </>;
 }
 
@@ -42,6 +44,6 @@ export default function PermissionPage() {
   const { id } = useParams();
   const resource = useAccessEntity('permission', id);
   return <EntityPage kind="permission" id={id} resource={resource}>
-    {data => <PermissionView data={data} />}
+    {(data, model) => <PermissionView data={data} model={model} />}
   </EntityPage>;
 }

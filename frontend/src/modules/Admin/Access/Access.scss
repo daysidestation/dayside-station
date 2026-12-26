@@ -243,3 +243,41 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 .access__picker .access__row-main { align-items: center; gap: 2px 10px; }
 .access__group--settings { margin-top: 10px; > .access__rows { margin: 0 0 12px 18px; } }
+
+// ---- What Enforce would refuse ------------------------------------------------
+// The period switch sits on the heading's line. Each kind is three parts: what
+// was asked (or who asked), why it would be refused, and how often and when.
+.access__section-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
+  > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
+}
+.access__period { display: inline-flex; align-items: center; gap: 12px; }
+.access__refusals-total { margin: 4px 0 2px; max-width: 110ch; color: var(--ds-text-high); b { font-weight: 600; font-variant-numeric: tabular-nums; } }
+.access__refusals-judged { margin-bottom: 6px; max-width: 110ch; color: var(--ds-text-low); }
+.access__refusals-route { .access__row-note { margin-left: 12px; } &--own-line { flex-basis: 100%; } }
+.access__refusals-who { color: var(--ds-text-high); }
+.access__refusals-needs { display: block; font-size: 0.8125rem; color: var(--ds-text-low); }
+.access__refusals-stale { display: block; font-size: 0.8125rem; color: var(--mantine-color-yellow-4); }
+.access__refusals-after {
+  margin: 4px 0 10px; padding: 8px 14px; max-width: 110ch;
+  border-left: 3px solid var(--ds-success, var(--ds-accent));
+  background: color-mix(in srgb, var(--ds-success, var(--ds-accent)) 9%, transparent);
+  color: var(--ds-text-high);
+}
+.access__refusals h3 { margin-bottom: 6px; }
+.access__refusals .access__lock { margin-top: 4px; }
+.access__rows--refusals > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(176px, auto); }
+.access__seen {
+  display: grid; justify-items: end; font-size: 0.8125rem; line-height: 1.45; color: var(--ds-text-low); font-variant-numeric: tabular-nums; white-space: nowrap;
+  b { font-weight: 600; color: var(--ds-text-high); }
+}
+.access__group--refusals {
+  > summary { flex-wrap: wrap; gap: 2px 16px; }
+  .access__group-name { font-weight: 400; min-width: 0; .access__row-note { margin-left: 12px; } }
+  .access__group-reasons { color: var(--ds-text-mid); font-size: 0.875rem; }
+  .access__group-rest { padding: 0 0 10px 18px; }
+}
+@container (max-width: 760px) {
+  .access__rows--refusals > li { grid-template-columns: minmax(0, 1fr); }
+  .access__seen { justify-items: start; }
+}

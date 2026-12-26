@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, LinkRun, Section } from './EntityPage.jsx';
 import CallersList from './CallersList.jsx';
 import { channelWord } from './accessLinks.js';
+import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 
@@ -26,7 +27,7 @@ function LiveRequest({ row }) {
   </Section>;
 }
 
-export function OperationView({ data }) {
+export function OperationView({ data, model }) {
   const http = data.channel === 'http' ? METHOD.exec(data.operation) : null;
   const view = data.channel === 'spa';
   return <>
@@ -49,6 +50,7 @@ export function OperationView({ data }) {
       <CallersList callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
       {data.channel !== 'http' && <p className="access__decides">Shared screens and background services are worked out for HTTP requests only, so none are listed here.</p>}
     </Section>}
+    {data.access === 'protected' && <RefusalsFor kind="operation" id={data.id} model={model} unjudged={Boolean(data.unchecked)} />}
     <LiveRequest row={data} />
   </>;
 }
@@ -57,6 +59,6 @@ export default function OperationPage() {
   const { id } = useParams();
   const resource = useAccessEntity('operation', id);
   return <EntityPage kind={data => channelWord(data.channel)} id={id} resource={resource} title={data => data.operation}>
-    {data => <OperationView data={data} />}
+    {(data, model) => <OperationView data={data} model={model} />}
   </EntityPage>;
 }

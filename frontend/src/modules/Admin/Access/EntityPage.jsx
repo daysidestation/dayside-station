@@ -33,8 +33,8 @@ export function AccessProblem({ error, what, onRetry }) {
 }
 
 /** A titled part of a page. `job` says what the part answers. */
-export function Section({ title, count, job, children }) {
-  return <section className="access__section" aria-label={title}>
+export function Section({ title, count, job, id, children }) {
+  return <section className="access__section" aria-label={title} id={id}>
     <h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>
     {job && <p className="access__job">{job}</p>}
     {children}
@@ -65,7 +65,7 @@ export function LinkRun({ kind, ids, none = 'none' }) {
  * A list that never renders more than one page of rows. A filter appears once
  * the list is longer than a page.
  */
-export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE }) {
+export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '' }) {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -80,7 +80,7 @@ export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageS
     {rows.length > pageSize && <TextInput size="xs" className="access__filter" aria-label={`Filter ${label}`}
       placeholder={`Filter ${rows.length.toLocaleString()} ${label}`} value={filter}
       onChange={event => { setFilter(event.currentTarget.value); setPage(0); }} />}
-    {slice.length ? <ul className="access__rows">{slice.map(renderRow)}</ul>
+    {slice.length ? <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>
       : <p className="access__none">Nothing matches “{filter}”.</p>}
     <Pager page={current} pages={pages} total={shown.length} pageSize={pageSize} onPage={setPage} label={label} />
   </div>;

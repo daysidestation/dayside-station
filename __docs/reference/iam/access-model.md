@@ -248,11 +248,11 @@ through the [policy operations](administration.md#policy-operations).
 
 | Address | Shows |
 |---|---|
-| `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. |
-| `/admin/access/operation/<id>` | One API or UI view: its permission and who can use it |
-| `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it |
+| `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. |
+| `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
+| `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
 | `/admin/access/role/<id>` | One role: its permissions by how it has them, and its holders |
-| `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, and what it can do by service |
+| `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
 | `/admin/access/new-role` | A new custom role: name, parent roles and the permissions it names |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
@@ -262,6 +262,34 @@ Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
 fifty rows: APIs and UI views are read a page of 25 at a time from
 `operations`, permissions and mixed results a page of 50 at a time from
 `search`, and longer lists on a page are filtered and paged in place.
+
+### What Enforce would refuse, in Admin
+
+The Overview and each entity page read [`refusals`](#what-enforcement-would-refuse) for
+24 hours, 3 days or 7 days (`Refusals.jsx`). The Overview asks for the whole house; a
+person's, screen's or service's page asks with `callerKind` and `callerId`, an operation's
+with `operation`, a permission's with `permission`; each asks for 500 kinds.
+
+| Where | Shows |
+|---|---|
+| Overview | The period's totals, then every caller and every route, each opening to its kinds: the route or the caller, the reason in plain words, the permission, the count, and when it was first and last seen. Callers, operations and permissions are links. |
+| Overview, "Not checked" | The same report's `notJudged` for the period: requests judged, on unjudged routes, already refused, the judge's failures, stretches with no summary, a full list of kinds, a short read from the log store, the unjudged routes by name, and what warnings never look at. |
+| Entity pages | The kinds for that caller, operation or permission. An operation the judge cannot speak for says so and never reads as quiet. |
+
+A kind whose event names no caller (logged before warnings said for whom, or with
+`WARN_WITH_MEMBER_ID` off) reads "caller not recorded" and has no link. Nobody signed in
+and a program are callers of their own, also without a page.
+
+A list with nothing in it says how many requests were judged, so that quiet is not read
+as covered; a period with no summary says that nothing was judged. With `available:
+false` the block gives the reason and the rest of the page is unaffected. In `off` it
+says warnings are not being produced, and lists what was logged earlier in the period
+if anything was.
+
+After a publish on a person's page the block is read again at once and twice more over
+seventy seconds (the server keeps a report for thirty). Earlier warnings stay in the
+period: a kind that has stopped keeps its last-seen time, and a kind last judged by an
+older revision than the current one says so.
 
 ### Editing
 
@@ -273,8 +301,8 @@ publish, and once more when the five-second copy of the model has expired.
 
 | Page | What is edited |
 |---|---|
-| Person | Give a custom role, take an assigned one away, and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | A custom role's name, parent roles and named permissions; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. |
+| Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
+| Role | A custom role's name, parent roles and named permissions; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
 | New role | The id is made from the name and never collides with an existing role. |
 | History | Go back to any revision but the current one, through the same preview and publish. |
 
