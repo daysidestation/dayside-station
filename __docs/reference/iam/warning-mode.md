@@ -194,6 +194,24 @@ To ask the log store directly:
 _time:24h _msg:"iam.warning.would_refuse" | stats by (data.callerKind, data.callerId, data.operationId, data.reason) count() n | sort by (n desc)
 ```
 
+### Where to start
+
+Admin and the command line suggest a next step for each kind of refusal. The
+[JSON report](access-model.md#what-enforcement-would-refuse) includes the same
+`classification` and `nextStep`. The suggestions explain recorded events. They never
+change permissions, enroll callers or remove requests from the counts.
+
+| Classification | What to check |
+|---|---|
+| `identity_missing` | An anonymous caller or program reached a sign-in or enrollment check. Verify who should be calling. A claimed device name proves nothing. Live connections need a new handshake after sign-in. |
+| `wrong_declaration` | A route lacks a contract or a topic lacks a permission. Older phone reports can also show the superseded `device.write` declaration. Check the contract first, then the credential. |
+| `real_refusal` | Review the request against its intended scope. Examples include an area outside a screen's assignment, a service calling beyond its list, and a subscription to every topic. An unfamiliar reason or unavailable rules also requires review. |
+| `noise` | Previously, the judge applied a screen check to the public `GET /build.txt` route. Look for repeats after upgrading. The report keeps a service denial under review even on a route often used to test denials. |
+
+An `identity_missing` result describes the check that failed. A log entry alone cannot
+tell whether a script has approval to run or a shared screen should show a private
+widget. In either case it may be appropriate to stop the request and keep the refusal.
+
 ## When it is safe to turn enforcement on
 
 Leave warning mode on for at least a week, so weekly routines are seen. Every

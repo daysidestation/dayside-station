@@ -570,7 +570,57 @@ operations:
           description: The would-be refusals, or why they cannot be read
           content:
             application/json:
-              schema: {type: object, required: [available, since, total, refusals, kinds, callers, routes, notJudged], properties: {available: {type: boolean}, reason: {type: string, enum: [log_store_not_configured, log_store_unreachable, report_failed]}, since: {type: string}, from: {type: string}, until: {type: string}, total: {type: integer}, refusals: {type: integer}, kinds: {type: array, items: {type: object, required: [count, callerKind, callerId, route, operationId, permission, reason, firstSeen, lastSeen], properties: {count: {type: integer}, callerKind: {type: string, enum: [person, screen, service, program, anonymous]}, callerId: {type: [string, 'null']}, roles: {type: [string, 'null']}, route: {type: [string, 'null']}, operationId: {type: [string, 'null']}, permission: {type: [string, 'null']}, reason: {type: [string, 'null']}, screenArea: {type: [string, 'null']}, needs: {type: [string, 'null']}, apps: {type: array, items: {type: string}}, claimedDevices: {type: array, items: {type: string}}, policyRevision: {type: [integer, 'null']}, firstSeen: {type: string}, lastSeen: {type: string}}}}, callers: {type: array, items: {type: object}}, routes: {type: array, items: {type: object}}, notJudged: {type: [object, 'null']}}}
+              schema:
+                type: object
+                required: [available, since, total, refusals, kinds, callers, routes, notJudged]
+                if: {properties: {available: {const: true}}}
+                then: {required: [classTotals]}
+                properties:
+                  available: {type: boolean}
+                  reason: {type: string, enum: [log_store_not_configured, log_store_unreachable, report_failed]}
+                  since: {type: string}
+                  from: {type: string}
+                  until: {type: string}
+                  total: {type: integer}
+                  refusals: {type: integer}
+                  classTotals:
+                    description: Counts of kinds and requests after filters and before the list limit, in enum order including zeroes.
+                    type: array
+                    minItems: 4
+                    maxItems: 4
+                    items:
+                      type: object
+                      required: [classification, kinds, count]
+                      properties:
+                        classification: {type: string, enum: [identity_missing, wrong_declaration, real_refusal, noise]}
+                        kinds: {type: integer, minimum: 0}
+                        count: {type: integer, minimum: 0}
+                  kinds:
+                    type: array
+                    items:
+                      type: object
+                      required: [count, callerKind, callerId, route, operationId, permission, reason, classification, nextStep, firstSeen, lastSeen]
+                      properties:
+                        count: {type: integer}
+                        callerKind: {type: string, enum: [person, screen, service, program, anonymous]}
+                        callerId: {type: [string, 'null']}
+                        roles: {type: [string, 'null']}
+                        route: {type: [string, 'null']}
+                        operationId: {type: [string, 'null']}
+                        permission: {type: [string, 'null']}
+                        reason: {type: [string, 'null']}
+                        classification: {type: string, enum: [identity_missing, wrong_declaration, real_refusal, noise]}
+                        nextStep: {type: string, minLength: 1, description: Suggested investigation for the recorded decision.}
+                        screenArea: {type: [string, 'null']}
+                        needs: {type: [string, 'null']}
+                        apps: {type: array, items: {type: string}}
+                        claimedDevices: {type: array, items: {type: string}}
+                        policyRevision: {type: [integer, 'null']}
+                        firstSeen: {type: string}
+                        lastSeen: {type: string}
+                  callers: {type: array, items: {type: object}}
+                  routes: {type: array, items: {type: object}}
+                  notJudged: {type: [object, 'null']}
         '400': {description: Not a period or a kind of caller}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}

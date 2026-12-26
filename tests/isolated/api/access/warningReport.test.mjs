@@ -24,11 +24,64 @@ describe('the report of what enforcement would refuse', () => {
     expect(report.kinds).toEqual([
       { count: 6, callerKind: 'screen', callerId: 'screen-a', roles: null, route: 'GET /api/v1/things', operationId: 'things.list', permission: 'things.read',
         reason: 'not_open_to_this_screen', screenArea: 'things', needs: null, apps: ['tv', 'menu'], claimedDevices: [], policyRevision: 2,
+        classification: 'real_refusal', nextStep: expect.stringMatching(/screen.*area/i),
         firstSeen: '2030-01-01T10:00:00.000Z', lastSeen: '2030-01-01T12:00:00.000Z' },
       expect.objectContaining({ count: 3, callerKind: 'anonymous', callerId: null, claimedDevices: ['fleet:unpaired', 'fleet:other'], policyRevision: null }),
     ]);
     expect(report.callers).toEqual([{ callerKind: 'screen', callerId: 'screen-a', count: 6, kinds: 1 }, { callerKind: 'anonymous', callerId: null, count: 3, kinds: 1 }]);
     expect(report.routes).toEqual([{ route: 'GET /api/v1/things', operationId: 'things.list', permission: 'things.read', count: 9, kinds: 2 }]);
+  });
+
+  it('counts every filtered kind and its repeats before cutting the list short', () => {
+    const rows = [
+      { ...nobody, count: 3 }, { ...nobody, count: 7 },
+      { ...nobody, reason: 'no_rule_for_route' },
+      { ...nobody, route: 'WS subscribe sample', reason: 'no_permission_for_topic', count: 2 },
+      { ...screen, count: 5 },
+      { ...screen, operationId: 'platform.build.get', route: 'GET /build.txt', permission: null, count: 4 },
+    ].map(row => ({ at: at('10:00:00'), ...row }));
+    const report = buildReport({ rows, limit: 1 });
+    expect(report.kinds).toEqual([expect.objectContaining({ classification: 'identity_missing', count: 10 })]);
+    expect(report.classTotals).toEqual([
+      { classification: 'identity_missing', kinds: 1, count: 10 },
+      { classification: 'wrong_declaration', kinds: 2, count: 3 },
+      { classification: 'real_refusal', kinds: 1, count: 5 },
+      { classification: 'noise', kinds: 1, count: 4 },
+    ]);
+    expect(buildReport({ rows, filter: { callerKind: 'screen' } }).classTotals).toEqual([
+      { classification: 'identity_missing', kinds: 0, count: 0 },
+      { classification: 'wrong_declaration', kinds: 0, count: 0 },
+      ...report.classTotals.slice(2),
+    ]);
+  });
+
+  it.each([
+    ['anonymous', 'sign_in_required', 'GET /private', 'identity_missing', /sign in/i],
+    ['program', 'needs_enrolled_device_or_service', 'GET /inbox', 'identity_missing', /credential/i],
+    ['anonymous', 'sign_in_or_enrolled_device_required', 'WS connect', 'identity_missing', /reconnect/i],
+    ['anonymous', 'no_rule_for_route', 'GET /private', 'wrong_declaration', /contract/i],
+    ['program', 'no_permission_for_topic', 'WS send new', 'wrong_declaration', /topic/i],
+    ['screen', 'not_open_to_this_screen', 'GET /build.txt', 'noise', /public/i],
+    ['screen', 'rules_unavailable', 'GET /build.txt', 'real_refusal', /rules/i],
+    ['service', 'not_on_the_service_list', 'GET /api/v1/weather', 'real_refusal', /service/i],
+    ['anonymous', 'sign_in_required', 'WS subscribe *', 'real_refusal', /exact topic/i],
+    ['person', 'sign_in_required', 'GET /private', 'real_refusal', /review/i],
+    ['anonymous', 'unrecognized', 'GET /private', 'real_refusal', /review/i],
+  ])('suggests a safe next step for %s, %s on %s', (callerKind, reason, route, classification, hint) => {
+    const row = { at: at('10:00:00'), callerKind, reason, route, device: 'untrusted-name', app: 'untrusted-app' };
+    const [item] = buildReport({ rows: [row] }).kinds;
+    expect(item).toMatchObject({ classification, nextStep: expect.stringMatching(hint) });
+    expect(item.nextStep).not.toContain('untrusted');
+  });
+
+  it('distinguishes the old phone declaration from the same call after its correction', () => {
+    const row = { at: at('10:00:00'), callerKind: 'program', route: 'POST /api/v1/device/:deviceId/keeps',
+      reason: 'sign_in_or_enrolled_device_required', operationId: 'device.deviceId.keeps.post' };
+    const classification = permission => buildReport({ rows: [{ ...row, permission }] }).kinds[0].classification;
+    expect(classification('device.write')).toBe('wrong_declaration');
+    expect(classification('device.inbox.write')).toBe('identity_missing');
+    const service = { ...row, callerKind: 'service', permission: 'device.write', reason: 'not_on_the_service_list' };
+    expect(buildReport({ rows: [service] }).kinds[0].classification).toBe('real_refusal');
   });
 
   it('reads events from before warnings said for whom, and finds their operation by its route', () => {
@@ -76,6 +129,7 @@ describe('the report of what enforcement would refuse', () => {
     expect(printed).toContain('over 3d: 3 requests of 2 kinds');
     expect(printed).toMatch(/screen screen-a: 2 requests, 1 kind\n\s+2 {2}GET \/api\/v1\/things\n\s+not_open_to_this_screen · things\.read · things\.list · area things/);
     expect(printed).toMatch(/anonymous: 1 request,[\s\S]*claims fleet:unpaired/);
+    expect(printed).toContain(report.kinds[0].nextStep);
     expect(printed).toMatch(/By route\n\s+3 {2}GET \/api\/v1\/things {2}\(2 kinds\)/);
     expect(printed).toMatch(/Not judged[\s\S]*unchecked \(the handler checks a proof of its own\): 4[\s\S]*already refused today \(a route answered 400 or above\): 7/);
     expect(printed).toMatch(/live switch: off \(live connections are open and outside the rules\)/);

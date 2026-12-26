@@ -34,6 +34,43 @@ const keep = (list, value) => { if (value !== null && !list.includes(value) && l
 /** Summaries arrive every ten minutes. A longer silence means nobody was looking. */
 const GAP_MS = 25 * minute;
 
+const classifications = ['identity_missing', 'wrong_declaration', 'real_refusal', 'noise'];
+
+// Explain a recorded decision without making a new one. Do not infer identity
+// from the app, device name or user agent that the caller supplied.
+function triage({ reason, route, permission, operationId, callerKind, screenArea }) {
+  const review = nextStep => ({ classification: 'real_refusal', nextStep });
+  const missing = nextStep => ({ classification: 'identity_missing', nextStep });
+  const declaration = nextStep => ({ classification: 'wrong_declaration', nextStep });
+  if (reason === 'no_rule_for_route') return declaration('Check the route and declare its permission in the API contract.');
+  if (reason === 'no_permission_for_topic') return declaration('Check the topic name and its entry in the live topic table.');
+  if (reason === 'rules_unavailable') return review('Check why the access rules were unavailable before changing any permissions.');
+
+  // Older events remain in the log after a fix. Match only the specific
+  // declaration or false positive, so a new refusal still gets reviewed.
+  if (operationId === 'device.deviceId.keeps.post' && permission === 'device.write'
+    && reason === 'sign_in_or_enrolled_device_required') {
+    return declaration('Verify the server uses device.inbox.write for phone reports, then check the phone credential.');
+  }
+  if (route === 'GET /build.txt' && !permission && callerKind === 'screen' && reason === 'not_open_to_this_screen') {
+    return { classification: 'noise', nextStep: 'Public build metadata was checked as a screen request. Check for repeats after the server update.' };
+  }
+  if (route === 'WS subscribe *') return review('Ask for the exact topics the client uses instead of all live updates.');
+  if (callerKind === 'anonymous' || callerKind === 'program') {
+    if (reason === 'needs_enrolled_device_or_service') return missing('Check which device or service should send its enrolled credential.');
+    if (reason === 'sign_in_required' || reason === 'sign_in_or_enrolled_device_required') {
+      if (route?.startsWith('WS ')) return missing('Verify the caller and reconnect with its credentials after sign-in or enrollment.');
+      if (reason === 'sign_in_required') return missing('Check whether a person should sign in here or the client should stop making this request.');
+      return missing('Verify the caller, then check the sign-in session or enrolled device credential.');
+    }
+  }
+  if (reason === 'not_on_the_service_list') return review('Compare this request with the service’s intended calls. Stop unexpected requests.');
+  if (reason === 'not_open_to_this_screen') return review(screenArea
+    ? 'Review the screen’s assigned areas and whether it needs this request.'
+    : 'Check whether this request belongs on a shared screen or needs a signed-in person.');
+  return review('Review the caller and the requested access. Leave the refusal in place if it is intended.');
+}
+
 function kindOf(row, operationIdOf) {
   const route = text(row.route);
   // Events from before warnings said for whom carry the older caller label only.
@@ -76,7 +113,8 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
     // A name the request only claimed. It says which device to enroll and is no id.
     if (entry.callerId === null) keep(entry.claimedDevices, text(row.device));
   }
-  const listed = [...kinds.values()].map(({ first, last, ...kind }) => ({ ...kind, firstSeen: iso(first), lastSeen: iso(last) })).sort(byCount);
+  const listed = [...kinds.values()].map(({ first, last, ...kind }) =>
+    ({ ...kind, ...triage(kind), firstSeen: iso(first), lastSeen: iso(last) })).sort(byCount);
 
   const group = (key, start) => {
     const groups = new Map();
@@ -90,6 +128,9 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
   };
   const callers = group(kind => [kind.callerKind, kind.callerId], ({ callerKind, callerId }) => ({ callerKind, callerId }));
   const routes = group(kind => [kind.route], ({ route, operationId, permission }) => ({ route, operationId, permission }));
+  const byClass = group(kind => kind.classification, ({ classification }) => ({ classification }));
+  const classTotals = classifications.map(classification =>
+    byClass.find(row => row.classification === classification) ?? { classification, kinds: 0, count: 0 });
 
   const ordered = [...summaries].sort((a, b) => a.at - b.at);
   const latest = ordered.at(-1) ?? null;
@@ -110,7 +151,7 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
     total: listed.length,
     refusals: listed.reduce((total, kind) => total + kind.count, 0),
     kinds: Number.isSafeInteger(limit) && limit >= 0 ? listed.slice(0, limit) : listed,
-    callers, routes,
+    callers, routes, classTotals,
     notJudged: {
       checked: sum('checked'), unchecked: sum('unchecked'), failed: sum('failed'), alreadyRefused: counted('alreadyRefused'),
       // The live switch as the latest summary read it; `off` leaves live connections outside the rules.
@@ -147,6 +188,7 @@ export function reportLines(report, { since }) {
         `          ${kind.reason}${kind.permission ? ' · ' + kind.permission : ''}${kind.operationId ? ' · ' + kind.operationId : ''}`
           + `${kind.roles ? ' · roles ' + kind.roles : ''}${kind.screenArea ? ' · area ' + kind.screenArea : ''}`
           + `${kind.claimedDevices.length ? ' · claims ' + kind.claimedDevices.join(', ') : ''}${kind.apps.length ? ' · from ' + kind.apps.join(', ') : ''}`,
+        `          ${kind.classification} · ${kind.nextStep}`,
         `          first ${kind.firstSeen} · last ${kind.lastSeen}${kind.policyRevision === null ? '' : ' · policy revision ' + kind.policyRevision}`);
     }
   }

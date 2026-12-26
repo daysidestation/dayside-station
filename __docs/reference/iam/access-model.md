@@ -207,8 +207,9 @@ It is the report the `iam-rollout.mjs report` command prints.
 ```
 { available: true, since, from, until,
   total, refusals,
+  classTotals: [{ classification, kinds, count }],
   kinds:   [{ count, callerKind, callerId, roles, route, operationId, permission, reason,
-              screenArea, needs, apps: [..], claimedDevices: [..], policyRevision,
+              classification, nextStep, screenArea, needs, apps: [..], claimedDevices: [..], policyRevision,
               firstSeen, lastSeen }],
   callers: [{ callerKind, callerId, count, kinds }],
   routes:  [{ route, operationId, permission, count, kinds }],
@@ -220,10 +221,16 @@ It is the report the `iam-rollout.mjs report` command prints.
 
 `total` is the number of kinds that match and `refusals` the requests in them; `kinds`
 holds the most frequent, up to `limit`. `callers` and `routes` count every matching kind.
-Each list is sorted by count. `callerId`, `operationId`, `permission` and `roles` are null
+Those lists are sorted by count. `callerId`, `operationId`, `permission` and `roles` are null
 where there is none: a caller that is not signed in or paired, a route no contract names.
 `claimedDevices` are names such a caller only claimed, and `apps` the pages that asked.
 Times are ISO 8601.
+
+Each kind has a [classification](warning-mode.md#where-to-start) and a short suggestion
+in `nextStep`. The four `classTotals` rows always appear in the order `identity_missing`,
+`wrong_declaration`, `real_refusal`, `noise`, including zeroes. They cover all matching
+kinds before the list limit. Their `kinds` add up to `total` and their `count` to `refusals`.
+For example, a single listed kind with seven repeats counts as one kind and eight requests.
 
 `notJudged` always covers the whole house for the period, whatever is kept. Its counts are
 summed over the period's summaries; `live` and `policyRevision` are the latest summary's.

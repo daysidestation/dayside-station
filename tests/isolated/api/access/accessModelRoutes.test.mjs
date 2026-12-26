@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import yaml from 'js-yaml';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +13,10 @@ import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
 import { createAccessModel, createAccessModelRouter } from '../../../../__capabilities/iam/server/public.mjs';
+
+const refusals = yaml.load(readFileSync('__capabilities/iam/api.contract.yml', 'utf8')).operations
+  .find(row => row.operationId === 'iam.model.refusals');
+const validReport = new Ajv2020().compile(refusals.http.responses[200].content['application/json'].schema);
 
 // An invented household on the Admin parent as it is mounted without scoped sign-in
 // and without installed contracts: the live browser policy, the permission gate, then Admin.
@@ -180,6 +187,9 @@ describe('the access model routes', () => {
     ].join('\n') : '') });
     const get = async query => (await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(200)).body;
     const all = await get('');
+    expect(validReport(all)).toBe(true);
+    expect(validReport({ ...all, classTotals: undefined })).toBe(false);
+    expect(validReport({ ...all, kinds: [{ ...all.kinds[0], classification: 'made_up' }] })).toBe(false);
     expect(all).toMatchObject({ available: true, since: '24h', from: '2030-01-01T00:00:00.000Z', until: '2030-01-02T00:00:00.000Z', total: 2, refusals: 6,
       callers: [{ callerKind: 'person', callerId: 'adult-b', count: 5, kinds: 1 }, { callerKind: 'screen', callerId: 'screen-a', count: 1, kinds: 1 }],
       routes: [{ route: 'GET /api/v1/thing', operationId: 'thing.list', count: 6, kinds: 2 }],
@@ -187,6 +197,7 @@ describe('the access model routes', () => {
         uncheckedRoutes: [{ route: 'POST /api/v1/thing/pair', operationId: null, count: 3 }] } });
     expect(all.kinds[0]).toEqual({ count: 5, callerKind: 'person', callerId: 'adult-b', roles: 'member', route: 'GET /api/v1/thing', operationId: 'thing.list',
       permission: 'thing.read', reason: 'not_permitted', screenArea: null, needs: null, apps: [], claimedDevices: [], policyRevision: 2,
+      classification: 'real_refusal', nextStep: expect.stringMatching(/review/i),
       firstSeen: '2030-01-01T10:00:00.000Z', lastSeen: '2030-01-01T10:10:00.000Z' });
     // Each id is the one the model's own pages answer to.
     await client.get('/admin/access/principals/person/' + all.kinds[0].callerId).set('Cookie', administrator).expect(200);
@@ -194,8 +205,13 @@ describe('the access model routes', () => {
     expect((await get('?callerKind=screen&callerId=screen-a')).kinds.map(row => row.reason)).toEqual(['not_open_to_this_screen']);
     expect((await get('?operation=thing.list')).total).toBe(2);
     expect((await get('?permission=thing.read')).kinds.map(row => row.callerId)).toEqual(['adult-b']);
-    expect((await get('?callerKind=service&callerId=thing-worker'))).toMatchObject({ available: true, total: 0, kinds: [], notJudged: { checked: 40 } });
-    expect((await get('?limit=1'))).toMatchObject({ total: 2, kinds: [{ callerId: 'adult-b' }] });
+    const empty = await get('?callerKind=service&callerId=thing-worker');
+    expect(empty).toMatchObject({ available: true, total: 0, kinds: [], notJudged: { checked: 40 } });
+    expect(validReport(empty)).toBe(true);
+    expect(empty.classTotals.map(row => [row.kinds, row.count])).toEqual([[0, 0], [0, 0], [0, 0], [0, 0]]);
+    expect((await get('?limit=1'))).toMatchObject({ total: 2, kinds: [{ callerId: 'adult-b' }], classTotals: all.classTotals });
+    expect(all.classTotals).toContainEqual({ classification: 'real_refusal', kinds: 2, count: 6 });
+    expect((await get('?permission=thing.read')).classTotals).toContainEqual({ classification: 'real_refusal', kinds: 1, count: 5 });
     for (const query of ['?since=forever', '?since=30d', '?callerKind=role']) {
       await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(400);
     }
@@ -208,7 +224,9 @@ describe('the access model routes', () => {
     app.use('/unset', createAccessModelRouter({ model: async () => ({}), authorize, refusals: createRefusalsReader({ baseUrl: null }) }));
     app.use('/broken', createAccessModelRouter({ model: async () => ({}), authorize, refusals: async () => { throw new Error('broken'); } }));
     expect((await request(app).get('/none/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'log_store_not_configured', kinds: [] });
-    expect((await request(app).get('/unset/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'log_store_not_configured', kinds: [] });
+    const unavailable = (await request(app).get('/unset/refusals').expect(200)).body;
+    expect(unavailable).toMatchObject({ available: false, reason: 'log_store_not_configured', kinds: [] });
+    expect(validReport(unavailable)).toBe(true);
     expect((await request(app).get('/broken/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'report_failed', kinds: [] });
   });
 
