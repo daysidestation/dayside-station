@@ -885,7 +885,6 @@ const EMPTY_CALL_LIST = 'Its call list is empty';
 
 /** The page of a person, a screen or a service: what its header says, and its own parts. */
 export const PRINCIPAL = {
-  apisInApps: APIS_IN_APPS,
   listed: { apps: 'apps', routes: 'routes', lines: 'lines', topics: 'topics' },
   person: {
     comes: (count, through) => `${counted(count, 'permission')}${through.length ? `, through ${andList(through)}` : ''}.`,
