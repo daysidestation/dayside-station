@@ -720,6 +720,9 @@ $support: 0.82;
 
 // ---- Item details ------------------------------------------------------------------
 .detail-view {
+  // As on a listing: focus the page put on Play shows its ring from the first key.
+  [data-arrival-focus][data-arrival-focus]:focus-visible { outline: none; }
+
   .detail-back { align-self: flex-start; margin-left: calc(-1 * var(--mantine-spacing-xs)); padding-inline: var(--mantine-spacing-xs); }
 
   .detail-layout {

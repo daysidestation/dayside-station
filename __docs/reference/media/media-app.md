@@ -1777,7 +1777,8 @@ remain generic filesystem media.
   page sets whenever no pointer has been used yet, so a page opened by its
   address showed a ring round PLAY that nobody had gone to. The ring now
   waits for the first key press unless the last input was a key
-  (`focusOnArrival` in `lib/ui/keyboardModality.js`; a pointer never drew it). Going Back to a row
+  (`focusOnArrival` in `lib/ui/keyboardModality.js`; a pointer never drew it).
+  A search result opened by a click lands on its item's PLAY the same way. Going Back to a row
   clears the page's memory of having focused PLAY, so the next page opened
   from there focuses its own.
 - **Eager, without outside effects**: resting the pointer on (or focusing) a

@@ -288,6 +288,16 @@ describe('DetailView Play Now', () => {
     expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:685088', expect.any(Object), { entry: { point: 'details' } });
   });
 
+  it('the ring on PLAY waits for a key when the page took the focus', async () => {
+    fireEvent.pointerDown(document.body);
+    render(<MantineProvider><DetailView contentId="plex:685088" focusPlay /></MantineProvider>);
+    const play = screen.getByTestId('detail-play-now');
+    await waitFor(() => expect(document.activeElement).toBe(play));
+    expect(play).toHaveAttribute('data-arrival-focus');
+    fireEvent.keyDown(document, { key: 'Shift' });
+    expect(play).not.toHaveAttribute('data-arrival-focus');
+  });
+
   it('a held Enter never plays: an auto-repeat Enter on PLAY is ignored, a first press is not', async () => {
     render(<MantineProvider><DetailView contentId="plex:685088" focusPlay /></MantineProvider>);
     const play = screen.getByTestId('detail-play-now');
