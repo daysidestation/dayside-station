@@ -158,7 +158,7 @@ node scripts/access/update-api-contract-baseline.mjs "$work/inventory.json"
 git diff scripts/access/api-contract-baseline
 ```
 
-With reviewed contracts selected, use an authorized synthetic member to visit **Admin → Household → Access** (`GET /api/v1/admin/access/catalog`) and **Admin → Developer → API Explorer** (`GET /api/v1/admin/api-explorer/catalog`). Compare the permission's operation IDs and variants to the compiler output and OpenAPI `x-dayside-iam`. Admin shows reviewed catalog permissions. Explorer shows the caller's eligible operations and target choices, subject to scope and restricted effects. Explain a prospective operation and test its actual mounted invocation. No second hand-maintained operation list should need updating.
+With reviewed contracts selected, use an authorized synthetic member to open the permission in **Admin → Access** (`/admin/access/permission/<id>`), the catalog (`GET /api/v1/admin/access/catalog`) and, with scoped sign-in, the API Explorer at `/admin/developer/api-explorer` (`GET /api/v1/admin/api-explorer/catalog`). Compare the permission's operation IDs and variants to the compiler output and OpenAPI `x-dayside-iam`. Admin shows reviewed catalog permissions. Explorer shows the caller's eligible operations and target choices, subject to scope and restricted effects. Explain a prospective operation and test its actual mounted invocation. No second hand-maintained operation list should need updating.
 
 Keep the [deployment settings](../reference/iam/api-contracts.md#deployment-settings) independent and off by default. Commit reviewed manifests, mounted tests, source and any approved baseline metadata changes together. Keep scratch captures and generated local artifacts out of version control.
 

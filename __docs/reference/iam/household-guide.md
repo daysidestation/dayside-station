@@ -1,35 +1,61 @@
 # Managing household access
 
-For the household administrator. Open **Admin → Household → Access**.
+For the household administrator. Open **Admin → Access**.
+
+The page opens on the Overview: the mode, a search, a count for each kind of thing, what Enforce would refuse, and what is not checked. Changes can be published while the mode is **Warn**. In **Off** the editors are shown switched off, with the reason.
+
+## See who can use something
+
+Type its name in the search: an API, a page, a permission, a role, a person, a screen or a service. Or choose a count to browse that kind.
+
+- An API or a page shows the permission it needs and everyone who can use it.
+- A permission shows what needs it, the roles that give it and who holds it.
+- A person shows their roles, their personal settings and what they can do, service by service.
+- A shared screen shows the areas it was paired with. A background service shows its list of calls.
+
+Every name on a page is a link to that thing's own page.
 
 ## Give someone a role
 
-1. Open **Roles** and choose **Create role**. Name it for what the person does, such as "Babysitter".
-2. Choose **Parent roles** if it should start with everything another role has. The **Inheritance** list shows how roles nest.
-3. Open **Choose direct permissions** and select what this role adds.
-4. Leave **Future permissions** empty unless the role should gain new features of a service as they arrive.
-5. Choose **Preview role**, check who is affected, then **Publish policy**.
-6. Open **Assignments** and give the role to a person, a group or a device.
+1. Open the person's page.
+2. Choose a role under **Give a role**.
+3. Read the summary: what changes, and who gains or loses which permission.
+4. Choose **Publish**.
+
+The built-in owner, admin and member roles follow the member list and are not given here. Nobody changes their own access.
+
+## Make a role
+
+1. Choose **New role** and name it for what the person does, such as "Babysitter".
+2. Choose **Parent roles** if it should start with everything another role has.
+3. Tick the permissions this role adds.
+4. Read the summary, then choose **Publish**.
+5. Open a person's page and give them the role.
 
 Administrators and owners receive ordinary household features on their own. Money, health, children's records, cameras, location and approvals never arrive that way. Name them in a role to grant them.
 
-## Limit what a person or screen shows
+## Allow or deny one thing for one person
 
-In a role, under **Content limits**:
-
-- To keep work photos off the living-room screen, tag them in the photo library, enter that tag in **Always hide items tagged**, and assign the role to the screen.
-- To limit films and shows, pick a **Highest rating**. Unrated films are hidden as well.
-
-A screen follows its own limits when nobody has signed in on it. Once someone signs in, their limits apply.
-
-## After an update adds a feature
-
-You do not need to do anything. Administrators have it. Other roles do not, unless you chose future permissions for that service. Find the feature in **Permissions** and add it to a role.
+On the person's page, under **Personal allow and deny**, choose **Allow**, **Deny** or **Follow roles** for a permission. This exists for the money permissions that are plain reads. Everything else is given through roles.
 
 ## Take access away
 
-Open **Assignments** and revoke the role. It applies to the next request, including on devices that are already signed in.
+On the person's page, remove the role, or choose **Leave group** where a group gave it. It applies to the next request, including on devices that are already signed in. A role nobody holds can be retired on the role's own page.
 
 ## Check or undo a change
 
-**Effective** shows what one person can do and which role gave it to them. **History** lists each published change. **Preview restore** brings back an earlier version after you review it.
+**History** lists each published revision, newest first. Choose an earlier one to go back to it. Going back is previewed and published like any other change.
+
+## See what Enforce would refuse
+
+On the Overview, **What Enforce would refuse** lists, for the last 24 hours, 3 days or 7 days, each caller and each route with a request that works today and would be refused. A person's page shows the same for that person. After giving a missing role in Warn, that person's warning stops within a minute. Earlier warnings stay in the period with the time they were last seen.
+
+**Not checked** lists what warnings cannot speak for. Read it before trusting a quiet list.
+
+## After an update adds a feature
+
+Administrators have it. Other roles do not, unless the role selects the whole service with its future permissions. Find the feature in the search and add its permission to a role.
+
+## Limit what a person or screen shows
+
+[Content limits](content-limits.md) on a role (a highest rating, tags that are always hidden) apply where the household uses scoped access, and are edited in the role editors at `/admin/household/access` there. The Access view keeps a role's limits as they are when it saves the role.

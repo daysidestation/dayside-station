@@ -9,6 +9,16 @@ Keep each surface in observation until the owner has approved its policy and the
 Run [warning mode](../reference/iam/warning-mode.md) for at least a week first. It
 changes no answers and logs every request that enforcement would refuse.
 
+```sh
+node tools/cli/iam-rollout.mjs mode status      # off, warn or enforce, and the switches as saved
+node tools/cli/iam-rollout.mjs mode warn        # or: mode off
+node tools/cli/iam-rollout.mjs report --since 3d
+```
+
+The [access mode](../reference/iam/access-mode.md) command switches only between `off` and `warn`.
+`mode enforce` sets nothing: it prints what the procedure below still needs. Read the report
+until every remaining kind is one to refuse, and check [what is pending](../reference/iam/pending.md).
+
 ## Prepare the rehearsal
 
 1. Use a temporary two-household installation. Give people in different households overlapping names and separate accounts. Record the installed build digest and the expected household for each HTTPS origin.

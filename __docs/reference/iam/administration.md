@@ -1,8 +1,29 @@
 # Household access administration
 
-## API contract rollout
+An administrator manages access at **Admin → Access** (`/admin/access`), under HOUSEHOLD in the Admin menu. It is there in every [mode](access-mode.md), for every administrator, and for nobody else: a member has no Access entry, and the server refuses every route behind it.
 
-See [deployment settings](api-contracts.md#deployment-settings) for the default-off switch, the persisted NFC exception and the independent CI setting. When the IAM contract is installed, an authorized administrator can read the catalog at `GET /api/v1/admin/access/catalog`. See the [permission matrix](permission-matrix.md) for what each selection grants.
+## The Access view
+
+| Page | What an administrator does there |
+| --- | --- |
+| Overview, `/admin/access` | Reads the mode and switches it between Off and Warn, each behind a confirmation. Enforce is shown with what its activation still needs and is not a button. Searches every API, UI view, permission, role, person, screen and service, browses each kind by its count, and reads [what Enforce would refuse](access-model.md#what-enforce-would-refuse-in-admin) and what is not checked. |
+| A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
+| A role | Edits a custom role's name, parent roles and named permissions, or retires it. Built-in roles are read-only. |
+| New role, `/admin/access/new-role` | Creates a custom role. |
+| History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
+| An API, UI view, permission, screen or service | Read-only. A shared screen's areas are chosen where it is paired, and a background service's call list is in code. |
+
+Every change goes the same way: preview, a summary in plain words of what changes and who gains or loses which permission, then **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
+
+Editing follows the mode:
+
+| Mode | The editors |
+| --- | --- |
+| `off` | Shown, switched off, with the reason. The policy is read only. |
+| `warn` | Change the saved policy that [warning mode](warning-mode.md#what-it-judges-against) judges by. Entering `warn` saves that policy if the household has none. |
+| `enforce` | Change the policy that decides requests, and ask for a recent proof of sign-in. |
+
+With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They are where a role's [content limits](content-limits.md) and whole-service selections are edited; the Access view keeps both untouched when it saves a role. Without scoped sign-in those two addresses lead to the Access view.
 
 ## Access mode
 
@@ -55,9 +76,9 @@ Without scoped sign-in (`unscopedPolicyAdministration.mjs`):
 - While an installed contract cannot be read, preview and publish answer `503 { code: 'contracts_invalid' }`: its grants would look retired, and publishing would drop them. Reading still works.
 - `GET` returns every person against every permission and is large (about half a megabyte for three people). Read it once for a page.
 
-The read-only [access model](access-model.md) is mounted on the same parent at `/access`, ahead of these routes and in every mode. It answers its own seven paths and passes everything else on.
+The read-only [access model](access-model.md) is mounted on the same parent at `/access`, ahead of these routes and in every mode. It answers its own eight paths and passes everything else on.
 
-The retired `createHouseholdAccessRuntime` and `createAdminAccessPolicyRouter` prototypes have no tracked callers in the implementation checkout. No legacy HTTP adapter is installed. The household editors use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
+The Access view and the older role editors both use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
 
 The separate workload-management routes under `/api/v1/admin/access/workloads` manage workload credentials. Device authentication and eligibility, household routing, transport checks and operation-specific proof remain at their own boundaries because each verifies a different part of the invocation. Household grant changes cannot confer device identity or satisfy a proof challenge.
 
@@ -68,3 +89,7 @@ Household policies use the optional `roles`, `assignments` and `groups` arrays i
 Custom role definitions hold fixed action IDs in `direct` and explicit ancestor IDs in `parents`. The policy validates the inheritance graph and excludes privileged, person-scoped, installation and test-only actions from custom roles. An administrator who holds a sensitive household action can place it in a role only by naming it in `direct`; built-in bundles and future selections never add one. Custom inheritance of a built-in role is restricted to reviewed ordinary administrator defaults. A service selector with `includeFuture: true` matches its stable service ID and selected semantic effects against those same defaults. Fixed service selections store their action IDs in `direct` and have `includeFuture: false`. A read selection requires every effect of a selected action to be read. Assignments bind the resulting actions to their own subject and optional resource, including its type and ID. Workload assignments expand fixed actions and require the independently verified credential grants. Denying or removing a policy assignment affects the next decision.
 
 Contract checks use the same role expansion for effective access diffs. Review changes to the catalog's authority, default-role and effect classifications before deployment. The reviewed permission snapshot records each action's authority explicitly. Historical snapshots without recorded authority are treated as restricted in custom role diffs, and the checker reports the newly resolved classification for review. The checker accepts `syntheticRoles` in its programmatic input for testing custom ancestor and selector changes. Keep these definitions synthetic and keep household policies in external scoped data.
+
+## The permission catalog
+
+The Access view reads permissions from the declared contracts in every installation. `GET /api/v1/admin/access/catalog` answers once the IAM contract is installed; see [deployment settings](api-contracts.md#deployment-settings) for the switch and the persisted NFC exception, and the [permission matrix](permission-matrix.md) for what each selection grants.

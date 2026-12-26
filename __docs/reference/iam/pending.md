@@ -1,111 +1,55 @@
-# Historical enforcement backlog
+# What is pending
 
-The first December 16 inventory grouped 811 pending operations by channel, policy owner and action. Later work added dispatch checks and revised action names. The [latest rehearsal](enforcement.md) reports zero pending bindings. This table preserves the initial scope for comparison.
+Every mounted operation is declared and no enforcement binding is pending ([API contracts](api-contracts.md#verification-at-merge)). The work below is what remains between `warn` and `enforce`, and what the Access view does not do.
 
-| Channel | Owner | Action | Operations |
-| --- | --- | --- | ---: |
-| http | school | `school.participant.read` | 112 |
-| http | school | `school.participant.write` | 82 |
-| http | piano | `piano.personal.read` | 56 |
-| http | emulator | `emulator.history` | 38 |
-| http | device | `device.write` | 36 |
-| http | piano | `piano.personal.write` | 35 |
-| http | fitness | `fitness.participant.read` | 34 |
-| http | economy | `economy.history` | 28 |
-| http | economy | `economy.write` | 25 |
-| http | fitness | `fitness.participant.write` | 25 |
-| http | device | `device.control.write` | 22 |
-| http | household | `admin.household.read` | 18 |
-| http | device | `device.read` | 18 |
-| http | gratitude | `gratitude.history` | 18 |
-| http | home | `home.personal.read` | 16 |
-| http | earnings | `earnings.history` | 14 |
-| http | agents | `agents.write` | 12 |
-| http | household | `admin.household.write` | 11 |
-| http | emulator | `emulator.write` | 11 |
-| http | nutrition | `nutrition.write` | 10 |
-| http | nutrition | `nutrition.history` | 9 |
-| http | feedback | `feedback.read` | 8 |
-| http | agents | `agents.history` | 6 |
-| http | ai | `ai.write` | 6 |
-| http | calendar | `calendar.history` | 6 |
-| http | gratitude | `gratitude.write` | 6 |
-| http | home-assistant | `home-assistant.read` | 6 |
-| http | notes | `notes.history` | 6 |
-| http | gratitude | `gratitude.print.write` | 5 |
-| http | access | `installation.workloads.write` | 5 |
-| http | ai | `ai.history` | 4 |
-| http | device | `device.control.read` | 4 |
-| http | device | `device.manage.write` | 4 |
-| http | device-trust | `device.trust.read` | 4 |
-| http | device-trust | `device.trust.write` | 4 |
-| http | journalist | `journalist.intake.write` | 4 |
-| http | location | `location.history` | 4 |
-| http | location | `location.write` | 4 |
-| http | piano-games | `piano-games.participant.read` | 4 |
-| http | device | `device.enrollment.write` | 3 |
-| http | device | `device.inbox.write` | 3 |
-| http | feedback | `feedback.write` | 3 |
-| http | notes | `notes.write` | 3 |
-| http | access | `access.policy.read` | 2 |
-| http | access | `access.policy.write` | 2 |
-| http | ai | `ai.compatibility.read` | 2 |
-| http | arcade-game-sessions | `arcade.grants.read` | 2 |
-| http | device | `device.offline.write` | 2 |
-| http | feed | `feed.export` | 2 |
-| http | fitness | `fitness.provider.read` | 2 |
-| http | fitness | `fitness.receipt.print.write` | 2 |
-| http | health-coach | `health-coach.read` | 2 |
-| http | home-assistant | `home-assistant.write` | 2 |
-| http | homebot | `homebot.read` | 2 |
-| http | journalist | `journalist.write` | 2 |
-| http | measures | `measures.history` | 2 |
-| http | playback-settings | `playback-settings.history` | 2 |
-| http | playback-settings | `playback-settings.write` | 2 |
-| http | prewarm | `prewarm.read` | 2 |
-| http | scan | `scan.history` | 2 |
-| http | ai | `ai.compatibility.write` | 1 |
-| http | arcade-game-sessions | `arcade.grants.write` | 1 |
-| http | camera | `camera.event.write` | 1 |
-| cli | concierge | `cli.concierge.satellites` | 1 |
-| cli | concierge | `cli.concierge.transcript` | 1 |
-| cli | concierge | `cli.concierge.transcripts` | 1 |
-| cli | content | `cli.content.list-libraries` | 1 |
-| cli | content | `cli.content.play` | 1 |
-| cli | content | `cli.content.resolve` | 1 |
-| cli | content | `cli.content.search` | 1 |
-| cli | finance | `cli.finance.accounts` | 1 |
-| cli | finance | `cli.finance.balance` | 1 |
-| cli | finance | `cli.finance.refresh` | 1 |
-| cli | finance | `cli.finance.transactions` | 1 |
-| cli | ha | `cli.ha.call-service` | 1 |
-| cli | ha | `cli.ha.list-areas` | 1 |
-| cli | ha | `cli.ha.list-devices` | 1 |
-| cli | ha | `cli.ha.resolve` | 1 |
-| cli | ha | `cli.ha.state` | 1 |
-| cli | ha | `cli.ha.toggle` | 1 |
-| cli | health | `cli.health.aggregate` | 1 |
-| cli | health | `cli.health.analyze` | 1 |
-| cli | health | `cli.health.anomalies` | 1 |
-| cli | health | `cli.health.compare` | 1 |
-| cli | health | `cli.health.conditional` | 1 |
-| cli | health | `cli.health.correlate` | 1 |
-| cli | health | `cli.health.periods` | 1 |
-| cli | health | `cli.health.regime-change` | 1 |
-| cli | health | `cli.health.summarize-change` | 1 |
-| cli | health | `cli.health.sustained` | 1 |
-| cli | health | `cli.health.trajectory` | 1 |
-| cli | memory | `cli.memory.delete` | 1 |
-| cli | memory | `cli.memory.get` | 1 |
-| cli | memory | `cli.memory.list` | 1 |
-| cli | memory | `cli.memory.write` | 1 |
-| cli | system | `cli.system.config` | 1 |
-| cli | system | `cli.system.health` | 1 |
-| cli | system | `cli.system.reload` | 1 |
-| http | client-log | `client-log.write` | 1 |
-| http | fitness | `fitness.provider.write` | 1 |
-| http | health-coach | `health-coach.write` | 1 |
-| job | ambient-tv | `job.ambient-tv` | 1 |
-| http | notifications | `notifications.write` | 1 |
-| cli | identity-access | `operator.inventory` | 1 |
-| http | scan | `scan.write` | 1 |
+## Turning enforcement on
+
+`enforce` is not active, and nothing in Admin or the `mode` command activates it. Activation is the [rollout runbook](../../runbooks/identity-access-rollout.md)'s procedure and a decision for each household. It needs, in order:
+
+1. At least a week in `warn` on the saved policy, with a summary present for the whole period.
+2. Every kind in the [report](warning-mode.md#the-report) sorted: fixed in a caller, allowed by a role, an area or a service list, or meant to be refused.
+3. One real action tried on each device whose proof only its handler can check (phone tags, pairing codes, meeting approvals), since those are never judged.
+4. A second factor for the owner and each administrator. A password alone does not open the administration area under enforcement.
+5. The household's owner recorded as the installation's owner, and the member list imported.
+6. Installed acceptance, a release pinned to the tested build, and per-surface cutover.
+
+## Known faults in the enforcing stack
+
+The [differential measurement](warning-mode.md#what-warnings-cannot-tell-you) found two places where enforcement refuses a request it should allow. Warnings report both as allowed. Each is listed in [known.json](../../../scripts/access/differential/known.json) and has to be fixed before activation.
+
+| Fault | Requests affected |
+| --- | --- |
+| A handler with a role check of its own looks for the older role names and refuses the household owner. | `GET /device-trust/keys`, `PUT /device-trust/devices/:deviceId/lost`, `POST /location/places`, `GET` and `PUT /home-assistant/admin/exposure` (owner); `GET /admin/people` and `GET /admin/content/agendas/_environment` (owner and admin); `GET /admin/recording/overview` answers 404 |
+| A paired screen or background service is refused on a route at its router's root, though its list names the route. | `POST /client-log` from every paired screen and the playback hub |
+
+## Checks that do not run yet
+
+- **The `api-contracts` job in CI is off.** `.github/workflows/architecture.yml` skips it until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`, and it has never run. Until it does, nothing stops a route from merging without a declaration, and `npm run access:differential`, a step of that job, runs only by hand.
+- **The inventory behind the published counts is a capture older than the contracts it was compared with.** A fresh capture needs the installed rehearsal. Routes added since then show in a local `npm run api:contracts:check` as declarations with no mounted route until the inventory is recaptured.
+- **`unchecked.undeclared` in the access model is always `null`.** Routes missing from the contracts are measured by the contract check, not while the server runs.
+
+## Not measured
+
+- School routes answer 403 to every caller in the disposable installation, on both stacks, so the school service has no judged read or write of its own in the differential measurement. The cause is not known.
+- No route whose proof only its handler checks could be sent with invented data.
+- Speech and the agenda rules check answer 503 in the disposable installation.
+- An installation with two households cannot run on today's checks, so the judge was never measured there.
+
+## Not in the Access view
+
+| Missing | Where it is done instead |
+| --- | --- |
+| Changing a shared screen's areas | Where the screen is paired; the screen's page shows them read-only |
+| Access panels on a member's or a device's own Admin page | The person's and the screen's page in the Access view |
+| A role's content limits and whole-service selections | The role editors at `/admin/household/access`, with scoped sign-in; the Access view keeps them untouched |
+| Creating or renaming a policy group | The policy operations (`saveGroup`); the view shows a group's role, lets a person leave it and takes a role from it |
+| A background service's call list, and issuing service keys | Code, and the [workload routes](administration.md#policy-operations) |
+| Sending a live request from an API's page | The API Explorer, linked from the page where the catalog is installed |
+| Assigning a permission bound to one device | Possible once its contract is installed |
+| An administrator's own roles | Another administrator |
+
+## Limits of the refusals report
+
+- A caller's or a route's "last seen" is computed from the 500 most frequent kinds.
+- Leaving a group sends the group as the policy read lists it, which leaves out ids no longer on the member list. The preview names everyone removed.
+- The claimed device name, the page that asked and a live topic's name are labels the request chooses, so a caller that varies them can fill the list of 2,000 kinds.

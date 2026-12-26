@@ -1,6 +1,6 @@
 # Live browser policy and rollback
 
-On December 16, 2026, production served commit `984df49375`. The container was healthy with zero restarts. The switch reported `Browser policy on`. An anonymous request to `/api/v1/auth/context` returned HTTP 200 with `browserAccess.signedIn` false and an empty `browserAccess.apps` list. This check did not exercise an authenticated owner session or toggle production access.
+The live browser policy is `enabled` in the switch record, `system/auth/iam-rollout.yml`. It is not part of the [access mode](access-mode.md): where it is on, it refuses anyone but an administrator at Admin, Finance, the sessions list and invitation creation in `off`, in `warn` and in `enforce` alike, and setting the mode never changes it. It has its own command, `iam-rollout.mjs on | off | status`.
 
 ## What the single-household switch protects
 
@@ -62,4 +62,4 @@ The scoped Finance catalog identifies HTTP operations by their complete mounted 
 
 On a verified release, the same boolean [selects the candidate or baseline](../../../__backend/src/3_applications/auth/AccessCutover.mjs) for registered operations. An invalid release or an operation missing from the selected list yields no policy. Turning the switch off cannot create a missing baseline. The separate [per-surface rollback command](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback) closes one household surface using its current revision.
 
-The [two-household rehearsal](enforcement.md) verified on/off/on against a disposable baseline. Its calendar permission changed on the next request while the same owner session stayed valid. Production needs its own build-matched baseline and observation evidence.
+The [two-household rehearsal](enforcement.md#what-passed) checks on/off/on against a disposable baseline: its calendar permission changes on the next request while the same owner session stays valid. An installation needs its own build-matched baseline and observation evidence.

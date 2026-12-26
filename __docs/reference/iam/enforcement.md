@@ -1,12 +1,31 @@
-# Enforcement verification
+# Enforcement
 
-The [December 20 contract check](api-contracts.md#verification-at-merge) found outstanding work. The earlier results below apply only to their original build.
+`enforce` is the third [access mode](access-mode.md). In `off` and `warn` each route's existing checks answer every request. In `enforce` the access rules answer, and a request they refuse is refused.
 
-## Historical rehearsal
+## What the mode names
 
-On December 16, 2026 the [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) captured **2,506 operations** across a disposable two-household installation with a built frontend. The coverage check passed with zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces. There were no duplicate operations, missing owners, missing projections or missing command targets. The [original backlog](pending.md) records the earlier 811 gaps.
+The mode adds no switch. It reads the ones the installation already has:
 
-A binding identifies the control at dispatch. The nine scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
+| Switch | Where | `off` | `warn` | `enforce` |
+| --- | --- | --- | --- | --- |
+| Warnings | `warn` in `system/auth/iam-rollout.yml` | false | true | either |
+| Pinned release | `iam.release_revision` in `system/config/auth.yml` | none | none | pinned |
+| Scoped sessions | `iam.households.<id>.sessions` in `system/config/auth.yml` | none | none | every household |
+
+Two more switches are outside the mode, and setting the mode never writes them:
+
+- `enabled` in the switch record is the [live browser policy](browser-policy.md). Where it is true, Admin, Finance, the sessions list and invitation creation refuse anyone but an administrator, in every mode.
+- `live` in the switch record decides whether [live connections](live-updates.md#a-switch-of-their-own) follow the access rules under `enforce`.
+
+`enforce` is entered and left only by the [activation procedure](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback): installed acceptance, a release pinned to the tested build, per-surface cutover, and the household's second-factor and NFC decisions. `mode enforce` and `POST /api/v1/admin/access/mode` set nothing; they report what activation still needs (`enforce.missing`). With a pinned release that is not verified for the running build, every request is answered 503.
+
+Before activation, run in `warn` and read the [report](warning-mode.md#the-report) until every remaining kind is one that should be refused. [What warnings cannot tell you](warning-mode.md#what-warnings-cannot-tell-you) lists where the judge and the enforcing stack are known to differ, and [what is pending](pending.md) lists the open work.
+
+## The installed rehearsal
+
+The [installed rehearsal](../../../scripts/access/rehearse-installed.mjs) builds a disposable two-household installation with a built frontend, captures every mounted operation and runs the scenarios below against it. A passing run reports zero unclassified operations, zero pending enforcement bindings and zero opaque surfaces, with no duplicate operations, missing owners, missing projections or missing command targets. [API contracts](api-contracts.md#verification-at-merge) holds the latest counts.
+
+A binding identifies the control at dispatch. The scenarios below exercise representative paths. The inventory includes fixed refusals and deliberately public endpoints. Counts vary with installed integrations, jobs and frontend assets.
 
 ## Reproduce the checks
 
@@ -16,7 +35,7 @@ Use the [isolated Linux setup](../../runbooks/identity-access-rollout.md#reprodu
 node scripts/access/rehearse-installed.mjs --verify-scenarios
 ```
 
-Exit 0 requires coverage, all nine installed scenarios, component checks, unchanged data during anonymous probes and restart persistence. Exit 1 means the harness could not finish. Exit 2 indicates incomplete verification or the default promotion check. The JSON reports `scenariosPassed` and `promotion` separately.
+Exit 0 requires coverage, every installed scenario, component checks, unchanged data during anonymous probes and restart persistence. Exit 1 means the harness could not finish. Exit 2 indicates incomplete verification or the default promotion check. The JSON reports `scenariosPassed` and `promotion` separately.
 
 ## What passed
 
@@ -47,4 +66,4 @@ Production promotion still requires the [installed evidence checks](../../runboo
 4. Repeat with an unauthorized account, a foreign resource and revoked proof. Check for zero protected data and zero effects. A fallback refusal can establish a negative case only. Record the successful case against the same installed build.
 5. Rerun the [coverage and installed checks](../../runbooks/identity-access-rollout.md#f6-installed-acceptance). Keep raw captures private. Reconcile changes in `pendingByPolicy` against the tested operations.
 
-See [live policy and rollback](browser-policy.md) for the single-household switch, scoped baseline selection and per-surface rollback.
+See [live browser policy](browser-policy.md) for the single-household switch, scoped baseline selection and per-surface rollback.

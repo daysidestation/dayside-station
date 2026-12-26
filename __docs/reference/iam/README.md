@@ -1,6 +1,18 @@
 # Identity and access management
 
-**API contracts and enforcement are off by default.** Existing access checks remain active. Every mounted operation is declared: the strict contract check, run by hand on 2026-12-25, found 3,565 mounted operations, 3,565 declarations and no diagnostics, with no allowed gaps (`scripts/access/api-contract-baseline/` holds the 452 reviewed permissions, not exceptions). CI does not run that check yet: the `api-contracts` job in `.github/workflows/architecture.yml` is skipped until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`. Until then, [reproduce the inventory](api-contracts.md#reproduce-the-inventory) before relying on these figures. Turning enforcement on is a separate decision for each household. See [deployment settings](api-contracts.md#deployment-settings), and use [warning mode](warning-mode.md) first.
+An installation runs in one of three [access modes](access-mode.md):
+
+| Mode | A request the access rules would refuse |
+| --- | --- |
+| `off` | Answered by the checks each route has always had. Nothing is logged. |
+| `warn` | Answered by the same checks. Afterwards the access rules judge it, and a [warning](warning-mode.md) says what they would have refused, and for whom. |
+| `enforce` | Refused. |
+
+`off` and `warn` are switched from Admin or the command line and take effect without a restart. `enforce` is entered only through the [activation procedure](../../runbooks/identity-access-rollout.md), a separate decision for each household. In every mode the [live browser policy](browser-policy.md), where it is on, keeps Admin, Finance, the sessions list and invitation creation to administrators.
+
+An administrator sees the whole model at **Admin → Access** (`/admin/access`): every API and UI view, the permission it needs, the roles that grant it, and the people, shared screens and background services that can use it. In `warn` the same view edits the saved household policy and shows what `enforce` would refuse. See [the access model](access-model.md) and [administration](administration.md).
+
+Every mounted operation is declared in an owner's `api.contract.yml`. [API contracts](api-contracts.md#verification-at-merge) holds the latest measurement, and [what is pending](pending.md) lists what stands between `warn` and `enforce`.
 
 ## Household model
 
@@ -32,22 +44,31 @@ A child visiting another home keeps their home membership. The design lets the h
 
 ## Find the right reference
 
-- [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
-- [Permission matrix](permission-matrix.md) explains inheritance, service selectors and device restrictions.
-- [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
-- [Household administration](administration.md) covers policy preview, activation and role assignment.
-- [The access model](access-model.md) covers the read-only routes that say who can use what, in every mode.
-- [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
-- [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
-- [Sharing with people outside the household](../sharing/README.md) covers guests, relays and contributions.
-- [Access mode](access-mode.md) is one name, `off`, `warn` or `enforce`, for the warning switch and the pinned release.
-- [Warning mode](warning-mode.md) logs what enforcement would refuse, before turning it on.
-- [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
+Modes and the Admin view:
 
-- [HTTP enforcement and verification results](enforcement.md) explains how to interpret the inventory and test a route.
-- [Devices](devices.md) covers station identity and credential changes.
+- [Access mode](access-mode.md) is one name, `off`, `warn` or `enforce`, for the warning switch and the pinned release, with its command and Admin routes.
+- [Warning mode](warning-mode.md) covers what `warn` judges against, the log, the report command, and what warnings cannot tell you.
+- [The access model](access-model.md) covers the read-only routes that say who can use what, the refusals report, and the Access view's pages.
+- [Household administration](administration.md) covers the Access view's editors, policy preview, publishing and history.
+- [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
+- [Live browser policy](browser-policy.md) covers the `enabled` switch that guards Admin and Finance in every mode.
+- [Enforcement](enforcement.md) covers what `enforce` is made of and the evidence it needs.
+- [What is pending](pending.md) lists the open work.
+
+The rules:
+
+- [Permission matrix](permission-matrix.md) explains inheritance, service selectors and device restrictions.
+- [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
 - [Shared screens](shared-screens.md) covers what an enrolled screen shows with nobody signed in.
-- [Live updates](live-updates.md) lists who may hear each live topic.
 - [Background services](background-services.md) covers keys for programs that call the station with nobody signed in.
+- [Live updates](live-updates.md) lists who may hear each live topic.
+- [Devices](devices.md) covers station identity and credential changes.
 - [CLI and scheduled work](workloads.md) covers non-browser authority.
+- [Sharing with people outside the household](../sharing/README.md) covers guests, relays and contributions.
+
+Contracts, tests and operations:
+
+- [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
+- [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
+- [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
 - [Rollout and rollback runbook](../../runbooks/identity-access-rollout.md) gives commands for operators.

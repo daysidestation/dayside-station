@@ -1,36 +1,35 @@
-# IAM warning mode
+# Warning mode
 
-Warning mode shows what full enforcement would refuse, without refusing it. Use
-it before turning enforcement on. Every request is answered by today's checks.
+Warning mode is the `warn` [access mode](access-mode.md). It shows what enforcement
+would refuse, without refusing it. Every request is answered by today's checks.
 Afterwards the full access rules judge the same request, and a request that
-worked but would have been refused is logged.
+worked but would have been refused is logged, with who asked.
 
 ## The switch
 
 ```sh
-node tools/cli/iam-rollout.mjs warn on      # or: warn off, warn status
+node tools/cli/iam-rollout.mjs mode warn      # or: mode off, mode status
 ```
 
 In a Docker install, run it inside the app's container, so it changes the live data:
-`docker exec CONTAINER node tools/cli/iam-rollout.mjs warn off`.
+`docker exec CONTAINER node tools/cli/iam-rollout.mjs mode status`. An administrator
+switches the same thing on the Overview of Admin's Access view.
 
 The running server notices within 15 seconds, without a restart. Warnings need no
 pinned release and no member list. The household's policy is saved as warning mode
 starts, if it has none.
 
-`warn on` is the same as `mode warn`, and `warn off` the same as `mode off`. The
-[access mode](access-mode.md) names this switch together with the pinned release, and Admin
-reads and sets it through `/api/v1/admin/access/mode`.
+`warn on`, `warn off` and `warn status` are the same switch under its older name.
 
-Warnings are a flag of their own. `on` and `off` without `warn` set the access
-policy itself, which also guards Admin and Finance in a house that has not been
-enrolled. Switching warnings never changes that setting.
+Warnings are a flag of their own. `on` and `off` without `mode` or `warn` set the
+[live browser policy](browser-policy.md), which guards Admin and Finance in a house
+that has not been enrolled. Switching warnings never changes that setting.
 
-| Policy | Warnings | Who decides requests | Logs would-be refusals |
-|---|---|---|---|
-| `on` or `off`, no release pinned | off | Today's checks | No |
-| `on` or `off`, no release pinned | on | Today's checks | Yes |
-| `on`, release pinned | either | The access rules | Refusals are real; see [observability](../../runbooks/iam-observability.md) |
+| Mode | Who decides requests | Logs would-be refusals |
+|---|---|---|
+| `off` | Today's checks | No |
+| `warn` | Today's checks | Yes |
+| `enforce` | The access rules | Refusals are real; see [observability](../../runbooks/iam-observability.md) |
 
 ## What it judges against
 
@@ -198,7 +197,8 @@ _time:24h _msg:"iam.warning.would_refuse" | stats by (data.callerKind, data.call
 Leave warning mode on for at least a week, so weekly routines are seen. Every
 remaining kind should be one you want refused, `unchecked` and `failed` in the
 summary should be understood, and the summary must be present for the whole
-period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
+period. [What is pending](pending.md) lists the rest of what activation needs. Then
+follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 
 ## What it does not cover
 
