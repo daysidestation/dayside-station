@@ -117,8 +117,9 @@ it('keeps the preinstalled admin guard live and requires independent finance/API
   expect((await browserAccess(identity, { policies, accessService })).apps).toContain('admin');
   await request(app).get('/admin/content/lists').expect(200);
   grants.pop();
-  expect((await browserAccess(identity, { policies, accessService })).apps).not.toContain('finance');
+  // An administrator holds every household permission by rule; it is the member who needs the grant.
   member.roles = ['member'];
+  expect((await browserAccess(identity, { policies, accessService })).apps).not.toContain('finance');
   await request(app).get('/admin/content/lists').expect(403);
   expect(effects).toHaveBeenCalledOnce();
   await expect(dispatchContract({ key: { channel: 'spa', surfaceId: 'admin', operation: '/admin/*' },
