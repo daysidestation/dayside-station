@@ -7,10 +7,12 @@
     "activeTab",
     "contextMenus",
     "declarativeNetRequestWithHostAccess",
+    "scripting",
     "storage"
   ],
   "optional_host_permissions": [
-    "https://*/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "incognito": "not_allowed",
   "icons": {

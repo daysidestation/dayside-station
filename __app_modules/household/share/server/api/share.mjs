@@ -5,7 +5,7 @@
  *   POST /to/:target/text      the same, for one configured target; any other name is an unknown path
  *   GET  /targets              { defaultTarget, targets: [{ id, label, device }], phone: true,
  *                                destinations, fallback }
- *   POST /link                 (JSON only) { url, target, from? } a link played from the household site
+ *   POST /link                 (JSON only) { url, target, from?, play?, details? } a link played from the household site
  *                              (Media's search): the same handler as a share, no quick input
  *   GET  /preview?url=|text=1  what a URL is (title, channel, thumbnail, length), fetching nothing; for
  *                              what nothing can cast: { kind:'text', castable:false, destination, destinations }
@@ -27,6 +27,7 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
+import { sharedExtras } from '../application/sharedDetails.mjs';
 import { quickInputRoute, quickInputPreflight, parseClientFeatures } from '../../../../../__capabilities/quick-input/server/api.mjs';
 
 /** A device id the site's own requests carry (`X-Dayside-Device`), as the screen's note may name it. */
@@ -93,7 +94,7 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     if (!req.is('application/json')) return res.status(415).json({ error: 'unsupported_media_type' });
     return next();
   };
-  router.post('/link', jsonOnly, express.json({ limit: '4kb' }), asyncHandler(async (req, res) => {
+  router.post('/link', jsonOnly, express.json({ limit: '16kb' }), asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const target = req.body?.target;
     if (typeof target !== 'string' || !policy.targets.some((t) => t.id === target)) {
@@ -106,7 +107,7 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') url = parsed.toString();
     } catch { /* malformed: 400 below */ }
     if (!url || raw.length > 2048) return res.status(400).json({ error: 'bad url' });
-    const result = await shareRouter.route({ text: url, target, username: null, origin: siteOrigin(req) });
+    const result = await shareRouter.route({ text: url, target, username: null, origin: siteOrigin(req), ...sharedExtras(req.body) });
     if (!result.routed) return res.status(422).json({ error: 'unusable_input' });
     return res.json(result.summary);
   }));
@@ -125,7 +126,7 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     if (!url && !plainText) return res.status(400).json({ error: 'bad url' });
     res.set('Cache-Control', 'no-store');
     const features = parseClientFeatures(req.get('X-Dayside-Share-Features'));
-    const preview = url ? await shareRouter.preview(url, { features }) : null;
+    const preview = url ? await shareRouter.preview(url, { features, ...(req.method === 'POST' && sharedExtras(req.body)) }) : null;
     if (preview) return res.json(preview);
     // Nothing casts it: what the share sheet offers instead (the default destination), never a refusal.
     // The host only is logged: the rest of a link can say who or what it is about.
@@ -135,7 +136,7 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     return res.json(await gateway.preview({ text: url || 'text', url }));
   });
   router.get('/preview', describe);
-  router.post('/preview', jsonOnly, express.json({ limit: '4kb' }), describe);
+  router.post('/preview', jsonOnly, express.json({ limit: '16kb' }), describe);
 
   // The text travels in the body only, and is not logged here or in the sorter.
   router.post('/sort', jsonOnly, express.json({ limit: '64kb' }), asyncHandler(async (req, res) => {

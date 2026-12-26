@@ -39,7 +39,7 @@ export class PlaybackReadService {
     return this.contentCatalog.playbackManifest('plex', id, options);
   }
 
-  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, quality = {}, reported = null }) {
+  async resolve({ compoundId, shuffle = false, resume, session, bookmark = false, unplayable = false, quality = {}, reported = null }) {
     const resolved = this.contentIdResolver.resolve(compoundId);
     if (!resolved) return { kind: 'unknown_source' };
     const { source, localId } = resolved;
@@ -85,7 +85,8 @@ export class PlaybackReadService {
       return { kind: 'found', body: await this.#response(selectedItem, resolved, { resume, session, quality, reported }) };
     }
 
-    const item = await this.contentCatalog.getItem(resolved);
+    // A source with more than one file for an item gives another when the last one would not play.
+    const item = await (unplayable ? this.contentCatalog.getItem(resolved, null, { unplayable }) : this.contentCatalog.getItem(resolved));
     if (!item) return { kind: 'item_not_found', source, localId, adapterSource: source };
     if (item.isContainer?.() || item.itemType === 'container') {
       const containerId = `${source}:${localId}`;

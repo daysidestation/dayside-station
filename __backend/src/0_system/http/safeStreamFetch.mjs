@@ -56,9 +56,12 @@ export async function safeStreamFetch(startUrl, options = {}) {
     signal,
     fetchFn = globalThis.fetch,
     maxRedirects = MAX_STREAM_REDIRECTS,
+    checkUrl = async () => {},
   } = options;
   let currentUrl = startUrl;
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    // A public name may point inside the house: the caller that can look names up refuses it here, on every hop.
+    await checkUrl(currentUrl);
     const response = await fetchFn(currentUrl, { headers, redirect: 'manual', signal });
     if (!REDIRECT_STATUSES.has(response.status)) return response;
     const location = response.headers.get('location');

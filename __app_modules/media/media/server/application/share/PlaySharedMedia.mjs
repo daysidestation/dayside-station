@@ -32,6 +32,7 @@
  *   schedule(fn, ms) -> run fn once after ms (the composition's timer)
  *   streamPlayable(contentId) -> Promise<boolean>   (optional) can the PHONE play this stream? an embed cannot
  *   displayName(username) -> string|null   (optional) the sharer's name for the screen's "Shared from ..." note
+ *   coverLoads(url) -> Promise<boolean>   (optional) whether a cover sent with a share is a picture that answers
  *   fetchImage(url) -> Promise<{ contentType, body }|null>   (optional) relay of a job's own thumbnail
  *   fileIndex: IShareFileIndex   (optional) which fetched file holds which video, across jobs and restarts
  *
@@ -121,6 +122,7 @@ const readable = (shown) => shown != null && typeof shown.then !== 'function';
 const describeShown = (shown) => String((typeof shown === 'object' ? shown?.contentId : shown) ?? '').slice(0, 60) || null;
 
 export class PlaySharedMedia {
+  #coverLoads;
   #jobs; #sources; #screens; #maxRetries; #maxLive; #streamPlayable; #fetchImage;
   /** provider -> what an untitled video of it is called, as its source names it (providerLabel). */
   #labels = new Map();
@@ -143,7 +145,7 @@ export class PlaySharedMedia {
     jobs, sources = [], screens, notify = async () => {}, presentation = () => null,
     logger = console, maxHeight = 1080, failureHoldMs = SHARE_FAILURE_HOLD_MS, stallMs = SHARE_STALL_MS,
     schedule, clock = Date.now, maxRetries = SHARE_MAX_RETRIES, maxLivePerUser = SHARE_MAX_LIVE_PER_USER,
-    streamPlayable = null, fetchImage = null, displayName = () => null, maxConcurrentFetches = SHARE_MAX_CONCURRENT_FETCHES,
+    streamPlayable = null, fetchImage = null, coverLoads = async () => true, displayName = () => null, maxConcurrentFetches = SHARE_MAX_CONCURRENT_FETCHES,
     quickstartMinSec = SHARE_QUICKSTART_MIN_SEC, fileIndex = null, prefetchAhead = SHARE_PREFETCH_AHEAD,
   }) {
     if (!jobs || !screens?.load || typeof schedule !== 'function') {
@@ -168,6 +170,7 @@ export class PlaySharedMedia {
     this.#maxLive = maxLivePerUser;
     this.#streamPlayable = streamPlayable;
     this.#fetchImage = fetchImage;
+    this.#coverLoads = coverLoads;
     this.#displayName = displayName;
     this.#maxFetches = maxConcurrentFetches;
     this.#quickstartMinSec = quickstartMinSec;
@@ -180,7 +183,9 @@ export class PlaySharedMedia {
 
   get kind() { return 'media'; }
 
-  #recognize(url) {
+  #recognize(text) {
+    // `url:<address>` is that address: the site it belongs to is asked first, as for any link.
+    const url = String(text ?? '').replace(/^url:(?=https?:)/i, '');
     for (const source of this.#sources) {
       const found = source.recognize(url);
       if (found) {
@@ -193,6 +198,25 @@ export class PlaySharedMedia {
   }
 
   matches(url) { return this.#recognize(url) !== null; }
+
+  /**
+   * Whether a link has something to play. Only a source that takes links it knows nothing about says so
+   * (`source.holds`). Several to pick from count for a client that can ask which (`choices`).
+   */
+  async holds(url, { features = [] } = {}) {
+    const found = this.#recognize(url);
+    if (!found) return false;
+    if (typeof found.source.holds !== 'function' || await found.source.holds(found.sourceId)) return true;
+    return features.includes('choices') && Boolean(await found.source.choices?.(found.sourceId));
+  }
+
+  /** Details sent with a share, without a cover that does not load. */
+  async #checked(details) {
+    if (!details?.cover || await this.#coverLoads(details.cover)) return details;
+    const { cover, ...rest } = details;
+    this.#logger.info?.('share.details.cover-failed', {});
+    return rest;
+  }
 
   /** The video's own content id as its source names it (`youtube:<id>`), or null (the legacy `share:` id is used). */
   #canonicalOf(source, sourceId) {
@@ -633,7 +657,7 @@ export class PlaySharedMedia {
    * site names its own device); without it the load is a share from a phone.
    * @returns {{ kind: 'video'|'playlist', provider: string, jobId?: string, target: string }}
    */
-  accept({ url, target, username = null, inputId = null, origin = null, features = [] }) {
+  accept({ url, target, username = null, inputId = null, origin = null, features = [], details = null }) {
     let found = this.#recognize(url);
     if (!found) throw new Error('not a video link any source recognises');
     // A phone build that does not advertise playlist support takes a video in a playlist as the video.
@@ -645,10 +669,10 @@ export class PlaySharedMedia {
     if (found.playlistId && typeof found.source.playlist === 'function') {
       return this.#acceptPlaylist({ url, found, target, username, inputId, origin });
     }
-    return this.#acceptOne({ url, found, target, username, inputId, origin, load: true });
+    return this.#acceptOne({ url, found, target, username, inputId, origin, load: true, details });
   }
 
-  #acceptOne({ url, found, target, username, inputId, origin, load, playlist = null }) {
+  #acceptOne({ url, found, target, username, inputId, origin, load, playlist = null, details = null }) {
     // The same video already loading or playing on that screen: no second fetch, no restart.
     if (target !== PHONE_TARGET && !playlist) {
       const running = this.#attachable({ target, provider: found.provider, sourceId: found.sourceId });
@@ -658,7 +682,8 @@ export class PlaySharedMedia {
         return { kind: 'video', provider: found.provider, jobId: running.id, target, ...(id ? { canonicalContentId: id } : {}), attached: true };
       }
     }
-    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin, startSeconds: found.startSeconds });
+    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin, startSeconds: found.startSeconds, details });
+    if (details) found.source.remember?.(found.sourceId, details);
     if (playlist) this.#jobs.inPlaylist(job.id, playlist);
     this.#pruneSources();
     this.#sourceOf.set(job.id, found.source);
@@ -740,7 +765,7 @@ export class PlaySharedMedia {
       // The one video, with a job of its own: a stored link that carried `list=PL…` must not become a playlist here.
       const again = this.#recognize(job.sourceUrl);
       const summary = again
-        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true })
+        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details })
         : this.accept({ url: job.sourceUrl, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null });
       this.#jobs.retriedAs(job.id, summary.jobId);
       this.#logger.info?.('share.video.retried', { jobId: job.id, newJobId: summary.jobId, target: next, reused: false });
@@ -813,9 +838,11 @@ export class PlaySharedMedia {
    * @returns {Promise<{ kind: 'video'|'playlist', provider?: string, title?, channel?, thumbnail?, durationSec?, playlist? }|null>}
    *   null when no source takes the link; a bare `{ kind: 'video' }` (no provider) for a playlist link the client cannot take
    */
-  async preview(url, { features = [] } = {}) {
+  async preview(url, { features = [], details = null } = {}) {
     const found = this.#recognize(url);
     if (!found) return null;
+    const several = features.includes('choices') && found.sourceId ? await found.source.choices?.(found.sourceId) : null;
+    if (several) return { kind: 'choices', title: several.title, choices: several.choices };
     // A client that does not advertise playlist support is shown what it understands: a video in a playlist is
     // the video; a bare playlist link gets the bare `{ kind: 'video' }` (no title, channel or length: neither the
     // phone nor the site's link search shows a preview for it), the body the router sent for it before.
@@ -823,10 +850,12 @@ export class PlaySharedMedia {
     if (found.playlistId && !found.sourceId && !playlists) return { kind: 'video' };
     const wantsList = Boolean(found.playlistId) && typeof found.source.playlist === 'function';
     // The playlist and the video are two reads: asked together.
-    const [list, p] = await Promise.all([
+    const [list, p, sent] = await Promise.all([
       wantsList ? this.#readPlaylist(found) : null,
       found.sourceId ? this.#safePreview(found.source, found.sourceId) : null,
+      this.#checked(details),
     ]);
+    if (sent && found.sourceId) found.source.remember?.(found.sourceId, sent);
     // A playlist link on its own, readable: the playlist is what is shared.
     if (found.playlistId && !found.sourceId) {
       if (!list) return { kind: 'playlist', provider: found.provider, title: null, channel: null, thumbnail: null, count: null, failure: 'playlist-unavailable', message: "That playlist isn't available" };
@@ -839,9 +868,11 @@ export class PlaySharedMedia {
     return {
       kind: 'video', provider: found.provider,
       ...(features.includes('queue') && { contentId: this.#canonicalOf(found.source, found.sourceId), startSeconds: found.startSeconds ?? null }),
-      title: p?.title ?? null, channel: p?.channel ?? null,
+      title: sent?.title ?? p?.title ?? sent?.tabTitle ?? p?.guess ?? null, channel: sent?.author ?? p?.channel ?? null,
       // Deterministic from the id, so a still exists even when every lookup failed.
-      thumbnail: p?.thumbnail ?? this.#stillOf(found.source, found.sourceId), durationSec: p?.durationSec ?? null,
+      thumbnail: sent?.cover ?? p?.thumbnail ?? this.#stillOf(found.source, found.sourceId), durationSec: sent?.durationSec ?? p?.durationSec ?? null,
+      // The cover is still being looked for: a client may ask once more for it.
+      ...(p?.more && !sent?.cover && { more: true }),
       // A video inside a real playlist plays the whole list from here (the default); the phone sends the
       // video alone, without `list=`, for "Just this video".
       ...(playlists && found.playlistId && list ? { playlist: { id: found.playlistId, title: list.title, count: list.count, capped: list.count > SHARE_PLAYLIST_MAX_ITEMS } } : {}),
@@ -899,7 +930,7 @@ export class PlaySharedMedia {
     const p = await this.#safePreview(source, job.sourceId);
     const still = this.#stillOf(source, job.sourceId);
     if (p || still) {
-      this.#jobs.preview(job.id, { ...(p || {}), thumbnail: p?.thumbnail ?? still });
+      this.#jobs.preview(job.id, { ...(p || {}), title: p?.title ?? job.details?.tabTitle ?? p?.guess, thumbnail: p?.thumbnail ?? still });
       this.#logger.debug?.('share.video.previewed', { jobId: job.id, hasThumbnail: !!(p?.thumbnail || still) });
     }
     // Even with no answer at all: a video of unknown length streams first (#maybeQuickstart).

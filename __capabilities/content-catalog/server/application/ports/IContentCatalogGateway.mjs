@@ -4,7 +4,7 @@ export class IContentCatalogGateway {
   resolveSource() { throw new Error('resolveSource must be implemented'); }
   hasSource() { throw new Error('hasSource must be implemented'); }
   /**
-   * getItem(resolution, contentRef, { inheritKind }?) — `inheritKind: false` answers the item
+   * getItem(resolution, contentRef, { inheritKind, unplayable }?) — `inheritKind: false` answers the item
    * from its own record, without reading its parent for its kind: for a caller that does not
    * describe the item (a thumbnail, a title). Sources may ignore it.
    */

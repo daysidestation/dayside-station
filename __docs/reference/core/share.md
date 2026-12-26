@@ -32,7 +32,7 @@ separate window when the person prefers that in Settings. Typing `ds`, a space a
 with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
-menu instead. The extension stores only the station origin.
+menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).
 
 ### Handoff contract
 
@@ -194,6 +194,8 @@ targets:                          # every screen a share may go to (devices.yml 
   office-tv: { label: Office }
 playlist:                         # optional: a shared playlist fetches the playing item and this many after it (0..10, default 3)
   prefetchAhead: 3
+url:                              # optional: names on the home network a web address may lead to (default none)
+  allowHosts: []
 quick_input:                      # optional, the shared allowance (defaults 60 inputs, 200 MB a day)
   daily_inputs: 60
 ```
@@ -222,7 +224,7 @@ devices:
 | `POST /api/v1/share/text` | A share for the default target. The body is the shared text (`text/plain`). It is a [quick-input intake](quick-input.md): same headers, answers, allowance and once-only rule |
 | `POST /api/v1/share/to/<target>/text` | The same, for one configured target, or for `phone` (see below) |
 | `GET /api/v1/share/targets` | `{ defaultTarget, targets: [{ id, label, device }], phone: true }`. `device` is the household device (`devices.yml` id) the target plays on, or `null` when no such device is configured (`shareTargetsView`). `phone: true` says this server takes a share for the phone itself (an older server omits it) |
-| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from? }`. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles. See "Played from Media's search" |
+| `POST /api/v1/share/link` | A link played from the household site (Media's search). JSON only (`415` otherwise): `{ url, target, from?, play?, details? }`. `target` must be a configured screen target (`phone` is refused, `400 unknown target`), `url` http(s) of at most 2048 characters (`400 bad url`). The same handler as a share: `200 { kind, provider, jobId, target, attached? }`, `422 { error: 'unusable_input' }` for a link nothing handles. See "Played from Media's search" |
 | `POST /api/v1/share/jobs/<job>/retry` | Body `{ target? }` (a configured target or `phone`; none means the job's own). Tries a share again, see Retry below |
 | `GET /api/v1/share/preview?url=<url>` | What a link is, before anything is shared: `{ kind: 'video', provider, title, channel, thumbnail, durationSec }`. Any field the source could not find is `null`, except `thumbnail`, which for a YouTube link is always set (see below). A link a handler takes but cannot describe is still `200`; a `200` with `title`, `channel` and `durationSec` all `null` means "no preview" for the client (show the first line of the shared text instead). `404 { error: 'no_handler' }` for a URL nothing handles, `400 { error: 'bad url' }` for a missing, malformed or non-http(s) URL. It never fetches the video and never starts a job |
 | `GET /api/v1/share/jobs/<job>` | `{ id, kind, state: downloading \| ready \| streaming \| failed, progress, title, channel, thumbnail, durationSec, failed, failure, target, stage, provenance: { provider, logo, accent } }`. `404 { state: 'gone' }` for a job nobody holds |
@@ -257,16 +259,59 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 ## The media sites
 
 `__app_modules/media/media/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
-they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. Any other
-link is a note. The browser and the extension keep no list of their own: they ask `/preview`.
+they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. The
+browser and the extension keep no list of their own: they ask `/preview`.
 
 | Site | Links | How it plays |
 |---|---|---|
 | YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
 | Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
 | The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
+| Any other web address | a media file, or a page with one | `url:<address>`, below |
 
-To add a site, write an `ISharedMediaSource` and add one line to the list.
+To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one.
+
+### Any other web address
+
+`url:<address>` ([stream sources](../content/stream-sources.md#any-web-address-url)) is asked last. A source that takes
+links it knows nothing about has `holds(sourceId)`, which says whether there is anything to play. When there is not, the
+link stays a note.
+
+| What | In this order |
+|---|---|
+| What plays | the ids sent in `play` · the site's own source · the address as a media file · what the page declares · the one player in the page · yt-dlp |
+| Title | sent · the page's metadata · the browser tab's title · the file's name · the site's name |
+| Cover | sent, if it loads · the page's metadata · the player's poster · a frame of the video · the site's icon |
+| Length, author | sent · the page's metadata · left out |
+
+- `/preview` and `/link` take `play` (up to five content ids, tried in order before the link) and `details`
+  (`title`, `cover`, `author`, `length`, `tabTitle`). A value that will not do is dropped on its own. The ids are
+  resolved like any other, so one from a server this station is not connected to has nothing to play and is passed over.
+- `missed` in a preview is how many ids were sent when none of them played. The share page then says that the mapping did
+  not work. Each one passed over is logged as `share.play.missed` with the site and the rule's number, never the address.
+- A file that answers and will not play on the screen: the player asks once more with `/play/<id>?unplayable=true`, and
+  gets the next choice for the page, then the choices sent after it (`url:` ones), then the page itself. With none left it
+  gets the first again and shows its own "stopped" card. Logged as `web-media.would-not-play` with the site.
+- `more: true` means the cover is still being looked for. The page offers the screens at once and asks one more time.
+- Several recordings on a page and nothing to tell them apart: a client that sends the feature `choices` gets
+  `{ kind: 'choices', title, choices: [{ url, title, cover }] }` and asks which one. Any other client gets a note. The
+  station never picks one itself.
+- Private, loopback and link-local addresses are refused, by number and by what a name resolves to, again at every
+  redirect. yt-dlp and ffmpeg follow links by themselves, so what they open goes through a proxy on the station that
+  makes the same check (`publicProxy`). A household allows a name of its own in `share/config.yml`:
+
+```yaml
+url:
+  allowHosts: [media.home.example]   # names only, never numbers
+```
+
+### Site mappings
+
+A person can teach Dayside Dispatch a site of their own: the [guide](../../guides/teach-dispatch-a-site.md) has the format.
+The mapping runs in the extension (`__app_modules/household/share/chromium/share/site-mapping.js`) and only fills in the
+share: `play`, `name`, `cover`, `length`, `author` and `missed` in the `/share#` fragment, beside `url` and `title`. The
+share page passes them on and does not know what the site is. A mapping's rules that found nothing are logged there as
+`share.mapping.missed` with the site and the names of the fields.
 
 ## YouTube playlists
 

@@ -46,6 +46,30 @@ export class ISharedMediaSource {
    */
 
   /**
+   * Optional, for a source that takes links it knows nothing about: whether this one has something to play. Without
+   * it every recognised link does.
+   * @name ISharedMediaSource#holds
+   * @function
+   * @param {string} sourceId
+   * @returns {Promise<boolean>}
+   */
+  /**
+   * Optional: the recordings a link holds when there are several and nothing tells which is meant, each with an address
+   * that can be shared by itself; else null.
+   * @name ISharedMediaSource#choices
+   * @function
+   * @param {string} sourceId
+   * @returns {Promise<{ title: string|null, choices: Array<{ url: string, title: string, cover: string|null }> }|null>}
+   */
+  /**
+   * Optional: keep the details sent with a share, for the item its content id gives a screen.
+   * @name ISharedMediaSource#remember
+   * @function
+   * @param {string} sourceId
+   * @param {{ title?: string, author?: string, cover?: string, durationSec?: number }} details
+   */
+
+  /**
    * Fetch the video under `name` (the share job id), reporting real progress.
    * Not defined here: `isSharedMediaSource` asks each source for its own.
    * @name ISharedMediaSource#fetch
@@ -63,7 +87,8 @@ export class ISharedMediaSource {
    * job's title before the download ends. null when it cannot be found out in a
    * few seconds (never throws, never fails a share).
    * @param {string} sourceId - As `recognize` returned it
-   * @returns {Promise<{ title: string|null, channel: string|null, thumbnail: string|null, durationSec: number|null }|null>}
+   * @returns {Promise<{ title: string|null, channel: string|null, thumbnail: string|null, durationSec: number|null, guess?: string, more?: true }|null>}
+   *   `guess`: a name to use when nothing gave a title (a file's name); `more`: the thumbnail is still being looked for
    */
   // eslint-disable-next-line no-unused-vars
   async preview(sourceId) { return null; }

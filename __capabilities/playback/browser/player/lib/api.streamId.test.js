@@ -9,6 +9,11 @@ describe('normalizeStreamContentId', () => {
     expect(tok).not.toMatch(/[/:]/);
     expect(atob(tok.replace(/-/g, '+').replace(/_/g, '/'))).toBe('https://soccerfull.net/play/14360');
   });
+  it('does the same for any web address', () => {
+    const out = normalizeStreamContentId('url:https://a.example/v.mp4?x=1#part');
+    expect(out).toMatch(/^url:[\w-]+$/);
+    expect(normalizeStreamContentId(out)).toBe(out);
+  });
   it('leaves already-encoded stream ids and non-stream ids unchanged', () => {
     expect(normalizeStreamContentId('plex:123')).toBe('plex:123');
     const enc = normalizeStreamContentId('stream:https://x/y');

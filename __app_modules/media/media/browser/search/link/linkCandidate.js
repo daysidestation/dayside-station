@@ -50,7 +50,7 @@ export function previewCard(preview) {
     title: title ?? 'Video',
     channel,
     durationSec,
-    thumbnail: typeof preview.thumbnail === 'string' && /^(?:https:\/\/|\/api\/)/.test(preview.thumbnail) ? preview.thumbnail : null,
+    thumbnail: typeof preview.thumbnail === 'string' && /^(?:https:\/\/|\/api\/|data:image\/jpeg;base64,)/.test(preview.thumbnail) ? preview.thumbnail : null,
   };
 }
 

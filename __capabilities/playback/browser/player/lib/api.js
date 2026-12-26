@@ -23,22 +23,22 @@ const mintLogger = () => {
 };
 
 /**
- * Normalize a `stream:` contentId to a path-safe token.
+ * Normalize a `stream:` or `url:` contentId to a path-safe token.
  *
- * A stream: id may arrive as `stream:<raw url>` (from device load). The url's
+ * One may arrive with its raw address, `stream:<raw url>` (from device load, or typed by a person). The url's
  * slashes/colons break Express path routing, so encode it base64url here.
- * Already-encoded stream ids (no scheme) and non-stream ids pass through unchanged.
+ * Already-encoded ids (no scheme) and other ids pass through unchanged.
  *
  * @param {string} contentId
  * @returns {string}
  */
 export function normalizeStreamContentId(contentId) {
-  if (typeof contentId !== 'string' || !contentId.startsWith('stream:')) return contentId;
-  const rest = contentId.slice('stream:'.length);
+  const [, source, rest] = /^(stream|url):(.*)$/s.exec(contentId) ?? [];
+  if (!source) return contentId;
   if (!/^https?:\/\//i.test(rest)) return contentId; // already a token
   const b64 = btoa(unescape(encodeURIComponent(rest)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `stream:${b64}`;
+  return `${source}:${b64}`;
 }
 
 /**
@@ -94,7 +94,7 @@ export function onMediaInfoFetched(listener) {
   return () => mediaInfoFetchedListeners.delete(listener);
 }
 
-export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, signal, prefetch = false }) {
+export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, unplayable = false, signal, prefetch = false }) {
   signal?.throwIfAborted();
   // Normalize legacy params to contentId — backend handles all source resolution
   const rawContentId = contentId || (plex != null ? String(plex) : null) || media || null;
@@ -131,6 +131,7 @@ export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideo
   const queryCommon = Object.fromEntries(Object.entries(quality).map(([key, value]) => [key, String(value)]));
   if (session !== undefined && session !== null) queryCommon.session = session;
   if (resume === false) queryCommon.resume = 'false';
+  if (unplayable) queryCommon.unplayable = 'true';
   // Which display asks: the server's playback risk memory may start a film it
   // has seen starve here at a lower rung (playback-quality.md, Risk memory).
   const display = resolvePlaybackDisplayId();

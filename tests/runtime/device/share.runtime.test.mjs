@@ -232,7 +232,7 @@ test('one extension carries every feature, and the build decides which', async (
     await kept.setViewportSize({ width: 340, height: 330 })
     await kept.screenshot({ path: info.outputPath('unsent.png') })
     expect(await worker.evaluate(async () => { const all = await chrome.permissions.getAll(); return { origins: all.origins, permissions: all.permissions.sort() } })).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
-      permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'storage'] })
+      permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage'] })
     expect(errors).toEqual([])
   } finally {
     await context.close()
@@ -301,5 +301,96 @@ test('the popout frames the station, signed in, and no other page can', async ({
     other.close()
   } finally {
     await context.close()
+  }
+})
+
+test('a site is shared using only the mapping a person wrote', async ({}, info) => {
+  const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
+    profiles: ['share/share'], include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
+  const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
+  const folder = info.outputPath('unpacked')
+  execFileSync('unzip', ['-q', artifact.path, '-d', folder])
+  // Chrome's own question cannot be answered from a test, so the build starts with the access it would ask for.
+  const manifest = JSON.parse(readFileSync(folder + '/manifest.json'))
+  writeFileSync(folder + '/manifest.json', JSON.stringify({ ...manifest, host_permissions: ['https://127.0.0.1/*'] }))
+  // A page someone made, on their own site. The second copy has lost its title and cover.
+  const page = extra => `<!doctype html><title>Tab title</title>${extra}<video poster="/still.jpg"><source src="/films/one.mp4"></video>`
+  const mine = createServer({ key: server.key, cert: server.cert }, (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(page(req.url.includes('bare') ? '' : '<meta property="og:image" content="/cover.jpg"><h1> My  film </h1>').replace(req.url.includes('bare') ? ' poster="/still.jpg"' : '\0', ''))
+  })
+  await new Promise(done => mine.listen(0, '127.0.0.1', done))
+  const site = 'https://127.0.0.1:' + mine.address().port
+  const context = await chromium.launchPersistentContext('', { channel: 'chromium', ignoreHTTPSErrors: true,
+    args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
+  try {
+    sent = []
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    const settings = await context.newPage()
+    await settings.goto(new URL('options.html', worker.url()).href)
+    await worker.evaluate(station => chrome.storage.local.set({ station, surface: 'window' }), origin)
+    const film = await context.newPage()
+    await film.goto(site + '/watch/one')
+
+    // A template asks only for the address. One that reads the page opens to be tried first.
+    await settings.getByLabel('Your Immich address').fill(site)
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(settings.getByText('Plays from Immich')).toBeVisible()
+    await settings.getByLabel('Add a site').selectOption('video')
+    await settings.getByLabel('One such page').fill(site + '/watch/one')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(settings.getByText(site + '/films/one.mp4')).toBeVisible()
+    await expect(settings.getByText('Found by video source @src')).toBeVisible()
+    await settings.screenshot({ path: info.outputPath('mapping-test.png'), fullPage: true })
+    expect(sent).toEqual([])
+    await settings.getByRole('button', { name: 'Save site' }).click()
+    await expect(settings.getByRole('status').last()).toContainText('Saved.')
+    await settings.screenshot({ path: info.outputPath('mappings.png'), fullPage: true })
+
+    const share = async (tab, item = {}) => {
+      const opened = context.waitForEvent('page')
+      const id = await worker.evaluate(async url => (await chrome.tabs.query({ url: url + '*' }))[0]?.id, tab)
+      await worker.evaluate(([id, url, item]) => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', pageUrl: url, ...item }, { id, title: 'Tab title' }), [id, tab, item])
+      const view = await opened
+      await view.getByRole('button', { name: 'Library', exact: true }).click()
+      await expect(view.getByText('Sent to Library')).toBeVisible()
+      return sent.at(-1)
+    }
+    expect(await share(site + '/watch/one')).toEqual({ url: site + '/watch/one', target: 'reading', play: ['url:' + site + '/films/one.mp4'],
+      details: { title: 'My film', cover: site + '/cover.jpg', tabTitle: 'Tab title' } })
+    await film.goto(site + '/watch/bare')
+    expect(await share(site + '/watch/bare')).toEqual({ url: site + '/watch/bare', target: 'reading', play: ['url:' + site + '/films/one.mp4'], details: { tabTitle: 'Tab title' } })
+    await film.goto(site + '/albums/7/photos/abc-1')
+    expect((await share(site + '/albums/7/photos/abc-1')).play).toEqual(['immich:abc-1'])
+    // A link to a page that is not open: only its address can be used, and that is no failure.
+    expect(await share(site + '/watch/one', { linkUrl: site + '/photos/abc-2' })).toEqual({ url: site + '/photos/abc-2', target: 'reading', play: ['immich:abc-2'], details: {} })
+
+    // Export and import carry the same text; delete can be undone; a mistake names its line.
+    const download = settings.waitForEvent('download')
+    await settings.getByRole('button', { name: 'Export' }).click()
+    const saved = await (await download).path()
+    const mistake = info.outputPath('mistake.txt')
+    writeFileSync(mistake, 'site: a.example/{id}\nplay: immich:{other}\n')
+    await settings.locator('input[type=file]').setInputFiles(mistake)
+    await expect(settings.getByRole('status').last()).toContainText('Nothing was imported. There is a mistake in a.example/{id}. Line 2:')
+    const rows = settings.getByRole('button', { name: /^Edit / })
+    for (const left of [1, 0]) {
+      await rows.first().click()
+      await settings.getByRole('button', { name: 'Delete' }).click()
+      await expect(rows).toHaveCount(left)
+    }
+    await settings.getByRole('button', { name: 'Undo' }).click()
+    await expect(rows).toHaveCount(1)
+    await settings.locator('input[type=file]').setInputFiles(saved)
+    await expect(settings.getByRole('status').last()).toContainText('2 sites imported.')
+    await expect(rows).toHaveCount(2)
+
+    // “Fix mapping” leads to the mapping it is about.
+    const fix = await context.newPage()
+    await fix.goto(new URL('options.html', worker.url()).href + '#' + encodeURIComponent(site + '/watch/one'))
+    await expect(fix.getByRole('textbox', { name: 'Mapping for 127.0.0.1' })).toHaveValue(/og:image/)
+  } finally {
+    await context.close()
+    mine.close()
   }
 })

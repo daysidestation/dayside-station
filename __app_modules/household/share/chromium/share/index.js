@@ -1,28 +1,42 @@
 import { bookmarkletSettings } from './bookmarklet.js';
+import { mapped } from './site-mapping.js';
+import { siteSettings } from './site-settings.js';
 
 // The fragment never reaches a server log. The web app removes it before startup.
-export function sharePath({ url, text, title }) {
+export function sharePath({ url, text, title, play = [], missed = [], ...found }) {
   const value = text || url;
   if (!value?.trim() || value.length > 16384) return null;
   if (!text && !/^https?:\/\//i.test(url)) return null;
-  return '/share#' + new URLSearchParams(text ? { text } : { url, ...(title?.trim() && { title: title.trim().slice(0, 300) }) });
+  if (text) return '/share#' + new URLSearchParams({ text });
+  const { name, cover, length, author } = found;
+  const fields = { url, title: title?.trim().slice(0, 300), name, cover, length, author, missed: missed.join() };
+  return '/share#' + new URLSearchParams([...Object.entries(fields).filter(([, value]) => value), ...play.map(id => ['play', id])]);
 }
 
+/** `tab` is the tab that shows `url`, where there is one: the person's own mapping for the site may read its page. */
+const withMapping = async ({ tab = null, ...input }, { browser }) =>
+  input.text || !input.url || !browser ? input : { ...input, ...await mapped(browser, input.url, tab) };
+
 export async function openShare(input, context) {
-  const path = sharePath(input);
+  const path = sharePath(await withMapping(input, context));
   return path ? context.open(path, { panel: true }) : false;
 }
 
 export default {
   id: 'share',
   // A page with no web address, such as a new tab, still gets the share view to paste into.
-  button: (tab, context) => context.open(sharePath(tab) ?? '/share', { panel: true }),
+  button: async ({ id, url, title }, context) =>
+    context.open(sharePath(await withMapping({ url, title, tab: id }, context)) ?? '/share', { panel: true }),
   // `ds` and anything after it. The station suggests where it belongs; the person confirms.
   typed: (text, context) => openShare({ text }, context),
-  settings: bookmarkletSettings,
+  async settings(root, browser) {
+    const sections = [siteSettings, bookmarkletSettings].map(fill => [fill, document.createElement('section')]);
+    root.replaceWith(...sections.map(([, section]) => section));
+    for (const [fill, section] of sections) await fill(section, browser);
+  },
   menus: [{
     id: 'send', label: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
-    run: ({ selection, link, url, title }, context) =>
-      openShare({ text: selection, url: link || url, title: link ? '' : title }, context),
+    run: ({ selection, link, url, title, tab }, context) =>
+      openShare({ text: selection, url: link || url, title: link ? '' : title, tab: link ? null : tab }, context),
   }],
 };

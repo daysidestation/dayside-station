@@ -11,6 +11,12 @@ import { ScrapeStreamResolver } from "../../../../../__capabilities/playback/ser
 import { YtDlpStreamResolver } from "../../../../../__capabilities/playback/server/adapters/stream/resolvers/YtDlpStreamResolver.mjs";
 import { StreamProfile } from "../../../../../__capabilities/content-catalog/server/domain/value-objects/StreamProfile.mjs";
 import { YtDlpAdapter } from "../adapters/YtDlpAdapter.mjs";
+import { publicProxy } from "#system/http/publicProxy.mjs";
+import { videoStill } from "../adapters/VideoStill.mjs";
+import { openPublicUrl } from "#system/http/publicUrl.mjs";
+import { allowedWebHosts } from "../../../../../__capabilities/content-catalog/server/composition/webHosts.mjs";
+import { WebMediaLookup } from "../../../../../__capabilities/playback/server/adapters/stream/WebMediaLookup.mjs";
+import { WebMediaContentSource } from "../../../../../__capabilities/playback/server/adapters/stream/WebMediaContentSource.mjs";
 import freshvideoManifest from "../adapters/providers/freshvideo/manifest.mjs";
 import streamManifest from "../../../../../__capabilities/playback/server/adapters/stream/manifest.mjs";
 
@@ -46,6 +52,19 @@ export function registerOnlineVideoProviders({ registry, deps }) {
       streamAdapter,
       { category: streamManifest.capability, provider: streamManifest.provider }
     );
+
+    // `url:<address>`: any web address. The page is read, and what it plays is looked up again each time.
+    const allowHosts = allowedWebHosts(configService);
+    // yt-dlp and ffmpeg follow links by themselves, so each connection they make is checked on its way out.
+    const proxy = publicProxy({ allowHosts });
+    registry.register(new WebMediaContentSource({
+      lookup: new WebMediaLookup({
+        open: (url, options) => openPublicUrl(url, { ...options, allowHosts }),
+        probe: async (url, { anySite, signal }) => ytDlpAdapter.describePlayable(url, { anySite, signal, proxy: await proxy() }),
+        frame: async (url) => videoStill(url, { proxy: await proxy() }),
+        logger: logger.child?.({ module: 'web-media' }) || logger,
+      }),
+    }), { category: 'media', provider: 'url' });
 
     // Register `youtube:<videoId>` content source — routing-safe published
     // identity for YouTube. Cascades Piped → stream (yt-dlp) → iframe embed.

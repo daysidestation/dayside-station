@@ -12,6 +12,8 @@ const fakePlex = () => ({
 });
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const settle = () => new Promise((r) => setTimeout(r, 30));
+/** The extraction has written its file, however busy the computer is. */
+const written = async () => { await vi.waitFor(() => expect(readdirSync(dir).some((f) => f.endsWith('.peaks'))).toBe(true), 5000); await settle(); };
 
 let dir;
 beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'rp-')); });
@@ -22,7 +24,7 @@ describe('PlexRecordingPeaks', () => {
     const runPcm = vi.fn(async () => pcm());
     const rp = new PlexRecordingPeaks({ plex: fakePlex(), cacheDir: dir, runPcm, logger: quiet });
     expect(await rp.window('plex:100', 0.25, 0.5)).toEqual({ state: 'pending' });
-    await settle();
+    await written();
     const r = await rp.window('plex:100', 0.25, 0.5);
     expect(r.state).toBe('ready');
     expect(r.body.start).toBe(0.25);
@@ -36,7 +38,7 @@ describe('PlexRecordingPeaks', () => {
 
   it('clamps the window to the recording', async () => {
     const rp = new PlexRecordingPeaks({ plex: fakePlex(), cacheDir: dir, runPcm: async () => pcm(), logger: quiet });
-    await rp.window('plex:1', 0, 1); await settle();
+    await rp.window('plex:1', 0, 1); await written();
     const r = await rp.window('plex:1', 0.5, 5000);
     expect(r.body.start).toBe(0.5);
     expect(r.body.end).toBe(1);
@@ -44,7 +46,7 @@ describe('PlexRecordingPeaks', () => {
 
   it('a second instance reads the cache file without running', async () => {
     const mk = (runPcm) => new PlexRecordingPeaks({ plex: fakePlex(), cacheDir: dir, runPcm, logger: quiet });
-    await mk(async () => pcm()).window('plex:1', 0, 1); await settle();
+    await mk(async () => pcm()).window('plex:1', 0, 1); await written();
     const runPcm = vi.fn();
     expect((await mk(runPcm).window('plex:1', 0, 1)).state).toBe('ready');
     expect(runPcm).not.toHaveBeenCalled();
@@ -141,7 +143,7 @@ describe('PlexRecordingPeaks', () => {
     let t = 1;
     const plex = fakePlex();
     const rp = new PlexRecordingPeaks({ plex, cacheDir: dir, runPcm: async () => pcm(), now: () => t, logger: quiet });
-    await rp.window('plex:9', 0, 1); await settle();
+    await rp.window('plex:9', 0, 1); await written();
     await rp.window('plex:9', 0, 0.5); await rp.window('plex:9', 0.5, 1);
     expect(plex.getMetadata).toHaveBeenCalledTimes(1);
     t += 6 * 60_000;
@@ -151,7 +153,7 @@ describe('PlexRecordingPeaks', () => {
 
   it('clamps a wide window to 450 s from the start', async () => {
     const rp = new PlexRecordingPeaks({ plex: fakePlex(), cacheDir: dir, runPcm: async () => Buffer.alloc(16000 * 600), logger: quiet });
-    await rp.window('plex:10', 0, 1); await settle();
+    await rp.window('plex:10', 0, 1); await written();
     const r = await rp.window('plex:10', 10, 590);
     expect(r.body.start).toBe(10);
     expect(r.body.end).toBe(460);

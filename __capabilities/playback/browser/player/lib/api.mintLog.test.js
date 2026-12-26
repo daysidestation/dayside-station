@@ -112,6 +112,16 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
     expect(successes()[0].data.session).toBeNull();
   });
 
+  it('says when the last file would not play, and only then', async () => {
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'plex:694719' });
+    await fetchMediaInfo({ contentId: 'plex:694719' });
+    await fetchMediaInfo({ contentId: 'plex:694719', unplayable: true });
+    const asked = DaysideAPI.mock.calls.map(([url]) => String(url)).slice(-2);
+    expect(asked[0]).not.toContain('unplayable');
+    expect(asked[1]).toContain('unplayable=true');
+  });
+
   it('records the resume mode as a state, never as a bare default', async () => {
     const { fetchMediaInfo, DaysideAPI } = await loadApi();
     DaysideAPI.mockResolvedValue({ id: 'a1' });

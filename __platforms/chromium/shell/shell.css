@@ -17,16 +17,31 @@ h1 { display: flex; align-items: center; gap: .75rem; font-size: 1.75rem; font-w
 h1 img { width: 3rem; height: 3rem }
 h2 { font-size: 1.25rem; font-weight: 600; margin: 0 }
 p { margin: .15rem 0 }
-[role=status]:empty, [role=alert]:empty { display: none }
+[hidden], [role=status]:empty, [role=alert]:empty { display: none !important }
 section { margin-top: 2.25rem }
 .row { display: grid; grid-template-columns: 10.5rem 1fr; padding: .5rem 0; border-top: 1px solid var(--line) }
 form.row { border: 0; padding: 0 }
-section > p + .row { margin-top: .75rem }
+section > p + .row, section > p + div:has(> .row) { margin-top: .75rem }
 .row > :first-child { line-height: 2.75rem }
-.line { display: flex; flex-wrap: wrap; gap: .75rem }
+.line { display: flex; flex-wrap: wrap; align-items: start; gap: .75rem }
+.line > button.plain:first-child { margin-left: -1rem }
 input, select, button { font: inherit; box-sizing: border-box; min-height: 2.75rem; border-radius: .375rem }
 input:not([type=checkbox]), select { background: var(--field); color: var(--text); border: 1px solid var(--edge); padding: 0 .75rem }
 input:not([type=checkbox]) { width: 18rem; max-width: 100% }
+textarea { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0; font: .9375rem/1.5 ui-monospace, monospace; background: var(--field); color: var(--text); border: 1px solid var(--edge); border-radius: .375rem; padding: .6rem .75rem; resize: vertical; white-space: pre; overflow: auto }
+.editor > [role=alert], .row > [role=alert] { color: var(--text); font-weight: 600 }
+.row > [role=alert] { grid-column: -2 / -1; line-height: 1.5; margin-top: .5rem }
+.editor .line { margin-top: 1rem }
+h3 { font: inherit; font-weight: 600; color: var(--text); margin: 0 }
+.site { grid-template-columns: 1fr auto; align-items: center }
+.site > :first-child { line-height: 1.5; min-width: 0; overflow-wrap: anywhere }
+.site b { color: var(--text); font-weight: 600 }
+.line > .end { margin-left: auto }
+.results:not(:empty) { margin-top: .75rem }
+.results > p, .results span { color: var(--text) }
+.results dl { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem .75rem; margin: .75rem 0 0 }
+.results dl > * { margin: 0; overflow-wrap: anywhere }
+.results dt { color: var(--support) }
 iframe { display: block; width: 100%; height: 600px; border: 0 }
 body.popout { width: 440px; margin: 0 }
 body.popout section { margin: 0; padding: 1.5rem }
@@ -34,13 +49,18 @@ body.popout .line { margin-top: 1.25rem }
 button, a.button { background: #ffae1a; color: #1d1f1c; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
 a.button { line-height: 2.75rem; border-radius: .375rem; text-decoration: none; cursor: grab }
 section > p + .line { margin-top: .75rem }
-button.plain { background: none; color: var(--text) }
+button.plain { background: none; color: var(--code) }
+form > .row + .row { border: 0; padding-top: 0 }
+.none { padding: .5rem 0 }
+.site > button, .line > .end { margin-right: -1rem }
+.editor { margin-top: 1rem }
+.editor details { margin-top: 1rem }
 :focus-visible { outline: 2px solid var(--code); outline-offset: 2px }
 .option { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; cursor: pointer }
 .option:has(:checked) { color: var(--text) }
-input[type=checkbox] { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; accent-color: var(--tick) }
+input[type=checkbox] { flex: none; width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; accent-color: var(--tick) }
 kbd { font: inherit; font-weight: 600; color: var(--code) }
 details { margin-top: 2.25rem; border-top: 1px solid var(--line) }
 summary { line-height: 2.75rem; cursor: pointer }
 dt { color: var(--text); margin-top: .5rem } dd { margin: 0 }
-@media (max-width: 32rem) { .row { grid-template-columns: 1fr } }
+@media (max-width: 32rem) { .row:not(.site) { grid-template-columns: 1fr } }

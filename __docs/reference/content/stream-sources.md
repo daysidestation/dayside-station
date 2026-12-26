@@ -62,6 +62,20 @@ Profiles are loaded at backend startup (`ConfigService.getStreamingProfiles()`),
 
 Keep scrape `patterns` anchored and non-greedy — they run against fetched page HTML, so a catastrophically-backtracking regex is a (low, admin-controlled) ReDoS risk.
 
+## Any web address (`url:`)
+
+`url:<address>` plays a media file, or the one recording on an ordinary page, with no profile. Use `stream:` when a site
+needs a profile, request headers or its page shown as it is.
+
+`WebMediaLookup` (`__capabilities/playback/server/adapters/stream/`) opens the address and takes the first of: the file
+itself (video, audio, picture, HLS), what the page declares (`og:video`, JSON-LD), its one player element, yt-dlp. It answers
+nothing when there is nothing, and a list when a page has several. The id holds the page's address, never the media's
+own, so an item saved in a list still plays after its media address expires: every play checks the media address again
+when the last check is over a minute old, and looks at the page again when it no longer opens. Title, cover, length and
+author are found apart from what plays, and none of them can stop or delay it.
+
+Where a share uses it, and the order of its fallbacks: [the media sites](../core/share.md#any-other-web-address).
+
 ## Security notes
 
 - The proxy enforces an **SSRF guard**: only `http`/`https`, and it rejects `localhost`/loopback/private/link-local/`*.local` hosts — re-checked on every redirect hop. Residual: DNS-rebinding (a public name resolving to a private IP) is not covered.

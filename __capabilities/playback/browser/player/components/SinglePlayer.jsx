@@ -428,6 +428,8 @@ export function SinglePlayer(props = {}) {
         transcode: play?.transcode,
         adaptive: play?.adaptive,
         session: plexClientSession,
+        // The file answered and would not play: the station may have another choice.
+        unplayable: remountDiagnostics?.reason === 'media-error-unplayable',
         // An explicit start (`seconds` on the request, or ?goto / ?start)
         // overrides the server's resume, so the server must not apply it
         // either: a Plex stream minted at the saved offset would be sought

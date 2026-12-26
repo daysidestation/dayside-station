@@ -24,7 +24,7 @@ import { ArchiveContentSource } from '#adapters/content/media/archive/ArchiveCon
 import { ShareFileIndex } from '#adapters/video/ShareFileIndex.mjs';
 import { shareQuery } from '../../../../../shared/contracts/media/shareRef.mjs';
 import { fetchYouTubeOEmbed } from '#adapters/content/media/youtube/YouTubeOEmbed.mjs';
-import { fetchShareImage, probeShareImage } from '#adapters/content/media/share/ShareImageRelay.mjs';
+import { ANY_PUBLIC_HOST, fetchShareImage, probeShareImage } from '#adapters/content/media/share/ShareImageRelay.mjs';
 import { ShareContentSource } from '#adapters/content/media/share/ShareContentSource.mjs';
 import { YtDlpFetchServiceAdapter } from '#adapters/video/YtDlpFetchServiceAdapter.mjs';
 import { LocalVideoFetcher } from '#adapters/video/LocalVideoFetcher.mjs';
@@ -143,7 +143,7 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
   let sources = [];
   const imageHosts = () => [...sources.flatMap((s) => s.imageHosts ?? []), ...pipedImageHosts];
   const bySite = createShareSources({
-    fetcher, archive, resolveItem, logger, immichWebUrl: configService.getAdapterConfig?.('immich')?.webUrl ?? null, metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp },
+    fetcher, archive, resolveItem, logger, web: contentRegistry.get?.('url') ?? null, immichWebUrl: configService.getAdapterConfig?.('immich')?.webUrl ?? null, metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp },
     probeImage: (url, options) => probeShareImage(url, { ...options, allowHosts: imageHosts() }),
   });
   sources = Object.values(bySite);
@@ -169,6 +169,7 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
       const profile = configService.getUserProfile?.(username);
       return profile?.display_name || profile?.name || null;
     },
+    coverLoads: async (url) => await probeShareImage(url, { allowHosts: [ANY_PUBLIC_HOST] }) === true,
     fetchImage: (url) => fetchShareImage(url, { allowHosts: imageHosts() }),
     fileIndex,
     prefetchAhead,

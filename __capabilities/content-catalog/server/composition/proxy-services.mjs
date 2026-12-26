@@ -18,6 +18,15 @@ import { SourcePlaybackStreamGateway } from "#adapters/proxy/SourcePlaybackStrea
 import { RegistrySubtitleStreamGateway } from "#adapters/proxy/RegistrySubtitleStreamGateway.mjs";
 import { compositeHeroImage } from "#rendering/canvas/compositeHero.mjs";
 import { renderPageRendition } from "#rendering/canvas/pageRendition.mjs";
+import { assertPublicHttpUrl } from '#system/http/publicUrl.mjs';
+import { allowedWebHosts } from './webHosts.mjs';
+
+/** Names a stream may come from although they lead inside the house: those the household allowed, and its own Piped. */
+function ownStreamHosts(configService) {
+  let piped = [];
+  try { piped = [new URL(configService.resolveServiceUrl('piped')).hostname.toLowerCase()]; } catch { /* not configured */ }
+  return [...allowedWebHosts(configService), ...piped];
+}
 
 export function createCatalogProxyServices({ logger, mediaBasePath, registry, proxyService, configService, retroarchProxy, releasedStreamSessions = null }) {
   const proxyLogger = logger.child?.({ module: 'proxy-api' }) || logger;
@@ -56,6 +65,7 @@ export function createCatalogProxyServices({ logger, mediaBasePath, registry, pr
   });
   const dynamicStreamService = new DynamicStreamService({
     gateway: new HttpDynamicStreamGateway({
+      checkUrl: async (url) => { await assertPublicHttpUrl(url, { allowHosts: ownStreamHosts(configService) }); },
       getProfiles: () => configService?.getStreamingProfiles?.() || [],
     }),
     logger: proxyLogger,

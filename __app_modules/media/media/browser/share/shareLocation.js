@@ -1,10 +1,13 @@
 // The share lives in the page address so a reload, a back tap or a copied
 // address returns to it. Links are written in the fragment, which never
 // leaves the browser. Words can be private and stay in memory.
-export const shareHref = proposal =>
-  proposal?.kind === 'link' && proposal.url?.length <= 2048
-    ? `/share#url=${encodeURIComponent(proposal.url)}${proposal.title ? `&title=${encodeURIComponent(proposal.title)}` : ''}`
-    : '/share';
+export function shareHref(proposal) {
+  if (proposal?.kind !== 'link' || !(proposal.url?.length <= 2048)) return '/share';
+  const { play = [], details = {}, missed } = proposal.sent ?? {};
+  const { title: name, ...others } = details;
+  const fields = [['url', proposal.url], ['title', proposal.title], ...play.map(id => ['play', id]), ['name', name], ...Object.entries(others), ['missed', missed?.join()]];
+  return '/share#' + fields.filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+}
 
 export function syncShareLocation(proposal, mode = 'push') {
   const href = shareHref(proposal);

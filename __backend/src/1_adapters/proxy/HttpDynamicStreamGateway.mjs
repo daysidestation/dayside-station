@@ -28,9 +28,12 @@ export class HttpDynamicStreamGateway extends IDynamicStreamGateway {
   #fetch;
   #getProfiles;
   #connectMs;
+  #checkUrl;
 
-  constructor({ fetchFn = globalThis.fetch, getProfiles = () => [], connectMs = 30000 } = {}) {
+  /** @param {(url: string) => Promise<void>} [deps.checkUrl] - refuses (throws) an address the household must not be asked for */
+  constructor({ fetchFn = globalThis.fetch, getProfiles = () => [], connectMs = 30000, checkUrl } = {}) {
     super();
+    this.#checkUrl = checkUrl;
     this.#connectMs = connectMs;
     if (typeof fetchFn !== 'function') throw new Error('HttpDynamicStreamGateway requires fetch');
     if (typeof getProfiles !== 'function') throw new Error('HttpDynamicStreamGateway requires getProfiles');
@@ -56,6 +59,7 @@ export class HttpDynamicStreamGateway extends IDynamicStreamGateway {
         headers,
         signal: connecting.signal,
         fetchFn: this.#fetch,
+        ...(this.#checkUrl && { checkUrl: this.#checkUrl }),
       });
     } catch (error) {
       if (!error.host) error.host = target.hostname;

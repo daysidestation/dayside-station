@@ -176,6 +176,7 @@ export function createPlayRouter(config) {
         resume: req.query.resume === 'false' ? false : undefined,
         session: readSessionParam(req),
         bookmark: req.query.bookmark === 'true',
+        unplayable: req.query.unplayable === 'true',
         reported: readReportedScope(req),
       });
       if (result.kind === 'unknown_source') {
@@ -210,6 +211,7 @@ export function createPlayRouter(config) {
       resume: req.query.resume === 'false' ? false : undefined,
       session: readSessionParam(req),
       bookmark: req.query.bookmark === 'true',
+      unplayable: req.query.unplayable === 'true',
       reported: readReportedScope(req),
     });
     if (result.kind === 'unknown_source') {
