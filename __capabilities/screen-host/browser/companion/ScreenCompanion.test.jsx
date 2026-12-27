@@ -49,6 +49,17 @@ describe('ScreenCompanion', () => {
     expect(mark()).toBeUndefined();
     expect(getMixStore().getFade()).toBe(1);
   });
+  it('fits its views to a page of any size', () => {
+    on(media('Songs'));
+    let size = [1280, 720];
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size[0]);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => size[1]);
+    const stage = () => { const { container, unmount } = render(<ScreenCompanion pair={beside} />);
+      const { width, transform } = container.querySelector('.screen-companion__stage').style; unmount(); return [width, transform]; };
+    expect(stage()).toEqual(['1920px', expect.stringMatching(/^translate\(0px, 0px\) scale\(0\.666/)]);
+    size = [1920, 1200];
+    expect(stage()).toEqual(['1920px', 'translate(0px, 60px) scale(1)']);
+  });
   it('marks a mirror for the terminal and draws nothing over the page', () => {
     on(media('Films'));
     render(<ScreenCompanion pair={beside} />);

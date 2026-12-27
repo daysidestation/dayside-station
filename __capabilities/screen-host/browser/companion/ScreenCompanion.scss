@@ -8,6 +8,7 @@
   font-family: var(--screen-font-family, "Roboto Condensed", sans-serif);
   font-variant-numeric: tabular-nums;
 
+  &__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   &--dark { background: #000; cursor: none; }
 }
 
