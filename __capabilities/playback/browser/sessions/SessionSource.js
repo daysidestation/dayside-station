@@ -175,8 +175,6 @@ export function createSessionSource({
     // never the player's per-item level and never the OS mixer.
     const config = { ...normalizeConfig(cfg), volume: Math.round(getMasterVolume() * 100) };
     const playbackOwner = ownerCapture?.identity ?? null;
-    // The place in a paged document, when one is on screen (the bridge's `reading`); absent otherwise.
-    const reading = ownerCapture ? ownerCapture.reading : (typeof player?.getReading === 'function' ? player.getReading() : null);
 
     return {
       sessionId: sid,
@@ -185,7 +183,6 @@ export function createSessionSource({
       position,
       queue,
       config,
-      ...(reading ? { reading } : {}),
       meta: {
         ownerId,
         updatedAt: new Date().toISOString(),

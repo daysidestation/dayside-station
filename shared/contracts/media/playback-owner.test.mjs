@@ -77,22 +77,17 @@ describe('playback owner contract', () => {
     expect(broken.snapshot.queue.items[0]).toMatchObject({ relations: { source }, art: { shape: 'square' } });
   });
 
-  it('opens a document at the page it was on, and not at the page it was first opened at', () => {
-    const reading = { page: 98, pages: [98, 99], pageCount: 128, range: [88, 110], zoom: 1.5, fit: 'width', layout: 'double' };
-    const document = { queueItemId: 'entry-a', contentId: 'komga:a', format: 'readable_paged', page: 91, range: [88, 110], priority: 'queue' };
-    const moved = { ...structuredClone(snapshot), currentItem: { contentId: 'komga:a', format: 'readable_paged' }, position: 0, reading };
-    moved.queue = { items: [document, { ...document, queueItemId: 'entry-b' }], currentIndex: 0, upNextCount: 0, executionOrder: ['entry-a', 'entry-b'] };
+  it('opens a document at the page its row says, and a film has none', () => {
+    const document = { queueItemId: 'entry-a', contentId: 'komga:a', format: 'readable_paged', page: 98, range: [88, 110], priority: 'queue' };
+    const moved = { ...structuredClone(snapshot), currentItem: { contentId: 'komga:a', format: 'readable_paged' }, position: 0 };
+    moved.queue = { items: [document, { ...document, queueItemId: 'entry-b', page: 91 }], currentIndex: 0, upNextCount: 0, executionOrder: ['entry-a', 'entry-b'] };
     delete moved.meta.playbackOwner;
 
     const prepared = preparePlaybackOwnerAdoption(moved);
     expect(prepared.errors).toEqual([]);
     expect(prepared.snapshot.queue.items.map(({ page, range }) => ({ page, range })))
       .toEqual([{ page: 98, range: [88, 110] }, { page: 91, range: [88, 110] }]);
-    expect(document.page).toBe(91);
-
-    // A film has no page, and a document that never said its place opens where it was asked to.
     expect(preparePlaybackOwnerAdoption(snapshot).snapshot.queue.items[0]).not.toHaveProperty('page');
-    expect(preparePlaybackOwnerAdoption({ ...moved, reading: null }).snapshot.queue.items[0].page).toBe(91);
   });
 
   it('rejects missing base fields and current playable identity that disagrees with the queue', () => {

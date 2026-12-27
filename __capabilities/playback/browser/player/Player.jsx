@@ -1197,7 +1197,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   const handleRegisterMediaAccess = useCallback((access = {}, registrationToken) => {
     const newMediaAccess = {
       getSlideClock: typeof access.getSlideClock === 'function' ? access.getSlideClock : null,
-      // A page reader's place in its document (PagedReader); the session bridge publishes it as `reading`.
+      // A page reader's place in its document (PagedReader); the session bridge keeps its page in the queue row.
       getReading: typeof access.getReading === 'function' ? access.getReading : null,
       // How a document leaves the screen. It has no stopped state to wait in, black and empty, as a film has.
       closeDocument: typeof access.closeDocument === 'function' ? access.closeDocument : null,

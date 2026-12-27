@@ -778,7 +778,7 @@ describe('createPlayerSessionBridge', () => {
     bridge.stop();
   });
 
-  describe('a paged document (snapshot.reading)', () => {
+  describe('a paged document', () => {
     const place = { page: 126, pages: [126, 127], pageCount: 128, range: [125, 128], zoom: 1, fit: 'page', layout: 'double' };
     const book = { contentId: 'komga:book', format: 'readable_paged', title: 'August 2010' };
     const queueOf = (item) => ({ items: [{ queueItemId: 'q-1', priority: 'queue', ...item }], currentIndex: 0, upNextCount: 0 });
@@ -789,10 +789,11 @@ describe('createPlayerSessionBridge', () => {
     });
     const snapshotOf = (bridge) => createSessionSource({ player: bridge.player, queueController: bridge.queueController, ownerId: 'screen', sessionId: 's-1' }).getSnapshot();
 
-    it('carries the place of the document on screen, as showing and not advancing', () => {
+    it('is showing and not advancing, with its row at the page it is on', () => {
       const bridge = startBridge(() => readerHandle(() => place));
       const snapshot = snapshotOf(bridge);
-      expect(snapshot.reading).toEqual(place);
+      expect(snapshot).not.toHaveProperty('reading');
+      expect(snapshot.queue.items[0].page).toBe(126);
       expect(snapshot.state).toBe('paused');
       expect(snapshot.currentItem).toMatchObject({ contentId: 'komga:book', format: 'readable_paged' });
       expect(snapshot.position).toBe(0);
@@ -806,22 +807,25 @@ describe('createPlayerSessionBridge', () => {
       bridge.stop();
     });
 
-    it('has none for a video, for a reader that has not opened its document, or for a place that does not validate', () => {
-      const video = { contentId: 'plex:1', format: 'video' };
-      const playing = startBridge(() => ({ ...makeHandle({ meta: video, queueSnapshot: queueOf(video) }), getReading: () => null }));
-      expect(snapshotOf(playing)).not.toHaveProperty('reading');
-      playing.stop();
-      const opening = startBridge(() => readerHandle(() => null));
-      expect(snapshotOf(opening)).not.toHaveProperty('reading');
-      expect(snapshotOf(opening).state).toBe('loading');
-      opening.stop();
-      const broken = startBridge(() => readerHandle(() => ({ ...place, page: 900 })));
-      expect(snapshotOf(broken)).not.toHaveProperty('reading');
-      broken.stop();
+    it('leaves the next document at its own page while the reader still shows the one before', () => {
+      const next = { contentId: 'komga:next', format: 'readable_paged', page: 4 };
+      const bridge = startBridge(() => ({ ...readerHandle(() => place), getQueueSnapshot: () => queueOf(next) }));
+      expect(snapshotOf(bridge).queue.items[0].page).toBe(4);
+      bridge.stop();
     });
 
-    it('publishes a page turn, a zoom, a fit and a layout change as a change, once each', () => {
-      let now = { ...place, pan: { x: 0, y: 0 } };
+    it('is loading until its reader has a place, and a film has no page', () => {
+      const video = { contentId: 'plex:1', format: 'video' };
+      const playing = startBridge(() => ({ ...makeHandle({ meta: video, queueSnapshot: queueOf(video) }), getReading: () => null }));
+      expect(snapshotOf(playing).queue.items[0]).not.toHaveProperty('page');
+      playing.stop();
+      const opening = startBridge(() => readerHandle(() => null));
+      expect(snapshotOf(opening).state).toBe('loading');
+      opening.stop();
+    });
+
+    it('publishes a page turn as a change, once, and leaves how the page is shown to the activity', () => {
+      let now = { ...place };
       const bridge = startBridge(() => readerHandle(() => now));
       const changes = vi.fn();
       bridge.queueController.subscribe(changes);
@@ -830,19 +834,10 @@ describe('createPlayerSessionBridge', () => {
       now = { ...now, page: 128, pages: [128] };
       vi.advanceTimersByTime(1000);
       expect(changes.mock.calls.length).toBe(steady + 1);
-      expect(snapshotOf(bridge).reading).toMatchObject({ page: 128, pages: [128] });
-      now = { ...now, zoom: 2 };
-      vi.advanceTimersByTime(1000);
-      now = { ...now, fit: 'width' };
-      vi.advanceTimersByTime(1000);
-      now = { ...now, layout: 'single' };
-      vi.advanceTimersByTime(1000);
-      expect(changes.mock.calls.length).toBe(steady + 4);
-      // Pan is not part of the place: it is neither published nor a change.
-      now = { ...now, pan: { x: 0.25, y: 0 } };
+      expect(snapshotOf(bridge).queue.items[0].page).toBe(128);
+      now = { ...now, zoom: 2, fit: 'width', layout: 'single' };
       vi.advanceTimersByTime(3000);
-      expect(changes.mock.calls.length).toBe(steady + 4);
-      expect(snapshotOf(bridge).reading).not.toHaveProperty('pan');
+      expect(changes.mock.calls.length).toBe(steady + 1);
       bridge.stop();
     });
   });

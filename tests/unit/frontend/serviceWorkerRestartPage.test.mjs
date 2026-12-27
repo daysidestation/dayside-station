@@ -35,9 +35,9 @@ describe('restarting.html', () => {
     expect(addresses.filter((a) => !/^(data:|#)/.test(a))).toEqual(['/build.txt?t=']);
   });
 
-  it('carries the current lockup', () => {
+  it('carries the current logo with its turning sun', () => {
     const shapes = (svg) => [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
-    expect(shapes(page)).toEqual(shapes(file('src/assets/brand/lockup-on-dark.svg')));
+    expect(shapes(page)).toEqual(shapes(file('../__docs/assets/branding/motion/mark-idle.svg')));
   });
 });
 

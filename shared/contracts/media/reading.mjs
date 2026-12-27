@@ -29,3 +29,9 @@ export function validateReadingParams(p) {
   if (p.action === 'pan' && !INPUT_DIRECTIONS.includes(p.direction)) errors.push(`direction: required for pan (${INPUT_DIRECTIONS.join(', ')})`);
   return { valid: errors.length === 0, errors };
 }
+
+/**
+ * Whether a session says a paged document has opened on its screen. It shows and does not advance, so it is
+ * `paused`; while its pages are still being fetched it is `loading`. The place in it is the reading activity's.
+ */
+export const hasOpenDocument = (snapshot) => snapshot?.currentItem?.format === 'readable_paged' && snapshot.state === 'paused';

@@ -99,22 +99,6 @@ describe('ReadingControls', () => {
     });
   });
 
-  it('works a screen that reports no activities, from its session', async () => {
-    fleetStore.receiveDocument('office', undefined);
-    const say = (page) => act(() => fleetStore.receive({ deviceId: 'office', ts: iso(Date.now()), snapshot: { sessionId: 's1', state: 'paused',
-      position: 0, currentItem: { contentId: 'komga:1', title: 'Magazine', format: 'readable_paged' },
-      reading: { page, pages: [page], pageCount: 128, range: null, zoom: 1, fit: 'page', layout: 'single' } } }));
-    say(5);
-    render(<Mounted access={{ denied: new Set(['office']), retry: vi.fn() }} />);
-    fireEvent.click(button('Next page'));
-    await settle(1);
-    say(6);
-    expect(screen.getByTestId('reading-place')).toHaveTextContent('6 / 128');
-    expect(screen.queryByTestId('reading-words')).toBeNull();
-    expect(screen.queryByTestId('reading-unknown')).toBeNull();
-    button('Close document');
-  });
-
   it('leaves out what the screen says it does not take', () => {
     render(<Mounted takes={['turn', 'close']} />);
     button('Next page');
