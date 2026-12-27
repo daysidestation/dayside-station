@@ -97,6 +97,14 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
     return { digest, summary: planned.summary, needsConfirm: wanted.kind === 'handover' };
   }
 
+  function saveHistory(entry, stage) {
+    try {
+      if (record({ ...entry, at: clock() }) === true) return true;
+    } catch { /* A thrown write and a negative acknowledgement both leave the record unconfirmed. */ }
+    logger?.error?.('access.membership.history_failed', { change: entry.change, stage });
+    return false;
+  }
+
   function activate(actorId, digest, confirm = null) {
     const staged = typeof digest === 'string' ? pending.get(digest) : null;
     if (!staged || staged.actorId !== actorId || clock() - staged.at >= KEPT_MS) return refuse(409, 'stale');
@@ -109,25 +117,40 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
     const { target, summary } = planned;
     const { kind, from, to } = summary;
     const entry = { change: kind, actor: actorId, person: target.id, from, to };
-    try {
-      if (record({ ...entry, at: clock() }) !== true) return refuse(503, 'history_unavailable');
-    } catch (error) {
-      logger?.error?.('access.membership.history_failed', { error: error.message });
-      return refuse(503, 'history_unavailable');
+    if (!saveHistory(entry, 'before')) {
+      return { status: 503, code: 'history_unavailable', retryable: true,
+        message: 'Nothing changed. History could not be saved. Review the change again and retry.' };
     }
+    const progress = { handover: 'before', signedOut: [] };
     try {
-      return apply(actorId, planned);
+      apply(actorId, planned, progress);
     } catch (error) {
-      // The history must not say a change was made that was not.
-      let handedOver = false;
-      try { handedOver = kind === 'handover' && store.readHousehold()?.head === target.id; } catch { /* unknown: say it did not complete */ }
-      try { record({ ...entry, at: clock(), incomplete: true, ...(handedOver ? {} : { failed: true }) }); } catch { /* already logged below */ }
-      logger?.error?.('access.membership.change_failed', { change: kind, handedOver, error: error.message });
+      if (progress.handover !== 'before') {
+        const recorded = saveHistory({ ...entry, incomplete: true }, 'incomplete');
+        logger?.error?.('access.membership.change_incomplete', { change: kind, recorded, handover: progress.handover });
+        const missing = recorded ? '' : ' History could not record the unfinished steps.';
+        if (progress.handover === 'unconfirmed') {
+          return { status: 503, code: 'handover_unconfirmed', retryable: false,
+            message: 'Could not confirm who owns the household. Check the household and both profiles before doing anything else.' + missing };
+        }
+        // The new owner is already in charge. Never ask for a second handover.
+        const warning = recorded ? 'handover_incomplete' : 'handover_history_incomplete';
+        const text = target.id + ' is now the owner. Check both profiles and sign-ins. Do not repeat the handover.' + missing;
+        return { done: true, summary: { ...summary, signedOut: progress.signedOut, warning, text } };
+      }
+      const recorded = saveHistory({ ...entry, incomplete: true, failed: true }, 'failed');
+      logger?.error?.('access.membership.change_failed', { change: kind, handedOver: false, recorded });
+      if (!recorded) {
+        return { status: 503, code: 'membership_history_incomplete', retryable: false,
+          message: 'History may show a change that did not finish. Check the household and member profiles before trying again.' };
+      }
       throw error;
     }
+    logger?.warn?.('access.membership.changed', { change: kind, to });
+    return { done: true, summary };
   }
 
-  function apply(actorId, { current, target, summary }) {
+  function apply(actorId, { current, target, summary }, progress) {
     const { kind, to } = summary;
     if (kind === 'role') {
       // First, so a failure never leaves a session with roles the profile lost.
@@ -138,8 +161,17 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
       store.writeProfile(actorId, steps.prepared);
       try {
         store.writeProfile(target.id, steps.successor);
+        progress.handover = 'unconfirmed';
         store.writeHousehold(steps.household);
       } catch (error) {
+        // The write can throw after replacing the file. Do not undo the new owner's profile then.
+        if (progress.handover === 'unconfirmed') {
+          let head;
+          try { head = store.readHousehold()?.head; } catch { /* keep both profiles until the owner can be verified */ }
+          if (head === target.id) progress.handover = 'committed';
+          if (head !== actorId) throw error;
+          progress.handover = 'before';
+        }
         // Not handed over. Put back what was written, as far as it can be.
         for (const [id, profile] of [[target.id, target.profile], [actorId, current.owner.profile]]) {
           try { store.writeProfile(id, profile); } catch { logger?.error?.('access.membership.not_put_back', { change: 'handover' }); }
@@ -147,12 +179,13 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
         throw error;
       }
       // Handed over from here on. The successor signs in again as the owner; the outgoing owner as an administrator.
-      endSessions(target.id);
-      endSessions(actorId);
+      progress.handover = 'committed';
+      for (const id of [target.id, actorId]) {
+        endSessions(id);
+        progress.signedOut.push(id);
+      }
       store.writeProfile(actorId, steps.outgoing);
     }
-    logger?.warn?.('access.membership.changed', { change: kind, to });
-    return { done: true, summary };
   }
 
   return { read, preview, activate };

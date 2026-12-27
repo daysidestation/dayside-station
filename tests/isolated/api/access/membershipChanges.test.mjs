@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { readFileSync, writeFileSync } from 'node:fs';
 import express from 'express';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import { HouseholdAdminService } from '#apps/admin/HouseholdAdminService.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
 import { createJudgeRuntime } from '#composition/access/accessWarningMode.mjs';
@@ -58,7 +61,9 @@ function fixture(record) {
     accounts: { getAccount: async id => profileOf(id) }, sessions: sessionStore, roles }) });
   const live = createLiveBrowserPolicy({ dataService, configService, sessionStore, clock: Date.now });
   const configStore = new YamlAdminConfigStore({ dataRoot: house.root });
+  const logger = { error: vi.fn() };
   const membership = createHouseholdMembershipRoutes({
+    logger,
     configStore, configService, dataService, householdId: 'home', authorize,
     ...createMemberAccess({ accounts: { removeCredentials() {} }, sessions: sessionStore }),
   });
@@ -102,7 +107,13 @@ function fixture(record) {
   }
   const files = () => Object.fromEntries([['household', dataService.household.readStrictEntry('household', 'home').value],
     ...Object.keys(people).map(id => [id, profileOf(id)])]);
-  return { as, nobody, verdicts, signInAll, change, files, state, profileOf, configStore, configService, dataService };
+  return { as, nobody, logger, verdicts, signInAll, change, files, state, profileOf, configStore, configService, dataService };
+}
+
+const activation = loadContractManifests(['__capabilities/iam'])[0].operations.find(row => row.operationId === 'iam.membership.activate');
+function checkActivation(response) {
+  const schema = activation.http.responses[response.status].content['application/json'].schema;
+  expect(validateApiPayload(schema, response.body, {})).toEqual([]);
 }
 
 const moved = (before, after) => [...new Set(Object.keys(before).filter(key => before[key] !== after[key]).map(key => key.split(' ')[0]))].sort();
@@ -222,6 +233,100 @@ describe.each(modes)('membership routes in %s', (_name, record) => {
       expect(filtered.body.history).toContainEqual(policy.body.history.find(row => row.kind === 'membership'));
     }
     expect((await as('adult-e').get('/history?kind=person&id=adult-b')).body.history).toEqual([]);
+  });
+});
+
+describe('membership history on disk', () => {
+  const history = 'auth/membership-history';
+  const handover = { kind: 'handover', personId: 'adult-b' };
+  const promotion = { kind: 'role', personId: 'adult-b', role: 'admin' };
+  const diskError = () => { throw new Error('private disk detail'); };
+
+  it.each([
+    ['returns false', promotion, false],
+    ['returns false', handover, false],
+    ['throws', handover, diskError],
+    ['returns a truthy non-boolean', promotion, 1],
+  ])('stops before any side effects when the initial write %s for %j', async (_, wanted, result) => {
+    const { as, change, files, state, configStore, dataService, logger } = fixture(WARN);
+    const before = files();
+    const sessions = structuredClone(state.sessions);
+    const profileWrite = vi.spyOn(configStore, 'writeMemberProfile');
+    const householdWrite = vi.spyOn(configStore, 'writeHousehold');
+    const write = vi.spyOn(dataService.household, 'writeAtomic');
+    if (typeof result === 'function') write.mockImplementationOnce(result);
+    else write.mockReturnValueOnce(result);
+    const owner = as('adult-a');
+    const response = await change(owner, wanted, wanted === handover ? wanted.personId : null);
+    expect(response.status).toBe(503);
+    checkActivation(response);
+    expect(response.body).toEqual({ code: 'history_unavailable', retryable: true, message: expect.stringMatching(/review.*again/i) });
+    expect(logger.error).toHaveBeenCalledWith('access.membership.history_failed', { change: wanted.kind, stage: 'before' });
+    expect(profileWrite).not.toHaveBeenCalled();
+    expect(householdWrite).not.toHaveBeenCalled();
+    expect(files()).toEqual(before);
+    expect(state.sessions).toEqual(sessions);
+    expect(dataService.household.readStrictEntry(history, 'home').found).toBe(false);
+    // A fresh review succeeds once the store is writable.
+    const retry = await change(owner, wanted, wanted === handover ? wanted.personId : null);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ done: true, summary: { kind: wanted.kind } });
+    checkActivation(retry);
+    expect(retry.body.summary.warning).toBeUndefined();
+    expect(dataService.household.readStrictEntry(history, 'home').value.entries)
+      .toEqual([expect.objectContaining({ change: wanted.kind, actor: 'adult-a', person: 'adult-b' })]);
+  });
+
+  it.each(['entries: [', 'entries: wrong-shape', ''])('keeps unreadable or malformed history intact (%j)', async contents => {
+    const { as, change, files, state, configService, dataService } = fixture(WARN);
+    const path = configService.getHouseholdPath(history + '.yml');
+    writeFileSync(path, contents);
+    const before = files();
+    const sessions = structuredClone(state.sessions);
+    const write = vi.spyOn(dataService.household, 'writeAtomic');
+    const response = await change(as('adult-a'), handover, handover.personId);
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ code: 'history_unavailable', retryable: true });
+    expect(write).not.toHaveBeenCalled();
+    expect(readFileSync(path, 'utf8')).toBe(contents);
+    expect(files()).toEqual(before);
+    expect(state.sessions).toEqual(sessions);
+  });
+
+  it.each(['false', 'throw'])('reports an actual transfer even if recording the incomplete handover fails (%s)', async failure => {
+    const { as, change, files, configStore, dataService, logger } = fixture(WARN);
+    const save = configStore.writeMemberProfile.bind(configStore);
+    vi.spyOn(configStore, 'writeMemberProfile').mockImplementationOnce(save).mockImplementationOnce(save).mockImplementationOnce(diskError);
+    const append = dataService.household.writeAtomic.bind(dataService.household);
+    const write = vi.spyOn(dataService.household, 'writeAtomic').mockImplementationOnce(append);
+    if (failure === 'throw') write.mockImplementationOnce(diskError);
+    else write.mockReturnValueOnce(false);
+    const response = await change(as('adult-a'), handover, handover.personId);
+    expect(files().household.head).toBe('adult-b');
+    expect(response.status).toBe(200);
+    checkActivation(response);
+    expect(response.body.summary).toMatchObject({ kind: 'handover', personId: 'adult-b', warning: 'handover_history_incomplete',
+      text: expect.stringMatching(/owner.*history/i) });
+    expect(response.text).not.toContain('private disk detail');
+    expect(write.mock.calls[1][1].entries[0]).toMatchObject({ incomplete: true });
+    expect(write.mock.calls[1][1].entries[0].failed).toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith('access.membership.history_failed', { change: 'handover', stage: 'incomplete' });
+    expect(logger.error).not.toHaveBeenCalledWith('access.membership.change_failed', expect.anything());
+  });
+
+  it('warns that the history is misleading when a failed change cannot be marked failed', async () => {
+    const { as, change, files, configStore, dataService, logger } = fixture(WARN);
+    const before = files();
+    vi.spyOn(configStore, 'writeHousehold').mockImplementationOnce(diskError);
+    const append = dataService.household.writeAtomic.bind(dataService.household);
+    const write = vi.spyOn(dataService.household, 'writeAtomic').mockImplementationOnce(append).mockReturnValueOnce(false);
+    const response = await change(as('adult-a'), handover, handover.personId);
+    expect(response.status).toBe(503);
+    checkActivation(response);
+    expect(response.body).toMatchObject({ code: 'membership_history_incomplete', retryable: false, message: expect.stringMatching(/history/i) });
+    expect(files()).toEqual(before);
+    expect(write.mock.calls[1][1].entries[0]).toMatchObject({ incomplete: true, failed: true });
+    expect(logger.error).toHaveBeenCalledWith('access.membership.history_failed', { change: 'handover', stage: 'failed' });
   });
 });
 
