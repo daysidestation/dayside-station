@@ -68,7 +68,8 @@ Only `protected` operations list callers. A `public` operation is open and a
 
 A contract declares conditions on each permission. A page may state only what the
 access rules check. `permissions/:id` returns them as `conditions`, beside `scope`
-and `sensitive`.
+and `sensitive`. The compact `permission-tree` row omits empty condition fields
+and omits `conditions` entirely when no fields are present.
 
 | Field | What is checked | What may be said |
 |---|---|---|
@@ -484,8 +485,10 @@ is a new group.
 
 ```
 permission-tree
-  { groups: [{ id, label, kind: 'apps' | 'shared', permissions }],
+  { policyRevision,   // same nullable revision as the summary
+    groups: [{ id, label, kind: 'apps' | 'shared', permissions }],
     permissions: [{ id, label, path, group, serviceId, effects, scope, sensitive, defaultRoles,
+                    conditions?,
                     operations,                       // how many operations need it
                     roles: [{ id, how, pattern?, from? }],   // as on permissions/:id
                     exceptions: { allow, deny },      // personal grants

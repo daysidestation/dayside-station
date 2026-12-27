@@ -2,11 +2,19 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { createAccessModel } from '../../../../__capabilities/iam/server/application/AccessModel.mjs';
-import { readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { readAccessRules } from '#composition/access/accessModelSources.mjs';
+import { unscopedHousehold } from './_unscopedHousehold.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 
 /** The outline and the pages of the actions map, over the real contracts and an invented household. */
-const manifests = readContractManifests();
+const manifests = (() => {
+  const house = unscopedHousehold();
+  try {
+    return readAccessRules({ configService: house.configService, dataService: house.dataService }).manifests;
+  } finally {
+    house.remove();
+  }
+})();
 const member = (personId, roles) => ({ householdId: 'home', personId, accountId: 'account-' + personId, ageClass: 'adult', active: true, revision: 1, roles });
 const roster = { householdId: 'home', members: [member('ola', ['owner', 'admin']), member('ada', ['admin']), member('pat', ['member'])] };
 const assignment = (id, roleId, subject, resource = null, extra = {}) => ({ id, roleId, subject, resource, ...extra });
@@ -31,6 +39,37 @@ const model = (extra = {}) => createAccessModel({ manifests, policy, roster, scr
 const find = (view, id) => view.permissionTree().permissions.find(row => row.id === id);
 
 describe('the outline of the actions map', () => {
+  it('shares the policy revision and the declared conditions with every permission detail', () => {
+    const view = model();
+    const tree = view.permissionTree();
+    const declared = manifests.flatMap(row => row.permissions ?? []);
+    expect(tree.permissions.map(row => row.id).sort()).toEqual(declared.map(row => row.id).sort());
+    expect(tree.policyRevision).toBe(view.summary().policyRevision);
+    for (const row of tree.permissions) {
+      const detail = view.permission(row.id).conditions;
+      const present = Object.fromEntries(Object.entries(detail).filter(([, value]) => value?.length));
+      expect([row.id, row.conditions]).toEqual([row.id, Object.keys(present).length ? present : undefined]);
+    }
+    const personal = declared.find(row => row.scope === 'person' && !row.relationship);
+    expect(find(view, personal.id).conditions).not.toHaveProperty('relationship');
+    expect(find(view, 'nfc.tags.map').conditions).toMatchObject({ relationship: 'device-owner', proof: ['device', 'session'] });
+    expect(find(view, 'nfc.household.read').conditions.authority).toBe('admin');
+  });
+
+  it('shares caller defaults, omits empty conditions and keeps an explicit owner requirement', () => {
+    const permissions = [
+      { id: 'example.read', serviceId: 'example', scope: 'person' },
+      { id: 'example.change', serviceId: 'example', scope: 'person', authority: 'owner', proof: [] },
+      { id: 'example.empty', serviceId: 'example', scope: 'person', callerKinds: [], surfaces: [], proof: [] },
+    ];
+    const view = model({ manifests: [{ owner: 'example', permissions, operations: [] }] });
+    const defaults = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+    expect(view.permission('example.read').conditions).toEqual({ ...defaults, relationship: null, authority: null });
+    expect(find(view, 'example.read').conditions).toEqual(defaults);
+    expect(find(view, 'example.empty')).not.toHaveProperty('conditions');
+    expect(find(view, 'example.change').conditions).toEqual({ callerKinds: ['account'], surfaces: ['browser'], authority: 'owner' });
+  });
+
   it('gives for every permission exactly the roles its own answer gives', () => {
     const view = model();
     const outline = view.permissionTree().permissions;
@@ -83,6 +122,7 @@ describe('the outline of the actions map', () => {
     const broken = model({ policy: { ...policy, roles: [{ id: 'mapper', name: 'Mapper', direct: [], parents: ['gone'] }] } });
     for (const view of [model({ policy: null, reasons: { roles: 'policy_unreadable' } }), broken]) {
       const tree = view.permissionTree();
+      expect(tree.policyRevision).toBe(view.summary().policyRevision);
       expect(tree.permissions.every(row => row.roles === null && row.limited === null)).toBe(true);
       expect(tree.reasons.roles).toBeTruthy();
     }
@@ -101,14 +141,14 @@ describe('the outline of the actions map', () => {
   });
 
   it('stays one small answer', () => {
-    const size = value => { const body = JSON.stringify(value); return { bytes: body.length, gzip: gzipSync(body).length }; };
+    const size = value => { const body = JSON.stringify(value); return { bytes: Buffer.byteLength(body), gzip: gzipSync(body).length }; };
     const timed = work => { const start = performance.now(); const value = work(); return { ms: Math.round(performance.now() - start), ...size(value) }; };
     const view = model();
     const outline = timed(() => view.permissionTree());
-    const { permissions, ...rest } = view.permissionTree();
-    const before = size({ ...rest, permissions: permissions.map(({ label: _l, path: _p, roles: _r, exceptions: _e, extra: _x, limited: _m, ...row }) => row) });
-    const measured = { outline, before, pages: timed(() => view.operationTree({ channel: 'spa', rows: true })), adminEnter: timed(() => view.permission('admin.enter')) };
-    if (process.env.MEASURE) console.log(JSON.stringify(measured));
+    const { permissions, policyRevision: _revision, ...rest } = view.permissionTree();
+    const before = size({ ...rest, permissions: permissions.map(({ conditions: _conditions, ...row }) => row) });
+    const measured = { count: permissions.length, outline, before, pages: timed(() => view.operationTree({ channel: 'spa', rows: true })), adminEnter: timed(() => view.permission('admin.enter')) };
+    if (process.env.MEASURE) process.stderr.write(JSON.stringify(measured) + "\n");
     expect(measured.outline.gzip).toBeLessThan(60_000);
     expect(measured.adminEnter.bytes).toBeLessThan(150_000);
   });

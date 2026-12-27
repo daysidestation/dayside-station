@@ -27,6 +27,15 @@ const tokens = query => text(query).toLowerCase().split(/\s+/).filter(Boolean);
 const byId = (a, b) => a.id.localeCompare(b.id);
 const emptyCallers = () => ({ people: [], screens: [], services: [] });
 
+function permissionConditions({ callerKinds, surfaces, proof, relationship, authority }) {
+  return { callerKinds, surfaces, proof, relationship: relationship ?? null, authority: authority ?? null };
+}
+
+function compactConditions(permission) {
+  const present = Object.entries(permissionConditions(permission)).filter(([, value]) => value?.length);
+  return present.length ? Object.fromEntries(present) : undefined;
+}
+
 function memo(compute) {
   const known = new Map();
   return key => {
@@ -530,9 +539,11 @@ export function createAccessModel({
       const needing = operationsOf(row.id);
       const reached = needing.filter(called);
       const granting = rolesGranting(row.id);
+      const conditions = compactConditions(row);
       return {
         id: row.id, label: row.label ?? null, path: pathOf(row.id), group: grouping.groupOf(row.owner, row.serviceId), serviceId: row.serviceId, effects: row.effects ?? [],
         scope: row.scope, sensitive: row.sensitive === true, defaultRoles: row.defaultRoles ?? [], operations: needing.length,
+        ...(conditions && { conditions }),
         roles: why.roles ? null : granting, exceptions: policy ? { allow: 0, deny: 0, ...exceptionCounts.get(row.id) } : null,
         extra: needing.filter(entry => prerequisites.has(entry.id)).length, limited: why.roles ? null : limitedTo(row, granting),
         holders: {
@@ -546,7 +557,7 @@ export function createAccessModel({
     for (const row of list) size.set(row.group, (size.get(row.group) ?? 0) + 1);
     return {
       groups: grouping.groups().filter(group => size.has(group.id)).map(group => ({ ...group, permissions: size.get(group.id) })),
-      permissions: list, reasons: why,
+      policyRevision: policy?.revision ?? null, permissions: list, reasons: why,
     };
   }
 
@@ -688,10 +699,10 @@ export function createAccessModel({
       const row = permissions.get(id);
       if (!row) return null;
       const needing = operationsOf(id);
-      const { serviceId, effects, scope, sensitive, defaultRoles, callerKinds, surfaces, proof, relationship, authority } = row;
+      const { serviceId, effects, scope, sensitive, defaultRoles } = row;
       return {
         id, label: row.label ?? null, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles,
-        conditions: { callerKinds, surfaces, proof, relationship: relationship ?? null, authority: authority ?? null },
+        conditions: permissionConditions(row),
         operations: needing.map(withNeeds), alsoNeededFor: secondaryUses.get(id) ?? [], roles: rolesGranting(id),
         holders: {
           people: peopleHolding(id),
