@@ -87,15 +87,16 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
 
   if (mode === 'all') {
     for (const row of catalog.permissions) {
-      if (!inBranch(row, at, true)) continue;
       if (exactPermission && row.id !== exact) continue;
       if (matchingActions.has(row.id)) {
         actions.push(row);
         continue;
       }
+      if (!inBranch(row, at, true)) continue;
       if (exactOperation || show || (scope && row.id !== scope)) continue;
       if (extra && !(row.extra > 0 || uses.get(row.id).some(entry => needs(entry).length))) continue;
-      if (hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group))) actions.push(row);
+      if (hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group),
+        ...(row.effects ?? []), row.sensitive ? 'sensitive' : '')) actions.push(row);
     }
   }
   return { actions, pages, operations };
@@ -111,13 +112,25 @@ function sameTarget(actual, requested) {
     && actual?.type === requested.type && actual.id === requested.id && typeof actual.verified === 'boolean';
 }
 
+function validOutcome(row) {
+  if (!named(row?.id) || !statuses.includes(row.status)) return false;
+  if (row.reason !== undefined && !named(row.reason)) return false;
+  if (row.missing !== undefined && (row.status !== 'not_covered' || !Array.isArray(row.missing)
+    || !row.missing.every(named))) return false;
+  if (row.status === 'depends') {
+    return Array.isArray(row.limits) && row.limits.length > 0
+      && row.limits.every(limit => ['target', 'owner', 'proof', 'check', 'operations', 'call'].includes(limit?.kind));
+  }
+  if (row.limits !== undefined) return false;
+  return row.status !== 'unknown' || named(row.reason);
+}
+
 function indexOutcomes(rows, counts) {
   if (!Array.isArray(rows)) return null;
   const index = new Map();
   const totals = { covered: 0, not_covered: 0, depends: 0, unknown: 0 };
   for (const row of rows) {
-    if (!named(row?.id) || !statuses.includes(row.status) || index.has(row.id)) return null;
-    if (row.status === 'covered' && (row.missing?.length || row.limits?.length)) return null;
+    if (!validOutcome(row) || index.has(row.id)) return null;
     index.set(row.id, row);
     totals[row.status] += 1;
   }

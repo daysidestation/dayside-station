@@ -88,8 +88,22 @@ it('includes extra counts known only to the tree and filters by both kinds of us
 it('honors group, dotted permission path and operation area branches alongside other filters', () => {
   expect(select({ at: 'core' })).toEqual(list(['admin.enter']));
   expect(select({ at: 'learning/school.read', q: 'more' })).toEqual(list(['school.read.more']));
+  expect(select({ at: 'learning/school', q: 'books/raw~wide' })).toEqual(list(['school.read']));
   expect(select({ mode: 'apis', at: 'learning/school', q: 'GET', show: 'open' })).toEqual(list([], [], ['ping']));
   expect(select({ mode: 'apis', at: 'learning/other' })).toEqual(list());
+});
+
+it('keeps a matching protected use when its area differs from the primary permission path', () => {
+  const entry = { ...operations[0], area: 'library' };
+  const catalog = buildActionCatalog({ groups, permissions, operations: [entry] });
+  const rows = selectActionRows(catalog, { at: 'learning/library', q: entry.id });
+  expect(rows.actions).toEqual([permissions[0]]);
+});
+
+it.each(['execute', 'sensitive'])('retains the legacy permission search for %s', q => {
+  const row = { ...permissions[0], effects: ['execute'], sensitive: true };
+  const catalog = buildActionCatalog({ groups, permissions: [row, permissions[1]] });
+  expect(selectActionRows(catalog, { q }).actions).toEqual([row]);
 });
 
 const selection = { kind: 'person', id: 'p', target: { type: 'device', id: 'a' } };
@@ -98,7 +112,7 @@ const answer = {
   permissions: [
     { id: 'school.read', status: 'covered' },
     { id: 'admin.enter', status: 'not_covered', reason: 'explicit_denial' },
-    { id: 'school.read.more', status: 'depends', limits: [{ kind: 'owner', only: 'own' }] },
+    { id: 'school.read.more', status: 'depends', limits: [{ kind: 'owner', of: 'own' }] },
   ],
   operations: [{ id: 'books/raw~wide', status: 'not_covered', missing: ['admin.enter'] }],
 };
@@ -137,6 +151,12 @@ it.each([
   ['missing overrides', { ...answer, operations: null }],
   ['malformed override', { ...answer, operations: [{ id: 'books/raw~wide', status: 'granted' }] }],
   ['contradictory grant', { ...answer, operations: [{ id: 'books/raw~wide', status: 'covered', missing: ['admin.enter'] }] }],
+  ['malformed grant prerequisite', { ...answer, operations: [{ id: 'books/raw~wide', status: 'covered', missing: { id: 'admin.enter' } }] }],
+  ['malformed grant limit', { ...answer, operations: [{ id: 'books/raw~wide', status: 'covered', limits: { kind: 'proof' } }] }],
+  ['malformed denial prerequisite', { ...answer, operations: [{ id: 'books/raw~wide', status: 'not_covered', missing: [null] }] }],
+  ['missing limits', { ...answer, operations: [{ id: 'books/raw~wide', status: 'depends' }] }],
+  ['invalid limits', { ...answer, operations: [{ id: 'books/raw~wide', status: 'depends', limits: [{}] }] }],
+  ['missing reason', { ...answer, operations: [{ id: 'books/raw~wide', status: 'unknown' }] }],
   ['duplicate permission', { ...answer, permissions: [...answer.permissions, answer.permissions[0]] }],
   ['partial list', { ...answer, counts: { covered: 2, depends: 1, unknown: 0, not_covered: 1 } }],
 ])('keeps results unknown for a %s', (_label, data) => {
