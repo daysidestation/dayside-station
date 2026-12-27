@@ -592,6 +592,26 @@
         }
       }
     },
+    "view": {
+      "valid": {
+        "schema": "view",
+        "version": 1,
+        "payload": {
+          "zoom": 1.5,
+          "fit": "page",
+          "layout": "double"
+        }
+      },
+      "invalid": {
+        "schema": "view",
+        "version": 1,
+        "payload": {
+          "zoom": 0,
+          "fit": "page",
+          "layout": "double"
+        }
+      }
+    },
     "origin": {
       "valid": {
         "schema": "origin",

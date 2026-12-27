@@ -371,5 +371,104 @@
     ],
     "expectedPrimaryId": "app",
     "labels": {}
+  },
+  {
+    "name": "an open document keeps its extras and an unknown context is skipped",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {
+          "id": "doc",
+          "schema": "reading.session",
+          "version": 1,
+          "label": "Reading",
+          "primary": true,
+          "payload": {
+            "workId": "komga:book",
+            "page": 90,
+            "title": "August 2010"
+          },
+          "progress": [
+            {
+              "key": "page",
+              "kind": "pages",
+              "unit": "pages",
+              "direction": "up",
+              "current": 90,
+              "to": 91,
+              "total": 128,
+              "rate": 0,
+              "advancing": false,
+              "contentId": "komga:book",
+              "label": "Kaziranga",
+              "next": "Lost Giants"
+            }
+          ],
+          "contexts": [
+            {
+              "schema": "view",
+              "version": 1,
+              "payload": {
+                "zoom": 1.5,
+                "fit": "page",
+                "layout": "double"
+              }
+            },
+            {
+              "schema": "later",
+              "version": 1,
+              "payload": {
+                "x": 1
+              }
+            },
+            {
+              "schema": "controlTarget",
+              "version": 1,
+              "payload": {
+                "activityId": "doc",
+                "actions": [
+                  "turn",
+                  "zoom"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "score",
+          "schema": "piano.practice",
+          "version": 1,
+          "label": "Piano practice",
+          "primary": false,
+          "payload": {
+            "instrument": "Piano",
+            "performing": false
+          },
+          "progress": [
+            {
+              "key": "bars",
+              "kind": "sequence",
+              "unit": "items",
+              "direction": "up",
+              "current": 5,
+              "to": 8,
+              "total": 32,
+              "rate": 0,
+              "advancing": false,
+              "noun": "measure"
+            }
+          ]
+        }
+      ]
+    },
+    "expectedIds": [
+      "doc",
+      "score"
+    ],
+    "expectedPrimaryId": "doc",
+    "labels": {}
   }
 ]
