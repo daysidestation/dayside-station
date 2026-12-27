@@ -7,13 +7,13 @@ address, including the query and the part after `#`.
 
 | Part | Where |
 | --- | --- |
-| Page: markup, styles, faces, lockup and script in one file | `frontend/public/restarting.html` |
+| Page: markup, styles, face, mark and script in one file | `frontend/public/restarting.html` |
 | When it is shown | the navigation handler in `frontend/public/sw.js` |
 | Tests | `tests/unit/frontend/serviceWorkerRestartPage.test.mjs`, `tests/isolated/e2e/browser-platform/restart-page.runtime.test.mjs` |
 
 ## When it is shown
 
-| The browser gets | The person sees |
+| The browser gets | The page says |
 | --- | --- |
 | 502, 503 or 504 from the proxy | "The station is restarting" |
 | 502, 503 or 504 from the station itself | What the station sent. First-time setup answers `/` with 503 on purpose |
@@ -25,15 +25,16 @@ The station's own answers carry `Cross-Origin-Embedder-Policy` or
 how the worker tells them apart, so keep one of them on every page response.
 
 The page itself is sent with status 503. It asks `/build.txt` every 4 to 6
-seconds, and every 10 to 15 after three minutes, when it also says that this is
-taking longer than usual and offers **Try again**. Only a plain-text 200 counts
+seconds, and every 10 to 15 after three minutes, when it also offers **Try again**. Only a plain-text 200 counts
 as the station. If the station answers that but not the page, each new attempt
 waits longer, up to a minute.
 
-The sun is drawn only while the station restarts: it comes up over the horizon as
-the station does. When the station can't be reached there is no sun, because
-nothing is known to be on its way. It stands still for a person who asks for less
-motion.
+A person sees only the logo, small and in the middle, with its sun turning slowly
+behind the horizon (`__docs/assets/branding/motion/mark-idle.svg`). It fades in after
+a moment, as the app's own boot mark does. The words are there for a screen reader
+from the start. They are shown under the logo, in one small line, after 20 seconds
+when the station can't be reached and after three minutes when it is restarting.
+The sun stands still for a person who asks for less motion.
 
 ## Limits
 

@@ -149,13 +149,11 @@ it('treats a meeting as one more link: same tabs, no preview, no sorting, no his
   expect(join.closest('button').disabled).toBe(true);
 });
 
-it('opens a page nothing can play as a note, title first, and the Screen tab says why', async () => {
+it('opens a page nothing can play as a note, title first, with no Screen tab', async () => {
   describeShare.mockResolvedValue(null);
   mount({ url: 'https://example.org/story', title: 'A story' });
   expect((await screen.findByLabelText('Note text')).value).toBe('A story\nhttps://example.org/story');
-  expect(tabs()).toEqual(['Screen', 'Note', 'Journal', 'Food']);
-  open('Screen');
-  expect(screen.getByRole('tabpanel').textContent).toBe('Nothing at this link plays on a screen.');
+  expect(tabs()).toEqual(['Note', 'Journal', 'Food']);
   expect(fetchShareTargets).not.toHaveBeenCalled();
   expect(sortShare).not.toHaveBeenCalled();
 });
@@ -377,6 +375,51 @@ it('never keeps a meeting', async () => {
   mount({ text: 'Join https://zoom.us/j/123456789?pwd=secret' });
   await screen.findByText('Join on Living Room TV');
   expect(JSON.stringify(localStorage)).not.toContain('zoom');
+});
+
+it('forgetting one link forgets what it was found to be, and no other', async () => {
+  const other = 'https://video.example/other';
+  const found = u => ({ key: u, answer: null, screens: [], at: Date.now() });
+  localStorage.setItem('dayside.share.found', JSON.stringify([found(url), found(`${url}\nfiles:x`), found(other)]));
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url, title: 'Old one', at: Date.now() }]));
+  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => 'http://localhost/share'} destinations={destinations} /></MemoryRouter></MantineProvider>);
+  fireEvent.click(screen.getByLabelText('Remove Old one from history'));
+  expect(JSON.parse(localStorage.getItem('dayside.share.found')).map(e => e.key)).toEqual([other]);
+});
+
+it('a page address is not offered as a meal, and what is typed there stays there', async () => {
+  destinations.food.takesLinks = false;
+  describeShare.mockResolvedValueOnce(null);
+  mount({ url });
+  expect((await screen.findByLabelText('Note text')).value).toContain(url);
+  open('Food');
+  expect(screen.getByLabelText('Food text').value).toBe('');
+  expect(screen.queryByText(/Nothing at this link plays/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Food text'), { target: { value: 'Two eggs' } });
+  open('Note');
+  expect(screen.getByLabelText('Note text').value).toContain(url);
+  open('Food');
+  enter(screen.getByLabelText('Food text'));
+  await waitFor(() => expect(destinations.food.save).toHaveBeenCalledWith('Two eggs', expect.any(String)));
+});
+
+it('someone waiting on the Screen tab is taken to the note when nothing plays', async () => {
+  let answer;
+  describeShare.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  mount({ url });
+  open('Note');
+  open('Screen');
+  await waitFor(() => expect(describeShare).toHaveBeenCalled());
+  await act(async () => answer(null));
+  expect(tabs()).toEqual(['Note', 'Journal', 'Food']);
+  expect(selected()).toBe('Note');
+});
+
+it('selected words can be a meal', async () => {
+  destinations.food.takesLinks = false;
+  mount({ text: 'Two eggs and toast' });
+  open('Food');
+  expect(screen.getByLabelText('Food text').value).toBe('Two eggs and toast');
 });
 
 it('puts removed history back', async () => {

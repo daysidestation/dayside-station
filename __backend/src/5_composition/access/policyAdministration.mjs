@@ -375,6 +375,14 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
         ...runtime.catalog.action(entry.id), resource: { type: entry.resourceType, id: null, householdId },
       }));
     },
+    // What the editors leave out, such as the installation's own permissions. A review of one caller names them too.
+    unlistedActions(householdId) {
+      const listed = new Set(householdPermissions(runtime.catalog).map(entry => entry.id));
+      return runtime.catalog.permissions().filter(entry => !listed.has(entry.id) && runtime.catalog.action(entry.id)).map(entry => ({
+        ...runtime.catalog.action(entry.id),
+        resource: { type: entry.resourceType, id: null, householdId: entry.scope === 'system' ? null : householdId },
+      }));
+    },
     permissions: () => householdPermissions(runtime.catalog),
     catalogVersion: () => runtime.catalog.inventory(),
     current,

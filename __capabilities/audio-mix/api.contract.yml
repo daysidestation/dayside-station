@@ -2,6 +2,7 @@ version: 1
 owner: __capabilities/audio-mix
 permissions:
 - id: device.content-trim.write
+  label: Set how loud a title plays on every device
   serviceId: device
   resourceType: content-trims
   scope: household

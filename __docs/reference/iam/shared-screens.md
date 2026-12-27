@@ -10,7 +10,7 @@ early opens one thing: a screen named in `hardware/device-activity` can say [wha
 
 ## Pair screens you reach over ADB or SSH
 
-Nobody has to touch these screens. List them once in a private file, outside the repository:
+This is how a [prepared build](../core/prepared-builds.md) is paired. Nobody has to touch these screens. List them once in a private file, outside the repository:
 
 ```yaml
 server: [ssh, server.example, docker, exec, -u, node, dayside-station]  # run it as the account the server uses, or it cannot read the result

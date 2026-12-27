@@ -215,6 +215,19 @@ describe('ContentCombobox (hook wiring)', () => {
     expect(badges[0].closest('[data-value]')).toHaveAttribute('data-value', 'plex:1989');
   });
 
+  it("marks a song that plays its book's preferred recording, and only that one", () => {
+    const song = (number, recording) => ({ id: `singalong:hymn/${number}`, title: `Song ${number}`, source: 'singalong', type: 'hymn',
+      itemIndex: number, ...(recording && { metadata: { recording } }) });
+    currentHook = makeHook({ state: { ...initialState(''), mode: Modes.SEARCH, search: 'song', results: [
+      song(1, { choice: 'preferred', folder: '_a', label: 'Conference' }), song(2, { choice: 'preferred', folder: '_a', label: null }),
+      song(3, { choice: 'default', folder: '', label: null }), song(4),
+    ] } });
+    renderCombobox();
+    const line = number => screen.getByTestId(`combobox-subtitle-singalong:hymn/${number}`).textContent;
+    expect([1, 2, 3, 4].map(line)).toEqual(['Hymn 1 • Conference', 'Hymn 2 • Preferred', 'Hymn 3', 'Hymn 4']);
+    expect(document.querySelectorAll('.content-combobox-recording')).toHaveLength(2);
+  });
+
   it('marks the committed row with data-current and a salient Current badge (F1b)', () => {
     currentHook = makeHook({
       state: {

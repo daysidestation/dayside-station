@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { httpRequest } from './endpoints.js';
-import EntityPage, { EditSlot, EntityLink, LinkRun, Section } from './EntityPage.jsx';
+import EntityPage, { EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
 import { API_PAGE, HEADING, KIND, TREE, WORD } from './words.js';
@@ -47,11 +47,11 @@ export function OperationView({ data, model }) {
           <span className="access-through__label">{KIND.permission.one}</span>
           <span className="access-through__value">{ACCESS_LINE[data.access] ?? data.access}</span>
         </li>}
-        {data.alsoNeeds?.length > 0 && <li className="access-through__row">
+        {data.alsoNeeds?.map(id => <li className="access-through__row" key={id}>
           <span className="access-through__label">{API_PAGE.alsoNeeds}</span>
-          <span className="access-through__value"><LinkRun kind="permission" ids={data.alsoNeeds} /></span>
-          <span className="access-through__state">{API_PAGE.inAdmin}</span>
-        </li>}
+          <span className="access-through__value"><EntityLink kind="permission" id={id} /></span>
+          {id === 'admin.enter' && <span className="access-through__state">{API_PAGE.inAdmin}</span>}
+        </li>)}
         {http && <li className="access-through__row">
           <span className="access-through__label">{API_PAGE.request}</span>
           <span className="access-through__value"><span className="access__id">{http.method}</span> <span className="access__id">{http.address}</span></span>

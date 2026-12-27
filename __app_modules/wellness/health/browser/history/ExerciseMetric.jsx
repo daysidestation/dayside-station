@@ -43,7 +43,7 @@ export function useExerciseMetric(date, minutesQuery) {
       </UnstyledButton>
     </Menu.Target>
     <Menu.Dropdown className="health-exercise-choices">
-      {Object.entries(metrics).map(([key, [name]]) => <Menu.Item key={key} onClick={() => setMetric(key)}
+      {Object.entries(metrics).map(([key, [name]]) => <Menu.Item key={key} data-selected={key === metric || undefined} onClick={() => setMetric(key)}
         rightSection={key === metric ? <IconCheck size={15} /> : null}>{name}</Menu.Item>)}
     </Menu.Dropdown>
   </Menu>;

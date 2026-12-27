@@ -34,21 +34,23 @@ async function openSettings(width, theme, fixture) {
   return { page, button, activate }
 }
 
-it('keeps a rejected draft editable and retries it', async () => {
+it('autosaves a corrected rename in navigation and keeps it after reload', async () => {
   const fixture = { context: account(), puts: [], failures: [503] }
   const { page, activate } = await openSettings(1024, 'light', fixture)
   try {
     await activate('Rename tab')
     await page.getByLabel('Tab name').fill('First')
     await activate('Apply name')
-    await activate('Save')
-    await page.getByText('Could not save. Your draft is still here.').waitFor()
+    await page.getByText('Could not save changes.').waitFor()
     await activate('Rename tab')
     await page.getByLabel('Tab name').fill('Second')
     await activate('Apply name')
-    await activate('Retry')
     await page.getByText('Saved', { exact: true }).waitFor()
     expect(fixture.puts.map(put => put.layout.tabs[0].label)).toEqual(['First', 'Second'])
+    await page.getByRole('link', { name: 'Second' }).waitFor()
+    await page.getByRole('button', { name: 'Return to Second' }).waitFor()
+    await page.reload()
+    await page.getByRole('link', { name: 'Second' }).waitFor()
   } finally { await page.close() }
 }, 30000)
 
@@ -124,7 +126,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByLabel('Tab name').fill('Diabetes')
       await activate('Create tab')
       await button('Diabetes').waitFor()
-      expect(await button('Save').isDisabled()).toBe(true)
+      await page.getByText('Add a tile to Diabetes to save changes.').waitFor()
       await activate('Medical')
       if (width === 1920) {
         await button('Drag Glucose').hover()
@@ -163,13 +165,14 @@ for (const theme of ['light', 'dark']) {
       await activate('Reset to defaults')
       await activate('Confirm reset')
       await button('Diabetes').waitFor({ state: 'hidden' })
+      await page.getByText('Saved', { exact: true }).waitFor()
       await activate('Undo')
       await button('Diabetes').waitFor()
-      expect(fixture.puts).toHaveLength(0)
-      await activate('Save')
       await page.getByText('Saved', { exact: true }).waitFor()
-      expect(fixture.puts).toHaveLength(1)
-      const { tabs } = fixture.puts[0].layout
+      const count = fixture.puts.length
+      expect(count).toBeGreaterThan(1)
+      expect(fixture.puts.at(-2).layout).toBeNull()
+      const { tabs } = fixture.puts.at(-1).layout
       expect(tabs[0].rows[1]).toMatchObject({ widths: [1, 2], swapWidths: true })
       expect(tabs[2].tiles.glucose).toEqual(account().dashboard.layout.tabs[1].tiles.glucose)
       expect(tabs[1].tiles.glucose).toBeUndefined()
@@ -183,7 +186,7 @@ for (const theme of ['light', 'dark']) {
       expect(await page.locator('[data-row="1"] [data-tile-id]').evaluateAll(nodes => nodes.map(n => n.dataset.tileId)))
         .toEqual(width === 390 ? ['deficit', 'weight'] : ['weight', 'deficit'])
       await checkGeometry(page)
-      expect(fixture.puts).toHaveLength(1)
+      expect(fixture.puts).toHaveLength(count)
     } finally { await page.close() }
   }, 45000)
 }
@@ -197,10 +200,8 @@ it('reloads the winning revision only after confirmation in the stale window', a
       await editor.activate('Rename tab')
       await editor.page.getByLabel('Tab name').fill(label)
       await editor.activate('Apply name')
+      if (editor === winner) await winner.page.getByText('Saved', { exact: true }).waitFor()
     }
-    await winner.activate('Save')
-    await winner.page.getByText('Saved', { exact: true }).waitFor()
-    await stale.activate('Save')
     await stale.button('Reload').waitFor()
     await stale.button('Draft · Home').waitFor()
     expect(fixture.context.dashboard.layout.tabs[0].label).toBe('Winner')

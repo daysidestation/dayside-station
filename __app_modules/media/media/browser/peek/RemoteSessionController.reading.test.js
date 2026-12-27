@@ -20,7 +20,7 @@ let fleetStore; let ackRouter; let intents; let http; let ctl;
 // The session says only that something is open; the pages come from the activity.
 const session = (contentId = 'komga:1') => fleetStore.receive({
   deviceId: 'tv', ts: iso(Date.now()),
-  snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: contentId ? { contentId, title: 'Magazine' } : null },
+  snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: contentId ? { contentId, title: 'Magazine', format: 'readable_paged' } : null },
 });
 const report = (reading) => fleetStore.receiveDocument('tv',
   documentOf({ activities: reading ? [readingActivity({ pages: [126, 126], ...reading })] : [] }));
@@ -160,6 +160,16 @@ describe('reading commands', () => {
     fleetStore.receiveDocument('tv', undefined);
     expect(view('reading:close').showIntent).toBe(true);
     report(null);
+    expect(view('reading:close').state).toBe('idle');
+  });
+
+  it('a viewer who may not read the pages sees the close done once the session shows no document', async () => {
+    fleetStore.receiveDocument('tv', undefined);
+    ctl.reading.close();
+    await ack(1);
+    session();
+    expect(view('reading:close').showIntent).toBe(true);
+    session(null);
     expect(view('reading:close').state).toBe('idle');
   });
 });

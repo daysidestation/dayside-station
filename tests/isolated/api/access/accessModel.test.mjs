@@ -108,6 +108,59 @@ describe('who can call an operation', () => {
     expect(behind.operation('media.queue.next').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
   });
 
+  it('requires every declared permission for that variant, without changing its siblings', () => {
+    const entry = operation('media.queue', 'POST /api/v1/media/queue', 'media.queue.write');
+    const forMember = actions => model({
+      manifests: [{ ...manifests[0], operations: [
+        { ...entry, variant: 'append', additionalActions: ['media.read'] },
+        { ...entry, variant: 'clear' },
+      ] }, manifests[1]],
+      policy: policy(actions.map(action => allow('grant.' + action, action, { kind: 'person', id: 'adult-b' }))),
+    });
+    const writeOnly = forMember(['media.queue.write']);
+    expect(writeOnly.operation('media.queue~append').callers.people.map(row => row.id)).toEqual(['adult-a']);
+    expect(writeOnly.operation('media.queue~clear').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
+    const both = forMember(['media.queue.write', 'media.read']);
+    expect(both.operation('media.queue~append').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
+    expect(both.operation('media.queue~append').callers.screens.map(row => row.id)).toEqual(['screen-a']);
+    expect(both.operation('media.queue~append').callers.services.map(row => row.id)).toEqual(['queue-worker']);
+  });
+
+  it('combines declared and Admin requirements once in both directions and excludes the primary action', () => {
+    const view = model({
+      manifests: [{ ...manifests[0], operations: [
+        operation('media.manage', 'POST /api/v1/admin/queue', 'media.queue.write',
+          { additionalActions: ['media.read', 'admin.enter'] }),
+      ] }, { owner: '__capabilities/iam', permissions: [permission('admin.enter', 'iam')], operations: [] }],
+      alsoNeeds: () => ['admin.enter', 'media.queue.write'],
+    });
+    expect(view.operation('media.manage').alsoNeeds.toSorted()).toEqual(['admin.enter', 'media.read']);
+    for (const id of ['media.read', 'admin.enter']) {
+      expect(view.permission(id).alsoNeededFor.map(row => row.id)).toEqual(['media.manage']);
+      expect(view.permission(id).operations).toEqual([]);
+    }
+    expect(view.permission('media.queue.write').alsoNeededFor).toEqual([]);
+    expect(view.permission('media.queue.write').operations.map(row => row.id)).toEqual(['media.manage']);
+  });
+
+  it('keeps an unresolved requirement visible but never implies a person satisfies it', () => {
+    const view = model({ manifests: [{ ...manifests[0], operations: [
+      operation('media.draft', 'POST /api/v1/media/draft', 'media.queue.write', { additionalActions: ['missing.read'] }),
+    ] }] });
+    const draft = view.operation('media.draft');
+    expect(draft.alsoNeeds).toEqual(['missing.read']);
+    expect(draft.callers.people).toEqual([]);
+  });
+
+  it('ignores malformed extra requirements on a broken declaration and still reads the good owner', () => {
+    const view = model({ manifests: [...manifests, { owner: 'broken', invalid: true, operations: [
+      operation('broken.op', 'POST /api/v1/broken', 'media.queue.write', { additionalActions: { bad: 'media.read' } }),
+    ] }] });
+    expect(view.operation('broken.op')).toMatchObject({ invalid: true, alsoNeeds: [], callers: { people: [] } });
+    expect(view.permission('media.read').alsoNeededFor).toEqual([]);
+    expect(view.permission('media.read').operations.map(row => row.id)).toEqual(['media.list']);
+  });
+
   it('a public operation lists no callers: it is open, and its access class says so', () => {
     expect(model().operation('media.health')).toMatchObject({ access: 'public', action: null, callers: { people: [], screens: [], services: [] } });
   });
@@ -471,7 +524,7 @@ describe('finding things', () => {
 });
 
 describe('reading the contracts', () => {
-  const good = owner => ({ version: 1, owner, permissions: [permission('thing.read', 'thing')],
+  const good = owner => ({ version: 1, owner, permissions: [permission('thing.read', 'thing', { label: 'Read a fixture' })],
     operations: [operation('thing.list', 'GET /api/v1/thing', 'thing.read', { http: { responses: { 200: { description: 'ok' } } } })] });
 
   it('keeps a contract with an error as invalid and reads the rest, without throwing', () => {
@@ -501,6 +554,22 @@ describe('reading the contracts', () => {
     const summary = createAccessModel({ manifests: read }).summary();
     expect(summary.counts.views).toBeGreaterThan(100);
     expect(summary.counts.apis).toBeGreaterThan(1000);
+  });
+
+  it('keeps the secondary read on all five NFC operations and counts each operation only at its primary action', () => {
+    const view = createAccessModel({ manifests: readContractManifests(['__capabilities/device-dispatch']) });
+    const read = {
+      'nfc.tags.read': ['nfc.admin~map', 'nfc.admin~remove', 'nfc.taps'],
+      'nfc.household.read': ['nfc.household~map', 'nfc.household~remove'],
+    };
+    for (const [permissionId, ids] of Object.entries(read)) {
+      for (const id of ids) expect(view.operation(id).alsoNeeds, id).toEqual([permissionId]);
+      const detail = view.permission(permissionId);
+      expect(detail.alsoNeededFor.map(row => row.id).sort()).toEqual(ids);
+      expect(detail.operations.map(row => row.id)).toEqual([permissionId === 'nfc.tags.read' ? 'nfc.admin~read' : 'nfc.household~read']);
+      expect(view.permissionTree().permissions.find(row => row.id === permissionId).operations).toBe(1);
+    }
+    expect(view.operation('nfc.admin~read').alsoNeeds).toEqual([]);
   });
 });
 

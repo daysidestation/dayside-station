@@ -32,7 +32,7 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   const logger = { info: vi.fn() };
   const accessService = new AccessService({ catalog, policies, memberships: { forAccount: () => member, member: () => member },
     clock: Date.now, logger });
-  const permissions = ids.map(id => ({ id, serviceId: 'school', resourceType: 'app', scope: 'household', defaultRoles: [],
+  const permissions = ids.map(id => ({ id, label: 'Fixture permission', serviceId: 'school', resourceType: 'app', scope: 'household', defaultRoles: [],
     sensitive: false, resolver: 'target', effects: ['read'], ...descriptor }));
   const operations = ids.map(id => ({ surfaceId: 'http.fixture', channel: 'http', operation: 'GET /' + id, variant: '',
     operationId: id, action: id, access: 'protected', http: { security: [{ session: [] }],

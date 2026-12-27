@@ -96,7 +96,7 @@ function PracticeLoading({ activeNotes, practice, rosterStatus, retryRoster, con
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const { isCurrent } = usePianoOwnership();
   const practice = usePairedPractice();
-  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription(isCurrent, practice?.observeInput);
+  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription({ isCurrent, observeInput: practice?.observeInput });
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
   const { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig } = usePianoConfig();
 

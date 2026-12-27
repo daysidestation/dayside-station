@@ -25,6 +25,7 @@ import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords, showsIntent } from "../peek/intent.js";
 import { nextReadingZoom, readingRefusal } from "../peek/intentControls.js";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { SignInModal } from "../shared/SignInModal.jsx";
 import { commandFailureCopy } from "./stateCopy.js";
 import "../cast/Cast.scss";
 import "./NowPlaying.scss";
@@ -184,18 +185,67 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   );
 }
 
-/** A document is on the screen and its pages are not known here: refused, or not said yet. */
-function PagesUnknown({ deviceId }) {
-  const { device } = useDevice(deviceId);
-  const access = useContext(FleetContext)?.activityAccess;
+/** A document is on the screen and its pages are not known here: nobody is signed in, refused, or not said yet. */
+function PagesUnknown({ deviceId, commands, hotkeys }) {
+  const { device, entry } = useDevice(deviceId);
+  const fleet = useContext(FleetContext);
+  const access = fleet?.activityAccess;
+  const words = fleet?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
+  const takes = (word) => !words || words.includes(word);
+  const closeIntent = useIntent(deviceId, 'reading:close');
+  const [failure, setFailure] = useState(null);
+  const [signingIn, setSigningIn] = useState(false);
   const name = deviceName(device, deviceId);
+  const signedOut = access?.signedOut?.has(deviceId) === true;
   const refused = access?.denied.has(deviceId) === true;
+  const away = !!(entry?.offline || entry?.isStale);
+  const reason = entry?.offline ? 'This device is offline'
+    : entry?.isStale ? 'This device state is out of date'
+      : signedOut ? `Sign in to see which page ${name} is on`
+        : refused ? `This account can't see which page ${name} is on` : `Waiting for ${name} to say which page it is on`;
+  // The station decides who may turn or close it: that needs no right to read the pages.
+  const presses = useRef(0);
+  const run = (send, unsaid) => {
+    if (away) return false;
+    presses.current += 1;
+    const press = presses.current;
+    setFailure(null);
+    Promise.resolve(send()).catch((error) => {
+      if (press !== presses.current) return;
+      const copy = commandFailureCopy(error);
+      setFailure(copy === OFFLINE_COPY ? copy : readingRefusal(error?.code, name, unsaid));
+    });
+    return true;
+  };
+  const turn = (to) => takes('turn') && run(() => commands.turn(to), `${name} didn't turn the page`);
+  const close = () => run(() => commands.close(), `${name} didn't close the document`);
+  useHotkey('arrowleft', () => (hotkeys ? turn('prev') : false));
+  useHotkey('arrowright', () => (hotkeys ? turn('next') : false));
+  const said = failure ?? intentWords(closeIntent) ?? intentCue(closeIntent);
   return (
     <div className="reading-controls reading-controls--unknown" data-testid="reading-unknown">
-      <div className="np-control-unavailable" role="status">
-        {refused ? `You can't turn pages on ${name} from this account` : `Waiting for ${name} to say which page it is on`}
+      <div className="np-control-unavailable" role="status">{reason}</div>
+      <div className="reading-controls__set">
+        {takes('turn') && (
+          <PlainButton className="np-icon-btn reading-controls__turn" aria-label="Previous page" disabled={away} onClick={() => turn('prev')}>
+            <UiIcon name="back" size={28} />
+          </PlainButton>
+        )}
+        {takes('turn') && (
+          <PlainButton className="np-icon-btn reading-controls__turn" aria-label="Next page" disabled={away} onClick={() => turn('next')}>
+            <UiIcon name="forward" size={28} />
+          </PlainButton>
+        )}
+        {signedOut && <PlainButton className="np-go-live" onClick={() => setSigningIn(true)}>Sign in</PlainButton>}
+        {refused && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
+        {takes('close') && (
+          <PlainButton className="np-go-live" data-intent={phaseOf(closeIntent)} disabled={away} onClick={close}>
+            Close document
+          </PlainButton>
+        )}
       </div>
-      {refused && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
+      {said && <div className="np-command-feedback" data-testid="reading-words" role="status">{said}</div>}
+      {signingIn && <SignInModal opened onClose={() => setSigningIn(false)} />}
     </div>
   );
 }
@@ -209,7 +259,7 @@ export function ReadingControls({ deviceId, hotkeys = false }) {
   const { controller, snapshot } = useSessionController({ deviceId });
   const reading = useOpenDocument(deviceId);
   if (!controller?.reading) return null;
-  if (!reading) return showsDocument(snapshot) ? <PagesUnknown deviceId={deviceId} /> : null;
+  if (!reading) return showsDocument(snapshot) ? <PagesUnknown deviceId={deviceId} commands={controller.reading} hotkeys={hotkeys} /> : null;
   return <OpenDocument key={deviceId} deviceId={deviceId} reading={reading} commands={controller.reading} hotkeys={hotkeys} />;
 }
 

@@ -54,6 +54,8 @@ function siblingItem(item, sourceOverride = null) {
     isContainer,
     ...(itemIndex != null && { itemIndex }),
     ...(number != null && { number }),
+    // Which recording a songbook's song plays, in the place the list and search answers have it.
+    ...(item.metadata?.recording && { metadata: { recording: item.metadata.recording } }),
     ...(item.group && { group: item.group })
   };
 }

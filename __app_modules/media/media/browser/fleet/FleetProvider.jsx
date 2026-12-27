@@ -302,7 +302,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
   // an alias does not change the viewer's access. Signing in or pairing can.
   const [session, changeSession] = useReducer(n => n + 1, 0);
   useEffect(() => subscribeToken(changeSession), []);
-  const viewer = useMemo(() => ({ denied: new Set(), empty: new Map() }), [clientId, session]);
+  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), empty: new Map() }), [clientId, session]);
   const [frames, setFrames] = useState(null);
   useEffect(() => () => store?.forgetDocuments(), [viewer, store]);
   const accessListener = useRef(onAccess);
@@ -311,10 +311,10 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
-    const { denied } = viewer;
+    const { denied, signedOut } = viewer;
     setFrames({ viewer, activities: viewer.empty });
     function publishAccess() {
-      accessListener.current?.({ denied: new Set(denied), retry });
+      accessListener.current?.({ denied: new Set(denied), signedOut: new Set(signedOut), retry });
     }
     function retry(id) {
       if (controller.signal.aborted || !ids.includes(id) || !denied.delete(id)) return;
@@ -345,18 +345,25 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       let delay = 100;
       let raced = false;
       let refused = false;
+      let nobody = false;
       try {
         frame = await readActivities(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
         raced = error.status === 409;
         refused = [401, 403, 404].includes(error.status);
+        nobody = error.status === 401;
         if (error.status === 403) delay = null;
         else if (!raced) delay = refused ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
       // The screen moved on between the two reads: what was read before stands until the next one.
       if (raced) { timers.set(id, setTimeout(() => subscribe(id), delay)); return; }
+      // 401: nobody is signed in here. Signing in starts these reads again (`session`).
+      if (nobody !== signedOut.has(id) && (nobody || frame || refused)) {
+        if (nobody) signedOut.add(id); else signedOut.delete(id);
+        publishAccess();
+      }
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
       setFrames(previous => {

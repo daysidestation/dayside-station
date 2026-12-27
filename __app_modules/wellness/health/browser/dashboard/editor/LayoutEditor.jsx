@@ -8,7 +8,7 @@ import { Button, NativeSelect, TextInput, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Sheet } from '@/lib/ui/Sheet.jsx'
 import { tileTypes } from '../../../portable/contracts/health/dashboard.mjs'
-import { edit, freshId, rowsFor, startDraft } from './draft.js'
+import { acknowledge, edit, freshId, rowsFor, startDraft } from './draft.js'
 import { DragHandle, MiniBoard } from './MiniBoard.jsx'
 import { TileInspector } from './TileInspector.jsx'
 import './editor.scss'
@@ -39,8 +39,8 @@ function ConfirmAction({ action, layout, tab, onConfirm, onClose }) {
         data={[{ value: '', label: 'Choose a tab' }, ...layout.tabs.filter(item => item.id !== tab.id)
           .map(item => ({ value: item.id, label: item.label }))]}
         onChange={event => setReplacement(event.currentTarget.value)} />}
-      {action === 'reset' && <p>This replaces every tab in your draft. You can undo it before saving.</p>}
-      {action === 'reload' && <p>Your draft will be replaced by the latest saved layout.</p>}
+      {action === 'reset' && <p>This restores the default tabs immediately. You can undo this change.</p>}
+      {action === 'reload' && <p>Reloading replaces your unsaved changes with the latest layout.</p>}
       <Button type="submit" disabled={(needsName && !label.trim()) || (needsHome && !replacementId)}>{submit}</Button>
     </form>
   </Sheet>
@@ -118,10 +118,8 @@ function Gallery({ draft, layout, tab, mode, row, dispatch, neighbor, cancelNeig
   </aside>
 }
 
-export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange, pending, error,
-  draft: controlledDraft, onDraftChange }) {
-  const [localDraft, setLocalDraft] = useState(() => startDraft(server))
-  const draft = controlledDraft ?? localDraft
+export function LayoutEditor({ server, onSave, onDone, onReload, onDirtyChange, onDraftChange }) {
+  const [draft, setDraft] = useState(() => startDraft(server))
   const layout = draft.present.layout
   const [selected, setSelected] = useState({ tabId: layout.home, tileId: null })
   const [mode, setMode] = useState('rows')
@@ -137,12 +135,23 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
   const tile = tab.id === selected.tabId && selected.tileId && tab.tiles[selected.tileId]
   const selection = { tabId: tab.id, tileId: tile ? selected.tileId : null }
   const row = rowsFor(tab, mode).findIndex(item => item.tiles.includes(selection.tileId))
-  const busy = saving || pending
-  const problem = error ?? failure
-  const conflict = problem?.status === 409
+  const conflict = failure?.status === 409
+  const autoSave = onSave && draft.dirty && !draft.issues.length && !failure
   const drag = useBoardDrag({ draft, mode, dispatch })
 
-  useEffect(() => { onDirtyChange?.(draft.dirty) }, [onDirtyChange, draft.dirty])
+  const dirty = saving || autoSave ? 'saving' : draft.dirty
+  useEffect(() => { onDirtyChange?.(dirty) }, [onDirtyChange, dirty])
+
+  // Send one revision at a time. Edits made while the request is in flight
+  // are coalesced and sent against the acknowledged revision.
+  useEffect(() => {
+    if (!autoSave || saving) return
+    setSaving(true)
+    onSave(draft).then(result => {
+      setDraft(current => acknowledge(current, draft, result))
+      setSaved(true)
+    }).catch(setFailure).finally(() => setSaving(false))
+  }, [autoSave, draft, onSave, saving])
   useEffect(() => {
     if (neighbor) editor.current.querySelector('.layout-editor__gallery button[aria-label]:enabled')?.focus()
   }, [neighbor])
@@ -154,7 +163,8 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
   }
 
   function update(next) {
-    if (!controlledDraft) setLocalDraft(next)
+    setDraft(next)
+    if (!conflict) setFailure(null)
     onDraftChange?.(next)
     setSaved(false)
     setNeighbor(false)
@@ -162,7 +172,6 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
   }
 
   function dispatch(command) {
-    if (busy) return
     const next = edit(draft, command)
     if (next === draft) return
     update(next)
@@ -179,18 +188,14 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
     }
   }
 
-  async function persist(reload = false) {
-    if (busy) return
+  async function reload() {
     setSaving(true)
     try {
-      const result = await (reload ? onReload() : onSave(draft))
-      if (result) {
-        update(startDraft(result))
-        setSaved(!reload)
-      }
+      update(startDraft(await onReload()))
       setFailure(null)
-    } catch (cause) {
-      setFailure(cause)
+    } catch {
+      // A failed refresh leaves the revision conflict unresolved.
+      setFailure({ status: 409 })
     } finally {
       setSaving(false)
     }
@@ -198,7 +203,7 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
 
   function confirm({ label, replacementId }) {
     prompt(null)
-    if (action === 'reload') return persist(true)
+    if (action === 'reload') return reload()
     const id = freshId(layout.tabs.map(item => item.id), 'tab')
     if (action === 'addTab') dispatch({ type: action, tabId: id, label })
     else if (action === 'duplicateTab') dispatch({ type: action, tabId: tab.id, newId: id, label })
@@ -213,7 +218,20 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
   const empty = layout.tabs.filter(item => !Object.keys(item.tiles).length)
   return <section className="layout-editor" aria-label="Dashboard layout" ref={editor}>
     <DndContext {...drag.contextProps}>
-      <fieldset disabled={busy}>
+      <fieldset disabled={saving && conflict}>
+        <div className="layout-editor__toolbar">
+          <div role="status">{saving || autoSave ? 'Saving…' : conflict ? 'Layout changed elsewhere.'
+            : failure ? 'Could not save changes.' : empty.length ? 'Add a tile to ' + empty.map(item => item.label).join(', ') + ' to save changes.'
+            : draft.issues.length ? 'Layout needs attention' : saved ? 'Saved' : 'Changes save automatically and may replace YAML comments.'}</div>
+          <div className="layout-editor__actions">
+            {conflict && onReload ? <Button onClick={() => prompt('reload')}>Reload</Button>
+              : failure && <Button onClick={() => setFailure(null)}>Retry</Button>}
+            <Button variant="light" disabled={!draft.past.length} onClick={() => dispatch({ type: 'undo' })}>Undo</Button>
+            <Button variant="light" disabled={!draft.future.length} onClick={() => dispatch({ type: 'redo' })}>Redo</Button>
+            <Button variant="subtle" onClick={() => prompt('reset')}>Reset to defaults</Button>
+            <Button variant="subtle" disabled={!!dirty} onClick={onDone}>Done</Button>
+          </div>
+        </div>
         <TabControls {...{ draft, layout, tab, dispatch, onSelect, prompt }} />
         <div className="layout-editor__workspace">
           <Gallery {...{ draft, layout, tab, mode, row, dispatch, neighbor }} cancelNeighbor={() => setNeighbor(false)} />
@@ -234,22 +252,6 @@ export function LayoutEditor({ server, onSave, onCancel, onReload, onDirtyChange
             : <aside aria-label="Tile settings"><h3>Tile settings</h3>
               {inspector || <small>{neighbor ? 'Choose a compatible tile in the gallery.' : 'Select a tile to edit its size and settings.'}</small>}
             </aside>}
-        </div>
-        <div className="layout-editor__footer">
-          <div role="status">{busy ? 'Saving…' : conflict ? 'The saved layout changed. Reload to see the latest version.'
-            : problem ? 'Could not save. Your draft is still here.' : draft.issues.length ? 'Layout needs attention'
-            : draft.dirty ? 'Unsaved changes' : saved ? 'Saved' : 'No changes'}</div>
-          {empty.map(item => <small key={item.id}>Add a tile to {item.label} before saving.</small>)}
-          <div className="layout-editor__actions">
-            <Button variant="light" disabled={!draft.past.length} onClick={() => dispatch({ type: 'undo' })}>Undo</Button>
-            <Button variant="light" disabled={!draft.future.length} onClick={() => dispatch({ type: 'redo' })}>Redo</Button>
-            <Button variant="subtle" onClick={() => prompt('reset')}>Reset to defaults</Button>
-            <Button variant="subtle" onClick={() => { dispatch({ type: 'cancel' }); onCancel?.() }}>Cancel</Button>
-            {conflict && onReload ? <Button onClick={() => prompt('reload')}>Reload</Button>
-              : <Button disabled={!onSave || conflict || !!draft.issues.length || !draft.dirty || busy}
-                onClick={() => persist()}>{problem && !conflict ? 'Retry' : 'Save'}</Button>}
-          </div>
-          <small>Saving rewrites the YAML file and may remove comments.</small>
         </div>
       </fieldset>
     </DndContext>

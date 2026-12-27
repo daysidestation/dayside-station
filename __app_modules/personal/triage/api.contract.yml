@@ -10,8 +10,8 @@ components:
     TriageEntry: {"type":"object","properties":{"id":{"type":"string"},"at":{"type":"number"},"actor":{"type":"string"},"action":{"type":"string"},"kind":{"anyOf":[{"type":"string"},{"type":"null"}]},"title":{"type":"string"},"dryRun":{"type":"boolean"},"uncertain":{"type":"boolean"},"undoneAt":{"anyOf":[{"type":"number"},{"type":"null"}]},"undoable":{"type":"boolean"}},"required":["id","at","actor","action","kind","title","dryRun","uncertain","undoneAt","undoable"]}
     TriagePreDone: {"type":"object","properties":{"archived":{"type":"integer"},"closed":{"type":"integer"},"kept":{"type":"integer"}},"required":["archived","closed","kept"]}
 permissions:
-- {"id":"triage.history","serviceId":"triage","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
-- {"id":"triage.write","serviceId":"triage","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"triage.history","label":"See what was sorted in a person's mail and tasks","serviceId":"triage","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"triage.write","label":"Sort and answer your own mail and tasks","serviceId":"triage","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
 operations:
 - surfaceId: http.triage
   channel: http

@@ -173,11 +173,11 @@ export function Pager({ page, pages, total, pageSize, onPage, label }) {
 export const ACCESS_WORD = ACCESS_STATE;
 
 /** One operation as a row: what it is, what it needs, and anything odd about it. */
-export function OperationRow({ row, reason = null, showPermission = false }) {
+export function OperationRow({ row, reason = null, showPermission = false, repeated = false }) {
   const flag = ACCESS_WORD[row.access];
   return <li>
     <span className="access__row-main">
-      <OperationLink row={row} />
+      <OperationLink row={row} repeated={repeated} />
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
         {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}

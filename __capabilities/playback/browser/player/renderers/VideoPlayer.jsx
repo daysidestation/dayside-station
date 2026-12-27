@@ -171,6 +171,7 @@ export function VideoPlayer({
     getMediaEl,
     getContainerEl,
     beginMountedPlaybackOperation,
+    rearmMountedPlaybackOperation,
     cancelMountedPlaybackOperation,
     handleTerminalCandidate
   } = useCommonMediaController({
@@ -389,6 +390,7 @@ export function VideoPlayer({
         // failure rather than reporting a successful in-place operation.
         throw new Error('Unsupported fatal HLS recovery');
       }
+      rearmMountedPlaybackOperation();
       owner.restoreCleanup?.();
       const restore = () => {
         owner.restoreCleanup?.();
@@ -462,7 +464,10 @@ export function VideoPlayer({
     }
 
     try { target.currentTime = normalized; } catch (_) {}
+    const start = rearmMountedPlaybackOperation();
     target.load?.();
+    // Handed over paused and not placed yet: it is placed and left paused when it has loaded.
+    if (start?.autoplay === false) return;
     const p = target.play?.();
     if (p && typeof p.catch === 'function') {
       p.catch((err) => {
@@ -472,7 +477,7 @@ export function VideoPlayer({
         }
       });
     }
-  }, [containerRef, getMediaEl, isHls, hlsLogger]);
+  }, [containerRef, getMediaEl, isHls, hlsLogger, rearmMountedPlaybackOperation]);
 
   // The engine that owns this element's tracks (RQ-STEER-14). Read only by
   // an opted-in owner (__app_modules/Player/lib/trackPolicy.js).

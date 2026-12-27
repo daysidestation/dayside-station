@@ -39,7 +39,7 @@ it('rejects unknown operations even without CI', async () => {
   };
   const resolver = (_ctx, input) => input?.resource ?? null;
   const permissions = ['job', 'mqtt', 'cli', 'map'].map(name => ({
-    id: `fixture.${name}`, serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+    id: `fixture.${name}`, label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
     defaultRoles: [], sensitive: false, effects: ['execute'], resolver: 'fixture',
     callerKinds: ['service'], surfaces: ['service'], proof: ['service'],
   }));
@@ -106,7 +106,7 @@ it('dispatches actual mounted variants once against the compiled action and refu
       registerHttpSelectors(app.router, '/api/v1/fixture', 'POST', { map: execute, remove: execute });
       return app;
     } });
-  const permissions = ['map', 'remove'].map(variant => ({ id: 'fixture.' + variant, serviceId: 'fixture',
+  const permissions = ['map', 'remove'].map(variant => ({ id: 'fixture.' + variant, label: 'Fixture permission', serviceId: 'fixture',
     resourceType: 'fixture', scope: 'household', defaultRoles: [], sensitive: false, effects: ['write'], resolver: 'fixture',
     callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }));
   const http = { security: [{ service: [] }], responses: { 200: { description: 'OK' } },
@@ -142,7 +142,7 @@ it('runs a compiled CLI binding only after the pinned workload and person have b
   const grants = [{ id: 'read', action: 'fixture.cli', effect: 'allow', scope: 'resource',
     grantee: actor, resource: { type: 'fixture', id: 'sam' } }];
   const operation = { ...key, operationId: 'fixture.cli', action: 'fixture.cli', access: 'protected' };
-  const permission = { id: 'fixture.cli', serviceId: 'fixture', scope: 'system', resourceType: 'fixture', defaultRoles: [],
+  const permission = { id: 'fixture.cli', label: 'Fixture permission', serviceId: 'fixture', scope: 'system', resourceType: 'fixture', defaultRoles: [],
     sensitive: false, effects: ['read'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
   const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch',
     permissions: [permission], operations: [operation] }], rows: [{ ...key, observed: true }],
@@ -203,7 +203,7 @@ it('keeps distinct permissions when a single route is mounted at two aliases', a
     runtime.contractHttpAdapters[contractParentKey(row)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' }, input: {} });
     return row;
   });
-  const permissions = operations.map(row => ({ id: row.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture',
+  const permissions = operations.map(row => ({ id: row.action, scope: 'household', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture',
     defaultRoles: [], sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }));
   expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', operations, permissions }],
     rows: inventory(capture).rows, resolvers: { fixture: () => ({ type: 'fixture', id: 'target', householdId: 'home' }) } }).issues).toEqual([]);
@@ -226,7 +226,7 @@ it('rejects unobserved mount and route aliases and reports the mounted contract 
   const operation = { channel: 'http', surfaceId: 'fixture', operation: 'POST /api/v1/command', variant: '', action: 'fixture.compiled',
     operationId: 'fixture.compiled', access: 'protected', http: { security: [{ service: [] }], responses: { 204: { description: 'OK' } } } };
   runtime.contractHttpAdapters[contractParentKey(operation)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' } });
-  const permission = { id: operation.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
+  const permission = { id: operation.action, scope: 'household', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
     sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
   expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [permission],
     operations: [operation] }], rows: inventory(capture).rows,
@@ -244,7 +244,7 @@ it('verifies the compiled credential grant before a verified-event replay', asyn
   const actor = { kind: 'service', id: 'bridge' };
   const target = { householdId: 'home', type: 'reader', id: 'desk' };
   const grant = action => ({ id: action, action, effect: 'allow', scope: 'resource', grantee: actor, resource: target });
-  const permission = { id: 'fixture.fire', serviceId: 'fixture', resourceType: 'reader', scope: 'household', defaultRoles: [],
+  const permission = { id: 'fixture.fire', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'reader', scope: 'household', defaultRoles: [],
     sensitive: false, effects: ['execute'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
   const key = { surfaceId: 'fixture', channel: 'http', operation: 'POST /fire', variant: '' };
   const operation = { ...key, action: permission.id, operationId: permission.id, access: 'protected',
@@ -299,7 +299,7 @@ it.each([
     action: 'fixture.compiled', operationId: 'fixture.compiled', access: 'protected',
     http: { security: [{ service: [] }], responses: { 204: { description: 'OK' } } } };
   runtime.contractHttpAdapters[contractParentKey(operation)] = ({ dispatch }) => dispatch({ ctx: { householdId: 'home' } });
-  const permission = { id: operation.action, scope: 'household', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
+  const permission = { id: operation.action, scope: 'household', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', defaultRoles: [],
     sensitive: false, effects: ['write'], resolver: 'fixture', callerKinds: ['service'], surfaces: ['service'], proof: ['service'] };
   expect(compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [permission],
     operations: [operation] }], rows: inventory(capture).rows,
@@ -337,7 +337,7 @@ it('keeps the actual guard, projection and command target for reviewed mounted d
       .post(['/fixture/write', '/alias/write'], guard.forSurface(keys[1], resource, executed)) });
   const rows = inventory(capture).rows;
   const manifest = { version: 1, owner: '__backend',
-    permissions: ['read', 'write'].map(name => ({ id: `fixture.${name}`, ...policy, resourceType: 'fixture', serviceId: 'fixture',
+    permissions: ['read', 'write'].map(name => ({ id: `fixture.${name}`, ...policy, resourceType: 'fixture', label: 'Fixture permission', serviceId: 'fixture',
       resolver: 'registered.dispatch', effects: [name], defaultRoles: [], sensitive: false })),
     operations: keys.map((key, index) => ({ ...key, action: original[index].action, access: 'protected', operationId: original[index].action,
       registeredDispatch: { owner: 'fixture', ...(index ? { kind: 'command', effectTarget: 'fixture.command' } : { kind: 'data', projectionId: 'fixture.response' }) },
@@ -404,7 +404,7 @@ it('attests an installed inherited dispatcher and retains its request-local chec
   const { surfaceId, channel, operation, variant, action } = row;
   const { scope, callerKinds, surfaces, proof } = catalog.action(action);
   const manifest = { version: 1, owner: '__backend', permissions: [{ id: action, scope, callerKinds, surfaces, proof,
-    resolver: 'registered.dispatch', resourceType: 'router', serviceId: 'art', effects: ['write'], defaultRoles: [], sensitive: false }],
+    resolver: 'registered.dispatch', resourceType: 'router', label: 'Fixture permission', serviceId: 'art', effects: ['write'], defaultRoles: [], sensitive: false }],
   operations: [{ surfaceId, channel, operation, variant, action, access: 'protected', operationId: 'fixture.art',
     registeredDispatch: { owner: 'art', kind: 'command', effectTarget: action },
     http: { security: [{ session: [] }], responses: { 204: { description: 'OK' } } } }] };
@@ -470,7 +470,7 @@ it('shares existing content permissions across independently mounted agenda and 
   });
   const permissions = ['read', 'write'].map(effect => {
     const { id, scope, callerKinds, surfaces, proof, authority } = catalog.action('admin.content.' + effect);
-    return { id, scope, callerKinds, surfaces, proof, authority, resourceType: 'router', serviceId: 'content',
+    return { id, scope, callerKinds, surfaces, proof, authority, resourceType: 'router', label: 'Fixture permission', serviceId: 'content',
       resolver: 'registered.dispatch', effects: [effect], defaultRoles: [], sensitive: false, sharedWith: [agenda] };
   });
   const manifests = [

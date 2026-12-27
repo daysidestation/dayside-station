@@ -93,6 +93,19 @@ function observePlayers(deviceId, selected, local, change) {
 // A station that is starting refuses for a moment what it takes a little later, with the connection already open.
 const ASK_AGAIN_MS = 60_000;
 
+// A change waits this long for others to go with it, so changes make two reports a second at most.
+const CHANGE_MS = 500;
+const STAMPS = new Set(['sampledAt','updatedAt']);
+const CLOCK = new Set(['position','positionSeconds','remainingSeconds']);
+
+/** What a report says apart from a running clock with the time it was read: viewers carry that on, the heartbeat corrects it. */
+function withoutClock(activities) {
+  return JSON.stringify(activities.map(entry => JSON.stringify(entry,function drop(key,value) {
+    if (STAMPS.has(key) || (key === 'current' && this.advancing === true && Number.isFinite(this.sampledAt))) return undefined;
+    return entry.payload?.state === 'playing' && CLOCK.has(key) ? undefined : value;
+  })));
+}
+
 const channels = new Map();
 export function publishActivities(requestedId, selected, local) {
   if (!requestedId) return;
@@ -117,9 +130,19 @@ export function publishActivities(requestedId, selected, local) {
         getLogger().warn('activity-interruption-unavailable');
       }
     }
-    clearTimeout(debounce);
-    debounce = setTimeout(flush,500);
+    // A wait that runs is not started again: a player's clock comes more often than that, and would hold a page turn back.
+    debounce ??= setTimeout(sendChange,CHANGE_MS);
   };
+  function sendChange() {
+    debounce = undefined;
+    if (channel.lease && channel.read && !channel.hidden && !channel.busy) {
+      try {
+        const observedAt = Math.floor(performance.now()+channel.offset);
+        if (withoutClock(selectPrimary(channel.read(observedAt))) === channel.sent) return;
+      } catch { /* flush reports it */ }
+    }
+    void flush();
+  }
   const players = observePlayers(deviceId,selected,local,change);
   const read = observedAt => {
     const registered = Array.from(entries.values(),({value}) => {
@@ -167,6 +190,7 @@ export function publishActivities(requestedId, selected, local) {
   // queue a request to sample again, never a snapshot from a previous mount.
   async function flush() {
     clearTimeout(debounce);
+    debounce = undefined;
     if (channel.busy) { channel.pending = true; return; }
     channel.busy = true;
     try {
@@ -183,7 +207,9 @@ export function publishActivities(requestedId, selected, local) {
         ...(active && {status:{browserId:instanceId}}),
         activities:active ? selectPrimary(channel.read(observedAt)) : [],
       });
+      channel.sent = null;
       await post({action:'replace',lease:channel.lease,revision:++channel.revision,report});
+      channel.sent = withoutClock(report.activities);
       channel.recovering = false;
       channel.refused = false;
     } catch (error) {

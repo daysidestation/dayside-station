@@ -54,8 +54,10 @@ test('a restart shows our page and then opens the page that was asked for', asyn
   station.state = 'gateway';
   const asked = origin + '/admin/household?tab=2#row-7';
   await page.goto(asked);
-  await expect(page.getByRole('heading', { name: 'The station is restarting' })).toBeVisible();
+  await expect(page.getByText('The station is restarting')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Dayside Station' })).toBeVisible();
+  // The words are for a screen reader: only the mark is seen.
+  expect((await page.getByRole('status').boundingBox()).width).toBeLessThanOrEqual(1);
   await expect(page.getByRole('button')).toHaveCount(0);
   await expect.poll(() => station.checks, { timeout: 15_000 }).toBeGreaterThan(1);
   // Waiting does not reload the page.
@@ -71,21 +73,21 @@ test('a restart shows our page and then opens the page that was asked for', asyn
 test('no network says so, follows the outage as it changes, and recovers', async ({ page }) => {
   station.state = 'offline';
   await page.goto(origin + '/fitness');
-  await expect(page.getByRole('heading', { name: 'The station can’t be reached' })).toBeVisible();
+  await expect(page.getByText('The station can’t be reached')).toBeVisible();
   station.state = 'gateway';
-  await expect(page.getByRole('heading', { name: 'The station is restarting' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText('The station is restarting')).toBeVisible({ timeout: 25_000 });
   station.state = 'up';
   await expect(page.getByRole('heading', { name: 'App at /fitness' })).toBeVisible({ timeout: 15_000 });
 });
 
-test('after three minutes it says so and offers a button that works', async ({ page }) => {
+test('after three minutes it shows the words and offers a button that works', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('dayside.restart.since', JSON.stringify({ since: Date.now() - 200_000, seen: Date.now() })));
   station.state = 'gateway';
   await page.goto(origin + '/admin');
-  await expect(page.getByText('This is taking longer than usual.')).toBeVisible();
+  await expect.poll(async () => (await page.getByRole('status').boundingBox()).width).toBeGreaterThan(50);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
-  await expect(page.getByRole('heading', { name: 'The station is restarting' })).toBeVisible();
+  await expect(page.getByText('The station is restarting')).toBeVisible();
   station.state = 'up';
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'App at /admin' })).toBeVisible({ timeout: 5_000 });
@@ -97,7 +99,7 @@ test('a station that answers the check but not the page is not reloaded in a loo
   await page.waitForTimeout(20_000);
   // The first request, then at most one after about 3 s and one after about 8 to 12 s more.
   expect(station.pages.filter(url => url === '/admin').length).toBeLessThanOrEqual(3);
-  await expect(page.getByRole('heading', { name: 'The station is restarting' })).toBeVisible();
+  await expect(page.getByText('The station is restarting')).toBeVisible();
 });
 
 test('text sent from the share sheet waits in the address', async ({ page }) => {
@@ -108,7 +110,7 @@ test('text sent from the share sheet waits in the address', async ({ page }) => 
     document.body.append(form);
     form.submit();
   });
-  await expect(page.getByRole('heading', { name: 'The station is restarting' })).toBeVisible();
+  await expect(page.getByText('The station is restarting')).toBeVisible();
   expect(page.url()).toBe(origin + '/share#text=an+article');
   station.state = 'up';
   await expect(page.getByRole('heading', { name: 'App at /share' })).toBeVisible({ timeout: 15_000 });

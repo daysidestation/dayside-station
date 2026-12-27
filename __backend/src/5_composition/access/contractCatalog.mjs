@@ -250,8 +250,8 @@ export function attachPermissionOperations(permissions, entry, conditionalPolicy
 }
 
 export function permissionRecord(permission, authority) {
-  const { id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners } = permission;
-  return { id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority,
+  const { id, label, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners } = permission;
+  return { id, label, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority,
     ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
     ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) };
 }

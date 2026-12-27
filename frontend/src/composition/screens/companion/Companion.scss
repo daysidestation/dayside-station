@@ -69,7 +69,7 @@
   inset: 0;
   overflow: hidden;
 
-  // The waterfall falls up from a keyboard at its foot. Turned a quarter to the left, the keyboard stands at the right
+  // The roll goes up from a keyboard at its foot. Turned a quarter to the left, the keyboard stands at the right
   // edge, low notes at the bottom, and the notes drift left.
   &__turned {
     position: absolute;
@@ -81,16 +81,5 @@
     display: flex;
     flex-direction: column;
   }
-  &__keys { flex: none; height: 150px; }
-
-  .note-waterfall {
-    flex: 1;
-    min-height: 0;
-    height: auto;
-    perspective: none;
-    .waterfall-perspective { height: 100%; transform: none; }
-    // The floor grid and the haze belong to the tilted view.
-    &::before, &::after { display: none; }
-    .waterfall-note { border-radius: 6px; }
-  }
+  .note-roll { flex: 1; min-height: 0; width: 100%; }
 }

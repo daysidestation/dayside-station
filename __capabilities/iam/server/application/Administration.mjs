@@ -4,12 +4,13 @@ import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
+import { outcomeOf, settle, together, unknown } from './AccessCoverage.mjs';
 
 const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
 
-export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], householdWide = entry => entry.resourceType === 'household', workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], clock = Date.now }) {
+export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], householdWide = entry => entry.resourceType === 'household', workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], unlistedActions = () => [], clock = Date.now }) {
   const pending = new Map();
   const assignmentTargets = createAssignmentTargets({ eligibleTargets, externalSubject, workloadTargets, directory, canDelegate, accessService, householdWide });
 
@@ -260,6 +261,91 @@ export function createAdministration({ hash, policies, directory, accessService,
       if (typeof receipt !== 'string' || !receipt) return unavailable;
       return result.effective;
     }, dispatch, 'simulation');
+  }
+
+  /**
+   * What the policy gives one person, device or service, for every permission in
+   * one answer, and for each operation in `requirements` that needs several. Each
+   * case is the same explanation `effective` gives. A verified `target` narrows the
+   * permissions on that kind of resource to it. Writes nothing and grants nothing.
+   */
+  function coverage(identity, { subject, target = null, requirements = [] }) {
+    return review(identity, 'admin.enter', async state => {
+      const { householdId, policy, members, version } = state;
+      const isPerson = subject.kind === 'person';
+      const member = isPerson ? members.find(row => row.personId === subject.id) : null;
+      if (isPerson && !member) return { status: 404 };
+      const workload = isPerson ? null : enrolledWorkloads(householdId).find(row => row.kind === subject.kind && row.id === subject.id);
+      const answer = { revision: policy.revision, enrolled: Boolean(member?.accountId || workload),
+        target: target && { ...target, verified: false }, permissions: [], operations: [] };
+      if (answer.enrolled) {
+        // A person is reviewed without a session, as `effective` does for anybody but the viewer. The
+        // enrollment read above verified the workload's own credential, which is its only evidence here.
+        const ctx = member ? subjectContext(householdId, { kind: 'account', id: member.accountId })
+          : { ...subjectContext(householdId, { kind: subject.kind, id: subject.id }, { credentialGrants: workload.grants, deviceOwner: workload.deviceOwner }),
+            evidence: [{ kind: subject.kind, expiresAt: clock() + 60_000 }] };
+        const self = member?.personId ?? workload?.deviceOwner?.personId ?? null;
+        const others = members.find(row => row.personId !== self)?.personId ?? null;
+        const rules = [...policy.grants, ...policy.installationLimits ?? [], ...policy.assignments ?? []].filter(row => row.resource);
+        const actions = new Map();
+        for (const row of [...effectiveDescriptors(state), ...unlistedActions(householdId).map(descriptor => ({ descriptor }))]) {
+          actions.set(row.descriptor.id, [...actions.get(row.descriptor.id) ?? [], row]);
+        }
+        // Stands for every target nothing names. The evaluator takes only a real id, so it is one that no rule,
+        // credential or question uses.
+        const taken = new Set([...rules, ...workload?.grants ?? []].map(row => row.resource?.id).concat(target?.id));
+        let anyOther = 'any-other-target';
+        for (let n = 1; taken.has(anyOther); n += 1) anyOther = 'any-other-target-' + n;
+        const results = new Map();
+        for (const [id, rows] of actions) {
+          const type = rows[0].entry?.resourceType ?? rows[0].descriptor.resource.type;
+          const cases = [];
+          const chosen = target?.type === type ? target : null;
+          for (const { descriptor, entry } of rows) {
+            const explain = async (resource, extra = {}) => {
+              const { effective: decision } = await projectDecision(ctx, descriptor, descriptor.scope === 'system' ? null : policy, resource);
+              cases.push({ ...outcomeOf(decision, descriptor), ...extra });
+            };
+            // Whose record it is changes the evaluator's answer only for these.
+            const byOwner = descriptor.scope === 'person' || Boolean(descriptor.relationship);
+            const eachOwner = async (resource, extra) => {
+              if (!byOwner) return explain(resource, extra);
+              if (self) await explain({ ...resource, ownerId: self }, { ...extra, owner: 'own' });
+              if (others) await explain({ ...resource, ownerId: others }, { ...extra, owner: 'others' });
+              return undefined;
+            };
+            const role = entry && descriptor.callerKinds.includes(ctx.actor.kind) ? { permissions: [entry], future: [] } : null;
+            const verified = !role ? [] : isPerson ? await eligibleTargets(identity, role) : await workloadTargets(identity, role, subject);
+            const resource = member && descriptor.scope !== 'system' ? await memberResource(identity, member, descriptor) : descriptor.resource;
+            const options = descriptor.resourceOptions ?? (resource.id && !byOwner ? [resource] : []);
+            const known = [...verified.filter(row => row.householdId === householdId && row.type === type), ...options.map(row => ({ ...row, option: true }))]
+              .filter(row => !chosen || (row.type === type && row.id === chosen.id));
+            for (const { option, ...row } of known) {
+              const shown = { id: row.id, ...(row.label ? { label: row.label } : {}) };
+              if (chosen) answer.target = { ...chosen, ...shown, verified: true };
+              await explain(row, { target: shown, ...(option ? { option } : {}) });
+            }
+            if (chosen && known.length) continue;
+            // A rule can name a target nothing here can verify. It keeps the binding it was published with.
+            const named = new Map(rules.filter(row => row.resource.type === type && (row.action === undefined || row.action === id)
+              && !known.some(item => item.id === row.resource.id) && (!chosen || row.resource.id === chosen.id))
+              .map(row => [row.resource.id, { ...row.resource, householdId, ...(row.targetBinding ? { binding: row.targetBinding } : {}) }]));
+            for (const row of named.values()) await eachOwner(row, { target: { id: row.id, verified: false } });
+            if (!options.length) await eachOwner({ type, id: anyOther, householdId: resource.householdId });
+          }
+          let result = settle(cases, type);
+          // The target was asked for by name and could not be verified: only an answer that is the same for all stands.
+          if (chosen && !answer.target.verified && result.limits?.some(limit => ['target', 'owner'].includes(limit.kind))) result = unknown('target_unverified');
+          results.set(id, { id, ...result, type, cases });
+        }
+        const shown = ({ type: _type, cases: _cases, ...row }) => row;
+        answer.permissions = [...results.values()].map(shown);
+        answer.operations = requirements.map(({ id, needs }) => ({ id,
+          ...together(needs.map(need => results.get(need) ?? { id: need, ...unknown('not_reviewable') })) }));
+      }
+      if (reviewState(householdId).version !== version) return stale;
+      return current(identity) ? answer : denied;
+    }, 'simulation');
   }
 
   function inspect(identity, { catalogAvailable = false } = {}) {
@@ -729,6 +815,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       };
     }),
     effective,
+    coverage,
     targets: (identity, roleId, dispatch) => authorized(identity, 'admin.enter', async () => {
       const policy = policies.readForDecision(identity.householdId);
       const role = assignmentRole(policy, permissions(identity.householdId), roleId);

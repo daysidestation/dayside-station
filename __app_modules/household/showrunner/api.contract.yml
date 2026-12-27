@@ -12,8 +12,8 @@ components:
     ShowResult: {"type":"object","properties":{"ok":{"type":"boolean"},"status":{"enum":["on","sent","failed"]},"code":{"type":"string"},"reason":{"type":"string"},"live":{"$ref":"#/components/schemas/ShowLive"}},"required":["ok","status","live"]}
     ShowError: {"type":"object","properties":{"error":{"type":"string"}},"required":["error"]}
 permissions:
-- {"id":"showrunner.read","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
-- {"id":"showrunner.write","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"showrunner.read","label":"See the shows and how the open one is going","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"showrunner.write","label":"Run a show on the household screens","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.showrunner
   channel: http

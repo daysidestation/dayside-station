@@ -558,14 +558,11 @@ final class ScreenRemote {
         /** When {@code read} was read, or the first loss since. */
         final long at, nextAt;
         final boolean lost;
-        /** The session says the document too (its {@code reading} block), so a session without one means it was closed. */
-        volatile boolean saidBySession;
-        Followed(Read read, long at, long nextAt, boolean lost, boolean saidBySession) {
+        Followed(Read read, long at, long nextAt, boolean lost) {
             this.read = read;
             this.at = at;
             this.nextAt = nextAt;
             this.lost = lost;
-            this.saidBySession = saidBySession;
         }
     }
 
@@ -583,7 +580,7 @@ final class ScreenRemote {
     }
 
     /**
-     * Puts the open document (its {@code reading}, in place of the session's own) and the {@code actions} of what plays on the snapshot. The remote
+     * Puts the open document (its {@code reading}: only the activities say it) and the {@code actions} of what plays on the snapshot. The remote
      * reads its session every second, and each read keeps one wait for the next change going beside it, so a page
      * turned on the screen shows here at once. The session never waits for it.
      */
@@ -601,9 +598,8 @@ final class ScreenRemote {
                     catch (MediaApi.Refused no) { kept = null; }
                     catch (Exception unread) { /* asked again below; what was known stands for a while */ }
                     long at = clock.getAsLong();
-                    boolean said = known != null && known.saidBySession;
-                    followed.put(device, read != null ? new Followed(read, at, at, false, said)
-                            : new Followed(kept, known != null && known.lost ? known.at : at, at + UNREAD_MS, true, said));
+                    followed.put(device, read != null ? new Followed(read, at, at, false)
+                            : new Followed(kept, known != null && known.lost ? known.at : at, at + UNREAD_MS, true));
                 } finally {
                     following.remove(device);
                 }
@@ -611,9 +607,7 @@ final class ScreenRemote {
         }
         if (!fresh) return;
         JSONObject document = known.read.doing.document();
-        // After a lost read a session that says the document too is the newer word: the page may have turned, or it was closed.
-        if (document != null && !known.lost) known.saidBySession = snapshot.has("reading");
-        if (document != null && !(known.lost && known.saidBySession)) {
+        if (document != null) {
             snapshot.put("reading", document);
             // Its cover, where the item's picture is drawn from. The session's own is the library's small one.
             JSONObject item = snapshot.optJSONObject("currentItem");
@@ -1076,24 +1070,9 @@ final class ScreenRemote {
             absolute(songs.optJSONObject(i));
             media(songs.optJSONObject(i), true);
         }
-        JSONObject document = document(snapshot.optJSONObject("reading"));
+        // A session that still says the open document is not listened to: the activities do ({@link #addActivities}).
         snapshot.remove("reading");
-        if (document != null) snapshot.put("reading", document);
         return snapshot;
-    }
-
-    /**
-     * The session's own word on the open document, only what the remote uses and only values it can. The activity's
-     * replaces it ({@link #addActivities}); it stands for a screen whose activities this phone may not read.
-     */
-    private static JSONObject document(JSONObject said) throws Exception {
-        int page = said == null ? 0 : pageNumber(said.opt("page")), count = said == null ? 0 : pageNumber(said.opt("pageCount"));
-        if (page < 1) return null;
-        double zoom = said.opt("zoom") instanceof Number ? said.optDouble("zoom") : 1;
-        JSONObject out = new JSONObject().put("page", page).put("zoom", zoom > 0 && !Double.isInfinite(zoom) ? zoom : 1);
-        if (count > 0) out.put("pageCount", count);
-        if (PAGE_FIT.matcher(said.optString("fit", "")).matches()) out.put("fit", said.getString("fit"));
-        return out;
     }
 
     /** A page number as JSON carries it: a positive whole number; 0 for anything else. */

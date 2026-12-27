@@ -82,7 +82,14 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
    ```
 
    The ID has no colon. There is no `device_control`, as there is nothing to switch on. With the app not running, a send fails at once with "Screen not connected".
-2. In the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
+   **With no code.** Add a `mac` row to your private [fleet file](../../__docs/reference/core/prepared-builds.md#how-to-prepare-one) and build on the Mac that will run the app. The profile needs `serverURL`:
+
+   ```sh
+   node tools/device/macosApp.mjs companion --profiles DIR --out "$OUT" --pair fleet.yml --screen study-mac
+   ```
+
+   The new app makes the key and signs in once, so it is paired before you install it. Quit the old app, install and open the new one, then go to step 4. For an installed app run `node tools/cli/pair-screens.cli.mjs fleet.yml study-mac` and reopen it.
+2. Or with a code: in the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
 3. Choose **Approve in Browser**. Admin opens on **Household → Screens** with the Mac, the code and the **Media** area filled in, "People can use" included, which also saves the place in a document. As an administrator, check that the code is the same and press **Pair screen**. The Mac is found by its name; if the household calls it something else, the page asks which screen shows the code.
 4. To let it report what is open, add its ID to `publishers` in the [device activity list](../../__docs/reference/devices/device-snapshot.md).
 

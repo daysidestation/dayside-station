@@ -17,18 +17,25 @@ const DEV_KEY_MAP = {
   '-': 77, '=': 79
 };
 
+/** The history with every held note ended now: its note-off will not come. */
+const closeAll = (history, at = Date.now()) => history.map(note => (note.endTime ? note : { ...note, endTime: at }));
+
 /**
  * React hook to subscribe to MIDI events from the piano recorder.
  *
  * Single source of truth: noteHistory array. No refs for index tracking.
  * activeNotes Map is derived state for keyboard highlighting only.
+ *
+ * @param {{ keepMs?: number, before?: object[], isCurrent?: () => boolean, observeInput?: (data: object) => void }} [options] `keepMs`: how long a played note stays in the history. With it
+ *   only age removes notes: a new session closes what is held and keeps the rest. `before`: a history to go on from.
+ *   Paired screens gate input and cleanup with isCurrent and forward accepted MIDI messages to observeInput.
  */
-export function useMidiSubscription(isCurrent = null, observeInput = null) {
+export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } = {}) {
   const logger = useMemo(() => getChildLogger({ app: 'piano-visualizer' }), []);
   const [activeNotes, setActiveNotes] = useState(new Map());
   const [sustainPedal, setSustainPedal] = useState(false);
   const [sessionInfo, setSessionInfo] = useState(null);
-  const [noteHistory, setNoteHistory] = useState([]);
+  const [noteHistory, setNoteHistory] = useState(() => (before ? trimHistory(closeAll(before), Date.now(), keepMs) : []));
 
   // Note-EVENT stream, alongside the note-STATE above.
   //
@@ -125,12 +132,12 @@ export function useMidiSubscription(isCurrent = null, observeInput = null) {
       if (eventData.event === 'session_start') {
         setActiveNotes(new Map());
         setSustainPedal(false);
-        setNoteHistory([]);
+        setNoteHistory(prev => (keepMs ? closeAll(prev) : []));
       }
     }
     // emitNote is stable (useCallback with no deps) but declared here so the
     // dependency is honest rather than relying on that staying true.
-  }, [logger, emitNote, emitRaw, isCurrent, observeInput]);
+  }, [logger, emitNote, emitRaw, keepMs, isCurrent, observeInput]);
 
   useWebSocketSubscription('midi', handleMidiMessage, [handleMidiMessage]);
 
@@ -183,14 +190,14 @@ export function useMidiSubscription(isCurrent = null, observeInput = null) {
         }
 
         // Trim expired completed notes
-        const trimmed = trimHistory(history, now);
+        const trimmed = trimHistory(history, now, keepMs);
         if (trimmed.length !== history.length) changed = true;
 
         return changed ? trimmed : prev;
       });
     }, 2000);
     return () => clearInterval(interval);
-  }, [logger, isCurrent]);
+  }, [logger, keepMs, isCurrent]);
 
   // Dev keyboard input (localhost only)
   useEffect(() => {

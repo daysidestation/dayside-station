@@ -129,7 +129,7 @@ export default function SharePage({ takeEntry, destinations }) {
           {readable ? <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => { setBefore(null); setRecent(recordShare(entry)); }} />
             : <ManualEntry problem={proposal.kind === 'empty' ? null : proposal.problem ?? PROBLEM} onSubmit={go} />}
           {!readable && <RecentShares items={recent} onOpen={open}
-            onForget={url => remove(() => forgetShare(url))} onClear={() => { forgetLinks(); remove(clearHistory); }}
+            onForget={url => { forgetLinks(url); remove(() => forgetShare(url)); }} onClear={() => { forgetLinks(); remove(clearHistory); }}
             onUndo={before && (() => { setRecent(restoreHistory(before)); setBefore(null); })} />}
         </Stack>
     </div>

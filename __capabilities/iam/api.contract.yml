@@ -2,6 +2,7 @@ version: 1
 owner: __capabilities/iam
 permissions:
   - id: admin.enter
+    label: Open Admin
     serviceId: iam
     resourceType: app
     scope: household
@@ -11,6 +12,7 @@ permissions:
     browserEntryOwners: [frontend]
     effects: [read]
   - id: explorer.view
+    label: See the list of requests the app accepts
     serviceId: iam
     resourceType: app
     scope: household
@@ -22,6 +24,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: explorer.simulate
+    label: Check whether a request would be allowed
     serviceId: iam
     resourceType: app
     scope: household
@@ -33,6 +36,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: explorer.assume
+    label: Try the app with less access for a short time
     serviceId: iam
     resourceType: app
     scope: household
@@ -43,8 +47,8 @@ permissions:
     callerKinds: [account]
     surfaces: [browser]
     proof: [session]
-  - {"id": "access.policy.read", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
-  - {"id": "access.policy.write", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+  - {"id": "access.policy.read", "label": "See who can do what", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+  - {"id": "access.policy.write", "label": "Change who can do what", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations:
   - surfaceId: http.access
     channel: http
@@ -845,7 +849,32 @@ operations:
           description: Read one permission and who holds it
           content:
             application/json:
-              schema: {type: object, required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, roles, holders], properties: {id: {type: string}, path: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}, roles: {type: array, items: {type: object}}, holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}
+              schema:
+                type: object
+                required: [id, label, serviceId, effects, scope, sensitive, defaultRoles, conditions, operations, alsoNeededFor, roles, holders]
+                properties:
+                  id: {type: string}
+                  label: {type: [string, 'null']}
+                  path: {type: string}
+                  serviceId: {type: string}
+                  effects: {type: array, items: {type: string}}
+                  scope: {type: string}
+                  sensitive: {type: boolean}
+                  defaultRoles: {type: array, items: {type: string}}
+                  conditions:
+                    type: object
+                    description: What the access rules check of the caller and the target. Any one of `proof` is enough.
+                    required: [callerKinds, surfaces, proof, relationship, authority]
+                    properties:
+                      callerKinds: {type: array, items: {type: string}}
+                      surfaces: {type: array, items: {type: string}}
+                      proof: {type: array, items: {type: string}}
+                      relationship: {enum: [null, subject, device-owner]}
+                      authority: {enum: [null, admin, owner]}
+                  operations: &permissionOperations {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}}}}
+                  alsoNeededFor: *permissionOperations
+                  roles: {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}
+                  holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}
@@ -968,6 +997,109 @@ operations:
         '503': {description: The access model could not be read}
   - surfaceId: http.access
     channel: http
+    operation: GET /api/v1/admin/access/coverage/:kind/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.coverage
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what the policy gives one caller
+      description: "Every permission for one person, screen or service, as covered, not_covered, depends (with its `limits`) or unknown (with the `reason`), and the operations whose answer is not their main permission's. `targetType` and `targetId` together ask about one target, such as one phone. This is the policy's answer. In Warn the existing checks still decide. Read afresh for each request, read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}, {name: targetType, in: query, required: false, schema: {type: string}}, {name: targetId, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read what the policy gives one caller
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kind, id, target, policyRevision, reason, counts, permissions, operations]
+                properties:
+                  kind: {enum: [person, screen, service]}
+                  id: {type: string}
+                  target:
+                    type: [object, 'null']
+                    required: [type, id, verified]
+                    properties:
+                      type: {type: string}
+                      id: {type: string}
+                      label: {type: string}
+                      verified: {type: boolean}
+                  policyRevision: {type: [integer, 'null']}
+                  reason: {type: [string, 'null'], description: Why part of the answer is unknown or empty for the whole caller}
+                  counts:
+                    type: object
+                    required: [covered, not_covered, depends, unknown]
+                    properties:
+                      covered: {type: integer}
+                      not_covered: {type: integer}
+                      depends: {type: integer}
+                      unknown: {type: integer}
+                  permissions: &coverageRows
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, status]
+                      properties:
+                        id: {type: string}
+                        status: {enum: [covered, not_covered, depends, unknown]}
+                        reason: {type: string}
+                        missing: {type: array, items: {type: string}, description: The required permissions that are not covered}
+                        limits:
+                          type: array
+                          minItems: 1
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [kind]
+                            properties:
+                              kind: {enum: [target, owner, proof, check, operations, call]}
+                              type: {type: string}
+                              only: &coverageTargets {type: array, items: {type: object, additionalProperties: false, required: [id], properties: {id: {type: string}, label: {type: string}, verified: {type: boolean}}}}
+                              except: *coverageTargets
+                              of: {type: [string, integer]}
+                              anyOf: {type: array, items: {type: string}}
+                              checks: {type: array, items: {type: string}}
+                              reached: {type: integer}
+                              entry: {type: string}
+                      allOf:
+                        - if: {properties: {status: {const: depends}}}
+                          then: {required: [limits]}
+                        - if: {properties: {status: {const: unknown}}}
+                          then: {required: [reason]}
+                  operations: *coverageRows
+        '400': {description: Both parts of one target are needed}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/coverage/:kind/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.coverage.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what the policy gives one caller
+      description: "Every permission for one person, screen or service, as covered, not_covered, depends (with its `limits`) or unknown (with the `reason`), and the operations whose answer is not their main permission's. `targetType` and `targetId` together ask about one target, such as one phone. This is the policy's answer. In Warn the existing checks still decide. Read afresh for each request, read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}, {name: targetType, in: query, required: false, schema: {type: string}}, {name: targetId, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read what the policy gives one caller
+        '400': {description: Both parts of one target are needed}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
     operation: GET /api/v1/admin/access/permission-tree
     variant: ''
     action: access.policy.read
@@ -976,14 +1108,14 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read every permission, grouped
-      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       responses:
         '200':
           description: Read every permission, grouped
           content:
             application/json:
-              schema: {type: object, required: [groups, permissions, reasons], properties: {groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, group, serviceId, effects, sensitive, defaultRoles, operations, holders], properties: {id: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
+              schema: {type: object, required: [groups, permissions, reasons], properties: {groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, label, path, group, serviceId, effects, sensitive, defaultRoles, operations, roles, exceptions, extra, limited, holders], properties: {id: {type: string}, label: {type: [string, 'null'], description: Plain name when the contract gives one}, path: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, roles: {description: The roles the policy gives it through. Null when the policy could not be read, oneOf: [{type: 'null'}, {type: array, items: {type: object, additionalProperties: false, required: [id, how], properties: {id: {type: string}, how: {type: string, enum: [direct, default, inherited]}, pattern: {type: string}, from: {type: string}}}}]}, exceptions: {type: [object, 'null'], required: [allow, deny], properties: {allow: {type: integer, minimum: 0}, deny: {type: integer, minimum: 0}}}, extra: {type: integer, minimum: 0, description: Operations that need a further permission}, limited: {type: [integer, 'null'], minimum: 0, description: Assignments bound to one target}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -997,7 +1129,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read every permission, grouped
-      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it, the roles that give it and how, personal exceptions, operations needing a further permission, assignments bound to one target, and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       responses:
         '200':
@@ -1015,7 +1147,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read the operations of one channel, grouped
-      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group` and `area`. Read-only, and answered in every mode."
+      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group`, `area` and any further permissions it `alsoNeeds`. `channel=spa&rows=1` lists every page with its declared access. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       parameters: [{name: channel, in: query, required: false, schema: {type: string}}, {name: query, in: query, required: false, schema: {type: string}}, {name: group, in: query, required: false, schema: {type: string}}, {name: service, in: query, required: false, schema: {type: string}}, {name: rows, in: query, required: false, schema: {type: string}}]
       responses:
@@ -1023,7 +1155,7 @@ operations:
           description: Read the operations of one channel, grouped
           content:
             application/json:
-              schema: {type: object, required: [total], properties: {total: {type: integer}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}}}}}}
+              schema: {type: object, required: [total], properties: {total: {type: integer}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}, alsoNeeds: {type: array, items: {type: string}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -1037,7 +1169,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read the operations of one channel, grouped
-      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group` and `area`. Read-only, and answered in every mode."
+      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group`, `area` and any further permissions it `alsoNeeds`. `channel=spa&rows=1` lists every page with its declared access. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       parameters: [{name: channel, in: query, required: false, schema: {type: string}}, {name: query, in: query, required: false, schema: {type: string}}, {name: group, in: query, required: false, schema: {type: string}}, {name: service, in: query, required: false, schema: {type: string}}, {name: rows, in: query, required: false, schema: {type: string}}]
       responses:

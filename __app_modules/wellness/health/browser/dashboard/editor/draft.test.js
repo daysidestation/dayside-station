@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { defaultLayout as doc } from '../defaultLayout.js'
-import { edit, preview, startDraft, rowsFor } from './draft.js'
+import { acknowledge, edit, preview, startDraft, rowsFor } from './draft.js'
 
 const start = startDraft({ layout: doc, revision: 'custom', status: 'custom' })
 const today = { tabId: 'today' }
@@ -169,4 +169,16 @@ it('clears the readings filter to show all metrics', () => {
   const limited = edit(start, patch(['glucose']))
   expect(limited.present.layout.tabs[1].tiles.readings.metrics).toEqual(['glucose'])
   expect(edit(limited, patch(null)).present.layout.tabs[1].tiles.readings).toEqual({type:'medicalReadings'})
+})
+
+it('accepts server normalization and preserves a newer undo while the write is pending', () => {
+  const submitted = edit(start, { ...today, type: 'renameTab', label: 'First' })
+  const normalized = edit(start, { ...today, type: 'renameTab', label: 'FIRST' })
+  const server = { revision: 'updated', layout: normalized.present.layout }
+  const accepted = acknowledge(submitted, submitted, server)
+  expect(accepted.dirty).toBe(false)
+  expect(accepted.present).toEqual(normalized.present)
+  expect(edit(accepted, undo).present).toEqual(start.present)
+  const newer = acknowledge(edit(submitted, undo), submitted, server)
+  expect(newer).toMatchObject({ dirty: true, baseRevision: 'updated', present: start.present })
 })

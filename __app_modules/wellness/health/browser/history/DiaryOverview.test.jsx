@@ -110,3 +110,15 @@ it('can hide the weight projection and earlier history independently of the 90 d
   expect(screen.getByText('−3.0 lb')).toBeVisible();
   expect(screen.queryByText('168.0 lb')).toBeNull();
 });
+
+it('keeps the dated weigh-in and all six slots through loading and failed refresh', () => {
+  const trend = weights => <MantineProvider><WeightTrend date="2026-12-26" wide weights={weights} /></MantineProvider>;
+  const ui = render(trend({ loading: true }));
+  const stats = ui.container.querySelector('.health-weight-stats');
+  expect(stats.children).toHaveLength(6);
+  ui.rerender(trend({ data: { recent: { '2026-12-24': { measurement: 171.1 } } }, error: new Error('offline') }));
+  expect(stats.children).toHaveLength(6);
+  expect(stats).not.toHaveTextContent(/unavailable/i);
+  expect(stats.querySelector('time')).toHaveAttribute('datetime', '2026-12-24');
+  expect(stats).toHaveTextContent('171.1 lb');
+});

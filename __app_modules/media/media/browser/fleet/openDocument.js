@@ -1,5 +1,3 @@
-import { READING_ACTIONS } from '@shared-contracts/media/reading.mjs';
-
 /**
  * The document open on a screen, from its activities: the reading activity with a `view`, the focused one first.
  *
@@ -11,29 +9,6 @@ import { READING_ACTIONS } from '@shared-contracts/media/reading.mjs';
 export function documentOf(snapshot) {
   const found = (snapshot?.activities ?? []).map(read).filter(Boolean);
   return (found.find(({ focused }) => focused) ?? found[0])?.document ?? null;
-}
-
-/**
- * The same, from the session's `reading` block, for a screen that does not report activities yet or whose activities
- * may not be read here. It goes when the block does. The command itself is still refused where it is not allowed.
- */
-export function sessionDocumentOf(snapshot) {
-  const reading = snapshot?.reading;
-  if (!reading) return null;
-  const pages = reading.pages?.length ? reading.pages : [reading.page];
-  return {
-    activityId: null,
-    contentId: snapshot.currentItem?.contentId ?? null,
-    title: snapshot.currentItem?.title ?? null,
-    pages: { first: Math.min(...pages), last: Math.max(...pages) },
-    pageCount: reading.pageCount ?? null,
-    label: null,
-    next: null,
-    zoom: reading.zoom,
-    fit: reading.fit,
-    layout: reading.layout,
-    actions: [...READING_ACTIONS],
-  };
 }
 
 /** The session says a document is on, whether or not its pages can be read here. */

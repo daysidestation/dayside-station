@@ -45,11 +45,15 @@ beforeEach(() => {
     grants: adminActions.map(({ id }) => ({ id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
   identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
     session: { id: 'session', authMethod: 'passkey', proofAt: Date.now() }, evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+  restart();
+});
+// The server as a restart leaves it: saved files stay, memory starts empty.
+function restart() {
   api = createAdministration({ ...runtime, hash: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
     history: () => [], current: () => true, eligibleTargets: async () => ['A', 'B'].map(id => ({ type: 'device', id, label: id, householdId })), permissions: () => leaves, actions: () => descriptors, services: () => [] });
   app = express().use(express.json(), (req, _res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); });
   app.use(mountAdministration(express.Router(), api));
-});
+}
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it('duplicate freezes current leaves and reloads after publish', async () => {
@@ -280,4 +284,14 @@ it('refuses a pattern that would raise the editor, a cycle, a harness name and a
     await preview(candidate(wrong)).expect(403);
   }
   await preview({ ...candidate(holding('x', ['nfc.*'])), householdId: 'other' }).expect(403);
+});
+
+it('drops a prepared change at a restart, so no review outlives the catalog it was made against', async () => {
+  const prepared = await preview(candidate(role('copy', [map]))).expect(200);
+  const revision = current().revision;
+  restart();
+  await publish(prepared).expect(409);
+  expect(current().revision).toBe(revision);
+  expect(current().roles.some(entry => entry.id === 'copy')).toBe(false);
+  await publish(await preview(candidate(role('copy', [map]))).expect(200)).expect(200);
 });

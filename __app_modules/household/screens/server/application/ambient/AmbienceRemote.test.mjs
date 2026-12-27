@@ -16,11 +16,21 @@ describe('AmbienceRemote',()=>{
     expect(start).toHaveBeenCalledWith({deviceId:'tv',source:'remote',tier});
     expect(remote.status()).toEqual({tier:'art',expiresAt:null});
   });
-  it.each([1,2])('double and hold on dot %i do not arm',async n=>{
-    const f=fixture();f.setScreen({power:'on',scene:{kind:'media',ready:true},state:'playing'});
-    await f.feed(`dots_${n}_initial_press`,`dots_${n}_short_release`,`dots_${n}_initial_press`,`dots_${n}_double_press`,`dots_${n}_short_release`); await f.settle();
-    expect(f.start).toHaveBeenCalledTimes(1);expect(f.start).toHaveBeenCalledWith({deviceId:'tv',source:'step-back',tier:'art'});
-    await f.feed(`dots_${n}_initial_press`,`dots_${n}_long_press`,`dots_${n}_long_release`);await f.settle();expect(f.remote.status().tier).toBe('art');
+  it.each([[1,'active'],[2,'showtime']])('repeated dot %i selects once over Art',async(n,tier)=>{
+    const f=fixture();f.setScreen({power:'on',scene:{kind:'art',ready:true,paused:false}});
+    const dot = event => `dots_${n}_${event}`;
+    await f.feed(dot('initial_press'),dot('short_release'),dot('initial_press'),dot('double_press'),
+      dot('initial_press'),dot('double_press'),'toggle');
+    await f.settle();
+    expect(f.start.mock.calls).toEqual([[{deviceId:'tv',source:'remote-switch',tier}]]);
+    expect(f.transport).not.toHaveBeenCalled();
+    expect(f.input).not.toHaveBeenCalled();
+    expect(f.remote.status().tier).toBe('art');
+  });
+  it('repeated two-dot presses followed by Play wake into Showtime',async()=>{
+    const f=fixture();
+    await f.feed('dots_2_short_release','dots_2_double_press','dots_2_double_press','toggle');
+    expect(f.start.mock.calls).toEqual([[{deviceId:'tv',source:'remote',tier:'showtime'}]]);
   });
   it('retains a failed arm until it expires',async()=>{
     const f=fixture();f.start.mockResolvedValue({status:'failed'});await f.feed('dots_1_short_release','toggle');await f.settle();
@@ -37,13 +47,6 @@ describe('AmbienceRemote',()=>{
   });
 });
 
-it('routes art double to Home and off or unknown power double nowhere', async()=>{
-  const f=fixture();f.setScreen({power:'on',scene:{kind:'art',ready:true},state:'playing'});
-  await f.feed('dots_1_double_press');expect(f.input).toHaveBeenCalledTimes(1);
-  f.setScreen({power:'off'});await f.feed('dots_1_double_press');
-  f.setScreen({power:'unknown'});await f.feed('dots_1_double_press','toggle');
-  expect(f.input).toHaveBeenCalledTimes(1);expect(f.start).not.toHaveBeenCalled();
-});
 it('routes skips and one hardware volume step while on',async()=>{
   const f=fixture();f.setScreen({power:'on',scene:{kind:'media',ready:true},state:'paused'});
   await f.feed('track_previous','track_next','volume_up','volume_down');
@@ -64,9 +67,9 @@ it('ignores volume and transport with stale scene state', async()=>{
   await f.feed('volume_up','track_next','toggle');
   expect(f.volume).not.toHaveBeenCalled();expect(f.transport).not.toHaveBeenCalled();
 });
-it('a double cancels pending singles on both dots',async()=>{
+it('the last double replaces pending singles',async()=>{
   const f=fixture();await f.feed('dots_1_short_release','dots_2_double_press');await f.settle();
-  expect(f.remote.status().tier).toBe('art');
+  expect(f.remote.status().tier).toBe('showtime');
 });
 
 it('does not infer a single from an initial press or a held gesture',async()=>{

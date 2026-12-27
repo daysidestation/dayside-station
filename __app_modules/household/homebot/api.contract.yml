@@ -8,8 +8,8 @@ components:
     HomebotWebhookSkipped: {"type":"object","properties":{"ok":{"const":true},"skipped":{"type":"boolean"},"reason":{"type":"string"}},"required":["ok"]}
     HomebotHealth: {"type":"object","properties":{"status":{"enum":["ok"]},"bot":{"enum":["homebot"]}},"required":["status","bot"]}
 permissions:
-- {"id":"homebot.read","serviceId":"homebot","resourceType":"bot","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
-- {"id":"homebot.telegram.write","serviceId":"homebot","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"homebot.read","label":"Let a monitor check the home chat bot","serviceId":"homebot","resourceType":"bot","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"homebot.telegram.write","label":"Take Telegram messages for the home chat bot","serviceId":"homebot","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.homebot
   channel: http

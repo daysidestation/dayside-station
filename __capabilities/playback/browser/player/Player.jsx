@@ -1139,6 +1139,9 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   }, [recoveryIdentity, props.onDeliveryObservation]);
 
   const handlePlaybackMetrics = useCallback((metrics = {}) => {
+    // What the renderer says once a paused start is where it belongs (finishMountedPlaybackOperation).
+    const start = pendingRendererOperationRef.current;
+    if (start?.started && metrics.isPaused === true && metrics.isSeeking === false && metrics.pauseIntent === 'user') start.placed = true;
     const metricSeconds = Number(metrics.seconds);
     const repeatGate = repeatRestartGateRef.current;
     if (repeatGate && Number.isFinite(metricSeconds)) {
@@ -1197,7 +1200,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   const handleRegisterMediaAccess = useCallback((access = {}, registrationToken) => {
     const newMediaAccess = {
       getSlideClock: typeof access.getSlideClock === 'function' ? access.getSlideClock : null,
-      // A page reader's place in its document (PagedReader); the session bridge publishes it as `reading`.
+      // A page reader's place in its document (PagedReader); the session bridge keeps its page in the queue row.
       getReading: typeof access.getReading === 'function' ? access.getReading : null,
       // How a document leaves the screen. It has no stopped state to wait in, black and empty, as a film has.
       closeDocument: typeof access.closeDocument === 'function' ? access.closeDocument : null,
@@ -1309,6 +1312,11 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     const normalized = Number.isFinite(seekSeconds) ? Math.max(0, seekSeconds) : null;
     const metaKey = mediaIdentity;
     const currentRemountNonce = remountInfoRef.current?.nonce ?? 0;
+    // A start handed over paused that has not been placed yet goes on in the new renderer. As an ordinary recovery it
+    // would come up playing.
+    const unplaced = pendingRendererOperationRef.current;
+    const carried = unplaced?.autoplay === false && !unplaced.cancelled && !unplaced.placed && resumePlayback !== true
+      && remountInfoRef.current?.context?.rendererOperation?.operationId === unplaced.operationId ? unplaced : null;
     const attempt = Number.isFinite(attemptOverride)
       ? attemptOverride
       : currentRemountNonce + 1;
@@ -1326,8 +1334,19 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       // Carried so the rebuilt element does not autoplay over a deliberate pause. Read
       // through the ref, not the render closure: this callback is routinely invoked from
       // a backoff timer armed up to 45s earlier (see playbackMetricsRef).
-      wasPaused: resumePlayback === true ? false : playbackMetricsRef.current?.isPaused === true
+      wasPaused: resumePlayback === true ? false : Boolean(carried) || playbackMetricsRef.current?.isPaused === true,
+      ...(carried && {
+        remountClass: 'owner-operation',
+        bypassRecoveryStormGuard: false,
+        expectedGuid: currentMediaGuid || null,
+        rendererOperation: remountInfoRef.current.context.rendererOperation,
+      }),
     };
+    if (carried) {
+      const mounted = mountedMediaRegistrationRef.current;
+      Object.assign(carried, { started: false, rendererToken: null,
+        baselineNode: mounted?.node ?? null, baselineGeneration: mounted?.resolvedGeneration ?? carried.baselineGeneration });
+    }
 
     playbackLog('player-remount', {
       ...resolvedWaitKeyFields,
@@ -1349,7 +1368,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       conditions
     });
 
-    setTargetTimeSeconds(normalized);
+    setTargetTimeSeconds(carried ? carried.targetSeconds : normalized);
     // Keep the ref in lockstep with the state (see note at the other reset site).
     mediaAccessRef.current = createDefaultMediaAccess();
     setMediaAccess(mediaAccessRef.current);

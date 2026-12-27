@@ -4,16 +4,13 @@
 // grown-up) flag a part's timing. Look-only otherwise: nothing else is edited
 // from here. Keys (Enter jump, N next, R replay, F flag) work only while focus
 // is inside the panel — the Media app has keys of its own.
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Group, Text } from '@mantine/core';
-import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { Button as DsButton } from '@/lib/ui/Button.jsx';
 import { getUser, subscribeToken } from '../../../../../../frontend/src/lib/auth.js';
-import { daysideApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
-import { PublicAuthContext } from '../../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
-import LoginScreen from '../../../../../../frontend/src/modules/Auth/LoginScreen.jsx';
 import { useSessionController } from '../../controller/useSessionController.js';
 import { usePlaybackPosition } from '../../controller/usePlaybackPosition.js';
+import { SignInModal } from '../../shared/SignInModal.jsx';
 import {
   copyState, flagBlock, jumpTarget, nextRow, passedOut, rowFlag, shouldShow,
 } from './rehearsalModel.mjs';
@@ -42,36 +39,6 @@ export function clock(s) {
 
 const EFFECT_WORDS = { mute: 'Mute', bleep: 'Bleep', skip: 'Skip', blur: 'Blur', black: 'Black', hide: 'Hide', cut: 'Cut' };
 const effectWord = (e) => (e ? EFFECT_WORDS[e] ?? `${e[0].toUpperCase()}${e.slice(1)}` : '');
-
-/** LoginScreen reads the household's public sign-in context; reuse the page's own when there is one. */
-function useSignInContext(open) {
-  const outer = useContext(PublicAuthContext);
-  const [own, setOwn] = useState(null);
-  const read = useCallback(async () => {
-    setOwn((prev) => ({ data: prev?.data ?? null, error: null, pending: true, reload: read }));
-    try {
-      const res = await daysideApiResponse('/api/v1/auth/context');
-      if (!res.ok) throw new Error('The household sign-in could not be read.');
-      const { needsSetup, setupAdmin, householdName } = await res.json();
-      setOwn({ data: { needsSetup: !!needsSetup, setupAdmin: setupAdmin ?? null, householdName: householdName ?? null }, error: null, pending: false, reload: read });
-    } catch (error) {
-      setOwn({ data: null, error, pending: false, reload: read });
-    }
-  }, []);
-  useEffect(() => { if (open && !outer && !own) void read(); }, [open, outer, own, read]);
-  return outer ?? own ?? { data: null, error: null, pending: true, reload: read };
-}
-
-function SignInModal({ opened, onClose }) {
-  const ctx = useSignInContext(opened);
-  return (
-    <FormDialog opened={opened} onClose={onClose} title="Sign in to flag" centered className="cf-rehearsal-signin" data-testid="cf-rehearsal-signin">
-      <PublicAuthContext.Provider value={ctx}>
-        <LoginScreen onLogin={onClose} />
-      </PublicAuthContext.Provider>
-    </FormDialog>
-  );
-}
 
 export function RehearsalPanel({ deviceId, snapshot, onCommand }) {
   if (!shouldShow(snapshot)) return null;
@@ -292,7 +259,7 @@ function RehearsalBody({ deviceId, snapshot, onCommand }) {
         </div>
       )}
 
-      <SignInModal opened={signingIn} onClose={() => setSigningIn(false)} />
+      <SignInModal opened={signingIn} onClose={() => setSigningIn(false)} title="Sign in to flag" className="cf-rehearsal-signin" data-testid="cf-rehearsal-signin" />
     </section>
   );
 }

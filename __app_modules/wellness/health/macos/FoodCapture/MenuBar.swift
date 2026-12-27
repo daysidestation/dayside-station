@@ -85,6 +85,18 @@ struct PopoverRequest: Equatable {
                 Task { await provision(profile: profile, bundleID: bundleID) }
                 return
             }
+            if let command = InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) {
+                Task {
+                    do {
+                        print(try await command(profile, bundleID))
+                        exit(EXIT_SUCCESS)
+                    } catch {
+                        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                        exit(EXIT_FAILURE)
+                    }
+                }
+                return
+            }
             let model = CompanionModel(profile: profile, bundleID: bundleID)
             self.model = model
             ClientLogRelay.shared.configure(server: model.browserServer)

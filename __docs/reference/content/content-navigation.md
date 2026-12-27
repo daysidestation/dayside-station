@@ -72,6 +72,8 @@ GET /api/v1/siblings/plex-main/67890
 }
 ```
 
+A songbook's song carries `metadata.recording` as in the list answers ([content sources](content-sources.md)).
+
 ### Search API — Cross-Source Discovery
 
 **Route**: `GET /api/v1/content/query/search`

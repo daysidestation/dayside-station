@@ -17,7 +17,7 @@ All three need the installation owner's `installation.fleet.read`.
 | Part | Comes from |
 |---|---|
 | Name, type, place, icon | The household's `hardware/devices.yml` |
-| Connection, vitals, build | The device's sources: a Linux terminal's report, board frames, screen heartbeats, an Android app's status, the playback hub, Home Assistant, a panel's telemetry |
+| Connection, vitals, build | The device's sources: a Linux terminal's or a paired Mac's report, board frames, screen heartbeats, an Android app's status, the playback hub, Home Assistant, a panel's telemetry |
 | Newest build | The household's `hardware/device-builds.yml`, by target |
 
 A device can have several sources. The garage screen and its sensor bridge are one box, so they share one record. A
@@ -55,7 +55,8 @@ Station's own latest commit is never compared with a device. The rules are in
 
 [`device-report.v1`](../../../shared/contracts/devices/deviceReport.mjs) is the one shape for what a device says about
 itself. Only `deviceId` and `build` are required. Readings out of range are dropped, so a missing number is shown as
-missing. Linux terminals send it, and take their [commands](commands.md) the same way. The other sources above read what
+missing. Linux terminals send it, and take their [commands](commands.md) the same way. A paired Mac app sends its build and
+start times once a minute and takes no commands. The other sources above read what
 devices already send, through the same build and vitals rules.
 
 `health` lists what a device checks on itself: its page, its sound, its services, the link to its television. Each entry is
