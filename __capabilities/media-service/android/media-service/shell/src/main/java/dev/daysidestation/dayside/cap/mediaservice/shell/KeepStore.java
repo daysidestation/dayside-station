@@ -611,7 +611,7 @@ final class KeepStore {
         boolean away = false;
         switch (cause) {
             case NOT_FOUND: words = "This can't be kept: home does not have it"; break;
-            case REFUSED: words = "This can't be kept: home refused this phone"; break;
+            case REFUSED: words = dev.daysidestation.dayside.shellkit.FailureWords.REFUSED; break;
             default: words = waitingWords(cause); away = true;
         }
         try { return new JSONObject().put("ok", false).put("away", away).put("words", words).put("cause", cause.name()); }

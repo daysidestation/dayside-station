@@ -178,7 +178,18 @@ final class Starting {
         last = new Answer(bareId(cut(mediaId)), at);
     }
 
-    static void clearForTests() { last = null; }
+    // Like the successful answer, the detail belongs to this process. Session
+    // extras are visible to other controllers, so never put a hostname there.
+    private static volatile LastFailure lastFailure;
+    private static final class LastFailure {
+        final long at;
+        final PlayFailure failure;
+        LastFailure(long at, PlayFailure failure) { this.at = at; this.failure = failure; }
+    }
+
+    static void noteFailure(long at, PlayFailure failure) { lastFailure = new LastFailure(at, failure); }
+
+    static void clearForTests() { last = null; lastFailure = null; }
 
     /**
      * Whether a refused play request is still to be said ("Couldn't start … · tap to try again"). Two
@@ -480,18 +491,23 @@ final class Starting {
 
     /** Why it was refused, as the line says it ("" when not known). */
     private String why = "";
+    private String failureLine = "";
 
     /** Refused, with the payload's code and whether Android has a working network (audit: one line for every cause). */
-    void fail(String code, boolean online) {
+    void fail(long at, String code, boolean online) {
         failed = true;
+        LastFailure detail = lastFailure;
         why = whyWords(code, online);
+        failureLine = detail != null && detail.at == at && detail.failure.code.equals(code)
+                ? detail.failure.line(online, !mediaId.isEmpty()) : "";
     }
 
     static String whyWords(String code, boolean online) {
         String c = code == null ? "" : code;
         if (c.contains("starting")) return "still starting up";
         if (c.contains("not_found") || c.contains("bad_request")) return "home does not have it";
-        if (c.contains("refused") || c.contains("forbidden")) return "home refused this phone";
+        if (c.equals("backend_refused")) return "home didn't return the item";
+        if (c.equals("refused") || c.equals("forbidden")) return "access denied";
         if (c.contains("unreachable") || c.contains("timeout")) return online ? "home isn't answering" : "offline";
         return "";
     }
@@ -519,6 +535,7 @@ final class Starting {
 
     /** The line shown under the real state once starting failed (tappable to retry on this phone). */
     String failedLine(String where) {
+        if (where.isEmpty() && !failureLine.isEmpty()) return failureLine;
         String what = title.isEmpty() ? "it" : title;
         if (!where.isEmpty()) return where + " didn't start " + what + (why.isEmpty() ? "" : ": " + why);
         String head = "Couldn't start " + what + (why.isEmpty() ? "" : ": " + why);

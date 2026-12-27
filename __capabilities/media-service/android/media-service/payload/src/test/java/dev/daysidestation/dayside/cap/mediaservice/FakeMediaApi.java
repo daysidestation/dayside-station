@@ -14,10 +14,12 @@ class FakeMediaApi implements MediaApi {
     final List<String> calls = Collections.synchronizedList(new ArrayList<String>());
     final List<JSONObject> logged = Collections.synchronizedList(new ArrayList<JSONObject>());
     volatile boolean down;
+    volatile MediaApi.Refused refusal;
     volatile int logStatus = 200;
 
     private JSONObject answer(String route, String call) throws Exception {
         calls.add(call);
+        if (refusal != null) throw refusal;
         if (down) throw new IOException("no route to host");
         String body = responses.get(call);
         if (body == null) throw new Refused(route, 404);

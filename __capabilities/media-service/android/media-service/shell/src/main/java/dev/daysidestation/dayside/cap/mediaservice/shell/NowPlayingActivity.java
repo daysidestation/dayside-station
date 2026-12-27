@@ -188,7 +188,7 @@ public class NowPlayingActivity extends Activity {
     private void applyExtras(Bundle extras) {
         long refusedAt = extras.getLong(Starting.EXTRA_REFUSED_AT, -1);
         if (starting != null && refusedAt >= starting.askedAt) {
-            starting.fail(extras.getString(Starting.EXTRA_REFUSED_WHY, ""),
+            starting.fail(refusedAt, extras.getString(Starting.EXTRA_REFUSED_WHY, ""),
                     dev.daysidestation.dayside.shellkit.FailureWords.networkValidated(this));
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");

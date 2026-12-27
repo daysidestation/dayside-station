@@ -40,6 +40,7 @@ public class CarFallbackTest {
     @Test public void aRefusedPhoneIsTold() {
         Cause refused = CarFallback.cause("backend_refused", "refused", true);
         assertEquals(Cause.REFUSED, refused);
+        assertEquals("Access denied", CarFallback.TITLE_REFUSED);
         assertEquals("not an old list", CarFallback.Source.NOTICE, CarFallback.choose("backend_refused", refused, 0, false, true));
         assertEquals(CarFallback.TITLE_REFUSED, CarFallback.notice("recent", refused, false).title);
     }

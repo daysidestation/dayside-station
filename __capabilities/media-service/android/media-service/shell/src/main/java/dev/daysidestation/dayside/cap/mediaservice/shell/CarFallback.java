@@ -29,7 +29,7 @@ final class CarFallback {
     static final String RETRY_PREFIX = "retry:";
 
     static final String TITLE_UNREACHABLE = "Can't reach home";
-    static final String TITLE_REFUSED = "Home refused this phone";
+    static final String TITLE_REFUSED = FailureWords.REFUSED;
 
     /** Failures home's being away does not explain: an old list or a retry row would not help. */
     private static final Set<String> NOT_REACHABILITY = new HashSet<>(Arrays.asList(

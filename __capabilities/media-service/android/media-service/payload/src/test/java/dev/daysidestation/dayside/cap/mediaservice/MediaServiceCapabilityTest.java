@@ -141,6 +141,23 @@ public class MediaServiceCapabilityTest {
         assertEquals("unreachable", r.getString("error"));
     }
 
+    @Test public void aFailedPlayKeepsTheHttpAnswerSeparateFromItsPortStatus() throws Exception {
+        JSONObject request = new JSONObject().put("op", "resolve").put("ids", new org.json.JSONArray().put("p:plex:70"));
+        api.refusal = new MediaApi.Refused("play", 403, "other", "station.example");
+        JSONObject failed = cap.call(request).body;
+        assertEquals(failed.toString(), "backend_refused", failed.getString("error"));
+        assertEquals("refused", failed.getString("reason"));
+        assertEquals(403, failed.getInt("status"));
+        assertEquals("other", failed.getString("answer"));
+        assertEquals("station.example", failed.getString("host"));
+        api.refusal = null;
+        api.down = true;
+        JSONObject offline = cap.call(request).body;
+        assertEquals("unreachable", offline.getString("reason"));
+        assertFalse(offline.has("status"));
+        assertFalse(offline.has("host"));
+    }
+
     @Test public void aFailedBrowseSaysWhyHomeDidNotAnswer() throws Exception {
         api.down = true;
         assertEquals("unreachable", browse("recent", 0, 50).getString("reason"));

@@ -9,7 +9,7 @@ import android.content.Context;
  * - no network (Android reports no validated network): "Offline · showing what's on this phone"
  * - a timeout, a 5xx, a home that cannot be reached on a working network: "Home isn't answering"
  * - 404: "Not found at home"
- * - 401 / 403: "Home refused this phone"
+ * - 401 / 403: "Access denied"
  *
  * The payload classifies what went wrong ({@code reason} on its answer: timeout,
  * home-error, unreachable, not-found, refused); this side adds what only the phone knows,
@@ -21,7 +21,7 @@ public final class FailureWords {
     public static final String OFFLINE = "Offline · showing what's on this phone";
     public static final String HOME_SLOW = "Home isn't answering";
     public static final String NOT_FOUND = "Not found at home";
-    public static final String REFUSED = "Home refused this phone";
+    public static final String REFUSED = "Access denied";
 
     private FailureWords() { }
 

@@ -23,10 +23,16 @@ final class BrowseAnswer {
     static final class Failed extends Exception {
         /** Why home did not answer, as the payload said it (timeout, home-error, unreachable, refused…), or "". */
         final String reason;
+        final int status;
+        final String answer, host;
         Failed(String why) { this(why, ""); }
-        Failed(String why, String reason) {
+        Failed(String why, String reason) { this(why, reason, 0, "", ""); }
+        private Failed(String why, String reason, int status, String answer, String host) {
             super(why);
             this.reason = reason == null ? "" : reason;
+            this.status = status;
+            this.answer = answer;
+            this.host = host;
         }
     }
 
@@ -58,7 +64,8 @@ final class BrowseAnswer {
         } catch (Exception notAnAnswer) {
             throw new Failed("not an answer");
         }
-        if (!o.optBoolean("ok", false)) throw new Failed(o.optString("error", "refused"), o.optString("reason", ""));
+        if (!o.optBoolean("ok", false)) throw new Failed(o.optString("error", "refused"), o.optString("reason", ""),
+                o.optInt("status", 0), o.optString("answer", ""), o.optString("host", ""));
         return o;
     }
 

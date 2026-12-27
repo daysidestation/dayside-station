@@ -612,19 +612,22 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
         abandon(requested);
         // Media3 drops a refused set without a player error: tell Now playing, which is
         // showing the tapped item as starting, so it says so now and not after 30 s.
-        // With the payload's code (unreachable, backend_refused, not_found...), so the line says why.
-        String code = e instanceof BrowseAnswer.Failed && e.getMessage() != null ? e.getMessage().trim()
-                : e instanceof dev.daysidestation.dayside.api.PayloadPort.NotReadyException ? "starting" : "";
+        PlayFailure problem = PlayFailure.from(e);
         final String asked = requested == null || requested.isEmpty() ? "" : requested.get(0).mediaId;
-        final String why = code;
         main.post(() -> {
             // First answer wins: not said when the same start was answered since, or the player already holds it.
             MediaItem held;
             try { held = session.getPlayer().getCurrentMediaItem(); } catch (RuntimeException released) { return; }
             boolean holds = held != null && !asked.isEmpty() && held.mediaId.equals(asked) && session.getPlayer().getPlaybackState() != androidx.media3.common.Player.STATE_IDLE;
             if (beganAt > 0 && !Starting.refusalStands(asked, beganAt, holds)) { Log.i(TAG, "a refused request was superseded: not said"); return; }
-            SessionExtras.putLongAndString(session, Starting.EXTRA_REFUSED_AT, android.os.SystemClock.elapsedRealtime(),
-                    Starting.EXTRA_REFUSED_WHY, why);
+            long at = android.os.SystemClock.elapsedRealtime();
+            Starting.noteFailure(at, problem);
+            SessionExtras.putLongAndString(session, Starting.EXTRA_REFUSED_AT, at, Starting.EXTRA_REFUSED_WHY, problem.code);
+            try {
+                Object[] fields = problem.fields(networkUp.getAsBoolean());
+                if (telemetryContext != null) dev.daysidestation.dayside.shellkit.UiTelemetry.note(telemetryContext, "Media", "media.start.failed", fields);
+                else dev.daysidestation.dayside.shellkit.UiTelemetry.note("Media", "media.start.failed", fields);
+            } catch (RuntimeException dropped) { /* Playback never waits on diagnostics. */ }
         });
     }
 
@@ -644,7 +647,7 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
                 Throwable why = null;
                 try { list = forCar(car, resolveIds(Collections.singletonList(leafId), C.INDEX_UNSET, false, false, false, car)); }
                 catch (Throwable e) { why = e; }
-                FirstTap.Use use = tap.full(list != null);
+                FirstTap.Use use = list != null ? tap.full(true) : tap.failedList(why);
                 Log.i(TAG, "first tap: the list in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms -> " + use);
                 TrackAnswer whole = list;
                 switch (use) {
@@ -658,7 +661,7 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
                         answer(session, future, items(alone.get(), requested, homeStart(alone.get(), requested)), ownOrder);
                         break;
                     case FAIL:
-                        refused(session, future, why == null ? new IllegalStateException("nothing to play") : why, requested, t0);
+                        refused(session, future, tap.failure(), requested, t0);
                         break;
                     default: break;
                 }
@@ -674,7 +677,7 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
                 Log.i(TAG, "first tap: the track alone in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms"
                         + (music ? "" : " (long or with a place: waits for the list)") + " -> " + use);
                 if (use == FirstTap.Use.SINGLE) answer(session, future, items(one, requested, homeStart(one, requested)), ownOrder);
-                else if (use == FirstTap.Use.FAIL) refused(session, future, new IllegalStateException("nothing to play"), requested, t0);
+                else if (use == FirstTap.Use.FAIL) refused(session, future, tap.failure(), requested, t0);
             });
         } catch (RuntimeException stopping) {
             future.setException(stopping);
@@ -892,10 +895,10 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
     }
 
     private static Exception failure(Throwable e) {
-        // The payload's answer is an error code (bad_request, backend_refused, unreachable...),
-        // never an id or a title: it says which way a play failed.
-        String why = e instanceof BrowseAnswer.Failed ? " " + e.getMessage() : "";
-        Log.w(TAG, "could not resolve a play request: " + e.getClass().getSimpleName() + why);
+        // Only a known code can leave this process. The original failure may carry a host.
+        String code = PlayFailure.from(e).code;
+        Log.w(TAG, "could not resolve a play request: " + e.getClass().getSimpleName() + " " + code);
+        if (e instanceof BrowseAnswer.Failed) return new BrowseAnswer.Failed(code);
         return e instanceof Exception ? (Exception) e : new IllegalStateException(e.getClass().getSimpleName());
     }
 }
