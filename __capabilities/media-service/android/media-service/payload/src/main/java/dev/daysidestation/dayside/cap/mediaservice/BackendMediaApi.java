@@ -371,9 +371,20 @@ final class BackendMediaApi implements MediaApi {
         return new ShareReply(r.status, r.body);
     }
 
+    // An intermediary can return its own 403 page. Only recognise an API-shaped
+    // error, never keep its content or claim which machine sent the response.
+    private static String answerKind(String body) {
+        if (body.length() <= 16384) try {
+            JSONObject error = new JSONObject(body);
+            if (error.opt("error") instanceof String || error.opt("code") instanceof String) return "api";
+        } catch (org.json.JSONException notJson) { /* A challenge page, for example. */ }
+        return "other";
+    }
+
     private JSONObject get(String route, String path) throws Exception {
-        Http.Reply r = http.get(backend.url(path));
-        if (!r.ok()) throw new Refused(route, r.status);
+        String url = backend.url(path);
+        Http.Reply r = http.get(url);
+        if (!r.ok()) throw new Refused(route, r.status, answerKind(r.body), java.net.URI.create(url).getHost());
         try {
             return new JSONObject(r.body);
         } catch (Exception notJson) {

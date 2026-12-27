@@ -27,7 +27,7 @@ public class FailureWordsTest {
         assertEquals(Cause.NOT_FOUND, FailureWords.cause("not_found", true));
         assertEquals(Cause.REFUSED, FailureWords.cause("refused", true));
         assertEquals("Not found at home", FailureWords.line(Cause.NOT_FOUND));
-        assertEquals("Home refused this phone", FailureWords.line(Cause.REFUSED));
+        assertEquals("Access denied", FailureWords.line(Cause.REFUSED));
         assertFalse(FailureWords.retryable(Cause.NOT_FOUND));
     }
 

@@ -29,6 +29,10 @@ public class StationFinderTest {
     private volatile List<String> near = Collections.emptyList();
     private final List<String> news = Collections.synchronizedList(new ArrayList<>());
     private File file;
+    private interface Hook { void run(String place, int ms) throws Exception; }
+    /** Run while a probe waits: for DNS, and for a place to answer. */
+    private volatile Runnable onDns = () -> { };
+    private volatile Hook onCheck = (place, ms) -> { };
 
     @Before public void setUp() { file = new File(dir.getRoot(), "station.json"); }
     @After public void tearDown() { pool.shutdownNow(); }
@@ -42,6 +46,7 @@ public class StationFinderTest {
     private StationFinder finder(boolean roams) {
         return new StationFinder("station.test", 443, file, (place, ms) -> {
             asked.add(place.toString());
+            try { onCheck.run(place.toString(), ms); } catch (Exception stopping) { return StationCheck.Answer.NONE; }
             if (place.home() && ms < slow) return StationCheck.Answer.NONE;
             return there.getOrDefault(place.toString(), StationCheck.Answer.NONE);
         }, new StationFinder.Network() {
@@ -50,6 +55,7 @@ public class StationFinderTest {
             @Override public List<StationPlace> announced() { asked.add("mdns"); return announced; }
             @Override public List<String> resolve() throws Exception {
                 asked.add("dns");
+                onDns.run();
                 if (dns.isEmpty()) throw new java.net.UnknownHostException();
                 return dns;
             }
@@ -257,6 +263,137 @@ public class StationFinderTest {
         asked.clear();
         assertNull(finder().find());
         assertEquals("the saved address once", 1, Collections.frequency(asked, "10.0.0.5:443"));
+    }
+
+    /** The network changes while each of the first {@code changes} probes waits for DNS, which gives each its own address. */
+    private StationFinder movingAt(int changes) {
+        local = false;
+        for (int i = 1; i <= 4; i++) there.put("203.0.113." + i + ":443", StationCheck.Answer.READY);
+        StationFinder[] f = new StationFinder[1];
+        java.util.concurrent.atomic.AtomicInteger probe = new java.util.concurrent.atomic.AtomicInteger();
+        onDns = () -> {
+            int i = probe.incrementAndGet();
+            dns = Collections.singletonList("203.0.113." + i);
+            if (i <= changes) f[0].networkChanged();
+        };
+        return f[0] = finder(true);
+    }
+
+    @Test public void aChangeDuringTheFirstOrSecondProbeIsAnsweredByTheNextOne() {
+        for (int changes = 1; changes <= 2; changes++) {
+            news.clear();
+            String fresh = "203.0.113." + (changes + 1) + ":443";
+            assertEquals(fresh, text(movingAt(changes).find()));
+            assertEquals("only what was found on this network is told", Collections.singletonList(fresh), news);
+        }
+    }
+
+    @Test public void aChangeDuringAllThreeProbesIsNotFoundAndTheNextCallLooksAtOnce() {
+        StationFinder f = movingAt(3);
+        assertNull(f.find());
+        assertEquals(Collections.emptyList(), news);
+        assertEquals("203.0.113.4:443", text(f.find()));
+    }
+
+    @Test(timeout = 10_000) public void everyCallerWaitingDuringAChangeGetsTheNewAnswer() throws Exception {
+        there.put("203.0.113.1:443", StationCheck.Answer.READY);
+        there.put("203.0.113.2:443", StationCheck.Answer.READY);
+        dns = Collections.singletonList("203.0.113.1");
+        local = false;
+        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), go = new java.util.concurrent.CountDownLatch(1);
+        onCheck = (place, ms) -> { if (place.equals("203.0.113.1:443")) { asking.countDown(); go.await(); } };
+        StationFinder f = finder(true);
+        java.util.concurrent.Future<StationPlace> one = pool.submit(f::find);
+        asking.await();
+        java.util.concurrent.Future<StationPlace> two = pool.submit(f::find);
+        dns = Collections.singletonList("203.0.113.2");
+        f.networkChanged();
+        java.util.concurrent.Future<StationPlace> three = pool.submit(f::find);
+        go.countDown();
+        for (java.util.concurrent.Future<StationPlace> each : Arrays.asList(one, two, three)) assertEquals("203.0.113.2:443", text(each.get()));
+        assertEquals(Collections.singletonList("203.0.113.2:443"), news);
+    }
+
+    @Test(timeout = 10_000) public void aBackgroundSearchThatEndsOnAnotherNetworkIsDroppedEverywhere() throws Exception {
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        there.put("10.9.8.7:443", StationCheck.Answer.READY);
+        dns = Collections.singletonList("203.0.113.9");
+        announced = Collections.singletonList(new StationPlace("10.9.8.7", 443));
+        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), go = new java.util.concurrent.CountDownLatch(1);
+        onCheck = (place, ms) -> { if (place.equals("10.9.8.7:443")) { asking.countDown(); go.await(); } };
+        StationFinder f = finder(true);
+        f.find();
+        asking.await();
+        local = false;
+        f.networkChanged();
+        assertEquals("203.0.113.9:443", text(f.find()));
+        go.countDown();
+        pool.shutdown();
+        assertTrue(pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals("203.0.113.9:443", text(f.find()));
+        assertFalse(news.contains("10.9.8.7:443"));
+        assertFalse(file.exists());
+    }
+
+    /** Home is saved, and DNS gives an outside address that serves. */
+    private void homeSavedAndAWayOutside() {
+        dns = Collections.singletonList("10.9.8.7");
+        there.put("10.9.8.7:443", StationCheck.Answer.READY);
+        finder(true).find();
+        news.clear();
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+    }
+
+    @Test public void aVpnThatComesUpDuringALookIsNotAnsweredWithTheOldNetwork() {
+        homeSavedAndAWayOutside();
+        local = false;
+        StationFinder f = finder(true);
+        onDns = () -> { if (!local) { local = true; f.networkChanged(); } };
+        assertEquals("10.9.8.7:443", text(f.find()));
+    }
+
+    @Test(timeout = 10_000) public void theTryForHomeOverAVpnIsDroppedWhenItEndsOnAnotherNetwork() throws Exception {
+        homeSavedAndAWayOutside();
+        there.remove("10.9.8.7:443");
+        vpn = true;
+        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1), go = new java.util.concurrent.CountDownLatch(1);
+        onCheck = (place, ms) -> { if (place.equals("10.9.8.7:443") && ms > 1500) { asking.countDown(); go.await(); } };
+        StationFinder f = finder(true);
+        assertEquals("203.0.113.9:443", text(f.find()));
+        asking.await();
+        local = vpn = false;
+        f.networkChanged();
+        assertEquals("203.0.113.9:443", text(f.find()));
+        there.put("10.9.8.7:443", StationCheck.Answer.READY);
+        go.countDown();
+        pool.shutdown();
+        assertTrue(pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals("203.0.113.9:443", text(f.find()));
+        assertFalse(news.contains("10.9.8.7:443"));
+    }
+
+    /** The same network: the background try has found home while the lookup still waits for DNS. */
+    @Test(timeout = 10_000) public void aLookupDoesNotReplaceTheHomeAddressFoundWhileItRan() {
+        homeSavedAndAWayOutside();
+        vpn = true;
+        slow = 2000;
+        onDns = () -> { while (!news.contains("10.9.8.7:443")) Thread.onSpinWait(); };
+        StationFinder f = finder(true);
+        assertEquals("10.9.8.7:443", text(f.find()));
+        assertEquals("10.9.8.7:443", text(f.find()));
+        assertEquals(Collections.singletonList("10.9.8.7:443"), news);
+    }
+
+    @Test public void theSameWifiAgainAsksOnlyTheSavedAddressAndDns() {
+        homeSavedAndAWayOutside();
+        StationFinder f = finder(true);
+        f.find();
+        f.networkChanged();
+        asked.clear();
+        assertEquals("10.9.8.7:443", text(f.find()));
+        assertFalse(asked.contains("mdns"));
+        assertFalse(asked.contains("203.0.113.9:443"));
     }
 
     private void learnHome() {

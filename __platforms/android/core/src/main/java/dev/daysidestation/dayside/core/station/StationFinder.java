@@ -65,6 +65,21 @@ final class StationFinder {
     private long checkedAt = NEVER, searchedAt = NEVER, missedAt = NEVER;
     private Future<StationPlace> looking, searching;
     private boolean missing;
+    /** Counts network changes, and home addresses found: what a probe finds is judged by both as they were when it began. */
+    private int moves, homes;
+
+    private static final class Start {
+        final int moves, homes;
+        Start(int moves, int homes) { this.moves = moves; this.homes = homes; }
+    }
+
+    private synchronized Start start() { return new Start(moves, homes); }
+
+    /** Whether a device that leaves home changed network since: the answer belongs to the old one. Guarded by this. */
+    private boolean old(Start began) { return roams && began.moves != moves; }
+
+    /** Whether home was found since, on this network: that stays. Guarded by this. */
+    private boolean homeSince(Start began) { return roams && began.homes != homes; }
 
     StationFinder(String host, int port, File file, StationCheck check, Network network, ExecutorService pool,
                   LongSupplier clock, Consumer<StationPlace> moved, boolean roams) {
@@ -110,7 +125,7 @@ final class StationFinder {
             if (!roams || saved == null || current != null && current.home()
                     || clock.getAsLong() - searchedAt < VPN_HOMEWARD_MS) return;
         }
-        if (network.vpn()) search(VPN_HOMEWARD_MS);
+        if (network.vpn()) search(VPN_HOMEWARD_MS, start());
     }
 
     /** The last answer did not work: look again. */
@@ -118,49 +133,55 @@ final class StationFinder {
 
     /** This device is on another network, or back on one: everything may be tried again. */
     synchronized void networkChanged() {
+        moves++;
         checkedAt = NEVER;
         searchedAt = NEVER;
         missedAt = NEVER;
-        if (roams) current = null;
+        if (roams) { current = null; searching = null; }
     }
 
     private StationPlace lookOnce() {
-        StationPlace place = null;
-        try {
-            place = roams ? lookAway() : look();
-            return place;
-        } finally {
+        for (int turn = 1; ; turn++) {
+            Start began = start();
+            StationPlace place = null;
+            try { place = roams ? lookAway(began) : look(began); } catch (RuntimeException stopping) { /* Not found. */ }
             boolean news;
             synchronized (this) {
-                current = place;
+                boolean old = old(began);
+                if (old && turn < 3) continue;
                 looking = null;
+                // A network that keeps changing: not found, and the next caller looks at once.
+                if (old) return null;
+                if (homeSince(began)) place = current;
+                current = place;
                 if (place == null) missedAt = clock.getAsLong();
                 news = place == null && !missing;
                 missing = place == null;
             }
             // Said once, not at every try.
             if (news) moved.accept(null);
+            return place;
         }
     }
 
-    private StationPlace look() {
+    private StationPlace look(Start began) {
         List<StationPlace> known = new ArrayList<>();
         synchronized (this) { known.addAll(kept()); }
         Found kept = best(known, CHECK_MS);
-        if (kept != null && kept.ready) return settle(kept.place, null);
+        if (kept != null && kept.ready) return settle(kept.place, null, began);
         List<StationPlace> claims = network.announced();
         Found told = best(claims, CHECK_MS);
-        if (told != null && told.ready) return settle(told.place, claims);
+        if (told != null && told.ready) return settle(told.place, claims, began);
         // The station is there but not answering, as during a restart. Stay with it.
-        if (kept != null) return settle(kept.place, null);
-        if (told != null) return settle(told.place, claims);
+        if (kept != null) return settle(kept.place, null, began);
+        if (told != null) return settle(told.place, claims, began);
         Found answered = byName(get(pool.submit((Callable<List<String>>) network::resolve), OUTSIDE_MS));
         if (answered != null) {
             // It works from outside, so nothing waits. The way home is looked for meanwhile.
-            if (!answered.place.home()) search(HOMEWARD_MS);
-            return settle(answered.place, null);
+            if (!answered.place.home()) search(HOMEWARD_MS, began);
+            return settle(answered.place, null, began);
         }
-        Future<StationPlace> last = search(SEARCH_MS);
+        Future<StationPlace> last = search(SEARCH_MS, began);
         return last == null ? null : get(last, 20_000);
     }
 
@@ -170,7 +191,7 @@ final class StationFinder {
      * is never searched address by address. An address outside must serve: a certificate alone may be
      * a sign-in page or a refusal in front of the station. Over a VPN home gets longer to answer.
      */
-    private StationPlace lookAway() {
+    private StationPlace lookAway(Start began) {
         boolean local = network.local();
         StationPlace now;
         List<StationPlace> known;
@@ -181,25 +202,25 @@ final class StationFinder {
         if (now != null && !now.home()) {
             Found still = best(java.util.Collections.singletonList(now), OUTSIDE_MS);
             if (still != null && still.ready) {
-                if (local) search(HOMEWARD_MS);
-                return settle(now, null);
+                if (local) search(HOMEWARD_MS, began);
+                return settle(now, null, began);
             }
         }
         Future<List<String>> names = pool.submit((Callable<List<String>>) network::resolve);
         Found kept = best(known, CHECK_MS);
-        if (kept != null) return settle(kept.place, null);
+        if (kept != null) return settle(kept.place, null, began);
         Future<Found> later = known.isEmpty() || !network.vpn() ? null : pool.submit(() -> patiently(known));
         Found answered = byName(get(names, OUTSIDE_MS));
         if (answered != null && (answered.ready || answered.place.home())) {
-            if (local && !answered.place.home()) search(HOMEWARD_MS);
-            return settle(answered.place, null);
+            if (local && !answered.place.home()) search(HOMEWARD_MS, began);
+            return settle(answered.place, null, began);
         }
         if (!local) return null;
         Found woken = later == null ? null : get(later, 10_000);
-        if (woken != null) return settle(woken.place, null);
+        if (woken != null) return settle(woken.place, null, began);
         List<StationPlace> claims = network.announced();
         Found told = best(claims, CHECK_MS);
-        return told == null ? null : settle(told.place, claims);
+        return told == null ? null : settle(told.place, claims, began);
     }
 
     /** The home address kept from before, at each of its doors. Guarded by this. */
@@ -226,25 +247,27 @@ final class StationFinder {
     }
 
     /** The search under way, a new one, or null when the last one is too recent. */
-    private synchronized Future<StationPlace> search(long every) {
+    private synchronized Future<StationPlace> search(long every, Start began) {
+        if (old(began)) return null;
         if (searching != null) return searching;
         if (clock.getAsLong() - searchedAt < every) return null;
         searchedAt = clock.getAsLong();
+        Start now = start();
         searching = pool.submit(() -> {
             try {
                 if (roams) {
                     List<StationPlace> known;
                     synchronized (this) { known = kept(); }
                     Found home = best(known, VPN_TRIES_MS[0]);
-                    if (home != null && home.ready) return settle(home.place, null);
+                    if (home != null && home.ready) return settle(home.place, null, now);
                 }
                 List<StationPlace> claims = network.announced();
                 Found told = best(claims, CHECK_MS);
-                if (told != null) return settle(told.place, claims);
+                if (told != null) return settle(told.place, claims, now);
                 StationPlace found = roams ? null : anyNeighbour();
-                return found == null ? null : settle(found, null);
+                return found == null ? null : settle(found, null, now);
             } finally {
-                synchronized (this) { searching = null; }
+                synchronized (this) { if (!old(now)) searching = null; }
             }
         });
         return searching;
@@ -284,13 +307,17 @@ final class StationFinder {
         return here == null ? null : new Found(here, false);
     }
 
-    private StationPlace settle(StationPlace place, List<StationPlace> claims) {
+    /** The one way to an answer. Dropped (null) on another network; a home address found meanwhile stays the answer. */
+    private StationPlace settle(StationPlace place, List<StationPlace> claims, Start began) {
         boolean news;
         synchronized (this) {
+            if (old(began)) return null;
+            if (homeSince(began)) return current;
             news = !place.equals(current);
             current = place;
             checkedAt = clock.getAsLong();
             if (place.home()) {
+                homes++;
                 LinkedHashSet<Integer> doors = new LinkedHashSet<>(ports);
                 if (claims != null) for (StationPlace claim : claims) {
                     if (claim.address.equals(place.address) && doors.size() < MOST_PORTS) doors.add(claim.port);

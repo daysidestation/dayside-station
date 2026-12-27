@@ -121,6 +121,34 @@ public class BackendMediaApiTest {
         catch (MediaApi.Refused expected) { assertEquals(404, expected.status); }
     }
 
+    @Test public void aPlayFailureCarriesOnlyTheStatusAndAnswerKindAndHost() throws Exception {
+        for (int code : new int[]{401, 403, 429, 500, 502}) {
+            status = code;
+            body = "{\"error\":\"Insufficient permissions\",\"detail\":\"private response\"}";
+            try { api.play("plex:908", false); fail(); }
+            catch (MediaApi.Refused e) {
+                assertEquals(code, e.status);
+                assertEquals("api", e.answer);
+                assertEquals("kiosk.example", e.host);
+                assertFalse(e.toString(), e.toString().contains("private"));
+                assertFalse(e.toString(), e.toString().contains("908"));
+            }
+        }
+    }
+
+    @Test public void aForbiddenPageAndAnUnrecognizedObjectDoNotEstablishAStationRefusal() throws Exception {
+        status = 403;
+        for (String page : new String[]{"<html>Cloudflare</html>", "", "{\"message\":\"unknown\"}"}) {
+            body = page;
+            try { api.queue("plex:908"); fail(); }
+            catch (MediaApi.Refused e) {
+                assertEquals(403, e.status);
+                assertEquals("other", e.answer);
+                assertEquals("kiosk.example", e.host);
+            }
+        }
+    }
+
     @Test public void aRefusedSearchIsRefused() {
         status = 501;
         try {

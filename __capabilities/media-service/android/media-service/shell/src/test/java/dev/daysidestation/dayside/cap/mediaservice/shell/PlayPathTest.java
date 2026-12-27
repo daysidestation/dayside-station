@@ -219,6 +219,16 @@ public class PlayPathTest {
         assertEquals("a failed list after the track: nothing to add", FirstTap.Use.NONE, v.full(false));
     }
 
+    @Test public void bothPlayRequestsFailInEitherOrderAndTheListStillExplainsWhy() {
+        for (boolean listFirst : new boolean[]{false, true}) {
+            FirstTap tap = new FirstTap();
+            Throwable blocked = new BrowseAnswer.Failed("backend_refused", "refused");
+            assertEquals(FirstTap.Use.WAIT, listFirst ? tap.failedList(blocked) : tap.single(false, false));
+            assertEquals(FirstTap.Use.FAIL, listFirst ? tap.single(false, false) : tap.failedList(blocked));
+            assertSame(blocked, tap.failure());
+        }
+    }
+
     @Test public void theSpliceFindsThePlayingTrack() {
         List<String> ids = Arrays.asList("plex:1", "plex:2", "plex:3");
         assertEquals(1, FirstTap.spliceAt(ids, 1, "plex:2"));

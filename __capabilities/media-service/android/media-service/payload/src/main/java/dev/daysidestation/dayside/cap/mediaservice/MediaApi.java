@@ -7,6 +7,9 @@ interface MediaApi {
     /** A request the backend answered with a status that is not 2xx. The message is the route and the status, never an id. */
     final class Refused extends java.io.IOException {
         final int status;
+        /** For the phone's own failed-start line only. No path, query, response text or headers. */
+        final String answer;
+        final String host;
         /**
          * A 404 that is not home's own "not_found" answer: the route itself is not there (a
          * home older than it). Only the text route tells the two apart.
@@ -21,7 +24,15 @@ interface MediaApi {
         boolean later() { return status >= 500 || status == 401 || status == 403; }
         Refused(String route, int status) { this(route, status, false, ""); }
         Refused(String route, int status, boolean routeMissing, String why) {
+            this(route, status, routeMissing, why, "", "");
+        }
+        Refused(String route, int status, String answer, String host) {
+            this(route, status, false, "", answer, host);
+        }
+        private Refused(String route, int status, boolean routeMissing, String why, String answer, String host) {
             super(route + " answered " + status);
+            this.answer = answer;
+            this.host = host;
             this.status = status;
             this.routeMissing = routeMissing;
             this.why = why == null ? "" : why;

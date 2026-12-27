@@ -3085,7 +3085,7 @@ waiting:
   `reason` and Android's validated network, `FailureWords`). A saved list leads with the
   same row ("… · showing the last saved list"); the root's tabs never do, as a row would
   take a tab. Opening the row (id `retry:<level>`) asks home for that level again. 401 /
-  403 gives **Home refused this phone** instead of an old list. A later page with nothing
+  403 gives **Access denied** instead of an old list. A later page with nothing
   known, and failures that home's absence does not explain (`bad_request`,
   `not_configured`, `not_found`, an unreadable answer), are a library error as before.
 - **Deadline.** A list home has not answered in 6 s (`CAR_DEADLINE_MS`) is given the same
@@ -3165,7 +3165,24 @@ and picks the words (shell-kit `FailureWords`):
 | No validated network | "Offline · showing what's on this phone" |
 | Timeout, 5xx, home unreachable on a working network | "Home isn't answering" (with Retry; what was shown stays under it) |
 | 404 | "Not found at home" |
-| 401 / 403 | "Home refused this phone" |
+| 401 / 403 | "Access denied" |
+
+**A failed play in Now playing.** The player keeps the HTTP status separate from the
+payload's generic error. On the phone, the retry line shows the status, a short
+explanation, **Retry** when available and the station hostname. For example, a 403
+with an API error says **Access denied**. A 401 or 403 with an unexpected answer
+such as a block page says **Check VPN**. A 429 means too many requests. A 5xx
+indicates a service error. With no answer the phone distinguishes being offline
+from being unable to reach home. The hostname identifies the destination the
+phone requested. A proxy can answer at that same address.
+
+A failed start that still applies records one `media.start.failed` event in the
+existing phone telemetry queue for delivery when home is reachable. It records
+the bounded payload code and reason, `httpStatus` (zero when unknown), `answer`
+(`api` for an API-shaped error, `other` for another HTTP answer, empty when unknown)
+and `online` from Android. It omits the hostname, request path, item, headers and
+response text. Check the station's HTTP log at the time of the event before
+attributing a refusal to its access policy.
 
 **Search failover** (shell 208, `SearchRetry`, pure and clock-injected): a search whose
 answer did not come is never drawn as "No results" (that line is only a real empty answer

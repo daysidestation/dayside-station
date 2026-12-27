@@ -27,6 +27,8 @@ A phone or tablet that leaves home sets `station.roams: true` as well, which cha
   Android tries a direct connection by itself after a failed proxy; `CarriedOnly` refuses it.
 - With a VPN up, the home address gets up to six seconds more when the first try fails, because a VPN has to wake. While
   an outside address is in use, home is tried again every ten seconds beside it.
+- What a search finds counts only on the network it began on; after a change it looks again, three times at most. An
+  outside address never replaces the home address found while it was looked for.
 - If nothing answers, requests fail at once for ten seconds, or until the network changes.
 
 ## What counts as the station

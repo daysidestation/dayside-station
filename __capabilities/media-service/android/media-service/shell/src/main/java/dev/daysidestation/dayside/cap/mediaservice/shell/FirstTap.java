@@ -94,6 +94,19 @@ final class FirstTap {
         return Use.WAIT;
     }
 
+    // Either worker can be the one that learns both requests failed. Publish
+    // the list's explanation under the same lock as its result.
+    private Throwable listFailure;
+
+    synchronized Use failedList(Throwable problem) {
+        listFailure = problem;
+        return full(false);
+    }
+
+    synchronized Throwable failure() {
+        return listFailure != null ? listFailure : new IllegalStateException("nothing to play");
+    }
+
     synchronized Use full(boolean ok) {
         fullDone = true;
         fullOk = ok;

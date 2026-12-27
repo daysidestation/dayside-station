@@ -82,8 +82,62 @@ public class StartingTest {
         org.junit.Assert.assertEquals("home isn't answering", Starting.whyWords("unreachable", true));
         org.junit.Assert.assertEquals("offline", Starting.whyWords("unreachable", false));
         org.junit.Assert.assertEquals("home does not have it", Starting.whyWords("not_found", true));
-        org.junit.Assert.assertEquals("home refused this phone", Starting.whyWords("backend_refused", true));
+        assertEquals("home didn't return the item", Starting.whyWords("backend_refused", true));
         org.junit.Assert.assertEquals("", Starting.whyWords("", true));
+    }
+
+    private static PlayFailure startFailure(int status, String answer, String host) throws Exception {
+        String json = new org.json.JSONObject().put("ok", false).put("error", "backend_refused")
+                .put("reason", status == 401 || status == 403 ? "refused" : "home-error")
+                .put("status", status).put("answer", answer).put("host", host).toString();
+        try { TrackAnswer.parse(json); throw new AssertionError("failed play accepted"); }
+        catch (BrowseAnswer.Failed failure) { return PlayFailure.from(failure); }
+    }
+
+    @Test public void onlyAnAccessAnswerCanSayAccessWasDenied() throws Exception {
+        assertEquals("401 · Sign-in required · station.example", startFailure(401, "api", "station.example").line(true, false));
+        assertEquals("403 · Access denied · station.example", startFailure(403, "api", "station.example").line(true, false));
+        assertEquals("403 · Check VPN · station.example", startFailure(403, "other", "station.example").line(true, false));
+        assertEquals("429 · Too many requests · station.example", startFailure(429, "api", "station.example").line(true, false));
+        for (int code : new int[]{500, 502}) {
+            assertEquals(code + " · Service error · station.example", startFailure(code, "api", "station.example").line(true, false));
+        }
+        PlayFailure lost = PlayFailure.from(new BrowseAnswer.Failed("unreachable", "unreachable"));
+        assertEquals("Offline", lost.line(false, false));
+        assertEquals("Can't reach home", lost.line(true, false));
+    }
+
+    @Test public void theFailedStartKeepsItsOwnDetailOutOfOtherStartsAndTelemetry() throws Exception {
+        PlayFailure fail = startFailure(403, "other", "station.example");
+        Starting.noteFailure(871, fail);
+        Starting s = Starting.bare("local", "p:plex:34", 700);
+        s.fail(871, "backend_refused", true);
+        assertEquals("403 · Check VPN · Retry · station.example", s.failedLine(""));
+        s.fail(873, "backend_refused", true);
+        assertFalse(s.failedLine("").contains("station.example"));
+        String log = java.util.Arrays.toString(fail.fields(true));
+        assertTrue(log, log.contains("403") && log.contains("other"));
+        assertFalse(log, log.contains("station.example"));
+        for (String secret : new String[]{"user@station.example", "station.example/private", "station.example?token", "host\nline"}) {
+            assertFalse(startFailure(403, "other", secret).line(true, false).contains(secret));
+        }
+    }
+
+    @Test public void aLongTitleCannotPushTheRecoveryActionOffTheStatusLine() throws Exception {
+        PlayFailure detail = startFailure(429, "api", "station.example");
+        Starting.noteFailure(900, detail);
+        Starting s = new Starting("local", "p:plex:99", "A song with a very long name that no phone can show", "", "", 740);
+        s.fail(900, "backend_refused", true);
+        assertEquals("429 · Too many requests · Retry · station.example", s.failedLine(""));
+        assertFalse(s.failedLine("").contains(s.title));
+        assertTrue(s.retryable(901));
+    }
+
+    @Test public void aNewPayloadCannotWriteFreeTextIntoTheLogOrSession() throws Exception {
+        PlayFailure bad = PlayFailure.from(new BrowseAnswer.Failed("private field", "private reason"));
+        assertEquals("", bad.code);
+        assertFalse(java.util.Arrays.toString(bad.fields(true)).contains("private"));
+        assertFalse(PlayFailure.from(new BrowseAnswer.Failed("backend_refused", "home-error")).line(true, false).contains("refused"));
     }
 
     @Test public void whileStartingTheOldItemIsNeverShown() {

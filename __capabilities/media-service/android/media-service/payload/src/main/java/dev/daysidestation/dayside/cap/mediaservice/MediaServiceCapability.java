@@ -1246,6 +1246,13 @@ public final class MediaServiceCapability implements Capability {
             return failure(400, "bad_request");
         } catch (MediaApi.Refused answered) {
             Outcome o = answered.status == 404 ? failure(404, "not_found") : failure(502, "backend_refused");
+            // The port uses 502 for many different failures. Only a real HTTP
+            // answer knows its status. Keep the destination local to a play request.
+            if ("resolve".equals(Json.str(request, "op")) && !answered.answer.isEmpty()) {
+                try {
+                    o.body.put("status", answered.status).put("answer", answered.answer).put("host", answered.host);
+                } catch (org.json.JSONException impossible) { /* Strings and an integer. */ }
+            }
             return withReason(o, FailureReason.of(answered));
         } catch (IllegalStateException notConfigured) {
             return failure(503, "not_configured");
