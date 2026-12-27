@@ -115,12 +115,13 @@ export default function Upcoming() {
 
   useEffect(
     () => {
+      // An empty list has nothing to turn.
+      if (listItems.length === 0) return undefined;
       const interval = setInterval(() => {
         setIsMoving(true);
         setTimeout(() => {
-          setListItems(prev => {
-            return [...prev.slice(1), prev[0]];
-          });
+          // A refresh may have emptied it since the turn began.
+          setListItems(prev => (prev.length === 0 ? prev : [...prev.slice(1), prev[0]]));
           setIsMoving(false);
         }, animationDuration);
       }, cycleTimeMs);
