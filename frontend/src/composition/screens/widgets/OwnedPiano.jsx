@@ -49,6 +49,8 @@ export function PianoResumeOverlay() {
   const checked = useRef(null);
   useEffect(() => {
     if (!practice || checked.current === practice || !isCurrent()) return;
+    // An unrelated command can outlive the lookup. Try again when it leaves.
+    if (fullscreenComponent && fullscreenComponent !== OwnedPiano) return;
     checked.current = practice;
     if (!practice.checkpoint || fullscreenComponent || (widgets.get(grant)?.size && !pip.hasPip)) return;
     pip.drop?.(OwnedPiano);

@@ -11,6 +11,37 @@ score as an open passage roadmap and launches focused `ExerciseRun` training
 modules from it. Polish remains transport-driven and timing-aware; Perform
 remains presentation-only.
 
+## Office recovery
+
+The [screen pair](../devices/screen-pairs.md#who-is-in-charge) chooses the
+primary display. Only one page there can run the piano. The companion is optional.
+
+1. Allow four seconds of stable display state plus the next display poll.
+   The old page stops its exercise before releasing control. If it disappears,
+   the server waits for its six-second grant to expire. A server restart also
+   waits six seconds. A lit TV with a missing page still owns the display.
+   Reopen that page or turn the TV off to use the monitor.
+2. Dismiss any unrelated fullscreen activity when finished with it. Learn
+   restores the last confirmed learner, piece, passage, hands, coaching step,
+   tempo and retry count. After both pages lose contact beyond the grant
+   window or the household day changes, play the learner's displayed key.
+   Choosing a different learner starts a separate practice.
+3. Release every key and pedal. If the recorder has no recent input state,
+   tap and release a key. Repeat a missed release on the affected key or
+   pedal if needed. Wait for the start prompt, then start a fresh take.
+   A timed drill counts in again. Interrupted notes and grades are discarded.
+   A result already accepted by the station carries forward once.
+4. If the score changed or cannot load, read the notice and choose a piece
+   again. To leave deliberately, hold both end keys for two seconds and
+   choose Leave. This clears the resume checkpoint.
+
+For diagnosis, follow `screen-grant.owner`, `piano.teardown`,
+`screen-grant.issued` and `piano.resume.loaded` by `sessionId`. The
+`generation` changes at takeover. A late save from the old generation
+can produce `piano.paired-practice.rejected`. For repeated failures on
+the new generation check station pairing, learner access and
+`piano.resume.failed` before retrying.
+
 ## Chrome layout
 
 - **Top:** the standard always-on breadcrumb (`PianoChrome`) — `🎹 › Sheet

@@ -25,10 +25,14 @@ show what goes with the other, and logs `screen.companion.unread` with status 40
 | `on` | The house says it has power, and its machine says it is connected | The TV |
 | `off` | The house says so | The monitor |
 | `no-picture` | It has power and its machine does not see it | The monitor |
-| `unknown` | One of the two has not said lately | Whoever was |
+| `unknown` | One of the two has not said lately | Last confirmed display. Piano waits if none has been confirmed |
+| `on` with the TV page closed | The display still has picture | The TV. The monitor stays passive until the display state changes |
 
 - A change counts after four seconds, so a flicker does nothing.
-- An exercise, a game or a recording on the monitor cannot move. The TV waits until it ends. Each says so itself, by
+- Office piano Learn follows the display change even during a take. The new primary
+  [restores the last confirmed exercise](../piano/sheet-music-player.md#office-recovery) at a fresh start.
+  Its companion can show notes or a score without running a second piano.
+- Other exercises, games and recordings that hold the monitor stay there. The TV waits for them to end. They signal this by
   [leaving `move` out of its actions](device-snapshot.md#contexts).
 - The power is read every three seconds, only while one of the two machines reports.
 

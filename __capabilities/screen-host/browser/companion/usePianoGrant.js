@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { standalone } from '../piano.mjs';
@@ -31,7 +31,11 @@ export function usePianoGrant(deviceId, pair) {
   const [lease, setLease] = useState(null);
   const { epoch, revision, ready, lead, paired } = pair;
   const eligible = Boolean(deviceId && paired && ready && lead && epoch && Number.isInteger(revision));
-  const active = eligible && lease?.key === JSON.stringify([deviceId, epoch, revision]) ? lease : null;
+  // Display reports also advance revision during the four-second stability
+  // window. Only a change of eligibility, device or epoch ends the lease.
+  const latestRevision = useRef(revision);
+  useLayoutEffect(() => { latestRevision.current = revision; }, [revision]);
+  const active = eligible && lease?.key === JSON.stringify([deviceId, epoch]) ? lease : null;
 
   // Acknowledge only after React has flushed the removed widget's passive
   // cleanups (including MIDI subscriptions, publications and audio schedulers).
@@ -83,8 +87,11 @@ export function usePianoGrant(deviceId, pair) {
         return;
       }
       if (!live || mine !== turn) return;
+      // Ignore a reply overtaken by a display report. Keep the original
+      // expiry until a response for the current revision arrives.
+      if (answer?.epoch === epoch && answer.revision < latestRevision.current) return;
       if (remaining() <= 0 || (prior && !prior.isCurrent()) ||
-          answer?.epoch !== epoch || answer?.revision !== revision || answer.instanceId !== instance() ||
+          answer?.epoch !== epoch || answer?.revision !== latestRevision.current || answer.instanceId !== instance() ||
           !answer.generation || !answer.sessionId || answer.ttlMs !== 6000 ||
           (prior && (prior.grant.generation !== answer.generation || prior.grant.sessionId !== answer.sessionId))) {
         stop();
@@ -94,7 +101,7 @@ export function usePianoGrant(deviceId, pair) {
       if (!prior) {
         const { instanceId, sessionId, generation, ttlMs } = answer;
         const next = {
-          key: JSON.stringify([deviceId, epoch, revision]),
+          key: JSON.stringify([deviceId, epoch]),
           mode: 'primary', grant: { instanceId, sessionId, generation, ttlMs },
           isCurrent: (aheadMs = 0) => live && current === next && timeLeft() > Math.max(0, aheadMs),
         };
@@ -108,7 +115,7 @@ export function usePianoGrant(deviceId, pair) {
     queueMicrotask(() => { if (live) pulse(); });
     const timer = setInterval(pulse, PERIOD);
     return () => { live = false; stop(); clearInterval(timer); };
-  }, [deviceId, paired, eligible, epoch, revision]);
+  }, [deviceId, paired, eligible, epoch]);
 
   if (!deviceId || paired === false) return standalone;
   if (!paired || !ready) return waiting;
