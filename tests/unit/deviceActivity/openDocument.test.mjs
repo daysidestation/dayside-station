@@ -67,3 +67,17 @@ it('one progress reaches a reader: the preferred one, else the first', () => {
   expect(station({ ...open(), progress: [pages, { ...clock, preferred: true }] })(reader()).progress).toEqual([{ ...clock, preferred: true }]);
   expect(station({ ...open(), progress: [] })(reader()).progress).toEqual([]);
 });
+
+it('after the station restarts, a document still stands before the player that holds it', () => {
+  const player = (id) => ({ id, schema: 'media.playback', version: 1, label: 'Playback', primary: false, foreground: true, payload: { sessionId: 's', state: 'paused',
+    position: 0, currentItem: { contentId: 'komga:book', format: 'readable_paged', title: 'August 2010' }, queue: { items: [], currentIndex: -1, upNextCount: 0 },
+    config: { shuffle: false, repeat: 'off', shader: null, volume: 30, playbackRate: 1 }, meta: { ownerId: 'den', updatedAt: new Date().toISOString() } } });
+  // The first report after a restart starts both at the same moment, so their IDs must not decide.
+  for (const id of ['a', 'z']) {
+    const service = new DeviceActivityService({ acceptsPublisher: () => true });
+    const lease = service.open({ deviceId: 'den', connectionId: 'one', slot: 'browser', instanceId: 'page', generation: 1 });
+    service.replace(lease, 1, { mode: 'full', observedAt: Date.now(), activities: [player(id), { ...open(), primary: false }] });
+    const [main] = service.summary('den', reader()).activities;
+    expect([id, main.schema, main.progress]).toEqual([id, 'reading.session', [pages]]);
+  }
+});
