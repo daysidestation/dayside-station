@@ -17,7 +17,7 @@ import androidx.media3.common.Player;
  *   <li>Home cannot be reached (connection failed or timed out, or a web page came in the item's place, MediaHttp), or answers a 5xx or a 401/403/408/429:
  *       stay on the item at its position, show {@link #LOST} (no answer) or {@link #HOME_REFUSED}
  *       (an HTTP status, so home was reached), and prepare again after
- *       2, 5, 10 and 30 s, then every 30 s while the session lives. The player keeps
+ *       2 and 5 s, every 10 s for five minutes, then every 30 s while the session lives. The player keeps
  *       playWhenReady through an error, so a retry that works plays on where it was.</li>
  * </ul>
  *
@@ -30,6 +30,8 @@ final class PlaybackRecovery {
 
     static final int MAX_SKIPS = 3;
     static final long[] RETRY_MS = { 2_000, 5_000, 10_000, 30_000 };
+    /** How many tries, about five minutes of them, before the wait grows to the last step. */
+    private static final int SOON = 30;
     /** Nothing came back from home: the connection failed or timed out. */
     static final String LOST = "Lost connection to home · will resume";
     /** Home answered, with an HTTP error (a 5xx, a 401/403/408/429): it is there, it did not send the item. Held and retried. */
@@ -130,10 +132,10 @@ final class PlaybackRecovery {
     /** The wait before the next retry of a held item; counts the retry. */
     long nextRetryMs() { return retryDelayMs(retries++); }
 
-    /** 2, 5, 10, 30 s, then 30 s for good. */
+    /** 2 and 5 s, then 10 s for the first five minutes, then 30 s for good. */
     static long retryDelayMs(int attempt) {
         if (attempt < 0) attempt = 0;
-        return RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
+        return attempt >= SOON ? RETRY_MS[3] : RETRY_MS[Math.min(attempt, 2)];
     }
 
     /** Something played: the counts and the line start again. */

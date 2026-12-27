@@ -21,6 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 
 /**
@@ -67,6 +68,9 @@ public final class StationRoute {
         stop();
         StationRoute route = new StationRoute(file, origin, roams, log);
         running = route;
+        // Once for the process: the way is asked at every connection.
+        SSLSocketFactory now = HttpsURLConnection.getDefaultSSLSocketFactory();
+        if (!(now instanceof CarriedOnly)) HttpsURLConnection.setDefaultSSLSocketFactory(new CarriedOnly(now, StationRoute::carriedOnly));
         route.sync();
     }
 
@@ -89,6 +93,12 @@ public final class StationRoute {
 
     /** Whether this device leaves home: then the station is reached through the carrier or not at all. */
     public static boolean leavesHome() { StationRoute route = running; return route != null && route.roams.get(); }
+
+    private static boolean carriedOnly(String host) {
+        StationRoute route = running;
+        Way w = route == null ? null : route.way;
+        return w != null && w.host.equalsIgnoreCase(host) && route.roams.get();
+    }
 
     /** For the web host: { "host:port" to carry, the carrier's port on this device }, or null for none. */
     public static String[] forPage() {
@@ -186,6 +196,7 @@ public final class StationRoute {
                     && w.port == (uri.getPort() < 0 ? 443 : uri.getPort())) {
                 Proxy carried = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", w.door));
                 // Away from home, straight on is the address DNS gives, which the carrier has just found not to serve.
+                // HttpsURLConnection tries it all the same: CarriedOnly refuses it.
                 return roams.get() ? Collections.singletonList(carried) : Arrays.asList(carried, Proxy.NO_PROXY);
             }
             ProxySelector other = before;

@@ -2400,9 +2400,10 @@ and the screen remote.
   401, 403, 408 or 429: the player stays on the item at its position, Now playing's status
   line reads "Lost connection to home · will resume" when nothing came back, or "Home
   couldn't send this · trying again" when home answered with an HTTP status (it is there;
-  phone 361 said Lost connection for a 502 home sent), and the item is prepared again after 2, 5, 10
-  and 30 s, then every 30 s while the session lives; it plays on where it was if it was
-  playing. The item itself will not play (a decode or format error, a 404 or 410 for it):
+  phone 361 said Lost connection for a 502 home sent), and the item is prepared again after 2 and
+  5 s, every 10 s for five minutes, then every 30 s while the session lives, and at once
+  when the network comes back; it plays on where it was if it was playing. A web page in
+  place of the item (a sign-in page away from home) is a lost connection too (`MediaHttp`). The item itself will not play (a decode or format error, a 404 or 410 for it):
   the player skips to the next item, at most 3 in a row, then stops on the item with
   "This item won't play · 3 in a row didn't, so playback stopped"; one item that plays
   resets the count. A paused item or the last one is not skipped past ("This item won't

@@ -138,6 +138,25 @@ public class StationCarrierTest {
         }
     }
 
+    /** Android tries the station's outside address by itself when the carrier found no way (2026-12-27, on an emulator). */
+    @Test(timeout = 10_000) public void aDeviceThatLeavesHomeNeverGoesStraightToTheStation() throws Exception {
+        CarriedOnly only = new CarriedOnly(tls.getSocketFactory(), "station.test"::equals);
+        only.createSocket(connected("127.0.0.1"), "station.test", 443, true).close();
+        only.createSocket(connected("127.0.0.1"), "other.test", 443, true).close();
+        for (String to : new String[] { "203.0.113.9", "10.0.0.5" }) {
+            assertThrows(java.net.ConnectException.class, () -> only.createSocket(connected(to), "station.test", 443, true));
+        }
+        assertThrows(java.net.ConnectException.class, () -> only.createSocket("station.test", 443));
+    }
+
+    /** A connected socket that says it leads to {@code address}. */
+    private Socket connected(String address) throws Exception {
+        InetAddress says = InetAddress.getByName(address);
+        Socket s = new Socket() { @Override public InetAddress getInetAddress() { return says; } };
+        s.connect(new InetSocketAddress("127.0.0.1", station.getLocalPort()));
+        return s;
+    }
+
     @Test(timeout = 10_000) public void reachesNothingButTheStation() throws Exception {
         try (StationCarrier carrier = carrier(place())) {
             for (String[] c : new String[][] { { "CONNECT other.test:443 HTTP/1.1", "403" }, { "CONNECT station.test:22 HTTP/1.1", "403" },
