@@ -17,6 +17,9 @@ permissions:
 - {"id":"agents.lifeplan-guide.run.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
 - {"id":"agents.lifeplan-guide.run-stream.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
 - {"id":"agents.lifeplan-guide.run-background.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":"subject"}
+- {"id":"agents.paged-media-toc.run.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
+- {"id":"agents.paged-media-toc.run-stream.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
+- {"id":"agents.paged-media-toc.run-background.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
 - {"id":"agents.list.read","serviceId":"agents","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
 - {"id":"agents.assignments.read","serviceId":"agents","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
 - {"id":"agents.assignment.write","serviceId":"agents","resourceType":"person","scope":"person","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":"subject"}
@@ -258,6 +261,45 @@ operations:
     security: [{"session":[]},{"sessionCookie":[]}]
     requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"What should I plan for tomorrow?","context":{"userId":"member-1"},"threadId":"evening"}}}}}}
     responses: {"202":{"description":"The run was started","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["lifeplan-guide"]},"taskId":{"type":"string"},"status":{"enum":["accepted"]}},"required":["agentId","taskId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"lifeplan-guide","taskId":"task-1","status":"accepted"}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run could not be started"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/paged-media-toc/run"
+  variant: ""
+  operationId: agents.paged-media-toc.run.post
+  action: agents.paged-media-toc.run.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.paged-media-toc.run.write"}
+  http:
+    description: "Index the household's magazine contents using the signed-in administrator's own agent memory. Wait for the result."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"Index the contents of magazines waiting for review.","context":{"userId":"admin-1"},"threadId":"contents"}}}}}}
+    responses: {"200":{"description":"The finished answer","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["paged-media-toc"]},"output":{},"toolCalls":{"type":"array","items":{}}},"required":["agentId","toolCalls"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"paged-media-toc","output":"Indexed two issues.","toolCalls":[]}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run failed"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/paged-media-toc/run-stream"
+  variant: ""
+  operationId: agents.paged-media-toc.run-stream.post
+  action: agents.paged-media-toc.run-stream.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.paged-media-toc.run-stream.write"}
+  http:
+    description: "Index the household's magazine contents using the signed-in administrator's own agent memory. Stream the result."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"Index the contents of magazines waiting for review.","context":{"userId":"admin-1"},"threadId":"contents"}}}}}}
+    responses: {"200":{"description":"Server-sent events. Each data line is one JSON chunk with a type; the last is done, or error when the run failed part way.","content":{"text/event-stream":{"schema":{"type":"string"},"examples":{"sample":{"value":"data: {\"type\":\"text-delta\",\"text\":\"Indexed\"}\n\ndata: {\"type\":\"done\"}\n\n"}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"}}
+- surfaceId: http.agents
+  channel: http
+  operation: "POST /api/v1/agents/paged-media-toc/run-background"
+  variant: ""
+  operationId: agents.paged-media-toc.run-background.post
+  action: agents.paged-media-toc.run-background.write
+  access: protected
+  registeredDispatch: {"owner":"agents","kind":"command","effectTarget":"agents.paged-media-toc.run-background.write"}
+  http:
+    description: "Start indexing the household's magazine contents using the signed-in administrator's own agent memory. Return the task ID."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AgentRunRequest"},"examples":{"sample":{"value":{"input":"Index the contents of magazines waiting for review.","context":{"userId":"admin-1"},"threadId":"contents"}}}}}}
+    responses: {"202":{"description":"The run was started","content":{"application/json":{"schema":{"type":"object","properties":{"agentId":{"enum":["paged-media-toc"]},"taskId":{"type":"string"},"status":{"enum":["accepted"]}},"required":["agentId","taskId","status"],"additionalProperties":false},"examples":{"sample":{"value":{"agentId":"paged-media-toc","taskId":"task-1","status":"accepted"}}}}}},"400":{"description":"No input was given","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"input is required"}}}}}},"401":{"description":"Current account session required"},"403":{"description":"Current personal grant refused, or the request names somebody else"},"404":{"description":"Something the run needs was not found","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"],"additionalProperties":false},"examples":{"sample":{"value":{"error":"Agent not found"}}}}}},"500":{"description":"The run could not be started"}}
 - surfaceId: http.ai
   channel: http
   operation: "GET /v1/models"

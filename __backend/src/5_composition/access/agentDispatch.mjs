@@ -1,3 +1,4 @@
+import { nativeAgentRun } from './routerPolicies.mjs';
 import { authorizeSatelliteRequest } from '../../../../__capabilities/agent-runtime/server/api/middlewares/satelliteBearerAuth.mjs';
 
 const safe = key => typeof key === 'string' && key !== 'default' && /^[a-zA-Z0-9_-]{1,120}$/.test(key);
@@ -23,7 +24,8 @@ export function agentBinding(path, policy) {
   if (policy.owner === 'health-coach' && path === '/api/v1/admin/health-coach/members/:username/config/:document') return coach;
   if (policy.owner !== 'agents') return false;
   if (/^\/api\/v1\/agents\/:agentId\/memory\/:userId(?:\/:key)?$/.test(path)) return memory;
-  if (/^\/api\/v1\/agents\/(echo|health-coach|lifeplan-guide)\/run(-stream|-background)?$/.test(path)) return run;
+  const execution = nativeAgentRun(path);
+  if (execution && policy.id === execution.id && policy.kind === execution.kind && policy.authority === execution.authority) return run;
   if (path === '/api/v1/agents/:agentId/assignments/:assignmentId/run') return assignment;
   return false;
 }

@@ -102,6 +102,33 @@ Scoped learning preparation resolves the signed-in person's current membership b
 
 The four GET and HEAD image and voice selectors declare protected access with `registeredDispatch.conditionalPolicy: learning-asset-visibility`. The compiler accepts open/session proof for this specific policy only when the inherited dispatcher attests the actual mounted `learningAssetBinding` handler and its original data projection. The guard resolves visibility against legacy, private and released asset records, revalidates the current household and account membership for private media, and returns 404 on visibility refusal. The OpenAPI security alternatives include anonymous access for a released or legacy asset. The `x-dayside-iam` variant and permission operation record carry the conditional policy ID. Other protected operations still require authenticated security and cannot use open proof.
 
+### Indexing magazine contents
+
+The [agent runtime](../../../__capabilities/agent-runtime/api.contract.yml)
+registers the magazine indexer when the installation has an AI gateway
+and Komga access. The three POST operations under
+`/api/v1/agents/paged-media-toc/` use separate permissions.
+
+| Operation | Permission |
+| --- | --- |
+| `run` | `agents.paged-media-toc.run.write` |
+| `run-stream` | `agents.paged-media-toc.run-stream.write` |
+| `run-background` | `agents.paged-media-toc.run-background.write` |
+
+Indexing changes a shared library and uses personal agent memory. The access
+check requires a signed-in administrator with the matching grant on their own
+person ID. Supply that ID in `context.userId`. Only an optional `threadId` may
+accompany it in `context`. Each thread belongs to one household, agent and
+person. No role receives these grants by default. Household permission
+patterns do not include personal grants.
+
+In Warn the judge records the result without changing what the route allows.
+A script name cannot stand in for the session or select a memory owner.
+The two-household installation refuses credentials with no household ID.
+The inventory also captures the single-household registration alongside
+the profile editor. It mounts the real router with an inert Komga client
+on loopback and opens no listener. No library or model is contacted.
+
 ### Browser entry declarations
 
 The [browser owner manifest](../../../frontend/api.contract.yml) lists each reviewed SPA shell, nested Admin entry and registered screen app. Entry metadata records the rendered component, enclosing SetupCheck boundary, AuthGate scoped-only and legacy-boundary settings, resource type, scope and proof. Unknown gate props, unresolved spreads and unexpected component overrides leave the route unclassified. The Vite build emits the actual route and renderer inventory for installed reconciliation. Changes to the route, renderer or production availability require a matching reviewed declaration. The Admin permission explicitly permits the browser owner to reference its existing action.
