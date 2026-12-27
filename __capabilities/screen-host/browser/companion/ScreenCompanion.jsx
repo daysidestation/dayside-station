@@ -75,8 +75,9 @@ function useNoKeys(deaf) {
  * @param {object} pair from useScreenPair
  * @param {{ Component, accepts }} [follow] draws a document's place; `accepts(place)` says whether it can
  * @param {Record<string, React.ComponentType>} [live] by activity name: shows what is being played, with no document
+ * @param {(view: string) => void} [onView] told which view is up
  */
-export function ScreenCompanion({ pair, follow = null, live = null }) {
+export function ScreenCompanion({ pair, follow = null, live = null, onView = null }) {
   const beside = pair.paired && !pair.lead;
   const frame = useOtherScreen(pair.other, beside);
   const [shown, setShown] = useState({ view: 'own', activity: null });
@@ -103,6 +104,7 @@ export function ScreenCompanion({ pair, follow = null, live = null }) {
   const view = beside ? shown.view : 'own';
   const { activity } = shown;
   useEffect(() => { if (pair.paired) getLogger().child({ component: 'screen-companion' }).info('screen.companion.view', { view }); }, [view, pair.paired]);
+  useEffect(() => { onView?.(view); }, [view, onView]);
   const mark = MARKS[view];
   useEffect(() => {
     if (!mark) return undefined;

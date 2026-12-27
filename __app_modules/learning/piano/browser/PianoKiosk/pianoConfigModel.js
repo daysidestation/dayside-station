@@ -243,6 +243,7 @@ export function resolvePianoConfig(raw, pianoId, context = {}) {
     inactivityMinutes: p.inactivityMinutes ?? shared.inactivityMinutes ?? PIANO_CONFIG_DEFAULTS.inactivityMinutes,
     whoIsPlayingMinutes: p.whoIsPlayingMinutes ?? shared.whoIsPlayingMinutes ?? PIANO_CONFIG_DEFAULTS.whoIsPlayingMinutes,
     autoRecord: resolveAutoRecord(shared, p),
+    refreshWhenIdle: (p.refreshWhenIdle ?? shared.refreshWhenIdle) === true,
     games: p.games ?? shared.games ?? null,
     screensaver: resolveScreensaver(shared, p),
     curfew: resolveCurfew(shared, p),

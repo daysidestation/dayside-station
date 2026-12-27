@@ -18,6 +18,7 @@ import HRSimTrigger from "./nav/HRSimTrigger.jsx";
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
 import { GarageHumanActivityPublisher } from "./GarageHumanActivityPublisher.jsx";
+import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
 import { getModuleManifest } from "./index.js";
 import { parseDirectLaunch } from "./widgets/EmulatorGame/directLaunch.js";
 import { FitnessProvider } from "./context/FitnessContext.jsx";
@@ -1748,6 +1749,7 @@ const FitnessApp = () => {
           {/* A browser with no fleet identity is not controllable, and still says what it is running. */}
           {!FLEET_DEVICE_ID && <DeviceStatePublisher appId="fitness" />}
           <FitnessAudienceDeclarer />
+          <FitnessRefresh enabled={fitnessConfiguration?.fitness?.refresh_when_idle === true} atMenu={currentView === 'menu'} />
           {urlInitialized && <GarageHumanActivityPublisher
             deviceId={FLEET_DEVICE_ID}
             emulationOpen={currentView === 'module' && activeModule?.id === 'emulator'}
@@ -2024,6 +2026,14 @@ const FitnessAudienceDeclarer = () => {
   const active = useFitnessSelector(c => c?.isSessionActive);
   const roster = useFitnessSelector(c => c?.participantRoster, sameRoster);
   return <WorkoutPublisher session={active ? session : null} roster={roster} />;
+};
+
+// A workout, a strap somebody is wearing, or anything but the menu keeps the page as it is.
+const FitnessRefresh = ({ enabled, atMenu }) => {
+  const busy = useFitnessSelector((c) => (c?.isSessionActive ? 'workout'
+    : c?.activeHeartRateParticipants?.length ? 'heart-rate' : c?.activeApp || c?.overlayApp ? 'module' : null));
+  return <ScreenRefresh enabled={enabled && !!FLEET_DEVICE_ID} deviceId={FLEET_DEVICE_ID} home="fitness"
+    busy={busy ?? (atMenu ? null : 'open')} />;
 };
 
 // Modules/challenges consume FitnessContext events; this bridge also exposes
