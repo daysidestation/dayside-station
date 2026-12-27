@@ -18,6 +18,26 @@ const moduleLog = () => (_log ??= getLogger().child({ component: 'emulator-engin
 const FRAME_INTERVAL_MS = 16;
 const WAIT_FRAMES_CAP_MS = 3000;
 
+// EmulatorJS 4.2.3 emits browser indices but these listeners subscript a
+// sorted, compact list. Disconnect already searches that list by browser
+// index. Keep it and the stable id_index port keys in browser coordinates.
+const compactPadEvents = new Set(['connected', 'buttondown', 'buttonup', 'axischanged']);
+const patchedPadHandlers = new WeakSet();
+
+function routeCompactPads(instance) {
+  const handler = instance?.gamepad;
+  if (instance?.ejs_version !== '4.2.3' || typeof handler?.dispatchEvent !== 'function'
+    || !Array.isArray(handler.gamepads) || patchedPadHandlers.has(handler)) return;
+  const dispatch = handler.dispatchEvent;
+  handler.dispatchEvent = function (name, event) {
+    if (!compactPadEvents.has(name)) return dispatch.call(this, name, event);
+    const index = this.gamepads.findIndex(pad => pad && pad.index === event.gamepadIndex);
+    if (index < 0) return; // An input left over from a removed pad has no player.
+    return dispatch.call(this, name, index === event.gamepadIndex ? event : { ...event, gamepadIndex: index });
+  };
+  patchedPadHandlers.add(handler);
+}
+
 function clamp01(v) {
   if (typeof v !== 'number' || Number.isNaN(v)) return 0;
   return Math.max(0, Math.min(1, v));
@@ -103,6 +123,7 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
         if (generation !== bootGeneration) { emu?.pause?.(); throw new Error('Emulator boot cancelled'); }
         if (checkpointProvenance) { emu?.pause?.(); assertProtectedBoot(emu, ownedAssets); }
         instance = emu;
+        routeCompactPads(instance);
         ready = true;
         memoryExport = Boolean(memoryCore);
         if (checkpointProvenance) checkpointBridge = createNativeCheckpointBridge({ instance, provenance: checkpointProvenance, cryptoImpl });
@@ -630,6 +651,7 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
     restorePortControls();
     let claimed = 0;
     try {
+      routeCompactPads(instance);
       const selection = instance.gamepadSelection;
       const pads = instance.gamepad?.gamepads;
       if (!Array.isArray(selection) || !Array.isArray(pads)) {
