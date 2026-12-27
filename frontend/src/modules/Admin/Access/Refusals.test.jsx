@@ -11,7 +11,7 @@ import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
-import { REREAD_AFTER_MS, ago, cautions, classesOf, refusalsPath, shortReason } from './Refusals.jsx';
+import { REREAD_AFTER_MS, ago, callersOf, cautions, classesOf, refusalsPath, shortReason } from './Refusals.jsx';
 import { REFUSAL_KINDS, fixtureModel, fixtureNotJudged, policyNow, refusalsFixture, refusalsUnavailable, resetFixtures, setWarningClasses } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
@@ -279,6 +279,39 @@ it('makes the Warnings page of the four classes when the server classes them, ea
   expect(within(rows[0]).getAllByText(/^Next: Review who asked and what they requested\. Leave the refusal in place if it is intended\.$/)).toHaveLength(1);
   // The two lists by who and by API are not repeated beside the classes.
   expect(within(block()).queryByRole('heading', { name: /By who/ })).toBeNull();
+});
+
+it('names the first three who would be refused without a click, each the way to its warnings, then the way to the rest', () => {
+  setWarningClasses(true);
+  open(<WarningsPage />, '/admin/access/warnings?since=3d', '/admin/access/warnings');
+  const report = refusalsFixture({ since: '3d', limit: 500, classes: true });
+  const { callers } = callersOf(classesOf(report).find(row => row.classification === 'real_refusal'));
+  const lines = within(screen.getByRole('list', { name: 'Would be refused: who asked most' })).getAllByRole('listitem');
+  expect(lines).toHaveLength(Math.min(3, callers.length) + (callers.length > 3 ? 1 : 0));
+  expect(lines[0].textContent).toContain(`${callers[0].count.toLocaleString()} request`);
+  const [first] = callers;
+  expect(new URLSearchParams(lines[0].querySelector('a').getAttribute('href').split('?')[1]).get('who')).toBe(`${first.callerKind}:${first.callerId ?? ''}`);
+  // The period chosen stays, and pressing one shows its warnings alone.
+  fireEvent.click(lines[0].querySelector('a'));
+  expect(within(block()).getByRole('combobox', { name: 'Class' }).value).toBe('real_refusal');
+  expect(asked().at(-1) + asked().at(-2)).toContain('since=3d');
+  expect(within(block()).getByText(/^[\d,]+ requests? in \d+ warnings? match\.$/)).toBeTruthy();
+});
+
+it('counts who a class is about from what the report lists, and says at least when it left some out', () => {
+  const row = (callerId, count, operationId, callerKind = 'service') => ({ callerKind, callerId, count, operationId, classification: 'real_refusal' });
+  const listed = [row('relay', 5, 'a'), row('relay', 4, 'b'), row(null, 7, 'a', 'anonymous'), row('tablet', 6, 'a', 'screen'), row('one', 1, null, 'person')];
+  expect(callersOf({ listed, kinds: 5 })).toEqual({ whole: true, callers: [
+    { callerKind: 'service', callerId: 'relay', count: 9, apis: 2 }, { callerKind: 'anonymous', callerId: null, count: 7, apis: 1 },
+    { callerKind: 'screen', callerId: 'tablet', count: 6, apis: 1 }, { callerKind: 'person', callerId: 'one', count: 1, apis: 0 }] });
+  const show = kinds => {
+    cleanup();
+    open(<WarningsPage />, '/admin/access/warnings', '/admin/access/warnings', { [REFUSALS]: { ...refusalsFixture({ limit: 500, classes: true }), kinds: listed, classTotals: [{ classification: 'real_refusal', kinds, count: 23 }] } });
+    return within(screen.getByRole('list', { name: 'Would be refused: who asked most' })).getAllByRole('listitem').map(line => line.textContent);
+  };
+  expect(show(5)).toEqual([expect.stringMatching(/relay9 requests, 2 APIs$/), 'Nobody signed in7 requests, 1 API', expect.stringMatching(/6 requests, 1 API$/), 'and 1 more']);
+  // A list the server cut cannot say how many more there are.
+  expect(show(9).slice(1)).toEqual(['Nobody signed inat least 7 requests, 1 API', expect.stringMatching(/at least 6 requests, 1 API$/), 'All 9 warnings']);
 });
 
 it('falls back to who and which API when the server does not class its warnings, and names the classes on an entity’s page when it does', () => {

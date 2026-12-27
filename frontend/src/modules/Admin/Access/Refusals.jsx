@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { EntityLink, Figure, Figures, PagedRows, Pager, Section, soft } from './EntityPage.jsx';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ACCESS_API, MODE_PATH, linkTo } from './accessLinks.js';
 import { COMMON, HEADING, KIND, LOG_NAME, REFUSAL, WARN, WARNING_CLASS, WARNING_CLASS_ORDER, WORD, capital, sinceWords, momentWords } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
@@ -155,11 +155,50 @@ export function classesOf(report) {
     .map(row => ({ ...row, listed: (report.kinds ?? []).filter(kind => kind.classification === row.classification) }));
 }
 
+const TOP = 3;
+/**
+ * Who a class of warnings is mostly about: its callers, the most requests first, each with how many requests on how
+ * many APIs. `whole` is false when the report left warnings of the class out, so the figures are the least they can be.
+ */
+export function callersOf({ listed, kinds }) {
+  const found = new Map();
+  for (const kind of listed) {
+    const row = found.get(whoKeyOf(kind)) ?? { callerKind: kind.callerKind, callerId: kind.callerId ?? null, count: 0, apis: new Set() };
+    row.count += kind.count;
+    // Live messages the log could not place name no API, so they count as none.
+    if (kind.operationId ?? kind.route) row.apis.add(kind.operationId ?? kind.route);
+    found.set(whoKeyOf(kind), row);
+  }
+  return { whole: listed.length >= kinds, callers: [...found.values()].map(row => ({ ...row, apis: row.apis.size })).sort((a, b) => b.count - a.count) };
+}
+
+/** The first few callers of a class without opening it, each the way to its warnings, then the way to all of them. */
+function TopCallers({ row, share }) {
+  const [params] = useSearchParams();
+  const nameOf = useNameOf();
+  const { whole, callers } = callersOf(row);
+  if (!callers.length) return null;
+  const to = who => { const next = new URLSearchParams(params); next.set('class', row.classification); if (who) next.set('who', who); return { search: `?${next}` }; };
+  const named = caller => (caller.callerId ? nameOf(caller.callerKind, caller.callerId) ?? caller.callerId : REFUSAL.who[caller.callerKind] ?? UNRECORDED[caller.callerKind] ?? REFUSAL.somebody);
+  const top = callers.slice(0, TOP).map(caller => ({ ...caller, name: named(caller) }));
+  // Two that share a name are told apart by their ids.
+  const twice = name => top.filter(caller => caller.name === name).length > 1;
+  const rest = callers.length - top.length;
+  return <ul className="access-classes__top" style={{ '--share': share }} aria-label={REFUSAL.topOf(classWord(row.classification))}>
+    {top.map(caller => <li key={whoKeyOf(caller)}>
+      <Link to={to(whoKey(caller))}>{caller.name}</Link>{caller.callerId && twice(caller.name) && <span className="access__id">{caller.callerId}</span>}
+      <span className="access-classes__top-count">{REFUSAL.topCount(caller.count, caller.apis, whole)}</span>
+    </li>)}
+    {(rest > 0 || !whole) && <li><Link to={to(null)}>{whole ? REFUSAL.andMore(rest) : REFUSAL.allOf(row.kinds)}</Link></li>}
+  </ul>;
+}
+
 /**
  * The Warnings page itself: the four classes, each with how much of the period
  * it is and what would stop it. The totals are the page, so every class starts
  * closed; one opens to its warnings, the most frequent first, with the next
  * step said once above them when they all share it and on each row when not.
+ * Under what would be refused stand the first few callers without opening it.
  */
 export function WarningClasses({ report, revision }) {
   const classes = classesOf(report);
@@ -168,9 +207,10 @@ export function WarningClasses({ report, revision }) {
     {classes.map(row => {
       const share = row.count / total;
       const percent = !row.count ? null : share < 0.01 ? REFUSAL.under1 : `${Math.round(100 * share)}%`;
+      const bar = `${row.count ? Math.max(1, Math.round(100 * share)) : 0}%`;
       const steps = [...new Set(row.listed.map(kind => kind.nextStep).filter(Boolean))];
-      return <details key={row.classification} className="access-classes__class"
-        style={{ '--share': `${row.count ? Math.max(1, Math.round(100 * share)) : 0}%` }}>
+      return <React.Fragment key={row.classification}><details className="access-classes__class"
+        style={{ '--share': bar }}>
         <summary>
           <span className="access-classes__name">{classWord(row.classification)}</span>
           <span className="access-classes__means">{WARNING_CLASS[row.classification]?.means}</span>
@@ -181,7 +221,9 @@ export function WarningClasses({ report, revision }) {
         {row.listed.length > 0 ? <KindRows kinds={row.listed} show="both" until={report.until} revision={revision} step={steps.length > 1} />
           : <p className="access__none">{row.kinds ? REFUSAL.noneListed : REFUSAL.noneInPeriod}</p>}
         {row.listed.length > 0 && row.listed.length < row.kinds && <p className="access__row-note access__group-rest">{REFUSAL.notListed(row.kinds - row.listed.length)}</p>}
-      </details>;
+      </details>
+      {/* Opened, the class lists every warning, so its short list stands aside (Access styles). */}
+      {row.classification === 'real_refusal' && <TopCallers row={row} share={bar} />}</React.Fragment>;
     })}
   </div>;
 }

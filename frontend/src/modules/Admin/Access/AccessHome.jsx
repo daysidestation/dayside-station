@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
@@ -87,6 +88,7 @@ export default function AccessHome() {
             <Section title={OVERVIEW.attention}>
               {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>
                 <Link to={row.to}>{row.text}</Link>{row.note && <span className="access-over__note">{row.note}</span>}
+                <IconChevronRight className="access-over__leads" size={16} stroke={2} aria-hidden="true" />
               </li>)}</ul> : <p className="access__none">{OVERVIEW.nothing}</p>}
             </Section>
             {policy.data && <Section title={OVERVIEW.recent} aside={recent.length ? <Link className="access__section-link" to={HISTORY_PATH}>{HISTORY.title}</Link> : null}>

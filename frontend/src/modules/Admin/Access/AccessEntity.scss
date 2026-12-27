@@ -142,7 +142,20 @@
   }
   > summary::-webkit-details-marker { display: none; }
   > .access__paged, > .access__none, > .access__row-note { margin: 4px 0 14px; }
+  // It opens: the same arrow as a group of permissions.
+  .access-classes__name { display: list-item; margin-left: 18px; list-style: disclosure-closed; }
+  &[open] .access-classes__name { list-style: disclosure-open; }
 }
+// Who a closed class is mostly about, under its name. Opened, the class lists every warning itself.
+.access-classes__top {
+  list-style: none; margin: 0; padding: 4px 0 10px 18px; border-bottom: 1px solid var(--ds-border); font-size: 0.875rem;
+  // The share of the class is drawn under the whole of it.
+  background: linear-gradient(var(--ds-text-low), var(--ds-text-low)) left bottom / var(--share, 0%) 2px no-repeat;
+  li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 3px 0; }
+  .access-classes__class[open] + & { display: none; }
+}
+.access-classes__class:not([open]):has(+ .access-classes__top) { border-bottom: 0; > summary { padding-bottom: 0; background: none; } }
+.access-classes__top-count { color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
 .access-classes__name { font-weight: 600; color: var(--ds-text-high); }
 .access-classes__means { font-size: 0.875rem; color: var(--ds-text-mid); }
 .access-classes__count { text-align: right; font-variant-numeric: tabular-nums; }
@@ -151,8 +164,9 @@
 .access-classes__next { margin: 2px 0 6px; color: var(--ds-text-high); }
 @container (max-width: 760px) {
   .access-classes__class > summary { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
-  .access-classes__means { grid-column: 1 / -1; grid-row: 2; }
-  .access-classes__kinds { grid-column: 1 / -1; text-align: left; }
+  .access-classes__means { grid-column: 1 / -1; grid-row: 2; padding-left: 18px; }
+  .access-classes__kinds { grid-column: 1 / -1; text-align: left; padding-left: 18px; }
+  .access-classes__top { padding: 0 0 6px 18px; li { padding: 0; } a { display: inline-flex; align-items: center; min-height: 44px; } }
 }
 
 // What Edit changes, against what answers today: one line at the top of Edit.

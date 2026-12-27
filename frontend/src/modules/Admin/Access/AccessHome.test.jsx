@@ -31,6 +31,8 @@ it('says the mode, what needs attention, the last few changes and how many there
     ['1 app has a contract error', '/admin/access/warnings#not-covered'],
     ['1 screen is not paired', '/admin/access/screens'],
   ]);
+  // Each says that it leads somewhere, with an arrow nobody is read.
+  expect(attn().getAllByRole('listitem').map(row => row.querySelectorAll('svg.access-over__leads[aria-hidden="true"]').length)).toEqual([1, 1, 1, 1]);
   // The last few changes, newest first, each in the server's words and each the way to that change in the History.
   const recent = within(screen.getByRole('region', { name: 'Recent changes' }));
   const changes = recent.getAllByRole('listitem');

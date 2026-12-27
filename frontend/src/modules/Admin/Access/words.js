@@ -860,6 +860,9 @@ export const REFUSAL = {
   moreReasons: count => `; ${count} more`,
   notListed: count => `${counted(count, 'more warning is', 'more warnings are')} not listed: the report holds the 500 most frequent.`,
   // The classes.
+  topOf: word => `${word}: who asked most`,
+  topCount: (requests, apis, whole) => `${whole ? '' : 'at least '}${counted(requests, 'request')}${apis ? `, ${counted(apis, 'API')}` : ''}`,
+  andMore: count => `and ${count.toLocaleString()} more`, allOf: count => `All ${counted(count, 'warning')}`,
   byClass: 'Warnings by what would stop them', under1: 'under 1%',
   noneListed: 'None of these is among the 500 most frequent warnings, which is what the report lists.', noneInPeriod: 'None in this period.',
   // What makes the figures of a period lower than the truth.

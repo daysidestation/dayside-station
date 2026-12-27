@@ -231,6 +231,7 @@
 @container (max-width: 760px) {
   .access-over__changes a { grid-template-columns: minmax(0, 1fr); .access-over__label { display: none; } }
   .access-over__kinds a { min-height: 44px; align-items: center; }
+  .access-over__rows > li { min-height: 44px; align-content: center; }
 }
 .access-over__mode { margin-bottom: 6px; }
 .access-mode__row > .access-mode__track { justify-self: start; }
@@ -241,9 +242,14 @@
 // What needs somebody: one line each, the sentence is the way in.
 .access-over__rows {
   list-style: none; margin: 0; padding: 0; max-width: 760px;
-  > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--ds-border); }
+  // The whole line opens the page, and the arrow at its end says so.
+  > li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 7px 24px 7px 0; border-bottom: 1px solid var(--ds-border); }
+  a::after { content: ''; position: absolute; inset: 0; }
+  > li:hover .access-over__leads { color: var(--ds-accent); }
   a { font-weight: 600; text-decoration: none; font-variant-numeric: tabular-nums; &:hover { text-decoration: underline; } }
 }
+// The arrow keeps its place at the right whatever the line wraps to.
+.access-over__leads { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--ds-text-low); }
 .access-over__note { color: var(--ds-text-low); font-size: 0.875rem; }
 .access-over__last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; max-width: 760px; }
 @container (max-width: 760px) {
