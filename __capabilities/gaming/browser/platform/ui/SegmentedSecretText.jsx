@@ -57,11 +57,11 @@ function balanceSecretLinesForCount(value, requestedLineCount) {
       character === ' ' && index >= start ? [index + 1] : []
     ));
     const candidates = wordBreaks.filter(index => index > start && index < value.length);
-    const end = candidates.length > 0
-      ? candidates.reduce((best, candidate) => (
-        Math.abs(candidate - idealBreak) < Math.abs(best - idealBreak) ? candidate : best
-      ))
-      : Math.min(value.length, start + targetLength);
+    // What is left is one word, and a word is never cut in two.
+    if (!candidates.length) break;
+    const end = candidates.reduce((best, candidate) => (
+      Math.abs(candidate - idealBreak) < Math.abs(best - idealBreak) ? candidate : best
+    ));
     lines.push(value.slice(start, end));
     start = end;
   }

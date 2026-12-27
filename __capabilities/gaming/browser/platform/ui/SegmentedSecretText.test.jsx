@@ -395,3 +395,7 @@ describe('touching letter segments', () => {
     }
   });
 });
+
+it('keeps a long last word whole when no space is left to break at', () => {
+  expect(balanceSecretLines('A B SUPERCALIFRAGILISTICEXPIALIDOCIOUSLYLONG', 10)).toEqual(['A B', 'SUPERCALIFRAGILISTICEXPIALIDOCIOUSLYLONG']);
+});

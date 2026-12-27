@@ -75,6 +75,7 @@ describe('device registry sources', () => {
     expect(nowOn(film('buffering'), 'den-tv')).toEqual({ state: 'playing', title: 'A film', image: '/a.jpg', progress: null });
     expect(nowOn(film('ended'), 'den-tv')).toBeNull();
     expect(nowOn(service([]), 'den-tv')).toBeNull();
+    expect(nowOn(service([{ schema: 'scene.display', label: 'den', payload: { sceneId: 'den' } }]), 'den-tv')).toBeNull();
     const [id, reader] = asked[0];
     expect([id, reader.canView({}, { privacy: 'household' }), reader.canView({}, { privacy: 'personal' })]).toEqual(['den-tv', true, false]);
   });

@@ -12,10 +12,11 @@
  * `input.yml` `controllers:` is the garage's whole Bluetooth inventory: game pads
  * and also `kind: remote` entries (media remotes and keyboard remotes kept there
  * for their label, address and placement). Gamepad status and the arcade's
- * connect toasts mean pads only, so they read this filtered list.
+ * connect toasts mean pads only, so they read this filtered list. A row left
+ * empty in the file is null, and is left out too.
  */
 export function gamepadControllers(controllers) {
-  return (Array.isArray(controllers) ? controllers : []).filter((c) => c?.kind !== 'remote');
+  return (Array.isArray(controllers) ? controllers : []).filter((c) => c && c.kind !== 'remote');
 }
 
 /**

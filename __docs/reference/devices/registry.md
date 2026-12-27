@@ -23,8 +23,8 @@ All three need the installation owner's `installation.fleet.read`.
 A device can have several sources. The garage screen and its sensor bridge are one box, so they share one record. A
 source marked `listed: false` stays out of `/status`.
 
-`now` is the main activity of the screen's [DeviceSnapshot](device-snapshot.md), with its one progress; personal activities are left
-out. Its `state` is `playing` or `paused` for playback and `showing` for anything else, such as an open document. `usedAt` lists the quarter hours it was playing in the last
+`now` is the main activity of the screen's [DeviceSnapshot](device-snapshot.md), with its one progress; personal activities, the screen's
+own page and menus are left out. Its `state` is `playing` or `paused` for playback and `showing` for anything else, such as an open document. `usedAt` lists the quarter hours it was playing in the last
 day; it counts playback only, so a screen showing an app with nothing playing does not count as used.
 
 `hardware/device-heard.yml` keeps when each source was last heard, the build it last named and those quarter hours, so a

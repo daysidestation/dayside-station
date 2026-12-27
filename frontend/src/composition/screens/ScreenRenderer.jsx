@@ -637,7 +637,7 @@ function ScreenSurface({ screenId, configLoad }) {
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
                   <ScreenPresencePublisher deviceId={config.websocket?.guardrails?.device} />
-                  <IdleRefresh enabled={config.refreshWhenIdle === true && !browserScreen && !preview && !framed}
+                  <IdleRefresh enabled={config.refreshWhenIdle === true && !browserScreen && !inPreviewFrame(window)}
                     deviceId={config.websocket?.guardrails?.device ?? null} companionView={companionView} />
                   <ScreenProvider config={config.layout}>
                     {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer />}

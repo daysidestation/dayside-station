@@ -13,6 +13,7 @@ const renderers = {
   'piano.practice@1': p => joinParts([p.instrument, p.voice, p.exercise, p.performing ? 'Performing' : null]),
   'piano.studio@1': p => joinParts(['Studio', p.recording ? 'Recording' : null]),
   'game.session@1': p => p.title,
+  'reading.session@1': (p, label) => p.title ?? label,
   'agenda.session@1': (p, label) => joinParts([label, p.step]),
   'art.display@1': (p, label) => joinParts([p.title ?? label, p.artist]),
   'media.slideshow@1': (p, label) => p.title ?? label,

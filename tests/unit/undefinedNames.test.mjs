@@ -1,0 +1,26 @@
+// @vitest-environment node
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { expect, it } from 'vitest';
+
+const at = path => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+const { ESLint } = createRequire(at('frontend/package.json'))('eslint');
+
+/**
+ * A name nobody defined only fails when its line runs, and behind a setting that is the day somebody switches it on:
+ * `refreshWhenIdle` took down every screen that had it.
+ */
+it('no browser code uses a name that is not defined', async () => {
+  const eslint = new ESLint({
+    cwd: at('.'), useEslintrc: false, allowInlineConfig: false, extensions: ['.js', '.jsx'], resolvePluginsRelativeTo: at('frontend'),
+    overrideConfig: {
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },
+      env: { browser: true, es2024: true, node: true, worker: true, serviceworker: true, webextensions: true, amd: true },
+      plugins: ['react'], rules: { 'no-undef': 'error', 'react/jsx-no-undef': 'error' },
+      ignorePatterns: ['**/*.test.*', '**/dist/**', '**/node_modules/**', '**/android/**', '**/server/**'],
+    },
+  });
+  const files = await eslint.lintFiles(['frontend/src', '__capabilities', '__app_modules']);
+  expect(files.length).toBeGreaterThan(1000);
+  expect(files.flatMap(file => file.messages.map(({ line, message }) => `${file.filePath}:${line} ${message}`))).toEqual([]);
+}, 240_000);
