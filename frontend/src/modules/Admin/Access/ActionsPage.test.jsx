@@ -321,3 +321,40 @@ it.each(['permission', 'operation'])('retries a refused %s detail once per click
   expect(calls()).toHaveLength(3);
   expect(check).toHaveBeenCalledTimes(2);
 });
+
+it('counts actions separately from standalone entries and preserves each distinct classification', async () => {
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping', action: null, access: 'public', alsoNeeds: [] });
+  fixture.model.counts.apis += 1;
+  await open();
+  const group = row('Shared services');
+  expect(group.querySelector('span:last-of-type').textContent).toBe('3');
+  expect(screen.getByText('Owner 3 of 3')).toBeTruthy();
+  expect(screen.getByText('2 other APIs')).toBeTruthy();
+  expect(screen.getByText('Open to anyone')).toBeTruthy();
+  expect(screen.getByText('Checks for itself')).toBeTruthy();
+  expect(screen.getByText('NFC tags').parentElement.textContent).toContain('3 actions');
+});
+
+it('orders the real NFC actions by task and keeps both phone and household rules', async () => {
+  const family = ['nfc.household.map', 'nfc.household.read', 'nfc.household.remove', 'nfc.taps.submit'];
+  const nfc = fixture.tree.permissions[0];
+  fixture.tree.permissions.unshift(...family.map(id => ({ ...nfc, id, label: id, limited: 0, extra: 0 })));
+  fixture.tree.groups[1].permissions += family.length;
+  fixture.model.counts.permissions += family.length;
+  await open();
+  const actions = [...document.querySelectorAll('.access-map__row[data-focus]')].map(el => el.dataset.focus);
+  expect(actions).toEqual(['nfc.tags.map', 'nfc.tags.read', 'nfc.tags.remove', 'nfc.taps.submit',
+    'nfc.household.map', 'nfc.household.remove', 'nfc.household.read']);
+});
+
+it('describes the eligible caller and proof even when a household action has no role', async () => {
+  const rowData = fixture.tree.permissions[0];
+  rowData.roles = [];
+  rowData.conditions = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  await open();
+  expect(row('Map a tag').textContent).toContain('A signed-in person');
+  expect(row('Map a tag').textContent).toContain('Requires a valid session');
+  expect(row('Map a tag').textContent).not.toContain('No role gives this action');
+  fireEvent.click(row('Map a tag'));
+  expect(screen.getByText('The policy must also give access.')).toBeTruthy();
+});

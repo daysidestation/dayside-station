@@ -1,14 +1,19 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '../Admin.variables.scss';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
-import { answer, changeAreasFixture, currentModel, previewFixture, seedGroups } from './accessFixtures.js';
+import { actionFixture, answer, changeAreasFixture, currentModel, previewFixture, seedGroups } from './accessFixtures.js';
+import AccessLayout from './AccessLayout.jsx';
+import ActionsPage from './ActionsPage.jsx';
+import { ACTIONS_PATH } from './actionMapLinks.js';
 
 const at = new URLSearchParams(window.location.search);
+const address = at.get('at');
+const actions = address.startsWith(ACTIONS_PATH) ? actionFixture() : null;
 // The spec's tightest lists: people in groups, and screens that share an area, in one cell, under short names.
 const { tight } = window;
 if (tight) {
@@ -37,6 +42,7 @@ const twoRoles = body => {
 const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
+  if (actions) return json(200, actions.read(pathname + search));
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
   if (window.failList && pathname.endsWith('/operation-tree')) return json(503, { code: 'unavailable' });
   if (window.failGroup && pathname.endsWith('/operation-tree') && new URLSearchParams(search).get('group') === 'core') {
@@ -47,8 +53,10 @@ window.fetch = async (url, { method = 'GET', body } = {}) => {
 };
 // Use real browser history for the Back check, including batched reads
 // which can complete without displaying an intermediate loading frame.
-const routes = inAccess(at.get('at'));
-if (window.realHistory) window.history.replaceState(null, '', at.get('at'));
+const routes = actions ? <MemoryRouter initialEntries={[address]}><Routes>
+  <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<ActionsPage />} /></Route>
+</Routes></MemoryRouter> : inAccess(address);
+if (window.realHistory) window.history.replaceState(null, '', address);
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
   <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
     {window.realHistory ? <BrowserRouter>{routes.props.children}</BrowserRouter> : routes}

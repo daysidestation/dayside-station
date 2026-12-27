@@ -5,6 +5,7 @@
   --line: var(--ds-border);
   --ground: color-mix(in srgb, var(--ds-text-high) 5%, var(--ds-surface));
   --selected: color-mix(in srgb, var(--ds-accent) 11%, var(--ds-surface));
+  --map-ink: color-mix(in srgb, var(--ds-accent) 78%, var(--ds-text-high));
   --top: calc(var(--access-bar-height, 44px) + var(--mode-height, 40px));
   --gutter: clamp(16px, 2vw, 36px);
   --cols: minmax(0, 52%) minmax(0, 48%);
@@ -25,6 +26,24 @@
     overflow-wrap: anywhere;
   }
   svg { flex: none; }
+  button:disabled { cursor: default; color: var(--ds-text-low); }
+  :where(a, button, input, select) { scroll-margin-block: calc(var(--top) + 14px) 12px; }
+  :is(input, select):focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 2px;
+  }
+  select { cursor: pointer; }
+  .access-map__controls > :has(> label), .access-map__target :has(> label), .access-map__modes {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+    font-size: .84375rem;
+    font-weight: 600;
+  }
+}
+
+// Keep the scoped defaults below the map's own grid, field and mode rules.
+:where(.access.access-map) {
   :where(button, input, select) { font: inherit; color: inherit; }
   :where(button) {
     display: inline-flex;
@@ -38,14 +57,8 @@
     background: transparent;
     cursor: pointer;
     text-align: start;
-    color: var(--ds-accent);
+    color: var(--map-ink);
     font-weight: 600;
-  }
-  button:disabled { cursor: default; color: var(--ds-text-low); }
-  :where(a, button, input, select) { scroll-margin-block: calc(var(--top) + 14px) 12px; }
-  :is(input, select):focus-visible {
-    outline: 2px solid var(--ds-accent);
-    outline-offset: 2px;
   }
   :where(input, select) {
     min-width: 0;
@@ -57,14 +70,6 @@
     padding-inline: 11px;
     font-size: .9375rem;
     font-weight: 400;
-  }
-  select { cursor: pointer; }
-  .access-map__controls > :has(> label), .access-map__target :has(> label), .access-map__modes {
-    display: grid;
-    min-width: 0;
-    gap: 5px;
-    font-size: .84375rem;
-    font-weight: 600;
   }
 }
 
@@ -146,7 +151,7 @@
     font-size: .9375rem;
     &:first-child { border-radius: 5px 0 0 5px; }
     &:last-child { border-radius: 0 5px 5px 0; }
-    & + button { margin-left: -1px; }
+    & + button { border-left: 0; }
     &[aria-pressed='true'] {
       background: var(--ds-accent);
       color: var(--ds-surface);
@@ -210,12 +215,13 @@
   color: var(--ds-text-high);
   font-size: .9375rem;
   font-weight: 500;
+  text-align: start;
   svg { color: var(--ds-accent); }
-  span:last-of-type { color: var(--ds-text-mid); font-size: .875rem; font-variant-numeric: tabular-nums; }
+  span:last-of-type { color: var(--ds-text-mid); font-size: .875rem; font-variant-numeric: tabular-nums; text-align: end; }
   &[aria-expanded='true'] {
     background: var(--selected);
     border-color: var(--ds-accent);
-    color: var(--ds-accent);
+    color: var(--map-ink);
     font-weight: 600;
     span:last-of-type { color: inherit; }
   }
@@ -226,7 +232,7 @@
 .access-map__lead {
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
-  span { color: var(--ds-accent); font-weight: 600; }
+  span { color: var(--map-ink); font-weight: 600; }
 }
 .access-map__columns, .access-map__row {
   display: grid;
@@ -253,11 +259,10 @@
   span { color: var(--ds-text-mid); font-weight: 400; }
 }
 .access-map__item {
-  border-left: 3px solid transparent;
   &[data-open='true'] {
-    border-color: var(--ds-accent);
-    .access-map__row { background: var(--selected); }
-    .access-map__name { color: var(--ds-accent); }
+    box-shadow: inset 3px 0 var(--ds-accent);
+    .access-map__row { background: var(--selected); box-shadow: inset 3px 0 var(--ds-accent); }
+    .access-map__name { color: var(--map-ink); }
     .access-map__name > svg { transform: rotate(90deg); }
   }
   &[data-muted='true'] .access-map__name { color: var(--ds-text-mid); }
@@ -268,6 +273,7 @@
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
   font-weight: 400;
+  text-align: start;
   color: var(--ds-text-high);
   &:hover { background: var(--ground); }
   &:focus-visible { outline-offset: -2px; }
@@ -325,7 +331,7 @@
     align-items: center;
     border-bottom: 1px solid var(--line);
   }
-  a { display: inline-flex; align-items: center; font-weight: 600; }
+  a { display: inline-flex; align-items: center; min-width: 44px; font-weight: 600; }
   dd { color: var(--ds-text-mid); padding-block: 4px; }
 }
 .access-map__needed a, .access-map__pages, .access-map__entry > a {
@@ -352,7 +358,7 @@
 .access-map__address {
   display: grid;
   grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  > code { color: var(--ds-accent); }
+  > code { color: var(--map-ink); }
 }
 .access-map__methods {
   display: grid;

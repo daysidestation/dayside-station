@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { API_TYPES, LIST_PATH, NEW_ROLE_PATH } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
@@ -16,6 +16,7 @@ import { ACTIONS, COMMON, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.j
 import './ActionMap.scss';
 
 const principals = ['person', 'screen', 'service'];
+const caret = <IconChevronDown size={16} stroke={1.8} aria-hidden />;
 const kinds = [...principals, 'role'];
 const noTarget = { targetId: '', targetType: '', invalidTarget: false };
 const noDetail = { permission: '', operation: '' };
@@ -119,7 +120,7 @@ function Picker({ map, switchTo }) {
   const index = model.index ?? {};
   const labels = { person: index.people, screen: index.screens, service: index.services, role: index.roles?.slice().sort(roleOrder) };
   const missing = kinds.includes(selection.kind) && !labels[selection.kind]?.some(row => row.id === selection.id);
-  return <NativeSelect unstyled label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
+  return <NativeSelect unstyled rightSection={caret} label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
       <option value="everyone">{ACTIONS.everyone}</option>
       <option value="roles">{ACTIONS.allRoles}</option>
       <option value="new">{ROLE_EDIT.newRole}</option>
@@ -180,7 +181,7 @@ function Target({ map, change }) {
     }
   };
   return <div className="access-map__target">
-    <NativeSelect unstyled label={ACTIONS.target} value={custom ? 'custom' : key} onChange={choose}>
+    <NativeSelect unstyled rightSection={caret} label={ACTIONS.target} value={custom ? 'custom' : key} onChange={choose}>
         <option value="">{ACTIONS.anyTarget}</option>
         {choices.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
         {target && !selected && <option value={key}>{target.id}</option>}
@@ -214,16 +215,16 @@ function Controls({ map, change, switchTo, wide, count }) {
       <span>{ACTIONS.show}</span>
       <div>{Object.entries(modes).map(([mode, label]) => <UnstyledButton unstyled type="button" key={mode}
         aria-pressed={state.mode === mode} onClick={() => setMode(mode)}>{label}</UnstyledButton>)}</div>
-    </div> : <NativeSelect unstyled label={ACTIONS.show} value={state.mode} onChange={event => setMode(event.target.value)}>
+    </div> : <NativeSelect unstyled rightSection={caret} label={ACTIONS.show} value={state.mode} onChange={event => setMode(event.target.value)}>
       {Object.entries(modes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
     </NativeSelect>}
     <Picker map={map} switchTo={switchTo} />
     {principals.includes(selection.kind) && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change} />}
-    {state.mode === 'apis' && <NativeSelect unstyled label={TREE.typeOfApi} value={state.type}
+    {state.mode === 'apis' && <NativeSelect unstyled rightSection={caret} label={TREE.typeOfApi} value={state.type}
       onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
       {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{ACTIONS.channel[channel]}</option>)}
     </NativeSelect>}
-    {(state.mode !== 'all' || state.show) && <NativeSelect unstyled label={ACTIONS.rules} value={state.show}
+    {(state.mode !== 'all' || state.show) && <NativeSelect unstyled rightSection={caret} label={ACTIONS.rules} value={state.show}
       onChange={event => change({ ...noDetail, show: event.target.value })}>
       <option value="">{ACTIONS.all}</option>
       {Object.entries(ACTIONS.filter).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
@@ -248,7 +249,8 @@ function figures(group, map) {
   const { catalog, selection, coverage } = map;
   const principal = principals.includes(selection.kind);
   const rules = item => item.channel ? (item.access === 'protected' ? catalog.byPermission.get(item.action) : null) : item;
-  const rows = group.rows.filter(rules);
+  const actions = group.rows.filter(item => !item.channel);
+  const rows = map.state.mode === 'all' ? actions : group.rows.filter(rules);
   const counts = summarizeGroup(rows, {
     rolesOf: item => rules(item).roles,
     statusOf: item => (item.channel ? coverage.operation(item) : coverage.permission(item.id)).status,
@@ -264,6 +266,10 @@ function figures(group, map) {
   const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
   const count = principal ? (unknown ? ACTIONS.statuses.unknown : TREE.some(covered, total))
     : selection.kind === 'role' ? (roles ? TREE.some(role?.count ?? 0, total) : ACTIONS.statuses.unknown) : group.rows.length;
+  const defaultList = map.state.mode === 'all' && !map.state.q && !map.state.scope && !map.state.show && !map.state.extra && !map.state.at;
+  if (defaultList && group.id !== pages.id && !principal && selection.kind !== 'role') {
+    return { summary, count: actions.length || ACTIONS.otherApis(group.rows.length) };
+  }
   return { summary: group.id === pages.id ? [] : summary, count: group.id === pages.id ? group.rows.length : count };
 }
 

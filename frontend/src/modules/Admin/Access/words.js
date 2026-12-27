@@ -1054,6 +1054,7 @@ export const ACTIONS = {
   count: (actions, groups) => counted(actions, 'action') + ' in ' + counted(groups, 'group'),
   results: count => counted(count, 'result'), pageCount: count => counted(count, 'page'),
   actionCount: count => counted(count, 'action'), apiCount: count => counted(count, 'API'),
+  otherApis: count => counted(count, 'other API'),
   second: count => count + (count === 1 ? ' needs a second action' : ' need a second action'),
   statuses: { covered: 'Covered by the policy', not_covered: 'Not covered by the policy', depends: 'Depends', unknown: 'Unknown' },
   totals: { covered: 'Covered', not_covered: 'Not covered', depends: 'Depends', unknown: 'Unknown' },

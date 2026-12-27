@@ -199,12 +199,21 @@ function ApiRow({ entries, map, navigation }) {
   </div>;
 }
 
+// The permission tree is sorted by ID. Keep the phone tasks together and
+// lead with mapping, then show the household tasks in the same section.
+const nfcOrder = ['nfc.tags.map', 'nfc.tags.read', 'nfc.tags.remove', 'nfc.taps.submit',
+  'nfc.household.map', 'nfc.household.remove', 'nfc.household.read'];
 function sectionsOf(rows) {
   const sections = new Map();
   for (const item of rows) {
     const id = item.area || item.serviceId;
     if (!sections.has(id)) sections.set(id, []);
     sections.get(id).push(item);
+  }
+  const nfc = sections.get('nfc');
+  if (nfc) {
+    const position = item => nfcOrder.includes(item.id) ? nfcOrder.indexOf(item.id) : nfcOrder.length;
+    nfc.sort((left, right) => position(left) - position(right));
   }
   return [...sections].sort(([a], [b]) => {
     const weight = id => id === 'nfc' ? 0 : id === 'iam' ? 1 : 2;
@@ -213,13 +222,20 @@ function sectionsOf(rows) {
 }
 
 export function ActionRows({ group, rows, detail, map, navigation, renderMark }) {
+  const actions = rows.filter(row => !row.channel);
+  const pages = rows.filter(row => row.channel === 'spa');
+  const apis = rows.filter(row => row.channel && row.channel !== 'spa');
+  const sections = [...sectionsOf(actions), ...sectionsOf(pages), ...sectionsOf(apis)];
+  const other = map.state.mode === 'all' && apis.length;
   return <section className="access-map__rows" aria-label={group.label}>
     <div className="access-map__columns"><span>{ACTIONS.action}</span><span>{ACTIONS.rules}</span></div>
-    {sectionsOf(rows).map(([id, items]) => <section key={id}>
-      <h3 className="access-map__section">{ACTIONS.section[id] ?? capital(id.replaceAll('-', ' '))}
-        <span>{items[0].channel === 'spa' ? ACTIONS.pageCount(items.length)
-          : items[0].channel ? ACTIONS.apiCount(items.length) : ACTIONS.actionCount(items.length)}</span>
-      </h3>
+    {sections.map(([id, items]) => <section key={id + '/' + (items[0].channel ?? 'permission')}>
+      {other && items[0].channel && items[0].channel !== 'spa'
+        ? <h3 className="access-map__section">{id}<span>{ACTIONS.otherApis(items.length)}</span></h3>
+        : <h3 className="access-map__section">{ACTIONS.section[id] ?? capital(id.replaceAll('-', ' '))}
+          <span>{items[0].channel === 'spa' ? ACTIONS.pageCount(items.length)
+            : items[0].channel ? ACTIONS.apiCount(items.length) : ACTIONS.actionCount(items.length)}</span>
+        </h3>}
       {endpoints(items).map(entries => entries[0].channel === 'http' && httpRequest(entries[0])
         ? <ApiRow key={entries[0].id} entries={entries} map={map} navigation={navigation} />
         : <ActionRow key={entries[0].id} item={entries[0]} detail={detail} map={map} navigation={navigation} renderMark={renderMark} />)}

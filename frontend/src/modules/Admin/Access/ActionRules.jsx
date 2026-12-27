@@ -74,14 +74,14 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf }
   if (category) return <span className="access-map__rule">{category}</span>;
   const roles = row.roles?.slice().sort(roleOrder);
   const { who, evidence, relation, authorityLine } = requirements(row);
-  const personal = row.scope === 'person' && !roles?.length;
+  const conditionsOnly = roles?.length === 0;
   const names = roles?.map(role => nameOf('role', role.id) || role.id).join(', ');
   const selectedRole = selection.kind === 'role' && (roles == null ? ACTIONS.roleUnknown
     : roles.some(role => role.id === selection.id) ? ACTIONS.inRole : ACTIONS.outside);
   const result = principal && (entry ? coverage.operation(entry) : coverage.permission(row.id));
-  const main = roles == null ? ACTIONS.roleUnknown : personal ? join([relation ?? who, authorityLine]) : names || ACTIONS.noRole;
+  const main = roles == null ? ACTIONS.roleUnknown : names || join([relation ?? who, authorityLine]) || ACTIONS.noRole;
   const notes = join([
-    personal && relation && who, personal && evidence, extras(row, entry, catalog),
+    conditionsOnly && relation && who, conditionsOnly && evidence, extras(row, entry, catalog),
     settings(row), row.limited > 0 && ACTIONS.limited, entry?.unchecked && ACTIONS.self,
   ]);
   return <span className="access-map__rule">

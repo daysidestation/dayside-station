@@ -92,7 +92,8 @@ async function open(at, width, tight = false, special = null) {
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
   });
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
-  if (special) await page.addInitScript(name => { window[name] = true; }, special);
+  if (['light', 'dark'].includes(special)) await page.addInitScript(scheme => localStorage.setItem('ds-color-scheme', scheme), special);
+  else if (special) await page.addInitScript(name => { window[name] = true; }, special);
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
   await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
   await page.waitForTimeout(300);
@@ -387,5 +388,80 @@ it('offers a full-size Retry for a failed group and recovers its rows', async ()
     await retry.click();
     await page.getByRole('link', { name: 'GET /api/v1/ping' }).waitFor();
     expect(await retry.count()).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[1440, 'light'], [1200, 'dark'], [900, 'light']])('aligns the Actions map at %i px in %s', async (width, scheme) => {
+  const page = await open('/actions', width, false, scheme);
+  try {
+    const geometry = await page.evaluate(() => {
+      const all = selector => [...document.querySelectorAll(selector)];
+      const one = selector => document.querySelector(selector);
+      const box = el => el.getBoundingClientRect();
+      const style = el => getComputedStyle(el);
+      const align = values => Math.max(...values) - Math.min(...values);
+      const groups = all('.access-map__group');
+      const rows = all('.access-map__row').filter(el => el.matches('button'));
+      const columns = all('.access-map__columns span');
+      const active = one('.access-map__group[aria-expanded=true]');
+      const normal = one('.access-map__group[aria-expanded=false]');
+      const search = one('.access-map__search input');
+      const searchIcon = one('.access-map__search svg');
+      const picker = one('.access-map__controls select');
+      const caret = picker.parentElement.querySelector('svg');
+      const buttons = all('.access-map__modes button');
+      const leftText = el => box(el).left + parseFloat(style(el).paddingLeft);
+      return {
+        scheme: document.documentElement.dataset.mantineColorScheme,
+        groups: groups.length, rows: rows.length,
+        groupWidth: box(active).width, iconDrift: align(groups.map(el => box(el.querySelector('svg')).left)),
+        labelDrift: align(groups.map(el => box(el.querySelector('span')).left)),
+        countDrift: align(groups.map(el => box(el.querySelector('span:last-of-type')).right)),
+        selected: style(active).backgroundColor !== style(normal).backgroundColor && style(active).color !== style(normal).color,
+        accent: parseFloat(style(active).borderLeftWidth),
+        rowDrift: align([leftText(columns[0]), ...rows.map(el => leftText(el.querySelector('.access-map__name')))]),
+        ruleDrift: align([leftText(columns[1]), ...rows.map(el => leftText(el.querySelector('.access-map__rule')))]),
+        rowSeparators: rows.every(el => parseFloat(style(el).borderBottomWidth) >= 1),
+        rowColor: style(rows[0]).color === style(one('.access-map__heading h1')).color,
+        rowWidth: Math.min(...rows.map(el => box(el).width / box(el.closest('section')).width)),
+        searchRoom: leftText(search) - box(searchIcon).right,
+        pickerRoom: caret && box(caret).left - (box(picker).right - parseFloat(style(picker).paddingRight)),
+        caret: caret && box(caret).width,
+        segments: buttons.every(el => parseFloat(style(el).borderTopWidth) >= 1),
+        controlHeight: Math.min(...[...buttons, picker, search, ...groups, ...rows].map(el => box(el).height)),
+        width: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(geometry.scheme).toBe(scheme);
+    expect(geometry.groups).toBeGreaterThan(2);
+    expect(geometry.rows).toBeGreaterThan(2);
+    expect(geometry.groupWidth).toBeCloseTo(224);
+    for (const drift of ['iconDrift', 'labelDrift', 'countDrift', 'rowDrift', 'ruleDrift']) {
+      expect(geometry[drift], drift).toBeLessThan(1);
+    }
+    expect(geometry.selected).toBe(true);
+    expect(geometry.accent).toBeGreaterThanOrEqual(2);
+    expect(geometry.rowSeparators).toBe(true);
+    expect(geometry.rowColor).toBe(true);
+    expect(geometry.rowWidth).toBeGreaterThanOrEqual(0.98);
+    expect(geometry.searchRoom).toBeGreaterThanOrEqual(5);
+    expect(geometry.caret).toBeGreaterThanOrEqual(10);
+    expect(geometry.pickerRoom).toBeGreaterThanOrEqual(3);
+    expect(geometry.segments).toBe(true);
+    expect(geometry.controlHeight).toBeGreaterThanOrEqual(44);
+    expect(geometry.width).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390])('keeps the folded and expanded Actions map tappable at %i px', async width => {
+  const page = await open('/actions', width, [['mentor', 'mentor-for-the-older-ones']], 'dark');
+  try {
+    const group = page.locator('.access-map__group[data-focus=services]');
+    expect(await group.getAttribute('aria-expanded')).toBe('false');
+    await group.tap();
+    await page.locator('.access-map__row[data-focus="nfc.tags.map"]').tap();
+    const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-map :is(button,select,input,a)' });
+    expect(count).toBeGreaterThan(10);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
   } finally { await page.close(); }
 }, 60000);
