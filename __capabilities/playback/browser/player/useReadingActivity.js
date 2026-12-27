@@ -5,8 +5,8 @@ import { mountId, useDeviceActivity } from '../../../../frontend/src/lib/deviceA
 const ordinal = n => Number.isSafeInteger(n) && n > 0;
 /**
  * @param {object} p
- * @param {{ title?, to?, label?, next?, view: { zoom, fit, layout } }|null} [p.open] a document a remote can work: its
- *   title, the last page showing, the article it is in and the one after, and how it is shown
+ * @param {{ title?, cover?, to?, label?, next?, view: { zoom, fit, layout } }|null} [p.open] a document a remote can work: its
+ *   title and picture, the last page showing, the article it is in and the one after, and how it is shown
  */
 export function useReadingActivity({ workId, contentId, chapter, verse, page, pageCount, narrator, clock, paused, complete, open = null }) {
   const id = useMemo(mountId, [workId]);
@@ -28,7 +28,7 @@ export function useReadingActivity({ workId, contentId, chapter, verse, page, pa
     id, schema: 'reading.session', focused: true, progress,
     payload: { workId, ...(typeof contentId === 'string' && contentId.trim() && contentId !== workId && { contentId }),
        ...(ordinal(chapter) && { chapter }), ...(ordinal(verse) && { verse }),
-      ...(ordinal(page) && { page }), ...(typeof narrator === 'string' && narrator.trim() && { narrator }), ...(open?.title && { title: open.title }) },
+      ...(ordinal(page) && { page }), ...(typeof narrator === 'string' && narrator.trim() && { narrator }), ...(open?.title && { title: open.title }), ...(open?.cover && { cover: open.cover }) },
     contexts: [
       { schema: 'lifecycle', version: 1, payload: { state: complete ? 'ended' : paused ? 'paused' : 'active', phase, transitionedAt } },
       { schema: 'completion', version: 1, payload: { kind: clock ? 'natural' : 'dismissal' } },

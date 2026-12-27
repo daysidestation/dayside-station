@@ -11,6 +11,8 @@ const MANIFEST_PATH = '/api/v1/content/manifest/komga';
 
 /** The narrowest width the page proxy keeps. */
 const THUMBNAIL_WIDTH = 300;
+// Sharp at the height of a screen. Komga's own cover is 300 pixels tall.
+const COVER_WIDTH = 800;
 
 /** What a book and its series are called, and the shape of their covers (domain/media/describeMedia.mjs). */
 const PRINTED = Object.freeze({
@@ -227,7 +229,7 @@ export class KomgaAdapter {
     return {
       title: book.metadata?.title || book.name || `Book ${bookId}`,
       ...(book.seriesTitle ? { series: book.seriesTitle } : {}),
-      cover: this.#thumbnailUrl(bookId),
+      cover: `${this.#sizedPageUrl(bookId, ordered[0].number)}?w=${COVER_WIDTH}`,
       ...(contents.length > 0 ? { contents } : {}),
       totalPages: total,
       // The manifest knows two directions; a vertical strip turns its pages left to right.

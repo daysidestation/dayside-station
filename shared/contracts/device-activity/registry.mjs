@@ -28,7 +28,7 @@ export const definitions = [
     {contentId:text,checkpoint:ordinal,waitingReason:text,accuracyPercent:percent,wordsPerMinute:number,cardsPerMinute:number},
     {checkpoint:'checkpoints',accuracyPercent:'percent',wordsPerMinute:'words/minute',cardsPerMinute:'cards/minute'}),
   base('reading.session','playback','Reading','reader visible',{workId:text},
-    {contentId:text,chapter:ordinal,verse:ordinal,page:ordinal,narrator:text,title:text},{chapter:'chapters',verse:'verses',page:'pages'}),
+    {contentId:text,chapter:ordinal,verse:ordinal,page:ordinal,narrator:text,title:text,cover:text},{chapter:'chapters',verse:'verses',page:'pages'}),
   base('supervision.session','supervision','Supervision','supervision enabled',
     {state:v => ['allowed','blocked','approval-pending','checking'].includes(v)},
     {remainingSeconds:number},{remainingSeconds:'seconds'}),
@@ -119,6 +119,9 @@ export function validateReport(report) {
   if (cyclicIds(entries).size) throw new Error('Activity parent cycle');
   return report;
 }
+
+/** The picture of what is on: the cover, poster or artwork a person knows it by. */
+export const pictureOf = e => e?.payload?.currentItem?.thumbnail || e?.payload?.cover || null;
 
 /** A screen always says that its own page is open. That is where it rests, and nothing a person has put on. */
 export const isScreenItself = e => e?.schema === 'app.running' && e.payload?.appId === 'screen';

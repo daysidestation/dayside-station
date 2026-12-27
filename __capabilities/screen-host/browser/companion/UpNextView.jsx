@@ -44,7 +44,7 @@ function RowArt({ src }) {
 /** What is on the other screen, where it is in its list, and what comes next. */
 export function UpNextView({ activity, items, readAt }) {
   const [now, setNow] = useState(Date.now);
-  const { item, progress } = activity;
+  const { item, picture, progress } = activity;
   const timed = progress?.unit === 'seconds';
   const playing = timed && progress.advancing;
   useEffect(() => {
@@ -60,7 +60,7 @@ export function UpNextView({ activity, items, readAt }) {
   const reached = progress ? currentAt(progress, readAt, now) : null;
   const end = progress?.total ?? null;
   const starts = startsIn(playing && end !== null ? (end - reached) / progress.rate : null, rows);
-  const art = item?.thumbnail && item.thumbnail !== brokenArt ? item.thumbnail : null;
+  const art = picture && picture !== brokenArt ? picture : null;
   // An album has one cover: once is enough. In a mixed list the cover is what a row is known by from across the room.
   const near = rows.slice(0, ROWS);
   const covers = differs('thumbnail', item, near);
@@ -73,6 +73,7 @@ export function UpNextView({ activity, items, readAt }) {
     <section className={`companion-next${rows.length ? '' : ' companion-next--alone'}`}>
       <div className="companion-next__now">
         {art && <img className="companion-next__art" src={normalizeImageUrl(art)} alt="" onError={() => setBrokenArt(art)} />}
+        <div className="companion-next__about">
         <h1>{title}</h1>
         {credits.map(line => <p key={line} className="companion-next__credit">{line}</p>)}
         {total > 1 && <p className="companion-next__place">{at} of {total}</p>}
@@ -84,6 +85,7 @@ export function UpNextView({ activity, items, readAt }) {
             : <span>{progressText(progress)}</span>}</div>
         </>}
         {progress?.next && !rows.length && <p className="companion-next__place">Next: {progress.next}</p>}
+        </div>
       </div>
       {rows.length > 0 && (
         <div className={`companion-next__list${covers ? ' companion-next__list--covers' : ''}`}>

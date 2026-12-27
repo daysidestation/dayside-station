@@ -81,3 +81,21 @@ it('after the station restarts, a document still stands before the player that h
     expect([id, main.schema, main.progress]).toEqual([id, 'reading.session', [pages]]);
   }
 });
+
+it('a document shows its own cover, else the one its player has, and none that may not be seen', () => {
+  const read = (cover, over) => {
+    const service = new DeviceActivityService({ acceptsPublisher: () => true });
+    const lease = service.open({ deviceId: 'den', connectionId: 'one', slot: 'browser', instanceId: 'page', generation: 1 });
+    const document = open();
+    if (cover) document.payload.cover = cover;
+    service.replace(lease, 1, { mode: 'full', observedAt: Date.now(), activities: [document, { id: 'p', schema: 'media.playback', version: 1, label: 'Book', primary: false,
+      payload: { sessionId: 's', state: 'paused', currentItem: { contentId: 'komga:book', format: 'readable_paged', title: 'Book', thumbnail: '/api/small' }, position: 0,
+        queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 },
+        meta: { ownerId: 'den', updatedAt: new Date().toISOString() } } }] });
+    return service.summary('den', reader(over)).activities[0];
+  };
+  expect(read('/api/first-page').payload.cover).toBe('/api/first-page');
+  expect(read().payload.cover).toBe('/api/small');
+  expect(readSnapshot({ version: 1, deviceId: 'den', revision: 1, observedAt: 1, activities: [read()] }).activities[0].payload.cover).toBe('/api/small');
+  expect(read(null, { canView: entry => entry.schema !== 'media.playback' }).payload.cover).toBeUndefined();
+});

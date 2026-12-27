@@ -31,6 +31,7 @@ import { BuildMetadataSource } from '#adapters/runtime/BuildMetadataSource.mjs';
 import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventBusFirmwareRelayGateways.mjs';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
+import { pictureOf } from '../../../../shared/contracts/device-activity/registry.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
 import { createFirmwareLastSeen, firmwareRead, wakeRead, duration, intervalMs } from '#apps/devices/services/deviceReaders.mjs';
@@ -98,7 +99,7 @@ export function nowOn(activityService, deviceId) {
   if (playback && !['playing', 'paused', 'buffering'].includes(payload.state)) return null;
   const item = payload.currentItem;
   return { state: !playback ? 'showing' : payload.state === 'paused' ? 'paused' : 'playing',
-    title: item?.title || payload.title || item?.contentId || label || null, image: item?.thumbnail ?? null, progress: progress?.[0] ?? null };
+    title: item?.title || payload.title || item?.contentId || label || null, image: pictureOf(entry), progress: progress?.[0] ?? null };
 }
 
 /**

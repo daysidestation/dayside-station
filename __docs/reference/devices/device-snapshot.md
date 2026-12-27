@@ -168,7 +168,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `navigation.browse` | collectionId | depth (ordinal) while visible |
 | `scene.display` | sceneId | rotation, paused (boolean), deadline (time), returnCondition while visible |
 | `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson |
-| `reading.session` | workId | chapter, verse, page (ordinals), narrator, title while visible |
+| `reading.session` | workId | chapter, verse, page (ordinals), narrator, title, cover (a picture address) while visible. Station fills `cover` from the player that holds the document |
 | `supervision.session` | state | remainingSeconds while enabled. State is allowed, blocked, approval-pending or checking. |
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |

@@ -258,7 +258,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   useReadingActivity({
     workId: contentId, page: firstShown ?? undefined, pageCount,
     open: place && {
-      title: manifest.title, to: lastShown, label: article?.title,
+      title: manifest.title, cover: manifest.cover, to: lastShown, label: article?.title,
       next: articles.find((entry) => entry.page > lastShown)?.title,
       view: { zoom: place.zoom, fit: place.fit, layout: place.layout },
     },

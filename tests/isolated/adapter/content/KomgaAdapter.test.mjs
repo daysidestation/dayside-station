@@ -313,7 +313,7 @@ describe('KomgaAdapter', () => {
       expect(validatePageManifest(manifest)).toEqual({ valid: true, errors: [] });
       expect(manifest).toEqual({
         title: 'August 2010',
-        cover: '/api/v1/proxy/komga/api/v1/books/book-123/thumbnail',
+        cover: '/api/v1/proxy/komga/page/book-123/1?w=800',
         totalPages: 3,
         readingDirection: 'rtl',
         pages: [

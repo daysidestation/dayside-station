@@ -6,7 +6,7 @@ import { UpNextView, differs, startsIn, until } from './UpNextView.jsx';
 
 const item = { contentId: 'x:2', queueItemId: 'q2', title: 'Second', duration: 200, thumbnail: '/api/art' };
 const seconds = { key: 'playback', unit: 'seconds', direction: 'up', current: 80, total: 200, advancing: true, rate: 1 };
-const on = more => ({ id: 'm', state: 'playing', item, progress: seconds, payload: {}, ...more });
+const on = more => ({ id: 'm', state: 'playing', item, picture: more?.item ? more.item.thumbnail : item.thumbnail, progress: seconds, payload: {}, ...more });
 const items = ['First', 'Second', 'Third', 'Fourth'].map((title, i) => ({ activityId: 'm', queueItemId: `q${i + 1}`, title, duration: 600 }));
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); });
@@ -67,6 +67,12 @@ describe('UpNextView', () => {
     const { container } = render(<UpNextView activity={{ id: 'r', schema: 'reading.session', version: 1, label: 'Reading', payload: {}, progress }} items={[]} readAt={0} />);
     expect(container.textContent).toBe('ReadingLetters homePages 4–5 of 50Next: The harbour');
     expect(container.querySelector('.companion-next__bar i').style.transform).toBe('scaleX(0.1)');
+    expect(container.querySelector('img')).toBeNull();
+  });
+  it('shows the cover of a document beside its title', () => {
+    const { container } = render(<UpNextView activity={{ id: 'r', schema: 'reading.session', version: 1, label: 'Reading', payload: { title: 'A magazine' }, picture: '/api/cover' }} items={[]} readAt={0} />);
+    expect(container.querySelector('.companion-next--alone .companion-next__art').getAttribute('src')).toContain('/api/cover');
+    expect(screen.getByRole('heading').textContent).toBe('A magazine');
   });
   it('counts what starts next at the speed it plays, and not while it is paused', () => {
     const { rerender } = render(<UpNextView activity={on({ progress: { ...seconds, rate: 2 } })} items={items} readAt={1_000_000} />);
