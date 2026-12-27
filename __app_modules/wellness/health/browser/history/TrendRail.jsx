@@ -1,4 +1,4 @@
-import { useExerciseMetric, exerciseSummary } from './ExerciseMetric.jsx';
+import { useExerciseMetric, exerciseSummary, formatExercise, exerciseUnit } from './ExerciseMetric.jsx';
 import { lazy, Suspense, useState } from 'react';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { UnstyledButton } from '@mantine/core';
@@ -17,21 +17,29 @@ export function ActivityHistory({ date, query, selected = date }) {
   const { metric, picker, data, query: result } = useExerciseMetric(date, query);
   const values = data?.recent.map(day => day[metric]).filter(value => value != null) ?? [];
   const pulse = metric === 'heartRate';
+  const average = !pulse && values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  let run = 0, longest = 0;
+  for (const row of data?.recent ?? []) {
+    run = row[metric] == null ? 0 : run + 1;
+    longest = Math.max(longest, run);
+  }
   return <section className="health-activity-history" aria-label="Exercise history">
-    <div className="health-trend-heading">
-      <span>{picker}{data?.first && ' · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4)}</span>
-      <span>90 days · <strong>{data ? exerciseSummary(values, metric) : '—'}</strong></span>
+    <div className="health-activity-summary">
+      {picker}
+      <span>{pulse ? '90-day average' : '90-day total'}<strong>{data ? exerciseSummary(values, metric) : '—'}</strong></span>
+      <span>Days logged<strong>{data ? values.length + ' / 90' : '—'}</strong></span>
+      {!pulse && <span>Per logged day<strong>{formatExercise(average, metric)}</strong></span>}
+      <span>Best streak<strong>{longest ? longest + (longest === 1 ? ' day' : ' days') : '—'}</strong></span>
     </div>
     <div className="health-trend-plot">
       {result.error ? <UnstyledButton onClick={result.reload}>Exercise history unavailable · Retry</UnstyledButton>
         : !data?.first ? <span role="status">{result.loading ? 'Loading exercise…' : 'No readings through this day'}</span>
         : <Suspense fallback={null}><ExerciseHistory data={data} selected={selected} /></Suspense>}
     </div>
-    <div className="health-trend-note">
-      <span>{pulse ? 'Average · ±1 SD and range when available' : data?.archive.length
-        ? 'Logged days · min, middle 50%, median, max' : 'Daily totals'}</span>
-      <span>{values.length} recorded days</span>
-    </div>
+    {data?.first && <div className="health-activity-key">
+      <span>{exerciseUnit(metric)} · {pulse ? 'Mean, ±1 SD and range when recorded' : data.archive.length ? 'Median · middle 50% · ▲ off scale' : 'Daily totals'}</span>
+      {!pulse && <span className="health-activity-key__average">7-day avg on logged days</span>}
+    </div>}
   </section>;
 }
 
