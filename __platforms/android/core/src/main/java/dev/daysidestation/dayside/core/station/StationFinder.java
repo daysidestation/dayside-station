@@ -32,15 +32,19 @@ final class StationFinder {
     interface Network {
         /** Whether this device is on Wi-Fi, a cable or a VPN, where the station's home address could answer. */
         default boolean local() { return true; }
+        /** Whether a VPN is up. It can take seconds to wake, and carries no announcement. */
+        default boolean vpn() { return false; }
         List<StationPlace> announced();
         List<String> resolve() throws Exception;
         /** The other addresses of this device's own home network. */
         List<String> neighbours();
     }
 
-    private static final long FRESH_MS = 60_000, SEARCH_MS = 60_000, HOMEWARD_MS = 600_000;
+    private static final long FRESH_MS = 60_000, SEARCH_MS = 60_000, HOMEWARD_MS = 600_000, VPN_HOMEWARD_MS = 10_000;
     private static final long MISSED_MS = 10_000;
     private static final long NEVER = Long.MIN_VALUE / 2;
+    /** How long home gets over a VPN after the first try: it may have to wake, and mobile data is slow. */
+    private static final int[] VPN_TRIES_MS = { 2500, 3500 };
     private static final int CHECK_MS = 1500, OUTSIDE_MS = 3000, NEIGHBOUR_MS = 800, WIDTH = 32, MOST_PORTS = 4;
 
     private final String host;
@@ -89,6 +93,7 @@ final class StationFinder {
     /** A checked place, or null when the station cannot be found. Blocks while it looks. */
     StationPlace find() {
         Future<StationPlace> look;
+        homeward();
         synchronized (this) {
             if (current != null && clock.getAsLong() - checkedAt < FRESH_MS) return current;
             // Away from home with no way there: callers fail at once, as they would with no finder.
@@ -97,6 +102,15 @@ final class StationFinder {
             look = looking;
         }
         return get(look, 30_000);
+    }
+
+    /** Over a VPN the way home comes back within seconds, whatever is in use meanwhile. Never waits. */
+    private void homeward() {
+        synchronized (this) {
+            if (!roams || saved == null || current != null && current.home()
+                    || clock.getAsLong() - searchedAt < VPN_HOMEWARD_MS) return;
+        }
+        if (network.vpn()) search(VPN_HOMEWARD_MS);
     }
 
     /** The last answer did not work: look again. */
@@ -131,7 +145,7 @@ final class StationFinder {
 
     private StationPlace look() {
         List<StationPlace> known = new ArrayList<>();
-        synchronized (this) { if (saved != null) for (int door : ports) known.add(new StationPlace(saved, door)); }
+        synchronized (this) { known.addAll(kept()); }
         Found kept = best(known, CHECK_MS);
         if (kept != null && kept.ready) return settle(kept.place, null);
         List<StationPlace> claims = network.announced();
@@ -153,15 +167,16 @@ final class StationFinder {
     /**
      * The same places for a device that leaves home. DNS is asked meanwhile, so another network
      * costs no wait; a way that works from outside is kept while it does; and a stranger's network
-     * is never searched address by address.
+     * is never searched address by address. An address outside must serve: a certificate alone may be
+     * a sign-in page or a refusal in front of the station. Over a VPN home gets longer to answer.
      */
     private StationPlace lookAway() {
         boolean local = network.local();
         StationPlace now;
-        List<StationPlace> known = new ArrayList<>();
+        List<StationPlace> known;
         synchronized (this) {
             now = current;
-            if (local && saved != null) for (int door : ports) known.add(new StationPlace(saved, door));
+            known = local ? kept() : new ArrayList<>();
         }
         if (now != null && !now.home()) {
             Found still = best(java.util.Collections.singletonList(now), OUTSIDE_MS);
@@ -173,15 +188,31 @@ final class StationFinder {
         Future<List<String>> names = pool.submit((Callable<List<String>>) network::resolve);
         Found kept = best(known, CHECK_MS);
         if (kept != null) return settle(kept.place, null);
+        Future<Found> later = known.isEmpty() || !network.vpn() ? null : pool.submit(() -> patiently(known));
         Found answered = byName(get(names, OUTSIDE_MS));
-        if (answered != null) {
+        if (answered != null && (answered.ready || answered.place.home())) {
             if (local && !answered.place.home()) search(HOMEWARD_MS);
             return settle(answered.place, null);
         }
         if (!local) return null;
+        Found woken = later == null ? null : get(later, 10_000);
+        if (woken != null) return settle(woken.place, null);
         List<StationPlace> claims = network.announced();
         Found told = best(claims, CHECK_MS);
         return told == null ? null : settle(told.place, claims);
+    }
+
+    /** The home address kept from before, at each of its doors. Guarded by this. */
+    private List<StationPlace> kept() {
+        List<StationPlace> out = new ArrayList<>();
+        if (saved != null) for (int door : ports) out.add(new StationPlace(saved, door));
+        return out;
+    }
+
+    private Found patiently(List<StationPlace> known) {
+        Found found = null;
+        for (int i = 0; found == null && i < VPN_TRIES_MS.length; i++) found = best(known, VPN_TRIES_MS[i]);
+        return found;
     }
 
     /** The best of the addresses DNS gave. One at home is used before one outside. */
@@ -201,6 +232,12 @@ final class StationFinder {
         searchedAt = clock.getAsLong();
         searching = pool.submit(() -> {
             try {
+                if (roams) {
+                    List<StationPlace> known;
+                    synchronized (this) { known = kept(); }
+                    Found home = best(known, VPN_TRIES_MS[0]);
+                    if (home != null && home.ready) return settle(home.place, null);
+                }
                 List<StationPlace> claims = network.announced();
                 Found told = best(claims, CHECK_MS);
                 if (told != null) return settle(told.place, claims);

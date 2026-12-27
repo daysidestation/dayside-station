@@ -24,7 +24,6 @@ import androidx.media3.common.Timeline;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
-import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.FileDataSource;
 import androidx.media3.datasource.cache.CacheDataSink;
 import androidx.media3.datasource.cache.CacheDataSource;
@@ -125,14 +124,16 @@ final class Preloader {
 
     private Preloader(Context app) {
         this.app = app;
-        http = new DefaultDataSource.Factory(app, new DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(8000).setReadTimeoutMs(8000));
+        http = new DefaultDataSource.Factory(app, MediaHttp.factory()
+                .setConnectTimeoutMs(8000).setReadTimeoutMs(8000));
         limitBytes = limits().cacheBytes;
         evictor = new PreloadEvictor(() -> limitBytes, key -> wantedKeys.contains(key));
         SimpleCache c;
         try {
+            // The first directory could hold a sign-in page kept as a song (2026-12-27, MediaHttp).
+            SimpleCache.delete(new File(app.getCacheDir(), "media-preload"), null);
             // Its own directory and a file index (no database shared with the Keep store).
-            c = new SimpleCache(new File(app.getCacheDir(), "media-preload"), evictor, null, null, false, true);
+            c = new SimpleCache(new File(app.getCacheDir(), "media-preload-2"), evictor, null, null, false, true);
         } catch (RuntimeException broken) {
             Log.w(TAG, "preload: the cache did not open; streaming only (" + broken.getClass().getSimpleName() + ")");
             c = null;

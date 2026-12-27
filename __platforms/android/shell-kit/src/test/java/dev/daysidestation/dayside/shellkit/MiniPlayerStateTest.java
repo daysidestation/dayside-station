@@ -37,6 +37,21 @@ public class MiniPlayerStateTest {
         assertEquals("Boethius", MiniPlayerState.line(e("local", "Book", true, 0, false, "")));
     }
 
+    /** A magazine open on a screen has no Play; everything else keeps it, dimmed while it has no player. */
+    @Test public void playOnlyForWhatCanBePlayed() {
+        assertTrue(MiniPlayerState.offersPlay(e("tv", "Film", false, 0, false, "")));
+        assertTrue(MiniPlayerState.offersPlay(with(true)));
+        assertFalse(MiniPlayerState.offersPlay(with(false)));
+    }
+
+    private static NowPlayingNote.Entry with(boolean plays) {
+        return new NowPlayingNote.Entry("tv", "Office", "August 2010", "", "", false, false, 0, -1, 0, new NowPlayingNote.Transport() {
+            @Override public void playPause() { }
+            @Override public void next() { }
+            @Override public boolean canPlayPause() { return plays; }
+        }, false, "");
+    }
+
     @Test public void aStartThatNeverPlaysGoes() {
         NowPlayingNote.Entry s = e("local", "Book", false, 0, true, "");
         assertTrue(MiniPlayerState.shown(s, "", 1000));

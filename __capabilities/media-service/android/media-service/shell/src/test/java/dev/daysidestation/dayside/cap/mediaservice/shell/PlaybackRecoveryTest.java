@@ -141,4 +141,26 @@ public class PlaybackRecoveryTest {
         assertFalse(PlaybackRecovery.videoPath(false, false, "auto"));
         assertFalse(PlaybackRecovery.videoPath(false, false, null));
     }
+
+    /** Away from home a sign-in page, or a refusal, answered in the station's place: the song and its place are held. */
+    @Test public void aSignInPageOrARefusalInPlaceOfASongNeverSkipsIt() {
+        PlaybackRecovery r = new PlaybackRecovery();
+        for (int i = 0; i < 10; i++) {
+            assertEquals(PlaybackRecovery.Action.HOLD,
+                    r.onError(PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE, -1, false, true, true));
+            assertEquals(PlaybackRecovery.LOST, PlaybackRecovery.statusNow());
+            for (int status : new int[] { 401, 403 }) assertEquals(PlaybackRecovery.Action.HOLD,
+                    r.onError(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, status, false, true, true));
+        }
+        assertEquals(0, r.skips());
+        r.release();
+    }
+
+    @Test public void aWebPageIsNeverMedia() {
+        for (String page : new String[] { "text/html", "text/html; charset=UTF-8", " Text/HTML", "application/xhtml+xml" })
+            assertFalse(page, MediaHttp.mayBeMedia(page));
+        for (String media : new String[] { null, "", "audio/mpeg", "audio/flac", "video/mp4", "application/octet-stream",
+                "application/x-mpegURL", "application/dash+xml", "text/vtt", "image/jpeg" })
+            assertTrue(media, MediaHttp.mayBeMedia(media));
+    }
 }

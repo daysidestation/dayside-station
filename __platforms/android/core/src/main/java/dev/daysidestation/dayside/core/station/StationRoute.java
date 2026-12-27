@@ -87,6 +87,9 @@ public final class StationRoute {
         synchronized (route) { if (route.finder != null) route.finder.networkChanged(); }
     }
 
+    /** Whether this device leaves home: then the station is reached through the carrier or not at all. */
+    public static boolean leavesHome() { StationRoute route = running; return route != null && route.roams.get(); }
+
     /** For the web host: { "host:port" to carry, the carrier's port on this device }, or null for none. */
     public static String[] forPage() {
         refresh();
@@ -164,7 +167,7 @@ public final class StationRoute {
     }
 
     /**
-     * Sends https requests for the station through the carrier, and straight on if that fails.
+     * Sends https requests for the station through the carrier, and straight on if that fails (not for a device that leaves home).
      * Android puts its own selector back when the network's proxy changes, so this is
      * installed again at every network change.
      */
@@ -181,7 +184,9 @@ public final class StationRoute {
             Way w = way;
             if (w != null && "https".equalsIgnoreCase(uri.getScheme()) && w.host.equalsIgnoreCase(uri.getHost())
                     && w.port == (uri.getPort() < 0 ? 443 : uri.getPort())) {
-                return Arrays.asList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", w.door)), Proxy.NO_PROXY);
+                Proxy carried = new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", w.door));
+                // Away from home, straight on is the address DNS gives, which the carrier has just found not to serve.
+                return roams.get() ? Collections.singletonList(carried) : Arrays.asList(carried, Proxy.NO_PROXY);
             }
             ProxySelector other = before;
             return other == null ? Collections.singletonList(Proxy.NO_PROXY) : other.select(uri);
@@ -207,7 +212,16 @@ public final class StationRoute {
 
         HomeNetwork(String host, boolean leaves, ExecutorService pool) { this.host = host; this.leaves = leaves; this.pool = pool; }
 
-        @Override public boolean local() { return !own().isEmpty(); }
+        @Override public boolean local() { return !own().isEmpty() || vpn(); }
+
+        @Override public boolean vpn() {
+            try {
+                for (NetworkInterface card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (card.isUp() && tunnel(card.getName())) return true;
+                }
+            } catch (Exception noNetwork) { /* None. */ }
+            return false;
+        }
 
         private List<String> own() {
             List<String> out = new ArrayList<>();
@@ -245,6 +259,9 @@ public final class StationRoute {
 
     /** A mobile carrier's link. Its addresses look like a home's, and are the carrier's own. */
     static boolean mobile(String card) { return card.matches("(v4-)?(rmnet|r_rmnet|ccmni|pdp|seth|wwan|clat|umts|usb_rmnet).*"); }
+
+    /** A VPN's link. */
+    static boolean tunnel(String card) { return card.matches("(tun|tap|wg|ppp|ipsec|utun)\\d.*"); }
 
     static List<String> around(List<String> own) {
         List<String> out = new ArrayList<>();

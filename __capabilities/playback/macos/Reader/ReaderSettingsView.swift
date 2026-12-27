@@ -45,6 +45,8 @@ struct ReaderSettingsView: View {
             Divider().padding(.vertical, 8)
             household
         }
+        // Every line in full: the window grows, the text is not cut.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(16)
         .onDisappear { pairing.stopAsking() }
         .frame(width: 340, alignment: .leading)
@@ -56,7 +58,11 @@ struct ReaderSettingsView: View {
             Text("This Mac is the household screen \(id).").font(.callout)
         case .asking(let code):
             Text(code).font(.system(.title, design: .monospaced)).textSelection(.enabled)
-            Text("In Admin, open Household, then Screens. Choose this Mac and type the code.")
+            if let page = pairing.approval(of: code, name: Host.current().localizedName ?? "") {
+                Button("Approve in Browser") { NSWorkspace.shared.open(page) }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).padding(.vertical, 4)
+            }
+            Text("Opens Admin with this Mac and the code filled in. Check that the code is the same, then press Pair screen.")
                 .font(.caption).foregroundStyle(.secondary)
         case .unpaired:
             Button("Pair This Mac") { pairing.startAsking() }

@@ -66,6 +66,7 @@ it.each([
   ['sound', () => heard({ use: { sounding: true } }), /making sound/],
   ['a touch', () => heard({ use: { lastInputAt: new Date(Date.now() - 60_000).toISOString() } }), /touched/],
   ['playback', () => { heard(); playing = { state: 'playing', title: 'A film' }; }, /A film/],
+  ['an open magazine nobody has touched for a while', () => { heard({ use: { lastInputAt: new Date(Date.now() - 3_600_000).toISOString() } }); playing = { state: 'showing', title: 'A magazine' }; }, /A magazine is open/],
   ['notes at the piano', () => { heard(); lastUse.mockResolvedValue('piano'); }, /piano/],
   ['an unreadable log', () => { heard(); lastUse.mockRejectedValue(new Error('down')); }, /cannot tell/],
 ])('does not reload or restart over %s unless told to', async (_name, arrange, reason) => {

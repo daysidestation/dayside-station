@@ -24,7 +24,6 @@ import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
-import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.NoOpCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
@@ -425,7 +424,7 @@ final class KeepStore {
     }
 
     private static DataSource.Factory http() {
-        return new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true);
+        return MediaHttp.factory();
     }
 
     /** The player's data source: the download cache first (read only), then the network. */

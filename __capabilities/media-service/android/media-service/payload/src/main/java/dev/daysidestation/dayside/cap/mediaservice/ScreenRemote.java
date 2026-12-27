@@ -628,6 +628,11 @@ final class ScreenRemote {
         }
         JSONArray playback = known.read.doing.playbackActions(snapshot.optString("sessionId", ""));
         if (playback != null) snapshot.put("actions", playback);
+        else if (document != null && snapshot.optJSONObject("currentItem") != null && document.optString("contentId")
+                .equals(snapshot.optJSONObject("currentItem").optString("contentId"))) {
+            // The session's own item is the open document: nothing of a player's to press.
+            snapshot.put("actions", new JSONArray());
+        }
     }
 
     /**

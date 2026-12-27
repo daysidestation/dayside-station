@@ -97,6 +97,15 @@ struct EnclaveKey: ReaderKey {
 
     // MARK: Pairing
 
+    /// The page in Admin where the code is approved, with this Mac, the code and the Media area filled in.
+    /// They follow the #, so the browser does not send them to a server as part of the address.
+    func approval(of code: String, name: String) -> URL? {
+        func plain(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
+        return server.flatMap {
+            ServerOrigin.link("/admin/household/screens#code=\(plain(code))&name=\(plain(name))&areas=media", at: $0)
+        }
+    }
+
     /// Shows a code and asks until an administrator has approved it.
     func startAsking() {
         guard let server, screen == nil else { return }
