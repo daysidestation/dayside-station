@@ -1,3 +1,4 @@
+import { ExerciseMetric, useExerciseMetric, exerciseSummary, formatExercise, PulseMark, pulseLabel } from '../history/ExerciseMetric.jsx';
 import { useMemo, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { IconBarbell, IconMicrophone } from '@tabler/icons-react';
@@ -45,6 +46,7 @@ function ExerciseRow({ workout, linked }) {
   const poster = posterUrl && brokenPoster !== posterUrl ? posterUrl : null;
   const title = workout.title || workout.type || 'Workout';
   const minutes = workout.minutes ?? workout.duration_min;
+  const pulse = workout.pulse;
   const href = linked ? `/fitness/home/session-${encodeURIComponent(linked.sessionId)}` : null;
   // What was said after the workout; the episode blurb only stands in when nothing was.
   const memos = useMemo(() => (linked?.voiceMemos || []).map(memo => memo?.transcript?.trim()).filter(Boolean), [linked]);
@@ -78,7 +80,12 @@ function ExerciseRow({ workout, linked }) {
           : description ? <span className="health-exercise__description">{description}</span> : null}
       </span>
     </span>
-    <span className="health-exercise__minutes">{minutes > 0 ? `${Math.round(minutes)} min` : ''}</span>
+    <span className="health-exercise__minutes">{minutes > 0 ? `${Math.round(minutes)} min` : ''}
+      {pulse && <span className="health-exercise__pulse" title={pulseLabel(pulse)} aria-label={pulseLabel(pulse)} role="img">
+        <PulseMark pulse={pulse} min={pulse.low} max={pulse.high} horizontal />
+        {Math.round(pulse.mean)} bpm
+      </span>}
+    </span>
     <span className="health-row__kcal health-exercise__kcal" title={workout.estimated ? ESTIMATE_NOTE : undefined}>
       {credit(workout)}<small> kcal</small></span>
   </Row>;
@@ -86,30 +93,38 @@ function ExerciseRow({ workout, linked }) {
 
 const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-export function ExerciseTrend({ date, recent, minutes }) {
+export function ExerciseTrend({ date, selected = date, recent, minutes }) {
+  const { metric, picker, data, query } = useExerciseMetric(date);
+  const pulse = metric === 'heartRate';
   const days = Array.from({ length: 30 }, (_, i) => {
     const iso = addCalendarDays(date, i - 29);
-    // A fresh day can arrive ahead of the cached month.
-    const value = i === 29 && minutes !== undefined ? minutes : recent.byDate.get(iso)?.exerciseMinutes;
+    const value = metric === 'minutes'
+      ? (iso === selected && minutes != null ? minutes : recent.byDate.get(iso)?.exerciseMinutes)
+      : data?.recent.at(i - 30)?.[metric];
     return { iso, value };
   });
-  const known = days.filter(day => day.value != null);
-  const active = known.filter(day => day.value > 0);
-  const peak = Math.max(1, ...active.map(day => day.value));
-  const total = active.reduce((sum, day) => sum + day.value, 0);
-  const duration = total >= 60 ? Math.floor(total / 60) + 'h ' + (total % 60) + 'm' : total + ' min';
-  return <div className="health-exercise-trend" aria-busy={recent.loading}>
+  const known = days.map(day => day.value).filter(value => value != null);
+  const active = known.filter(value => pulse || value > 0);
+  const peak = Math.max(1, ...active.map(v => pulse ? v.high ?? v.mean : v));
+  const min = pulse ? Math.min(...active.map(v => v.low ?? v.mean)) : 0;
+  const loading = (query ?? recent).loading;
+  const available = known.length > (metric === 'minutes' ? 1 : 0);
+  return <div className="health-exercise-trend" aria-busy={loading}>
     <div className="health-exercise-trend__caption">
-      <span>Minutes · 30 days</span>
-      {known.length > 1 ? <span>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{duration}</strong></span>
-        : <span>{recent.loading ? 'Loading…' : 'History unavailable'}</span>}
+      <span>{picker} · 30 days</span>
+      {query?.error ? <UnstyledButton onClick={query.reload}>Retry</UnstyledButton>
+        : available ? <span>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{exerciseSummary(known, metric)}</strong></span>
+        : <span>{loading ? 'Loading…' : metric === 'minutes' ? 'History unavailable' : 'No readings'}</span>}
     </div>
     <div className="health-exercise-trend__bars" role="img"
-      aria-label={known.length + ' of 30 days with recorded duration, ending ' + date}>
+      aria-label={known.length + ' of 30 days with recorded ' + (metric === 'minutes' ? 'duration' : pulse ? 'heart rate' : metric) + ', ending ' + date}>
       {days.map(({ iso, value }) => <span key={iso}
-        title={iso + ' · ' + (value == null ? 'Duration unavailable' : value + ' min')}
-        data-active={value > 0 || undefined}
-        style={{ height: value == null ? 0 : Math.max(5, value / peak * 100) + '%' }} />)}
+        title={iso + ' · ' + (value == null ? (metric === 'minutes' ? 'Duration unavailable' : 'No reading')
+          : pulse ? pulseLabel(value) : formatExercise(value, metric))}
+        data-selected={iso === selected || undefined} data-active={value > 0 || undefined}
+        style={{ height: value == null ? 0 : pulse ? '100%' : Math.max(5, value / peak * 100) + '%' }}>
+        {pulse && value && <PulseMark pulse={value} min={min} max={peak} />}
+      </span>)}
     </div>
     <div className="health-exercise-trend__dates">
       <time dateTime={days[0].iso}>{shortDate(days[0].iso)}</time>
@@ -124,6 +139,7 @@ export function ExerciseSection({ trend, date, sessions, active = true, recent, 
   // Nutrition's workout ledger remains the authority for calorie credit.
   // Asked again when a new home session reaches the ledger (a workout that
   // ended after the page loaded), not on every budget poll.
+  const metric = useState('minutes');
   const linkIds = sessions.map(workout => workout.homeSessionId).filter(Boolean).join(',');
   const details = useApiResource(date && linkIds ? `api/v1/fitness/sessions?date=${encodeURIComponent(date)}` : null,
     { enabled: active, swr: true, deps: [linkIds], label: 'Workout details', logger });
@@ -143,6 +159,8 @@ export function ExerciseSection({ trend, date, sessions, active = true, recent, 
         || session.segments?.some(segment => String(segment.sessionId) === String(workout.homeSessionId))))} />)}
     </div>
     {details.error ? <UnstyledButton className="health-exercise__retry" onClick={details.reload}>Workout details unavailable · Retry</UnstyledButton> : null}
-    {trend ?? (recent && <ExerciseTrend date={date} recent={recent} minutes={unavailable || loading ? null : minutes} />)}
+    <ExerciseMetric.Provider value={metric}>
+      {trend ?? (recent && <ExerciseTrend date={recent.to ?? date} selected={date} recent={recent} minutes={unavailable || loading ? null : minutes} />)}
+    </ExerciseMetric.Provider>
   </section>;
 }

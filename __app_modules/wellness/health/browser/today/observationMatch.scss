@@ -1,0 +1,15 @@
+.health-obs--followup {
+  .health-obs__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
+  time { font-size: .85rem; font-weight: 600; text-transform: none; color: var(--ds-text-high); letter-spacing: normal; }
+  .health-obs__reading + .health-obs__reading { border-top: 1px solid var(--ds-border); padding-top: .45rem; }
+  .health-obs__reading p { margin: .35rem 0 .6rem; font-size: .83rem; }
+  .health-obs__row { border: 0; }
+}
+
+.health-obs-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem .5rem;
+  select { min-height: 44px; }
+  p { grid-column: 1 / -1; color: var(--ds-text-mid); }
+}

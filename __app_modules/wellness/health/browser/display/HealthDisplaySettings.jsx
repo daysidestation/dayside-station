@@ -1,17 +1,23 @@
-import { Stack, Text } from '@mantine/core';
-import { SectionCard } from "../../../../../frontend/src/lib/ui/index.js";
+import { IconBadge } from '@tabler/icons-react';
 import { useHealthDisplayPreferences } from "./HealthDisplayPreferences.jsx";
 
 export default function HealthDisplaySettings() {
   const { densityPlacement, setDensityPlacement } = useHealthDisplayPreferences();
-  return <SectionCard title="Food log display">
-    <Stack gap="xs">
-      <Text size="sm">Choose where energy density appears beside each food.</Text>
-      <fieldset className="health-display-settings">
-        <legend>Density badge placement</legend>
-        <label><input type="radio" name="density-placement" value="before" checked={densityPlacement === 'before'} onChange={() => setDensityPlacement('before')} /> Before food name</label>
-        <label><input type="radio" name="density-placement" value="after" checked={densityPlacement === 'after'} onChange={() => setDensityPlacement('after')} /> After food name</label>
-      </fieldset>
-    </Stack>
-  </SectionCard>;
+  return <div className="health-settings__row">
+    <IconBadge size={20} stroke={1.6} aria-hidden="true" />
+    <div>
+      <strong>Energy density badge</strong>
+      <span>Position beside the food name</span>
+    </div>
+    <fieldset className="health-display-settings" aria-label="Density badge placement">
+      {['before', 'after'].map(value => {
+        const label = value === 'before' ? 'Before' : 'After';
+        return <label key={value} data-selected={densityPlacement === value}>
+          <input type="radio" name="density-placement" aria-label={label + ' food name'} value={value}
+            checked={densityPlacement === value} onChange={() => setDensityPlacement(value)} />
+          {label}
+        </label>;
+      })}
+    </fieldset>
+  </div>;
 }

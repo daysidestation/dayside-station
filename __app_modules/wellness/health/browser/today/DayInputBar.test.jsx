@@ -807,3 +807,17 @@ it('keeps the retry ID when another day is submitted between attempts', async ()
   expect(body(1).operationId).not.toBe(body(0).operationId);
   expect(body(2)).toEqual(body(0));
 });
+
+it('starts a day draft once and leaves shortcuts and editing to focused inputs', () => {
+  setup();
+  fireEvent.keyDown(document, { key: 'a', metaKey: true });
+  expect(field()).toHaveValue('');
+  fireEvent.keyDown(document, { key: 'E', shiftKey: true });
+  expect(field()).toHaveFocus();
+  expect(field()).toHaveValue('E');
+  fireEvent.keyDown(field(), { key: 'M', code: 'KeyM', altKey: true });
+  expect(apiMock).not.toHaveBeenCalled();
+  field().blur();
+  fireEvent.keyDown(document, { key: 'µ', code: 'KeyM', altKey: true });
+  expect(apiMock).toHaveBeenCalledTimes(1);
+});

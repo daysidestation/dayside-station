@@ -114,3 +114,67 @@ describe('FollowUpTray', () => {
     expect(api.mock.calls.filter(([path]) => String(path).endsWith('nutrition/cleanup'))).toHaveLength(1);
   });
 });
+
+describe('FollowUpTray scale matching', () => {
+  const date = '2026-12-24';
+  const observations = [
+    { id: 'density', kind: 'density', value: 5, date, at: date + ' 17:43:00', status: 'open' },
+    { id: 'bowl', kind: 'container', value: 'bowl', date, at: date + ' 17:43:30', status: 'open' },
+  ];
+  const entries = [
+    { uuid: 'group', kind: 'group', name: 'Dinner plate' },
+    { uuid: 'soup', name: 'Soup', mealTime: 'evening', grams: 243, calories: 405 },
+    { uuid: 'not-saved', name: 'No', status: 'pending' },
+    { uuid: 'other-day', name: 'Wrong date', date: '2026-12-23' },
+  ];
+  const start = async props => {
+    const view = mount({ date, observations, entries, ...props });
+    fireEvent.click(await screen.findByRole('button', { name: '2 scale readings' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /2 scale readings to match/ }));
+    expect(await screen.findByText('Thu, Dec 24, 2026')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Match to food · Density level 5/ }));
+    return view;
+  };
+
+  it('attaches a placement to one logged food, refreshes both resources and reports the result', async () => {
+    const onChanged = vi.fn(), onObservationsChanged = vi.fn();
+    const view = await start({ onChanged, onObservationsChanged });
+    const picker = screen.getByRole('combobox', { name: 'Food to match' });
+    expect([...picker.options].map(option => option.text)).toEqual(['Choose a logged food', 'Dinner · Soup · 243 g · 405 kcal']);
+    const attach = screen.getByRole('button', { name: 'Attach' });
+    expect(attach).toBeDisabled();
+    fireEvent.change(picker, { target: { value: 'soup' } });
+    api.mockResolvedValueOnce({ moved: ['density', 'bowl'], recomputed: null });
+    fireEvent.click(attach);
+    expect(await screen.findByText('2 readings attached to Soup. No nutrition changes')).toBeVisible();
+    expect(api).toHaveBeenCalledWith('api/v1/health/nutrition/observations/density/pair', { entryUuid: 'soup' }, 'POST');
+    expect(screen.queryByRole('button', { name: /^Dismiss / })).toBeNull();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(onObservationsChanged).toHaveBeenCalledTimes(1);
+    view.rerender(<MantineProvider><FollowUpTray date={date} observations={[]} /></MantineProvider>);
+    expect(screen.getByText('2 readings attached to Soup. No nutrition changes')).toBeVisible();
+  });
+
+  it('keeps the intended target when a match fails and lets the user cancel', async () => {
+    const onChanged = vi.fn();
+    await start({ onChanged });
+    const picker = screen.getByRole('combobox', { name: 'Food to match' });
+    fireEvent.change(picker, { target: { value: 'soup' } });
+    api.mockRejectedValueOnce(new Error('Reading already in use'));
+    fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reading already in use');
+    expect(picker.value).toBe('soup');
+    expect(onChanged).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Cancel matching/ }));
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('explains how to match if there are no logged foods, and never offers foods from another day', async () => {
+    const view = await start({ entries: [] });
+    expect(screen.getByText(/Log a food for Thu, Dec 24, 2026/)).toBeVisible();
+    view.rerender(<MantineProvider><FollowUpTray date="2026-12-25" entries={entries} observations={observations} /></MantineProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /Match to food · Container/ }));
+    expect(screen.getByText(/Open the food log for Thu, Dec 24, 2026/)).toBeVisible();
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+});

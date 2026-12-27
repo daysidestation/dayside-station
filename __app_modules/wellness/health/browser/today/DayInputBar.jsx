@@ -1,3 +1,4 @@
+import { useDiaryShortcut } from './useDiaryShortcut.js';
 import { IconPencil } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, TextInput } from '@mantine/core';
@@ -173,7 +174,7 @@ export function DayInputBar(props) {
 
 // TodayView owns this hook so replies, queued recordings and typed drafts
 // survive navigation even when this tab has no slot for the input.
-export function useDayInputBar({ date, today, entries, active = true, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
+export function useDayInputBar({ date, today, entries, active = true, shortcuts = true, recording, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
   const foodAPI = useFoodMutation(entries);
   const [drafts, setDrafts] = useState({});
   const text = drafts[date] ?? '';
@@ -191,6 +192,20 @@ export function useDayInputBar({ date, today, entries, active = true, onResult, 
   const root = useRef(null);
   const form = useRef(null);
   const field = useRef(null);
+  const canStart = active && shortcuts && !busy && !moving && !question;
+  useDiaryShortcut(e => /^[\p{L}\p{N}]$/u.test(e.key), e => {
+    if (!canStart || recording || !field.current || field.current.disabled) return false;
+    field.current.focus();
+    field.current.setSelectionRange(text.length, text.length);
+    setText(text + e.key);
+  });
+  useDiaryShortcut(e => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyM', () => {
+    if (!canStart || (recording && recording !== 'dayInput')) return false;
+    const mic = root.current?.querySelector('.health-day-input__mic:not(:disabled)');
+    if (!mic) return false;
+    mic.focus();
+    mic.click();
+  }, { allowModifiers: true });
   const moveButton = useRef(null);
   const questionPanel = useRef(null);
   const failurePanel = useRef(null);
@@ -339,7 +354,7 @@ export function useDayInputBar({ date, today, entries, active = true, onResult, 
         leftSection={<MoveDayIcon />} onClick={() => { logger.info('day-input.move-day.open', { date, count: entries.length }); setMoving(true); }}>
         <span className="health-day-input__move-text">Move this day's food</span>
       </Button> : null}
-      <VoiceCapture active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
+      <VoiceCapture shortcut="Alt+M" active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
         onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
       <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
       <span role="status" className="health-day-input__status">{statusText}</span>

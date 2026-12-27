@@ -18,12 +18,15 @@ export function useHistory({ active, expanded = false, asOf, today, week, archiv
 
   // One stable window covers any selected day in this week and its trailing month.
   // Progress already has these dates in the archive, so only read a fallback if it fails.
-  const from = week ? addCalendarDays(week, -35) : asOf && addCalendarDays(asOf, -29);
-  const to = week ? (week < today ? week : today) : asOf;
+  // Keep the trailing month in view while paging within it. The earliest
+  // selectable day in the window also needs its own trailing 30 days.
+  const currentMonth = week && asOf >= addCalendarDays(today, -29);
+  const from = currentMonth ? addCalendarDays(today, -58) : week ? addCalendarDays(week, -35) : asOf && addCalendarDays(asOf, -29);
+  const to = currentMonth ? today : week ? (week < today ? week : today) : asOf;
   const needsRecent = (needs ? !!needs.recent : !archiveOnly)
     || (!!expanded && !!timeline.error && timeline.error.status !== 409);
   const recent = useBudgetRange(from, to, { enabled: active && needsRecent });
-  const diaryWeights = useApiResource(week ? `api/v1/health/weight?view=timeline&through=${asOf}` : null, {
+  const diaryWeights = useApiResource(week ? `api/v1/health/weight?view=timeline&through=${today}` : null, {
     enabled: active && !!week && (!needs || !!needs.weight), swr: true, freshMs: 30000, label: 'weight-timeline',
   });
   const needsWeights = expanded || !!needs?.composition || (!week && (!needs || !!needs.weight));
@@ -31,7 +34,7 @@ export function useHistory({ active, expanded = false, asOf, today, week, archiv
     enabled: active && needsWeights, swr: true, freshMs: 30000, label: 'weight',
   });
 
-  const workouts = useApiResource('api/v1/health/workouts?view=timeline&through=' + asOf, {
+  const workouts = useApiResource('api/v1/health/workouts?view=timeline&through=' + today, {
     enabled: active && !!needs?.exerciseArchive, swr: true, freshMs: 30000, label: 'exercise-timeline',
   });
 

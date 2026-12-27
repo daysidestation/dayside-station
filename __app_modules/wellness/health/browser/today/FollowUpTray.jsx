@@ -6,6 +6,7 @@ import { ActionMenu, ErrorState, LoadingState, Sheet } from '@/lib/ui';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useCleanup } from "../cleanup/CleanupQuestions.jsx";
 import { QuestionDeck, subjectOf } from "../cleanup/QuestionDeck.jsx";
+import { entryLabel } from './entryCommands.js';
 import { ObservationsSection } from "./ObservationRow.jsx";
 import { unavailableError } from "../healthResources.js";
 
@@ -25,15 +26,19 @@ const LISTED = 5;
  * of what is waiting; picking an item opens its flow in a sheet (the question
  * card deck, starting at that question, or the unclaimed scale readings).
  */
-export function FollowUpTray({ active = true, target = null, observations = [], bellRegionProps, onObservationsChanged, onChanged }) {
+export function FollowUpTray({ active = true, target = null, observations = [], date, entries, loading, bellRegionProps, onObservationsChanged, onChanged }) {
   const cleanup = useCleanup(active);
   const bellRef = useRef(null);
   const [sheet, setSheet] = useState(null); // null | { startId }
-  // Held here: a stale answer to the LAST question empties the list, and the
-  // message must outlive it.
+  // Keep outcomes visible when the final question or reading disappears.
+  const [match, setMatch] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const questions = cleanup.data?.questions || [];
-  const readings = observations.length;
+  // A successful pair may move several rows. None should still offer Dismiss
+  // while the refreshed ledger is in flight.
+  const matched = match?.date === date ? match : null;
+  const openReadings = matched ? observations.filter(o => !matched.ids.includes(o.id)) : observations;
+  const readings = openReadings.length;
   const questionLoadError = unavailableError(cleanup);
   const loadingQuestions = cleanup.data == null && cleanup.loading;
   const parts = [questions.length ? plural(questions.length, 'follow-up question', 'follow-up questions') : null,
@@ -60,8 +65,23 @@ export function FollowUpTray({ active = true, target = null, observations = [], 
   const closeSheet = () => {
     setSheet(null);
     setFeedback(null);
+    setMatch(null);
     logger.info('close', { questions: questions.length, readings });
   };
+
+  const scale = <>
+    {matched && <p role="status" className="health-followups__feedback">{matched.text}</p>}
+    {readings ? <ObservationsSection key={date} date={date} observations={openReadings} entries={entries}
+      loading={loading} onChanged={onObservationsChanged} onPaired={(food, result) => {
+        const moved = result.moved?.length || 1;
+        const changes = result.recomputed;
+        const values = changes ? [Math.round(changes.grams) + ' g', changes.calories != null && Math.round(changes.calories) + ' kcal']
+          .filter(Boolean).join(' · ') : 'No nutrition changes';
+        const text = `${plural(moved, 'reading', 'readings')} attached to ${entryLabel(food)}. ${values}`;
+        setMatch({ date, text, ids: [...(matched?.ids ?? []), ...(result.moved ?? [])] });
+        onChanged?.();
+      }} /> : null}
+  </>;
 
   const bell = (
     <span className={`health-followups${empty ? ' health-followups--empty' : ''}`} {...bellRegionProps}>
@@ -114,11 +134,12 @@ export function FollowUpTray({ active = true, target = null, observations = [], 
       {active ? (target ? createPortal(bell, target) : bell) : null}
       <Sheet open={Boolean(sheet)} onClose={closeSheet} title="Follow-ups" returnFocusRef={bellRef}>
         {feedback ? <p className="health-followups__feedback" role="status">{feedback}</p> : null}
+        {!sheet?.startId && scale}
         {questions.length ? (
           <QuestionDeck key={sheet?.startId || 'first'} questions={questions} startId={sheet?.startId}
             onFeedback={setFeedback} onChanged={() => { cleanup.reload(); onChanged?.(); }} />
         ) : null}
-        {readings ? <ObservationsSection observations={observations} onChanged={onObservationsChanged} /> : null}
+        {sheet?.startId && scale}
         {loadingQuestions && empty ? <LoadingState label="follow-up questions" rows={1} /> : null}
         {questionLoadError ? <ErrorState error={cleanup.error} onRetry={cleanup.reload} label="Follow-up questions" /> : null}
         {confirmedEmpty ? <p className="health-qdeck__done">All caught up.</p> : null}

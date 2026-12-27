@@ -11,17 +11,17 @@ export function renderDiaryTile(type, options, frame, session) {
     case 'deficit':
       return <DeficitTrend date={date} today={today} recent={history.recent} days={options.days} onInspect={inspect} />;
     case 'weight':
-      return <WeightTrend date={date} weights={history.diaryWeights} onInspect={inspect} wide={frame.wide}
+      return <WeightTrend date={today} selected={date} weights={history.diaryWeights} onInspect={inspect} wide={frame.wide}
         projectionDays={options.projectionDays} history={options.history} />;
     case 'week':
       return <WeekStrip date={date} today={today} recent={history.recent} enabled={active} details={options.details}
         viewportEnd={session.viewportEnd} onViewportChange={session.onViewportChange} onDateChange={session.setDate} />;
     case 'exercise':
-      if (frame.compact) return <ExerciseTrend date={date} recent={history.recent} />;
+      if (frame.compact) return <ExerciseTrend date={history.recent.to ?? date} selected={date} recent={history.recent} />;
       return <RowPreviewProvider>
         <ExerciseSection date={date} active={active} sessions={day.budget?.sessions ?? []}
           loading={day.loading && !day.budget} unavailable={!day.budget} recent={history.recent}
-          trend={frame.wide && options.history !== 'recent' ? <ActivityHistory date={date} query={history.workouts} /> : null} />
+          trend={frame.wide && options.history !== 'recent' ? <ActivityHistory date={today} selected={date} query={history.workouts} /> : null} />
       </RowPreviewProvider>;
     case 'budget': return session.budget;
     case 'dayInput': return session.dayInput;

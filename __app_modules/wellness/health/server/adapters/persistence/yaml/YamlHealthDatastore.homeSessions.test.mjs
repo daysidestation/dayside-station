@@ -73,3 +73,17 @@ describe('budget reads', () => {
     expect(measurementsByDate).toHaveBeenCalledTimes(2);
   });
 });
+
+it('uses the member’s archived samples once and excludes sentinel streams and raw samples', async () => {
+  const service = dataService();
+  service.user.read = vi.fn((path, user) => {
+    if (path === 'lifelog/strava') return { '2026-09-25': [{ id: 42, type: 'Run', avgHeartrate: 110 }] };
+    if (path === 'lifelog/strava/2026-09-25_Run_42') return { data: { heartRateOverTime: user === 'kc' ? [100, 0, 120] : [9] } };
+  });
+  const store = new YamlHealthDatastore({ dataService: service, logger: quiet });
+  const read = async user => (await store.getWorkoutsForDate(user, '2026-09-25')).ledgers[0][0];
+  expect(await read('kc')).toEqual({ id: 42, type: 'Run', avgHeartrate: 110, pulse: { mean: 110, sd: 10, low: 100, high: 120 } });
+  await read('kc');
+  expect((await read('other')).pulse).toBeUndefined();
+  expect(service.user.read.mock.calls.filter(([path]) => path.includes('Run_42'))).toHaveLength(2);
+});

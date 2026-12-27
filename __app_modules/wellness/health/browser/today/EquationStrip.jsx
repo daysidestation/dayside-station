@@ -46,17 +46,26 @@ function DailyAllowances({ goalLeft, toEven }) {
   );
 }
 
-function Accounting({ lines }) {
+function Accounting({ lines = {} }) {
   return (
     <details className="health-budget__accounting">
       <summary>Accounting</summary>
-      <div>
-        <span>Floor {n(lines.floor)} kcal</span>
-        <span>Adjusted ceiling {n(lines.ceiling)} kcal</span>
-        <span>Exercise {n(lines.exercise)} kcal</span>
-        <span>Intake {n(lines.food)} kcal</span>
-        <span>Estimated expenditure {lines.even == null ? 'unavailable' : `${n(lines.even)} kcal`}</span>
-      </div>
+      <table aria-label="Calorie accounting">
+        <tbody>
+          {[
+            ['Floor', lines.floor],
+            ['Adjusted ceiling', lines.ceiling],
+            ['Exercise', lines.exercise],
+            ['Intake', lines.food],
+            ['Estimated expenditure', lines.even],
+          ].map(([label, amount]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{amount == null ? 'Unavailable' : <>{n(amount)} <span>kcal</span></>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </details>
   );
 }
@@ -71,7 +80,7 @@ function Accounting({ lines }) {
  */
 // Room past the furthest mark, so the break-even label and a small surplus fit.
 const HEADROOM = 1.12;
-function BudgetBar({ budget, baseline = null, date = null, today = null, children }) {
+function BudgetBar({ budget, story, baseline = null, date = null, today = null }) {
   const goal = Number(budget.budget) || 0;
   const breakEven = Number(budget.maintenance) || 0;
   const exercise = Math.max(0, Number(budget.exercise) || 0);
@@ -82,7 +91,6 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, childre
   const realNet = food - exercise;
   const netLabel = realNet < 0 ? `−${n(-realNet)}` : n(realNet);
   const over = budget.status === 'over';
-  const story = budget.range && budget.zone ? budgetStory(budget, { date, today, baseline }) : null;
   const presentation = story ? budgetPresentation(budget, { finished: story.finished }) : null;
   const day = story ? dailyBalance({ ...budget, date: date ?? budget.date }, today) : null;
   const job = story?.job ?? null;
@@ -147,12 +155,6 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, childre
         {breakEven > 0 && !sameMark ? mark(breakEven, 'even', 'Break even') : null}
       </div>
       )}
-      {story ? (
-        <div className="health-budget__footer">
-          <Accounting lines={story.ladder.lines} />
-          {children}
-        </div>
-      ) : children}
     </div>
   );
 }
@@ -255,22 +257,29 @@ function NutritionLine({ macroCoverage, macroGoals }) {
 }
 
 export function EquationStrip({ loading = false, budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
-  const macroGoals = goals?.macroGoals || budget?.goals?.macroGoals || {};
+  const pending = !budget && loading;
+  const story = budget?.range && budget.zone ? budgetStory(budget, { date, today, baseline }) : null;
+  const ranged = pending || Boolean(story);
+  const nutrition = budget && <NutritionLine macroCoverage={macroCoverage} macroGoals={goals?.macroGoals || budget.goals?.macroGoals || {}} />;
   return (
     // A zoned budget colours its own headline; the legacy "over" tint is only
     // for a budget without a zone.
     <div className={`health-equation${budget?.status === 'over' && !budget?.zone ? ' health-equation--over' : ''}`}>
-      {budget ? (
-        <div className="health-equation__math" data-ranged={budget.range && budget.zone ? true : undefined} aria-label="Daily nutrition summary">
-          <BudgetBar budget={budget} baseline={baseline} date={date} today={today}>
-            <NutritionLine macroCoverage={macroCoverage} macroGoals={macroGoals} />
-          </BudgetBar>
-        </div>
-      ) : loading ? (
-        <div className="health-equation__math" data-ranged role="status" aria-busy="true" aria-label="Daily nutrition summary">
-          <div className="health-budget__placeholder" aria-hidden="true">
-            <span /><span /><span />
-          </div>
+      {budget || pending ? (
+        <div className="health-equation__math" data-ranged={ranged || undefined} aria-label="Daily nutrition summary"
+          role={pending ? 'status' : undefined} aria-busy={pending || undefined}>
+          {pending ? (
+            <div className="health-budget__placeholder" aria-hidden="true">
+              <span /><span /><span />
+            </div>
+          ) : <BudgetBar budget={budget} story={story} baseline={baseline} date={date} today={today} />}
+          {/* Keep the disclosure mounted, including while the next day's values load. */}
+          {ranged ? (
+            <div className="health-budget__footer">
+              <Accounting lines={story?.ladder.lines} />
+              {nutrition}
+            </div>
+          ) : nutrition}
         </div>
       ) : budgetError?.status === 409 ? (
         <Button size="xs" variant="light" onClick={onSetupGoals}>Set up goals</Button>

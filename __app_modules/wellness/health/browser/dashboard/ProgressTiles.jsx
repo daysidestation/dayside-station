@@ -38,33 +38,43 @@ function useGoals(enabled) {
   return useApiResource(goalsPath, { enabled, swr: true, freshMs: 30000, label: 'goals', logger });
 }
 
-export function GoalsSummary({ goalsRes, onEdit }) {
+export function GoalsSummary({ goalsRes, onEdit, embedded = false }) {
   const goalsError = unavailableError(goalsRes);
   const { regionProps: goalsRegion, retry: retryGoals } = useRetryRegion(goalsRes.reload, goalsRes.loading || goalsRes.revalidating);
   // Stored values are pounds. The screen reads and types in the household's unit.
   const { massUnit } = useHealthDisplayPreferences();
   const unitLabel = massLabel(massUnit);
   const shown = (pounds, digits = 1) => displayMass(pounds, massUnit, digits);
+  const goals = goalsRes.data?.goals;
+  const edit = <Button mih={44} variant="light" onClick={onEdit}>Edit goals</Button>;
   return (
-    <SectionCard title="Goals">
+    <SectionCard title={embedded ? null : 'Goals'}>
       <section {...goalsRegion} aria-label="Goals">
         {goalsError ? <ErrorState error={goalsError} onRetry={retryGoals} label="Goals" />
           : goalsRes.loading && !goalsRes.data ? <LoadingState label="goals" rows={1} />
-            : <div className="health-goals-summary"><Text size="sm">{goalsRes.data?.goals
-              ? `Target ${shown(goalsRes.data.goals.targetWeightLbs) ?? '—'} ${unitLabel} · ${shown(goalsRes.data.goals.weeklyRateLbs, 2) ?? '—'} ${unitLabel}/week · Floor ${goalsRes.data.goals.budgetFloor ?? '—'} kcal${goalsRes.data.goals.maintenanceKcal ? ` · Break even ${goalsRes.data.goals.maintenanceKcal} kcal` : ''}`
+            : embedded && goals ? <div className="health-progress__stats">
+              <StatCard label="Target" value={shown(goals.targetWeightLbs) ?? '—'} unit={unitLabel} />
+              <StatCard label="Weekly rate" value={shown(goals.weeklyRateLbs, 2) ?? '—'} unit={unitLabel + '/wk'} />
+              <StatCard label="Floor" value={goals.budgetFloor ?? '—'} unit="kcal" />
+              <StatCard label="Break even" value={goals.maintenanceKcal || 'Auto'} unit={goals.maintenanceKcal ? 'kcal' : ''} />
+              {edit}
+            </div> : <div className="health-goals-summary"><Text size="sm">{goals
+              ? `Target ${shown(goals.targetWeightLbs) ?? '—'} ${unitLabel} · ${shown(goals.weeklyRateLbs, 2) ?? '—'} ${unitLabel}/week · Floor ${goals.budgetFloor ?? '—'} kcal${goals.maintenanceKcal ? ` · Break even ${goals.maintenanceKcal} kcal` : ''}`
               : 'Set your goals to calculate a daily budget.'}</Text>
-              <Button mih={44} variant="light" onClick={onEdit}>Edit goals</Button></div>}
+              {edit}</div>}
       </section>
     </SectionCard>
   );
 }
 
-export function BodyComposition({ weightRes, goalsRes, today, title = 'Body composition' }) {
+export function BodyComposition({ weightRes, goalsRes, today, title = 'Body composition', embedded = false }) {
   const { massUnit } = useHealthDisplayPreferences();
   const unitLabel = massLabel(massUnit);
   const weightTrend = useMemo(() => buildWeightSeries(weightRes.data, { unit: massUnit, asOf: today }),
     [weightRes.data, massUnit, today]);
   const latest = weightTrend.latest;
+  const trendDates = weightTrend.trendFrom ? weightTrend.trendFrom + ' – ' + latest.date : '7 days';
+  const weightDate = latest && new Date(latest.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const displayedGoals = goalsRes.data?.goals;
 
   // The projection rides on the DERIVED delta the trend cell shows, never the
@@ -84,15 +94,15 @@ export function BodyComposition({ weightRes, goalsRes, today, title = 'Body comp
     trendDays: weightTrend.trendDays,
   }), [latest, targetBodyFatPct, weightTrend.deltaLbs, weightTrend.trendDays]);
   return (
-    <SectionCard title={title}>
+    <SectionCard title={embedded ? null : title}>
       {!latest ? <Text size="sm" c="dimmed">No weigh-ins recorded yet.</Text> : (
         <>
           <div className="health-progress__stats">
-            <StatCard label={`Weight · as of ${latest.date}`}
+            <StatCard label={embedded ? <time dateTime={latest.date} title={latest.date}>Weight · {weightDate}</time> : `Weight · as of ${latest.date}`}
               value={fmtLbs(latest.avg ?? latest.lbs)} unit={massLabel(massUnit, { plural: true })} emphasis />
-            <StatCard label="Composition"
+            <StatCard label="Body fat"
               value={latest.fatPct != null ? Math.round(latest.fatPct * 10) / 10 : '—'} unit="%" />
-            <StatCard label={`Trend · ${weightTrend.trendFrom ? weightTrend.trendFrom + " – " + latest.date : "7 days"}`}
+            <StatCard label={embedded ? <span title={trendDates}>{weightTrend.trendDays || 7}d trend</span> : `Trend · ${trendDates}`}
               value={weightTrend.deltaLbs == null ? 'no trend yet' : (
                 <span className={`health-progress__trend health-progress__trend--${weightTrend.direction}`}>
                   <span aria-hidden="true">{TREND_ARROWS[weightTrend.direction]}</span> {fmtDelta(weightTrend.deltaLbs)}
@@ -100,7 +110,7 @@ export function BodyComposition({ weightRes, goalsRes, today, title = 'Body comp
               )} unit={weightTrend.deltaLbs == null ? '' : unitLabel} />
             {/* Zero is BALANCED, not a missing figure — and an absent
                 calorie_balance is the missing one. */}
-            <StatCard label="Daily balance from weight trend"
+            <StatCard label={embedded ? <span title="Daily balance from weight trend">Est. balance</span> : 'Daily balance from weight trend'}
               value={latest.calorieBalance == null ? '—' : (latest.calorieBalance === 0 ? 'Balanced' : `${latest.calorieBalance > 0 ? '+' : '−'}${Math.abs(latest.calorieBalance)}`)}
               unit={latest.calorieBalance ? 'kcal' : ''} />
             {projection ? <StatCard label={`Days to ${targetBodyFatPct}%`}
@@ -236,12 +246,12 @@ export function ProgressTile({ tile, frame, session }) {
   const visible = session.active && frame.visible;
   const goalsRes = useGoals(visible && tile.type !== 'balanceHistory');
   if (!visible) return null;
-  if (tile.type === 'goals') return <GoalsSummary goalsRes={goalsRes} onEdit={onSetupGoals} />;
+  if (tile.type === 'goals') return <GoalsSummary embedded={tile.collapsible} goalsRes={goalsRes} onEdit={onSetupGoals} />;
   if (tile.type === 'bodyComposition') {
     const weightRes = history.weights;
     if (unavailableError(weightRes)) return <ErrorState error={weightRes.error} onRetry={weightRes.reload} label="Weight history" />;
     if (weightRes.loading) return <LoadingState label="weight" rows={1} />;
-    return <BodyComposition weightRes={weightRes} goalsRes={goalsRes} today={session.date} />;
+    return <BodyComposition embedded={tile.collapsible} weightRes={weightRes} goalsRes={goalsRes} today={session.date} />;
   }
   if (tile.type === 'balanceHistory') return <HistoryPanel history={history} today={today}
     state={historyState} dispatch={dispatchHistory} returnTo={session.progressReturn} onOpenDay={onOpenDay}>

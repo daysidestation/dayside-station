@@ -147,7 +147,8 @@ it('scopes compressed exercise to the member and rejects future dates', async ()
   }));
   const url = '/api/v1/health/workouts?view=timeline';
   await request(app).get(url).expect(200);
-  expect(readExerciseTimeline).toHaveBeenCalledWith('member', '2026-12-26');
+  expect(readExerciseTimeline).toHaveBeenCalledWith('member', '2026-12-26', undefined);
+  await request(app).get(url + '&metric=unknown').expect(400);
   await request(app).get(url + '&through=2026-12-27').expect(400);
   expect(readExerciseTimeline).toHaveBeenCalledTimes(1);
 });

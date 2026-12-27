@@ -1,6 +1,7 @@
 import { Link, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ActionIcon, Button, Group, Stack } from '@mantine/core';
+import { IconArrowLeft } from '@tabler/icons-react';
+import { ActionIcon, Avatar, Button, Group, Stack } from '@mantine/core';
 import { localDateISO } from "../portable/contracts/health/isoDate.mjs";
 import { useApiResource } from "../../../../frontend/src/lib/hooks/useApiResource.js";
 import { AgentConversationProvider, useAgentConversation } from "../../../../__capabilities/agent-runtime/browser/chat.mjs";
@@ -148,8 +149,8 @@ const HealthShell = ({ userId, dashboard }) => {
   const viewPath = destination.path.split('?')[0];
   const nav = navigation(layout, search, activeTab);
   const [more, setMore] = useState(false);
-  const [goals, setGoals] = useState(false);
-  const openGoals = () => setGoals(true);
+  const goals = state?.healthSheet === 'goals';
+  const openGoals = () => navigate({ pathname, search }, { state: { ...state, healthSheet: 'goals' } });
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [coachEntry, setCoachEntry] = useState(null);
   const [followUpTarget, setFollowUpTarget] = useState(null);
@@ -221,8 +222,11 @@ const HealthShell = ({ userId, dashboard }) => {
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,
               <ColorSchemeMenu key="appearance" />,
               <ActionIcon key="settings" className="ds-touch-target" aria-label="Health settings"
-                variant="subtle" onClick={openSettings}>
-                <UiIcon name="settings" size={20} />
+                variant="subtle" onClick={openSettings} title={userId + ' · Health settings'}>
+                <Avatar size={32} radius="xl" src={'/api/v1/static/img/users/' + encodeURIComponent(userId)} alt={userId}>
+                  {userId.slice(0, 1).toUpperCase()}
+                </Avatar>
+                <span className="health-account-badge"><UiIcon name="settings" size={14} /></span>
               </ActionIcon>,
             ]}>
             {fallback && <Button variant="subtle" mih={44} onClick={returnToDashboard}>Return to dashboard</Button>}
@@ -236,11 +240,12 @@ const HealthShell = ({ userId, dashboard }) => {
             <Suspense fallback={<LoadingState label="Health" />}>
               {settings && <Stack>
                 <Group>
-                  <Button variant="subtle" mih={44} className="health-more-tab" onClick={returnToDashboard}>Return to {previousTab.label}</Button>
+                  <Button variant="subtle" mih={44} px={4} leftSection={<IconArrowLeft size={16} />} onClick={returnToDashboard}
+                    aria-label={'Return to ' + previousTab.label}>{previousTab.label}</Button>
                   {(!tabWith(layout, 'dayInput') || !tabWith(layout, 'mealLog')) &&
                     <Button variant="light" mih={44} onClick={() => navigate('/health/diary' + search)}>Open diary</Button>}
                 </Group>
-                <HealthSettings owner={userId} server={server} onSetupGoals={openGoals}
+                <HealthSettings recording={recording} owner={userId} server={server} onSetupGoals={openGoals}
                   onDirtyChange={setDirty} onEditingChange={setEditing} />
               </Stack>}
               {auditor && <AuditorPage routeReady={routeReady} />}
@@ -262,9 +267,9 @@ const HealthShell = ({ userId, dashboard }) => {
                 <Button mih={44} color="red" variant="light" onClick={() => setDirty(false)}>Discard</Button>
               </Group>
             </Sheet>
-            <GoalEditor open={goals} onClose={() => setGoals(false)} />
+            <GoalEditor open={goals} onClose={() => navigate(-1)} />
             <CoachLauncher open={overlayOpen} onOpen={openCoach} onClose={() => setOverlayOpen(false)}
-              blocked={recording || editing || dirty || goals || more}>
+              blocked={settings || recording || editing || dirty || goals || more}>
               <CoachChat userId={userId} conversation={conversation} variant="overlay" />
             </CoachLauncher>
           </AppChrome>

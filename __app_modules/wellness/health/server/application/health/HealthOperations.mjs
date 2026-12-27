@@ -164,8 +164,9 @@ export class HealthOperations {
     return weightTimeline({ through, from, processed, readings, history });
   }
 
-  async readExerciseTimeline(username, through) {
-    return exerciseTimeline(await this.readActivity(username), through);
+  async readExerciseTimeline(username, through, metric) {
+    return exerciseTimeline(await this.readActivity(username), through, metric,
+      (date, row) => this.healthData.withPulse?.(username, date, row) ?? row);
   }
 
   readActivity(username) { return this.healthData.loadActivityData(username); }

@@ -113,18 +113,18 @@ it('reports initial visibility, mounts on demand and protects active recordings'
   const ui = mountGrid(960, { tab: recordingTab, busyIds: new Set(['entry']), onVisibilityChange });
   expect(screen.getByRole('button', { name: 'Collapse day input' }).disabled).toBe(true);
   expect(onVisibilityChange).toHaveBeenCalledWith(['deficit', 'week', 'budget', 'weight', 'activity', 'entry', 'meals']);
-  const goals = screen.getByRole('button', { name: 'Expand goals' });
-  expect(goals.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByLabelText('goals')).toBeNull();
-  fireEvent.click(goals);
-  const input = screen.getByLabelText('goals');
+  const composition = screen.getByRole('button', { name: 'Expand body composition' });
+  expect(composition.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByLabelText('composition')).toBeNull();
+  fireEvent.click(composition);
+  const input = screen.getByLabelText('composition');
   fireEvent.change(input, { target: { value: 'draft' } });
-  fireEvent.click(goals);
+  fireEvent.click(composition);
   expect(input.dataset.visible).toBe('false');
   expect(input.closest('[hidden]')).toBeTruthy();
-  fireEvent.click(goals);
+  fireEvent.click(composition);
   expect(input.value).toBe('draft');
-  expect(onVisibilityChange.mock.lastCall[0]).toContain('goals');
+  expect(onVisibilityChange.mock.lastCall[0]).toContain('composition');
   ui.update({ busyIds: new Set() });
   expect(screen.getByRole('button', { name: 'Collapse day input' }).disabled).toBe(false);
 });
@@ -132,18 +132,18 @@ it('reports initial visibility, mounts on demand and protects active recordings'
 it('scopes session preferences by owner and resets changed rows', () => {
   const ui = mountGrid(960);
   fireEvent.click(screen.getByRole('button', { name: 'Expand exercise' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Expand goals' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Expand body composition' }));
   ui.unmount();
   const restored = mountGrid(960);
   expect(restored.ratio('weight', 'activity')).toEqual([1, 2]);
-  expect(screen.getByLabelText('goals')).toBeTruthy();
+  expect(screen.getByLabelText('composition')).toBeTruthy();
   restored.update({ owner: 'bob' });
   expect(restored.ratio('weight', 'activity')).toEqual([2, 1]);
-  expect(screen.queryByLabelText('goals')).toBeNull();
+  expect(screen.queryByLabelText('composition')).toBeNull();
   const rows = tab.rows.map(row => row.swapWidths ? { ...row, widths: [1, 2] } : row);
   restored.update({ owner: 'alice', tab: { ...tab, rows } });
   expect(restored.ratio('weight', 'activity')).toEqual([1, 2]);
-  expect(screen.getByLabelText('goals')).toBeTruthy();
+  expect(screen.getByLabelText('composition')).toBeTruthy();
 });
 
 it('distinguishes opening a collapsed exercise from widening its chart', () => {

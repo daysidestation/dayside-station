@@ -32,6 +32,7 @@ export function historyScale(rows, archive, tokens, projectedDate, gap = 0) {
   return {
     dayX, split, step, tickPositions,
     xAxis: {
+      dailyStart: split, periodWidth: step,
       type: 'linear', min: 0, max: split + (projectedDate ? 120 : 90), startOnTick: false, endOnTick: false,
       tickPositions, tickLength: 0, lineWidth: gap ? 0 : 1, lineColor: tokens.textMid, crosshair: { color: tokens.textMid },
       labels: { formatter() { return tickMap.get(this.value); }, rotation: 0, style: muted },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { EquationStrip } from "./EquationStrip.jsx";
 
@@ -130,8 +130,26 @@ describe('EquationStrip — goal position and energy balance', () => {
 
   it('discloses the adjusted limits and their inputs', () => {
     strip({ ...live, budget: sept25 });
-    const details = screen.getByText('Accounting').closest('details');
-    expect(details).toHaveTextContent(/Floor 1,200.*Adjusted ceiling 2,102.*Exercise 311.*Intake 1,470.*Estimated expenditure 2,602/);
+    const summary = screen.getByText('Accounting');
+    expect(summary.closest('details').open).toBe(false);
+    fireEvent.click(summary);
+    const table = screen.getByRole('table', { name: 'Calorie accounting' });
+    expect(Array.from(table.rows, row => [row.cells[0].textContent, row.cells[1].textContent])).toEqual([
+      ['Floor', '1,200 kcal'], ['Adjusted ceiling', '2,102 kcal'], ['Exercise', '311 kcal'],
+      ['Intake', '1,470 kcal'], ['Estimated expenditure', '2,602 kcal'],
+    ]);
+  });
+
+  it('keeps Accounting open while changing dates without showing prior values', () => {
+    const { rerender } = strip({ ...live, budget: sept25 });
+    const summary = screen.getByText('Accounting');
+    fireEvent.click(summary);
+    rerender(<EquationStrip loading today={live.today} date="2026-09-24" />);
+    expect(summary.closest('details').open).toBe(true);
+    expect(screen.getByRole('table')).not.toHaveTextContent('1,470');
+    rerender(<EquationStrip budget={{ ...sept25, complete: false, food: 0 }} today={live.today} date="2026-09-24" />);
+    expect(screen.getByText('Accounting').closest('details').open).toBe(true);
+    expect(screen.getByRole('row', { name: 'Intake 0 kcal' })).toBeVisible();
   });
 
   it('does not announce a deficit for an incomplete past log', () => {

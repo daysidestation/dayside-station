@@ -1,3 +1,4 @@
+import { useDiaryCursor } from './useDiaryCursor.js';
 import { useMemo, useRef } from 'react';
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
@@ -36,7 +37,8 @@ function deficitOptions(rows, tokens) {
   };
 }
 
-export default function DiaryChart({ rows, unit, archive, projection, zoomRecent }) {
+const containerProps = { style: { width: '100%', height: '100%' } };
+export default function DiaryChart({ selected, rows, unit, archive, projection, zoomRecent }) {
   const host = useRef(null);
   const tokens = useChartThemeTokens(host);
   const options = useMemo(() => {
@@ -78,7 +80,8 @@ export default function DiaryChart({ rows, unit, archive, projection, zoomRecent
       }] },
     };
   }, [rows, unit, tokens, archive, projection, zoomRecent]);
+  const chartRef = useDiaryCursor(options, rows, archive, selected);
   return <span ref={host} className="health-diary-chart" aria-hidden="true">
-    {options && <HighchartsReact key={Array.isArray(options.yAxis) ? "dual" : "single"} containerProps={{ style: { width: '100%', height: '100%' } }} highcharts={Highcharts} options={options} />}
+    {options && <HighchartsReact key={Array.isArray(options.yAxis) ? "dual" : "single"} ref={chartRef} containerProps={containerProps} highcharts={Highcharts} options={options} />}
   </span>;
 }

@@ -51,6 +51,11 @@ it.each([['lb', '180.0 lb', '−2.0 lb'], ['kg', '81.6 kg', '−0.9 kg']])(
     }, unit);
     expect(await screen.findByText(value)).toBeVisible();
     const weight = screen.getByRole('button', { name: 'Inspect weight' });
+    expect(weight.querySelector('.health-weight-primary')).toHaveTextContent(unit === 'lb' ? '181.0 lb' : '82.1 kg');
+    expect(weight.querySelector('.health-weight-latest')).toHaveTextContent(value);
+    expect(weight.querySelector('[data-direction="down"]')).toHaveTextContent(change);
+    expect(weight.querySelector('[data-direction="up"]')).toHaveTextContent(unit === 'lb' ? '+2.0 lb' : '+0.9 kg');
+    expect(weight.querySelector('.health-trend-note')).toBeNull();
     expect(weight).toHaveTextContent('Sep 4');
     expect(weight).toHaveTextContent(change);
     expect(weight).toHaveTextContent(unit === 'lb' ? '30d trend+2.0 lb' : '30d trend+0.9 kg');

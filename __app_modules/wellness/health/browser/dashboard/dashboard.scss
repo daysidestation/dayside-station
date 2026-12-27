@@ -56,7 +56,53 @@
     &:disabled { cursor: default; color: var(--health-label); }
   }
 
+  // Framed tiles need gutters. Keep the diary instruments and swap handle
+  // on their shared grid lines by insetting the panel inside its host.
+  &:has(> .health-dashboard-panel) {
+    box-shadow: none;
+    background: transparent;
+  }
+
+  > div > .ds-card,
+  .health-dashboard-panel { margin: var(--ds-space-sm, .5rem); }
+
+  .health-dashboard-panel {
+    border-radius: var(--ds-control-compact-radius);
+    border: 1px solid var(--ds-border);
+    background: var(--health-panel);
+    container-type: inline-size;
+
+    > div > .ds-card {
+      background: transparent;
+      border: 0;
+      padding: var(--ds-space-md, .75rem);
+    }
+
+    .health-progress__stats {
+      margin: 0;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      > button { align-self: center; }
+      @container (width < 35rem) {
+        > :nth-child(5) { grid-column: 1 / -1; }
+        .ds-stat:nth-child(5) { flex-direction: row; justify-content: space-between; align-items: center; min-height: 44px; }
+      }
+      @container (min-width: 35rem) {
+        grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+      }
+      .ds-stat {
+        border: 0;
+        border-radius: var(--ds-control-compact-radius);
+        padding: var(--ds-space-sm, .5rem);
+        line-height: 1.25;
+      }
+      .ds-stat__number { font-size: 1.1rem; }
+      .ds-stat__value { gap: .2rem; }
+      .ds-stat__unit { white-space: normal; }
+    }
+  }
+
   .health-dashboard-summary {
+    border: 0;
     width: 100%;
     display: flex;
     align-items: center;
@@ -64,7 +110,12 @@
     padding: 0.5rem 0.85rem;
     border-radius: var(--ds-control-compact-radius);
     text-align: start;
-    &[aria-expanded="true"] svg { transform: rotate(180deg); }
+    &[aria-expanded="true"] {
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+      border-bottom: 1px solid var(--health-rule);
+      svg { transform: rotate(180deg); }
+    }
   }
 
   // Reserve half the handle on each side without changing the grid tracks.

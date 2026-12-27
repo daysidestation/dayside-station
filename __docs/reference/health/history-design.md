@@ -27,19 +27,27 @@ Home opens at `/health`. Other tabs use `/health/t/<id>`. Old links retain date 
 
 With 960px of available width, Today has three equal columns for deficit, week and nutrition. The week aligns protein and exercise with each date. Its protein average includes food days with protein data. A separate row keeps Weight on the left and Exercise on the right. The divider switches their widths between two thirds and one third. Weight starts wide. The wider chart shows compressed history and the day's workouts stay above the exercise chart. At 768–959px the first row splits after the week and the unequal pair stacks. On phones, Weight and Deficit sit beside each other below the week. Keep all seven date targets visible.
 
+## Diary controls and profiles
+
+The avatar opens Health settings for the current profile. Goals live in Settings by default. Custom dashboards can still include a Goals tile. Switching accounts uses the station sign-in flow and starts a fresh Health document. The server confirms the profile before the diary reads the account cache.
+
+Outside editors, the left and right arrows step by day. Typing a letter or digit starts a day log. Alt+M (Option+M on Mac) toggles the day microphone. Escape dismisses the top layer, including a recording or open history. The date row, outcome, ruler and accounting rows reserve space during a day change.
+
 ## Weight history on Today
 
 Request `GET /api/v1/health/weight?view=timeline&through=YYYY-MM-DD` with an optional inclusive `from`. The ordinary weight request still reads only the processed snapshot. The timeline also reads the user's Withings and weight-history lifelogs. Timestamps identify duplicate imports. Each day contributes the lowest measured weight, with the processed measurement taking precedence when available. Stored values are in pounds.
 
-The right half covers 90 calendar days ending on the selected date. Show measured diamonds and the available adjusted and water-adjusted curves. With no earlier readings this uses the full width. The left half assigns equal space per calendar period, weekly back to one year, monthly to three, quarterly to ten and yearly beyond. Clip partial periods at each boundary. A dot shows the mean of measured days and a line spans their minimum and maximum. A dashed line and the same area fill bridge gaps of up to 90 calendar days between recorded means. Longer gaps and gaps without observations on both sides stay blank. Compare levels across the divider, since the horizontal time scale changes.
+The right half covers 90 calendar days ending today. Paging the diary moves a cursor on this fixed timeline. The header shows the current trend first, the latest measurement in secondary text, then 7- and 30-day changes, estimated balance and projection. Show measured diamonds and the available adjusted and water-adjusted curves. With no earlier readings this uses the full width. The left half assigns equal space per calendar period, weekly back to one year, monthly to three, quarterly to ten and yearly beyond. Clip partial periods at each boundary. A dot shows the mean of measured days and a line spans their minimum and maximum. A dashed line and the same area fill bridge gaps of up to 90 calendar days between recorded means. Longer gaps and gaps without observations on both sides stay blank. Compare levels across the divider, since the horizontal time scale changes.
 
 When the first daily adjusted weight and final historical period are available, the wide view centers both vertical scales at that adjusted weight. Historical marks read against the left axis. Recent days and projections read against the right axis. The trend crosses a narrow break between grids. Two diagonal guides connect the limits of the recent range to their positions on the historical scale. Use one scale when the recent series would gain no detail. Horizontal gridlines represent different weights on each side except at the center.
 
-The wide chart appends a 30-day projection at the daily scale. The dashed line starts at the selected day's adjusted average and repeats its change since 30 days earlier. Both averages must exist, with a weigh-in in the last seven days and another 15–30 days back. Projected points never enter the history or the budget.
+The wide chart appends a 30-day projection at the daily scale. The dashed line starts at today's adjusted average and repeats its change since 30 days earlier. Both averages must exist, with a weigh-in in the last seven days and another 15–30 days back. Projected points never enter the history or the budget.
 
 ## Exercise history on Today
 
-The wide Exercise chart requests `GET /api/v1/health/workouts?view=timeline&through=YYYY-MM-DD` when history is enabled. This includes a stacked full-width tile with at least 560px available. The leading activity feed supplies logged minutes. Prefer ISO dates when deduplicating repeated activity IDs. Older bars show minutes logged divided by calendar days in the period. Empty periods stay blank. The latest 90 bars show daily minutes. A blank day means there is no recorded duration. The 30-day summary under workouts in Weight mode continues to use the daily budget feed.
+The exercise metric menu selects Minutes, Calories, Heart rate, Miles or Relative effort. The wide chart uses `GET /api/v1/health/workouts?view=timeline&through=YYYY-MM-DD` with optional `metric=minutes|calories|heartRate|miles|effort`. The activity ledger is deduplicated by ID. Each period summarizes daily totals for days with a reading. Whiskers show extremes, the box covers the middle 50% and the line marks the median. The last 90 days use daily bars. Missing measurements remain gaps. Explicit zeros count as readings.
+
+Heart rate uses a duration-weighted average across workouts. The box shows one standard deviation either side of that average, clipped to the measured range. Only recorded bounds appear. The harvester saves compact pulse statistics for new activities. Older summaries can use available sample files from the recent archive. The timeline response omits the raw streams.
 
 ## Synthetic prototype measurements
 
@@ -64,7 +72,7 @@ The study used synthetic records, a simplified ruler and simulated capture. Fire
 
 `GET /api/v1/health/budget/range?view=timeline` uses the same personal identity and `nutrition.history` permission as a budget range. The server chooses the inclusive local date `through`. Supplying `from`, `to` or `through` with this view returns 400. Missing goals return 409. Ordinary ranges still require both bounds and allow up to 62 days.
 
-Today shows 30 days of exercise ending on the selected date. Ordinary range rows include `exerciseMinutes` from the same merged workout ledger as the calorie credit. A zero marks a rest day. A missing or null duration leaves a gap and is excluded from active days and total time. The selected day uses the current diary sessions so new workouts appear immediately. The timeline payload stays unchanged.
+The compact chart covers the last 30 days with a marker for the selected day. Older dates use a window ending on the selected week’s Sunday. Minutes use `exerciseMinutes` from the merged budget ledger and the selected day's sessions when loaded. Other modes use the activity timeline. The wide chart stays anchored to today and highlights the selected day or historical period.
 
 The private response contains `through` and ascending `days`. Each recorded day contains `date`, `food`, `exercise`, `maintenance`, `range`, `complete`, `declared`, `fastedMeals`, `loggingStatus`, `goalBasis` and `stale`. Estimates use current goals. A missing usable weight yields only `date` and `error: "NO_WEIGHT_DATA"`. A confirmed fast can have zero food. Missing calendar dates have no entry.
 

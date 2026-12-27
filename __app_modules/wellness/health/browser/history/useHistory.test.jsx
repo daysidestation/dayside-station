@@ -110,7 +110,7 @@ it('only reads the shared ranges and archives required by visible tiles', async 
   const { rerender } = renderHook(useHistory, { initialProps: { ...options, needs: {} } });
   expect(api).not.toHaveBeenCalled();
   rerender({ ...options, needs: { recent: true } });
-  await waitFor(() => expect(calls('api/v1/health/budget/range?from=2026-11-22&to=2026-12-26')).toBe(1));
+  await waitFor(() => expect(calls('api/v1/health/budget/range?from=2026-10-29&to=2026-12-26')).toBe(1));
   expect(api).toHaveBeenCalledTimes(1);
   rerender({ ...options, needs: { weight: true, exerciseArchive: true } });
   await waitFor(() => expect(calls('api/v1/health/workouts?view=timeline&through=2026-12-26')).toBe(1));

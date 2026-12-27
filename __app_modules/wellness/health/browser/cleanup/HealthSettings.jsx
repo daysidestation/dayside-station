@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { lazy, Suspense, useContext, useState } from 'react';
 import { LayoutEditor } from '../dashboard/editor/LayoutEditor.jsx';
 import { canEditLayout, useLayoutSave } from '../dashboard/editor/useLayoutSave.js';
 import { useNavigate } from 'react-router-dom';
-import { Button, Group, Stack, Text } from '@mantine/core';
-import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
+import { Button, Text } from '@mantine/core';
+import { IconChartBar, IconLayoutDashboard, IconPhoto, IconTarget, IconZoomCheck } from '@tabler/icons-react';
+import './HealthSettings.scss';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import { Sheet, SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
 import { useCleanup, CleanupQuestions } from "./CleanupQuestions.jsx";
 import { formatUsd, formatWhen, spentToday } from "../auditor/auditorFormat.js";
 import { useAuditorSpend } from "../auditor/useAuditorSpend.js";
@@ -11,35 +14,73 @@ import HealthDisplaySettings from "../display/HealthDisplaySettings.jsx";
 import { ArtworkQueue } from "./ArtworkQueue.jsx";
 import { AiUsageCard } from "../ai-usage/AiUsageCard.jsx";
 
-/** Settings' view of the nutrition auditor: a status line and the way into the auditor page, where its controls live. */
-export function CleanupSettings() {
-  const resource = useCleanup();
+const LoginScreen = lazy(() => import('@/modules/Auth/LoginScreen.jsx'));
+
+function HealthAccount({ owner, recording }) {
+  const auth = useContext(PublicAuthContext);
+  const [switching, setSwitching] = useState(false);
+  const canSwitch = !recording && auth?.data && !auth.data.station && !auth.data.needsSetup;
+  return <header className="health-settings__header">
+    <div>
+      <h1>Settings</h1>
+      {owner && <span>Health profile · <strong>{owner}</strong></span>}
+    </div>
+    {canSwitch && <Button variant="subtle" onClick={() => setSwitching(true)}>Switch account</Button>}
+    <Sheet title="Switch account" open={canSwitch && switching} onClose={() => setSwitching(false)}>
+      {switching && <Suspense fallback={<LoadingState label="Sign in" />}>
+        <Text size="sm">Signing in changes the account for this browser. Unsent drafts will be lost.</Text>
+        <LoginScreen onLogin={() => window.location.replace('/health')} />
+      </Suspense>}
+    </Sheet>
+  </header>;
+}
+
+function SettingRow({ icon: Icon, label, description, action, onClick }) {
+  return <div className="health-settings__row">
+    <Icon size={20} stroke={1.6} aria-hidden="true" />
+    <div>
+      <strong>{label}</strong>
+      <span>{description}</span>
+    </div>
+    {action && <Button variant="subtle" onClick={onClick}>{action}</Button>}
+  </div>;
+}
+
+function AuditorStatus({ resource }) {
   const spend = useAuditorSpend(resource);
   const navigate = useNavigate();
   const { regionProps, retry } = useRetryRegion(resource.reload, !resource.data && resource.loading);
-  if (!resource.data) return <Stack component="section" {...regionProps} aria-label="Cleanup settings" gap="md">
-    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Cleanup settings" /> : <LoadingState label="Cleanup settings" />}
-  </Stack>;
+  if (!resource.data) return <div {...regionProps}>
+    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Cleanup settings" /> : <LoadingState label="Cleanup settings" rows={1} />}
+  </div>;
   const { settings } = resource.data;
   const lastRun = resource.data.runs[0];
   const today = spentToday(spend.data);
   const state = !settings.enabled ? 'Off' : settings.dryRun ? 'Preview only' : 'On';
   const statusLine = [state, lastRun ? `Last run ${formatWhen(lastRun.completedAt || lastRun.createdAt)}` : 'No runs yet',
     Number.isFinite(today) ? `${formatUsd(today, 2)} today` : null].filter(Boolean).join(' · ');
-  return <Stack component="section" {...regionProps} aria-label="Cleanup settings" gap="md">
-    <SectionCard title="Nutrition cleanup">
-      <Stack gap="md">
-        <Group justify="space-between" wrap="nowrap" gap="sm">
-          <Text size="sm" c="dimmed">{statusLine}</Text>
-          <Button size="xs" variant="light" onClick={() => navigate('/health/auditor')}>Open auditor</Button>
-        </Group>
-        <Text size="sm">Scans count immediately as estimates. Cleanup can refine provisional entries for 72 hours using capture evidence and older meals as reference. It preserves your corrections and never invents consumption. Its switches, spend and every change it made are in the auditor.</Text>
-      </Stack>
-    </SectionCard>
-    <AiUsageCard compact />
+  return <div {...regionProps}>
+    <SettingRow icon={IconZoomCheck} label="Nutrition cleanup" description={statusLine}
+      action="Open auditor" onClick={() => navigate('/health/auditor')} />
     <CleanupQuestions resource={resource} />
-    <ArtworkQueue />
-  </Stack>;
+  </div>;
+}
+
+export function CleanupSettings() {
+  const resource = useCleanup();
+  const [report, setReport] = useState(null);
+  return <section aria-label="Cleanup settings">
+    <h2>Food log tools</h2>
+    <AuditorStatus resource={resource} />
+    <SettingRow icon={IconChartBar} label="AI usage" description="Calls and costs over the last 30 days"
+      action="View usage" onClick={() => setReport('usage')} />
+    <SettingRow icon={IconPhoto} label="Artwork queue" description="Missing food images and recent fixes"
+      action="View queue" onClick={() => setReport('artwork')} />
+    <Sheet open={!!report} hideTitle title={report === 'usage' ? 'AI usage' : 'Artwork queue'} onClose={() => setReport(null)}>
+      {report === 'usage' && <AiUsageCard compact />}
+      {report === 'artwork' && <ArtworkQueue />}
+    </Sheet>
+  </section>;
 }
 
 function DashboardEditor({ owner, server, onDirtyChange, onCancel }) {
@@ -56,7 +97,7 @@ function DashboardEditor({ owner, server, onDirtyChange, onCancel }) {
   </>;
 }
 
-function AccountSettings({ owner, server, onSetupGoals, onDirtyChange, onEditingChange }) {
+function AccountSettings({ owner, recording, server, onSetupGoals, onDirtyChange, onEditingChange }) {
   const [editing, setEditing] = useState(false);
   const editable = owner && canEditLayout(server);
   function toggle(open) {
@@ -67,21 +108,25 @@ function AccountSettings({ owner, server, onSetupGoals, onDirtyChange, onEditing
   const warning = server?.status === 'invalid' ? 'The saved dashboard layout is invalid.'
     : server?.status === 'unavailable' ? 'The saved dashboard layout is unavailable.'
       : 'Dashboard editing is unavailable on this server.';
-  return <Stack gap="md">
-    <SectionCard title="Dashboard layout">
-      {!editable && <Text size="sm">{warning} The default layout is read-only.</Text>}
-      {editing ? <DashboardEditor owner={owner} server={server}
-        onDirtyChange={onDirtyChange} onCancel={() => toggle(false)} />
-        : editable && <Button mih={44} variant="light" onClick={() => toggle(true)}>Edit dashboard</Button>}
-    </SectionCard>
-    {!editing && <>
-      {onSetupGoals && <SectionCard title="Goals">
-        <Button mih={44} variant="light" onClick={onSetupGoals}>Edit goals</Button>
-      </SectionCard>}
-      <HealthDisplaySettings />
+  if (editing) return <SectionCard title="Dashboard layout">
+    <DashboardEditor owner={owner} server={server}
+      onDirtyChange={onDirtyChange} onCancel={() => toggle(false)} />
+  </SectionCard>;
+  return <div className="health-settings">
+    <HealthAccount owner={owner} recording={recording} />
+    <div className="health-settings__groups">
+      <section aria-label="Preferences">
+        <h2>Preferences</h2>
+        {onSetupGoals && <SettingRow icon={IconTarget} label="Goals" description="Weight, weekly rate and calorie limits"
+          action="Edit goals" onClick={onSetupGoals} />}
+        <SettingRow icon={IconLayoutDashboard} label="Dashboard layout"
+          description={editable ? (server.status === 'custom' ? 'Custom tabs and tiles' : 'Default tabs and tiles') : warning + ' The default layout is read-only.'}
+          action={editable && 'Edit dashboard'} onClick={() => toggle(true)} />
+        <HealthDisplaySettings />
+      </section>
       <CleanupSettings />
-    </>}
-  </Stack>;
+    </div>
+  </div>;
 }
 
 export function HealthSettings(props) {

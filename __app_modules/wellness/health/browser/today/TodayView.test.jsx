@@ -244,7 +244,8 @@ it('ignores a day-close response after its Health session departs', async () => 
   resetApiResourceCache();
   apiMock.mockImplementation(async (path, body, method) => {
     if (path.includes('health/day?')) {
-      dayReads += 1;
+      // Adjacent-day prefetch can finish during the session change.
+      if (path.endsWith('date=' + date)) dayReads += 1;
       return {
         date,
         budget: BUDGET,
@@ -1681,7 +1682,8 @@ describe('custom dashboard diary', () => {
       render(view(tab));
       expect(screen.getAllByLabelText('Next day')).toHaveLength(1);
       expect(screen.queryByText('No exercise logged')).toBeNull();
-      expect(screen.getByText('Minutes · 30 days')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Exercise metric, Minutes' })).toBeVisible();
+      expect(screen.getByText(/· 30 days/)).toBeVisible();
       expect(paths('/workouts?')).toHaveLength(0);
       expect(paths('health/day?')).toHaveLength(0);
       expect(paths('/weight?')).toHaveLength(0);

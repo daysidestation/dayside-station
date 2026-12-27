@@ -13,7 +13,6 @@ tabs:
       activity: { type: exercise, recentDays: 30, history: all }
       entry: { type: dayInput }
       meals: { type: mealLog, columns: 2 }
-      goals: { type: goals, collapsible: true, collapsed: true }
       composition: { type: bodyComposition, collapsible: true, collapsed: true }
     rows:
       - tiles: [deficit, week, budget] # equal widths by default
@@ -22,7 +21,7 @@ tabs:
         swapWidths: true
       - tiles: [entry]
       - tiles: [meals]
-      - tiles: [goals, composition]
+      - tiles: [composition]
     phone:
       - tiles: [week]
       - tiles: [weight, deficit]
@@ -30,7 +29,6 @@ tabs:
       - tiles: [entry]
       - tiles: [activity]
       - tiles: [meals]
-      - tiles: [goals]
       - tiles: [composition]
   - id: medical
     label: Medical

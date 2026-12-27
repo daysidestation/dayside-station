@@ -55,7 +55,7 @@ for (const scheme of ['light', 'dark']) {
     try {
       await page.setContent(`<html data-mantine-color-scheme="${scheme}"><style>${css}</style>${markup}</html>`);
       await page.locator('details').evaluateAll(list => list.forEach(el => { el.open = true; }));
-      const summary = page.getByRole('button', { name: 'Expand goals' });
+      const summary = page.getByRole('button', { name: 'Expand body composition' });
       expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
       await page.keyboard.press('Tab');
       expect(await summary.evaluate(node => node.matches(':focus-visible') &&

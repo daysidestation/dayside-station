@@ -1,4 +1,5 @@
 import { lazy, Suspense, useId, useMemo } from 'react';
+import { IconTrendingDown, IconTrendingUp, IconArrowRight } from '@tabler/icons-react';
 import { UnstyledButton } from '@mantine/core';
 import { fromPounds, massLabel } from '../../portable/contracts/health/mass.mjs';
 import { dailyBalance } from '../dailyBalance.js';
@@ -18,21 +19,21 @@ const signed = (value, digits = 0) => {
 const EMPTY_ARCHIVE = [];
 const DiaryChart = lazy(() => import('./DiaryCharts.jsx'));
 
-function Trend({ metric, onInspect, title, value, detail, note, busy, footer, children }) {
+function Trend({ metric, onInspect, title, value, detail, note, busy, header, children }) {
   const id = useId();
   return (
     <UnstyledButton className="health-diary-overview__trend" data-metric={metric} aria-label={`Inspect ${metric === 'balance' ? 'deficit' : metric}`}
       aria-describedby={id} aria-busy={busy} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
       <span id={id}>
-        <span className="health-trend-heading"><span>{title}</span><strong>{value}</strong></span>
+        {header ?? <span className="health-trend-heading"><span>{title}</span><strong>{value}</strong></span>}
         <span className="health-trend-plot"><Suspense fallback={null}>{children}</Suspense></span>
-        {footer ?? <span className="health-trend-note"><span>{detail}</span><span>{note}</span></span>}
+        {!header && <span className="health-trend-note"><span>{detail}</span><span>{note}</span></span>}
       </span>
     </UnstyledButton>
   );
 }
 
-export function WeightTrend({ date, weights, onInspect, wide = false, compact = !wide, projectionDays = 30, history = 'all' }) {
+export function WeightTrend({ date, selected = date, weights, onInspect, wide = false, compact = !wide, projectionDays = 30, history = 'all' }) {
   const { massUnit } = useHealthDisplayPreferences();
   const unit = massLabel(massUnit);
   const weightFrom = addDays(date, -89);
@@ -48,13 +49,18 @@ export function WeightTrend({ date, weights, onInspect, wide = false, compact = 
   const current = byDate.get(date);
   const change = days => {
     const prior = byDate.get(addDays(date, -days))?.avg;
-    return current?.avg == null || prior == null ? '—' : signed(current.avg - prior, 1) + ' ' + unit;
+    if (current?.avg == null || prior == null) return <strong>—</strong>;
+    const delta = Number((current.avg - prior).toFixed(1));
+    const Icon = delta > 0 ? IconTrendingUp : delta < 0 ? IconTrendingDown : IconArrowRight;
+    return <strong data-direction={delta > 0 ? 'up' : delta < 0 ? 'down' : 'steady'}>
+      <Icon size={16} aria-hidden="true" />{signed(delta, 1)} {unit}
+    </strong>;
   };
   // WeightProcessor stores the one-day change of the adjusted line in kcal, surplus positive.
   const balance = current?.calorieBalance;
-  const estimate = balance > 0 ? 'Est. surplus' : balance < 0 ? 'Est. deficit' : 'Est. balance';
+  const estimate = balance > 0 ? 'surplus' : balance < 0 ? 'deficit' : 'balance';
   const reading = weights.error ? 'Weight unavailable' : latest ? <time dateTime={latest.date}>{shortDate(latest.date)}</time> :
-    weights.loading ? 'Loading weight…' : 'No weigh-ins';
+    weights.loading ? '…' : 'No weigh-ins';
   const weightRows = useMemo(() => {
     return Array.from({ length: 90 }, (_, i) => {
       const day = addDays(weightFrom, i);
@@ -63,19 +69,26 @@ export function WeightTrend({ date, weights, onInspect, wide = false, compact = 
   }, [byDate, weightFrom]);
   const projection = useMemo(() => wide && projectionDays ? projectWeight(weightRows) : null, [weightRows, wide, projectionDays]);
   return (
-    <Trend metric="weight" title={archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'} onInspect={onInspect} busy={weights.loading}
-      value={<>{latest && <small>{reading}</small>}{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</>}
-      footer={<span className="health-weight-stats">
-        <span>7d trend<strong>{change(7)}</strong></span>
-        <span>30d trend<strong>{change(30)}</strong></span>
+    <Trend metric="weight" onInspect={onInspect} busy={weights.loading}
+      header={<span className="health-weight-stats">
+        <span className="health-weight-primary">
+          <span>{archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'}</span>
+          <strong>{current?.avg == null ? '—' : current.avg.toFixed(1) + ' ' + unit}<small>trend</small></strong>
+        </span>
+        <span className="health-weight-latest">
+          <span>{latest ? <><span className="health-weight-prefix">Weigh-in · </span>{reading}</> : 'Weigh-in'}</span>
+          <strong>{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</strong>
+        </span>
+        <span>7d trend{change(7)}</span>
+        <span>30d trend{change(30)}</span>
         <span title="Estimated from the change in smoothed weight since yesterday">
-          {estimate}<strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
+          <span><span className="health-weight-prefix">Est. </span>{estimate}</span><strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
         </span>
         {!compact && projection && <span title="If the past 30 days of smoothed weight change continue">
           Projected {shortDate(projection.date)}<strong>{projection.value.toFixed(1)} {unit}</strong>
         </span>}
       </span>}>
-      <DiaryChart zoomRecent={wide} rows={weightRows} unit={unit} archive={archive} projection={projection} />
+      <DiaryChart selected={selected} zoomRecent={wide} rows={weightRows} unit={unit} archive={archive} projection={projection} />
     </Trend>
   );
 }
@@ -100,12 +113,12 @@ export function DeficitTrend({ date, today, recent, onInspect, days = 30 }) {
 }
 
 export function DiaryOverview({ date, today, active, recent, weights, onInspect, workouts, ...navigation }) {
-  const weight = compact => <WeightTrend date={date} weights={weights} onInspect={onInspect}
+  const weight = compact => <WeightTrend date={today} selected={date} weights={weights} onInspect={onInspect}
     compact={compact} wide={!!workouts && !compact} />;
   return (
     <div className="health-diary-overview">
       <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
-      {workouts ? <TrendRail weight={weight} workouts={workouts} date={date} active={active} /> : weight(false)}
+      {workouts ? <TrendRail weight={weight} workouts={workouts} date={today} selected={date} active={active} /> : weight(false)}
       <DeficitTrend date={date} today={today} recent={recent} onInspect={onInspect} />
     </div>
   );

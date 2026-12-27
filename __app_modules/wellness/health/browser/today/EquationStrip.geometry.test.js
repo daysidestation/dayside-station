@@ -178,23 +178,43 @@ it('keeps expanded ingredients and verified controls separate at 390px', async (
   } finally { await page.close(); }
 });
 
-for (const width of [320, 390, 768, 1280]) {
+const stepperCss = sass.compile(fileURLToPath(new URL('../../../../../frontend/src/lib/ui/ds.scss', import.meta.url))).css;
+const workflow = sass.compile(fileURLToPath(new URL('./mealWorkflow.scss', import.meta.url))).css;
+for (const width of [320, 390, 460, 768, 1280]) {
   it(`holds the diary input in place through a cold day read at ${width}px`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     try {
-      const workflow = sass.compile(fileURLToPath(new URL('./mealWorkflow.scss', import.meta.url))).css;
-      const tops = [];
+      const tops = [], rulers = [], summaries = [], expanded = [];
       for (const state of [
         { loading: true },
         { budget: { ...budget, food: 0, exercise: 0 } },
         { budget, macroCoverage: { protein: { value: 85 }, carbs: { value: 192 }, fat: { value: 47 } } },
         { date: '2026-12-25', budget: { ...budget, complete: true, declared: 'done' } },
+        { date: '2026-12-24', budget: { ...budget, food: 0, exercise: 433, zone: 'incomplete', complete: false } },
+        { date: '2026-12-21', budget: { ...budget, food: 1098, exercise: 0, zone: 'incomplete', complete: false } },
+        { date: '2026-12-23', budget: { ...budget, food: 2890, exercise: 306, zone: 'past-even', complete: true } },
       ]) {
-        const html = renderToStaticMarkup(h(MantineProvider, null, h(EquationStrip, { today, date: today, ...state })));
-        await page.setContent(`<style>*{box-sizing:border-box}body{font:16px/1.55 Arial;margin:0 16px}${css}${workflow}</style>${html}<input>`);
+        const date = state.date ?? today;
+        const html = renderToStaticMarkup(h(MantineProvider, null,
+          h('div', { className: 'health-date-row' },
+            h(DateStepper, { date, max: today }),
+            !state.loading && h(DayClosePill, { date, dayStatus: { today, minCalories: 1200 },
+              items: [{ calories: state.budget.food }] })),
+          h(EquationStrip, { today, date, ...state })));
+        await page.setContent(`<style>
+          *{box-sizing:border-box}body{font:16px/1.55 Arial;margin:0 16px;--ds-control-height:36px;--ds-control-touch-target:44px}
+          ${stepperCss}${css}${workflow}
+        </style><div class="health-today health-dashboard-grid">${html}</div><input>`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         tops.push((await page.locator('input').boundingBox()).y);
+        rulers.push((await page.locator('.health-budget__track, .health-budget__placeholder span:last-child').boundingBox()).y);
+        summaries.push((await page.locator('summary').boundingBox()).y);
+        await page.locator('details').evaluate(el => { el.open = true; });
+        expanded.push((await page.locator('input').boundingBox()).y);
       }
-      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+      for (const [slot, positions] of Object.entries({ rulers, summaries, tops, expanded })) {
+        expect.soft(Math.max(...positions) - Math.min(...positions), slot + ' ' + positions.join(', ')).toBeLessThanOrEqual(1);
+      }
     } finally { await page.close(); }
   });
 }

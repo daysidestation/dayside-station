@@ -1,3 +1,4 @@
+import { PublicAuthContext } from "@/modules/Auth/PublicAuthContext.jsx";
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -86,4 +87,36 @@ describe('Health cleanup controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open auditor' }));
     expect((await screen.findByTestId('where')).textContent).toBe('/health/auditor');
   });
+});
+
+it('loads reports only when requested and keeps them available without cleanup data', async () => {
+  api.mockImplementation(async path => {
+    if (path.includes('/cleanup')) throw new Error('Cleanup unavailable');
+    if (path.includes('/artwork-queue')) return { open: [], recentlyResolved: [] };
+    return { byFeature: [] };
+  });
+  mount(<HealthSettings />);
+  await screen.findByText('Cleanup unavailable');
+  expect(api.mock.calls.some(([path]) => /artwork-queue|ai-usage/.test(path))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'View queue' }));
+  await screen.findByText(/Nothing waiting/);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View usage' }));
+  await screen.findByText(/No Health AI use/);
+});
+
+it('keeps account switching out of recording and dashboard editing', async () => {
+  state.questions = [];
+  const settings = recording => <MantineProvider><MemoryRouter>
+    <PublicAuthContext.Provider value={{ data: { station: false } }}>
+      <HealthSettings owner="demo" server={{ status: 'default', layout: null, revision: 'absent' }} recording={recording} />
+    </PublicAuthContext.Provider>
+  </MemoryRouter></MantineProvider>;
+  const { rerender } = render(settings(true));
+  await screen.findByRole('button', { name: 'Open auditor' });
+  expect(screen.queryByText('Switch account')).toBeNull();
+  rerender(settings(false));
+  expect(screen.getByRole('button', { name: 'Switch account' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
+  expect(screen.queryByText('Switch account')).toBeNull();
 });

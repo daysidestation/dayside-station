@@ -602,7 +602,11 @@ export function createHealthRouter(config) {
       const today = getToday();
       const { through = today } = req.query;
       if (!isISODate(through) || through > today) return res.status(400).json({ error: 'Invalid exercise date' });
-      return res.json(await healthOperations.readExerciseTimeline(username, through));
+      const { metric } = req.query;
+      if (metric !== undefined && !['minutes', 'calories', 'miles', 'effort', 'heartRate'].includes(metric)) {
+        return res.status(400).json({ error: 'Invalid exercise metric' });
+      }
+      return res.json(await healthOperations.readExerciseTimeline(username, through, metric));
     }
     const activityData = await healthOperations.readActivity(username);
 

@@ -23,7 +23,8 @@ import { historyReducer, initialHistory } from '../history/historyState.js';
 import { useHistory } from '../history/useHistory.js';
 import { HistoryPanel } from '../history/HistoryPanel.jsx';
 import { DiaryOverview } from '../history/DiaryOverview.jsx';
-import { weekEnd } from "./WeekStrip.jsx";
+import { useDiaryShortcut } from './useDiaryShortcut.js';
+import { addDays, weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
 import { useMealDrafts } from "./useMealDrafts.js";
@@ -261,6 +262,19 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   }
   const inspectedHere = !tab || inspection.current?.tabId === tab.id;
   const expanded = historyState.expanded && inspectedHere;
+  const dismissHistory = active && expanded && !recording;
+  const stacked = useDismissLayer(dismissHistory, closeHistory, {
+    isActive: event => !event.isComposing && !event.repeat,
+  });
+  useDiaryShortcut('Escape', () => {
+    if (!dismissHistory || stacked) return false;
+    closeHistory();
+  });
+  useDiaryShortcut(e => !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'), e => {
+    if (!active || expanded || recording || !(dayActive || needsStepper || visible('week'))) return false;
+    const next = addDays(date, e.key === 'ArrowLeft' ? -1 : 1);
+    if (next <= todayISO()) setDate(next);
+  });
   useLayoutEffect(() => {
     if (active && detail === 'balance' && inlineReturn.current?.key !== location.key) {
       inspect('balance', pageRef.current.querySelector('[data-metric="balance"]') ?? pageRef.current);
@@ -499,9 +513,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
     else logger.info('refresh.recovered', { date });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshFailed]);
-  // Signals nobody has attached to anything — rendered at the top of the day
-  // with a Dismiss affordance. Dismissing is the ONLY thing that resolves a
-  // row which aged out of the scale's 900 s composition window.
+  // Open signals can be matched to a food or dismissed in Follow-ups.
   const unmatched = useMemo(() => observationRows.filter((o) => o.status === 'open'), [observationRows]);
   // uuid -> "82 g · scale ✓". Built ONCE per day, not per row: one entry can
   // carry SEVERAL observations (a placement appends a weight row per >=5 g
@@ -973,7 +985,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         showIntake={false} showMacros={false} />
     </div>
   );
-  const dayInput = useDayInputBar({ date, today: todayISO(), active: inputActive, entries: dayEntries(movedDay.items),
+  const dayInput = useDayInputBar({ date, today: todayISO(), active: inputActive, shortcuts: !expanded, recording, entries: dayEntries(movedDay.items),
     onResult: handleDayInput, onMoveDay: (rows, iso, options) => moves.moveFromDay(rows, iso, null, options),
     onClaimMove: setSheetMove, onMoveHandedBack: setHandedBackMove });
   const foodLog = (columns, active) => (
@@ -1029,7 +1041,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         </div>
       </div>}
       {active && expanded && <>
-        <Button variant="light" mih={44} ref={closeButton} onClick={closeHistory}>Close history</Button>
+        <Button variant="light" mih={44} ref={closeButton} aria-keyshortcuts="Escape" onClick={closeHistory}>Close history</Button>
         <HistoryPanel weightOnly={weightOnly} history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
           dispatch={action => {
             dispatchHistory(action);
@@ -1040,7 +1052,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
       </>}
       {/* Follow-ups arrive on their own schedule (a 15 s poll, a scale), so they
           take no room on the page: a bell in the header (followUpTarget). */}
-      <FollowUpTray active={logActive} target={followUpTarget} observations={unmatched}
+      <FollowUpTray date={date} entries={day.items} loading={coldLoading} active={logActive} target={followUpTarget} observations={unmatched}
         bellRegionProps={{ ...measurementsRegion, role: 'group', 'aria-label': 'Measurements' }}
         onObservationsChanged={() => observations.reload()} onChanged={day.reload} />
       <TodayToasts pageRef={pageRef} captureNotice={captureNotice} captureRetry={captureRetry} retryBusy={nutrition.busy}

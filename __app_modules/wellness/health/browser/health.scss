@@ -111,7 +111,12 @@
   &__accounting {
     font-size: 0.78rem; color: var(--ds-text-mid);
     summary { cursor: pointer; @include bp.mobile-only { line-height: 44px; } }
-    > div { display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; }
+    &[open] { width: 100%; }
+    table { width: 100%; border-collapse: collapse; margin-top: .25rem; }
+    th, td { border-top: 1px solid var(--health-rule); padding-block: .3rem; }
+    th { text-align: start; font-weight: 400; }
+    td { text-align: end; color: var(--health-figure); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td span { color: var(--health-label); font-weight: 400; }
   }
   &__lead { display: flex; flex-direction: column; min-width: 0; }
   &__sub { font-size: 0.78rem; line-height: 1.2; color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
@@ -278,26 +283,64 @@
       display: flex; justify-content: space-between; align-items: baseline;
       color: var(--health-label); font-size: var(--ds-type-label);
     }
-    .health-trend-heading small { color: var(--health-meta); font-size: .72rem; font-weight: 400; margin-right: .45rem; }
     .health-weight-stats {
-      display: grid; grid-template-columns: 1fr 1fr 1.35fr;
-      color: var(--health-meta); font-size: .72rem;
-      &:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      > span { display: grid; text-align: center; }
-      > span + span { border-inline-start: 1px solid var(--health-rule); }
-      strong { font-size: .84rem; font-weight: 600; }
+      display: grid;
+      grid-template-columns: 1.45fr 1.2fr 1fr 1fr 1.2fr;
+      &:has(> :nth-child(6)) { grid-template-columns: 1.45fr 1.2fr 1fr 1fr 1.2fr 1.25fr; }
+      color: var(--health-label);
+      font-size: .73rem;
+      line-height: 1.2;
+      padding-bottom: .3rem;
+      > span {
+        display: grid;
+        grid-template-rows: auto 1.65rem;
+        align-items: center;
+        justify-items: center;
+        background: var(--health-header);
+        padding: .25rem .1rem;
+        border-inline-start: 1px solid var(--health-seam);
+      }
+      strong { display: inline-flex; align-items: center; gap: .25rem; font-size: .9rem; font-weight: 600; }
+      strong[data-direction="up"] { color: var(--ds-warning); }
+      strong[data-direction="down"] { color: var(--ds-success); }
+      strong[data-direction="steady"] { color: var(--health-label); }
+      .health-weight-primary {
+        background: color-mix(in srgb, var(--ds-accent) 9%, var(--health-panel));
+        border: 0;
+        strong { font-size: 1.28rem; font-weight: 700; align-items: baseline; }
+        small { font-size: .72rem; font-weight: 500; color: var(--ds-accent); }
+      }
+      .health-weight-latest strong { color: var(--health-label); font-weight: 500; }
     }
-    @container (max-width: 19rem) {
+    @container (35rem < width < 43rem) {
       .health-weight-stats {
-        grid-template-columns: 1fr;
-        > span { display: flex; align-items: baseline; justify-content: space-between; }
-        > span + span { border-inline-start: none; }
-        strong { font-size: .75rem; }
+        font-size: .68rem;
+        strong { font-size: .8rem; }
+        .health-weight-primary strong { font-size: 1.1rem; }
+        .health-weight-prefix { display: none; }
       }
     }
-    @container (max-width: 10.5rem) {
-      .health-weight-stats, .health-weight-stats strong { font-size: .68rem; }
-      .health-weight-stats strong { text-align: end; }
+    @container (max-width: 35rem) {
+      .health-weight-stats, .health-weight-stats:has(> :nth-child(6)) {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        > span { grid-column: span 4; padding-block: .15rem; grid-template-rows: auto 1.25rem; }
+        &:has(> :nth-child(6)) > span { grid-column: span 3; }
+        > span:nth-child(-n+2), &:has(> :nth-child(6)) > span:nth-child(-n+2) { grid-column: span 6; }
+        .health-weight-primary strong { font-size: 1.05rem; }
+        strong { font-size: .8rem; }
+      }
+    }
+    @container (max-width: 19rem) {
+      .health-weight-stats, .health-weight-stats:has(> :nth-child(6)) {
+        display: flex; flex-direction: column; padding: 0; font-size: .68rem;
+        > span { display: flex; justify-content: space-between; align-items: center; border: 0; padding: 0 .15rem; height: .95rem; white-space: nowrap; }
+        strong { font-size: .7rem; gap: .1rem; }
+        svg { width: .75rem; height: .75rem; }
+        .health-weight-primary { display: grid; grid-template-rows: auto auto; justify-content: center; height: 1.9rem; }
+      }
+      .health-weight-stats .health-weight-prefix { display: none; }
+      .health-weight-stats strong { white-space: nowrap; }
+
     }
     .health-trend-note { color: var(--health-meta); font-size: .75rem; }
     .health-trend-plot { height: health.$chart-height; display: block; min-width: 0; }
@@ -382,6 +425,7 @@
     &__summary { font-size: 0.72rem; }
   }
   @container (max-width: 20rem) {
+    &__summary { min-block-size: calc(2lh + .1rem); align-content: center; }
     &__paging { flex-basis: 100%; }
     &__jump { margin-inline: auto; }
     &__jump .health-calendar-trigger { width: 7.5rem; }
@@ -556,6 +600,11 @@
     }
     .ds-chrome__tab--active { background: var(--ds-surface-alt); }
   }
+}
+.health-account-badge {
+  position: absolute; bottom: 1px; right: 1px;
+  display: grid; place-items: center; width: 18px; height: 18px;
+  background: var(--health-header); color: var(--ds-accent); border-radius: 50%;
 }
 .health-wordmark {
   img { vertical-align: middle; margin-inline-end: .4rem; }
@@ -951,10 +1000,21 @@
     border-inline-start: 0;
   }
   .health-weekstrip { min-width: 0; padding-inline: .5rem; }
-  .health-date-row .ds-datestepper__label { inline-size: auto; }
+  .health-date-row .ds-datestepper__label { inline-size: auto; white-space: nowrap; }
   .health-workouts, .health-daily-budget { padding-inline: .75rem; }
   .health-daily-budget { padding-block: .35rem; }
   .health-equation { border-bottom: 0; }
+  // Pair the two phone charts on the same baseline.
+  [data-compact="true"] [data-metric="balance"] > span {
+    grid-template-rows: 3rem 2rem auto;
+    .health-trend-heading, .health-trend-note { flex-direction: column; justify-content: center; }
+    .health-trend-plot { grid-row: 3; }
+    @container (max-width: 19rem) { grid-template-rows: 3rem 2.65rem auto; }
+  }
+  [data-compact="true"] .health-weight-stats {
+    min-height: 5.1rem;
+    @container (max-width: 19rem) { min-height: 5.75rem; }
+  }
   [data-compact="true"] .health-exercise-trend {
     padding-inline: .35rem;
     &__bars { height: health.$compact-chart-height; gap: 1px; }
@@ -1054,7 +1114,7 @@
     .health-workouts { grid-column: 3; }
     .health-exercise-trend__bars { height: 3.25rem; }
     .health-date-row { gap: .25rem; }
-    .health-date-row .ds-datestepper__label { inline-size: auto; }
+    .health-date-row .ds-datestepper__label { inline-size: auto; white-space: nowrap; }
     @media (max-width: 1150px) {
       --health-overview-row: 18rem;
       .health-date-row { flex-wrap: wrap; }
@@ -1120,9 +1180,14 @@
   strong { color: var(--health-figure); }
   &__dates { display: flex; justify-content: space-between; margin-top: .25rem; color: var(--health-meta); font-size: .72rem; }
   &__bars {
-    display: grid; grid-template-columns: repeat(30, 1fr); align-items: end;
+    display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); align-items: end;
     height: 2.5rem; gap: 3px; margin-top: .35rem;
     span { background: var(--health-grid); }
+    [data-selected] { position: relative; }
+    [data-selected]::after {
+      content: ""; position: absolute; inset: auto 0 -3px;
+      border-bottom: 2px solid var(--health-figure);
+    }
     [data-active] { background: var(--ds-warning); }
   }
 }
@@ -1778,4 +1843,16 @@
   &__date { grid-column: 1 / -1; font-size: 11px; }
   > :nth-child(odd):not(:first-child) { text-align: right; }
   > b { font-size: 16px; }
+}
+
+.health-exercise-metric {
+  display: inline-flex; align-items: center; gap: .15rem;
+  color: var(--ds-accent); font: inherit; font-weight: 600;
+  &:focus-visible { outline: 2px solid currentColor; }
+}
+.health-pulse { display: block; color: var(--ds-accent); width: 100%; height: 100%; }
+.health-exercise-trend__bars span:has(.health-pulse) { background: transparent; min-width: 0; min-height: 0; }
+.health-exercise__pulse {
+  display: flex; align-items: center; gap: .3rem; color: var(--ds-accent); font-size: .7rem;
+  .health-pulse { width: .65rem; height: 2rem; margin: -.55rem .7rem; transform: rotate(90deg); }
 }

@@ -34,7 +34,7 @@ const MicIcon = ({ active }) => (
  * meal-row default. `onError` receives problems (null when they clear) in place
  * of the inline message, for a caller whose row must keep its height.
  */
-export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel, labelPrefix, className, onHoldChange, onOrphanedRetry, onError }) {
+export function VoiceCapture({ active = true, shortcut, onCapture, busy, bucket, mealLabel, labelPrefix, className, onHoldChange, onOrphanedRetry, onError }) {
   const recRef = useRef(null);
   const session = useContext(RecordingContext);
   const release = () => session?.release(recRef);
@@ -164,6 +164,7 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
 
   return (
     <><ActionIcon ref={mic} disabled={session?.busy && !recording && !acquiringMic} type="button" aria-label={recording ? activeLabel : idleLabel} loading={pending || task.pending}
+      aria-keyshortcuts={shortcut} title={shortcut ? (recording ? activeLabel : idleLabel) + " (" + shortcut + ")" : undefined}
       className={className || (mealLabel ? 'health-meal__capture-btn' : undefined)}
       color={recording ? 'red' : undefined} onClick={toggle}>
       <MicIcon active={recording} />

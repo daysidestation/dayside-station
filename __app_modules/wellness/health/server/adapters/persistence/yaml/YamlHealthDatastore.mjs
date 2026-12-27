@@ -14,6 +14,7 @@
  * @module adapters/persistence/yaml
  */
 
+import { workoutPulse } from '../../../../../../../shared/contracts/workoutPulse.mjs';
 import { IHealthDataDatastore } from "../../../application/health/ports/IHealthDataDatastore.mjs";
 import { dehydrateHealthDataRecord } from "./HealthMetricRecordCodec.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -25,6 +26,27 @@ const recordOf = (record) => (record === true ? { status: 'done' } : (record && 
 
 export class YamlHealthDatastore extends IHealthDataDatastore {
   #dataService;
+  #pulseCache = new Map();
+
+  // Older summaries lack the sample distribution. Read only the requested
+  // workout from the member's rolling archive, never scan the media library.
+  withPulse(userId, date, row) {
+    if (row?.pulse || !row?.avgHeartrate || !/^\d+$/.test(row.id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return row;
+    const type = String(row.type || 'activity').replace(/[^A-Za-z0-9_-]/g, '');
+    const path = 'lifelog/strava/' + date + '_' + type + '_' + row.id;
+    const key = JSON.stringify([userId, path, row.avgHeartrate, row.minutes]);
+    if (!this.#pulseCache.has(key)) {
+      try {
+        const pulse = workoutPulse(this.#loadUserFile(userId, path)?.data?.heartRateOverTime);
+        if (!pulse) return row;
+        if (this.#pulseCache.size >= 512) this.#pulseCache.delete(this.#pulseCache.keys().next().value);
+        this.#pulseCache.set(key, pulse);
+      } catch {
+        return row;
+      }
+    }
+    return { ...row, pulse: this.#pulseCache.get(key) };
+  }
   #userResolver;
   #configService;
   #homeSessionStore;
@@ -435,7 +457,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   async getWorkoutsForDate(userId, date) {
     const [observations, home] = await this.#workoutSources(userId, date, date);
     return {
-      ledgers: observations.map(({ workouts }) => workouts[date] || []),
+      ledgers: observations.map(({ workouts }, i) => i ? workouts[date] || [] : (workouts[date] || []).map(row => this.withPulse(userId, date, row))),
       home: home[date] || [],
     };
   }

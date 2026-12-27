@@ -14,6 +14,7 @@
  * @module harvester/fitness/StravaHarvester
  */
 
+import { workoutPulse } from '../../../../../shared/contracts/workoutPulse.mjs';
 import path from 'path';
 import moment from 'moment-timezone';
 import crypto from 'crypto';
@@ -588,6 +589,8 @@ export class StravaHarvester extends IHarvester {
     if (activity.calories || activity.kilojoules) {
       obj.calories = activity.calories || activity.kilojoules;
     }
+    const pulse = workoutPulse(activity.heartRateOverTime);
+    if (pulse) obj.pulse = pulse;
     if (activity.average_heartrate) {
       obj.avgHeartrate = parseFloat(activity.average_heartrate.toFixed(2));
     }

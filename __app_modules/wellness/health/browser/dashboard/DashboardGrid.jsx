@@ -26,17 +26,21 @@ function TileHost({ id, tile, label, visible, busy, toggle, divider, width, span
   if (visible && !mounted) setMounted(true);
   const wide = span >= 4 && width >= 560;
 
+  const content = <div id={contentId} hidden={!visible}>
+    {mounted && renderTile(id, tile, { width, wide, visible, compact })}
+  </div>;
+
   return <div className="health-dashboard-tile" tabIndex={-1} data-tile-id={id} data-tile-type={tile.type}
     data-wide={wide} data-compact={compact} data-visible={visible}
     style={{ gridRow: row, gridColumn: column + ' / span ' + span }}>
-    {tile.collapsible && <UnstyledButton type="button" className="health-dashboard-summary"
-      aria-expanded={visible} aria-controls={contentId} disabled={busy} onClick={toggle}
-      aria-label={(visible ? 'Collapse ' : 'Expand ') + label.toLowerCase()}>
-      {label}<IconChevronDown size={18} aria-hidden="true" />
-    </UnstyledButton>}
-    <div id={contentId} hidden={!visible}>
-      {mounted && renderTile(id, tile, { width, wide, visible, compact })}
-    </div>
+    {tile.collapsible ? <div className="health-dashboard-panel">
+      <UnstyledButton type="button" className="health-dashboard-summary"
+        aria-expanded={visible} aria-controls={contentId} disabled={busy} onClick={toggle}
+        aria-label={(visible ? 'Collapse ' : 'Expand ') + label.toLowerCase()}>
+        {label}<IconChevronDown size={18} aria-hidden="true" />
+      </UnstyledButton>
+      {content}
+    </div> : content}
     {divider}
   </div>;
 }

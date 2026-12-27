@@ -85,29 +85,47 @@
 }
 .health-day-input__waiting { margin: 0; color: var(--ds-text-mid); }
 
-// A day arrives as one read. Reserve the allowances, ruler, accounting and
-// nutrient line together so the composer stays put while the values arrive.
-// Longer labels, extra nutrients and expanded accounting can still grow.
+// Each day uses the same rows for the verdict or allowances, intake,
+// goal bracket, ruler and key. Empty rows stay in the grid while loading.
 .health-equation__math[data-ranged] {
+  --verdict-height: 3.8rem;
+  --key-height: 1rem;
   min-block-size: 11.25rem;
   align-content: start;
+  row-gap: .25rem;
   @media (max-width: 767px) { min-block-size: 13.25rem; }
-  @container (max-width: 20rem) { min-block-size: 14.25rem; }
-}
-.health-budget__placeholder {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4rem .75rem;
-  > span {
-    inline-size: min(7rem, 85%);
-    block-size: 1.85rem;
-    background: var(--ds-surface-alt);
-    border-radius: .25rem;
+  @container (max-width: 30rem) { --verdict-height: 3rem; }
+  @container (max-width: 27rem) { --key-height: 2.2rem; }
+  @container (max-width: 20rem) { --verdict-height: 4rem; min-block-size: 14.25rem; }
+
+  .health-budget, .health-budget__placeholder {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(var(--verdict-height), auto) minmax(1rem, auto) auto;
+    row-gap: .2rem;
   }
-  > :last-child {
-    grid-column: 1 / -1;
-    inline-size: 100%;
-    block-size: 18px;
+  .health-budget__head { display: contents; }
+  .health-budget__lead { display: flex; justify-content: center; line-height: 1.2; }
+  .health-budget__terms { grid-area: 2 / 1; line-height: 1.25; }
+  .health-budget__ruler { grid-area: 3 / 1; }
+  .health-budget__ruler:not(:has(.health-budget__goal-rail)) { padding-top: 1.2rem; }
+  .health-budget__key { min-block-size: var(--key-height); align-content: start; line-height: 1.45; }
+
+  .health-budget__placeholder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: .75rem;
+    > span {
+      inline-size: min(7rem, 85%);
+      block-size: 1.85rem;
+      background: var(--ds-surface-alt);
+      border-radius: .25rem;
+    }
+    > :last-child {
+      grid-area: 3 / 1 / 4 / -1;
+      margin-block: 1.2rem calc(.45rem + var(--key-height));
+      inline-size: 100%;
+      block-size: 18px;
+    }
   }
 }
 
@@ -116,8 +134,12 @@
   flex-wrap: wrap;
   gap: .25rem 1rem;
   align-items: center;
-  .health-budget__accounting[open] { flex-basis: 100%; }
-  .health-nutrition-line { flex: 1 1 auto; }
+  min-block-size: 2.25rem;
+  &:has([open]) {
+    display: grid;
+    grid-template-rows: auto minmax(2.25rem, auto);
+  }
+  .health-nutrition-line { flex: 1 1 auto; line-height: 1.35; }
 }
 
 // Keep previous and next at the same x-position for all date labels.

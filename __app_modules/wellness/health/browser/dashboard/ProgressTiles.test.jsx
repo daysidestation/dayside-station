@@ -75,3 +75,18 @@ it('loads body composition for the selected date without opening the budget arch
   expect(screen.getByText('20')).toBeVisible();
   expect(api.mock.calls.map(([path]) => path).sort()).toEqual(['api/v1/health/goals', 'api/v1/health/weight']);
 });
+
+it('uses the panel headings once and groups goals and body figures into compact rows', async () => {
+  const history = { weights: { data: { [today]: { measurement: 170, lbs: 170, fat_percent_adjusted_average: 20 } } } };
+  const session = { date: today, active: true, history, onSetupGoals: vi.fn() };
+  const { container } = render(<MantineProvider>
+    {['goals', 'bodyComposition'].map(type => <ProgressTile key={type}
+      tile={{ type, collapsible: true }} frame={{ visible: true }} session={session} />)}
+  </MantineProvider>);
+  expect(await screen.findByText('Weekly rate')).toBeVisible();
+  expect(screen.getByText('Body fat')).toBeVisible();
+  expect(container.querySelectorAll('.health-progress__stats')).toHaveLength(2);
+  expect(screen.queryByRole('heading')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }));
+  expect(session.onSetupGoals).toHaveBeenCalledOnce();
+});

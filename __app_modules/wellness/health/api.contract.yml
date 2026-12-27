@@ -252,9 +252,9 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "health", "kind": "data", "projectionId": "health.history.response"}
     http: &route12Http
-      description: "Read personal workouts or daily and compressed logged exercise minutes."
-      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "view", "in": "query", "required": false, "schema": {"type": "string", "enum": ["timeline"]}}, {"name": "through", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}]
-      responses: {"200": {"description": "Read personal workouts or logged minutes by period.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "Invalid exercise timeline dates"}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      description: "Read personal workouts or daily and compressed exercise metrics."
+      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "view", "in": "query", "required": false, "schema": {"type": "string", "enum": ["timeline"]}}, {"name": "through", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}, {"name": "metric", "in": "query", "required": false, "schema": {"type": "string", "enum": ["minutes", "calories", "miles", "heartRate", "effort"]}}]
+      responses: {"200": {"description": "Read personal workouts or logged exercise by period.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "Invalid exercise timeline dates"}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route12Paths

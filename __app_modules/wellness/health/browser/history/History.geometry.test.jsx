@@ -104,10 +104,12 @@ it.each(widths)('keeps the populated diary editable at %ipx', async width => {
     expect((await name.boundingBox()).width).toBeGreaterThan(100);
     expect(await name.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
 
-    const goals = page.getByRole('button', { name: 'Expand goals' });
-    await goals.press('Tab');
-    expect(await page.getByRole('button', { name: 'Expand body composition' })
-      .evaluate(node => node === document.activeElement)).toBe(true);
+    expect(await page.getByRole('button', { name: 'Expand goals' }).count()).toBe(0);
+    const composition = page.getByRole('button', { name: 'Expand body composition' });
+    expect((await page.locator('[data-tile-type="bodyComposition"]').boundingBox()).width).toBeCloseTo(grid.width, 0);
+    await composition.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    expect(await composition.evaluate(node => node === document.activeElement)).toBe(true);
     await page.locator('main').evaluate(main => { main.scrollTop = main.scrollHeight; });
     await page.locator('.health-row__menu').last().click({ trial: true });
     const coach = page.getByRole('button', { name: 'Open Health Coach' });
@@ -330,12 +332,124 @@ it.each(widths)('holds the diary in place and shares page margins through hydrat
     expect(await page.locator('.health-medical-trend').count()).toBe(2);
     expect(await page.locator('.health-dashboard-grid').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole('button', { name: 'Health settings' }).click();
+    const profile = page.getByRole('button', { name: 'Health settings' });
+    expect(await profile.getAttribute('title')).toContain(context.userId);
+    await profile.click();
     await page.locator('.health-display-settings').waitFor();
-    for (const selector of ['.ds-card:has(.health-display-settings)', '[aria-label="Cleanup settings"]']) {
-      const section = await position(selector);
-      expect(section.x).toBe(diary.x);
-      expect(section.width).toBe(diary.width);
-    }
+    const settings = await position('.health-settings');
+    expect(settings.x).toBe(diary.x);
+    expect(settings.width).toBe(diary.width);
+    const preferences = await position('[aria-label="Preferences"]');
+    const tools = await position('[aria-label="Cleanup settings"]');
+    expect(preferences.x).toBe(diary.x);
+    expect(tools.x + tools.width).toBeCloseTo(diary.x + diary.width, 0);
+    expect(tools.x > preferences.x + preferences.width || tools.y > preferences.y + preferences.height).toBe(true);
+    expect(await page.locator('.health-settings').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   } finally { release(); await page.close(); }
+});
+
+it('navigates the diary, respects editing, and dismisses history back to its chart', async () => {
+  const page = await browser.newPage();
+  try {
+    await routes(page);
+    const chart = page.getByRole('button', { name: 'Inspect weight' });
+    await chart.waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForURL(/date=2026-12-25/, { timeout: 3000 });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForURL(/date=2026-12-26/, { timeout: 3000 });
+    await page.keyboard.type('Eggs');
+    expect(await page.getByLabel('Log food or change this day').inputValue()).toBe('Eggs');
+    await page.keyboard.press('ArrowLeft');
+    expect(page.url()).toContain('date=2026-12-26');
+    await chart.click();
+    const close = page.getByRole('button', { name: 'Close history' });
+    await close.waitFor();
+    await page.keyboard.press('Escape');
+    await close.waitFor({ state: 'hidden', timeout: 3000 });
+    expect(await chart.evaluate(el => el === document.activeElement)).toBe(true);
+  } finally { await page.close(); }
+});
+
+
+it.each([390, 1440])('separates custom collapsible panels at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  try {
+    const layout = structuredClone(defaultLayout);
+    const tab = layout.tabs[0];
+    tab.tiles.goals = { type: 'goals', collapsible: true, collapsed: true };
+    tab.rows.at(-1).tiles.unshift('goals');
+    tab.phone.splice(-1, 0, { tiles: ['goals'] });
+    await routes(page, null, { context: { userId: 'fixture', dashboard: { layout, status: 'custom', revision: 'fixture' } } });
+    const goals = page.getByRole('button', { name: 'Expand goals' });
+    await goals.press('Tab');
+    expect(await page.getByRole('button', { name: 'Expand body composition' })
+      .evaluate(node => node === document.activeElement)).toBe(true);
+    await goals.click();
+    await page.getByRole('button', { name: 'Expand body composition' }).click();
+    await page.getByRole('button', { name: 'Edit goals' }).waitFor();
+    const [a, b] = await page.locator('.health-dashboard-panel').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    expect(width < 768 ? b.y - a.bottom : b.x - a.right).toBeGreaterThanOrEqual(8);
+  } finally { await page.close(); }
+});
+
+it('moves diary cursors without replacing charts or requesting another timeline', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  const reads = [];
+  page.on('request', request => {
+    if (/\/(weight|workouts)\?view=timeline|\/budget\/range/.test(request.url())) reads.push(request.url());
+  });
+  try {
+    await routes(page);
+    await page.getByRole('button', { name: 'Expand exercise' }).click();
+    const lines = page.locator('.health-diary-cursor');
+    await expect.poll(() => lines.count()).toBe(2);
+    const positions = () => lines.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().x));
+    const before = await positions();
+    const originals = await page.locator('.health-diary-chart svg.highcharts-root').elementHandles();
+    const count = reads.length;
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForURL(/date=2026-12-25/);
+    await expect.poll(async () => (await positions()).filter((x, i) => x < before[i]).length).toBe(2);
+    for (const node of originals) expect(await node.evaluate(n => n.isConnected)).toBe(true);
+    expect(reads).toHaveLength(count);
+  } finally { await page.close(); }
+});
+
+it('keeps pulse candles inside the compact chart and preserves the chosen metric when widened', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  try {
+    await routes(page);
+    await page.route('**/workouts?*metric=heartRate', route => route.fulfill({ json: {
+      through: '2026-12-26', first: '2026-09-28', metric: 'heartRate', archive: [],
+      recent: Array.from({ length: 90 }, (_, i) => ({
+        date: new Date(Date.UTC(2026, 11, i - 63)).toISOString().slice(0, 10),
+        heartRate: { low: 80, mean: 120, high: 145, sd: 10, minutes: 20 },
+      })),
+    } }));
+    await page.getByRole('button', { name: 'Exercise metric, Minutes' }).click();
+    await page.getByRole('menuitem', { name: 'Heart rate' }).click();
+    const bars = page.locator('.health-exercise-trend__bars');
+    await bars.locator('svg').first().waitFor();
+    expect(await bars.locator('svg').count()).toBe(30);
+    expect(await bars.evaluate(el => el.scrollHeight <= el.clientHeight + 4)).toBe(true);
+    await page.getByRole('button', { name: 'Expand exercise' }).click();
+    await page.locator('.health-activity-history .highcharts-boxplot-series').first().waitFor({ state: 'attached' });
+    expect(await page.getByRole('button', { name: 'Exercise metric, Heart rate' }).count()).toBe(1);
+  } finally { await page.close(); }
+});
+
+it('returns to the current profile settings when Back closes the goal editor', async () => {
+  const page = await browser.newPage();
+  try {
+    await routes(page, null, { context });
+    await page.getByRole('button', { name: 'Health settings' }).click();
+    await page.getByRole('button', { name: 'Edit goals' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit goals' });
+    await dialog.waitFor();
+    await page.goBack();
+    await dialog.waitFor({ state: 'hidden' });
+    expect(page.url()).toContain('/health/settings');
+    expect(await page.getByRole('button', { name: 'Edit goals' }).isVisible()).toBe(true);
+  } finally { await page.close(); }
 });
