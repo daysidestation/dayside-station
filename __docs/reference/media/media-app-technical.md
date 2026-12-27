@@ -2884,8 +2884,10 @@ wait behind the other screens' reads, so a page turn arrives at once.
 
 While the session's item is a document (`format: readable_paged`) and its pages
 are not known, the controls say why in place of the seek bar and the transport
-row: the account may not read that screen's activities (with a Retry), or the
-screen has not said yet.
+row: nobody is signed in (with Sign in), the account may not read that screen's
+activities (with a Retry), or the screen has not said yet. "Close document" stays:
+the station decides who may close it, and that needs no right to read the pages.
+There the close counts as done when the session no longer shows a document.
 
 `RemoteSessionController.reading` (`turn`, `zoom`, `fit`, `layout`, `pan`,
 `close`) sends `POST /api/v1/device/:id/reading`. All but `pan` are intents

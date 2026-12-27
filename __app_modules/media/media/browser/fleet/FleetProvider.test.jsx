@@ -485,6 +485,19 @@ describe('per-screen activity reads', () => {
       store.reset();
     });
 
+  it('says nobody is signed in, apart from a refusal, until a read is let through', async () => {
+    let out = true;
+    const { result, unmount } = run(async (id) => (id === tv.id && out ? { ok: false, status: 401 } : snapshot(id)), [tv, peer]);
+    await flush();
+    expect([...result.current.access.signedOut]).toEqual([tv.id]);
+    expect(result.current.access.denied.size).toBe(0);
+    out = false;
+    await flush(60_000);
+    expect(result.current.access.signedOut.size).toBe(0);
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    unmount();
+  });
+
   it.each(['summary', 'detail'])('clears an old frame and stops on a forbidden %s until Retry', async stage => {
     let denied = false;
     const { result, reads, rerender, unmount } = run(async (id, detail) =>

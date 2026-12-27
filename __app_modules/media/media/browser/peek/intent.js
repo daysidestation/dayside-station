@@ -35,6 +35,7 @@
 // `createIntent` is pure (time passed in). `createIntentStore` owns the
 // machines per device and control, feeds them the fleet store's reports and
 // the command's ack, and runs their clocks.
+import { showsDocument } from '../fleet/openDocument.js';
 
 export const INTENT_SENT_MS = 300;
 export const INTENT_TIMEOUT_MS = 15_000;
@@ -426,6 +427,7 @@ export function createIntentStore({
         ctx: slot.spec.ctx?.(snap) ?? {},
       });
     }
+    if (fleetStore?.getDocument?.(deviceId) === undefined) feedDocument(deviceId, at);
     refresh(deviceId, at);
   };
 
@@ -434,8 +436,13 @@ export function createIntentStore({
   // screen's, so it counts by when it got here. It comes once per change, so
   // one that beat the ack is judged again when the ack arrives.
   const feedDocument = (deviceId, at = nowFn()) => {
-    const document = fleetStore?.getDocument?.(deviceId);
-    if (document === undefined) return;
+    let document = fleetStore?.getDocument?.(deviceId);
+    // Its pages may not be read here: the session still says when it has gone.
+    if (document === undefined) {
+      const entry = fleetStore?.getEntry?.(deviceId);
+      if (!entry?.snapshot || !reachable(entry) || showsDocument(entry.snapshot)) return;
+      document = null;
+    }
     for (const slot of devices.get(deviceId)?.controls.values() ?? []) {
       if (slot.spec.of === 'document') slot.machine.report({ actual: slot.spec.read(document), at });
     }

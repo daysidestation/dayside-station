@@ -25,6 +25,7 @@ import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords, showsIntent } from "../peek/intent.js";
 import { nextReadingZoom, readingRefusal } from "../peek/intentControls.js";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { SignInModal } from "../shared/SignInModal.jsx";
 import { commandFailureCopy } from "./stateCopy.js";
 import "../cast/Cast.scss";
 import "./NowPlaying.scss";
@@ -184,18 +185,42 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   );
 }
 
-/** A document is on the screen and its pages are not known here: refused, or not said yet. */
-function PagesUnknown({ deviceId }) {
-  const { device } = useDevice(deviceId);
-  const access = useContext(FleetContext)?.activityAccess;
+/** A document is on the screen and its pages are not known here: nobody is signed in, refused, or not said yet. */
+function PagesUnknown({ deviceId, commands }) {
+  const { device, entry } = useDevice(deviceId);
+  const fleet = useContext(FleetContext);
+  const access = fleet?.activityAccess;
+  const words = fleet?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
+  const closeIntent = useIntent(deviceId, 'reading:close');
+  const [failure, setFailure] = useState(null);
+  const [signingIn, setSigningIn] = useState(false);
   const name = deviceName(device, deviceId);
+  const signedOut = access?.signedOut?.has(deviceId) === true;
   const refused = access?.denied.has(deviceId) === true;
+  const reason = entry?.offline ? 'This device is offline'
+    : entry?.isStale ? 'This device state is out of date'
+      : signedOut ? `Sign in to turn pages on ${name}`
+        : refused ? `You can't turn pages on ${name} from this account` : `Waiting for ${name} to say which page it is on`;
+  // The station decides who may close it: that needs no right to read the pages.
+  const close = () => {
+    setFailure(null);
+    Promise.resolve(commands.close()).catch((error) => setFailure(commandFailureCopy(error)));
+  };
+  const said = failure ?? intentWords(closeIntent) ?? intentCue(closeIntent);
   return (
     <div className="reading-controls reading-controls--unknown" data-testid="reading-unknown">
-      <div className="np-control-unavailable" role="status">
-        {refused ? `You can't turn pages on ${name} from this account` : `Waiting for ${name} to say which page it is on`}
+      <div className="np-control-unavailable" role="status">{reason}</div>
+      <div className="reading-controls__set">
+        {signedOut && <PlainButton className="np-go-live" onClick={() => setSigningIn(true)}>Sign in</PlainButton>}
+        {refused && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
+        {(!words || words.includes('close')) && (
+          <PlainButton className="np-go-live" data-intent={phaseOf(closeIntent)} disabled={!!(entry?.offline || entry?.isStale)} onClick={close}>
+            Close document
+          </PlainButton>
+        )}
       </div>
-      {refused && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
+      {said && <div className="np-command-feedback" data-testid="reading-words" role="status">{said}</div>}
+      {signingIn && <SignInModal opened onClose={() => setSigningIn(false)} />}
     </div>
   );
 }
@@ -209,7 +234,7 @@ export function ReadingControls({ deviceId, hotkeys = false }) {
   const { controller, snapshot } = useSessionController({ deviceId });
   const reading = useOpenDocument(deviceId);
   if (!controller?.reading) return null;
-  if (!reading) return showsDocument(snapshot) ? <PagesUnknown deviceId={deviceId} /> : null;
+  if (!reading) return showsDocument(snapshot) ? <PagesUnknown deviceId={deviceId} commands={controller.reading} /> : null;
   return <OpenDocument key={deviceId} deviceId={deviceId} reading={reading} commands={controller.reading} hotkeys={hotkeys} />;
 }
 

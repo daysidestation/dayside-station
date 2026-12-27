@@ -16,7 +16,7 @@ import { createFleetStore } from "../fleet/fleetStore.js";
 import { documentOf } from "../fleet/openDocument.js";
 import { readingActivity } from "../fleet/openDocument.testkit.js";
 import { createAckRouter } from "../peek/ackRouter.js";
-import { createIntentStore } from "../peek/intent.js";
+import { createIntentStore, intentWords } from "../peek/intent.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
 import { ReadingControls } from "./ReadingControls.jsx";
 
@@ -88,6 +88,27 @@ describe('ReadingControls', () => {
       expect(http).not.toHaveBeenCalled();
       fireEvent.click(button('Retry'));
       expect(access.retry).toHaveBeenCalledExactlyOnceWith('office');
+    });
+
+    it('asks a signed-out viewer to sign in', () => {
+      render(<Mounted access={{ denied: new Set(), signedOut: new Set(['office']), retry: vi.fn() }} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Sign in to turn pages on Office');
+      button('Sign in');
+      none('Retry');
+    });
+
+    it('closes the document without reading its pages, and counts it done when the session shows none', async () => {
+      render(<Mounted access={{ denied: new Set(), signedOut: new Set(['office']), retry: vi.fn() }} />);
+      fireEvent.click(button('Close document'));
+      expect(bodies()).toEqual([{ action: 'close' }]);
+      act(() => vi.advanceTimersByTime(400));
+      expect(screen.getByTestId('reading-words')).toHaveTextContent('Closing the document on Office…');
+      await settle(1);
+      act(() => fleetStore.receive({ deviceId: 'office', ts: iso(Date.now()), snapshot: { sessionId: 's1', state: 'idle', position: 0, currentItem: null } }));
+      expect(screen.queryByTestId('reading-unknown')).toBeNull();
+      expect(intents.view('office', 'reading:close').showIntent).toBe(false);
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(intentWords(intents.view('office', 'reading:close'))).toBeNull();
     });
 
     it('waits for the page, then shows it', () => {
