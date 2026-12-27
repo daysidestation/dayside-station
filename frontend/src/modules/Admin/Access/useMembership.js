@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
+import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
-import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 import { LOG_NAME, PLACE_EDIT } from './words.js';
 
 export const MEMBERSHIP_API = `${ACCESS_API}/membership`;
@@ -25,6 +25,7 @@ function failureOf(status, code) {
  */
 export function useMembership({ enabled = true, onChanged = null } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
+  const { saved } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,8 +34,7 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
   const turn = useRef(0);
   const notify = useRef(onChanged);
   notify.current = onChanged;
-  const later = useRef(null);
-  useEffect(() => () => { turn.current += 1; clearTimeout(later.current); }, []);
+  useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
     const mine = ++turn.current;
@@ -44,6 +44,8 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
     try {
       const response = await daysideApiResponse(`${MEMBERSHIP_API}/${route}`, { method: 'POST', data: body });
       const result = await response.json().catch(() => null);
+      // Saved is saved, though this page was left meanwhile. After a handover this sign-in has ended, and nothing is read with it.
+      if (route === 'activate' && response.ok && result?.summary?.kind !== 'handover') saved();
       if (mine !== turn.current) return null;
       if (response.ok) return result ?? {};
       setFailure(failureOf(response.status, result?.code));
@@ -85,9 +87,6 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
       if (result.summary?.kind === 'handover') return;
       reload();
       notify.current?.();
-      // The server keeps its member list a few seconds: the roles beside the place are read once more when it has caught up.
-      clearTimeout(later.current);
-      later.current = setTimeout(() => notify.current?.(), MODEL_KEPT_MS);
     },
     cancel() {
       turn.current += 1;

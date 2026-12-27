@@ -86,6 +86,10 @@ areas, the mode, an invitation or enrolment, a changed account name, and a file
 changed by hand. Until the member list is saved, somebody added or removed under
 Members shows after the next start: the names come from the running configuration.
 
+The Access pages share one read of the summary. A save has it read again once.
+After a 401 or 403 a page shows nothing of what that read gave before. Any other
+failure leaves it on screen.
+
 ## Routes
 
 All are `GET`, declared in `__capabilities/iam/api.contract.yml` with the

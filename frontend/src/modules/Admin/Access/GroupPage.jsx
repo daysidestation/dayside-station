@@ -170,7 +170,7 @@ function OneGroup({ id }) {
   const dock = pending ? { state: 'pending', count: members.count, onCancel: members.clear,
     onReview: () => editing.review({ kind: 'saveGroup', group: { id, personIds: members.chosen } }) }
     : editing.failure?.kind === 'stale' && members.count > 0 ? { ...change.dock, text: GROUP.kept } : change.dock;
-  return <EntityPage kind="group" id={id} resource={resource} published={editing.published?.revision ?? null} dock={<ReviewDock change={dock} />}
+  return <EntityPage kind="group" id={id} resource={resource} dock={<ReviewDock change={dock} />}
     head={data => {
       const roles = [...new Set(rolesOfGroup(policy, id).map(row => row.roleId))];
       return { name: groupName(id), states: [data.personIds.length ? GROUP.people(data.personIds.length) : GROUP.nobodyIn, roles.length ? INDEX.roles(roles.length) : GROUP.noRoles],

@@ -4,7 +4,6 @@ import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
 import { COMMON, SCREEN } from './words.js';
-import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
 const SCREENS_PAGE = '/admin/household/screens';
@@ -58,6 +57,9 @@ function lockOf({ data, mode, list }) {
   if (!list.row?.paired) return { retry: true, text: SCREEN.lock.notListed };
   return null;
 }
+
+// The server's summary keeps the pairing records this long, and is not told when one changes.
+const PAIRING_KEPT_MS = 5500;
 
 /**
  * A screen's areas, and one change to them at a time. The areas live in the
@@ -113,7 +115,7 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
       setNotice({ done: true, before, text: SCREEN.published(body.areas.map(row => (row.act ? labelOf(row.id) : SCREEN.lookOnly(labelOf(row.id))))) });
       onChanged?.();
       clearTimeout(later.current);
-      later.current = setTimeout(() => onChanged?.(), MODEL_KEPT_MS);
+      later.current = setTimeout(() => onChanged?.(), PAIRING_KEPT_MS);
       return;
     }
     setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged) });

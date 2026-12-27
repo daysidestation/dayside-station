@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
@@ -8,7 +8,7 @@ import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
-import { MODEL_KEPT_MS, usePolicyEditing } from './usePolicyEditing.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
@@ -192,15 +192,10 @@ export function NewRolePage() {
   // Sent here from a branch of the permissions (`?give=<path>`): the new role starts with that pattern.
   const [params] = useSearchParams();
   const [draft, setDraft] = useState(() => { const empty = draftOf(blank('', '')); const give = params.get('give'); return give ? tickPath(empty, give, true) : empty; });
-  const opening = useRef(null);
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;
-  // The read model is kept a few seconds, so the new role's page is opened once it can answer.
-  useEffect(() => {
-    if (!madeId) return undefined;
-    opening.current = setTimeout(() => navigate(linkTo({ kind: 'role', id: madeId })), MODEL_KEPT_MS);
-    return () => clearTimeout(opening.current);
-  }, [madeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The server lists the new role as soon as it is saved, so its page opens at once.
+  useEffect(() => { if (madeId) navigate(linkTo({ kind: 'role', id: madeId })); }, [madeId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The id is free in the policy on screen. One read again may have taken it, so it is made again.
   useEffect(() => { setDraft(now => (now.id && (policy?.roles ?? []).some(row => row.id === now.id) && !madeId ? { ...now, id: nextId(policy.roles, slug(now.name)) } : now)); }, [policy?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const named = name => ({ ...draft, name, id: slug(name) ? nextId(policy?.roles ?? [], slug(name)) : '' });
@@ -225,11 +220,10 @@ export function NewRolePage() {
       </header>
       {editing.loading ? <LoadingState label={COMMON.thing.policy} rows={4} /> : <>
         <EditingLock editing={editing} />
-        {madeId ? <p className="access__decides">{ROLE_EDIT.opening} <Link to={linkTo({ kind: 'role', id: madeId })}>{ROLE_EDIT.rolePage}</Link> {ROLE_EDIT.onceListed}</p>
-          : policy && !editing.lock && <>
-            <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
-            <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} />
-          </>}
+        {!madeId && policy && !editing.lock && <>
+          <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
+          <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} />
+        </>}
         <ReviewDock change={editing.lock ? null : change.dock} />
       </>}
     </div>

@@ -150,7 +150,7 @@ export default function PrincipalPage({ kind }) {
   const [edit, setEdit] = useState(false);
   useEffect(() => { setEdit(false); }, [id]);
   const policyEditing = usePolicyEditing({ enabled: person, onPublished: resource.reload });
-  // The household's own list follows a change of place within a few seconds; the policy read shows it in the history.
+  // The policy read shows a change of place too, in who is an administrator.
   const places = useMembership({ enabled: person, onChanged() { resource.reload(); policyEditing.reload(); } });
   // One review at a time on the page: while a change of place is open nothing in the policy starts, and the other way about.
   // Starting either puts the other away, so two reviews are never on screen together.
@@ -181,7 +181,7 @@ export default function PrincipalPage({ kind }) {
   const slot = (data) => <EditSlot can={can} on={edit} done={shown.done} busy={Boolean(shown.dock)}
     onEdit={() => { setEdit(true); if (screen) areas.start(); }} onCancel={leave}
     reason={kind === 'service' ? WORD.setInCode : person ? lockWord(editing.lock) : !data.paired ? capital(INDEX.notPaired) : areas?.lock ? REVIEW.lockWord.other : null} />;
-  return <EntityPage kind={kind} id={id} resource={resource} published={editing.published?.revision ?? null}
+  return <EntityPage kind={kind} id={id} resource={resource}
     dock={<ReviewDock change={shown.dock} />}
     head={data => ({ ...(person ? personHead(data, { membership, policy: editing.policy, nameOf, mode })
       : screen ? screenHead(areas?.areas ? { ...data, areas: areas.areas } : data) : serviceHead(data)), edit: slot(data) })}>

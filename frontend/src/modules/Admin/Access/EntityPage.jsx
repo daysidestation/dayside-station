@@ -173,21 +173,13 @@ export function EditSlot({ can = false, on = false, onEdit, onCancel, reason = n
  *
  * `head(data, model)` gives `{ name, states, summary, edit }`.
  */
-const MODEL_KEPT_MS = 5500;
 // Pages long enough that their warnings are far below the name: the header says how many there are and leads to them.
 const SAYS_WARNINGS = ['person', 'role'];
-export default function EntityPage({ kind, id, resource, title, head = null, published = null, dock = null, children }) {
+export default function EntityPage({ kind, id, resource, title, head = null, dock = null, children }) {
   const { data, loading, error, reload } = resource;
   const model = useAccessModel();
   const nameOf = useNameOf();
   const [warned, setWarned] = useState(null);
-  // `published` is the revision an editor on the page just saved: the summary is read again, and once more when the server's copy has caught up.
-  useEffect(() => {
-    if (published == null) return undefined;
-    model.reload();
-    const later = setTimeout(() => model.reload(), MODEL_KEPT_MS);
-    return () => clearTimeout(later);
-  }, [published]); // eslint-disable-line react-hooks/exhaustive-deps
   const word = typeof kind === 'function' ? (data ? kind(data) : null) : KIND_WORD[kind];
   const linkKind = typeof kind === 'function' ? 'operation' : kind;
   const parts = data && head ? head(data, model.data) : {};

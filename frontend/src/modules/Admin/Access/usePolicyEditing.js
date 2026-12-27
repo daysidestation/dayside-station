@@ -5,9 +5,6 @@ import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, REVIEW } from './words.js';
 
-/** How long the server keeps the read model: a published change shows in it after this. */
-export const MODEL_KEPT_MS = 5500;
-
 /**
  * Why the policy cannot be changed from here, or null when it can.
  * `{ reason, text, retry? }`. The server refuses the same things; this says so before anybody tries.
@@ -51,12 +48,12 @@ export async function askPolicy(route, body) {
  * The household access policy as the editors read it, and one change at a time
  * through preview and publish. The policy is read once for the page.
  *
- * `onPublished()` is called when a change is published and again once the
- * server's read model has caught up, so the page around the editor can reload.
+ * When a change is published the frame reads its summary again, once, and
+ * `onPublished()` is called for what the page around the editor read besides.
  */
 export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
-  const { reloadModel } = useAccessShell();
+  const { saved } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -65,10 +62,9 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
   const live = useRef(stamp);
   live.current = stamp;
   const turn = useRef(0);
-  const later = useRef(null);
   const notify = useRef(onPublished);
   notify.current = onPublished;
-  useEffect(() => () => { turn.current += 1; clearTimeout(later.current); }, []);
+  useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
     const mine = ++turn.current;
@@ -77,6 +73,8 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
     setFailure(null);
     setPublished(null);
     const { result, failure: failed } = await askPolicy(route, body);
+    // Saved is saved, though this page was left meanwhile: the frame is still there.
+    if (route === 'activate' && result) saved();
     if (mine !== turn.current) return null;
     setBusy(false);
     // A preview of a policy that has since been read again describes nothing on screen. A publish is reported whatever else moved.
@@ -113,11 +111,7 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
       // `from` is the revision the change was made on: what Undo restores.
       setPublished({ revision: result.revision, candidate: current.candidate, from: current.revision });
       reload();
-      // The frame reads its summary again, and with it the list beside the page.
-      reloadModel();
       notify.current?.();
-      clearTimeout(later.current);
-      later.current = setTimeout(() => notify.current?.(), MODEL_KEPT_MS);
     },
     cancel() {
       turn.current += 1;

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH, LIST_PATH, WARNINGS_PATH } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Section } from './EntityPage.jsx';
 import { describeRevision, whenSaved } from './PolicyHistory.jsx';
@@ -68,7 +67,6 @@ export function kindCounts(model) {
  */
 export default function AccessHome() {
   const { data: model, loading, error, reload } = useAccessModel();
-  const shell = useAccessShell();
   const refusals = useRefusals({ limit: 1 }, '24h', Boolean(model) && model.mode !== 'off');
   const policy = useAccessRead(model ? ACCESS_API : null, LOG_NAME.policy);
   const rows = attention(model, refusals.data, { unread: Boolean(refusals.error) });
@@ -83,7 +81,7 @@ export default function AccessHome() {
     {!reading && !failed && <div className="access-over">
           <div className="access-over__main">
             <section className="access-over__mode" aria-label={MODE.label} id="mode">
-              <ModeControl fallbackMode={model.mode} onChanged={() => { reload(); shell.reloadModel(); }} />
+              <ModeControl fallbackMode={model.mode} onChanged={reload} />
             </section>
             <Section title={OVERVIEW.attention}>
               {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>

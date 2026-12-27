@@ -352,8 +352,8 @@ it('creates a custom role whose id comes from its name and does not collide', as
   expect(review().getByText('Create the role “Story reader”.')).toBeTruthy();
   expect(review().getByText('It names no permission by id.')).toBeTruthy();
   await click(review().getByRole('button', { name: 'Publish' }));
-  expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'the role’s page' }).getAttribute('href')).toBe('/admin/access/role/story-reader');
+  // Its page opens at once; AccessSaves.test.jsx follows it there.
+  expect(screen.getByText('elsewhere')).toBeTruthy();
 });
 
 const HISTORY_AT = '/admin/access/history';

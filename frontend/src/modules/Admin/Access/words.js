@@ -321,7 +321,6 @@ export const ROLE_EDIT = {
   needsName: 'Give the role a name.', disagreeShort: about => `The parent roles disagree about ${andList(about)}.`,
   newRole: 'New role', aNewRole: 'A new role',
   newJob: 'It gives nothing until it is given to a person, on that person’s page.',
-  opening: 'Opening', rolePage: 'the role’s page', onceListed: 'once the server lists it.',
   name: 'Name', idWillBe: 'Its id will be', idStays: ', and stays the same if the name changes later.', idFromName: 'The id is made from the name.',
   parents: 'Parent roles', parentsJob: 'The role also gets everything these roles give.',
   // What the role holds, and the picker.

@@ -202,7 +202,7 @@ export default function RolePage() {
   const nameOf = useNameOf();
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
-  return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}
+  return <EntityPage kind="role" id={id} resource={resource}
     dock={<ReviewDock change={change.dock} />}
     head={data => ({ ...roleHead(data, nameOf),
       edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}

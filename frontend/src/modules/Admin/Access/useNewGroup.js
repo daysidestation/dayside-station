@@ -28,7 +28,7 @@ const agree = (a, b) => { const [x, y] = [movesOf(a), movesOf(b)]; return x.leng
  */
 export function useNewGroup(editing) {
   const { policy } = editing;
-  const { reloadModel } = useAccessShell();
+  const { saved: tell } = useAccessShell();
   const [state, setState] = useState({ at: 'idle' });
   const turn = useRef(0);
   const sending = useRef(false);
@@ -96,7 +96,7 @@ export function useNewGroup(editing) {
   async function once(work) {
     if (sending.current) return;
     sending.current = true;
-    try { await work(); } finally { sending.current = false; editing.reload(); reloadModel(); }
+    try { await work(); } finally { sending.current = false; editing.reload(); tell(); }
   }
 
   const publish = () => state.at === 'review' && once(async () => {

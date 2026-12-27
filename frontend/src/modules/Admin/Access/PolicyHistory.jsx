@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
@@ -6,7 +6,8 @@ import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import { COMMON, GROUP, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
-import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { useAccessShell } from './accessShell.js';
+import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { groupName } from './groups.js';
 import './Access.scss';
@@ -50,6 +51,10 @@ export function EntityChanges({ kind, id, history = undefined, permission = null
   const about = kind === 'operation' ? permission : id;
   const query = ASKED[kind] && about ? new URLSearchParams({ kind: ASKED[kind], id: about }) : null;
   const asked = useAccessRead(query ? `${ACCESS_API}/history?${query}` : null, LOG_NAME.history);
+  // What is saved on the page around it stands here too.
+  const { saves } = useAccessShell();
+  const seen = useRef(saves);
+  useEffect(() => { if (seen.current !== saves) { seen.current = saves; asked.reload(); } }, [saves]); // eslint-disable-line react-hooks/exhaustive-deps
   const older = Boolean(asked.error) || (ASKED[kind] && !about);
   // Only an older server leaves the page to read the whole history for itself.
   const own = useAccessRead(older && history === undefined ? ACCESS_API : null, LOG_NAME.policy);
@@ -188,8 +193,7 @@ export function HistoryTimeline({ editing }) {
 
 /** `/admin/access/history`: every saved change, newest first, and the way back to a revision. */
 export default function PolicyHistory() {
-  const model = useAccessModel();
-  const editing = usePolicyEditing({ onPublished: model.reload });
+  const editing = usePolicyEditing();
   const { policy } = editing;
   const change = policyChange(editing);
   return <div className="access access--history">

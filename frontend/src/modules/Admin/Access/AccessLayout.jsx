@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useClickOutside, useHotkeys } from '@mantine/hooks';
@@ -6,7 +6,7 @@ import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
-import { useAccessEntity, useAccessModel, useAccessRead } from './useAccessModel.js';
+import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
 import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
 import { Shell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
@@ -201,10 +201,16 @@ function useCrumbs() {
  */
 export default function AccessLayout() {
   const location = useLocation();
-  const model = useAccessModel();
+  const model = useSummaryRead();
   const nameOf = useNames(model.data);
   useCrumbs();
-  const shell = useMemo(() => ({ model: model.data ?? null, reloadModel: model.reload, nameOf }), [model.data, model.reload, nameOf]);
+  const { data, loading, error, reload } = model;
+  const opened = useRef(false);
+  useEffect(() => { opened.current = true; }, []);
+  const [saves, setSaves] = useState(0);
+  const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
+  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, opened, saves, saved }),
+    [data, loading, error, reload, nameOf, saves, saved]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
