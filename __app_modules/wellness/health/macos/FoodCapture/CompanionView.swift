@@ -242,8 +242,7 @@ struct CompanionView: View {
 
     private var footer: some View {
         HStack(spacing: DesktopDesign.controlGap) {
-            Image(systemName: "sun.max")
-                .font(.callout)
+            Image(nsImage: BrandMark.image(size: 16))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
