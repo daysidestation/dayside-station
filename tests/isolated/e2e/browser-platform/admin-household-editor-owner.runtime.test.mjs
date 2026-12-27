@@ -2,6 +2,13 @@ import { expect, test } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
+// What every page asks for before and beside the record under test.
+function background(path) {
+  if (path.endsWith('/supervision/bootstrap')) return { enabled: false };
+  if (path.endsWith('/auth/context')) return { needsSetup: false, browserAccess: { signedIn: true, apps: ['admin'] } };
+  return {};
+}
+
 for (const resource of ['members', 'devices']) {
   test(`${resource} list opens its editor from a keyboard link without activating its secondary action`, async ({ page }) => {
     await page.routeWebSocket('**/*', () => {});
@@ -28,7 +35,7 @@ for (const resource of ['members', 'devices']) {
       if (path === '/api/v1/admin/household/devices/living-room') {
         return route.fulfill({ json: { device: { id: 'living-room', name: 'Living Room', type: 'shield-tv', os_control: {} } } });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: background(path) });
     });
 
     await page.goto(`/admin/household/${resource}`);
@@ -63,7 +70,7 @@ test('Member native Back preserves its draft through Forward while explicit disc
     if (path === '/api/v1/admin/household/members/alice') return route.fulfill({ json: {
       member: { username: 'alice', display_name: 'Alice', email: 'alice@example.invalid', type: 'family_member' },
     } });
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: background(path) });
   });
 
   await page.goto('/admin/household/members');
@@ -115,7 +122,7 @@ test('Member Back keeps a dirty draft until Discard is confirmed', async ({ page
     if (path === '/api/v1/admin/household/members/alice') {
       return route.fulfill({ json: { member: { username: 'alice', display_name: 'Alice', email: 'alice@example.invalid', type: 'family_member' } } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: background(path) });
   });
 
   await page.goto('/admin/household/members/alice');
@@ -174,7 +181,7 @@ test('Device console navigation confirms before leaving its dirty editor', async
         os_control: { fixtureField: 'Original' },
       } } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: background(path) });
   });
 
   await page.goto('/admin/household/devices/fixture');
@@ -215,7 +222,7 @@ for (const editor of [
         return route.fulfill({ json: editor.record });
       }
       if (request.method() === 'PUT') writes.push(path);
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: background(path) });
     });
     await context.route('**/session-switch', route => route.fulfill({ contentType: 'text/html', body: '<title>Account switch</title>' }));
 
@@ -263,7 +270,7 @@ for (const editor of [
         currentReads++;
         return route.fulfill({ json: editor.record('beta') });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: background(path) });
     });
 
     await page.goto(routeRoot + 'beta');
@@ -316,7 +323,7 @@ for (const editor of [
         if (!retrying) { retrying = route; return; }
         return route.fulfill({ json: editor.record('beta') });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: background(path) });
     });
     await page.goto(root + 'alpha');
     const field = page.getByLabel(editor.label, { exact: true });
@@ -367,7 +374,7 @@ for (const leave of [false, true]) {
         return route.fulfill({ json: { device: { id, type: 'linux-pc', os_control: { fixtureField: id } } } });
       }
       if (path === api) return route.fulfill({ json: { devices: [] } });
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: background(path) });
     });
     await page.goto(root + '/alpha');
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -403,7 +410,7 @@ test('a previous member’s successful invite stays out of the current member’
       const username = path.split('/').pop();
       return route.fulfill({ json: { member: { username, display_name: username } } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: background(path) });
   });
   await page.goto(root + 'alpha');
   await page.getByRole('tab', { name: 'Auth' }).click();

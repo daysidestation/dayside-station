@@ -8,8 +8,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 const authContext = '**/api/v1/auth/context';
-const configured = { needsSetup: false };
-const unconfigured = { needsSetup: true };
+// The server names the apps a visitor may open, and nobody's sign-in is `signedOut`.
+const signedOut = { browserAccess: { signedIn: false, apps: [] } };
+const configured = { needsSetup: false, browserAccess: { signedIn: true, apps: ['admin', 'finance'] } };
+const visitor = { needsSetup: false, ...signedOut };
+const unconfigured = { needsSetup: true, ...signedOut };
 const adminMenus = '/admin/content/lists/menus';
 const adminWatchlists = '/admin/content/lists/watchlists';
 const deployed = 'http://household.test';
@@ -60,7 +63,10 @@ test('Admin Back retires a pending setup check without replacing the ready page'
     await page.getByRole('link', { name: 'Watchlists', exact: true }).click();
     await page.waitForURL('**' + adminWatchlists);
     await watchlistsStarted.promise;
-    await expect(main.getByRole('button', { name: 'New Watchlist', exact: true })).toBeVisible();
+    // The old page stays, out of reach, until the new address is confirmed.
+    await expect(newMenu).toBeVisible();
+    await expect(page.locator('.admin-content')).toHaveAttribute('inert', '');
+    await expect(main.getByRole('button', { name: 'New Watchlist', exact: true })).toHaveCount(0);
 
     await page.goBack();
     await page.waitForURL('**' + adminMenus);
@@ -76,7 +82,7 @@ test('Admin Back retires a pending setup check without replacing the ready page'
   }
 });
 
-test('a hung first setup check releases the requested app at its deadline', async ({ page }) => {
+test('a hung first setup check stops at its deadline and opens the requested app on Retry', async ({ page }) => {
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
   await page.route(authContext, async route => {
@@ -90,7 +96,12 @@ test('a hung first setup check releases the requested app at its deadline', asyn
     await started.promise;
     await expect(page.getByRole('main')).toHaveCount(0);
     await timedOut;
-    await expect(page.getByRole('button', { name: 'New Menu', exact: true })).toBeVisible();
+    const newMenu = page.getByRole('button', { name: 'New Menu', exact: true });
+    await expect(page.getByRole('alert')).toContainText('Session check failed to load');
+    await expect(newMenu).toHaveCount(0);
+    release.resolve();
+    await page.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
+    await expect(newMenu).toBeVisible();
     await expect(page).toHaveURL(adminMenus);
   } finally {
     release.resolve();
@@ -107,18 +118,25 @@ test('an install without an administrator opens setup help from the requested ap
 test('a claimable Admin profile leaves the requested app in place', async ({ page }) => {
   await page.route(authContext, route => route.fulfill({ json: { ...unconfigured, setupAdmin: 'admin' } }));
   await page.goto(adminMenus);
-  await expect(page.getByRole('button', { name: 'New Menu', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Choose a password', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New Menu', exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(adminMenus);
 });
 
-test('an offline setup check releases the requested app', async ({ page }) => {
-  await page.route(authContext, route => route.abort('internetdisconnected'));
+test('an offline setup check says so and opens the requested app on Retry', async ({ page }) => {
+  let offline = true;
+  await page.route(authContext, route => (offline ? route.abort('internetdisconnected') : route.fulfill({ json: configured })));
   await page.goto(adminMenus);
-  await expect(page.getByRole('button', { name: 'New Menu', exact: true })).toBeVisible();
+  const newMenu = page.getByRole('button', { name: 'New Menu', exact: true });
+  await expect(page.getByRole('alert')).toContainText('Session check failed to load');
+  await expect(newMenu).toHaveCount(0);
+  offline = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
+  await expect(newMenu).toBeVisible();
   await expect(page).toHaveURL(adminMenus);
 });
 
-test('direct setup and invite URLs open without a public auth context request', async ({ page }) => {
+test('a direct setup URL reads the public auth context once and an invite URL never does', async ({ page }) => {
   let calls = 0;
   await page.route(authContext, route => {
     calls++;
@@ -128,9 +146,10 @@ test('direct setup and invite URLs open without a public auth context request', 
 
   await page.goto('/setup');
   await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
+  expect(calls).toBe(1);
   await page.goto('/invite/fixture');
   await expect(page.getByRole('heading', { name: 'Welcome, Fixture', exact: true })).toBeVisible();
-  expect(calls).toBe(0);
+  expect(calls).toBe(1);
 });
 
 test('an invite reached from setup help bypasses the previous setup redirect', async ({ page }) => {
@@ -142,10 +161,12 @@ test('an invite reached from setup help bypasses the previous setup redirect', a
   await page.route('**/api/v1/auth/invite/fixture', route => route.fulfill({ json: { username: 'Fixture' } }));
   await page.goto(adminMenus);
   await expect(page).toHaveURL('/setup');
+  // The page asked for, then /setup itself.
+  await expect.poll(() => calls).toBe(2);
   await navigateWithinApp(page, '/invite/fixture');
   await expect(page.getByRole('heading', { name: 'Welcome, Fixture', exact: true })).toBeVisible();
   await expect(page).toHaveURL('/invite/fixture');
-  expect(calls).toBe(1);
+  expect(calls).toBe(2);
 });
 
 test('Admin login uses the accepted claimable context without a second read', async ({ page, baseURL }) => {
@@ -186,14 +207,15 @@ test('Admin login retries a failed context before choosing a credential action',
     expect(reads).toEqual(['GET']);
     await retry.press('Enter');
     await expect.poll(() => reads).toEqual(['GET', 'GET']);
-    await expect(region).toBeFocused();
-    await expect(region).toHaveAttribute('aria-busy', 'true');
+    await expect(retry).toHaveCount(0);
+    await expect(region).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0);
     release.resolve();
     const password = region.getByLabel('Choose a password', { exact: true });
     await expect(password).toBeEnabled();
     await expect(region).not.toHaveAttribute('aria-busy', 'true');
-    await expect(region).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(region.getByLabel('Setup code', { exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(password).toBeFocused();
     expect(writes).toEqual([]);
@@ -207,7 +229,7 @@ test('Admin keeps malformed claim context out of the credential form', async ({ 
   let reads = 0;
   await page.route(authContext, route => route.fulfill({ json: ++reads === 1
     ? { ...unconfigured, setupAdmin: { name: 'fixture-admin' } }
-    : { ...configured, householdName: { name: 'Fixture household' } },
+    : { ...visitor, householdName: { name: 'Fixture household' } },
   }));
   await page.goto(deployed + adminMenus);
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
@@ -230,7 +252,7 @@ test('Admin switches its credential action when a later read accepts a changed s
   await page.route(authContext, async route => {
     if (++reads === 1) return route.fulfill({ json: { ...unconfigured, setupAdmin: 'fixture-admin' } });
     await release.promise;
-    return route.fulfill({ json: configured }).catch(() => {});
+    return route.fulfill({ json: visitor }).catch(() => {});
   });
   await page.route('**/api/v1/auth/{claim,token}', route => {
     writes.push([route.request().method(), new URL(route.request().url()).pathname]);
@@ -256,18 +278,19 @@ test('Admin switches its credential action when a later read accepts a changed s
   }
 });
 
-test('Admin keeps the login draft while the next pathname checks public context', async ({ page, baseURL }) => {
+test('Admin keeps the login draft while the next pathname checks public context, and a failed check shows Retry', async ({ page, baseURL }) => {
   await serveDeployedApp(page, baseURL);
   const release = Promise.withResolvers();
   let hold = false;
   let pending = false;
+  let failing = false;
   await page.route(authContext, async route => {
     if (hold) {
       pending = true;
       await release.promise;
-      return route.fulfill({ status: 409, json: { message: 'Context unavailable' } }).catch(() => {});
+      return route.fulfill({ json: visitor }).catch(() => {});
     }
-    return route.fulfill({ json: configured });
+    return failing ? route.fulfill({ status: 409, json: { message: 'Context unavailable' } }) : route.fulfill({ json: visitor });
   });
   try {
     await page.goto(deployed + adminMenus);
@@ -279,11 +302,18 @@ test('Admin keeps the login draft while the next pathname checks public context'
     await expect(username).toHaveValue('fixture-admin');
     const password = page.getByLabel('Password', { exact: true });
     await password.fill('unsent-draft');
-    const refreshed = page.waitForResponse(response => response.url().endsWith('/auth/context') && response.status() === 409);
+    const refreshed = page.waitForResponse(response => response.url().endsWith('/auth/context') && response.status() === 200);
     release.resolve();
     await refreshed;
     await expect(password).toBeFocused();
     await expect(password).toHaveValue('unsent-draft');
+    await expect(username).toHaveValue('fixture-admin');
+
+    hold = false;
+    failing = true;
+    await navigateWithinApp(page, adminMenus);
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+    await expect(password).toHaveCount(0);
   } finally {
     release.resolve();
   }
@@ -309,6 +339,7 @@ for (const firstTime of [true, false]) {
       return route.fulfill({ json: {
         needsSetup, setupAdmin: needsSetup ? username : null,
         householdName: commands.length ? 'Updated fixture household' : null,
+        browserAccess: (commands.length === 2 ? configured : visitor).browserAccess,
       } });
     });
     await page.route('**/api/v1/auth/{claim,token}', route => {
@@ -349,7 +380,7 @@ test('Enter signs in: a wrong password keeps the name, the right one opens the p
   await serveDeployedApp(page, baseURL);
   const token = 'fixture.' + Buffer.from(JSON.stringify({ sub: 'fixture-admin' })).toString('base64url') + '.fixture';
   const sent = [];
-  await page.route(authContext, route => route.fulfill({ json: configured }));
+  await page.route(authContext, route => route.fulfill({ json: sent.at(-1)?.password === 'right-password' ? configured : visitor }));
   await page.route('**/api/v1/auth/token', route => {
     sent.push(route.request().postDataJSON());
     return sent.at(-1).password === 'right-password'
@@ -374,7 +405,7 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
   test(`a refused sign-in moves nothing above the message on a ${device}`, async ({ page, baseURL }) => {
     await page.setViewportSize(viewport);
     await serveDeployedApp(page, baseURL);
-    await page.route(authContext, route => route.fulfill({ json: configured }));
+    await page.route(authContext, route => route.fulfill({ json: visitor }));
     await page.route('**/api/v1/auth/token', route => route.fulfill({ status: 401, json: {} }));
     await page.goto(deployed + adminMenus);
     await page.getByLabel('Username', { exact: true }).fill('fixture-admin');
