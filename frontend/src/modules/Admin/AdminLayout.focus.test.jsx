@@ -1,9 +1,10 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
+import { focusCameFromTab, inputCount } from '../../lib/ui/keyboardModality.js';
 import AdminLayout from './AdminLayout.jsx';
 import { useHeldRoute } from './shared/heldRoute.js';
 
@@ -43,6 +44,7 @@ it('gives the focus to the page when the link has gone with the old one', async 
 });
 it.each([
   ['moved the focus', () => screen.getByRole('button', { name: 'Elsewhere' }).focus(), () => screen.getByRole('button', { name: 'Elsewhere' })],
+  ['pressed a key', () => fireEvent.keyDown(document.body, { key: 'Escape' }), () => document.body],
   ['pressed somewhere', () => fireEvent.pointerDown(document.body), () => document.body],
 ])('leaves the focus alone when somebody has %s meanwhile', async (_what, act_, where) => {
   await move('Two', act_);
@@ -52,4 +54,24 @@ it('takes no focus when Admin opens, nor when the session is checked later witho
   const { rerender } = render(app('no answer yet'));
   rerender(app('one')); rerender(app('no answer yet')); rerender(app('one'));
   expect(document.activeElement).toBe(document.body);
+});
+
+it('still stops a shortcut while the page is held, and counts its key once', async () => {
+  const shortcut = vi.fn();
+  document.addEventListener('keydown', shortcut);
+  let before; let after; let tab;
+  try {
+    await move('Two', () => {
+      before = inputCount();
+      for (const type of ['keyDown', 'keyPress', 'keyUp']) fireEvent(document.body, createEvent[type](document.body, { key: 'Tab' }));
+      after = inputCount(); tab = focusCameFromTab();
+    });
+    expect(shortcut).not.toHaveBeenCalled();
+    expect(after).toBe(before + 1);
+    expect(tab).toBe(true);
+    // The hold is over: the shortcut is heard, and its key is counted once, by the document.
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(shortcut).toHaveBeenCalledTimes(1);
+    expect(inputCount()).toBe(after + 1);
+  } finally { document.removeEventListener('keydown', shortcut); }
 });

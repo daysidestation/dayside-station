@@ -14,15 +14,18 @@ let keyboardLast = false;
 let inputs = 0;
 const held = new Set();
 
+/** One key going down. Whoever stops a keydown before it gets to the document hands it over here, as nobody hears it otherwise. */
+export function recordKeyDown(event) {
+  inputs += 1;
+  lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity;
+  keyboardLast = true;
+  for (const release of [...held]) release();
+}
+
 function install() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  document.addEventListener('keydown', (event) => {
-    inputs += 1;
-    lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity;
-    keyboardLast = true;
-    for (const release of [...held]) release();
-  }, true);
+  document.addEventListener('keydown', recordKeyDown, true);
   document.addEventListener('pointerdown', () => { inputs += 1; lastTabAt = -Infinity; keyboardLast = false; }, true);
 }
 
