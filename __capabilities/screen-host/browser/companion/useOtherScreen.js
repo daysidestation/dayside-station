@@ -8,6 +8,9 @@ const FAILED_MS = 3000;
 const REFUSED_MS = 30_000;
 /** A list edited behind the same item is read again this often. */
 const QUEUE_MS = 30_000;
+/** A new item can be reported before the list it stands in: the list is asked for again, this often and this many times. */
+const LIST_AGAIN_MS = 1000;
+const LIST_TRIES = 6;
 
 /** Where the current item stands in the list, and what follows. The item may be missing from the list. */
 export function listAround(activity, items = []) {
@@ -33,33 +36,44 @@ export function useOtherScreen(deviceId, enabled) {
     let failing = false;
     let last = null; // { revision, observedAt, seenAt }
     let list = { key: null, readAt: 0, items: [] };
+    let shown = null; // { activity, seenAt, readAt }
+    let missing = { key: null, tries: 0 };
+    const listWanted = () => missing.key !== null && missing.tries < LIST_TRIES;
     const take = async snapshot => {
       const now = Date.now();
       const restarted = last && snapshot.revision < last.revision;
-      if (last && !restarted && snapshot.revision === last.revision) return;
-      const newer = !last || restarted || snapshot.observedAt !== last.observedAt;
-      last = { revision: snapshot.revision, observedAt: snapshot.observedAt, seenAt: newer ? now : last.seenAt };
-      const { seenAt } = last;
-      const activity = readActivity(snapshot.activities.find(entry => entry.primary));
+      const same = last && !restarted && snapshot.revision === last.revision;
+      if (same && !listWanted()) return;
+      if (!same) {
+        const newer = !last || restarted || snapshot.observedAt !== last.observedAt;
+        last = { revision: snapshot.revision, observedAt: snapshot.observedAt, seenAt: newer ? now : last.seenAt };
+        shown = { activity: readActivity(snapshot.activities.find(entry => entry.primary)), seenAt: last.seenAt, readAt: now };
+      }
+      const { activity } = shown;
       const key = activity?.item ? `${activity.id}:${activity.item.queueItemId ?? activity.item.contentId}` : null;
-      const put = () => setFrame({ activity, seenAt, readAt: now, items: key ? list.items.filter(row => row.activityId === activity.id) : [] });
-      put();
-      if (!key || (key === list.key && now - list.readAt < QUEUE_MS)) return;
+      const put = () => setFrame({ ...shown, items: key ? list.items.filter(row => row.activityId === activity.id) : [] });
+      if (!same) put();
+      if (missing.key !== key) missing = { key: null, tries: 0 };
+      if (!key || (key === list.key && now - list.readAt < QUEUE_MS && !listWanted())) return;
       try {
-        list = { key, readAt: now, items: (await reader.rows('extended', snapshot.revision)).rows };
+        const items = (await reader.rows('extended', snapshot.revision)).rows;
+        list = { key, readAt: now, items };
+        const found = listAround(activity, items.filter(row => row.activityId === activity.id)).position !== null;
+        missing = found ? { key: null, tries: 0 } : { key, tries: missing.tries + 1 };
         if (!signal.aborted) put();
-      } catch { /* The page is right without its list. A list that moved on meanwhile is read with the next report. */ }
+      } catch { missing = { key, tries: missing.tries + 1 }; /* The page is right without its list. */ }
     };
     const turn = async () => {
       let wait = AGAIN_MS;
       try {
-        await take(await reader.summary(last?.revision));
+        await take(await reader.summary(listWanted() ? undefined : last?.revision));
+        if (listWanted()) wait = LIST_AGAIN_MS;
         failing = false;
       } catch (error) {
         if (signal.aborted) return;
         const refused = [401, 403, 404].includes(error.status);
         wait = refused ? REFUSED_MS : FAILED_MS;
-        if (refused) { last = null; setFrame(null); }
+        if (refused) { last = null; shown = null; setFrame(null); }
         if (!failing) getLogger().child({ component: 'screen-companion' }).warn('screen.companion.unread', { deviceId, status: error.status ?? null, error: error.message });
         failing = true;
       }

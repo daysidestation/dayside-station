@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 import { describe, it, expect } from 'vitest';
-import { DS_TOKENS, darkRamp, dsCssVars, dsRootCss, packForScheme } from './tokens.mjs';
+import { DAYSIDE, DS_TOKENS, darkRamp, dsCssVars, dsRootCss, packForScheme } from './tokens.mjs';
 import { installRootTokens } from './installRootTokens.js';
 import { ADMIN_PACK } from '../../modules/Admin/adminTheme.js';
 import { PACKS } from './packs.mjs';
@@ -209,7 +209,7 @@ it('compiles the shared Sass mixins at the JavaScript breakpoint boundaries', ()
   expect(css).toContain(`(min-width: ${md}px) and (max-width: ${lg - 1}px)`);
 });
 
-it.each([['dark', DS_TOKENS.colors.background], ['light', '#FAF8F3']])('Health keeps text and marks legible on every %s surface', (scheme, background) => {
+it.each([['dark', DS_TOKENS.colors.background], ['light', '#F7FAFD']])('Health keeps text and marks legible on every %s surface', (scheme, background) => {
   const pack = packForScheme(PACKS.health, scheme);
   const vars = dsCssVars(pack);
   expect(vars['--ds-background']).toBe(background);
@@ -231,4 +231,13 @@ it.each(['dark', 'light'])('distinguishes the Health archive selection and track
   const track = vars['--ds-surface-alt'];
   expect(contrast(vars['--ds-accent'], track)).toBeGreaterThanOrEqual(3);
   expect(contrast(vars['--ds-border'], track)).toBeGreaterThanOrEqual(3);
+});
+
+it('uses Dayside hues for light Health charts independently of text contrast', () => {
+  const vars = dsCssVars(packForScheme(PACKS.health, 'light'));
+  expect(vars).toMatchObject({
+    '--ds-chart-success': DAYSIDE.field, '--ds-chart-warning': DAYSIDE.amber,
+    '--ds-chart-danger': DAYSIDE.sun, '--ds-chart-info': DAYSIDE.sky,
+  });
+  expect(contrast(vars['--ds-chart-line'], vars['--ds-surface'])).toBeGreaterThanOrEqual(3);
 });

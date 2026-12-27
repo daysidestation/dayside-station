@@ -1,13 +1,15 @@
+import { mealColumns } from './mealVisibility.js';
+import { MealVisibilityControls } from './MealVisibilityControls.jsx';
 import { useMealDrafts, useMealField } from "./useMealDrafts.js";
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
-import { FoodOperationStatus } from "../operations/FoodOperationStatus.jsx";
+import { FoodOperationStatus, hasFoodOperationStatus } from "../operations/FoodOperationStatus.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, NativeSelect } from '@mantine/core';
 import { browserPreference } from '@/lib/browserPreference.js';
 import { useAppMainRef } from '@/lib/ui';
 import { sumCounted } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { MacroBadges } from "./MacroBadges.jsx";
-import { BUCKETS, UNGROUPED, EARLY_COLUMN, LATE_COLUMN, bucketLabel, localTodayISO } from "./mealBuckets.js";
+import { BUCKETS, UNGROUPED, bucketLabel, localTodayISO } from "./mealBuckets.js";
 import { EntryRow } from "./EntryRow.jsx";
 import { groupRows, sortEntriesByCalories, calorieShares, dayCalorieScale } from "./groupRows.js";
 import { MealFoodControls } from "./MealFoodControls.jsx";
@@ -16,7 +18,7 @@ import { MoveDayControl, MoveMealControl, DayDropDock } from "./MoveDayControl.j
 import { CaptureProgress } from "./CaptureProgress.jsx";
 import { usePortionControl } from "./usePortionDraft.js";
 import { useFrozenOrder, useFlipMoves } from "./sectionOrder.js";
-import { MealDragProvider, MoveResult, useMealDropTarget, useDraggableMeal } from "./mealDrag.jsx";
+import { MealDragProvider, useMealDragActive, MoveResult, useMealDropTarget, useDraggableMeal } from "./mealDrag.jsx";
 import { dayLabel } from "./moveDays.js";
 import { RowPreviewProvider } from "./RowPreview.jsx";
 import { useDishMembership, dishCandidates } from "./dishMembership.js";
@@ -42,14 +44,10 @@ const kcal = (rows) => Math.round(sumCounted(rows, 'calories'));
 function Section({
   label, rows, active, renderAddRow = null, onRowTap, onConfirm, onRequestDelete, headerAction, coldLoading, pending,
   measuredByUuid, addedIds = null, kcalScale = null, date, bucket, onVoiceCapture, onTextCapture, onChanged, captureTasks = [], externalClarification, onClearClarification,
-  mealDrafts, fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
+  mealDrafts, onHoldChange, onDraftChange, sentenceOperations = [], fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
 }) {
   const [localClarification, setClarification] = useState(null);
   const clarification = externalClarification === undefined ? localClarification : externalClarification;
-  const operations = useHealthOperations();
-  // The day input, food moves and their Undos report through their own surfaces
-  // and the page's toasts (mealDrag.jsx), so none of them belong in a meal.
-  const sentenceOperations = [...(operations?.snapshot.operations.values() || [])].filter(op => !operations?.snapshot.operations.get(op.parentId)?.resumable && !OWN_REPORTING.test(op.request?.path || '')).filter(op => (op.kind === 'sentence' || (['mutation', 'quickadd'].includes(op.kind) && op.error)) && op.date === date && op.bucket === bucket);
   const [clarifying, setClarifying] = useState(false);
   const [clarifyError, setClarifyError] = useState(null);
   // The day's selection spans meals; this meal's voice and commands get only its own foods.
@@ -108,7 +106,7 @@ function Section({
   const voiceCapture = onVoiceCapture
     ? async (content, target, metadata) => captured(await onVoiceCapture(content, target, { selectedIds, date, ...metadata }))
     : null;
-  const addRow = renderAddRow ? renderAddRow(bucket, label, { selectedIds, onVoiceCapture: voiceCapture }) : null;
+  const addRow = renderAddRow ? renderAddRow(bucket, label, { selectedIds, onVoiceCapture: voiceCapture, onHoldChange, onDraftChange }) : null;
 
   // Add/remove an ingredient in place — only in a real meal, not while picking foods.
   const dish = useDishMembership({ date, bucket, rows, onChanged });
@@ -142,7 +140,7 @@ function Section({
               or the coach would go on being told not to ask about it. */}
           {rows.length && fasted ? <span className="health-meal__fasted-note">marked skipped</span> : null}
           {(!rows.length || fasted) && !coldLoading && bucket && date && onFastChanged
-            ? <MealFastToggle date={date} bucket={bucket} label={label} fasted={fasted} onChanged={onFastChanged} /> : null}
+            ? <MealFastToggle mealDrafts={mealDrafts} date={date} bucket={bucket} label={label} fasted={fasted} onChanged={onFastChanged} /> : null}
         </span>
       </header>
   );
@@ -288,7 +286,40 @@ function DaySelectionBar({ barRef, byBucket, date, selection, moving, setMoving,
   </div>;
 }
 
+// Preserve parent keys while a meal owns focus or a microphone, even if
+// a refresh would otherwise move that section to the opposite column.
+function MealColumns({ groups, locked, renderBucket }) {
+  const dragging = useMealDragActive();
+  const previous = useRef(groups);
+  let shown = groups;
+  if (locked || dragging) {
+    const late = previous.current[1]?.[0];
+    const boundary = late ? BUCKETS.findIndex(b => b.id === late) : BUCKETS.length;
+    const ids = groups.flat();
+    shown = [[], []];
+    BUCKETS.forEach(({ id }, i) => {
+      if (ids.includes(id)) shown[Number(i >= boundary)].push(id);
+    });
+  }
+  useLayoutEffect(() => { if (!locked && !dragging) previous.current = groups; });
+  return shown.map((ids, index) => ids.length ? (
+    <div key={index} className="health-log__column">
+      {ids.map(id => renderBucket(BUCKETS.find(b => b.id === id)))}
+    </div>
+  ) : null);
+}
+
+function markBucket(set, id, on) {
+  set(previous => {
+    if (previous.has(id) === on) return previous;
+    const next = new Set(previous);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+}
+
 export function LogTable({
+  hideEmpty = false, onHideEmptyChange, toolbarTarget, ready, protectedBuckets = NO_IDS, initialDraftBuckets = NO_IDS, visibilityStatus,
   mealDrafts: sharedDrafts, byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
   bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
@@ -419,8 +450,37 @@ export function LogTable({
     }
     setSelecting(true);
   };
-  // All four meals always render: an empty one is its header and add row, so
-  // any meal can be added to in place without a separate "add to" control.
+  const operations = useHealthOperations();
+  // The day input, food moves and their Undos report through their own surfaces
+  // and the page's toasts (mealDrag.jsx), so none of them belong in a meal.
+  const mealOperations = [...(operations?.snapshot.operations.values() || [])].filter(op =>
+    op.date === date && hasFoodOperationStatus(op) && !operations.snapshot.operations.get(op.parentId)?.resumable
+    && !OWN_REPORTING.test(op.request?.path || '')
+    && (op.kind === 'sentence' || (['mutation', 'quickadd'].includes(op.kind) && op.error)));
+  const [skips] = useMealField(mealDrafts, 'skipRequests', new Map());
+  const [revealed, setRevealed] = useMealField(mealDrafts, 'revealed', NO_IDS);
+  const [drafts, setDrafts] = useMealField(mealDrafts, 'typedMeals', initialDraftBuckets);
+  const [recorders, setRecorders] = useMealField(localDrafts, 'recorders', NO_IDS);
+  const [focused, setFocused] = useMealField(localDrafts, 'focused', null);
+  const focusNext = useRef(null);
+  useLayoutEffect(() => {
+    if (!hideEmpty) setRevealed(NO_IDS);
+  }, [hideEmpty, setRevealed]);
+  useLayoutEffect(() => {
+    const target = focusNext.current;
+    focusNext.current = null;
+    if (target && target.date === date) {
+      logRef.current?.querySelector(`input[aria-label="Add to ${bucketLabel(target.id)}"]`)?.focus();
+    }
+  }, [revealed, date]);
+  const keep = new Set([...protectedBuckets, ...revealed, ...drafts, ...recorders, focused,
+    ...skips.keys(), ...fastedMeals, capturePendingBucket, ...capturePendingBuckets]);
+  for (const task of captureTasks) if (task.date === date) keep.add(task.bucket);
+  for (const operation of mealOperations) keep.add(operation.bucket);
+  for (const { id } of BUCKETS) if (clarifications?.get(`${date}:${id}`)) keep.add(id);
+  const groups = mealColumns({ byBucket, keep, hideEmpty: hideEmpty && (ready ?? !coldLoading), columns });
+  const visible = groups.flat();
+  const hidden = BUCKETS.filter(b => !visible.includes(b.id));
   const orphans = byBucket.get(null) || [];
   // Each meal's add line starts where the food names start, so typed text
   // stacks under the names. Measured from a real top-level row (the density
@@ -446,8 +506,13 @@ export function LogTable({
   const renderBucket = (b) => {
     const rows = byBucket.get(b.id) || [];
     return (
-      <div key={`${date}:${b.id}`}>
+      <div key={`${date}:${b.id}`}
+        onFocusCapture={event => { if (event.target.matches('input, textarea, select, [contenteditable]')) setFocused(b.id); }}
+        onBlurCapture={() => setFocused(null)}>
         <Section mealDrafts={mealDrafts} label={b.label} rows={rows} date={date} bucket={b.id} active={active}
+          onHoldChange={held => markBucket(setRecorders, b.id, held)}
+          onDraftChange={dirty => markBucket(setDrafts, b.id, dirty)}
+          sentenceOperations={mealOperations.filter(op => op.bucket === b.id)}
           onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture} onChanged={onMealChanged}
           externalClarification={clarifications === undefined ? undefined : clarifications.get(`${date}:${b.id}`) || null}
           onClearClarification={()=>onClearClarification?.(`${date}:${b.id}`)}
@@ -463,15 +528,19 @@ export function LogTable({
   };
   // The bar sits beside the grid, not in it: a sticky grid item can travel only
   // within its own grid row, which here is exactly as tall as the bar.
+  const empty = !visible.length && !orphans.length;
+  const controls = (onHideEmptyChange !== undefined || hideEmpty) && <MealVisibilityControls toolbarTarget={toolbarTarget}
+    hideEmpty={hideEmpty} onHideEmptyChange={onHideEmptyChange} hidden={hidden} empty={empty} status={visibilityStatus}
+    onReveal={id => {
+      focusNext.current = { date, id };
+      markBucket(setRevealed, id, true);
+    }} />;
   const log = <div className="health-log-frame" ref={frameRef}>
+    {controls}
     {selecting ? <DaySelectionBar barRef={barRef} byBucket={byBucket} date={date} selection={selection} moving={moving} setMoving={setMoving}
       onMoveToDay={onMoveToDay} onMoveMeal={onMoveMeal} onDone={selectionMoved} onNotice={onNotice} /> : null}
-    <div className="health-log" data-columns={columns} ref={logRef}>
-      {[EARLY_COLUMN, LATE_COLUMN].map((ids, index) => (
-        <div key={index} className="health-log__column">
-          {ids.map(id => BUCKETS.find(b => b.id === id)).map(renderBucket)}
-        </div>
-      ))}
+    <div className="health-log" data-columns={groups.length || 1} ref={logRef}>
+      <MealColumns key={date} groups={groups} locked={Boolean(focused || recorders.size)} renderBucket={renderBucket} />
       {orphans.length ? (
         <div className="health-log__wide">
           <Section label={UNGROUPED.label} rows={orphans} active={active} onRowTap={onRowTap} onConfirm={onConfirm} onRequestDelete={onRequestDelete}

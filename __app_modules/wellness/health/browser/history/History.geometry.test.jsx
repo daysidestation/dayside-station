@@ -64,7 +64,11 @@ it.each(widths)('keeps the populated diary editable at %ipx', async width => {
       await page.locator('.health-activity-history .highcharts-point').first().waitFor({ state: 'attached' });
       await checkDivider();
       const compact = await box('[data-tile-type="weight"]');
+      expect(Math.abs((await box('[data-metric="weight"]')).height - compact.height)).toBeLessThanOrEqual(1);
       const expanded = await box('[data-tile-type="exercise"]');
+      expect(Math.abs(compact.height - weight.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await box('.health-workouts')).height - expanded.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(workouts.height - weight.height)).toBeLessThanOrEqual(1);
       expect(compact.x).toBe(weight.x);
       expect(expanded.width).toBeGreaterThan(compact.width * 1.9);
       expect(expanded.x).toBeLessThan(workouts.x);
@@ -91,7 +95,7 @@ it.each(widths)('keeps the populated diary editable at %ipx', async width => {
     expect(await page.getByRole('button', { name: /inspect weight/i }).count()).toBe(1);
     const plots = await page.locator('.health-trend-plot').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
     if (grid.width < 768) expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
-    const surplus = week.getByText('−2300', { exact: true });
+    const surplus = week.getByText('↑2300', { exact: true });
     await surplus.waitFor();
     expect(await surplus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
     const diary = page.locator('.health-day-input__row');
@@ -458,5 +462,169 @@ it('returns to the current profile settings when Back closes the goal editor', a
     await dialog.waitFor({ state: 'hidden' });
     expect(page.url()).toContain('/health/settings');
     expect(await page.getByRole('button', { name: 'Edit goals' }).isVisible()).toBe(true);
+  } finally { await page.close(); }
+});
+
+const exerciseMetrics = [
+  ['heartRate', 'Heart rate', '120 bpm'], ['effort', 'Relative effort', 'pts'],
+  ['calories', 'Calories', 'kcal'], ['miles', 'Miles', 'mi'],
+];
+
+async function holdMetric(page, metric, status = 200) {
+  const requested = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const value = metric === 'heartRate' ? { low: 80, mean: 120, high: 145, sd: 10, minutes: 20 }
+    : metric === 'miles' ? 4.3 : 345;
+  const json = { through: '2026-12-26', first: '2026-09-28', metric, archive: [],
+    recent: Array.from({ length: 90 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 11, i - 63)).toISOString().slice(0, 10),
+      [metric]: i % 5 ? value : null,
+    })) };
+  await page.route('**/workouts?*metric=' + metric, async route => {
+    requested.resolve();
+    await pending.promise;
+    await route.fulfill({ status, json: status === 200 ? json : { error: 'Unavailable' } });
+  });
+  return { requested: requested.promise, release: pending.resolve };
+}
+
+async function exerciseBoxes(page, compact) {
+  return page.evaluate(compact => {
+    const box = selector => document.querySelector(selector)?.getBoundingClientRect();
+    const scroll = document.querySelector('main').scrollTop + window.scrollY;
+    const plot = box(compact ? '.health-exercise-trend__bars' : '.health-activity-history .health-trend-plot');
+    return {
+      plotTop: plot.top + scroll, plotHeight: plot.height,
+      panelBottom: box('.health-workouts').bottom + scroll,
+      inputTop: box('.health-day-input__row').top + scroll,
+      keyTop: box(compact ? '.health-exercise-trend__dates' : '.health-activity-key')?.top + scroll,
+      ...(compact ? { captionHeight: box('.health-exercise-trend__caption').height }
+        : { streakLeft: box('.health-activity-summary > span:last-child').left }),
+    };
+  }, compact);
+}
+
+function expectStable(baseline, sample) {
+  for (const name of Object.keys(baseline)) {
+    expect(Math.abs(sample[name] - baseline[name]), name).toBeLessThanOrEqual(1);
+  }
+}
+
+async function openExercise(page, compact) {
+  await routes(page);
+  const expand = page.getByRole('button', { name: 'Expand exercise' });
+  if (!compact && await expand.count()) await expand.click();
+  const caption = page.locator(compact ? '.health-exercise-trend__caption' : '.health-activity-summary');
+  await caption.locator('strong').first().waitFor();
+  if (!compact) await page.locator('.health-activity-history .highcharts-point').first().waitFor({ state: 'attached' });
+  return caption;
+}
+
+async function selectExercise(page, name, keyboard = false) {
+  const activate = locator => keyboard ? locator.press('Enter') : locator.click();
+  await activate(page.locator('.health-exercise-metric'));
+  const item = page.getByRole('menuitem', { name, exact: true });
+  await activate(item);
+  await item.waitFor({ state: 'hidden' });
+}
+
+async function checkExerciseMetrics(width, compact, theme, zoom) {
+  const page = await browser.newPage({ viewport: { width, height: 960 }, hasTouch: width < 600 });
+  try {
+    const caption = await openExercise(page, compact);
+    if (theme) {
+      await page.getByRole('button', { name: 'Appearance' }).click();
+      await page.getByRole('menuitem', { name: theme, exact: true }).click();
+      await page.addStyleTag({ content: 'html { font-size: ' + zoom + '% !important; }' });
+    }
+    // Allow the font-size change and ResizeObserver layout to settle before measuring.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const minutes = await caption.innerText();
+    const baseline = await exerciseBoxes(page, compact);
+    for (const [metric, name, unit] of exerciseMetrics) {
+      const held = await holdMetric(page, metric);
+      await selectExercise(page, name, Boolean(theme));
+      await held.requested;
+      expect(await caption.locator('strong').allTextContents()).toEqual(compact ? [] : ['—', '—', ...(metric === 'heartRate' ? [] : ['—']), '—']);
+      const pending = await exerciseBoxes(page, compact);
+      held.release();
+      await caption.locator('strong').first().filter({ hasText: unit }).waitFor();
+      const ready = await exerciseBoxes(page, compact);
+      expect(await caption.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (!compact) expect(await page.locator('.health-activity-key').count()).toBe(1);
+      await selectExercise(page, 'Minutes', Boolean(theme));
+      await expect.poll(() => caption.innerText()).toBe(minutes);
+      for (const sample of [pending, ready, await exerciseBoxes(page, compact)]) expectStable(baseline, sample);
+    }
+  } finally { await page.close(); }
+}
+
+it.each([768, 1024, 1440])('holds exercise history while changing metrics at %ipx', width => checkExerciseMetrics(width, false));
+
+it.each([
+  ['Light', 100, 320], ['Dark', 125, 320], ['Dark', 100, 1024], ['Light', 125, 1024],
+])('holds exercise tracks with keyboard in %s at %i percent text size and %ipx', (theme, zoom, width) =>
+  checkExerciseMetrics(width, width === 320, theme, zoom));
+
+it('ignores a late pulse response after switching to miles', async () => {
+  const page = await browser.newPage();
+  try {
+    const caption = await openExercise(page, false);
+    // Simulate a transport that still delivers a response after cancellation.
+    await page.evaluate(() => {
+      const fetch = window.fetch;
+      window.fetch = (url, options) => fetch(url, String(url).includes('metric=heartRate')
+        ? { ...options, signal: null } : options);
+    });
+    const pulse = await holdMetric(page, 'heartRate');
+    const miles = await holdMetric(page, 'miles');
+    await selectExercise(page, 'Heart rate');
+    await pulse.requested;
+    await selectExercise(page, 'Miles');
+    await miles.requested;
+    miles.release();
+    await caption.locator('strong').first().filter({ hasText: 'mi' }).waitFor();
+    const finished = page.waitForEvent('requestfinished', request => request.url().includes('metric=heartRate'));
+    pulse.release();
+    await finished;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await caption.innerText()).toContain('mi');
+    expect(await page.locator('.health-activity-key').innerText()).not.toContain('bpm');
+  } finally { await page.close(); }
+});
+
+it.each([320, 390, 1024, 1440])('holds compact exercise tracks at %ipx', width => checkExerciseMetrics(width, true));
+
+it.each([320, 1440])('keeps Retry and no readings inside exercise at %ipx', async width => {
+  const compact = width === 320;
+  const page = await browser.newPage({ viewport: { width, height: 960 }, hasTouch: compact });
+  try {
+    const caption = await openExercise(page, compact);
+    const baseline = await exerciseBoxes(page, compact);
+    const panel = page.locator('.health-workouts');
+    // Keep failing through the resource hook's automatic transient retries.
+    const failed = await holdMetric(page, 'effort', 503);
+    await selectExercise(page, 'Relative effort');
+    await failed.requested;
+    failed.release();
+    const retry = panel.getByRole('button', { name: /Retry/ });
+    await retry.waitFor({ timeout: 9000 });
+    if (compact) expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expectStable(baseline, await exerciseBoxes(page, compact));
+    await page.route('**/workouts?*metric=effort', route => route.fulfill({ json: {
+      through: '2026-12-26', first: null, metric: 'effort', archive: [], recent: [],
+    } }), { times: 1 });
+    await retry.click();
+    await panel.getByText(/No readings/).first().waitFor();
+    expectStable(baseline, await exerciseBoxes(page, compact));
+    const miles = await holdMetric(page, 'miles');
+    await selectExercise(page, 'Miles');
+    await miles.requested;
+    miles.release();
+    await caption.locator('strong').first().filter({ hasText: 'mi' }).waitFor();
+    expectStable(baseline, await exerciseBoxes(page, compact));
   } finally { await page.close(); }
 });

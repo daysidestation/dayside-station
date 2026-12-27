@@ -95,6 +95,12 @@ public final class OwnerCookie {
         return true;
     }
 
+    /** Which sign-in a request to this address goes out with, to tell one from the next. Never the session itself; 0 is none. */
+    public static int mark(String url) {
+        String cookie = forUrl(url);
+        return cookie == null ? 0 : cookie.hashCode();
+    }
+
     /** The lent cookie, "name=value", for a URL at home, or null. No other cookie leaves the jar. */
     static String forUrl(String url) {
         Session s = session;

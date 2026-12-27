@@ -887,8 +887,8 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     res.set('Cache-Control', 'private, no-store');
     if (pair === undefined) return res.sendStatus(503);
     if (!pair) return res.json({ paired: false, ready: true });
-    const { lead, other, companion, ready, epoch, revision } = pair;
-    return res.json({ paired: true, lead, other, companion, ready, epoch, revision });
+    const { tv, lead, other, companion, ready, epoch, revision } = pair;
+    return res.json({ paired: true, tv, lead, other, companion, ready, epoch, revision });
   });
 
   router.post('/:deviceId/pair/grant', asyncHandler(async (req, res) => {

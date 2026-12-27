@@ -150,3 +150,17 @@ it('shows only structural validation paths and drops the local draft on account 
   expect(button('Edit dashboard')).toBeTruthy()
   expect(screen.queryByText('Retry')).toBeNull()
 })
+
+it('surfaces a conflict to a diary writer while the editor is saving', async () => {
+  const request = Promise.withResolvers()
+  DaysideAPI.mockReturnValueOnce(request.promise)
+  const editor = renderHook(() => useLayoutSave('alice', server))
+  const diary = renderHook(() => useLayoutSave('alice', server))
+  let saving
+  act(() => { saving = editor.result.current.save(edit(startDraft(server), { type: 'reset' })) })
+  const change = edit(startDraft(server), { type: 'configure', tabId: 'today', tileId: 'meals', options: { hideEmpty: true } })
+  await act(async () => { await expect(diary.result.current.save(change)).rejects.toMatchObject({ status: 409 }) })
+  await act(async () => { request.resolve(winner); await saving })
+  expect(DaysideAPI).toHaveBeenCalledTimes(1)
+  expect(diary.result.current.error).toMatchObject({ status: 409 })
+})

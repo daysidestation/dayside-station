@@ -1,12 +1,15 @@
-import { beforeAll, afterAll, expect, it } from 'vitest';
+import { beforeAll, afterAll, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, act, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { chromium } from 'playwright-core';
 import * as sass from 'sass';
 import { DayInputBar } from './DayInputBar.jsx';
+
+const api = vi.fn();
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 
 // Real layout, which jsdom cannot see: the bar's height, its fit on a phone, and
 // that what it has to say opens over the meals instead of pushing them down.
@@ -68,4 +71,38 @@ it('keeps voice and Send in place as the first food arrives', async () => {
     };
     expect(await positions([])).toEqual(await positions(entries));
   } finally { await tab.close(); }
+});
+
+it.each([320, 390, 1440])('holds the first meal at %ipx', async width => {
+  const tab = await browser.newPage({ viewport: { width, height: 800 } });
+  const done = { committed: true, outcome: 'committed' };
+  let finish;
+  api.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValue(done);
+  const view = render(<MantineProvider><DayInputBar date={date} today={date} entries={entries} /></MantineProvider>);
+  try {
+    const states = [view.container.innerHTML];
+    const field = view.getByRole('textbox');
+    for (const value of ['a'.repeat(300), 'tea', 'rice']) {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.submit(field.form);
+    }
+    expect(view.getByRole('status')).toHaveTextContent('2 waiting');
+    states.push(view.container.innerHTML);
+    await act(async () => finish(done));
+    expect(view.getByRole('status')).toHaveTextContent('Saved');
+    states.push(view.container.innerHTML, states[0]);
+    for (const theme of ['light', 'dark']) {
+      let idle;
+      for (const html of states) {
+        await tab.setContent(`<html data-mantine-color-scheme="${theme}"><style>${mantine}${css}body{margin:0;padding:0 16px}</style>${html}<div class="health-log">Meals</div></html>`);
+        const { top, scrollWidth, clientWidth } = await tab.evaluate(() => ({
+          top: document.querySelector('.health-log').getBoundingClientRect().top,
+          scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+        }));
+        idle ??= top;
+        expect(Math.abs(top - idle)).toBeLessThanOrEqual(1);
+        expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+      }
+    }
+  } finally { cleanup(); await tab.close(); }
 });

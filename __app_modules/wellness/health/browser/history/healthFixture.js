@@ -57,7 +57,7 @@ export async function buildHealthFixture() {
       if (asset) return route.fulfill(asset.type === 'chunk'
         ? { contentType: 'text/javascript', body: asset.code }
         : { contentType: 'text/css', body: asset.source });
-      if (path === '/health/' || path === '/health/settings') return route.fulfill({ contentType: 'text/html',
+      if (path === '/health' || path === '/health/' || path === '/health/settings') return route.fulfill({ contentType: 'text/html',
         body: `<!doctype html><link rel='stylesheet' href='/${css}'><div id='root'></div><script type='module' src='/${js}'></script>` });
       if (path.endsWith('/nutrition/input')) return route.fulfill({ status: 400, json: { error: 'Fixture failure' } });
       const data = {

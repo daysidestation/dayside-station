@@ -151,8 +151,6 @@
     justify-content: flex-end;
     align-items: center;
     z-index: 0;
-    // Near the start the fill is narrower than the time inside it, which was cut off at the screen's edge.
-    min-width: max-content;
     transition: width 0.1s linear;
 
     .current-time {
@@ -160,6 +158,14 @@
       font-weight: bold;
       padding-right: 1ex;
       border-right: 1px solid #ffffff;
+      white-space: nowrap;
+
+      // The fill is still too narrow to hold the time: it stands just right of it.
+      &.outside {
+        position: absolute;
+        left: 100%;
+        border-right-color: transparent;
+      }
     }
   }
 

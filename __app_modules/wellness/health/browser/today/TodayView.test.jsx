@@ -828,6 +828,25 @@ describe('TodayView — saving a meal writes a template, and the picker is the o
     window.prompt = original;
   });
 
+  it('can move a meal to a hidden destination', async () => {
+    let rows = ROWS.data;
+    apiMock.mockImplementation(async (path, body) => {
+      if (path.includes('health/day?')) return { items: rows, budget: BUDGET };
+      if (path.endsWith('nutrition/foods-move')) {
+        rows = rows.map(row => ({ ...row, mealTime: body.toMeal }));
+        return { committed: true, items: rows };
+      }
+      return baseApi()(path);
+    });
+    r(<TodayView />);
+    await screen.findByText('Eggs');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide empty meals' }));
+    expect(screen.queryByText('Dinner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Breakfast actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move all of Breakfast to Dinner' }));
+    await waitFor(() => expect(screen.getByText('Dinner').closest('section')).toHaveTextContent('Eggs'));
+  });
+
   it('"Move all to" moves every food in the meal and offers one Undo', async () => {
     apiMock.mockImplementation(dayApi());
     r(<TodayView onSetupGoals={() => {}} onCoachTap={() => {}} />);
@@ -1754,4 +1773,37 @@ describe('custom dashboard diary', () => {
       else delete navigator.mediaDevices;
     }
   });
+});
+
+it('never treats pending or failed reads as empty', async () => {
+  resetApiResourceCache();
+  let response = Promise.withResolvers();
+  apiMock.mockReset().mockImplementation(path => path === `api/v1/health/day?date=${localTodayISO()}`
+    ? response.promise : baseApi()(path));
+  r(<TodayView />);
+  fireEvent.click(screen.getByRole('button', { name: 'Hide empty meals' }));
+  expect(screen.queryByText('No meals logged')).toBeNull();
+  await act(async () => response.resolve({ items: [{ uuid: 'food', name: 'Pear', mealTime: 'afternoon', calories: 50 }], budget: BUDGET }));
+  expect(await screen.findByText('Pear')).toBeVisible();
+  expect(screen.queryByText('Breakfast')).toBeNull();
+  response = Promise.withResolvers();
+  await act(async () => { refreshHealthResources(); });
+  expect(screen.getByText('Lunch')).toBeVisible();
+  await act(async () => response.reject(new Error('offline')));
+  expect(screen.queryByText('No meals logged')).toBeNull();
+  expect(screen.getByText('Lunch')).toBeVisible();
+});
+
+it('keeps an empty meal visible through a pending skip and failed retry', async () => {
+  resetApiResourceCache();
+  const skip = Promise.withResolvers();
+  apiMock.mockReset().mockImplementation(path => path.endsWith('/meal-fast') ? skip.promise : baseApi()(path));
+  r(<TodayView />);
+  fireEvent.click(await screen.findByRole('button', { name: /Skipped Breakfast/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide empty meals' }));
+  expect(screen.queryByText('Dinner')).toBeNull();
+  expect(screen.getByText('Breakfast')).toBeVisible();
+  await act(async () => skip.reject(new Error('offline')));
+  expect(await screen.findByText('Could not save. Try again.')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Skipped Breakfast/ })).toBeEnabled();
 });

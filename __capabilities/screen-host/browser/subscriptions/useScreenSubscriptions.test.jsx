@@ -482,6 +482,21 @@ describe('useScreenSubscriptions', () => {
       expect(capturedFilter).toEqual(['midi']);
     });
 
+    it('catching up: opens nothing meanwhile, then what was last asked for, once and only if it is recent', () => {
+      vi.useFakeTimers({ now: 1_000_000 });
+      const { rerender } = mount({ paused: true, catchUp: true });
+      const press = (event = 'session_start') => act(() => capturedCallback({ topic: 'midi', event }));
+      const resume = () => { showOverlay.mockClear(); rerender({ paused: false, catchUp: true }); const { length } = showOverlay.mock.calls; rerender({ paused: true, catchUp: true }); return length; };
+      press();
+      press('note_off');
+      expect(showOverlay).not.toHaveBeenCalled();
+      expect([resume(), resume()]).toEqual([1, 0]);
+      press();
+      vi.advanceTimersByTime(16_000);
+      expect(resume()).toBe(0);
+      vi.useRealTimers();
+    });
+
     it('closes what a topic opened', () => {
       const { rerender } = mount({ paused: false });
       act(() => capturedCallback({ topic: 'midi', event: 'session_start' }));

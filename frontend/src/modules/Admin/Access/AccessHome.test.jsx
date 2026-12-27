@@ -66,7 +66,7 @@ it('says the mode, what needs attention, the last few changes and how many there
   // Nothing is set apart as a note, and the mode is said once.
   expect(screen.queryByRole('note')).toBeNull();
   expect(container.querySelector('dl')).toBeNull();
-  expect(container.textContent.match(/answered by the old checks/g)).toHaveLength(1);
+  expect(container.textContent.match(/sign-in and pairing checks/gi)).toHaveLength(1);
   expect(container.textContent).not.toMatch(/Live connections|Saved, revision|auth\.iam|__docs/);
 });
 
@@ -126,8 +126,10 @@ it('shows a signed-in person who is not an administrator a refused page, and not
 it('confirms Warn plainly and Off as a caution, never as a destructive action', async () => {
   open({ 'api/v1/admin/access/mode': { ...fixtureMode, mode: 'off' }, ...model({ mode: 'off' }) });
   fireEvent.click(screen.getByRole('button', { name: 'Warn' }));
+  expect(screen.getByRole('group', { name: 'Access mode' }).textContent).toMatch(/policy warnings are off.*existing checks still apply/i);
   const toWarn = await screen.findByRole('button', { name: 'Switch to Warn' });
   expect(toWarn.getAttribute('style') ?? '').not.toMatch(/red|yellow/);
+  expect(screen.getByText(/logs what .*would refuse.*sign-in and pairing checks can still refuse/i)).toBeTruthy();
   cleanup();
   open();
   fireEvent.click(screen.getByRole('button', { name: 'Off' }));
@@ -177,8 +179,8 @@ it.each([
   respond.mockResolvedValue(new Response(JSON.stringify({ code }), { status }));
   open({ 'api/v1/admin/access/mode': { ...fixtureMode, mode: 'off' }, ...model({ mode: 'off' }) });
   fireEvent.click(screen.getByRole('button', { name: 'Warn' }));
-  expect(await screen.findByText('Requests are checked against the policy and what it would refuse is logged. Nothing is refused.')).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Switch to Warn' })); });
+  const confirm = await screen.findByRole('button', { name: 'Switch to Warn' });
+  await act(async () => { fireEvent.click(confirm); });
   expect((await screen.findByRole('alert')).textContent).toMatch(text);
 });
 

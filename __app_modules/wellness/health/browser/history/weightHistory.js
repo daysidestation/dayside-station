@@ -97,6 +97,7 @@ function weightTooltip(point, rows, split, suffix, tokens) {
 }
 
 export function weightHistoryOptions(rows, archive, unit, tokens, projection = null, zoomRecent = false) {
+  const chartTokens = { ...tokens, accent: tokens.chartLine || tokens.accent };
   const ranges = [];
   const means = [];
   const area = [];
@@ -115,7 +116,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     previous = i;
   });
   const scale = archive.filter(p => p.days).flatMap(p => [fromPounds(p.low, unit), fromPounds(p.high, unit)]);
-  const base = buildWeightChartOptions({ entries: rows, tokens, unit, windowDays: 90, scale: projection ? [...scale, projection.value] : scale });
+  const base = buildWeightChartOptions({ entries: rows, tokens: chartTokens, unit, windowDays: 90, scale: projection ? [...scale, projection.value] : scale });
   if (!base) return null;
   const anchor = rows[0].avg;
   const axes = zoomRecent && archive.at(-1)?.days && Number.isFinite(anchor)
@@ -165,22 +166,22 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const older = split ? [
     { type: 'line', name: 'Daily low to high', color: tokens.textMid, lineWidth: 1,
       enableMouseTracking: false, data: ranges, zIndex: 2 },
-    { type: 'scatter', name: 'Period mean', data: means, color: tokens.accent,
+    { type: 'scatter', name: 'Period mean', data: means, color: chartTokens.accent,
       marker: { radius: 2.1, symbol: 'circle' }, zIndex: 3 },
-    { type: 'areaspline', name: 'Historical mean fill', data: area, color: tokens.accent,
+    { type: 'areaspline', name: 'Historical mean fill', data: area, color: chartTokens.accent,
       fillOpacity: base.plotOptions.areaspline.fillOpacity, lineWidth: 1.25, marker: { enabled: false },
       enableMouseTracking: false, connectNulls: false, zIndex: 1 },
     ...bridges.map(data => ({
-      type: 'area', name: 'Interpolated gap', data, color: tokens.accent, fillOpacity: base.plotOptions.areaspline.fillOpacity,
+      type: 'area', name: 'Interpolated gap', data, color: chartTokens.accent, fillOpacity: base.plotOptions.areaspline.fillOpacity,
       lineWidth: 1.5, dashStyle: 'ShortDash', marker: { enabled: false }, enableMouseTracking: false, zIndex: 1,
     })),
   ] : [];
   if (axes) older.forEach(series => { series.yAxis = 1; });
   const forecast = projection ? [{
-    type: 'line', name: '30-day projection', color: tokens.accent, dashStyle: 'ShortDash', zIndex: 5,
+    type: 'line', name: '30-day projection', color: chartTokens.accent, dashStyle: 'ShortDash', zIndex: 5,
     data: [[split + 89.5, rows.at(-1).avg], {
       x: split + 119.5, y: projection.value, custom: { projected: projection.date },
-      marker: { enabled: true, radius: 3, symbol: 'circle', fillColor: tokens.surface, lineWidth: 2, lineColor: tokens.accent },
+      marker: { enabled: true, radius: 3, symbol: 'circle', fillColor: tokens.surface, lineWidth: 2, lineColor: chartTokens.accent },
     }],
   }] : [];
   const span = base.yAxis.max - base.yAxis.min;

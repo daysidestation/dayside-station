@@ -28,7 +28,9 @@ show what goes with the other, and logs `screen.companion.unread` with status 40
 | `unknown` | One of the two has not said lately | Last confirmed display. Piano waits if none has been confirmed |
 | `on` with the TV page closed | The display still has picture | The TV. The monitor stays passive until the display state changes |
 
-- A change counts after four seconds, so a flicker does nothing.
+- A TV that comes on takes charge immediately when the monitor has nothing to move. Playback and Office Learn
+  wait for four seconds of stable picture. Losing power or picture also takes four seconds to change ownership.
+- The TV keeps its own page until it takes charge. Only the monitor shows a companion page.
 - Office piano Learn follows the display change even during a take. The new primary
   [restores the last confirmed exercise](../piano/sheet-music-player.md#office-recovery) at a fresh start.
   Its companion can show notes or a score without running a second piano.

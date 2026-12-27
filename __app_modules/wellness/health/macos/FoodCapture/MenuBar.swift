@@ -55,6 +55,8 @@ struct PopoverRequest: Equatable {
     @Published var voiceBlocker: VoiceBlocker?
     @Published var voiceReceipt: CaptureAcceptance?
     @Published var availableSize: CGSize?
+    /// The full view, with a menu on the left. Every opening starts compact.
+    @Published var expanded = false
 }
 
 @MainActor final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
@@ -206,22 +208,19 @@ struct PopoverRequest: Equatable {
 
     private func updateIcon() {
         guard let model else { return }
-        let symbol: String
+        var attention = false
         let label: String
         if case let .due(food, redTrackerCount) = model.attention {
-            symbol = "sun.max.fill"
+            attention = true
             var reasons: [String] = []
             if food != nil { reasons.append("Food logging needs attention") }
             if redTrackerCount == 1 { reasons.append("1 red tracker") }
             if redTrackerCount > 1 { reasons.append("\(redTrackerCount) red trackers") }
             label = "\(model.profile.label) · \(reasons.joined(separator: " · "))"
         } else {
-            symbol = "sun.max"
             label = model.profile.label
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        image?.isTemplate = true
-        item?.button?.image = image
+        item?.button?.image = BrandMark.image(attention: attention, label: label)
         item?.button?.setAccessibilityLabel(label)
         item?.button?.toolTip = label
     }
@@ -475,6 +474,7 @@ struct PopoverRequest: Equatable {
         presentation.voiceOnly = false
         presentation.voiceBlocker = nil
         presentation.voiceReceipt = nil
+        presentation.expanded = false
         popover.animates = true
         guard let closing, HeldIntakePolicy.ownsPresentation(closing.id, currentID: nextPresentationID),
               let previous = closing.previous, !previous.isTerminated,

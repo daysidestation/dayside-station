@@ -2,7 +2,7 @@ export { useViewScroll } from './useViewScroll.js';
 export { COMPACT_VIEWPORT_QUERY, useCompactViewport } from './useCompactViewport.js';
 export { AppFrame, AppView, PlaybackFrame, useAppMainRef } from './AppFrame.jsx';
 export { AppThemeProvider } from './AppThemeProvider.jsx';
-export { AppChrome } from './AppChrome.jsx';
+export { AppChrome, DaysideWordmark } from './AppChrome.jsx';
 export { Sheet } from './Sheet.jsx';
 export { ActionMenu } from './ActionMenu.jsx';
 export { ConfirmModal } from './ConfirmModal.jsx';

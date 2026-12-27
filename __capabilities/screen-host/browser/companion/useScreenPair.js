@@ -4,16 +4,17 @@ import { wsService } from '../../../../frontend/src/services/WebSocketService.js
 import { SCREEN_PAIR_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
-export const ALONE = Object.freeze({ paired: false, lead: true, other: null, companion: null });
+export const ALONE = Object.freeze({ paired: false, tv: false, lead: true, other: null, companion: null });
 // Keep unrelated screen features available while piano waits for a definitive answer.
-export const WAITING = Object.freeze({ paired: null, lead: true, other: null, companion: null, ready: false });
+export const WAITING = Object.freeze({ paired: null, tv: false, lead: true, other: null, companion: null, ready: false });
 
 export function readPair(was, answer) {
   if (answer?.paired === false) return ALONE;
   if (typeof answer?.other !== 'string' || !answer.other) return WAITING;
   const version = answer.epoch && Number.isInteger(answer.revision)
     ? { epoch: answer.epoch, revision: answer.revision, ready: answer.ready === true && typeof answer.lead === 'boolean' } : {};
-  return { paired: true, lead: typeof answer.lead === 'boolean' ? answer.lead : was.lead, other: answer.other,
+  return { paired: true, tv: typeof answer.tv === 'boolean' ? answer.tv : was.other === answer.other && was.tv === true,
+    lead: typeof answer.lead === 'boolean' ? answer.lead : was.lead, other: answer.other,
     companion: answer.companion ?? (was.other === answer.other ? was.companion : null), ...version };
 }
 
@@ -42,7 +43,7 @@ export function useScreenPair(deviceId) {
       if (how === 'asked' && connected && next.ready) revalidating = false;
       if (next.paired && revalidating) next = { ...next, ready: false };
       if (JSON.stringify(next) === JSON.stringify(now)) return;
-      log.info('screen.pair', { how, lead: next.lead, other: next.other, epoch: next.epoch, revision: next.revision });
+      log.info('screen.pair', { how, tv: next.tv, lead: next.lead, other: next.other, epoch: next.epoch, revision: next.revision });
       now = next;
       setState({ deviceId, pair: next });
     };

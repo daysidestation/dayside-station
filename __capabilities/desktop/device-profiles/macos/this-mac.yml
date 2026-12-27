@@ -1,0 +1,6 @@
+schema: 1
+id: this-mac
+module: ThisMac
+depends: [capability/desktop/shell]
+constraints: {feature: this-mac, bluetooth: true}
+defaults: {}

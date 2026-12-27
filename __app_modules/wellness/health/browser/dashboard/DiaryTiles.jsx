@@ -25,7 +25,7 @@ export function renderDiaryTile(type, options, frame, session) {
       </RowPreviewProvider>;
     case 'budget': return session.budget;
     case 'dayInput': return session.dayInput;
-    case 'mealLog': return session.mealLog(options.columns, active);
+    case 'mealLog': return session.mealLog(options.columns, active, options.hideEmpty);
     default: return null;
   }
 }

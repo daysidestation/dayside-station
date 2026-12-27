@@ -84,7 +84,8 @@ export class ScreenPairService {
       this.#tell(pair);
     }
     const monitor = officeLearn(activitiesOf(pair.monitor));
-    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others) });
+    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
+      open: monitor.active || Boolean(this.#open(pair.monitor)) });
     if (lead === pair.lead) return;
     const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
     if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
@@ -139,13 +140,13 @@ export class ScreenPairService {
 
   /**
    * What a screen of a pair may know. `lead` is whether this one is in charge, null while the station does not know
-   * yet: the screen then stays as it was. Null for a screen that is not in a pair.
+   * yet: the screen then stays as it was. `tv` is whether this one is the TV. Null for a screen that is not in a pair.
    */
   answer(deviceId) {
     const pair = this.#of(deviceId);
     if (!pair) return null;
     return { epoch: this.#epoch, revision: pair.revision ?? 0, ready: pair.lead !== null,
-      lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
+      tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
       displays: this.displays(pair.tv), companion: this.#deps.companion() };
   }
 

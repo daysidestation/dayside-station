@@ -69,6 +69,8 @@ function boot() {
     clock: { elapsed: () => Date.now(), epoch: () => Date.now() } });
   pair = new ScreenPairService({ grants, logger: log, pairs: () => [{ tv: 'tv', monitor: 'desk', display: 'tv' }],
     readPower: async () => ({ tv: power }), readReport: () => ({ online: true, report: { displays: [{ id: 'tv', connected }] } }),
+    activitiesOf: id => state?.checkpoint && pages[id]?.container.querySelector('.piano-visualizer')
+      ? [{ id: 'app', schema: 'app.running', payload: { appId: 'piano', mode: 'office-learn' } }] : [],
     sessions: { getSnapshot: () => null }, scheduler: {}, clock: Date,
     onLead: (id, data) => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC(id), data }) });
   practice = new PairedPractice({ current: a => grants.current(a), contactFor: id => grants.contactFor(id),
@@ -360,8 +362,13 @@ it('opens the configured MIDI subscription only on the primary', async () => {
   await tick(100);
   expect(document.querySelectorAll('.piano-visualizer')).toHaveLength(1);
   expect(events('subscription.show-pip')).toHaveLength(1);
-  await handoff('on');
-  expect(document.querySelector('.piano-visualizer')).toBeNull();
+  power = 'on';
+  await poll();
+  expect(pair.answer('tv').lead).toBe(true);
+  await tick(2000);
+  expect(pages.desk.container.querySelector('.piano-visualizer')).toBeNull();
+  expect(pages.tv.container.querySelectorAll('.piano-visualizer')).toHaveLength(1);
+  expect(events('subscription.show-pip')).toHaveLength(2);
 });
 
 it('waits for lease expiry when the old page cannot acknowledge teardown', async () => {

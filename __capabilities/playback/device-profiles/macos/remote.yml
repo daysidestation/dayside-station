@@ -1,0 +1,6 @@
+schema: 1
+id: remote
+module: Remote
+depends: [capability/desktop/shell, capability/desktop/session]
+constraints: {feature: remote}
+defaults: {}

@@ -57,6 +57,7 @@ function generate(m, dir, root, configuration) {
   writeFileSync(join(dir, metadata), JSON.stringify({ target: m.target, modules: m.modules.map(({ id, module }) => ({ id, module })) }))
   writeFileSync(join(dir, contents, 'Resources/profile.json'), JSON.stringify(profile))
   const audio = m.profiles.some(p => p.constraints.microphone === true)
+  const bluetooth = m.profiles.some(p => p.constraints.bluetooth === true)
   const plist = (file, values) => {
     writeFileSync(file, JSON.stringify(values))
     run(dir, 'plutil', ['-convert', 'xml1', file])
@@ -65,6 +66,7 @@ function generate(m, dir, root, configuration) {
     CFBundleIdentifier: bundleID, CFBundleExecutable: 'StationMenu', CFBundleName: profile.label ?? 'StationMenu',
     CFBundlePackageType: 'APPL', CFBundleVersion: '1', LSMinimumSystemVersion: '14.0', LSUIElement: true,
     ...(audio && { NSMicrophoneUsageDescription: 'Record a voice note when requested.' }),
+    ...(bluetooth && { NSBluetoothAlwaysUsageDescription: 'Show and connect the Bluetooth devices paired with this Mac.' }),
     ...(build && { DaysideBuild: build.id, DaysideCommit: build.commit, DaysideBuiltAt: build.builtAt }),
   })
   plist(join(dir, 'permissions.plist'), audio ? { 'com.apple.security.device.audio-input': true } : {})

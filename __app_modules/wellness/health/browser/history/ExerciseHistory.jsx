@@ -65,7 +65,7 @@ export function chartOptions({ recent, archive, metric = 'minutes' }, tokens) {
   const gap = archive.length ? 6 : 0;
   const { xAxis, split, step, tickPositions } = historyScale(recent, archive, tokens, null, gap);
   const pulse = metric === 'heartRate';
-  const color = pulse ? 'var(--ds-accent)' : 'var(--ds-warning)';
+  const color = pulse ? 'var(--ds-chart-line, var(--ds-accent))' : 'var(--ds-chart-warning, var(--ds-warning))';
   const series = [];
   xAxis.gridLineWidth = 0;
   xAxis.plotLines = xAxis.plotLines.map(line => ({ ...line, color: 'var(--health-rule)' }));
@@ -135,7 +135,7 @@ export function chartOptions({ recent, archive, metric = 'minutes' }, tokens) {
   else series.push(
     { type: 'column', data: daily, color, borderWidth: 0, borderRadius: 1,
       pointRange: 1, groupPadding: .08, pointPadding: .06, minPointLength: 2 },
-    { type: 'line', data: trend, color: tokens.accent, lineWidth: 2, enableMouseTracking: false, marker: { enabled: false } },
+    { type: 'line', data: trend, color: 'var(--ds-chart-line, var(--ds-accent))', lineWidth: 2, enableMouseTracking: false, marker: { enabled: false } },
   );
   const sparse = tickPositions.filter(x => x < split ? x === tickPositions[0] : x === split + .5 || x === split + 84.5);
   return {
@@ -143,7 +143,7 @@ export function chartOptions({ recent, archive, metric = 'minutes' }, tokens) {
       spacing: [archive.length ? 22 : 6, 1, 1, 1], style: { fontFamily: 'inherit' } },
     title: { text: null }, legend: { enabled: false }, credits: { enabled: false },
     accessibility: { enabled: false }, xAxis, yAxis,
-    tooltip: { backgroundColor: tokens.surface, borderColor: tokens.border, style: { color: tokens.textHigh },
+    tooltip: { shadow: false, backgroundColor: tokens.surface, borderColor: tokens.border, style: { color: tokens.textHigh },
       useHTML: true, outside: true, shared: true, followPointer: true, hideDelay: 0, animation: false, shape: 'rect', borderWidth: 1,
       borderRadius: 6, padding: 10, positioner: positionHistoryTip,
       formatter() {

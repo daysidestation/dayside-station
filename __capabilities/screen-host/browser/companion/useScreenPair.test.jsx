@@ -31,7 +31,7 @@ describe('readPair', () => {
   });
   it('keeps the household config through a message, which carries none', () => {
     const was = readPair(ALONE, { paired: true, lead: true, other: 'tv', companion: { default: 'mirror' } });
-    expect(readPair(was, { lead: false, other: 'tv' })).toEqual({ paired: true, lead: false, other: 'tv', companion: { default: 'mirror' } });
+    expect(readPair(was, { lead: false, other: 'tv' })).toEqual({ paired: true, tv: false, lead: false, other: 'tv', companion: { default: 'mirror' } });
   });
 });
 
@@ -43,13 +43,16 @@ describe('useScreenPair', () => {
     expect(api.ask).not.toHaveBeenCalled();
   });
   it('asks at the start, then goes by what it is told', async () => {
-    api.ask.mockResolvedValue({ paired: true, lead: true, other: 'tv', companion: { default: 'mirror' } });
+    api.ask.mockResolvedValue({ paired: true, tv: false, lead: true, other: 'tv', companion: { default: 'mirror' } });
     const { result } = renderHook(() => useScreenPair('desk'));
     expect(result.current).toBe(WAITING);
     await settle();
     expect(api.ask).toHaveBeenCalledWith('api/v1/device/desk/pair');
     tell({ lead: false, other: 'tv' });
-    expect(result.current).toEqual({ paired: true, lead: false, other: 'tv', companion: { default: 'mirror' } });
+    expect(result.current).toEqual({ paired: true, tv: false, lead: false, other: 'tv', companion: { default: 'mirror' } });
+    tell({ tv: true, lead: false, other: 'tv' });
+    tell({ lead: true, other: 'tv' });
+    expect(result.current).toMatchObject({ tv: true, lead: true });
   });
   it('an answer that was on its way when a message came gives only the config', async () => {
     let answer;

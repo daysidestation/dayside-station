@@ -40,6 +40,8 @@ function TileOptions({ tile, configure }) {
         checked={options.details.includes(key)} onChange={() => configure({ details: toggle(options.details, key) })} />)}
     {options.columns && <NativeSelect label="Columns" value={options.columns} data={['1', '2']}
       onChange={event => configure({ columns: Number(event.currentTarget.value) })} />}
+    {tile.type === 'mealLog' && <Checkbox label="Hide empty meals" checked={options.hideEmpty}
+      onChange={event => configure({ hideEmpty: event.currentTarget.checked })} />}
     {options.history && <NativeSelect label="History" value={options.history}
       data={[{ label: 'All history', value: 'all' }, { label: 'Last ' + options.recentDays + ' days', value: 'recent' }]}
       onChange={event => configure({ history: event.currentTarget.value })} />}

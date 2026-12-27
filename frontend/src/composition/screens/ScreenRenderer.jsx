@@ -246,7 +246,7 @@ export function ScreenAutoplay({ routes, layout }) {
  * Must be mounted inside ScreenOverlayProvider to access overlay context.
  * This is a renderless component (returns null).
  */
-function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
+function ScreenSubscriptionHandler({ subscriptions, paused = false, catchUp = false }) {
   const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent, fullscreenIdentity } = useScreenOverlay();
   const pip = usePip();
   const registry = useMemo(() => getWidgetRegistry(), []);
@@ -256,7 +256,7 @@ function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
     pip.drop?.(OwnedPiano);
     if (fullscreenComponent === OwnedPiano) dismissOverlay('fullscreen');
   }, [fullscreenComponent, isCurrent, dismissOverlay, pip]);
-  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent, fullscreenIdentity, canOpenPiano: isCurrent });
+  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, catchUp, fullscreenComponent, fullscreenIdentity, canOpenPiano: isCurrent });
   return null;
 }
 
@@ -335,8 +335,9 @@ function ScreenSurface({ screenId, configLoad }) {
   /** True on an ad-hoc screen: its device is this browser (`$browser` resolved), not a fleet name. */
   const browserScreen = resolvedConfig?.browserScreen ?? false;
   const screenKeys = useScreenKeyLabels(config?.input);
-  // Two screens in one room: the one that is not in charge hears no keys and no events, makes no sound and shows the
-  // page beside the other. It still answers commands. A screen with no partner is always in charge.
+  // Two screens in one room: the one that is not in charge hears no keys, opens nothing for an event
+  // and makes no sound. The monitor then shows the page beside the TV's. The TV shows no such page: it opens what was last
+  // asked for as soon as it is in charge. Both still answer commands. A screen with no partner is always in charge.
   const pairDevice = browserScreen ? null : config?.websocket?.guardrails?.device ?? null;
   const pair = useScreenPair(pairDevice);
   const piano = usePianoGrant(pairDevice, pair);
@@ -646,7 +647,7 @@ function ScreenSurface({ screenId, configLoad }) {
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
                   <PianoResumeOverlay />
-                  <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} />
+                  <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} catchUp={pair.tv} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
                   <ScreenPresencePublisher deviceId={config.websocket?.guardrails?.device} />

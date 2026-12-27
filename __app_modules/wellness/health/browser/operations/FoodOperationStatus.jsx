@@ -5,17 +5,27 @@ import { normalizeFoodOperationResult } from './healthOperationResults.js';
 import { useHealthOperations } from './HealthOperationsProvider.jsx';
 // A transport error is for the logs. The person gets a sentence.
 const operationErrorText = error => (/^(HTTP \d|Unreadable response|Network error)|^\s*[{[<]/.test(error) ? 'That did not go through.' : error);
+
+function destinationNotice(operation) {
+  const destination = operation.normalizedResult?.destination;
+  if (operation.reported || !destination) return null;
+  const meal = destination.bucket !== operation.bucket
+    ? BUCKETS.find(bucket => bucket.id === destination.bucket)?.label || destination.bucket : null;
+  const date = destination.date !== operation.date ? destination.date : null;
+  return [meal, date].filter(Boolean).join(' ');
+}
+
+export function hasFoodOperationStatus(operation) {
+  return operation.phase !== 'succeeded' || Boolean(destinationNotice(operation));
+}
+
 export function FoodOperationStatus({ operation, active }) {
   const context = useHealthOperations();
   if (operation.phase === 'succeeded') {
-    // The day's toast already said where this food landed.
-    if (operation.reported) return null;
-    const destination = operation.normalizedResult?.destination;
-    const movedDate = destination?.date && destination.date !== operation.date;
-    const movedMeal = destination?.bucket && destination.bucket !== operation.bucket;
-    const meal = BUCKETS.find(bucket => bucket.id === destination?.bucket)?.label || destination?.bucket;
-    return movedDate || movedMeal ? <p role="status">Added to {movedMeal ? meal : ''}{movedDate ? ` ${destination.date}` : ''}
-      <Button size="compact-xs" variant="subtle" onClick={() => context.store.discard(operation.id, { descendants: operation.resumable })}>Dismiss</Button></p> : null;
+    const notice = destinationNotice(operation);
+    if (!notice) return null;
+    return <p role="status">Added to {notice}
+      <Button size="compact-xs" variant="subtle" onClick={() => context.store.discard(operation.id, { descendants: operation.resumable })}>Dismiss</Button></p>;
   }
   const acknowledged = operation.response && normalizeFoodOperationResult(operation, operation.response).outcome === 'committed';
   const text = (operation.kind === 'sentence' ? operation.request?.body?.content : operation.label) || 'Food';

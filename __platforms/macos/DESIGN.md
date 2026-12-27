@@ -2,7 +2,7 @@
 
 ## macOS foundations
 
-Use AppKit for the status item and anchored popover. Use SwiftUI controls, system type and SF Symbols inside the popover. The system appearance supplies the material, accent, text and focus colors. Keep red and yellow for statuses that need attention and pair every status color with accessible text. The status icon is a template symbol so it remains legible on light and dark menu bars. It is always the sun: an outline, filled in when something needs attention. Never use an exclamation mark, in the menu bar or in the app; the words say what is wrong.
+Use AppKit for the status item and anchored popover. Use SwiftUI controls, system type and SF Symbols inside the popover. The system appearance supplies the material, accent, text and focus colors. Keep red and yellow for statuses that need attention and pair every status color with accessible text. The status icon is a template symbol so it remains legible on light and dark menu bars. It is always the Dayside Station mark in one colour ([BrandMark.swift](../../__capabilities/desktop/macos/DesktopShell/BrandMark.swift)), with a dot at its upper right when something needs attention. Never use an exclamation mark, in the menu bar or in the app; the words say what is wrong.
 
 [Apple menu bar guidance](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar) · [Apple popover guidance](https://developer.apple.com/design/human-interface-guidelines/popovers)
 
@@ -16,7 +16,8 @@ Luminare provides styled macOS controls and settings surfaces. SwiftUI Introspec
 
 Treat the menu bar popover as the primary app surface. Use mobile patterns that work at a glance: a clear title, a short stack of sections, large labeled capture targets, and a focused task view when someone starts writing or recording. Keep keyboard focus visible and make the same actions available by hotkey. Use native macOS controls and hover feedback.
 
-- **Home** puts meal and journal capture first, followed by Today's food and tracker status. Show Now Playing while a local or remote target is active. A document open on a household screen has a row above them for as long as it is open, with only the controls that screen takes. Keep the full modules in the browser links.
+- **Compact** is how every opening starts: the remote for what is playing in the house, what needs attention, capture, and Today's food. Nothing plays on this Mac. A document open on a household screen has a row above them for as long as it is open, with only the controls that screen takes. The arrows at the bottom open the full view.
+- **Full view** has a menu on the left and one page on the right: Now Playing, Health, Quick Capture, This Mac (monitors, Bluetooth, sound), Devices, and the browser links. It has one size, so changing pages moves nothing. A feature adds its page with [AppSection.swift](../../__capabilities/desktop/macos/DesktopShell/AppSection.swift). Closing the panel returns it to compact.
 - **Capture** gives the editor or recorder the main surface. Keep the entry type and Send visible. Preserve the draft when the popover is dismissed and restore focus when capture reopens. Show the receipt at the entry point’s return destination.
 - **Today** uses a short status list. An active reminder offers Log Meal and Snooze near its status. Use a bounded scroll region when the list grows.
 - **Width** stays compact for Home and first launch. A composer, playback queue, or shortcut editor can use a wider version of the same surface when it needs room. Keep small-screen behavior usable and let longer content scroll.

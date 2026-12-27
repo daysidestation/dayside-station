@@ -199,7 +199,7 @@ it('changes a screen’s areas in place on its page, after saying what it gains 
   expect([...review.getAllByRole('list')[0].children].map(row => row.firstChild.textContent)).toEqual([
     'It gains Fitness, to look at only.', 'People can use School on it, where they could only look.', 'It loses Media.']);
   expect(review.getByText(/APIs? it can call today will be closed to it\./)).toBeTruthy();
-  expect(review.getByText(/The old checks still answer the screen, so nothing is refused; warnings use the new areas\./)).toBeTruthy();
+  expect(review.getByText(/warnings use the new areas.*existing checks still apply/i)).toBeTruthy();
   expect(sent('areas')).toEqual([]);
   await click(review.getByRole('button', { name: 'Publish' }));
   expect(sent('areas')).toEqual([{ screenId: 'screen-a', expectedVersion: 3, areas: [{ id: 'school', act: true }, { id: 'fitness', act: false }] }]);

@@ -52,7 +52,9 @@ const AutoApp = React.lazy(loadAutoApp);
 const loadLifeApp = () => import("../../__app_modules/personal/life/browser/kiosk.mjs");
 const LifeApp = React.lazy(loadLifeApp);
 const loadNotesApp = () => import("../../__app_modules/personal/notes/browser/NotesApp.jsx");
+const loadStudyApp = () => import("../../__app_modules/learning/study/browser/StudyApp.jsx");
 const NotesApp = React.lazy(loadNotesApp);
+const StudyApp = React.lazy(loadStudyApp);
 const loadShowrunnerApp = () => import("../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
 const ShowrunnerApp = React.lazy(loadShowrunnerApp);
 const loadFitnessApp = () => import("../../__app_modules/wellness/fitness/browser/kiosk.mjs");
@@ -101,6 +103,7 @@ const ROUTE_CHUNKS = [
   [/^\/health(\/|$)/, loadHealthApp], [/^\/fitness(\/|$)/, loadFitnessApp], [/^\/piano(\/|$)/, loadPianoApp],
   [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
+  [/^\/study\/?$/, loadStudyApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
   [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/showrunner\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
@@ -246,6 +249,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
           <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
           <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />

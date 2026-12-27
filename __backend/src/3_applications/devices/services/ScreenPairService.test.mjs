@@ -29,7 +29,7 @@ const settle = async (value) => { power = value; await after(3000); await after(
 
 it('says nothing about a screen outside a pair, and reads nothing without one', async () => {
   expect(pairs.answer('gym')).toBeNull();
-  expect(pairs.answer('den-tv')).toEqual({ lead: null, other: 'den-desk', displays: [], companion: null, epoch: expect.any(String), revision: 0, ready: false });
+  expect(pairs.answer('den-tv')).toEqual({ tv: true, lead: null, other: 'den-desk', displays: [], companion: null, epoch: expect.any(String), revision: 0, ready: false });
   online = false;
   await after(3000);
   pairs = make([]);
@@ -40,10 +40,9 @@ it('says nothing about a screen outside a pair, and reads nothing without one', 
 it('follows the TV once it has settled, and tells both screens', async () => {
   await after(0);
   expect(lead()).toBe('den-desk');
+  expect([pairs.answer('den-tv').tv, pairs.answer('den-desk').tv]).toEqual([true, false]);
   power = 'on';
   await after(3000);
-  expect(lead()).toBe('den-desk');
-  await after(4000);
   expect(told.slice(-2)).toEqual([['den-tv', true], ['den-desk', false]]);
   power = 'off'; await after(3000); power = 'on'; await after(3000); await after(4000);
   expect(lead()).toBe('den-tv');
@@ -64,7 +63,9 @@ it('keeps the charge while the TV cannot be read', async () => {
 it('takes what is playing along, from where it stopped', async () => {
   await after(0);
   sessions.snapshots['den-desk'] = film;
-  await settle('on');
+  power = 'on'; await after(3000);
+  expect(lead()).toBe('den-desk'); // it waits for the TV to settle
+  await after(4000);
   expect(sessions.calls).toEqual(['pause den-desk', 'adopt den-tv', 'stop den-desk']);
   expect(sessions.snapshots).toEqual({ 'den-tv': { ...film, position: 61.5 } });
   const [, moveId] = sessions.adoptSnapshot.mock.calls[0];

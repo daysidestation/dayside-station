@@ -69,6 +69,7 @@ it('takes a role away through the one review, publishes, and offers to undo it',
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'revoke', assignmentId: 'assignment.adult-three.helper', householdId: 'home' } }]);
   expect(review().getByText('Take the role “Helper” away from adult-three.')).toBeTruthy();
   expect(review().getAllByRole('heading', { level: 4 }).map(heading => heading.textContent)).toEqual(['What changes', 'Who it changes for', 'When']);
+  expect(review().getByText(/warnings use .*within a few seconds.*existing checks still decide/i)).toBeTruthy();
   // What somebody loses is said by app first; the ids are there when asked for.
   expect(review().getByText('loses').parentElement.textContent).toBe('loses 2 permissions in school (2)');
   expect(review().getByRole('link', { name: 'school.drafts.write' })).toBeTruthy();

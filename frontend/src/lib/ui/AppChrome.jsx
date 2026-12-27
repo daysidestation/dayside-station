@@ -4,7 +4,15 @@
 // CSS-switched). Nav pattern adopted from Media's PrimaryNav.
 import { Link } from 'react-router-dom';
 import { AppFrame } from './AppFrame.jsx';
-export function AppChrome({ title, tabs = [], activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
+export function DaysideWordmark({ app, className = '' }) {
+  return (
+    <span className={['ds-wordmark', className].filter(Boolean).join(' ')}>
+      <img src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>{app}</strong>
+    </span>
+  );
+}
+
+export function AppChrome({ brand, title, tabs = [], activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
   if (actions.length > 3) {
     throw new Error('AppChrome allows at most 3 header actions — quiet chrome is the contract');
@@ -14,6 +22,7 @@ export function AppChrome({ title, tabs = [], activeTab, onTabChange, headerActi
       mainRef={mainRef}
       expandedContext={sidebarActive}
       header={<>
+        {brand}
         <h1 className="ds-chrome__title">{title}</h1>
         {actions.length ? <div className="ds-chrome__actions">{actions}</div> : null}
       </>}

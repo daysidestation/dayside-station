@@ -87,7 +87,7 @@ it('distinguishes startup, standalone, and paired', async () => {
   await api(null).get('/api/v1/device/desk/pair').set(headers).expect(503);
   await api({ answer: () => null }).get('/api/v1/device/desk/pair').set(headers).expect(200, { paired: false, ready: true });
   const result = await api().get('/api/v1/device/desk/pair').set(headers).expect(200);
-  expect(result.body).toMatchObject({ ready: true, paired: true, epoch: expect.any(String), revision: expect.any(Number) });
+  expect(result.body).toMatchObject({ ready: true, paired: true, tv: false, epoch: expect.any(String), revision: expect.any(Number) });
 });
 it('accepts only the verified station and rejects a stale renewal', async () => {
   const path = '/api/v1/device/desk/pair/grant';
