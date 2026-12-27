@@ -1,6 +1,12 @@
 # Health history layout decision
 
-Use **A**, with the week (up to 36rem), measured weight and signed balance side by side on desktop. Keep both trend summaries beside each other below the week on phones. Each opens the same inspection surface. Leave the ruler and meal grid the full content width. At narrow widths let a long food name wrap above its controls. Keep all seven date targets within the available width.
+On desktop, Today places the deficit chart and week above the weight chart in the left two thirds. The right third holds the calorie ruler and exercise. On phones, both trend summaries sit beside each other below the week. Keep all seven date targets visible.
+
+## Weight history on Today
+
+Request `GET /api/v1/health/weight?view=timeline&through=YYYY-MM-DD` with an optional inclusive `from`. The ordinary weight request still reads only the processed snapshot. The timeline also reads the user's Withings and weight-history lifelogs. Timestamps identify duplicate imports. Each day contributes the lowest measured weight, with the processed measurement taking precedence when available. Stored values are in pounds.
+
+The right half covers 90 calendar days ending on the selected date. Show measured diamonds and the available adjusted and water-adjusted curves. With no earlier readings this uses the full width. The left half assigns equal space per calendar period, weekly back to one year, monthly to three, quarterly to ten and yearly beyond. Clip partial periods at each boundary. A dot shows the mean of measured days and a line spans their minimum and maximum. Empty periods retain their space. Compare levels across the divider, since the horizontal time scale changes.
 
 ## Synthetic prototype measurements
 

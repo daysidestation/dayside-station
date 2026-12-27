@@ -22,8 +22,11 @@ export function useHistory({ active, expanded, asOf, today, week, archiveOnly = 
   const to = week ? (week < today ? week : today) : asOf;
   const needsRecent = !archiveOnly || (!!timeline.error && timeline.error.status !== 409);
   const recent = useBudgetRange(from, to, { enabled: active && needsRecent });
+  const diaryWeights = useApiResource(week ? `api/v1/health/weight?view=timeline&through=${asOf}` : null, {
+    enabled: active && !!week, swr: true, freshMs: 30000, label: 'weight-timeline',
+  });
   const weights = useApiResource('api/v1/health/weight', {
-    enabled: active, swr: true, freshMs: 30000, label: 'weight',
+    enabled: active && (!week || expanded), swr: true, freshMs: 30000, label: 'weight',
   });
 
   useEffect(() => { setStartedDay(archiveDay); }, [archiveDay]);
@@ -31,12 +34,13 @@ export function useHistory({ active, expanded, asOf, today, week, archiveOnly = 
   function retry() {
     if (!active) return;
     if (recent.error) recent.reload();
+    if (diaryWeights.error) diaryWeights.reload();
     if (weights.error) weights.reload();
     if (expanded && timeline.error) timeline.reload();
   }
 
   const starting = archiveDay && archiveDay !== startedDay;
-  return { recent: { ...recent, from, to }, weights, retry, timeline: starting
+  return { recent: { ...recent, from, to }, weights, diaryWeights, retry, timeline: starting
     ? { ...timeline, data: null, error: null, loading: true, hasResult: false }
     : timeline };
 }

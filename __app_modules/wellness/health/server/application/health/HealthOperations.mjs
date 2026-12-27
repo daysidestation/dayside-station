@@ -1,3 +1,4 @@
+import { weightTimeline } from './weightTimeline.mjs';
 import { MealFoodCommands } from "./MealFoodCommands.mjs";
 import { numericFoodPatches } from '../../../portable/contracts/health/foodNumericEdit.mjs';
 import { presentSettlement } from "../../domain/nutrition/services/settlement.mjs";
@@ -115,6 +116,15 @@ export class HealthOperations {
   }
 
   readWeight(username) { return this.healthData.loadWeightData(username); }
+
+  async readWeightTimeline(username, { through, from }) {
+    const [processed, readings] = await Promise.all([
+      this.readWeight(username),
+      this.healthData.loadWeightReadings(username),
+    ]);
+    return weightTimeline({ through, from, processed, readings });
+  }
+
   readActivity(username) { return this.healthData.loadActivityData(username); }
   readFitness(username) { return this.healthData.loadFitnessData(username); }
   readNutrition(username) { return this.healthData.loadNutritionData(username); }

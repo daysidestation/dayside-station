@@ -876,7 +876,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
       <div className="health-today-overview">
-        <DiaryOverview recent={history.recent} weights={history.weights} onInspect={dispatchHistory && inspect}
+        <DiaryOverview recent={history.recent} weights={history.diaryWeights} onInspect={dispatchHistory && inspect}
           active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
           onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
         <div className="health-day-summary">

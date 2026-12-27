@@ -142,12 +142,12 @@ export function goalDate(fromDate, days) {
 // a ~300px card — no legend (the card's label names the measure), unrotated
 // fortnightly date ticks, bare pound labels, tighter spacing.
 /** `entries` and `goalLbs` arrive already in the household's display `unit`; it only labels them. */
-export function buildWeightChartOptions({ entries, tokens, goalLbs = null, height = 260, compact = false, unit }) {
+export function buildWeightChartOptions({ entries, tokens, goalLbs = null, height = 260, compact = false, unit, windowDays = WINDOW_DAYS, scale = [] }) {
   const unitLabel = massLabel(unit);
   const unitPlural = massLabel(unit, { plural: true });
   if (!tokens || !entries?.length) return null;
-  const windowed = windowEntries(entries);
-  const range = axisRange(windowed, goalLbs != null ? [goalLbs] : []);
+  const windowed = windowEntries(entries, windowDays);
+  const range = axisRange(windowed, goalLbs != null ? [...scale, goalLbs] : scale);
   if (!range) return null;
 
   const point = (value, index) => [at(windowed[index].date), value];

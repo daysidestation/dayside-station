@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useMemo } from 'react';
 import { UnstyledButton } from '@mantine/core';
-import { massLabel } from '../../portable/contracts/health/mass.mjs';
+import { fromPounds, massLabel } from '../../portable/contracts/health/mass.mjs';
 import { dailyBalance } from '../dailyBalance.js';
 import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences.jsx';
 import { WeekStrip, addDays } from '../today/WeekStrip.jsx';
@@ -33,12 +33,16 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
   const { massUnit } = useHealthDisplayPreferences();
   const unit = massLabel(massUnit);
   const from = addDays(date, -29);
-  const weightFrom = addDays(date, -83);
-  const readings = useMemo(() => normalizeWeightEntries(weights.data, { unit: massUnit }), [weights.data, massUnit]);
+  const weightFrom = addDays(date, -89);
+  const data = weights.data?.through && weights.data.through !== date ? null : weights.data;
+  const archive = data?.archive ?? [];
+  const readings = useMemo(() => normalizeWeightEntries(data?.recent ?? data, { unit: massUnit }), [data, massUnit]);
   const entries = useMemo(() => readings.filter(row => row.date >= weightFrom && row.date <= date),
     [readings, weightFrom, date]);
   const byDate = useMemo(() => new Map(entries.map(row => [row.date, row])), [entries]);
-  const latest = entries.findLast(row => row.measurement != null);
+  const latest = entries.findLast(row => row.measurement != null) ?? (data?.latest && {
+    date: data.latest.date, measurement: fromPounds(data.latest.measurement, massUnit),
+  });
   const current = byDate.get(date);
   const change = days => {
     const prior = byDate.get(addDays(date, -days))?.avg;
@@ -51,7 +55,7 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
     weights.loading ? 'Loading weight…' : 'No weigh-ins';
   const { count, mean, span } = summarizePeriod({ from, to: date }, recent.days, entries, today);
   const weightRows = useMemo(() => {
-    return Array.from({ length: 84 }, (_, i) => {
+    return Array.from({ length: 90 }, (_, i) => {
       const day = addDays(weightFrom, i);
       return byDate.get(day) ?? { date: day, avg: null, measurement: null };
     });
@@ -65,7 +69,7 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
   return (
     <div className="health-diary-overview">
       <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
-      <Trend metric="weight" title="Weight · 12 weeks" onInspect={onInspect} busy={weights.loading}
+      <Trend metric="weight" title={archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'} onInspect={onInspect} busy={weights.loading}
         value={<>{latest && <small>{reading}</small>}{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</>}
         footer={<span className="health-weight-stats">
           <span>7d trend<strong>{change(7)}</strong></span>
@@ -74,7 +78,7 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
             {estimate}<strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
           </span>
         </span>}>
-        <DiaryChart rows={weightRows} unit={unit} />
+        <DiaryChart rows={weightRows} unit={unit} archive={archive} />
       </Trend>
       <Trend metric="balance" title="Deficit · 30d avg" onInspect={onInspect} busy={recent.loading}
         value={`${mean == null ? '—' : signed(-mean)} kcal/day`}

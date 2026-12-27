@@ -165,6 +165,25 @@ describe('WithingsHarvester', () => {
       }
     };
 
+    test('follows returned offsets, deduplicates the page boundary and retains older readings', async () => {
+      mockHttpClient.post.mockResolvedValue(mockTokenResponse);
+      const [row] = mockMeasureResponse.data.body.measuregrps;
+      mockLifelogStore.load.mockResolvedValue([{ time: 123, lbs: 141 }]);
+      mockHttpClient.get.mockResolvedValueOnce({ data: { body: { measuregrps: [row], more: 1, offset: 405 } } })
+        .mockResolvedValueOnce({ data: { body: { measuregrps: [row, { ...row, date: row.date - 86400 }] } } });
+      const result = await harvester.harvest('testuser');
+      expect(result.count).toBe(2);
+      expect(mockHttpClient.get.mock.calls[1][0]).toContain('offset=405');
+      expect(mockLifelogStore.save.mock.calls[0][2].map(r => r.time)).toEqual([row.date, row.date - 86400, 123]);
+    });
+
+    test('does not persist partial pages if pagination stops advancing', async () => {
+      mockHttpClient.post.mockResolvedValue(mockTokenResponse);
+      mockHttpClient.get.mockResolvedValue({ data: { body: { ...mockMeasureResponse.data.body, more: 1, offset: 10 } } });
+      await expect(harvester.harvest('testuser')).rejects.toThrow('Invalid Withings page offset');
+      expect(mockLifelogStore.save).not.toHaveBeenCalled();
+    });
+
     test('harvests measurements successfully', async () => {
       mockHttpClient.post.mockResolvedValue(mockTokenResponse);
       mockHttpClient.get.mockResolvedValue(mockMeasureResponse);

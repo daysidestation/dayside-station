@@ -19,6 +19,9 @@ export class IHealthDataDatastore {
     throw new Error('Not implemented');
   }
 
+  /** Measured weights in source priority order, separate from budget analytics. */
+  async loadWeightReadings(userId) { return []; }
+
   /**
    * Load what every workout and measurement source holds for a user.
    * Sources come in order of trust: the first is the leading one.
