@@ -13,8 +13,8 @@ const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const compactStatus = {
   'Within goal': 'Goal', 'Over goal': 'Over', 'In progress': 'Open',
-  'Confirmed below floor': 'Low', Fasted: 'Fast', Incomplete: 'Part',
-  Unlogged: '—', Unavailable: '—', 'No weight': '—', Loading: '…',
+  'Confirmed below floor': 'Low', Fasted: 'Fast', Incomplete: 'Partial',
+  Unlogged: 'Empty', Unavailable: 'N/A', 'No weight': 'No wt', Loading: '…',
 };
 
 const earlier = (a, b) => (a < b ? a : b);
@@ -22,12 +22,7 @@ const monthKey = (iso) => iso.slice(0, 7);
 const rangeLabel = (from, to) => {
   const a = new Date(`${from}T12:00:00`);
   const b = new Date(`${to}T12:00:00`);
-  const left = a.toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric',
-    ...(a.getFullYear() !== b.getFullYear() ? { year: 'numeric' } : {}),
-  });
-  const right = b.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  return `${left} – ${right}`;
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).formatRange(a, b);
 };
 export const weekEnd = (iso) => {
   const day = new Date(`${iso}T12:00:00`).getDay();
@@ -52,8 +47,9 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
   const from = addDays(end, -6);
   const covered = recent && recent.from <= from && recent.to >= earlier(end, today);
   const separate = useBudgetRange(from, end, { enabled: enabled && !covered });
-  const { days, byDate, loading, error } = covered ? recent : separate;
+  const { days, byDate, loading, error, reload } = covered ? recent : separate;
   const dates = Array.from({ length: 7 }, (_, i) => addDays(end, -6 + i));
+  const hasWeek = dates.some(d => byDate.has(d));
   const balances = dates.map(d => dailyBalance(byDate.get(d) ?? { date: d }, today));
   const { count, mean, total } = summarizePeriod({ from, to: end }, days, [], today);
   const stats = {
@@ -82,16 +78,13 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
         <div className="health-weekstrip__paging">
           <UnstyledButton className="health-weekstrip__week-btn" aria-label="Previous week"
             onClick={() => moveWeek(-7)}>‹</UnstyledButton>
-          <span className="health-weekstrip__range">{rangeLabel(from, end)}</span>
+          <DiaryCalendar date={date} today={today} recent={recent} onSelect={select}
+            initialMonth={date < from ? from : earlier(date, end)} label={rangeLabel(from, end)} />
           <UnstyledButton className="health-weekstrip__week-btn" aria-label="Next week"
             disabled={end >= today} onClick={() => moveWeek(7)}>›</UnstyledButton>
         </div>
-        <div className="health-weekstrip__jump">
-          <DiaryCalendar date={date} today={today} recent={recent} onSelect={select} />
-          {date !== today || end !== weekEnd(today) ? (
-            <UnstyledButton onClick={() => select(today)}>Today</UnstyledButton>
-          ) : null}
-        </div>
+        <UnstyledButton className="health-weekstrip__jump" disabled={date === today && end === weekEnd(today)}
+          onClick={() => select(today)}>Today</UnstyledButton>
       </div>
       <div className="health-weekstrip__days">
         {dates.map((d, i) => {
@@ -126,11 +119,13 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
               }}
               onClick={() => select(d)}>
               <span className="health-weekstrip__dow">{WEEKDAY_SHORT[dt.getDay()]} <span className="health-weekstrip__num">{dt.getDate()}</span></span>
-              {signed != null && <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>{signedKcal(-signed)}</span>}
+              <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>
+                {signed != null ? signedKcal(-signed) : d > today ? null : '—'}
+              </span>
               {status && <span className="health-weekstrip__status">{status}</span>}
-              {status && <span className="health-weekstrip__short" aria-hidden="true">
-                {compactStatus[status]}
-              </span>}
+              <span className="health-weekstrip__short" aria-hidden="true">
+                {compactStatus[status] ?? (signed > 0 ? 'Surplus' : signed === 0 ? 'Even' : null)}
+              </span>
             </UnstyledButton>
           );
         })}
@@ -139,22 +134,28 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
         {details.map(key => stats[key]).map(({ title, unit, value }) => {
           const values = dates.map(d => d > today ? null : value(byDate.get(d)));
           const known = values.filter(Number.isFinite);
+          const peak = Math.max(1, ...known);
           const total = known.reduce((a, b) => a + b, 0);
-          return <div key={title}>
+          return <div key={title} data-unit={unit}>
             <div><span>{title} · {unit}</span>
               <span>{known.length ? title === 'Protein' ? Math.round(total / known.length) + ' g avg' : Math.round(total) + ' min total' : '—'}</span>
             </div>
-            <div>{values.map((v, i) => <span key={dates[i]} title={dates[i]} data-selected={dates[i] === date}>
-              {Number.isFinite(v) ? Math.round(v) : '—'}
+            <div>{values.map((v, i) => <span key={dates[i]} title={dates[i] + ' · ' + title} data-selected={dates[i] === date}
+              style={{ '--share': Number.isFinite(v) ? (v / peak * 80) + '%' : '0%' }}>
+              {Number.isFinite(v) ? <>{Math.round(v)}<small>{unit === 'g' ? 'g P' : 'm'}</small></> : '—'}
             </span>)}</div>
           </div>;
         })}
       </div>}
       <div className="health-weekstrip__summary">
-        {!loading && !error && <strong>{outcome(total, true) ?? 'Net —'}</strong>}
-        <span className="health-weekstrip__key">kcal · + deficit / − surplus</span>
-        <span role="status">{loading ? 'Loading week…' : error ? 'Could not load week' :
-          `Average ${mean == null ? '—' : signedKcal(-mean) + ' kcal'} · ${count} usable ${count === 1 ? 'day' : 'days'}`}</span>
+        <div role="status">
+          {hasWeek || (!error && !loading) ? <>
+            <strong>{outcome(total, true) ?? 'Net —'}</strong>
+            <span>{`Avg ${mean == null ? '—' : signedKcal(-mean) + ' kcal'} · ${count} usable ${count === 1 ? 'day' : 'days'}`}</span>
+          </> : error ? 'Could not load week' : 'Loading week…'}
+        </div>
+        {error ? <UnstyledButton onClick={() => reload()}>{hasWeek ? 'Cached · Retry' : 'Retry'}</UnstyledButton>
+          : <span className="health-weekstrip__key">kcal · + deficit / − surplus</span>}
       </div>
     </div>
   );
