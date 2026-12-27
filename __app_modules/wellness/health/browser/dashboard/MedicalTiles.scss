@@ -1,0 +1,29 @@
+.health-medical-trend {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  h2 { margin: 0 0 .25rem; font-size: 1.125rem; }
+  button { min-height: 44px; }
+  svg { display: block; margin-block: .5rem; }
+  g { fill: currentColor; stroke: currentColor; stroke-width: 2; }
+  .primary { color: var(--ds-accent); }
+  .diastolic { color: var(--ds-text-mid); stroke-dasharray: 4 3; }
+  &__legend, li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    justify-content: space-between;
+  }
+  &__legend span::before {
+    content: '';
+    display: inline-block;
+    width: 1rem;
+    margin-right: .25rem;
+    vertical-align: middle;
+    border-top: 2px solid var(--ds-accent);
+  }
+  &__legend span + span::before { border-top: 2px dashed var(--ds-text-mid); }
+  ul { padding: 0; margin: 0; }
+  li { padding-block: .25rem; border-top: 1px solid var(--ds-border); }
+}

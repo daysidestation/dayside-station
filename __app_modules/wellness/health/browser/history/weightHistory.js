@@ -16,28 +16,56 @@ export function projectWeight(rows) {
   return value > 0 ? { date: addCalendarDays(current.date, 30), value } : null;
 }
 
-// Both axes share a center tick at the first adjusted daily weight. Equal
-// tick counts give identical grid positions without clipping either series.
-function centeredAxes(base, archiveValues, anchor, unit, tokens, projection) {
-  const step = values => {
-    const radius = Math.max(...values.filter(Number.isFinite).map(y => Math.abs(y - anchor)));
-    const increment = radius > 12 ? 1 : .5;
-    return Math.max(increment, Math.ceil(radius * 1.06 / (3 * increment)) * increment);
-  };
-  const history = step(archiveValues);
-  const recent = step([...base.series.flatMap(series => series.data.map(([, y]) => y)), projection?.value]);
+// Preserve the exact shared midpoint. Tick marks belong to each half's
+// own scale and need not coincide with the (usually fractional) midpoint.
+function centeredAxes(base, archiveValues, anchor, unit, tokens, projection, splitPercent) {
+  const radius = values => Math.max(1, ...values.filter(Number.isFinite).map(y => Math.abs(y - anchor))) * 1.06;
+  const history = radius(archiveValues);
+  const recent = radius([...base.series.flatMap(series => series.data.map(([, y]) => y)), projection?.value]);
   if (recent >= history) return null;
-  const axes = [recent, history].map((spacing, i) => {
-    const ticks = [-3, -2, -1, 0, 1, 2, 3].map(n => anchor + n * spacing);
+  return [recent, history].map((extent, i) => {
+    const quantum = i === 0 ? 1 : 5;
+    const half = Math.max(extent, quantum * 2);
+    const step = Math.max(1, Math.round(half / (3 * quantum))) * quantum;
+    const min = anchor - half;
+    const max = anchor + half;
+    const ticks = [];
+    for (let y = Math.ceil(min / step) * step; y <= max; y += step) ticks.push(y);
     return {
       opposite: i === 0, title: { text: null }, offset: 0,
-      min: ticks[0], max: ticks.at(-1), tickPositions: ticks, startOnTick: false, endOnTick: false,
-      gridLineWidth: i === 0 ? 1 : 0, gridLineColor: 'var(--health-grid)',
-      labels: { x: i === 0 ? 5 : -5, format: '{value:.1f} ' + massLabel(unit, { plural: true }),
+      left: i === 0 ? splitPercent + '%' : '0%',
+      width: (i === 0 ? 100 - splitPercent : splitPercent) + '%',
+      min, max, tickPositions: ticks, startOnTick: false, endOnTick: false, allowDecimals: false,
+      gridLineWidth: 1, gridLineColor: 'var(--health-grid)',
+      labels: { x: i === 0 ? 5 : -5, format: '{value} ' + massLabel(unit, { plural: true }),
         style: { color: tokens.textMid, fontSize: '11px' } },
     };
   });
-  return axes;
+}
+
+const tooltipDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const asDate = iso => new Date(iso + 'T12:00:00');
+
+function weightTooltip(point, rows, split, suffix) {
+  const period = point.custom;
+  const index = Math.floor(point.x - split);
+  const day = rows[index];
+  const value = '<b>' + point.y.toFixed(1) + ' ' + suffix + '</b>';
+  if (period?.projected) return tooltipDate.format(asDate(period.projected)) + '<br/>Projected  ' + value;
+  if (period) {
+    const dates = tooltipDate.formatRange(asDate(period.from), asDate(period.to));
+    if (period.days === 1) return dates + '<br/>Weigh-in  ' + value;
+    return dates + '<br/>Mean  ' + value + ' · ' + period.days + ' days' +
+      '<br/>Range  ' + period.low.toFixed(1) + '–' + period.high.toFixed(1) + ' ' + suffix;
+  }
+  if (!day) return false;
+  const date = tooltipDate.format(asDate(day.date));
+  if (point.series.name === 'Measured') return date + '<br/>Weigh-in  ' + value;
+  const prior = rows[index - 1];
+  const change = Number.isFinite(prior?.avg) && addCalendarDays(prior.date, 1) === day.date
+    ? Number((point.y - prior.avg).toFixed(1)) : null;
+  const direction = change ? (change > 0 ? '↑ ' : '↓ ') + Math.abs(change).toFixed(1) + ' ' + suffix : 'Steady';
+  return date + '<br/>Trend  ' + value + (change == null ? '' : '<br/>' + direction + ' vs prior day');
 }
 
 export function weightHistoryOptions(rows, archive, unit, tokens, projection = null, zoomRecent = false) {
@@ -89,7 +117,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   if (!base) return null;
   const anchor = rows[0].avg;
   const axes = zoomRecent && archive.at(-1)?.days && Number.isFinite(anchor)
-    ? centeredAxes(base, scale, anchor, unit, tokens, projection) : null;
+    ? centeredAxes(base, scale, anchor, unit, tokens, projection, 100 * split / xAxis.max) : null;
   if (axes) {
     // Only the fill meets the adjusted line. The last historical dot stays
     // at its measured mean, with no invented weigh-in at the boundary.
@@ -103,7 +131,6 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   }));
   if (axes) recent[0].data[0][0] = split;
   const suffix = massLabel(unit);
-  const label = value => value.toFixed(1) + ' ' + suffix;
   const older = split ? [
     { type: 'line', name: 'Daily low to high', color: tokens.textMid, lineWidth: 1,
       enableMouseTracking: false, data: ranges, zIndex: 2 },
@@ -129,18 +156,10 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const interval = count => [1, 2, 5, 10, 20, 25, 50, 100].find(n => n * count >= span) ?? Math.ceil(span / count);
   return {
     ...base,
-    yAxis: axes ?? { ...base.yAxis, tickInterval: interval(6) },
+    yAxis: axes ?? { ...base.yAxis, allowDecimals: false, tickInterval: interval(6) },
     series: [...recent, ...older, ...forecast],
     tooltip: { ...base.tooltip, shared: false, useHTML: false, formatter() {
-      const point = this.point ?? this;
-      const p = point.custom;
-      if (p?.projected) return p.projected + '<br/>Projected <b>' + label(point.y) + '</b>';
-      if (p) {
-        const range = p.days > 1 ? '<br/>Range ' + label(p.low) + ' – ' + label(p.high) : '';
-        return p.from + ' – ' + p.to + '<br/>' + (p.days === 1 ? 'Measured ' : 'Mean ') +
-          '<b>' + label(point.y) + '</b>' + range + '<br/>' + p.days + (p.days === 1 ? ' weigh-in day' : ' weigh-in days');
-      }
-      return rows[Math.floor(point.x - split)].date + '<br/>' + point.series.name + ' <b>' + label(point.y) + '</b>';
+      return weightTooltip(this.point ?? this, rows, split, suffix);
     } },
     xAxis,
     responsive: { rules: [{
