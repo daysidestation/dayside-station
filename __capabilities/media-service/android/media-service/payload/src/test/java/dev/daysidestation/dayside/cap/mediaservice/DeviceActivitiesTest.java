@@ -394,6 +394,64 @@ public class DeviceActivitiesTest {
         assertFalse(remote.playing().has("activities"));
     }
 
+    @Test public void aForbiddenDeviceIsNotAskedAboutAgainUntilTheSignInChangesOrThePersonComesBack() throws Exception {
+        long[] now = {0};
+        int[] person = {7};
+        String[] body = {"Forbidden"};
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"s\"}");
+                asked.add(path.substring(0,path.indexOf("/activities")));
+                return new Reply(403,body[0]);
+            }
+        };
+        ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id",() -> now[0])
+                .withAside(Runnable::run).withSignIn(address -> person[0]);
+        for (int i = 0; i < 30; i++, now[0] += 20_000) remote.session("speaker");
+        assertEquals("ten minutes on the Devices page","[/api/v1/device/speaker]",asked.toString());
+        remote.session("tv");
+        assertEquals("another device is another question",2,asked.size());
+
+        person[0] = 8;
+        remote.session("speaker");
+        assertEquals("somebody else is signed in",3,asked.size());
+
+        now[0] += ScreenRemote.LEFT_MS;
+        remote.session("speaker");
+        assertEquals("the person left and came back",4,asked.size());
+
+        asked.clear();
+        body[0] = "<html>Cloudflare</html>";
+        person[0] = 9;
+        now[0] += 20_000;
+        for (int i = 0; i < 3; i++, now[0] += 20_000) remote.session("speaker");
+        assertEquals("not home's own answer: asked again",3,asked.size());
+    }
+
+    @Test public void aForbiddenPublisherPostsNoMoreUntilItsCredentialChanges() throws Exception {
+        for (int refusedAt : new int[] {1, 3}) {
+            String[] credential = {"one"};
+            Wire wire = new Wire() {
+                @Override public Reply postJson(String path, String body, Map<String,String> headers) {
+                    assertEquals("Bearer " + credential[0],headers.get("Authorization"));
+                    try { requests.put(new JSONObject(body)); } catch (Exception bad) { throw new AssertionError(bad); }
+                    return requests.length() == refusedAt ? new Reply(403,"Forbidden")
+                            : new Reply(200,"{\"lease\":\"test\",\"serverTime\":200000}");
+                }
+            };
+            PlayInbox inbox = new PlayInbox(wire,s -> s,"mobile","installation","model",() -> credential[0],s -> {},null,null);
+            JSONObject sample = new JSONObject().put("instanceId","generation").put("sessionId","music")
+                    .put("contentId","song").put("format","audio").put("state","playing").put("position",0)
+                    .put("shuffle",false).put("repeat","off").put("volume",0);
+            for (int t = 100; t < 600_000; t += t < 300 ? 100 : 5000) inbox.observe(sample.put("sample",t),t);
+            assertEquals("ten minutes of music",refusedAt,wire.requests.length());
+            credential[0] = "two";
+            inbox.observe(sample.put("sample",700_000),700_000);
+            assertEquals("open",wire.requests.getJSONObject(refusedAt).getString("action"));
+        }
+    }
+
     @Test public void refusedReplacementOnlyProbesWithOpenAfterBackoff() throws Exception {
         for (int status : new int[] {401, 403, 404, 405}) {
             Wire wire = new Wire() {

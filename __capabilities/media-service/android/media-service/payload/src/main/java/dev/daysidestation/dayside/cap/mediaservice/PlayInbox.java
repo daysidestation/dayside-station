@@ -187,6 +187,8 @@ final class PlayInbox {
     private final Object activityLock = new Object();
     private String instance, lease;
     private long revision, offset, registeredAt, retryAt, latest = -1;
+    /** The credential home answered 403 to. Nothing is posted with it again. */
+    private String deniedAs;
 
     /** Serialized shell samples, timestamped at the player before crossing the port. */
     boolean observe(JSONObject sample, long elapsed) throws Exception {
@@ -199,8 +201,9 @@ final class PlayInbox {
         long tick = sample.getLong("sample");
         if (tick <= latest || tick > elapsed || elapsed - tick >= 15000 || elapsed < retryAt) return false;
         latest = tick;
-        Map<String,String> auth = BackendMediaApi.activityHeaders(deviceId, token == null ? null : token.get());
-        if (auth.isEmpty()) return false;
+        String credential = token == null ? null : token.get();
+        Map<String,String> auth = BackendMediaApi.activityHeaders(deviceId, credential);
+        if (auth.isEmpty() || credential.equals(deniedAs)) return false;
         String generation = sample.getString("instanceId");
         String endpoint = url.apply("/api/v1/device/" + deviceId + "/activities?version=1");
         JSONObject request = new JSONObject().put("protocol","device-activities.v1");
@@ -209,6 +212,7 @@ final class PlayInbox {
             Http.Reply opened = http.postJson(endpoint, request.put("action","open").put("slot",sample.has("window") ? "native-ui" : "native")
                     .put("instanceId",generation).toString(), auth);
             if (!opened.ok()) {
+                if (ScreenRemote.forbidden(opened)) deniedAs = credential;
                 retryAt = elapsed + 60000;
                 return false;
             }
@@ -230,6 +234,7 @@ final class PlayInbox {
             // A denied publisher can probe with open after backoff, never with a full report.
             lease = null;
             if (sent.status != 403 || !"ACTIVITY_LEASE_LOST".equals(reasonOf(sent.body))) {
+                if (ScreenRemote.forbidden(sent)) deniedAs = credential;
                 retryAt = elapsed + 60000;
             }
         }
