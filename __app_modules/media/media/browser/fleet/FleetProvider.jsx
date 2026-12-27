@@ -344,18 +344,21 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       let frame;
       let delay = 100;
       let raced = false;
+      let refused = false;
       try {
         frame = await readActivities(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
         raced = error.status === 409;
+        refused = [401, 403, 404].includes(error.status);
         if (error.status === 403) delay = null;
-        else if (!raced) delay = [404, 401].includes(error.status) ? 60000 : 5000;
+        else if (!raced) delay = refused ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
       // The screen moved on between the two reads: what was read before stands until the next one.
       if (raced) { timers.set(id, setTimeout(() => subscribe(id), delay)); return; }
-      store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
+      if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
+      else store?.loseDocument(id);
       setFrames(previous => {
         if (!frame && !previous.activities.has(id)) return previous;
         const activities = new Map(previous.activities);

@@ -171,7 +171,7 @@ describe('DocumentReader', () => {
   it('says which issue and article is open', async () => {
     serve({ ...manifest(), series: 'Example Magazine', cover: '/api/v1/cover', contents: [{ title: 'Tail Power', page: 2 }, { title: 'Kaziranga', page: 4 }] });
     await mount();
-    expect(screen.getByText('Example Magazine · August 2010')).toBeTruthy();
+    expect(document.querySelector('.document-reader__heading p').textContent).toBe('Example Magazine · August 2010');
     expect(screen.queryByRole('heading')).toBeNull();
     key(']');
     expect(shown()).toEqual([2]);
@@ -369,6 +369,55 @@ describe('from across the room', () => {
     key('+');
     expect(shown()).toEqual([2, 3]);
     expect(transform()).toContain('scale(1.5)');
+  });
+});
+
+describe('what is drawn around the page', () => {
+  const root = () => document.querySelector('.document-reader');
+  const buttons = () => screen.queryAllByRole('button');
+  const touch = (points) => vi.stubGlobal('navigator', { maxTouchPoints: points });
+
+  it('has no buttons on a television, also when its page is scaled up and so measures small', async () => {
+    box = { width: 1280, height: 720 };
+    vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'den-tv');
+    touch(0);
+    await mount({ page: 2 });
+    expect(buttons()).toEqual([]);
+    expect(screen.getByRole('status').textContent).toBe('Pages 2–3 of 6');
+    key('+');
+    expect(shown()).toEqual([2]);
+    expect(screen.getByRole('img').style.width).toBe('1280px');
+    // The page fills the screen, so there is no heading either.
+    expect(root().className).toContain('document-reader--none');
+    expect(document.querySelector('.document-reader__heading')).toBeNull();
+  });
+
+  it('keeps its buttons on a small household screen with touch', async () => {
+    box = { width: 1280, height: 720 };
+    vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'den-tablet');
+    touch(5);
+    await mount({ page: 2 });
+    expect(buttons().map((node) => node.getAttribute('aria-label'))).toContain('Next page');
+  });
+
+  it('uses the bars beside the page, else the bands above and below, else makes room', async () => {
+    for (const [width, height, room, titled] of [[1440, 810, 'side', true], [1200, 810, 'side', false], [1080, 1920, 'band', true], [1090, 810, 'none', false]]) {
+      box = { width, height };
+      await mount({ page: 2 });
+      expect(root().className).toContain(`document-reader--${room}`);
+      expect(document.querySelector('.document-reader__heading') !== null).toBe(titled);
+      cleanup();
+    }
+  });
+
+  it('brings the buttons for the pointer and not for a turned page', async () => {
+    await mount({ page: 2 });
+    key('ArrowRight');
+    expect(root().className).toContain('document-reader--awake');
+    expect(root().className).not.toContain('document-reader--handy');
+    const stage = document.querySelector('.document-reader__stage');
+    act(() => { stage.dispatchEvent(Object.assign(new MouseEvent('pointermove', { bubbles: true }), { pointerType: 'mouse', pointerId: 1 })); });
+    expect(root().className).toContain('document-reader--handy');
   });
 });
 

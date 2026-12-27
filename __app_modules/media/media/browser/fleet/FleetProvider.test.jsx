@@ -1,4 +1,5 @@
 import { createFleetStore } from './fleetStore.js';
+import { readingActivity } from './openDocument.testkit.js';
 import { useFleetSummary } from './useFleetSummary.js';
 import React, { useContext } from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
@@ -460,6 +461,29 @@ describe('per-screen activity reads', () => {
       window.history.replaceState(null, '', initial);
     }
   });
+
+  it.each([[500, true], [502, true], ['no network', true], [401, false], [403, false], [404, false]])(
+    'after %s the open document stands: %s', async (failure, stands) => {
+      vi.useFakeTimers();
+      const store = createFleetStore();
+      let failing = false;
+      const answer = { ok: true, json: async () => ({ deviceId: tv.id, version: 1, observedAt: 0, revision: 7, activities: [readingActivity()] }) };
+      vi.stubGlobal('fetch', async () => {
+        if (!failing) return answer;
+        if (failure === 'no network') throw new TypeError('Failed to fetch');
+        return { ok: false, status: failure };
+      });
+      const { unmount } = renderHook(() => useFleetActivities([tv], true, { clientId: 'viewer', store }));
+      await flush();
+      expect(store.getDocument(tv.id)?.contentId).toBe('komga:1');
+      failing = true;
+      await flush(200);
+      expect(store.getDocument(tv.id)?.contentId).toBe(stands ? 'komga:1' : undefined);
+      await flush(15_000);
+      expect(store.getDocument(tv.id)).toBeUndefined();
+      unmount();
+      store.reset();
+    });
 
   it.each(['summary', 'detail'])('clears an old frame and stops on a forbidden %s until Retry', async stage => {
     let denied = false;
