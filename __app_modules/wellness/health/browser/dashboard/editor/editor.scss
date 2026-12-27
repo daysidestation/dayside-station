@@ -79,18 +79,18 @@
     background: var(--health-margin);
     border-radius: var(--ds-control-compact-radius);
   }
-  &__footer, &__prompt, .tile-inspector { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
-  &__footer {
+  &__toolbar, &__prompt, .tile-inspector { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
+  &__toolbar {
     padding-top: 0.25rem;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    > small { grid-column: 1 / -1; }
+    > [role=status] { color: var(--health-label); }
   }
 
   @media (max-width: 959px) {
     &__workspace { gap: 0.5rem; }
     &__canvas { padding-inline: 0.35rem; }
-    &__footer { grid-template-columns: minmax(0, 1fr); }
+    &__toolbar { grid-template-columns: minmax(0, 1fr); }
   }
 
   @media (max-width: 767px) {

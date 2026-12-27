@@ -83,15 +83,15 @@ export function CleanupSettings() {
   </section>;
 }
 
-function DashboardEditor({ owner, server, onDirtyChange, onCancel }) {
-  const { save, reload, pending, error } = useLayoutSave(owner, server);
+function DashboardEditor({ owner, server, onDirtyChange, onDone }) {
+  const { save, reload, error } = useLayoutSave(owner, server);
   const path = error?.body?.issues?.[0]?.path;
   const safePath = /^(?:\$|home|version|coach|tabs(?:\[\d{1,2}\](?:\.(?:label|id|tiles|(?:rows|phone)(?:\[\d{1,2}\])?))?)?)$/;
   return <>
-    <LayoutEditor server={server} onDirtyChange={onDirtyChange} onCancel={onCancel}
-      pending={pending} error={error} onSave={save} onReload={reload} />
+    <LayoutEditor server={server} onDirtyChange={onDirtyChange} onDone={onDone}
+      onSave={save} onReload={reload} />
     {error?.reloadFailed && <Text role="alert">Could not reload. Your changes are still here.</Text>}
-    {error?.status === 401 && <Text role="alert">Sign in to save your layout. Your draft is still here.</Text>}
+    {error?.status === 401 && <Text role="alert">Sign in to save your layout.</Text>}
     {error?.status === 422 && typeof path === 'string' && safePath.test(path) &&
       <Text role="alert">Check the layout at {path}.</Text>}
   </>;
@@ -110,7 +110,7 @@ function AccountSettings({ owner, recording, server, onSetupGoals, onDirtyChange
       : 'Dashboard editing is unavailable on this server.';
   if (editing) return <SectionCard title="Dashboard layout">
     <DashboardEditor owner={owner} server={server}
-      onDirtyChange={onDirtyChange} onCancel={() => toggle(false)} />
+      onDirtyChange={onDirtyChange} onDone={() => toggle(false)} />
   </SectionCard>;
   return <div className="health-settings">
     <HealthAccount owner={owner} recording={recording} />
