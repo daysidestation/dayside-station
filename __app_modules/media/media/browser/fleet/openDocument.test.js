@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { createFleetStore } from './fleetStore.js';
+import { expect, it, vi } from 'vitest';
+import { createFleetStore, LOST_DOCUMENT_MS } from './fleetStore.js';
 import { documentOf } from './openDocument.js';
 import { readingActivity } from './openDocument.testkit.js';
 
@@ -59,4 +59,37 @@ it('the activity is preferred to the session where both have the document', () =
   store.receiveDocument('mac', documentOf({ activities: [readingActivity({ pages: [92, 93], actions: ['turn'] })] }));
   expect(store.getDocument('mac')).toMatchObject({ pages: { first: 92, last: 93 }, actions: ['turn', 'move'] });
   store.reset();
+});
+
+it('stands for a while after a lost read, not after a refusal, and gives way to a session that says it too', () => {
+  vi.useFakeTimers();
+  try {
+    const store = createFleetStore();
+    const open = documentOf({ activities: [readingActivity()] });
+    store.receiveDocument('mac', open);
+    store.loseDocument('mac');
+    vi.advanceTimersByTime(LOST_DOCUMENT_MS - 1);
+    store.loseDocument('mac');
+    expect(store.getDocument('mac')).toBe(open);
+    vi.advanceTimersByTime(1);
+    expect(store.getDocument('mac')).toBeUndefined();
+
+    store.receiveDocument('mac', open);
+    store.loseDocument('mac');
+    store.receiveDocument('mac', open);
+    vi.advanceTimersByTime(LOST_DOCUMENT_MS);
+    expect(store.getDocument('mac')).toBe(open);
+    store.receiveDocument('mac', undefined);
+    expect(store.getDocument('mac')).toBeUndefined();
+
+    store.receive(session({ ...PLACE, page: 94, pages: [94, 95] }));
+    store.receiveDocument('mac', open);
+    store.loseDocument('mac');
+    expect(store.getDocument('mac').pages.first).toBe(94);
+    store.receive(session());
+    expect(store.getDocument('mac')).toBeNull();
+    store.reset();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -490,8 +490,12 @@ final class ScreenRemote {
 
     /** Everything one device says it is doing, all its pages at one revision; null when it could not be read. */
     private DeviceActivities activities(String device) throws Exception {
-        Read read = read(device, null);
-        return read == null ? null : read.doing;
+        try {
+            Read read = read(device, null);
+            return read == null ? null : read.doing;
+        } catch (MediaApi.Refused no) {
+            return null;
+        }
     }
 
     /** One device's activities and the revision they are of. */
@@ -506,12 +510,13 @@ final class ScreenRemote {
 
     /**
      * The same after {@code last}: home answers when its revision changes, or after five seconds with the same one,
-     * which is {@code last} again. Null when it could not be read.
+     * which is {@code last} again. Null when it could not be read; home saying no (401, 403, 404) is thrown.
      */
     private Read read(String device, Read last) throws Exception {
         String path = "/" + checked(device) + "/activities?version=1";
         for (int attempt = 0; attempt < 2; attempt++) {
             Http.Reply summary = activityRead(path + (last == null || attempt > 0 ? "" : "&since=" + last.revision));
+            refuse(summary.status);
             if (!summary.ok()) break;
             long revision = new JSONObject(summary.body).getLong("revision");
             if (last != null && revision == last.revision) return last;
@@ -522,6 +527,7 @@ final class ScreenRemote {
                 Http.Reply answer = activityRead(path + "&view=detail&revision=" + revision
                         + (cursor.isEmpty() ? "" : "&cursor=" + ContentPath.encode(cursor)));
                 if (answer.status == 409) break;
+                refuse(answer.status);
                 if (!answer.ok()) return null;
                 JSONObject page = new JSONObject(answer.body);
                 if (page.getLong("revision") != revision || !device.equals(page.getString("deviceId"))
@@ -535,20 +541,31 @@ final class ScreenRemote {
         return null;
     }
 
+    /** This phone may not read it, or there is no such device: an answer, where a lost read is none. */
+    private static void refuse(int status) throws MediaApi.Refused {
+        if (status == 401 || status == 403 || status == 404) throw new MediaApi.Refused("activities", status);
+    }
+
     /**
      * What a screen's remote knows of its activities beside its session: which document is open, and what may be done.
-     * An answer stands this long after the last good read, so one lost read does not take the remote's face away;
-     * after a failed or refused one the next waits {@link #UNREAD_MS}.
+     * An answer stands this long after the first lost read (no answer, or a 5xx), so one does not take the remote's
+     * face away; a refusal ends it at once. After either the next read waits {@link #UNREAD_MS}.
      */
     static final long KEPT_MS = 15_000, UNREAD_MS = 10_000;
 
     private static final class Followed {
         final Read read;
-        final long readAt, nextAt;
-        Followed(Read read, long readAt, long nextAt) {
+        /** When {@code read} was read, or the first loss since. */
+        final long at, nextAt;
+        final boolean lost;
+        /** The session says the document too (its {@code reading} block), so a session without one means it was closed. */
+        volatile boolean saidBySession;
+        Followed(Read read, long at, long nextAt, boolean lost, boolean saidBySession) {
             this.read = read;
-            this.readAt = readAt;
+            this.at = at;
             this.nextAt = nextAt;
+            this.lost = lost;
+            this.saidBySession = saidBySession;
         }
     }
 
@@ -573,18 +590,20 @@ final class ScreenRemote {
     private void addActivities(String device, JSONObject snapshot) throws Exception {
         Followed known = followed.get(device);
         long now = clock.getAsLong();
-        boolean fresh = known != null && known.read != null && now - known.readAt < KEPT_MS;
+        boolean fresh = known != null && known.read != null && now - known.at < KEPT_MS;
         if ((known == null || now >= known.nextAt) && following.add(device)) {
             // After a pause (the remote was closed) nothing is waited for: what is on now is read at once.
             Read last = fresh ? known.read : null;
             aside.execute(() -> {
                 try {
-                    Read read = null;
+                    Read read = null, kept = last;
                     try { read = read(device, last); }
-                    catch (Exception unread) { /* asked again below; the screen's own list of controls stands */ }
+                    catch (MediaApi.Refused no) { kept = null; }
+                    catch (Exception unread) { /* asked again below; what was known stands for a while */ }
                     long at = clock.getAsLong();
-                    followed.put(device, read != null ? new Followed(read, at, at)
-                            : new Followed(last, known == null ? 0 : known.readAt, at + UNREAD_MS));
+                    boolean said = known != null && known.saidBySession;
+                    followed.put(device, read != null ? new Followed(read, at, at, false, said)
+                            : new Followed(kept, known != null && known.lost ? known.at : at, at + UNREAD_MS, true, said));
                 } finally {
                     following.remove(device);
                 }
@@ -592,9 +611,16 @@ final class ScreenRemote {
         }
         if (!fresh) return;
         JSONObject document = known.read.doing.document();
-        // After a lost read the session alone tells the document: the page may have turned since, or it was closed.
-        boolean lost = known.nextAt > known.readAt;
-        if (document != null && !lost) snapshot.put("reading", document);
+        // After a lost read a session that says the document too is the newer word: the page may have turned, or it was closed.
+        if (document != null && !known.lost) known.saidBySession = snapshot.has("reading");
+        if (document != null && !(known.lost && known.saidBySession)) {
+            snapshot.put("reading", document);
+            // Its cover, where the item's picture is drawn from. The session's own is the library's small one.
+            JSONObject item = snapshot.optJSONObject("currentItem");
+            String cover = picture(document.optString("cover", ""));
+            document.remove("cover");
+            if (cover != null && item != null && document.optString("contentId").equals(item.optString("contentId"))) item.put("thumbnail", cover);
+        }
         JSONArray playback = known.read.doing.playbackActions(snapshot.optString("sessionId", ""));
         if (playback != null) snapshot.put("actions", playback);
     }
@@ -1081,9 +1107,14 @@ final class ScreenRemote {
 
     private void absolute(JSONObject item) throws Exception {
         if (item == null || !item.has("thumbnail")) return;
-        String thumb = item.optString("thumbnail", "");
-        if (thumb.startsWith("/") && !thumb.startsWith("//")) item.put("thumbnail", url.apply(thumb));
+        String picture = picture(item.optString("thumbnail", ""));
+        if (picture != null) item.put("thumbnail", picture);
         else item.remove("thumbnail");
+    }
+
+    /** A picture's path on home as an address; null for any other value. */
+    private String picture(String path) {
+        return path.startsWith("/") && !path.startsWith("//") ? url.apply(path) : null;
     }
 
     private JSONObject origin() throws Exception {

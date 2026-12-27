@@ -9,6 +9,9 @@ import { sessionDocumentOf } from "./openDocument.js";
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 
+/** How long the last open document stands after the first lost read. */
+export const LOST_DOCUMENT_MS = 15_000;
+
 export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
   let byDevice = new Map();
   const allSubs = new Set();
@@ -20,6 +23,8 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
   const documents = new Map();
   const sessionDocuments = new Map();
   const documentSubs = new Map(); // deviceId -> Set<fn>
+  const losing = new Map(); // deviceId -> timer, from the first lost read
+  const found = (deviceId) => { clearTimeoutFn(losing.get(deviceId)); losing.delete(deviceId); };
   const documentOn = (deviceId) => documents.get(deviceId) ?? sessionDocuments.get(deviceId)
     ?? (documents.has(deviceId) || sessionDocuments.has(deviceId) ? null : undefined);
   // Keeps the same object while nothing in it changed.
@@ -85,14 +90,24 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       return () => documentSubs.get(deviceId)?.delete(fn);
     },
 
-    /** What an activity read says is open: a document, null for none, undefined when the read failed. */
+    /** What an activity read says is open: a document, null for none, undefined when it may not be read. */
     receiveDocument(deviceId, document) {
+      found(deviceId);
       if (document === undefined) {
         if (!documents.delete(deviceId)) return;
       } else {
         keep(documents, deviceId, document);
       }
       notifyDocument(deviceId);
+    },
+
+    /**
+     * A read was lost (no answer, or a 5xx): the last document stands for a while. A session that says the document
+     * too is the newer word, and takes over at once.
+     */
+    loseDocument(deviceId) {
+      if (!documents.has(deviceId) || sessionDocuments.has(deviceId)) { this.receiveDocument(deviceId, undefined); return; }
+      if (!losing.has(deviceId)) losing.set(deviceId, setTimeoutFn(() => this.receiveDocument(deviceId, undefined), LOST_DOCUMENT_MS));
     },
 
     /** Another viewer: nothing read for the last one stays. */
@@ -179,6 +194,7 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
     reset() {
       for (const t of staleTimers.values()) clearTimeoutFn(t);
       staleTimers.clear();
+      for (const deviceId of [...losing.keys()]) found(deviceId);
       documents.clear();
       sessionDocuments.clear();
       byDevice = new Map();
