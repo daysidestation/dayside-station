@@ -49,7 +49,7 @@ function checkout(onTestFinished) {
       browserEntry: { render: 'AdminPage', resourceType: 'app', scope: 'household', proof: ['session'] } })) });
   const review = pages => write(BASELINE_DIR + '/iam.json', [{ ...permission, owner, authority: 'admin',
     operations: pages.map(page => ({ owner: 'frontend', ...operation(page) })) }]);
-  write(owner + '/api.contract.yml', { owner, version: 1, permissions: [permission], operations: [] });
+  write(owner + '/api.contract.yml', { owner, version: 1, permissions: [{ ...permission, label: 'Open Admin' }], operations: [] });
   frontend(['history']);
   review(['history']);
   return { cwd, push, commit, frontend, review, write, raw, base: commit() };

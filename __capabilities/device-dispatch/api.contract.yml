@@ -2,6 +2,7 @@ version: 1
 owner: __capabilities/device-dispatch
 permissions:
   - id: device.meetings.join
+    label: Join a Zoom meeting on a screen
     serviceId: device
     resourceType: device
     scope: household
@@ -14,6 +15,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: device.meetings.read
+    label: See the Zoom meetings a screen can join
     serviceId: device
     resourceType: device
     scope: household
@@ -26,6 +28,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: tablet.escape.request
+    label: "Leave the tablet's locked app with a parent's OK"
     serviceId: tablet
     resourceType: device
     scope: household
@@ -38,6 +41,7 @@ permissions:
     surfaces: [service]
     proof: [device]
   - id: otp.cards.enroll
+    label: Set up a security code card with a phone
     serviceId: otp
     resourceType: device
     scope: household
@@ -50,6 +54,7 @@ permissions:
     surfaces: [service]
     proof: [device]
   - id: nfc.tags.map
+    label: Map a tag on a phone
     serviceId: nfc
     resourceType: device
     scope: household
@@ -62,6 +67,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: nfc.tags.remove
+    label: Remove a tag on a phone
     serviceId: nfc
     resourceType: device
     scope: household
@@ -74,6 +80,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: nfc.tags.read
+    label: See what a tag does on a phone
     serviceId: nfc
     resourceType: device
     scope: household
@@ -86,6 +93,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: nfc.taps.submit
+    label: Tap a tag with a phone
     serviceId: nfc
     resourceType: device
     scope: household
@@ -98,6 +106,7 @@ permissions:
     surfaces: [service, browser]
     proof: [device, session]
   - id: nfc.household.read
+    label: See the household tags
     serviceId: nfc
     resourceType: household
     scope: household
@@ -110,6 +119,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: nfc.household.map
+    label: Map a household tag
     serviceId: nfc
     resourceType: household
     scope: household
@@ -122,6 +132,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: nfc.household.remove
+    label: Remove a household tag
     serviceId: nfc
     resourceType: household
     scope: household
@@ -133,8 +144,8 @@ permissions:
     callerKinds: [account]
     surfaces: [browser]
     proof: [session]
-  - {"id":"trigger.read","serviceId":"trigger","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
-  - {"id":"trigger.write","serviceId":"trigger","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+  - {"id":"trigger.read","label":"Do what a scanned tag or code is set to do","serviceId":"trigger","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+  - {"id":"trigger.write","label":"Name tags and run voice commands and effects","serviceId":"trigger","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
   - surfaceId: http.device
     channel: http

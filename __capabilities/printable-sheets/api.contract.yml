@@ -2,7 +2,7 @@
 version: 1
 owner: __capabilities/printable-sheets
 permissions:
-- {"id":"sheets.read","serviceId":"sheets","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"sheets.read","label":"Open a sheet of codes to print","serviceId":"sheets","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.sheets
   channel: http

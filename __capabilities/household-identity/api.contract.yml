@@ -8,8 +8,8 @@ components:
     PeopleError: {"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"},"errors":{"type":"array","items":{"type":"object","properties":{"field":{"type":"string"},"message":{"type":"string"}},"required":["field","message"],"additionalProperties":false}}},"required":["code","message"],"additionalProperties":false}
     PeopleGuestAvatar: {"anyOf":[{"anyOf":[{"type":"object","properties":{"kind":{"enum":["user-avatar"]},"userId":{"type":"string"}},"required":["kind","userId"],"additionalProperties":false},{"type":"object","properties":{"kind":{"type":"string"},"id":{"type":"string"}},"required":["kind","id"],"additionalProperties":false}]},{"type":"null"}]}
 permissions:
-- {"id":"admin.people.read","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
-- {"id":"admin.people.write","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.people.read","label":"See household members and named guests","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
+- {"id":"admin.people.write","label":"Add, change or remove named guests","serviceId":"people","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":"admin","relationship":null}
 operations:
 - surfaceId: http.people
   channel: http

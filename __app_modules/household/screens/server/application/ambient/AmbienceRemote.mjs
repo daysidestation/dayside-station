@@ -86,11 +86,9 @@ export class AmbienceRemote {
       for (const pendingDot of this.pending.keys()) this.cancelPending(pendingDot);
       for (const initialDot of this.initials.keys()) this.cancelInitial(initialDot);
       this.suppressed.add(n);
-      if (event === 'double_press') {
-        this.clearArm();
-        await this.enqueue(() => this.dispatchLogged('double'));
-      } else this.clearArm();
-      this.logGesture(action, event === 'double_press' ? 'dispatched' : 'cleared');
+      if (event === 'double_press') this.armTier(n === '1' ? 'active' : 'showtime');
+      else this.clearArm();
+      this.logGesture(action, event === 'double_press' ? 'armed' : 'cleared');
       this.flushDeferred();
       return true;
     }
@@ -108,18 +106,12 @@ export class AmbienceRemote {
     const deviceId = this.selector.device;
     const scene = screen.scene;
     const state = screen.state;
-    if (action === 'double') {
-      if (screen.power !== 'on' || !scene?.ready) return;
-      if (scene.kind === 'media' || scene.kind === 'active') {
-        const result = await this.service.start({deviceId,source:'step-back',tier:'art'});
-        return result?.status || 'failed';
-      }
-      if (scene.kind === 'art') { await this.sessions.input(deviceId,{action:'home',commandId:this.newId()}); return 'sent'; }
-      return 'ignored';
-    }
-    if (action === 'toggle' && screen.power === 'off') {
-      const {tier} = this.status(); const generation = this.armGeneration;
-      const result = await this.service.start({deviceId,source:'remote',tier});
+    const {tier, expiresAt} = this.status();
+    if (action === 'toggle' && (screen.power === 'off' || expiresAt !== null)) {
+      if (screen.power === 'on' && !scene?.ready) return;
+      const generation = this.armGeneration;
+      const source = screen.power === 'on' ? 'remote-switch' : 'remote';
+      const result = await this.service.start({deviceId,source,tier});
       if (result?.status === 'started' && generation === this.armGeneration) this.clearArm();
       return result?.status || 'failed';
     }

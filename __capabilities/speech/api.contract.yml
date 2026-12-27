@@ -2,7 +2,7 @@
 version: 1
 owner: __capabilities/speech
 permissions:
-- {"id":"speech.read","serviceId":"speech","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"speech.read","label":"Have a short line read aloud","serviceId":"speech","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.speech
   channel: http

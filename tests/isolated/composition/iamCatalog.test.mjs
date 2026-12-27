@@ -24,7 +24,7 @@ import { accessModelAuthority } from '#composition/access/accessModelSources.mjs
 const path = '/api/v1/admin/access';
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
 const permission = (id, scope, resourceType, effects, callerKinds = ['account']) => ({
-  id, serviceId: 'nfc', scope, resourceType, effects, defaultRoles: [], sensitive: false,
+  id, label: 'Fixture permission', serviceId: 'nfc', scope, resourceType, effects, defaultRoles: [], sensitive: false,
   resolver: id, callerKinds, surfaces: ['browser'], proof: ['session'],
 });
 const fixturePermissions = [

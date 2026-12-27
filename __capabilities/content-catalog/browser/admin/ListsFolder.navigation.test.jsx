@@ -2,7 +2,7 @@ import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { agendaEditorUrl, agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import ListsIndex from './ListsIndex.jsx';
 import ListsFolder from './ListsFolder.jsx';
@@ -34,14 +34,14 @@ it('warms the filtered row and its neighbors in the original list order', async 
   expect(siblingReads).toEqual([3, 4, 5, 6, 7].map(index => `/api/v1/siblings/plex/folder-${index}`));
 });
 
-function openFolder({ showIndex = false } = {}) {
+function openFolder({ showIndex = false, pageForMissingMenu } = {}) {
   render(<MantineProvider env="test"><MemoryRouter initialEntries={[menus + '/first']}>
     <Link to={menus + '/second'}>Open another folder</Link>
     <Link to={menus}>Browse menus</Link>
     <Link to="/admin/content/lists/watchlists">Browse watchlists</Link>
     <Routes>
       <Route path="/admin/content/lists/:type" element={showIndex ? <ListsIndex /> : <span>Collection</span>} />
-      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} />} />
+      <Route path="/admin/content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} pageForMissingMenu={pageForMissingMenu} />} />
       <Route path="/admin/content/agendas/meeting" element={<span>Agenda</span>} />
     </Routes>
   </MemoryRouter></MantineProvider>);
@@ -230,4 +230,33 @@ it('offers recovery after a missing menu and restores an empty result on retry',
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('No items yet')).toBeInTheDocument();
   expect(screen.queryByText('Could not load the list')).toBeNull();
+});
+
+describe('an address of a menu that is gone', () => {
+  const refuse = status => DaysideAPI.mockRejectedValue(Object.assign(new Error('HTTP ' + status), { status }));
+
+  it('opens the agenda the menu became', async () => {
+    refuse(404);
+    const pageForMissingMenu = vi.fn(async () => '/admin/content/agendas/meeting');
+    openFolder({ pageForMissingMenu });
+    expect(await screen.findByText('Agenda')).toBeInTheDocument();
+    expect(pageForMissingMenu).toHaveBeenCalledWith('first', expect.anything());
+  });
+
+  it.each([['no agenda has its name', async () => null], ['the agendas cannot be read', async () => { throw new Error('offline'); }]])(
+    'says in plain words that it is missing when %s', async (_why, pageForMissingMenu) => {
+      refuse(404);
+      openFolder({ pageForMissingMenu });
+      expect(await screen.findByText(/There is no menu with this name/)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 404/)).toBeNull();
+      expect(screen.getByRole('link', { name: 'Browse agendas' })).toBeInTheDocument();
+    });
+
+  it.each([403, 500])('does not look for an agenda after a %s', async status => {
+    refuse(status);
+    const pageForMissingMenu = vi.fn();
+    openFolder({ pageForMissingMenu });
+    await screen.findByText('Could not load the list');
+    expect(pageForMissingMenu).not.toHaveBeenCalled();
+  });
 });
