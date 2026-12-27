@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { Button } from '@mantine/core';
 import { EntityLink } from './EntityPage.jsx';
+import { ACCESS_HOME } from './accessLinks.js';
+import { useAccessShell } from './accessShell.js';
 import { groupName } from './groups.js';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitWords, roleHolderIds, selectionWords } from './roleSelections.js';
-import { COMMON, REVIEW, VERB } from './words.js';
+import { COMMON, OVERVIEW, PLACE_EDIT, REVIEW, VERB } from './words.js';
 
 const LIST_LIMIT = 12;
 const sameList = (a = [], b = []) => a.length === b.length && a.every(item => b.includes(item));
@@ -172,7 +174,10 @@ function Move({ word, ids }) {
  * cannot be taken back by the person who made it: its commit is red and reads
  * "Hand over", and it is asked twice.
  */
-export function ReviewDock({ change }) {
+export function ReviewDock({ change: given }) {
+  const { lock } = useAccessShell();
+  // While Access is locked nothing is sent from here, whatever the page says of its own change.
+  const change = given && lock ? { ...given, blocked: lockWord(lock) } : given;
   const dock = useRef(null);
   const state = change?.state ?? null;
   // The review is where the next key press belongs: it comes into view and takes the focus, so Tab goes to Publish and a screen reader starts reading it.
@@ -214,7 +219,7 @@ export function ReviewDock({ change }) {
       </div>
     </div>
     <div className="access__actions">
-      <Button size="sm" color={change.danger ? 'red' : undefined} loading={change.busy} onClick={change.onCommit}>{change.commit ?? VERB.publish}</Button>
+      <Button size="sm" color={change.danger ? 'red' : undefined} loading={change.busy} disabled={Boolean(lock)} onClick={change.onCommit}>{change.commit ?? VERB.publish}</Button>
       <Button size="sm" variant="subtle" disabled={change.busy} onClick={change.onCancel}>{VERB.cancel}</Button>
     </div>
   </section>;
@@ -260,9 +265,26 @@ export function policyChange(editing, { roles = editing?.policy?.roles ?? [], na
 /** Why a page has no Edit, in two or three words, for the spot where Edit would be. */
 export const lockWord = lock => (lock ? REVIEW.lockWord[lock.reason] ?? REVIEW.lockWord.other : null);
 
+/**
+ * The lock of the whole of Access, over whatever page is open: why nothing can be changed, and Retry. After a handover it asks
+ * for a new sign-in; `alone` when it stands in place of a page that shows what was read before.
+ */
+export function AccessLock({ lock, onRetry, alone = false }) {
+  if (!lock?.text) return null;
+  const { handover, own, at } = lock;
+  return <div className="access">
+    {alone && <h1 className="access__title">{OVERVIEW.title}</h1>}
+    <p className="access__lock" role="status">
+      {handover && <>{PLACE_EDIT.wasHandedOver} <a href={ACCESS_HOME}>{PLACE_EDIT.signInAgain}</a> {PLACE_EDIT.toSeePlaces} </>}
+      {(!handover || (at && !own && !alone)) && <>{lock.text} <Button size="compact-xs" variant="default" loading={lock.checking} onClick={onRetry}>{COMMON.retry}</Button></>}
+    </p>
+  </div>;
+}
+
 /** The one line that says why the editors on a page are switched off. */
 export function EditingLock({ editing }) {
-  if (!editing?.lock) return null;
+  // The lock of the whole of Access is said once, by the frame.
+  if (!editing?.lock || editing.lock.kept) return null;
   return <p className="access__lock">
     {editing.lock.text}
     {editing.lock.retry && <> <Button size="compact-xs" variant="default" onClick={editing.reload}>{COMMON.retry}</Button></>}

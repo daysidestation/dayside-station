@@ -15,9 +15,10 @@ export function takeCatalogDispatch(req) {
  * `identityOf(req)` gives the verified person, by default the scoped sign-in's. `before(req,
  * method)` may answer in the application's place with `{ status, body }`: the mounting side's
  * own check of every request. `shape(result, method)` adds what the mounting side knows.
+ * `onSaved()` is called when a change was published, before it is answered.
  * Without them the routes are those of an installation with scoped sign-in.
  */
-export function mountAdministration(router, api, { path = '/', includeCatalog = true, identityOf = req => req.authIdentity, before = null, shape = result => result, failed = null } = {}) {
+export function mountAdministration(router, api, { path = '/', includeCatalog = true, identityOf = req => req.authIdentity, before = null, shape = result => result, onSaved = null, failed = null } = {}) {
   const prefix = path === '/' ? '' : path;
   const activation = `${prefix}/activate`;
   if (router.stack.some(layer => layer.route?.path === activation && layer.route.methods.post)) {
@@ -40,6 +41,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
         : method === 'history' ? await api.history(identity, req.query)
         : method === 'inspect' ? await api.inspect(identity, { catalogAvailable: includeCatalog })
         : await api[method](identity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog }), method);
+      if (method === 'activate' && !result.status) onSaved?.();
       const body = method === 'history' && result.code ? { code: result.code } : result;
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(body);
     };

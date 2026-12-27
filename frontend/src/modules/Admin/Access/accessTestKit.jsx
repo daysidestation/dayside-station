@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AccessHome from './AccessHome.jsx';
@@ -14,6 +14,9 @@ import RolePage from './RolePage.jsx';
 import { NewRolePage } from './RoleEditing.jsx';
 import GroupPage, { NewGroupPage } from './GroupPage.jsx';
 import WarningsPage from './WarningsPage.jsx';
+import { AccessLock } from './ChangeReview.jsx';
+import { useAccessLock } from './accessLock.js';
+import { Shell } from './accessShell.js';
 import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
@@ -31,9 +34,18 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
   };
 }
 
+/** What the frame tells of a save and holds as the lock, for a page that a spec shows without the frame. */
+function Saves({ children }) {
+  const [saves, setSaves] = useState(0);
+  const [fresh, setFresh] = useState(null);
+  const held = useAccessLock({ here: 'here', opened: body => setFresh(body) });
+  const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1), ...held, fresh }), [saves, held, fresh]);
+  return <Shell.Provider value={shell}><AccessLock lock={held.lock} onRetry={held.retry} />{children}</Shell.Provider>;
+}
+
 export function inAdmin(element, { at = '/admin/access', path = '/admin/access' } = {}) {
   return <MemoryRouter initialEntries={[at]}><MantineProvider>
-    <Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
+    <Saves><Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes></Saves>
   </MantineProvider></MemoryRouter>;
 }
 

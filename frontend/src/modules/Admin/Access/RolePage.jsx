@@ -10,7 +10,7 @@ import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from '
 import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useNameOf } from './accessShell.js';
+import { useNameOf, useTyped } from './accessShell.js';
 import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -167,8 +167,9 @@ export function RoleView({ data, model = null, editing = null, state = null, edi
 export default function RolePage() {
   const { id } = useParams();
   const resource = useAccessEntity('role', id);
-  const editing = usePolicyEditing({ onPublished: resource.reload });
+  const editing = usePolicyEditing();
   const state = useRoleDraft(editing, id);
+  useTyped(state.count > 0);
   const [edit, setEdit] = useState(false);
   // A publish ends the edit, unless changes not yet reviewed are still in the draft: those stay on screen, in Edit.
   const shownId = useRef(id);
@@ -202,7 +203,7 @@ export default function RolePage() {
   const nameOf = useNameOf();
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
-  return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}
+  return <EntityPage kind="role" id={id} resource={resource}
     dock={<ReviewDock change={change.dock} />}
     head={data => ({ ...roleHead(data, nameOf),
       edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}

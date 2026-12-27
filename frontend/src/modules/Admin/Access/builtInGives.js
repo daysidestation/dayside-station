@@ -6,6 +6,9 @@ import { useAccessEntity } from './useAccessModel.js';
 
 export const BUILT_IN = ['owner', 'admin', 'member'];
 
+// What these three give is in the installed code. No save changes it.
+const FIXED = { follows: false };
+
 /** The ids a role page says the role gives. */
 export const heldIds = role => new Set([...(role.direct ?? []), ...(role.selected ?? []), ...(role.inherited ?? []).map(row => row.id)]);
 
@@ -14,9 +17,9 @@ export const heldIds = role => new Set([...(role.direct ?? []), ...(role.selecte
  * have answered; when one cannot be read the rows come back with `givenBy: null`, and nothing is counted for a role.
  */
 export function useBuiltInGives(tree) {
-  const owner = useAccessEntity('role', 'owner');
-  const admin = useAccessEntity('role', 'admin');
-  const member = useAccessEntity('role', 'member');
+  const owner = useAccessEntity('role', 'owner', FIXED);
+  const admin = useAccessEntity('role', 'admin', FIXED);
+  const member = useAccessEntity('role', 'member', FIXED);
   return useMemo(() => {
     if (!tree) return null;
     const mark = givenBy => ({ ...tree, permissions: (tree.permissions ?? []).map(row => ({ ...row, givenBy: givenBy(row) })) });

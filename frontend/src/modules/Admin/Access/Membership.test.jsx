@@ -57,7 +57,7 @@ it('shows the person’s place as in force today, and lets the owner make a memb
   expect(sent('preview').at(-1)).toEqual({ change: { kind: 'role', personId: 'adult-three', role: 'member' } });
 });
 
-it('reads the page again once the server’s kept list of people has caught up, so the roles shown agree with the new place', async () => {
+it('reads the page again when a new place is saved, and not a second time later', async () => {
   vi.useFakeTimers();
   try {
     person('adult-three');
@@ -67,7 +67,7 @@ it('reads the page again once the server’s kept list of people has caught up, 
     const atOnce = reload.mock.calls.length;
     expect(atOnce).toBeGreaterThan(0);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-    expect(reload.mock.calls.length).toBeGreaterThan(atOnce);
+    expect(reload.mock.calls.length).toBe(atOnce);
   } finally { vi.useRealTimers(); }
 });
 

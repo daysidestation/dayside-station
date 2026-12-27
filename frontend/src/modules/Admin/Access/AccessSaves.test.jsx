@@ -1,0 +1,756 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// The reads are the real ones; only the network is invented. What is saved changes the invented household.
+const api = vi.hoisted(() => vi.fn());
+const respond = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: api, daysideApiResponse: respond }));
+import { answer, currentModel, membershipServer, policyNow, publishFixture, resetFixtures, seedGroups } from './accessFixtures.js';
+import { inAccess, policyServer } from './accessTestKit.jsx';
+import { useAccessLock } from './accessLock.js';
+import { useAccessRead } from './useAccessModel.js';
+import { PROBLEM } from './words.js';
+
+const POLICY = 'api/v1/admin/access';
+const MODEL = `${POLICY}/model`;
+const refusal = status => Object.assign(new Error(`HTTP ${status}`), { status });
+const LONG = 10 * 60_000;
+
+let forced;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  Element.prototype.scrollIntoView ??= () => {};
+  forced = {};
+  api.mockImplementation(async path => {
+    if (forced[path]) return forced[path]();
+    if (path === MODEL) return structuredClone(currentModel());
+    const { status, body } = answer(path);
+    if (status !== 200) throw refusal(status);
+    return structuredClone(body);
+  });
+  const membership = membershipServer(), policy = policyServer();
+  respond.mockImplementation((path, init) => (path.startsWith(`${POLICY}/membership/`) ? membership(path, init) : policy(path, init)));
+});
+afterEach(() => { cleanup(); api.mockReset(); respond.mockReset(); resetFixtures(); vi.useRealTimers(); });
+
+const asked = path => api.mock.calls.filter(([called]) => called === path).length;
+const settle = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+const open = async at => { render(inAccess(at)); await settle(); };
+const click = async element => { await act(async () => { fireEvent.click(element); }); await settle(); };
+const button = name => screen.getByRole('button', { name });
+const pane = name => within(screen.getByRole('navigation', { name }));
+const inPane = (name, id) => pane(name).getAllByRole('link').find(link => link.getAttribute('href').endsWith(`/${id}`))?.textContent ?? null;
+const at = () => screen.getByTestId('address').textContent;
+
+async function makeAdmin() {
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  await click(button('Publish'));
+}
+
+it('shows a role taken from a person after one new read of the summary, and reads it no more', async () => {
+  await open('/admin/access/person/adult-three');
+  expect(asked(MODEL)).toBe(1);
+  const through = () => screen.getByRole('region', { name: 'Gets access through' }).textContent;
+  expect(through()).toMatch(/helper/i);
+  const history = `${POLICY}/history?kind=person&id=adult-three`;
+  expect(asked(history)).toBe(1);
+  await click(button('Edit'));
+  await click(button('Remove role helper'));
+  await click(button('Publish'));
+  expect(asked(MODEL)).toBe(2);
+  expect(asked(history)).toBe(2);
+  expect(through()).not.toMatch(/helper/i);
+  const policies = asked(POLICY);
+  await settle(LONG);
+  expect([asked(MODEL), asked(POLICY), asked(history)]).toEqual([2, policies, 2]);
+});
+
+it('lists a new group beside the page after one new read, though it was saved in two steps', async () => {
+  await open('/admin/access/groups/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } });
+  await click(screen.getByRole('checkbox', { name: 'adult-three' }));
+  await click(screen.getByRole('textbox', { name: 'Role' }));
+  await click(screen.getByRole('option', { name: 'Helper', hidden: true }));
+  await click(button('Review'));
+  expect(inPane('People', 'policy.garden-crew')).toBeNull();
+  await click(button('Publish'));
+  expect(respond.mock.calls.filter(([path]) => path === `${POLICY}/activate`)).toHaveLength(2);
+  expect(asked(MODEL)).toBe(2);
+  expect(inPane('People', 'policy.garden-crew')).toContain('Garden crew');
+  await settle(LONG);
+  expect(asked(MODEL)).toBe(2);
+});
+
+it('shows a new place beside the page after one new read, though the policy’s revision is the same', async () => {
+  await open('/admin/access/person/adult-three');
+  const { revision } = policyNow();
+  expect(inPane('People', 'adult-three')).toContain('Member');
+  await makeAdmin();
+  expect(policyNow().revision).toBe(revision);
+  expect(inPane('People', 'adult-three')).toContain('Administrator');
+  expect(asked(MODEL)).toBe(2);
+  await settle(LONG);
+  expect(asked(MODEL)).toBe(2);
+});
+
+it('opens the page of a new role at once, and lists it', async () => {
+  await open('/admin/access/roles/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Gardener' } });
+  await click(button('Review'));
+  await click(button('Publish'));
+  expect(at()).toBe('/admin/access/role/gardener');
+  expect(inPane('Roles', 'gardener')).toContain('Gardener');
+});
+
+it('takes the answer of the last of two quick saves, and reads nothing late after the page is left', async () => {
+  await open('/admin/access/person/adult-three');
+  const answers = [];
+  forced[MODEL] = () => new Promise(resolve => { const as = structuredClone(currentModel()); answers.push(() => resolve(as)); });
+  await makeAdmin();
+  await click(button('Undo'));
+  await click(button('Publish'));
+  expect(answers).toHaveLength(2);
+  await act(async () => { answers[1](); });
+  await act(async () => { answers[0](); });
+  await settle();
+  expect(inPane('People', 'adult-three')).toContain('Member');
+  delete forced[MODEL];
+  await click(within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name: 'History' }));
+  const before = asked(MODEL);
+  await settle(LONG);
+  expect(asked(MODEL)).toBe(before);
+});
+
+it.each([
+  ['a role', async () => { await click(button('Edit')); await click(button('Remove role helper')); }, async () => { await click(button('Publish')); }, 2],
+  ['a place', async () => { await click(button('Edit')); await click(button('Make an administrator')); }, async () => { await click(button('Publish')); }, 2],
+  ['the ownership', async () => { await click(button('Edit')); await click(button('Hand over ownership')); await click(button('Hand over')); }, async () => { await click(button('Hand over')); }, 1],
+])('tells the frame when %s is saved after its page was left', async (_, prepare, publish, reads) => {
+  await open(`/admin/access/person/${reads === 1 ? 'adult-two' : 'adult-three'}`);
+  await prepare();
+  const real = respond.getMockImplementation();
+  let release;
+  respond.mockImplementation(async (path, init) => { const reply = await real(path, init); if (path.endsWith('/activate')) await new Promise(resolve => { release = resolve; }); return reply; });
+  await publish();
+  await click(within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name: 'History' }));
+  expect(asked(MODEL)).toBe(1);
+  await act(async () => { release(); });
+  await settle(LONG);
+  expect(asked(MODEL)).toBe(reads);
+});
+
+it('reads nothing at all after a handover', async () => {
+  await open('/admin/access/person/adult-two');
+  await click(button('Edit'));
+  await click(button('Hand over ownership'));
+  await click(button('Hand over'));
+  const before = api.mock.calls.length;
+  await click(button('Hand over'));
+  await settle(LONG);
+  expect(respond.mock.calls.at(-1)[0]).toBe(`${POLICY}/membership/activate`);
+  expect(api.mock.calls.length).toBe(before);
+});
+
+it('shows nothing of a summary that is refused later, and keeps it when it only fails', async () => {
+  await open('/admin/access/person/adult-three');
+  forced[MODEL] = () => { throw refusal(503); };
+  await makeAdmin();
+  await settle(LONG);
+  expect(inPane('People', 'adult-three')).toContain('Member');
+  forced[MODEL] = () => { throw refusal(403); };
+  await click(button('Undo'));
+  await click(button('Publish'));
+  expect(inPane('People', 'adult-three')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Access mode/ })).toBeNull();
+});
+
+it('reads the summary once more, and only once, when the policy beside it is newer', async () => {
+  const old = structuredClone(currentModel());
+  const now = { ...policyNow(), revision: old.policyRevision + 1 };
+  forced[MODEL] = () => structuredClone(old);
+  forced[POLICY] = () => structuredClone(now);
+  await open('/admin/access/people');
+  const row = () => document.querySelector('.access-index a[href="/admin/access/person/adult-three"]').closest('tr').textContent;
+  expect(row()).toContain('1 role');
+  expect(row()).not.toContain('Helper');
+  expect(asked(MODEL)).toBe(2);
+  await settle(LONG);
+  expect(asked(MODEL)).toBe(2);
+});
+
+it('never shows the name of a role that was taken away while the summary could not be read', async () => {
+  forced[MODEL] = () => { throw refusal(503); };
+  await open('/admin/access/people');
+  await settle(LONG);
+  publishFixture({ kind: 'revoke', assignmentId: 'assignment.adult-three.helper' });
+  delete forced[MODEL];
+  const seen = [];
+  const watch = new MutationObserver(() => seen.push(document.querySelector('.access-index a[href="/admin/access/person/adult-three"]')?.closest('tr').textContent ?? ''));
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  await click(button(/try again|retry/i));
+  watch.disconnect();
+  expect(seen.some(text => text.includes('adult-three'))).toBe(true);
+  expect(seen.filter(text => text.includes('Helper'))).toEqual([]);
+});
+
+it('hands on nothing of a refused read until it is allowed again, and keeps it through other failures', async () => {
+  const path = `${POLICY}/targets`;
+  const seen = [];
+  let reply = () => ({ round: 1 });
+  forced[path] = () => reply();
+  const { result } = renderHook(() => { const read = useAccessRead(path); seen.push(read.data?.round ?? null); return read; });
+  const again = async next => { reply = next; seen.length = 0; act(() => result.current.reload()); await settle(LONG); };
+  await settle();
+  expect(result.current.data).toEqual({ round: 1 });
+  await again(() => { throw refusal(503); });
+  expect([result.current.data, result.current.error.status]).toEqual([{ round: 1 }, 503]);
+  await again(() => { throw refusal(403); });
+  expect([result.current.data, result.current.error.status]).toEqual([null, 403]);
+  // Asked again after that, the refused answer is not shown while it waits, nor when it fails in another way.
+  await again(() => { throw refusal(503); });
+  expect(seen.filter(Boolean)).toEqual([]);
+  await again(() => ({ round: 2 }));
+  expect(result.current.data).toEqual({ round: 2 });
+  await again(() => { throw refusal(401); });
+  expect(result.current.data).toBeNull();
+});
+
+const changes = () => screen.getByRole('region', { name: 'Changes' });
+const historyOf = (kind, id) => `${POLICY}/history?kind=${kind}&id=${id}`;
+
+it.each([[401, PROBLEM.signIn.title], [403, PROBLEM.notAdmin.title]])('shows none of a person’s changes once their history answers %i', async (status, title) => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  expect(changes().querySelectorAll('li').length).toBeGreaterThan(0);
+  forced[historyOf('person', 'adult-three')] = () => { throw refusal(status); };
+  await click(button('Undo'));
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(changes().querySelectorAll('li')).toHaveLength(0);
+  expect(within(changes()).getByText(title)).toBeTruthy();
+});
+
+it('keeps a person’s changes on screen when their history could not be read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  const rows = changes().querySelectorAll('li').length;
+  forced[historyOf('person', 'adult-three')] = () => { throw refusal(503); };
+  await click(button('Undo'));
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(changes().querySelectorAll('li')).toHaveLength(rows);
+});
+
+it('asks for the whole policy in place of a role’s history only on a server without that address', async () => {
+  const reads = async status => {
+    cleanup();
+    api.mockClear();
+    if (status) forced[historyOf('role', 'helper')] = () => { throw refusal(status); };
+    await open('/admin/access/role/helper');
+    await settle(LONG);
+    return asked(POLICY);
+  };
+  const usual = await reads(null);
+  for (const status of [401, 403, 503]) expect(await reads(status), String(status)).toBe(usual);
+  expect(await reads(404)).toBe(usual + 1);
+});
+
+/** Holds the next publish before the server has it: what is read meanwhile is the state before the save. */
+function slowly() {
+  const real = respond.getMockImplementation();
+  let go;
+  const held = new Promise(resolve => { go = resolve; });
+  respond.mockImplementation(async (path, init) => { if (path.endsWith('/activate')) await held; return real(path, init); });
+  return async () => { await act(async () => { go(); }); await settle(LONG); };
+}
+const bar = name => within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name });
+const removeHelper = async () => { await click(button('Edit')); await click(button('Remove role helper')); };
+
+it.each([
+  ['a role', removeHelper],
+  ['a place (which has no revision)', async () => { await click(button('Edit')); await click(button('Make an administrator')); }],
+])('shows %s changed in the history opened before it was saved', async (_, prepare) => {
+  await open('/admin/access/person/adult-three');
+  await prepare();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('History'));
+  const lines = () => document.querySelectorAll('.access-history__day li').length;
+  const before = lines(), reads = asked(POLICY);
+  expect(before).toBeGreaterThan(0);
+  await release();
+  expect(lines()).toBe(before + 1);
+  expect(asked(POLICY)).toBe(reads + 1);
+});
+
+it('shows it in the overview opened before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('Overview'));
+  const first = () => document.querySelector('.access--overview').textContent;
+  const before = first();
+  await release();
+  expect(first()).not.toBe(before);
+  expect(first()).toContain(policyNow().history.at(-1).sentence);
+});
+
+it('lists a new group on the page of people opened before it was saved', async () => {
+  await open('/admin/access/groups/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } });
+  await click(screen.getByRole('checkbox', { name: 'adult-three' }));
+  await click(button('Review'));
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('People'));
+  const groups = () => screen.getByRole('region', { name: 'Groups' }).textContent;
+  expect(groups()).not.toContain('Garden crew');
+  await release();
+  expect(groups()).toContain('Garden crew');
+});
+
+it('follows it on the page of a role opened before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('Roles'));
+  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  const holders = () => screen.getByRole('region', { name: 'Who has it' }).textContent;
+  expect(holders()).toContain('adult-three');
+  await release();
+  expect(holders()).not.toContain('adult-three');
+});
+
+it('shows a new place on the same person’s page, opened again before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('People'));
+  await click(document.querySelector('.access-index a[href="/admin/access/person/adult-three"]'));
+  await settle(LONG);
+  const place = () => document.querySelector('.access-through__row--place .access-through__name').textContent;
+  expect(place()).toBe('Member');
+  const reads = asked(`${POLICY}/membership`);
+  await release();
+  expect(place()).toBe('Administrator');
+  expect(asked(`${POLICY}/membership`)).toBe(reads + 1);
+});
+
+it('reads again after a save what it changes, and only that', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  await settle(LONG);
+  api.mockClear();
+  await click(button('Publish'));
+  await settle(LONG);
+  const again = api.mock.calls.map(([path]) => path).filter(path => !path.includes('/refusals'));
+  expect([...new Set(again)].sort()).toEqual([POLICY, historyOf('person', 'adult-three'), `${POLICY}/membership`, MODEL, `${POLICY}/principals/person/adult-three?sources=branch`].sort());
+  // The policy twice: for the page, and for the groups in the pane beside it.
+  expect(again.length).toBeLessThanOrEqual(7);
+});
+
+it.each([
+  ['answered 503', () => { throw refusal(503); }],
+  ['has not been answered', () => new Promise(() => {})],
+])('lists a new group beside the page when the first summary %s', async (_, first) => {
+  forced[MODEL] = first;
+  await open('/admin/access/groups/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } });
+  await click(screen.getByRole('checkbox', { name: 'adult-three' }));
+  await click(button('Review'));
+  delete forced[MODEL];
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(inPane('People', 'policy.garden-crew')).toContain('Garden crew');
+});
+
+it('reads the policy once after a change published on the history page itself', async () => {
+  await open('/admin/access/history?rev=receipt-3');
+  await click(button('Restore'));
+  const reads = asked(POLICY);
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(asked(POLICY)).toBe(reads + 1);
+});
+
+const placeNow = () => document.querySelector('.access-through__row--place .access-through__name').textContent;
+
+it('shows a new place on the page as soon as it is saved, before anything is read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const never = () => new Promise(() => {});
+  for (const path of [MODEL, POLICY, `${POLICY}/membership`, `${POLICY}/principals/person/adult-three?sources=branch`]) forced[path] = never;
+  await click(button('Publish'));
+  expect(placeNow()).toBe('Administrator');
+});
+
+it('goes by the household’s own list once that is read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const old = structuredClone(answer(`${POLICY}/membership`).body);
+  forced[`${POLICY}/membership`] = () => structuredClone(old);
+  await click(button('Publish'));
+  expect(placeNow()).toBe('Member');
+});
+
+it('after a handover offers no Edit, shows no old places beside the page, and says to sign in again', async () => {
+  await open('/admin/access/person/adult-two');
+  expect(inPane('People', 'adult-one')).toContain('Owner');
+  await click(button('Edit'));
+  await click(button('Hand over ownership'));
+  await click(button('Hand over'));
+  await click(button('Hand over'));
+  expect(placeNow()).toBe('Owner');
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: 'People' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Sign in again' })).toBeTruthy();
+});
+
+/** Refuses what the editors send. `reads` is what the policy's own read answers after that: a status, or a function that answers. */
+function refuse(status, reads = status) {
+  const real = respond.getMockImplementation();
+  respond.mockImplementation(async (path, init) => {
+    if (/\/(preview|activate)$/.test(path)) return new Response(JSON.stringify({ code: 'forbidden' }), { status });
+    if (path === POLICY && typeof reads === 'function') return reads();
+    return path === POLICY && reads !== 200 ? new Response('{}', { status: reads }) : real(path, init);
+  });
+  return () => respond.mockImplementation(real);
+}
+const nameField = () => screen.getByRole('textbox', { name: /^Name/ });
+const typeName = async name => { await act(async () => { fireEvent.change(nameField(), { target: { value: name } }); }); };
+
+it.each([['role', 401], ['role', 403], ['group', 401], ['group', 403]])('locks a new %s after a %i and keeps what was typed, until this sign-in may change it again', async (kind, status) => {
+  await open(`/admin/access/${kind}s/new`);
+  await typeName('Garden crew');
+  const allow = refuse(status);
+  await click(button('Review'));
+  expect(screen.getAllByText(status === 401 ? /sign-in has ended/ : /This sign-in cannot/).length).toBeGreaterThan(0);
+  expect(nameField().value).toBe('Garden crew');
+  expect(nameField().disabled).toBe(true);
+  await click(button('Close'));
+  expect(button('Review').disabled).toBe(true);
+  expect(screen.getByRole('group', { name: 'Changes not yet published' }).textContent).toContain(status === 401 ? 'Signed out' : 'Administrators only');
+  await click(button('Retry'));
+  expect(nameField().disabled).toBe(true);
+  allow();
+  await click(button('Retry'));
+  expect(nameField().value).toBe('Garden crew');
+  expect(nameField().disabled).toBe(false);
+  expect(button('Review').disabled).toBe(false);
+});
+
+it('locks a new role when its publish is refused, and keeps what was typed', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Gardener');
+  await click(button('Review'));
+  refuse(403);
+  await click(button('Publish'));
+  expect(nameField().value).toBe('Gardener');
+  expect(nameField().disabled).toBe(true);
+});
+
+it('does not lock the editor when only the one change is refused', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Gardener');
+  refuse(403, 200);
+  await click(button('Review'));
+  await click(button('Close'));
+  expect(nameField().value).toBe('Gardener');
+  expect(nameField().disabled).toBe(false);
+  expect(button('Review').disabled).toBe(false);
+});
+
+it.each([401, 403])('offers no change of a person any more once a change of place answers %i', async status => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(status);
+  forced[`${POLICY}/membership`] = () => { throw refusal(status); };
+  await click(button('Make an administrator'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Nothing was changed/);
+  expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
+  expect(button('Remove role helper').disabled).toBe(true);
+});
+
+it('carries nothing published on one person’s page to the next, and empties the search', async () => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  expect(screen.getByText(/is now an administrator/)).toBeTruthy();
+  const search = () => screen.getByRole('searchbox', { name: 'Search access' });
+  fireEvent.change(search(), { target: { value: 'adult' } });
+  await click(pane('People').getAllByRole('link').find(link => link.getAttribute('href').endsWith('/adult-two')));
+  expect(at()).toBe('/admin/access/person/adult-two');
+  expect(screen.queryByText(/is now an administrator/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(search().value).toBe('');
+});
+
+const EDITORS = [
+  ['a new role', '/admin/access/roles/new', async () => {}],
+  ['a new group', '/admin/access/groups/new', async () => {}],
+  ['an existing role', '/admin/access/role/helper', async () => { await click(button('Edit')); }],
+];
+const down = () => { throw new TypeError('Failed to fetch'); };
+const readOnly = () => new Response(JSON.stringify({ ...policyNow(), canChange: false }), { status: 200 });
+const isLocked = () => { expect([nameField().value, nameField().disabled]).toEqual(['Garden crew', true]); };
+const isOpen = () => { expect([nameField().value, nameField().disabled, button('Review').disabled]).toEqual(['Garden crew', false, false]); };
+
+it.each(EDITORS.flatMap(([what, url, begin]) => [
+  ['the policy cannot be read (503)', 503, /could not be read just now/],
+  ['nothing answers', down, /could not be read just now/],
+  ['the policy is read and may not be changed', readOnly, /cannot change it/],
+].map(([when, reads, said]) => [what, when, url, begin, reads, said])))('keeps %s locked after a 403 when %s', async (_what, _when, url, begin, reads, said) => {
+  await open(url);
+  await begin();
+  await typeName('Garden crew');
+  refuse(403, reads);
+  await click(button('Review'));
+  isLocked();
+  expect(document.querySelector('.access__lock').textContent).toMatch(said);
+  await click(button('Close'));
+  expect(button('Review').disabled).toBe(true);
+  await click(button('Retry'));
+  isLocked();
+});
+
+it.each(EDITORS)('opens %s after a 401 only when the read that Retry asked for says so', async (_what, url, begin) => {
+  await open(url);
+  await begin();
+  await typeName('Garden crew');
+  const answers = [];
+  const works = respond.getMockImplementation();
+  refuse(401, () => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+  await click(button('Review'));
+  await click(button('Close'));
+  isLocked();
+  const retry = () => within(document.querySelector('.access__lock')).getByRole('button');
+  const good = () => new Response(JSON.stringify(policyNow()), { status: 200 });
+  // Held: locked, and a second press asks nothing more.
+  await click(retry());
+  await click(retry());
+  expect(answers).toHaveLength(1);
+  isLocked();
+  await act(async () => { answers[0].resolve(new Response('{}', { status: 503 })); });
+  await settle();
+  isLocked();
+  // No answer in time: locked, asked again, and the late good answer of the first opens nothing.
+  await click(retry());
+  await settle(LONG);
+  isLocked();
+  await click(retry());
+  expect(answers).toHaveLength(3);
+  await act(async () => { answers[1].resolve(good()); });
+  await settle();
+  isLocked();
+  respond.mockImplementation(works);
+  await act(async () => { answers[2].resolve(good()); });
+  await settle();
+  isOpen();
+});
+
+it('stays locked, with what was typed, when an older read of the policy arrives', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Garden crew');
+  const real = respond.getMockImplementation();
+  let late;
+  forced[POLICY] = () => new Promise(resolve => { const old = structuredClone(policyNow()); late = () => resolve(old); });
+  respond.mockImplementation(async path => new Response('{}', { status: path.endsWith('/preview') ? 409 : 200 }));
+  await click(button('Review'));
+  await click(button('Close'));
+  respond.mockImplementation(real);
+  refuse(401);
+  await click(button('Review'));
+  isLocked();
+  await act(async () => { late(); });
+  await settle();
+  isLocked();
+});
+
+it.each([[401, 401], [403, 403], [403, 503]])('closes the place too when a role change answers %i and the policy’s own read %i', async (status, reads) => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  expect(button('Hand over ownership')).toBeTruthy();
+  refuse(status, reads);
+  await click(button('Remove role helper'));
+  expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hand over ownership' })).toBeNull();
+  // And on the next page opened, until a fresh read allows it.
+  await click(bar('Roles'));
+  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+});
+
+const tick = async name => { await click(screen.getByRole('checkbox', { name })); };
+// Every page that sends a change, and how one is sent there. A page that writes and is missing here is found by the spec after this one.
+const WRITERS = [
+  ['a person', '/person/adult-three', async () => { await click(button('Edit')); }, async () => { await click(button('Remove role helper')); }],
+  ['a person’s place', '/person/adult-three', async () => { await click(button('Edit')); }, async () => { await click(button('Make an administrator')); }],
+  ['a role', '/role/helper', async () => { await click(button('Edit')); await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a role with content limits', '/role/reader', async () => { await click(button('Edit')); await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a new role', '/roles/new', async () => { await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a group', '/group/policy.weekend-helpers', async () => { await click(button('Edit')); await tick(/adult-two/); }, async () => { await click(button('Review')); }],
+  ['a new group', '/groups/new', async () => { await typeName('Garden crew'); await tick('adult-three'); }, async () => { await click(button('Review')); }],
+  ['a screen', '/screen/screen-a', async () => { await click(button('Edit')); await tick('Fitness'); await click(button('Review')); }, async () => { await click(button('Publish')); }],
+  ['the history', '/history?rev=receipt-3', async () => {}, async () => { await click(button('Restore')); }],
+  ['the mode', '', async () => { await click(button('Off')); }, async () => { await click(within(screen.getByRole('dialog')).getByRole('button', { name: /Off/ })); }],
+];
+// What may still be used while Access is locked: it changes only what is shown. Anything else that is open fails the spec.
+const LOOKING = /^(Retry|Close|Cancel|Expand all|Collapse all|24 hours|3 days|7 days|Everything|People|Roles|Screens|Groups|Filter .*|Search .*|Show .*|Next.*|Previous.*)$/i;
+const nameOfControl = node => node.getAttribute('aria-label') || node.labels?.[0]?.textContent || node.textContent || node.outerHTML.slice(0, 200);
+const openControls = () => [...document.querySelectorAll('.access-shell__page :is(button, input, select, textarea), .access-bar__mode, [role="dialog"] button')]
+  .filter(node => !node.disabled && node.type !== 'hidden' && !node.matches('[aria-expanded]:not([aria-haspopup])')).map(nameOfControl).filter(name => !LOOKING.test(name.trim()));
+
+it.each(WRITERS)('leaves nothing that changes anything open on %s once this sign-in has ended', async (_what, url, prepare, sends) => {
+  seedGroups();
+  await open('/admin/access' + url);
+  await settle();
+  await prepare();
+  const real = respond.getMockImplementation();
+  respond.mockImplementation(async (path, init) => (path.endsWith('/screens') ? real(path, init) : new Response('{}', { status: 401 })));
+  await sends();
+  await settle();
+  expect(document.querySelector('.access__lock').textContent).toMatch(/This sign-in has ended/);
+  const close = screen.queryByRole('button', { name: 'Close' });
+  if (close) await click(close);
+  // A dialog that closed is gone after its transition.
+  await settle(1000);
+  expect(openControls()).toEqual([]);
+  // And nothing is sent, whatever is pressed.
+  const sent = respond.mock.calls.length;
+  for (const node of document.querySelectorAll('.access-shell__page button')) if (!LOOKING.test(nameOfControl(node).trim())) await click(node);
+  expect(respond.mock.calls.slice(sent).filter(([, init]) => init?.method === 'POST')).toEqual([]);
+});
+
+it('offers no Edit and nothing new on any list once this sign-in has ended', async () => {
+  seedGroups();
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(401);
+  await click(button('Remove role helper'));
+  for (const [name, path] of [['Roles', '/admin/access/roles'], ['Screens', '/admin/access/screens'], ['People', '/admin/access/people'], ['Permissions', '/admin/access/permissions']]) {
+    await click(bar(name));
+    expect(at()).toBe(path);
+    expect([...document.querySelectorAll('.access-shell a')].filter(link => /[?&](edit|give)=|\/new$/.test(link.getAttribute('href'))).map(link => link.getAttribute('href'))).toEqual([]);
+  }
+});
+
+it('sends every change of Access through the one function that goes by the lock', () => {
+  const here = new URL('.', import.meta.url);
+  const files = readdirSync(here).filter(name => /\.jsx?$/.test(name) && !/test|fixture|Fixtures/i.test(name));
+  const raw = files.filter(name => /daysideApiResponse|DaysideAPI|\bfetch\(|sendAccess/.test(readFileSync(new URL(name, here), 'utf8')));
+  // ScreenAreas reads its pairing records with a POST, useNewGroup reads the policy; accessShell hands the function on.
+  expect(raw.sort()).toEqual(['ScreenAreas.jsx', 'accessLock.js', 'accessShell.js', 'useNewGroup.js']);
+  expect(readFileSync(new URL('ScreenAreas.jsx', here), 'utf8').match(/daysideApiResponse\(/g)).toHaveLength(1);
+  expect(readFileSync(new URL('useNewGroup.js', here), 'utf8')).not.toMatch(/method:/);
+  const writers = files.filter(name => /\bwrite\(/.test(readFileSync(new URL(name, here), 'utf8')));
+  expect(writers.sort()).toEqual(['ModeControl.jsx', 'ScreenAreas.jsx', 'accessLock.js', 'useMembership.js', 'usePolicyEditing.js'].sort());
+});
+
+it('does not lock Access for a 403 about one change of place, and says that refusal', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, 200);
+  await click(button('Make an administrator'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Nothing was changed/);
+  await click(button('Close'));
+  expect(document.querySelector('.access-shell__page > .access .access__lock')).toBeNull();
+  expect(button('Make an administrator')).toBeTruthy();
+  expect(button('Remove role helper').disabled).toBe(false);
+});
+
+it.each([['the policy', POLICY], ['the places', `${POLICY}/membership`]])('closes roles and place together when the read of %s is answered 401', async (_what, path) => {
+  forced[path] = () => { throw refusal(401); };
+  await open('/admin/access/person/adult-three');
+  for (const name of ['Edit', 'Make an administrator', 'Hand over ownership']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(document.querySelectorAll('.access__lock')).toHaveLength(1);
+  delete forced[path];
+  await click(button('Retry'));
+  await click(button('Edit'));
+  expect(button('Remove role helper').disabled).toBe(false);
+  expect(button('Hand over ownership')).toBeTruthy();
+});
+
+it('keeps the 401 of an earlier read of the places, though the check of an earlier 403 says the policy may be changed', async () => {
+  let places, checked;
+  forced[`${POLICY}/membership`] = () => new Promise((resolve, reject) => { places = reject; });
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, () => new Promise(resolve => { checked = () => resolve(new Response(JSON.stringify(policyNow()), { status: 200 })); }));
+  await click(button('Remove role helper'));
+  await act(async () => { places(refusal(401)); });
+  await settle();
+  await act(async () => { checked(); });
+  await settle();
+  expect(document.querySelector('.access__lock').textContent).toMatch(/This sign-in has ended/);
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove role helper' })?.disabled ?? true).toBe(true);
+});
+
+// What happens, in order, and what stands at the end. `good`/`bad`N answers the Nth read of the policy, counted from 1.
+it.each([
+  ['403 good1', null],
+  ['403 401 good1', 'signedOut'],
+  ['403 401 bad1', 'signedOut'],
+  ['403 lost good1', 'refused'],
+  ['403 handover good1', 'handover'],
+  ['403 handover bad1', 'handover'],
+  ['403 403 good1', 'checking'],
+  ['403 403 good2 bad1', null],
+  ['403 403 bad2 good1', 'unavailable'],
+  ['403 good1 401', 'signedOut'],
+  ['401 403', 'signedOut'],
+  ['401 lost', 'signedOut'],
+  ['401 retry good1', null],
+  ['401 retry 401 good1', 'signedOut'],
+  ['401 retry 403 good1', 'signedOut'],
+  ['401 retry 403 retry good1', 'signedOut'],
+  ['401 retry 403 retry good2 bad1', null],
+  ['401 retry moved good1', null],
+  ['401 handover', 'handover'],
+  ['handover 401', 'handover'],
+  ['handover 403', 'handover'],
+  ['handover retry 401 good1', 'handover'],
+  ['handover retry bad1', 'handover'],
+  ['handover retry good1', null],
+])('after %s the lock is %s', async (events, expected) => {
+  const answers = [];
+  respond.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+  const { result } = renderHook(() => useAccessLock({ here: '/here', opened() {} }));
+  const happens = {
+    401: () => void result.current.refused(401), 403: () => void result.current.refused(403), lost: () => void result.current.refused(403, 'again'),
+    handover: () => result.current.leave(true), retry: () => void result.current.retry(), moved: () => result.current.moved(),
+  };
+  for (const event of events.split(' ')) {
+    const [, how, nth] = /^(good|bad)(\d)$/.exec(event) ?? [];
+    await act(async () => {
+      if (how) answers[nth - 1](how === 'good' ? new Response(JSON.stringify(policyNow()), { status: 200 }) : new Response('{}', { status: 503 }));
+      else happens[event]();
+    });
+    await settle();
+  }
+  const { lock } = result.current;
+  expect(lock?.handover ? 'handover' : lock?.reason ?? null).toBe(expected);
+});
+
+it('leaves Off its own words, and locks nothing for it', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, () => new Response(JSON.stringify({ ...policyNow(), mode: 'off', canChange: false }), { status: 200 }));
+  await click(button('Remove role helper'));
+  expect(screen.queryByText(/Retry asks again/)).toBeNull();
+  await click(button('Close'));
+  // The check's answer is what is now so, at the same revision: roles are closed for Off, the place is not the policy's.
+  expect(screen.getByText(/The station is in Off/)).toBeTruthy();
+  expect(button('Remove role helper').disabled).toBe(true);
+  const sent = respond.mock.calls.length;
+  await click(button('Remove role helper'));
+  expect(respond.mock.calls).toHaveLength(sent);
+  expect(button('Make an administrator').disabled).toBe(false);
+});

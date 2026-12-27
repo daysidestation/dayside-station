@@ -101,9 +101,11 @@ export function rolesGiving(roles, leaves) {
 
 /** Giving a branch to a role: the role is chosen here, and its Edit opens with the pattern ticked, for review there. */
 function GiveToRole({ path, leaves, policy }) {
+  const { lock } = useAccessShell();
   const roles = (policy.data?.roles ?? []).filter(role => role.definition && !ROLE_ORDER.includes(role.id));
   const [roleId, setRoleId] = useState('');
   const picked = roleId || roles[0]?.id || '';
+  if (lock) return null;
   if (!path) return <p className="access__job">{TREE.giveParts}</p>;
   if (!leaves.some(reachable)) return <p className="access__job">{TREE.giveNone}</p>;
   if (!policy.data) return <p className="access__job">{policy.error ? TREE.giveUnreadable : ''}</p>;

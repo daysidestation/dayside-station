@@ -234,10 +234,30 @@ it('says so when the screen changed somewhere else, was refused, or could not be
     await click(screen.getByRole('button', { name: 'Publish' }));
     expect([status, screen.getByRole('alert').textContent]).toEqual([status, expect.stringMatching(said)]);
     expect(sent('screens')).toHaveLength(status === 409 ? 2 : 1);
-    // What the screen has is unchanged.
-    expect(part('Gets access through').queryByText('Media')).toBeNull();
+    // What the screen has is unchanged; a refusal keeps what was chosen, still in Edit.
+    if ([401, 403].includes(status)) expect(screen.getByRole('checkbox', { name: 'Media' }).checked).toBe(true);
+    else expect(part('Gets access through').queryByText('Media')).toBeNull();
     cleanup(); respond.mockReset();
   }
+});
+
+it('keeps the chosen areas locked after a 401, and opens them only once a fresh read of the policy allows it', async () => {
+  await shared('tablet-b', {}, { areas: [401, null] });
+  await edit();
+  await click(screen.getByRole('checkbox', { name: 'Media' }));
+  await click(bar().getByRole('button', { name: 'Review' }));
+  await click(screen.getByRole('button', { name: 'Publish' }));
+  await click(screen.getByRole('button', { name: 'Close' }));
+  const media = () => screen.getByRole('checkbox', { name: 'Media' });
+  const locked = () => expect([media().checked, media().disabled, bar().getByRole('button', { name: 'Review' }).disabled]).toEqual([true, true, true]);
+  locked();
+  const works = respond.getMockImplementation();
+  respond.mockImplementation(async () => new Response('', { status: 503 }));
+  await click(screen.getByRole('button', { name: 'Retry' }));
+  locked();
+  respond.mockImplementation(works);
+  await click(screen.getByRole('button', { name: 'Retry' }));
+  expect([media().checked, media().disabled]).toEqual([true, false]);
 });
 
 it('offers no Edit, with the reason, when the areas cannot be changed from here', async () => {
@@ -248,11 +268,11 @@ it('offers no Edit, with the reason, when the areas cannot be changed from here'
   expect(respond).not.toHaveBeenCalled();
   cleanup();
   for (const [status, said] of [[403, /This sign-in cannot change a screen’s areas\. It takes an administrator who has signed in; the house network alone is not enough/],
-    [401, /Sign in as an administrator/], [404, /does not offer its pairing records to Admin/], [503, /pairing record could not be read just now/]]) {
+    [401, /This sign-in has ended/], [404, /does not offer its pairing records to Admin/], [503, /pairing record could not be read just now/]]) {
     await shared('screen-a', {}, { screens: [status, null] });
     expect(screen.getByText(said)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.getByText('Read only here')).toBeTruthy();
+    expect(screen.getByText(status === 401 ? 'Signed out' : 'Read only here')).toBeTruthy();
     // The areas the model knows are still shown.
     expect(part('Gets access through').getByText('look and use')).toBeTruthy();
     cleanup(); respond.mockReset();

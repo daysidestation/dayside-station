@@ -12,10 +12,11 @@ import { besideOf } from './AccessLayout.jsx';
 
 afterEach(() => { cleanup(); resource.mockReset(); vi.useRealTimers(); });
 const open = (at, overrides) => {
-  resource.mockImplementation(fixtureResource(overrides));
+  resource.mockImplementation(fixtureResource({ ...model(), ...overrides }));
   return render(inAccess(at));
 };
-const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, ...changes } });
+// Of the same revision as the saved policy read beside it.
+const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, policyRevision: 4, ...changes } });
 const page = () => document.querySelector('.access--list');
 const asked = () => resource.mock.calls.map(([path]) => path);
 

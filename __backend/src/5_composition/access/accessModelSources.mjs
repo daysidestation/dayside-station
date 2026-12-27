@@ -197,6 +197,8 @@ export function createAccessModelSources({
   let advise = null;
   let fixed = null;
   let kept = null;
+  // Counts what was forgotten: a model whose reading began before that is not kept.
+  let turn = 0;
   const complain = (event, error) => logger?.error?.(event, { error: error.message });
 
   // The contracts and the routes do not change while the server runs. Without the
@@ -274,17 +276,27 @@ export function createAccessModelSources({
     };
   }
 
+  function forget() {
+    turn += 1;
+    kept = null;
+    fixed?.runtime.forgetKept();
+  }
+
   return {
     /** The route survey, once the server has assembled its routes. */
     setAdvise(survey) { advise = survey; },
+    /** After a save: the next question is answered from the files. Only what is shown, never what decides. */
+    forget,
     /** The household this installation's model describes. */
     householdId: () => configService.getDefaultHouseholdId(),
     /** The model as it stands. Kept for a few seconds: one page asks several questions. */
     async model({ fresh = false } = {}) {
       // Scoped warnings must reflect a membership edit on the very next read.
-      if (!fresh && kept && clock() - kept.at < keepMs) return kept.model;
+      if (fresh) forget();
+      if (kept && clock() - kept.at < keepMs) return kept.model;
+      const mine = turn;
       const model = createAccessModel(await read());
-      kept = { at: clock(), model };
+      if (mine === turn) kept = { at: clock(), model };
       return model;
     },
   };
