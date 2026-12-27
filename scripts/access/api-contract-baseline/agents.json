@@ -184,5 +184,44 @@
     "effects": ["read","write"],
     "serviceId": "agents",
     "authority": "admin"
+  },
+  {
+    "id": "agents.paged-media-toc.run-background.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/paged-media-toc/run-background","variant":"","operationId":"agents.paged-media-toc.run-background.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.paged-media-toc.run-stream.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/paged-media-toc/run-stream","variant":"","operationId":"agents.paged-media-toc.run-stream.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": "admin"
+  },
+  {
+    "id": "agents.paged-media-toc.run.write",
+    "resourceType": "person",
+    "scope": "person",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.agents","channel":"http","operation":"POST /api/v1/agents/paged-media-toc/run","variant":"","operationId":"agents.paged-media-toc.run.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "agents",
+    "authority": "admin"
   }
 ]

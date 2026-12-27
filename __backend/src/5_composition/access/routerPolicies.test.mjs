@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { policyForHttp, selectHttpContract } from './routerPolicies.mjs';
+import { agentBinding } from './agentDispatch.mjs';
 
 describe('HTTP router policies', () => {
   it.each([
@@ -90,6 +91,21 @@ describe('HTTP router policies', () => {
     expect(list).toMatchObject({ kind: 'data', scope: 'household', authority: 'admin' });
     expect(release).toMatchObject({ kind: 'command', scope: 'household', authority: 'admin' });
     expect(release.callerKinds).toEqual(['account']);
+  });
+
+  it('binds only the three reviewed indexer commands to the administrator’s own agent memory', () => {
+    const base = '/api/v1/agents/paged-media-toc/';
+    for (const name of ['run', 'run-stream', 'run-background']) {
+      const path = base + name, policy = policyForHttp('POST', path);
+      expect(policy).toMatchObject({ id: 'agents.paged-media-toc.' + name + '.write',
+        kind: 'command', authority: 'admin', scope: 'person', delegated: true, callerKinds: ['account'] });
+      expect(agentBinding(path, policy)({ body: { context: { userId: 'admin' } } })).toBe('admin');
+      expect(agentBinding(path, { ...policy, authority: null })).toBe(false);
+      expect(agentBinding(path, { ...policy, id: 'agents.echo.run.write' })).toBe(false);
+      expect(agentBinding(path, policyForHttp('GET', path))).toBe(false);
+      expect(agentBinding(path + '/extra', policy)).toBe(false);
+      expect(agentBinding(path.replace('paged-media-toc', 'unknown'), policy)).toBe(false);
+    }
   });
 
   it('a phone mix command is governed like a phone volume command', () => {

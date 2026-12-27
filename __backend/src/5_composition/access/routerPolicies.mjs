@@ -134,6 +134,18 @@ const fitnessOperations = new Set(['debug', 'fingerprints', 'kiosk_screenshot', 
 // `mix`: a screen's audio mix (__capabilities/audio-mix); GET /:id/mix is its status.
 const deviceControl = new Set(['on', 'off', 'toggle', 'screen', 'load', 'audio', 'volume', 'mix']);
 
+// The same exact list selects the action and binds it to the owner's memory.
+// The indexer also updates a shared library, so it requires an administrator.
+export function nativeAgentRun(path) {
+  const match = /^\/api\/v1\/agents\/(echo|health-coach|lifeplan-guide|paged-media-toc)\/(run(?:-stream|-background)?)$/.exec(path);
+  if (!match) return null;
+  const [, agent, operation] = match;
+  return policy('agents', 'command', {
+    action: 'agents.' + agent + '.' + operation, scope: 'person', delegated: true,
+    authority: agent === 'paged-media-toc' ? 'admin' : null,
+  });
+}
+
 /** Resolve the assembled Express route declaration, including its mount prefix. */
 export function policyForHttp(method, path) {
   if (typeof path !== 'string' || !path.startsWith('/') || /[?#%\\\s]|\/\//.test(path)) return null;
@@ -339,10 +351,8 @@ export function policyForHttp(method, path) {
     if (read && (!group || (group === ':agentId' && route === 'assignments' && !detail))) {
       return policy(family, kind, { action: route ? 'agents.assignments' : 'agents.list', authority: 'admin' });
     }
-    if (['echo', 'health-coach', 'lifeplan-guide'].includes(group)
-        && ['run', 'run-stream', 'run-background'].includes(route) && !detail && method === 'POST') {
-      return policy(family, kind, { action: 'agents.' + group + '.' + route, scope: 'person', delegated: true });
-    }
+    const execution = method === 'POST' && nativeAgentRun(path);
+    if (execution) return execution;
     if (path === '/api/v1/agents/:agentId/assignments/:assignmentId/run' && method === 'POST') {
       return policy(family, kind, { action: 'agents.assignment', scope: 'person', authority: 'admin', delegated: true });
     }

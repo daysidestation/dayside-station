@@ -55,7 +55,7 @@ struct ReadingPlace: Equatable {
 }
 
 /// Finds the household screen that is showing a document and sends it reading commands.
-/// Works for any screen whose activities have an open document, whatever kind of device it is.
+/// Works for any screen whose activities or session have an open document, whatever kind of device it is.
 @MainActor final class ReadingControl: ObservableObject {
     static let interval: TimeInterval = 4
     /// A shortcut trusts what was last seen for this long before it looks again.
@@ -73,9 +73,36 @@ struct ReadingPlace: Equatable {
 
         var device: String { screenId ?? id }
 
+        /// What the screen says it takes. Everything, when it never said.
+        var actions: [ReadingAction] {
+            guard let capabilities else { return ReadingAction.allCases }
+            return ReadingAction.allCases.filter { (capabilities.reading ?? []).contains($0.word) }
+        }
+
         /// The list can leave a browser screen's connection out, and its activities settle it.
         /// Any other screen that is showing a document is listed as connected.
         var mayRead: Bool { (online ?? id.hasPrefix("browser:")) && (capabilities.map { !($0.reading ?? []).isEmpty } ?? true) }
+    }
+
+    /// A document on a screen, from whichever report has it.
+    private struct Document {
+        let title: String?
+        let pages: [Int]
+        let pageCount: Int?
+        let actions: [ReadingAction]
+    }
+
+    /// The session of a screen that does not report activities, or whose activities this user may not read.
+    /// The station refuses a command that is not allowed.
+    private struct Playing: Decodable {
+        struct Item: Decodable { let title: String? }
+        struct Reading: Decodable {
+            let page: Int
+            let pages: [Int]?
+            let pageCount: Int
+        }
+        let currentItem: Item?
+        let reading: Reading?
     }
 
     private struct Snapshot: Decodable {
@@ -112,9 +139,13 @@ struct ReadingPlace: Equatable {
         }
         let activities: [Activity]
 
-        var document: Activity? {
+        var document: Document? {
             let open = activities.filter(\.isOpenDocument)
-            return open.first { $0.primary == true || $0.focused == true } ?? open.first
+            guard let activity = open.first(where: { $0.primary == true || $0.focused == true }) ?? open.first,
+                  let shown = activity.pages, let first = shown.current.map({ Int($0) }) else { return nil }
+            return Document(title: activity.payload?.title,
+                            pages: Array(Set([first, shown.to.map { Int($0) } ?? first])).sorted(),
+                            pageCount: shown.total.map { Int($0) }, actions: activity.actions)
         }
     }
 
@@ -130,6 +161,8 @@ struct ReadingPlace: Equatable {
     private var checked: Date?
     /// Screens that turned out not to be connected. Not asked again until the popover next opens.
     private var away: Set<String> = []
+    /// Screens whose activities were refused. Only their session is asked until the popover next opens.
+    private var refused: Set<String> = []
     private var polling: Task<Void, Never>?
     private var presses: Task<Void, Never>?
 
@@ -182,15 +215,15 @@ struct ReadingPlace: Equatable {
     /// Asks the screen already shown first, and the others only when it is not reading.
     func refresh(everyScreen: Bool = false) async {
         guard let session else { return }
-        if everyScreen { away = [] }
+        if everyScreen { away = []; refused = [] }
         do {
-            var found: (Screen, Snapshot)?
-            if !everyScreen, let shown, let snapshot = try await reading(shown, session) { found = (shown, snapshot) }
+            var found: (Screen, Document)?
+            if !everyScreen, let shown, let document = try await reading(shown, session) { found = (shown, document) }
             if found == nil { found = try await search(session) }
             guard !Task.isCancelled, self.session == session else { return }
             checked = now()
             shown = found?.0
-            place = found.flatMap { Self.place($0.0, $0.1) }
+            place = found.map { Self.place($0.0, $0.1) }
         } catch {
             // Sign-out and a closed popover cancel the request. The station being out of reach
             // leaves the row as it was until the next look.
@@ -203,9 +236,10 @@ struct ReadingPlace: Equatable {
         shown = nil
         checked = nil
         away = []
+        refused = []
     }
 
-    private func search(_ session: Session) async throws -> (Screen, Snapshot)? {
+    private func search(_ session: Session) async throws -> (Screen, Document)? {
         struct Reply: Decodable { let screens: [Screen] }
         let reply: Reply = try await client.request(session.server, "/api/v1/media/screens", token: session.token)
         let candidates = reply.screens.filter { $0.mayRead && !away.contains($0.id) }
@@ -213,17 +247,27 @@ struct ReadingPlace: Equatable {
         let first = order.compactMap { id in candidates.first { $0.id == id } }
         for screen in first + candidates.filter({ !order.contains($0.id) }) {
             try Task.checkCancellation()
-            if let snapshot = try await reading(screen, session) { return (screen, snapshot) }
+            if let document = try await reading(screen, session) { return (screen, document) }
         }
         return nil
     }
 
-    /// The screen's activities when it is showing a document.
-    private func reading(_ screen: Screen, _ session: Session) async throws -> Snapshot? {
-        guard let path = Self.path(screen.device, "activities?version=1") else { return nil }
+    /// The document on a screen: from its activities, else from its session.
+    private func reading(_ screen: Screen, _ session: Session) async throws -> Document? {
+        if !refused.contains(screen.id), let path = Self.path(screen.device, "activities?version=1") {
+            do {
+                let snapshot: Snapshot? = try await client.request(session.server, path, token: session.token)
+                if let document = snapshot?.document { return document }
+            } catch let error as APIError where error.status != 401 {
+                if error.status == 403 || error.status == 404 { refused.insert(screen.id) }
+            } catch is DecodingError {}
+        }
+        guard let path = Self.path(screen.device, "session") else { return nil }
         do {
-            let snapshot: Snapshot? = try await client.request(session.server, path, token: session.token)
-            return snapshot?.document == nil ? nil : snapshot
+            let playing: Playing? = try await client.request(session.server, path, token: session.token)
+            guard let playing, let reading = playing.reading else { return nil }
+            return Document(title: playing.currentItem?.title, pages: reading.pages ?? [reading.page],
+                            pageCount: reading.pageCount, actions: screen.actions)
         } catch let error as APIError where error.status != 401 {
             away.insert(screen.id)
             return nil
@@ -232,13 +276,11 @@ struct ReadingPlace: Equatable {
         }
     }
 
-    private static func place(_ screen: Screen, _ snapshot: Snapshot) -> ReadingPlace? {
-        guard let document = snapshot.document, let shown = document.pages, let first = shown.current.map({ Int($0) }) else { return nil }
-        let title = document.payload?.title ?? ""
+    private static func place(_ screen: Screen, _ document: Document) -> ReadingPlace {
+        let title = document.title ?? ""
         return ReadingPlace(screen: screen.device, screenName: screen.name ?? "a screen",
                             title: title.isEmpty ? "Document" : title,
-                            pages: Array(Set([first, shown.to.map { Int($0) } ?? first])).sorted(),
-                            pageCount: shown.total.map { Int($0) }, actions: document.actions)
+                            pages: document.pages, pageCount: document.pageCount, actions: document.actions)
     }
 
     private static func path(_ device: String, _ operation: String) -> String? {
