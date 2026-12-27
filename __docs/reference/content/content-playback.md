@@ -564,7 +564,15 @@ Once the page on screen has arrived the reader loads the next three and the one 
 
 ### Heading and all pages
 
-The heading shows the cover, the series and issue, and the article being read. When the page leaves an empty band of 80 pixels or more above it, as on a tall monitor, the heading stays there. Otherwise it comes and goes with the controls. A thin line at the foot shows how far through the issue the page is.
+Words and buttons are not drawn over the page. They go in the empty space around it:
+
+| Empty space | Heading (cover, issue, article) | Buttons and page number |
+| --- | --- | --- |
+| Bars beside the page, 56 pixels or more each | Left bar, when it is 120 pixels or more | A column in the right bar |
+| Bands above and below, 80 pixels or more each | Band above, always there | A row in the band below |
+| None, or zoomed in | None | The page shrinks to make room for a row, and grows back |
+
+The buttons are icons. They come when the mouse moves, or at a tap, and go after a few seconds without input. Turning a page does not bring them. A thin line at the foot shows how far through the issue the page is.
 
 `paged/PageBrowser.jsx` shows every page as a grid, divided into the articles, with the contents beside it. It opens at the page being read. Arrows move, `[` and `]` go from article to article, Enter opens, and Escape or G goes back.
 
@@ -593,7 +601,7 @@ The heading shows the cover, the series and issue, and the article being read. W
 
 The number pad does the same (`paged/readerKey.js`): 4 and 6 are Left and Right, 8 and 2 Up and Down, 7 and 9 the articles, 1 and 3 the first and last page, 5 or Enter opens the grid and picks a page in it, `/` is Escape, `*` is W and `.` lists the shortcuts. On a screen whose pad is programmed, its own keys win while a page is showing.
 
-On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out, or Fit to page, returns to the pair. A page at full width is reported as the zoom it amounts to, so a remote can offer the way out. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
+A far screen is a household screen without touch, whatever its page is scaled to, or any browser with a box at least 1600 pixels wide and no mouse and no touch. There the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out, or Fit to page, returns to the pair. A page at full width is reported as the zoom it amounts to, so a remote can offer the way out. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. It has no buttons, as it is worked from somewhere else. For a few seconds after each turn the heading and the page number show in the empty space, if there is any; between turns there is only the page.
 
 All of them go through the reader's one `control(command)` function, which takes the reading commands of `shared/contracts/media/reading.mjs`. A remote controller sends the same commands.
 
@@ -605,7 +613,7 @@ The `play` object can carry `page` and `range`:
 { contentId: 'komga:<bookId>', page: 125, range: [125, 128] }
 ```
 
-The reader opens at `page`; with none, at the saved place; with none, at the start of `range`; else at page 1. Each is clamped to the book. The whole document stays pageable. Inside `range` the indicator reads "Article page 2 of 4 · Page 126 of 128".
+The reader opens at `page`; with none, at the saved place; with none, at the start of `range`; else at page 1. Each is clamped to the book. The whole document stays pageable. Inside `range` a screen reader hears "Article page 2 of 4 · Page 126 of 128"; the number shown is "126 / 128".
 
 ### Saved place
 
