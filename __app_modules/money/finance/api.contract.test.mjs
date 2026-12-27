@@ -267,18 +267,34 @@ it('isolates writes and rejects stale drafts', async () => {
   };
   const save = (who, revision, layout) => put(who, { revision, layout });
   const reset = (who, revision) => put(who, { revision, useDefault: true });
-  expect((await read(alice)).status).toBe('default')
-  expect((await save(alice,'absent',custom)).status).toBe(200)
-  expect((await save(alice,'absent',custom)).status).toBe(409)
-  expect((await read(bob)).layout).toBeNull()
-  expect((await read(otherHousehold)).layout).toBeNull()
+  // The browser opened Alice's editor, then credentials or active household changed.
+  const initial = await read(alice);
+  expect(initial.status).toBe('default');
+  for (const changed of [bob, otherHousehold]) {
+    expect((await save(changed, initial.revision, custom)).status).toBe(409);
+    expect((await read(changed)).layout).toBeNull();
+  }
+  const created = await save(alice, initial.revision, custom);
+  expect(created.status).toBe(200);
+  expect((await save(alice, initial.revision, custom)).status).toBe(409);
   const saved = await read(await session('alice', 'fixture'));
   expect(saved).toMatchObject({ owner: 'alice', household: 'fixture', status: 'custom', layout: custom });
-  const currentRevision = saved.revision;
-  expect((await reset(alice,currentRevision)).status).toBe(200)
-  expect(await read(alice)).toMatchObject({ status: 'default', layout: null });
-  const revision = (await read(alice)).revision;
-  expect(revision).not.toBe('absent');
+  expect(saved.revision).toBe(created.body.revision);
+
+  // Identical saved documents must also reject another scope's revision.
+  const edited = { ...custom, tabs: [{ ...custom.tabs[0], label: 'Edited' }] };
+  for (const changed of [bob, otherHousehold]) {
+    const result = await save(changed, (await read(changed)).revision, custom);
+    expect(result.status).toBe(200);
+    expect((await save(changed, saved.revision, edited)).status).toBe(409);
+    expect((await reset(changed, saved.revision)).status).toBe(409);
+    expect(await read(changed)).toEqual(result.body);
+  }
+  const restored = await reset(alice, saved.revision);
+  expect(restored.status).toBe(200);
+  expect(await read(alice)).toMatchObject({ status: 'default', layout: null, revision: restored.body.revision });
+  const revision = restored.body.revision;
+  expect(revision).not.toBe(initial.revision);
   const writes = await Promise.all([save(alice, revision, custom), save(alice, revision, custom)]);
   expect(writes.map(r => r.status).sort()).toEqual([200, 409]);
 });
@@ -325,8 +341,8 @@ it('binds a signed-in legacy role to its own household through the Finance gates
   state.authenticated = false;
   state.user = { sub: 'alice', hid: 'fixture', sid: 'session' };
   const call = request(app);
-  const draft = { revision: 'absent', layout: custom };
-  await call.get(layoutPath).expect(200);
+  const initial = await call.get(layoutPath).expect(200);
+  const draft = { revision: initial.body.revision, layout: custom };
   await call.put(layoutPath).send(draft).expect(200);
   expect(dataService.user.readStrictEntry).toHaveBeenCalledWith('finance/fixture/dashboard', 'alice');
 

@@ -5,6 +5,11 @@ function failure(status, code) {
   return { status, body: { code } };
 }
 
+// The session may change while an editor is open, even before the first save.
+function revisionFor({ owner, household }, found, value) {
+  return fingerprint({ owner, household, found, value: found ? value : undefined });
+}
+
 export class FinanceLayoutService {
   constructor(repository) {
     this.repository = repository;
@@ -13,7 +18,7 @@ export class FinanceLayoutService {
   read(scope) {
     const { owner, household } = scope;
     const { found, value } = this.repository.read(scope);
-    const revision = found ? fingerprint(value) : 'absent';
+    const revision = revisionFor(scope, found, value);
     const base = { owner, household, revision, layout: null };
     if (!found || (value?.version === 1 && value.useDefault === true && Object.keys(value).length === 2)) {
       return { ...base, status: 'default' };
@@ -36,7 +41,7 @@ export class FinanceLayoutService {
     }
     const value = reset ? { version: 1, useDefault: true } : request.layout;
     if (this.repository.write(scope, value) !== true) return failure(503, 'dashboard_unavailable');
-    return { status: 200, body: { ...current, revision: fingerprint(value),
+    return { status: 200, body: { ...current, revision: revisionFor(scope, true, value),
       status: reset ? 'default' : 'custom', layout: reset ? null : value } };
   }
 }

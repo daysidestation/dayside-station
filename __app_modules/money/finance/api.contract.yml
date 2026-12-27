@@ -50,7 +50,7 @@ components:
       properties:
         owner: {type: string}
         household: {type: string}
-        revision: {type: string}
+        revision: {type: string, minLength: 1, description: "Opaque revision for this owner, household and stored state, including missing preferences."}
         status: {enum: [default, custom, invalid]}
         layout: {anyOf: [{$ref: '#/components/schemas/FinanceLayout'}, {type: 'null'}]}
     FinanceTransaction: {"type": "object", "properties": {"id": {"type": ["string", "number"]}, "date": {"type": "string"}, "amount": {"type": "number"}, "description": {"type": "string"}, "category": {"type": ["string", "null"]}, "accountId": {"type": ["string", "number", "null"]}, "type": {"type": "string"}, "tags": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}, "metadata": {"type": "object", "properties": {"memo": {"type": "string"}, "effectiveDate": {"type": "string"}}}}, "required": ["id", "date", "amount"]}
@@ -674,7 +674,7 @@ operations:
     description: "Read your own dashboard for the active household."
     security: [{session: []}, {sessionCookie: []}]
     responses:
-      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "absent", "status": "default", "layout": null}}}}}}
+      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "eb80c620a174223fc2f447d1d5da2b582342690bb3c25d1453258b47f83364a4", "status": "default", "layout": null}}}}}}
       "401": {"description": "unauthenticated", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}, "legacy": {"value": {"error": "Authentication required"}}}}}}
       "403": {"description": "forbidden", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "forbidden"}}, "legacy": {"value": {"error": "Insufficient permissions"}}}}}}
       "503": {"description": "dashboard unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "dashboard_unavailable"}}}}}}
@@ -713,16 +713,16 @@ operations:
             type: object
             additionalProperties: false
             properties:
-              revision: {type: string, minLength: 1}
+              revision: {type: string, minLength: 1, description: "Return the revision from your last read or save. Changed owner, household or preferences cause a conflict."}
               layout: {$ref: '#/components/schemas/FinanceLayout'}
               useDefault: {const: true}
             oneOf:
             - required: [revision, layout]
             - required: [revision, useDefault]
           examples:
-            reset: {value: {revision: absent, useDefault: true}}
+            reset: {value: {revision: "eb80c620a174223fc2f447d1d5da2b582342690bb3c25d1453258b47f83364a4", useDefault: true}}
     responses:
-      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "absent", "status": "default", "layout": null}}}}}}
+      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "1be2294d886f168567c76ba8c48f1c4863604a3aa940dd0e438dbeda4193b349", "status": "default", "layout": null}}}}}}
       "401": {"description": "unauthenticated", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}, "legacy": {"value": {"error": "Authentication required"}}}}}}
       "403": {"description": "forbidden", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "forbidden"}}, "legacy": {"value": {"error": "Insufficient permissions"}}}}}}
       "409": {"description": "dashboard conflict", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "dashboard_conflict"}}}}}}
