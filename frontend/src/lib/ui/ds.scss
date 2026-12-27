@@ -395,6 +395,12 @@ html[data-browser-app-viewport] {
     var(--browser-safe-area-bottom) var(--browser-safe-area-left);
 }
 
+.ds-wordmark {
+  img { vertical-align: middle; margin-inline-end: .4rem; }
+  font-family: var(--ds-font-heading); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em;
+  strong { font-family: var(--ds-font-family); color: var(--ds-info); font-weight: 700; }
+}
+
 .ds-chrome {
   display: grid;
   height: 100vh; // fallback for browsers without dvh support

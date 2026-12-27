@@ -4,6 +4,14 @@
 // CSS-switched). Nav pattern adopted from Media's PrimaryNav.
 import { Link } from 'react-router-dom';
 import { AppFrame } from './AppFrame.jsx';
+export function DaysideWordmark({ app, className = '' }) {
+  return (
+    <span className={['ds-wordmark', className].filter(Boolean).join(' ')}>
+      <img src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>{app}</strong>
+    </span>
+  );
+}
+
 export function AppChrome({ title, tabs = [], activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
   if (actions.length > 3) {

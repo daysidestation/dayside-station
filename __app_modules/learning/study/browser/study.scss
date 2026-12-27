@@ -1,0 +1,18 @@
+.study-theme .ds-chrome__header {
+  background: var(--ds-surface);
+  padding-inline: max(var(--ds-space-lg), (100% - 1360px) / 2);
+}
+
+.study-placeholder {
+  min-height: 100%;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-lg);
+  text-align: center;
+
+  svg { color: var(--ds-info); }
+  h2 { margin: 0; font-family: var(--ds-font-heading); }
+  p { margin: 0; max-width: 38ch; color: var(--ds-text-mid); }
+}
