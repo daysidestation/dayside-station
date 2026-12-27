@@ -32,6 +32,13 @@ describe('Player: a document stays open', () => {
     expect(clear).not.toHaveBeenCalled();
   });
 
+  it('opens as well when it is the first thing sent to a screen, which arrives as a queue', async () => {
+    const clear = vi.fn();
+    render(<Player queue={{ contentId: 'komga:book' }} clear={clear} />);
+    await waitFor(() => expect(state.frame).toMatchObject({ contentId: 'komga:book' }));
+    expect(clear).not.toHaveBeenCalled();
+  });
+
   it('puts no spinner over the message that an item cannot be shown', async () => {
     render(<Player play={{ contentId: 'files:minuet.mxl' }} clear={vi.fn()} />);
     await waitFor(() => expect(state.frame).toBeTruthy());
