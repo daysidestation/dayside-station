@@ -22,6 +22,7 @@ export async function exercise(owner,steps,{deviceId='tv',status=200,reader={can
   }});
   const replay = () => readSnapshot(JSON.stringify(project(service.current(deviceId),reader,'detail')));
   const restart = () => { service = new DeviceActivityService(); };
+  const answer = next => { status = next; };
   let generation = 0;
   const connections = new Set();
   const connect = status => connections.forEach(fn=>fn(status));
@@ -57,7 +58,7 @@ export async function exercise(owner,steps,{deviceId='tv',status=200,reader={can
   try {
     view = render(owner);
     for (const step of [()=>{},...steps]) {
-      await act(async()=>{await step({view,registry,service,trace,restart});});
+      await act(async()=>{await step({view,registry,service,trace,restart,answer});});
       await act(async()=>vi.advanceTimersByTimeAsync(501));
       if (errors.length) throw errors[0];
       const frame = replay();

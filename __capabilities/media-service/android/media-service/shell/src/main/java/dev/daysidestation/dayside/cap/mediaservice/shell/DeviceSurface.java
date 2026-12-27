@@ -326,7 +326,8 @@ final class DeviceSurface {
      * command, it is the pad when that is chosen and the target has one, else the player.
      */
     static Face face(Controls controls, boolean padUp, Reading reading) {
-        if (reading != null && controls.reading.any()) return Face.READING;
+        // One that says what can be done to it is shown with no keys too: a person who may not work the screen sees the page.
+        if (reading != null && (controls.reading.any() || reading.actions != null)) return Face.READING;
         return controls.pad && padUp ? Face.PAD : Face.PLAYER;
     }
 

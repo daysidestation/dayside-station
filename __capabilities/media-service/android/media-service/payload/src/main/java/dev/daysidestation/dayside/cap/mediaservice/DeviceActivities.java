@@ -139,9 +139,9 @@ final class DeviceActivities {
     }
 
     /**
-     * The document open on the screen as its remote works it: {page, pageCount?, zoom, fit, layout, actions?}, from the
+     * The document open on the screen as its remote works it: {page, pageCount?, zoom, fit, layout, actions}, from the
      * reading row's one progress, its {@code view} and its own {@code controlTarget}. Null when none is open, or the
-     * row gives no pages or no view (a read-along, which a remote cannot turn). No {@code actions}: it did not say.
+     * row gives no pages or no view (a read-along, which a remote cannot turn). Empty {@code actions}: they may see it and not work it.
      */
     JSONObject document() throws Exception {
         JSONObject open = null;
@@ -157,9 +157,10 @@ final class DeviceActivities {
         JSONObject out = new JSONObject().put("page", page).put("zoom", view.getDouble("zoom"))
                 .put("fit", view.getString("fit")).put("layout", view.getString("layout"));
         if (step.has("total")) out.put("pageCount", step.getInt("total"));
+        // A page says its view and its controls together, so a view alone means home left the controls out: this
+        // person may not work the screen.
         JSONArray actions = actions(open);
-        if (actions != null) out.put("actions", actions);
-        return out;
+        return out.put("actions", actions == null ? new JSONArray() : actions);
     }
 
     /** What can be done now to what plays in this session (a film, a song, a slideshow's pictures); null when it does not say. */

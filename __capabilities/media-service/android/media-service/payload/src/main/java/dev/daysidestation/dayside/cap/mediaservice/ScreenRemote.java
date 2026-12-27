@@ -592,7 +592,9 @@ final class ScreenRemote {
         }
         if (!fresh) return;
         JSONObject document = known.read.doing.document();
-        if (document != null) snapshot.put("reading", document);
+        // After a lost read the session alone tells the document: the page may have turned since, or it was closed.
+        boolean lost = known.nextAt > known.readAt;
+        if (document != null && !lost) snapshot.put("reading", document);
         JSONArray playback = known.read.doing.playbackActions(snapshot.optString("sessionId", ""));
         if (playback != null) snapshot.put("actions", playback);
     }

@@ -62,6 +62,8 @@ public class DeviceActivitiesTest {
         assertEquals("page",open.getString("fit"));
         assertEquals("double",open.getString("layout"));
         assertEquals("[\"turn\",\"zoom\"]",open.getJSONArray("actions").toString());
+        page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").remove(2);
+        assertEquals("a view with no controls: seen, not worked",0,DeviceActivities.read(page).document().getJSONArray("actions").length());
         page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").remove(0);
         assertNull("with no view it is not one a remote can work",DeviceActivities.read(page).document());
     }
@@ -70,7 +72,7 @@ public class DeviceActivitiesTest {
         java.util.List<Runnable> aside = new java.util.ArrayList<>();
         java.util.List<String> asked = new java.util.ArrayList<>();
         long[] now = {0}, revision = {3};
-        boolean[] refused = {false};
+        boolean[] refused = {false}, closed = {false};
         JSONObject song = entry("media.playback").put("id","music").put("primary",false).put("contexts",new JSONArray()
                 .put(new JSONObject().put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
                         .put("activityId","music").put("actions",new JSONArray().put("skipNext")))));
@@ -83,7 +85,7 @@ public class DeviceActivitiesTest {
                         .put("activityId","doc").put("actions",new JSONArray().put("turn")))));
         Wire wire = new Wire() {
             @Override public Reply get(String path) {
-                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\",\"reading\":{\"page\":9}}");
+                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\"" + (closed[0] ? "" : ",\"reading\":{\"page\":9}") + "}");
                 asked.add(path.substring(path.indexOf("version=1")));
                 return refused[0] ? new Reply(403,"") : new Reply(200,"{\"deviceId\":\"tv\",\"version\":1,\"revision\":" + revision[0]
                         + ",\"activities\":" + new JSONArray().put(doc).put(song) + "}");
@@ -113,10 +115,14 @@ public class DeviceActivitiesTest {
         refused[0] = true;
         remote.session("tv");
         aside.remove(0).run();
-        assertEquals("one lost read keeps the last answer",5,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
+        seen = remote.session("tv").getJSONObject("snapshot");
+        assertEquals("after a lost read the session's page is the newer one",9,seen.getJSONObject("reading").getInt("page"));
+        assertEquals("what may be done to what plays stands","[\"skipNext\"]",seen.getJSONArray("actions").toString());
         assertTrue("and is not asked again at once",aside.isEmpty());
+        closed[0] = true;
+        assertFalse("nor does a closed document stay up",remote.session("tv").getJSONObject("snapshot").has("reading"));
         now[0] = ScreenRemote.KEPT_MS;
-        assertEquals("but not for long",9,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
+        assertFalse("but not for long",remote.session("tv").getJSONObject("snapshot").has("actions"));
         asked.clear();
         aside.remove(0).run();
         assertEquals("nothing known: read at once","version=1",asked.get(0));
