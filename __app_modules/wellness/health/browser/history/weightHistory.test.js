@@ -20,7 +20,7 @@ it('reserves exactly half for 90 days, keeps gaps and draws a single reading as 
   expect(series[3].data).toEqual([[15, 152], [15, 180], [15, null]]);
   expect(series[4].data.map(p => p.x)).toEqual([15, 75]);
   expect(series[5]).toMatchObject({
-    type: 'area', connectNulls: false, fillOpacity: 0.22,
+    type: 'areaspline', connectNulls: false, fillOpacity: 0.22,
     data: [[0, 165], [15, 165], [30, 165], [45, null], [60, 158], [75, 158], [90, 158]],
   });
   expect(yAxis.min).toBeLessThan(152);
@@ -55,4 +55,47 @@ it('includes rising projections in the scale and skips missing or stale trends',
   expect(projectWeight(rows.slice(-30))).toBeNull();
   expect(projectWeight(rows.map((r, i) => i >= 83 ? { ...r, measurement: null } : r))).toBeNull();
   expect(projectWeight(rows.map((r, i) => i === 59 ? { ...r, avg: null } : r))).toBeNull();
+});
+
+it('bridges short bounded gaps without adding measurements or filling a trailing gap', () => {
+  const periods = [
+    { ...archive[0], to: '2023-12-25' },
+    { days: 0, from: '2023-12-26' },
+    { days: 0, from: '2024-01-01' },
+    { days: 0, from: '2024-02-01' },
+    { ...archive[2], from: '2024-03-01' },
+    { days: 0, from: '2024-04-01' },
+  ];
+  const { series } = weightHistoryOptions(rows, periods, 'lb', {});
+  expect(series[4].data.map(p => p.y)).toEqual([165, 158]);
+  expect(series.slice(6)).toMatchObject([{
+    data: [[7.5, 165], [67.5, 158]], dashStyle: 'ShortDash', enableMouseTracking: false,
+  }]);
+  expect(weightHistoryOptions(rows, archive, 'lb', {}).series).toHaveLength(6);
+});
+
+it('centers both scales at the same adjusted weight and includes the projection on the right', () => {
+  const projection = { date: '2027-01-25', value: 165.4 };
+  const { series, yAxis, xAxis } = weightHistoryOptions(rows, archive, 'lb', {}, projection, true);
+  const [recent, historical] = yAxis;
+  expect(historical.opposite).toBe(false);
+  expect(recent.opposite).toBe(true);
+  expect(historical.min).toBeLessThan(152);
+  expect(recent.min).toBeGreaterThan(historical.min);
+  expect(recent.min).toBeLessThan(projection.value);
+  expect(series[5].yAxis).toBe(1);
+  expect(series[5].data.at(-1)).toEqual([90, 171]);
+  expect(series[0].data[0]).toEqual([90, 171]);
+  expect(series[4].data.at(-1).y).toBe(158);
+  for (const axis of yAxis) expect((171 - axis.min) / (axis.max - axis.min)).toBeCloseTo(.5);
+  expect(xAxis.plotBands.some(band => band.label.text.includes('× scale'))).toBe(true);
+});
+
+it('uses a single scale when no reliable join exists or the recent range is wider', () => {
+  for (const data of [
+    rows.map((row, i) => i === 0 ? { ...row, avg: null } : row),
+    rows.map((row, i) => i === 1 ? { ...row, measurement: 205 } : row),
+  ]) {
+    expect(Array.isArray(weightHistoryOptions(data, archive, 'lb', {}, null, true).yAxis)).toBe(false);
+  }
 });

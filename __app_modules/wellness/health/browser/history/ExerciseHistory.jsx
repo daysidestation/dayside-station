@@ -4,6 +4,12 @@ import { useMemo, useRef } from 'react';
 import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
 import { historyScale } from './historyScale.js';
 
+export function exerciseTooltip(p) {
+  if (p.date) return p.date + '<br/><b>' + Math.round(p.minutes) + ' min</b>';
+  return p.from + ' – ' + p.to + '<br/><b>' + p.mean.toFixed(1) + ' min/day</b><br/>' + Math.round(p.total) +
+    ' min logged · ' + p.days + (p.days === 1 ? ' active day' : ' active days');
+}
+
 function chartOptions({ recent, archive }, tokens) {
   const { xAxis, split, step, tickPositions } = historyScale(recent, archive, tokens);
   const bars = archive.map((p, i) => ({
@@ -20,9 +26,7 @@ function chartOptions({ recent, archive }, tokens) {
     tooltip: { backgroundColor: tokens.surface, borderColor: tokens.border, style: { color: tokens.textHigh },
       formatter() {
         const p = (this.point ?? this).custom;
-        if (p.date) return p.date + '<br/><b>' + p.minutes + ' min</b>';
-        return p.from + ' – ' + p.to + '<br/><b>' + p.mean + ' min/day</b><br/>' + p.total +
-          ' min logged · ' + p.days + (p.days === 1 ? ' active day' : ' active days');
+        return exerciseTooltip(p);
       } },
     series: [{ name: 'Logged minutes', data: bars, color: 'var(--ds-warning)',
       animation: false, borderWidth: 0, borderRadius: 1, pointRange: Math.min(1, step || 1),
