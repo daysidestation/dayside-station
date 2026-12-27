@@ -5,6 +5,7 @@
 // heartbeats stop (§7.4 client side); a WS drop marks everything stale at
 // once (C4.4). Offline broadcasts keep the last snapshot visible (C9.6).
 import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
+import { sessionDocumentOf } from "./openDocument.js";
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -13,11 +14,21 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
   const allSubs = new Set();
   const deviceSubs = new Map(); // deviceId -> Set<fn>
   const staleTimers = new Map(); // deviceId -> timer
-  // The document open on each device (openDocument.js), from its activities
-  // and not its session. No key: not known. Its own subscriptions, so a page
-  // turn is never taken for a session report.
+  // The document open on each device (openDocument.js): from its activities,
+  // else from its session. No key: not known. Its own subscriptions, so a
+  // page turn is never taken for a session report.
   const documents = new Map();
+  const sessionDocuments = new Map();
   const documentSubs = new Map(); // deviceId -> Set<fn>
+  const documentOn = (deviceId) => documents.get(deviceId) ?? sessionDocuments.get(deviceId)
+    ?? (documents.has(deviceId) || sessionDocuments.has(deviceId) ? null : undefined);
+  // Keeps the same object while nothing in it changed.
+  const keep = (map, deviceId, document) => {
+    if (!map.has(deviceId) || JSON.stringify(map.get(deviceId)) !== JSON.stringify(document)) map.set(deviceId, document);
+  };
+  const notifyDocument = (deviceId) => {
+    for (const fn of [...documentSubs.get(deviceId) ?? []]) fn(documentOn(deviceId));
+  };
   const watched = new Map(); // deviceId -> how many surfaces have it open
   const watchSubs = new Set();
 
@@ -66,7 +77,7 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       return () => deviceSubs.get(deviceId)?.delete(fn);
     },
 
-    getDocument: (deviceId) => documents.get(deviceId),
+    getDocument: documentOn,
 
     subscribeDocument(deviceId, fn) {
       if (!documentSubs.has(deviceId)) documentSubs.set(deviceId, new Set());
@@ -78,10 +89,10 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
     receiveDocument(deviceId, document) {
       if (document === undefined) {
         if (!documents.delete(deviceId)) return;
-      } else if (!documents.has(deviceId) || JSON.stringify(documents.get(deviceId)) !== JSON.stringify(document)) {
-        documents.set(deviceId, document);
+      } else {
+        keep(documents, deviceId, document);
       }
-      for (const fn of [...documentSubs.get(deviceId) ?? []]) fn(documents.get(deviceId));
+      notifyDocument(deviceId);
     },
 
     /** Another viewer: nothing read for the last one stays. */
@@ -139,6 +150,15 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
         isStale: !offline && age >= staleAfter,
         offline,
       });
+      if (snapshot) {
+        // A session with no block says nothing: the activity decides, and an
+        // end is told once to whoever was following the session's document.
+        const had = sessionDocuments.get(deviceId);
+        const document = sessionDocumentOf(snapshot);
+        if (document) keep(sessionDocuments, deviceId, document);
+        else if (had) sessionDocuments.set(deviceId, null);
+        if (document || had) notifyDocument(deviceId);
+      }
       if (offline) {
         const t = staleTimers.get(deviceId);
         if (t) { clearTimeoutFn(t); staleTimers.delete(deviceId); }
@@ -159,6 +179,8 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
     reset() {
       for (const t of staleTimers.values()) clearTimeoutFn(t);
       staleTimers.clear();
+      documents.clear();
+      sessionDocuments.clear();
       byDevice = new Map();
       for (const fn of allSubs) fn(byDevice);
     },
