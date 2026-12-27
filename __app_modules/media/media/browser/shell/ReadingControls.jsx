@@ -114,7 +114,7 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
           </PlainButton>
         )}
         <div className="reading-controls__place" role="status">
-          {article && <span className="reading-controls__article" data-testid="reading-article">{article}</span>}
+          {article && <span className="reading-controls__article" title={article} data-testid="reading-article">{article}</span>}
           <span className={article ? 'reading-controls__of' : 'reading-controls__article'} data-testid="reading-place">
             {place}
           </span>
@@ -188,7 +188,7 @@ function PagesUnknown({ deviceId }) {
   const name = deviceName(device, deviceId);
   const refused = access?.denied.has(deviceId) === true;
   return (
-    <div className="reading-controls" data-testid="reading-unknown">
+    <div className="reading-controls reading-controls--unknown" data-testid="reading-unknown">
       <div className="np-control-unavailable" role="status">
         {refused ? `You can't turn pages on ${name} from this account` : `Waiting for ${name} to say which page it is on`}
       </div>

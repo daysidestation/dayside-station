@@ -2873,6 +2873,8 @@ shows while the zoom is above 1 or the fit is `width`. The place reads
 "126 / 128", with the article's name above it.
 
 The pages come from the activity's progress, through `useOpenDocument(deviceId)`.
+A screen that reports no activities yet, or whose activities may not be read here,
+is read from its session's `reading` block for as long as that is sent.
 The fleet store keeps them apart from the session, and a failed read counts as
 not known. While a surface uses the hook, that screen's activity read does not
 wait behind the other screens' reads, so a page turn arrives at once.

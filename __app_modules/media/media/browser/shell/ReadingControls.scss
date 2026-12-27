@@ -36,16 +36,26 @@
   border-radius: 28px;
 }
 
+// One size whatever the article is called, so Next stays under the thumb.
 .reading-controls__place {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 104px;
+  justify-content: center;
+  flex: 0 1 320px;
+  min-width: 0;
+  min-height: 64px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .reading-controls__article {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 18px;
+  line-height: 1.25;
   font-weight: 700;
   color: var(--mantine-color-dark-0);
 }
@@ -54,6 +64,9 @@
   font-size: 13px;
   color: var(--mantine-color-dark-1);
 }
+
+// Why there are no buttons, with its one button the size of its word.
+.reading-controls--unknown { align-items: flex-start; }
 
 .reading-controls__view {
   display: flex;
