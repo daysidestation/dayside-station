@@ -157,6 +157,17 @@ function localIdOf(id) {
   return colon >= 0 ? value.slice(colon + 1) : value;
 }
 
+/**
+ * "query:tabernacle-songs" → "Tabernacle songs": a readable stand-in while the catalog
+ * has not answered. Null for an id that spells no words (a number, a video's code).
+ */
+function nameFromId(contentId) {
+  const words = localIdOf(contentId).split('/').pop().split(/[-_]/);
+  if (!words.every((word) => /^([a-z]+|\d+)$/.test(word)) || !/^[a-z]/.test(words[0])) return null;
+  const name = words.join(' ');
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 export class HouseholdMediaMemoryService {
   #progressMemory;
   #listsStore;
@@ -396,7 +407,9 @@ export class HouseholdMediaMemoryService {
     // offered in its place, once.
     const judged = this.#judgeCandidates([...unfinished, ...listening, ...nextEpisodes], reading.latestRow);
     const parents = (await this.#withDisplay(this.#parentEntries(judged, removed), budget))
-      .map((entry) => ({ ...entry, title: entry.title ?? entry.fromName ?? entry.contentId, type: entry.type ?? entry.from.kind }))
+      .map((entry) => ({ ...entry, title: entry.title ?? entry.fromName ?? nameFromId(entry.contentId), type: entry.type ?? entry.from.kind }))
+      // Never an id for a name: a list nothing can name is left out of this answer.
+      .filter((entry) => entry.title)
       .map(({ fromName, ...entry }) => ({ item: entry, at: entry.lastPlayed }));
     const candidates = [...judged, ...parents]
       .sort((a, b) => compareTimestamps(b.at, a.at))
@@ -1225,13 +1238,15 @@ export class HouseholdMediaMemoryService {
     else this.#active -= 1;
   }
 
+  /** An item's display fields. With no time or no answer, the last ones known (else null). */
   async #describe(contentId, budget) {
     const cached = this.#describeCache.get(contentId);
     if (cached && this.#clock.now() - cached.at < cached.ttl) return cached.value;
-    if (this.#expired(budget)) { budget.degraded = true; return null; }
+    const lastKnown = cached?.value ?? null;
+    if (this.#expired(budget)) { budget.degraded = true; return lastKnown; }
     await this.#acquire();
     try {
-      if (this.#expired(budget)) { budget.degraded = true; return null; }
+      if (this.#expired(budget)) { budget.degraded = true; return lastKnown; }
       const source = contentId.split(':')[0];
       const resolution = this.#catalog?.resolveSource?.(source, contentId);
       const item = resolution ? await this.#withTimeout(this.#catalog.getItem(resolution, contentId), budget) : null;
@@ -1247,7 +1262,7 @@ export class HouseholdMediaMemoryService {
       } else {
         this.#logger.warn?.('media.household-list.describe_failed', data);
       }
-      return null;
+      return lastKnown;
     } finally {
       this.#release();
     }
