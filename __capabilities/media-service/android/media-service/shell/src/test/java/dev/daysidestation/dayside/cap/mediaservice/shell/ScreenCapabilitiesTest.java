@@ -105,6 +105,22 @@ public class ScreenCapabilitiesTest {
                 ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SNAP)), true, null));
     }
 
+    @Test public void aListAMomentBehindTheStateKeepsPlayPause() throws Exception {
+        assertTrue("playing, and the list still says play", ScreenPlayer.commandsFor(saying("[\"play\",\"skipNext\"]"), true, null)
+                .contains(Player.COMMAND_PLAY_PAUSE));
+    }
+
+    @Test public void anEmptyListTakesEveryTransportControlAway() throws Exception {
+        ScreenSnapshot none = saying("[]");
+        Set<Integer> c = ScreenPlayer.commandsFor(none, true, null);
+        for (int command : new int[] { Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SET_SPEED_AND_PITCH, Player.COMMAND_CHANGE_MEDIA_ITEMS })
+            assertFalse("" + command, c.contains(command));
+        assertTrue("the volume is the screen's", c.contains(Player.COMMAND_SET_DEVICE_VOLUME));
+        assertTrue(none.locks("transport"));
+        assertFalse(saying("[\"skipNext\"]").locks("transport"));
+    }
+
     @Test public void onlyWhatSaysItCannotMoveLosesMove() throws Exception {
         assertFalse(saying("[\"skipNext\",\"move\"]").locks("move"));
         assertTrue(saying("[\"skipNext\"]").locks("move"));

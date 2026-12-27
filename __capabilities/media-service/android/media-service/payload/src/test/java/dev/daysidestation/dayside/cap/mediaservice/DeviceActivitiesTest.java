@@ -55,51 +55,71 @@ public class DeviceActivitiesTest {
         DeviceActivities doc = DeviceActivities.read(page);
         assertEquals("Reading · August 2010 · Pages 90–91 of 128 · Kaziranga",doc.summary());
         assertTrue(doc.lines(0).contains("Next: Lost Giants"));
-        assertEquals("[\"turn\",\"zoom\"]",doc.documentActions().toString());
-        page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").getJSONObject(2)
-                .getJSONObject("payload").put("activityId","score");
-        assertNull("another activity's actions are not its own",DeviceActivities.read(page).documentActions());
+        JSONObject open = doc.document();
+        assertEquals(90,open.getInt("page"));
+        assertEquals(128,open.getInt("pageCount"));
+        assertEquals(1.5,open.getDouble("zoom"),0.001);
+        assertEquals("page",open.getString("fit"));
+        assertEquals("double",open.getString("layout"));
+        assertEquals("[\"turn\",\"zoom\"]",open.getJSONArray("actions").toString());
+        page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").remove(0);
+        assertNull("with no view it is not one a remote can work",DeviceActivities.read(page).document());
     }
 
-    @Test public void theRemoteLearnsADocumentsActionsBesideItsSession() throws Exception {
+    @Test public void theRemoteFollowsTheDocumentAndTheActionsBesideItsSession() throws Exception {
         java.util.List<Runnable> aside = new java.util.ArrayList<>();
-        long[] now = {0};
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        long[] now = {0}, revision = {3};
         boolean[] refused = {false};
-        int[] asked = {0};
-        String[] item = {"song"};
-        JSONObject song = entry("media.playback").put("primary",false).put("contexts",new JSONArray().put(new JSONObject()
-                .put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
-                        .put("activityId","music").put("actions",new JSONArray().put("skipNext"))))).put("id","music");
-        JSONObject doc = entry("reading.session").put("id","doc").put("contexts",new JSONArray().put(new JSONObject()
-                .put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
+        JSONObject song = entry("media.playback").put("id","music").put("primary",false).put("contexts",new JSONArray()
+                .put(new JSONObject().put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
+                        .put("activityId","music").put("actions",new JSONArray().put("skipNext")))));
+        JSONObject step = new JSONObject().put("key","page").put("kind","pages").put("unit","pages").put("direction","up")
+                .put("current",4).put("total",52).put("rate",0).put("advancing",false);
+        JSONObject doc = entry("reading.session").put("id","doc").put("progress",new JSONArray().put(step)).put("contexts",new JSONArray()
+                .put(new JSONObject().put("schema","view").put("version",1).put("payload",new JSONObject()
+                        .put("zoom",1).put("fit","page").put("layout","single")))
+                .put(new JSONObject().put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
                         .put("activityId","doc").put("actions",new JSONArray().put("turn")))));
-        String detail = new JSONObject().put("deviceId","tv").put("version",1).put("revision",3)
-                .put("activities",new JSONArray().put(doc).put(song)).toString();
         Wire wire = new Wire() {
             @Override public Reply get(String path) {
-                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\",\"currentItem\":{\"contentId\":\"" + item[0] + "\"},\"reading\":{\"page\":4}}");
-                asked[0]++;
-                return refused[0] ? new Reply(403,"") : new Reply(200,detail);
+                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\",\"reading\":{\"page\":9}}");
+                asked.add(path.substring(path.indexOf("version=1")));
+                return refused[0] ? new Reply(403,"") : new Reply(200,"{\"deviceId\":\"tv\",\"version\":1,\"revision\":" + revision[0]
+                        + ",\"activities\":" + new JSONArray().put(doc).put(song) + "}");
             }
         };
         ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id",() -> now[0]).withAside(aside::add);
-        assertFalse("the session does not wait",remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").has("actions"));
+        assertFalse("the session does not wait, and its own block is not read",remote.session("tv").getJSONObject("snapshot").has("reading"));
         remote.session("tv");
         assertEquals("one read at a time",1,aside.size());
         aside.remove(0).run();
-        assertEquals("[\"turn\"]",remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getJSONArray("actions").toString());
-        assertEquals("[\"skipNext\"]",remote.session("tv").getJSONObject("snapshot").getJSONArray("actions").toString());
-        assertEquals(2,asked[0]);
-        item[0] = "next song";
-        assertTrue("the last list stands until the next answer",remote.session("tv").getJSONObject("snapshot").has("actions"));
-        assertEquals("the next item is asked about at once",1,aside.size());
+        JSONObject seen = remote.session("tv").getJSONObject("snapshot");
+        assertEquals(4,seen.getJSONObject("reading").getInt("page"));
+        assertEquals("[\"turn\"]",seen.getJSONObject("reading").getJSONArray("actions").toString());
+        assertEquals("[\"skipNext\"]",seen.getJSONArray("actions").toString());
+
+        asked.clear();
+        step.put("current",5);
+        revision[0] = 4;
         aside.remove(0).run();
-        now[0] = ScreenRemote.ACTIONS_MS;
+        assertEquals("the next change is waited for","version=1&since=3",asked.get(0));
+        assertEquals(5,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
+
+        asked.clear();
+        aside.remove(0).run();
+        assertEquals("nothing changed, nothing more is read",java.util.Collections.singletonList("version=1&since=4"),asked);
+
         refused[0] = true;
         remote.session("tv");
         aside.remove(0).run();
-        assertFalse(remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").has("actions"));
-        assertTrue("a refusal is not asked again at once",aside.isEmpty());
+        assertTrue("one lost read keeps the last answer",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        assertTrue("and is not asked again at once",aside.isEmpty());
+        now[0] = ScreenRemote.KEPT_MS;
+        assertFalse("but not for long",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        asked.clear();
+        aside.remove(0).run();
+        assertEquals("nothing known: read at once","version=1",asked.get(0));
     }
 
     @Test public void versionedRows() throws Exception {

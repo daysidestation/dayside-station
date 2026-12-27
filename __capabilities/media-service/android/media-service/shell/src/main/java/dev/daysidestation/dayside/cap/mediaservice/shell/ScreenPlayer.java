@@ -621,6 +621,13 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return c.build();
     }
 
+    /** Every command that acts on what plays; the device's volume is not one. */
+    private static final java.util.Set<Integer> TRANSPORT = java.util.Collections.unmodifiableSet(new java.util.HashSet<>(java.util.Arrays.asList(
+            COMMAND_PLAY_PAUSE, COMMAND_STOP, COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS,
+            COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SEEK_TO_MEDIA_ITEM,
+            COMMAND_SEEK_TO_DEFAULT_POSITION, COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SET_SPEED_AND_PITCH,
+            COMMAND_CHANGE_MEDIA_ITEMS, COMMAND_SET_SHUFFLE_MODE, COMMAND_SET_REPEAT_MODE)));
+
     /**
      * What the screen can be asked now, as Player.COMMAND_ values (plain ints: Media3's Commands is backed by an
      * Android class a JVM test cannot read). {@code sendable}: a target is set and its reads are good.
@@ -640,12 +647,15 @@ final class ScreenPlayer extends SimpleBasePlayer {
         boolean hasPrevious = snap.current > 0;
         boolean playing = ScreenCommands.playWhenReady(snap);
         // What plays says what it takes now: a narrower list than the screen's own.
-        if (!snap.takes(playing ? "pause" : "play")) c.remove(COMMAND_PLAY_PAUSE);
+        // One that may be paused may be played: the list follows the state a moment later, and the button must not go dead.
+        if (!snap.takes("pause") && !snap.takes("play")) c.remove(COMMAND_PLAY_PAUSE);
         if (!snap.takes("skipNext")) c.removeAll(java.util.Arrays.asList(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM));
         if (!snap.takes("skipPrev")) {
             c.remove(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
             if (hasPrevious) c.remove(COMMAND_SEEK_TO_PREVIOUS);
         }
+        // An empty list: nothing may be done to it, the controls with no word of their own included.
+        if (snap.actions != null && snap.actions.isEmpty()) c.removeAll(TRANSPORT);
         if (caps == null) return c;
         java.util.Set<Integer> kept = new java.util.LinkedHashSet<>();
         for (int command : c) if (advertised(command, caps, hasPrevious, playing)) kept.add(command);
