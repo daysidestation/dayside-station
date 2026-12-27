@@ -31,3 +31,17 @@ it('allows another config request after the automatic retry window', async () =>
     expect(result.current).toMatchObject({ configFailed: false, appConfig: { games: {} } });
   } finally { vi.useRealTimers(); }
 });
+
+it('keeps the visualizer open through a manual retry of missing settings', async () => {
+  const { act } = await import('@testing-library/react');
+  const visualizer = { on_open: 'open_it', on_close: 'close_it' };
+  api.mockResolvedValueOnce({ visualizer }).mockResolvedValue({ parsed: {}, visualizer });
+  const { result, unmount } = renderHook(() => usePianoConfig());
+  await waitFor(() => expect(result.current.configFailed).toBe(true));
+  await act(async () => result.current.retryConfig());
+  const closes = () => api.mock.calls.filter(([path]) => path.endsWith('/close_it'));
+  expect(result.current.appConfig).toEqual({});
+  expect(closes()).toHaveLength(0);
+  unmount();
+  expect(closes()).toHaveLength(1);
+});

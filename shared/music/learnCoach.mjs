@@ -1907,6 +1907,19 @@ export function coachTakePassed(task, reason) {
     || ['warm-up', 'hands-warm-up', 'known'].includes(task.reason);
 }
 
+// Continue on a miss retries the chosen step unless the coach offers a
+// smaller practice here. A lap recommendation can be on a different track.
+export function coachMissContinuation(task, projection, next) {
+  const unit = task.passageId;
+  const { recommended, goldResume } = projection;
+  if (isMemoryTask(task) || projection.exitedToday?.[unit] || recommended?.reason === 'win') return recommended;
+  // The browser already has the access-filtered step for this passage.
+  const recovery = next === undefined
+    ? (goldLineage(task) && goldResume?.passageId === unit ? goldResume : recommended)
+    : next;
+  return recovery?.passageId === unit && recovery.depth > 0 && recovery.key !== task.key ? recovery : task;
+}
+
 /**
  * The take's answer in words. `barLabel(start, end)` names measure indices as the page prints them
  * (a score with a pickup numbers it 0, so index + 1 is one bar too many); a surface without the

@@ -3,12 +3,17 @@ import { join } from 'node:path';
 import YAML from 'yaml';
 import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
+function orderedFields(_key, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+}
+
 /** One file per installation pair. Only the server-issued session names a file. */
 export class PairedPracticeStore {
   constructor({ root }) { this.root = root; }
 
   signature(result) {
-    return createHash('sha256').update(JSON.stringify(result ?? null)).digest('hex');
+    return createHash('sha256').update(JSON.stringify(result ?? null, orderedFields)).digest('hex');
   }
 
   #file(sessionId) {

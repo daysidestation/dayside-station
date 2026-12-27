@@ -27,6 +27,7 @@ export function useScreenPair(deviceId) {
     let told = 0;
     let turn = 0;
     let connected = null;
+    let revalidating = false;
     let now = WAITING;
     let latest = WAITING;
     const retired = new Set();
@@ -36,6 +37,10 @@ export function useScreenPair(deviceId) {
         if (latest.epoch && latest.epoch !== next.epoch) retired.add(latest.epoch);
         latest = next;
       }
+      // Pair polling and broadcasts still serve other screen features while
+      // MIDI is offline. Only a fresh HTTP answer after reconnect can rearm.
+      if (how === 'asked' && connected && next.ready) revalidating = false;
+      if (next.paired && revalidating) next = { ...next, ready: false };
       if (JSON.stringify(next) === JSON.stringify(now)) return;
       log.info('screen.pair', { how, lead: next.lead, other: next.other, epoch: next.epoch, revision: next.revision });
       now = next;
@@ -73,11 +78,12 @@ export function useScreenPair(deviceId) {
       } else put(next, 'told');
     });
     const offStatus = wsService.onStatusChange(status => {
-      if (status.connected && connected === false) {
-        if (now.paired) put({ ...now, ready: false }, 'reconnect');
-        ask();
-      }
-      if (connected !== null || status.connected) connected = Boolean(status.connected);
+      const was = connected;
+      connected = Boolean(status.connected);
+      if (!connected) {
+        revalidating = true;
+        if (now.paired) put(now, 'disconnect');
+      } else if (was === false) ask();
     });
     return () => { live = false; clearTimeout(timer); offTopic?.(); offStatus?.(); };
   }, [deviceId]);

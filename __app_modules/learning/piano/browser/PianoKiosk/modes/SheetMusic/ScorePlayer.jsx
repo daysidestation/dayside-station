@@ -36,6 +36,7 @@ import LearnCoach from './LearnCoach.jsx';
 import { useKeyboardOnly, useKeyStrip } from './office/KeyboardOnlyContext.js';
 import useLearnCoach from './useLearnCoach.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
+import { passageAccess, resolveSkipMode } from '../../../../../../../shared/music/learnSkipping.mjs';
 import { createCoachPlan } from '../../../../../../../shared/music/learnCoach.mjs';
 import LearnPassageLayer from './LearnPassageLayer.jsx';
 import { segmentNavigationState } from './LearnSegmentRail.jsx';
@@ -3007,6 +3008,14 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
       if (!segment || !task || task.scoreId !== coachPlan.scoreId || task.fingerprint !== drill.revision ||
           task.passageId !== drill.passage || !(task.range?.start >= segment.inMeasure && task.range.end <= segment.outMeasure)
           || !task.parts?.every(part => segment.playableParts.includes(part))) {
+        return exitKeyboardOnly?.('restore', 'unavailable');
+      }
+      const projected = coach.projection.segments.find(item => item.id === drill.passage);
+      const skipMode = resolveSkipMode({ skipping: learnPlan.skipping, userId: coach.profileId,
+        scoreId: coachPlan.scoreId, authored: Boolean(projected?.authoredLadder) });
+      let root = task;
+      while (root.parent) root = root.parent;
+      if (!projected || passageAccess(projected, skipMode)[root.key] === 'locked') {
         return exitKeyboardOnly?.('restore', 'unavailable');
       }
       const recommended = coach.projection.recommended;

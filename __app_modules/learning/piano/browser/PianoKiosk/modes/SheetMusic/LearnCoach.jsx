@@ -2,7 +2,7 @@ import { useConfirmedDrill, usePairedPractice } from './pairedPracticeClient.js'
 import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { goldGuidePhases } from './goldGuide.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { coachFeedback, coachTakePassed, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
+import { coachFeedback, coachMissContinuation, coachTakePassed, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
 import { currentStep, passageAccess, resolveSkipMode } from '../../../../../../../shared/music/learnSkipping.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { roundScore } from '../../../performance/timedVerdicts.js';
@@ -684,7 +684,8 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   })();
 
   // After a miss the drill's own result panel offers the smaller practice and the way out.
-  const recovery = result && !isMemoryTask(result.task) && next && next.depth > 0 && next.key !== result.task.key ? next : null;
+  const continuation = result && coachMissContinuation(result.task, coach.projection, next);
+  const recovery = continuation?.depth > 0 && !isMemoryTask(result.task) && continuation.key !== result.task.key ? continuation : null;
   // One wording per recovery: the button, and the sentence the onward line
   // finishes ("play any key to try a little slower (75%)").
   const recoveryWords = recovery ? recoveryWording(recovery, rail.names, measures) : null;

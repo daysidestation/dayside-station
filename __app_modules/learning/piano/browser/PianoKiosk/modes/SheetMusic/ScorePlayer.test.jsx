@@ -465,6 +465,20 @@ describe('ScorePlayer — the office screen on a piece done for today', () => {
     expect(keys.onExit).not.toHaveBeenCalled();
     expect(h.learnLabProps.startOnReady).toBeFalsy();
   });
+  it('returns to the picker when the saved recovery now has a locked parent', async () => {
+    setup();
+    let parent;
+    h.coachState = plan => { parent = plan.tasks.find(item => item.skill === 'left'); return null; };
+    open();
+    await waitFor(() => expect(h.learnLabProps).not.toBeNull());
+    cleanup();
+    h.learnLabProps = null;
+    h.config.sheetmusic.learn.skipping = { default: 'strict' };
+    const task = { ...parent, key: 'shorter', depth: 1, parent };
+    const keys = open({ revision: task.fingerprint, passage: task.passageId, task });
+    await waitFor(() => expect(keys.onExit).toHaveBeenCalledWith('restore', 'unavailable'));
+    expect(h.learnLabProps).toBeNull();
+  });
   it('does not launch a recommendation over an obsolete revision', async () => {
     setup();
     const keys = open({ revision: 'old', passage: 'gone' });

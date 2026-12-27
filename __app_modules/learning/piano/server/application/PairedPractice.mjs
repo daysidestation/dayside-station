@@ -1,3 +1,4 @@
+import { coachMissContinuation } from '#shared/music/learnCoach.mjs';
 import { inputRelease } from '../../portable/music/inputRelease.mjs';
 import { practiceKeyOfScore } from '../../portable/music/practiceKey.mjs';
 import { pairedEvidence } from './PianoApiServices.mjs';
@@ -44,8 +45,10 @@ function exercise(drill) {
   return out;
 }
 
-function following(checkpoint, { recommended: task, baseBpm }, passed) {
+function following(checkpoint, projection, passed) {
   const prior = checkpoint.drill;
+  const { recommended, baseBpm } = projection;
+  const task = passed || !prior.task ? recommended : coachMissContinuation(prior.task, projection);
   const sameStep = task && task.key === prior.task?.key && task.passageId === prior.passage;
   const misses = Number.isSafeInteger(prior.retry?.count) ? prior.retry.count : 0;
   const count = sameStep && !passed ? misses + 1 : 0;
@@ -53,7 +56,8 @@ function following(checkpoint, { recommended: task, baseBpm }, passed) {
   const drill = task ? exercise({
     scoreId: task.scoreId, revision: task.fingerprint, passage: task.passageId, hands: task.parts,
     mode: task.mode, bpm, rung: task.skill, tempoPercent: task.tempoPercent,
-    countIn: prior.countIn ?? null, metronome: prior.metronome ?? null,
+    countIn: sameStep ? prior.countIn ?? null : task.mode === 'cued',
+    metronome: sameStep ? prior.metronome ?? null : task.mode !== 'free',
     retry: { count, depth: task.depth, reason: task.reason ?? null }, task,
   }) : null;
   return { ...checkpoint, sequence: checkpoint.sequence + 1, drill };

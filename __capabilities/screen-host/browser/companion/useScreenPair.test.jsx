@@ -78,3 +78,22 @@ describe('useScreenPair', () => {
     expect(api.ask).toHaveBeenCalledTimes(2);
   });
 });
+
+it('keeps an explicit standalone answer during a socket outage', async () => {
+  api.ask.mockResolvedValue({ paired: false });
+  const { result } = renderHook(() => useScreenPair('desk'));
+  act(() => status({ connected: false }));
+  await settle();
+  expect(result.current).toBe(ALONE);
+});
+
+it('requires a live MIDI socket before trusting the initial paired answer', async () => {
+  api.ask.mockResolvedValue({ paired: true, lead: true, other: 'tv', epoch: 'one', revision: 1, ready: true });
+  const { result } = renderHook(() => useScreenPair('desk'));
+  act(() => status({ connected: false }));
+  await settle();
+  expect(result.current.ready).toBe(false);
+  act(() => status({ connected: true }));
+  await settle();
+  expect(result.current.ready).toBe(true);
+});

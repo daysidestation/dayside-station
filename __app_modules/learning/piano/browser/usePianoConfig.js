@@ -84,8 +84,12 @@ export function usePianoConfig() {
     };
     initPiano();
 
+    return () => { cancelled = true; };
+  }, [logger, request]);
+
+  // Retrying a settings fetch does not close the piano.
+  useEffect(() => {
     return () => {
-      cancelled = true;
       const config = pianoConfigRef.current;
       pianoConfigRef.current = null;
       if (config?.on_close) {
@@ -93,7 +97,7 @@ export function usePianoConfig() {
           .catch(err => logger.warn('ha.on-close-failed', { error: err.message }));
       }
     };
-  }, [logger, request]);
+  }, [logger]);
 
   return { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig };
 }

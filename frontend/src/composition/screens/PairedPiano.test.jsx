@@ -149,6 +149,12 @@ async function setup(initial = 'off', { empty = false, onRender } = {}) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(wsService, 'connect').mockImplementation(() => {});
+  const subscribe = wsService.onStatusChange.bind(wsService);
+  vi.spyOn(wsService, 'onStatusChange').mockImplementation(listener => {
+    const off = subscribe(listener);
+    listener({ connected: true });
+    return off;
+  });
   pendingResult = null;
   devices.clear();
   pages = {};
@@ -389,4 +395,39 @@ it('recovers one accepted result when the TV takes over before the response', as
   expect(state.completed?.attemptId).toBe(attempt);
   expect(h.api.mock.calls.filter(([path]) => path.endsWith('/result'))).toHaveLength(1);
   expect(run()?.dataset.phase).toBe('ready');
+});
+
+it('suspends a take through a MIDI outage even while HTTP stays healthy', async () => {
+  await setup();
+  await start();
+  await tick(6020);
+  tap(60);
+  expect(run()?.dataset.phase).toBe('running');
+  const first = run().dataset.attempt;
+  const saved = state.checkpoint.drill;
+  const status = value => act(() => { for (const listener of wsService.statusListeners) listener({ connected: value }); });
+  status(true);
+  status(false);
+  expect(run()).toBeNull();
+  expect(h.audio.size).toBe(0);
+  await tick(20000);
+  expect(state.checkpoint.drill).toEqual(saved);
+  expect(events('piano.learn.coach.take')).toEqual([]);
+  expect(h.api.mock.calls.filter(([path]) => path.endsWith('/result'))).toHaveLength(0);
+  expect(run()).toBeNull();
+  expect(h.audio.size).toBe(0);
+  let resolve;
+  const blocked = new Promise(done => { resolve = done; });
+  h.api.mockImplementation(async (path, ...args) => {
+    if (path.endsWith('/pair') && !args[0]) await blocked;
+    return api(path, ...args);
+  });
+  status(true);
+  act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data: pair.answer('desk') }));
+  await tick(1000);
+  expect(run()).toBeNull();
+  resolve();
+  await tick(2000);
+  expect(run()?.dataset.phase).toBe('ready');
+  expect(run().dataset.attempt).not.toBe(first);
 });
