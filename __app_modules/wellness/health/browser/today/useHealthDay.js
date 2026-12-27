@@ -1,4 +1,3 @@
-import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { summarizeDayQuality } from "./dayQuality.js";
 import { useApiResource, peekApiResource, apiResourceReadToken } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -7,6 +6,7 @@ import { BUCKETS } from "./mealBuckets.js";
 import { noteVisibleRows } from "./addFlow.js";
 import { refreshHealthResources, pollHealthResources, healthDayPath, healthDayTimeoutMs, isProvisionalRow } from "../healthResources.js";
 
+import { useHealthRefresh } from "../useHealthRefresh.js";
 import { projectRowsBudget } from "./portionPreview.js";
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
 
@@ -97,7 +97,7 @@ export function useHealthDay(date, { enabled = true } = {}) {
   }, [reload]);
 
   // Kitchen-scale and Telegram entries can arrive while this window is blurred.
-  useVisibleRefresh({ active: enabled, intervalMs: 15000, reload, poll: pollHealthResources, refreshOnFocus: true });
+  const { ready, signInNeeded } = useHealthRefresh({ active: enabled, key: path, resource: list, reload, poll: pollHealthResources, refreshOnFocus: true });
 
   return {
     items,
@@ -117,6 +117,10 @@ export function useHealthDay(date, { enabled = true } = {}) {
     error: list.error,
     // The day has been on screen, so a failed refresh need not replace it.
     loaded: list.data != null,
+    // The server has answered for this date, so work behind it may start.
+    ready,
+    // The last read was refused; nothing is asked again until a sign-in or Retry.
+    signInNeeded,
     reload,
     mutate,
   };

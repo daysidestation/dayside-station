@@ -314,7 +314,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   position: static; max-height: none; overflow: visible; padding-right: 0; border-right: 0;
   .access-pane__filter { max-width: 360px; }
   .access-pane__type { max-width: 220px; }
-  .access-tree.access-tree--pane { font-size: 0.875rem; .access-tree__row { min-height: 40px; align-items: center; } }
+  .access-tree.access-tree--pane { font-size: 0.875rem; .access-tree__row { min-height: 44px; align-items: center; } }
 }
 
 .access-system__column { display: grid; gap: 34px; align-content: start; min-width: 0; }

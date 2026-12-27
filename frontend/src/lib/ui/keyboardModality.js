@@ -10,17 +10,23 @@ let installed = false;
 // Whether the last input was a key (false until one is pressed), and the
 // rings focusOnArrival is holding back until one is.
 let keyboardLast = false;
+// How many keys and pointers have gone down.
+let inputs = 0;
 const held = new Set();
+
+/** One key going down. Whoever stops a keydown before it gets to the document hands it over here, as nobody hears it otherwise. */
+export function recordKeyDown(event) {
+  inputs += 1;
+  lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity;
+  keyboardLast = true;
+  for (const release of [...held]) release();
+}
 
 function install() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  document.addEventListener('keydown', (event) => {
-    lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity;
-    keyboardLast = true;
-    for (const release of [...held]) release();
-  }, true);
-  document.addEventListener('pointerdown', () => { lastTabAt = -Infinity; keyboardLast = false; }, true);
+  document.addEventListener('keydown', recordKeyDown, true);
+  document.addEventListener('pointerdown', () => { inputs += 1; lastTabAt = -Infinity; keyboardLast = false; }, true);
 }
 
 /** Call once early (e.g. module scope of a consumer) so the first Tab is seen. */
@@ -30,6 +36,12 @@ export function trackKeyboardModality() { install(); }
 export function focusCameFromTab() {
   install();
   return Date.now() - lastTabAt < TAB_WINDOW_MS;
+}
+
+/** How many keys and pointers have gone down since the first use. The same number later: nobody has pressed anything since. */
+export function inputCount() {
+  install();
+  return inputs;
 }
 
 /** The attribute a stylesheet reads to hold a focus ring back (`[data-arrival-focus]:focus-visible`). */

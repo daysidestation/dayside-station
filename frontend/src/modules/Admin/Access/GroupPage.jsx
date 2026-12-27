@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Button, Checkbox, Select, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, GROUPS_PATH, LIST_PATH, NEW_GROUP_PATH, linkTo } from './accessLinks.js';
-import EntityPage, { EditSlot, EntityLink, PagedRows, Section } from './EntityPage.jsx';
+import EntityPage, { EditSlot, EntityLink, PagedRows, Section, Standing } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import RefusalsFor from './Refusals.jsx';
-import { useAccessShell, useNameOf } from './accessShell.js';
+import { useAccessShell, useNameOf, useTyped } from './accessShell.js';
 import { cannotGiveGroup, choosable, coveredBy, groupIdOf, groupName, madeHere, nameTaken, roleChoices, roleName, rolesOfGroup } from './groups.js';
 import { useAccessRead } from './useAccessModel.js';
 import { newAssignmentId, usePolicyEditing } from './usePolicyEditing.js';
@@ -71,8 +71,9 @@ function MadeOf({ policy, group, editing, edit }) {
       {rows.map(row => <li key={row.id} className="access-through__row">
         <span className="access-through__label">{GROUP.role}</span>
         <span className="access-through__value"><EntityLink kind="role" id={row.roleId} mono={false}>{roleName(policy, row.roleId)}</EntityLink>
+          <Standing here={edit}>{standing}</Standing>
           {row.resource && <span className="access-through__note">{PERSON.onlyOn(row.resource)}</span>}</span>
-        <span className="access-through__state">{standing}</span>
+        <Standing here={!edit}>{standing}</Standing>
         {edit && <span className="access-through__control"><Button size="compact-xs" variant="subtle" disabled={blocked || mine} aria-label={GROUP.removeRole(roleName(policy, row.roleId))}
           onClick={() => editing.review({ kind: 'revoke', assignmentId: row.id })}>{COMMON.remove}</Button></span>}
       </li>)}
@@ -141,6 +142,7 @@ function OneGroup({ id }) {
   const { model } = useAccessShell();
   const group = policy?.groups?.find(row => row.id === id) ?? null;
   const members = useMembersDraft(group);
+  useTyped(members.count > 0);
   const [edit, setEdit] = useState(false);
   const status = policy?.groups ? 404 : lock?.reason === 'refused' ? 403 : 503;
   const resource = { data: group, loading: editing.loading, error: group ? null : { status, why: GROUP.unknown }, reload: editing.reload };
@@ -170,7 +172,7 @@ function OneGroup({ id }) {
   const dock = pending ? { state: 'pending', count: members.count, onCancel: members.clear,
     onReview: () => editing.review({ kind: 'saveGroup', group: { id, personIds: members.chosen } }) }
     : editing.failure?.kind === 'stale' && members.count > 0 ? { ...change.dock, text: GROUP.kept } : change.dock;
-  return <EntityPage kind="group" id={id} resource={resource} published={editing.published?.revision ?? null} dock={<ReviewDock change={dock} />}
+  return <EntityPage kind="group" id={id} resource={resource} dock={<ReviewDock change={dock} />}
     head={data => {
       const roles = [...new Set(rolesOfGroup(policy, id).map(row => row.roleId))];
       return { name: groupName(id), states: [data.personIds.length ? GROUP.people(data.personIds.length) : GROUP.nobodyIn, roles.length ? INDEX.roles(roles.length) : GROUP.noRoles],
@@ -182,7 +184,7 @@ function OneGroup({ id }) {
       <MadeOf policy={policy} group={data} editing={editing} edit={edit} />
       <div className={edit ? undefined : 'access__beside'}>
         <Gives policy={policy} group={data} />
-        <WhoHas policy={policy} group={data} edit={edit} chosen={members.chosen} onChange={members.choose} disabled={editing.held} />
+        <WhoHas policy={policy} group={data} edit={edit} chosen={members.chosen} onChange={members.choose} disabled={editing.held || Boolean(lock)} />
       </div>
       <RefusalsFor kind="group" id={id} model={model} published={editing.published?.revision ?? null} />
       <EntityChanges kind="group" id={id} />
@@ -220,6 +222,7 @@ export function NewGroupPage() {
   const id = groupIdOf(draft.name);
   // Once it is made the id is taken by the group itself.
   const made = flow.at === 'done';
+  useTyped(draft !== EMPTY && !made);
   const over = made || Boolean(flow.outcome);
   const taken = over || flow.at === 'publishing' ? null : nameTaken(id, policy);
   const put = part => setDraft(now => ({ ...now, ...part }));
@@ -248,7 +251,7 @@ export function NewGroupPage() {
           <Link to={linkTo({ kind: 'group', id: flow.id })}>{GROUP.open}</Link></p>}
         {over && <p className="access__decides"><Button size="xs" variant="default" disabled={Boolean(dock) || flow.at === 'unsure'}
           onClick={() => { flow.cancel(); editing.dismiss(); setDraft(EMPTY); }}>{GROUP.another}</Button></p>}
-        {policy && !editing.lock && !over && <>
+        {policy && (!editing.lock || editing.lock.kept) && !over && <>
           <Section title={HEADING.madeOf}>
             <div className="access__form access__form--role">
               <TextInput label={GROUP.name} placeholder={GROUP.namePlaceholder} value={draft.name} required disabled={blocked} error={taken}
@@ -263,17 +266,19 @@ export function NewGroupPage() {
           </Section>
         </>}
         {flow.outcome && <Unfinished flow={flow} policy={policy} />}
-        {!editing.lock && <ReviewDock change={dock} />}
+        {(!editing.lock || editing.lock.kept) && <ReviewDock change={dock} />}
       </>}
     </div>
   </div>;
 }
 
 function GroupTable({ policy, groups }) {
+  const { lock } = useAccessShell();
+  const canChange = policy.canChange && !lock;
   const run = (ids, kind, called) => ids.map((id, index) => <React.Fragment key={id}>{index > 0 && ', '}<Link to={linkTo({ kind, id })}>{called(id)}</Link></React.Fragment>);
   const nameOf = useNameOf();
   return <table className="access-index access-index--group">
-    <thead><tr><th scope="col">{GROUP.column.group}</th><th scope="col">{GROUP.column.people}</th><th scope="col">{GROUP.column.roles}</th>{!policy.canChange ? null : <td />}</tr></thead>
+    <thead><tr><th scope="col">{GROUP.column.group}</th><th scope="col">{GROUP.column.people}</th><th scope="col">{GROUP.column.roles}</th>{canChange && <td />}</tr></thead>
     <tbody>{groups.map(group => {
       const roles = [...new Set(rolesOfGroup(policy, group.id).map(row => row.roleId))];
       const name = groupName(group.id);
@@ -281,7 +286,7 @@ function GroupTable({ policy, groups }) {
         <th scope="row"><Link className={name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind: 'group', id: group.id })}>{name ?? group.id}</Link></th>
         <td className={group.personIds.length ? undefined : 'access-index__quiet'}>{group.personIds.length ? run(group.personIds, 'person', id => nameOf('person', id) ?? id) : GROUP.nobodyIn}</td>
         <td className={roles.length ? undefined : 'access-index__quiet'}>{roles.length ? run(roles, 'role', id => roleName(policy, id)) : GROUP.noRoles}</td>
-        {policy.canChange && <td className="access-index__edit"><Link to={`${linkTo({ kind: 'group', id: group.id })}?edit=1`} aria-label={INDEX.edit(name ?? group.id)}>{VERB.edit}</Link></td>}
+        {canChange && <td className="access-index__edit"><Link to={`${linkTo({ kind: 'group', id: group.id })}?edit=1`} aria-label={INDEX.edit(name ?? group.id)}>{VERB.edit}</Link></td>}
       </tr>;
     })}</tbody>
   </table>;
@@ -289,6 +294,7 @@ function GroupTable({ policy, groups }) {
 
 /** The household's groups, under the table of people. Those not made on these pages stand apart, by id. */
 export function GroupsPart() {
+  const { lock } = useAccessShell();
   const { data: policy, error } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const part = useRef(null);
   const { hash } = useLocation();
@@ -299,7 +305,7 @@ export function GroupsPart() {
   const own = groups.filter(group => madeHere(group.id)), others = groups.filter(group => !madeHere(group.id));
   return <section ref={part} className="access-index__areas access-groups" aria-label={GROUP.many}>
     <div className="access-groups__head"><h2>{GROUP.many}{policy && <span className="access__count">{groups.length}</span>}</h2>
-      {policy?.canChange && <Link className="access-list__new" to={NEW_GROUP_PATH}>{GROUP.new}</Link>}</div>
+      {policy?.canChange && !lock && <Link className="access-list__new" to={NEW_GROUP_PATH}>{GROUP.new}</Link>}</div>
     <p className="access__job">{GROUP.job}</p>
     {!own.length && <p className="access__none">{policy ? GROUP.none : GROUP.unread}</p>}
     {own.length > 0 && <GroupTable policy={policy} groups={own} />}
@@ -312,17 +318,14 @@ export function GroupsPart() {
 
 /** The groups in the list beside an open person or group: the names, the open one marked, and the way to a new one. */
 export function GroupsInPane({ current }) {
-  const { data: policy, reload } = useAccessRead(ACCESS_API, LOG_NAME.policy);
-  // A change saved on the page beside it makes the frame read its summary again: the groups are read again with it.
-  const { model } = useAccessShell();
-  const seen = useRef(model);
-  useEffect(() => { if (seen.current && seen.current !== model) reload(); seen.current = model; }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { lock } = useAccessShell();
+  const { data: policy } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const groups = policy?.groups ?? [];
   if (!policy || (!groups.length && !policy.canChange)) return null;
   return <div className="access-pane__more" role="group" aria-label={GROUP.many}>
     <div className="access-pane__head">
       <Link className="access-pane__title" to={GROUPS_PATH}>{GROUP.many}</Link><span className="access__count">{groups.length}</span>
-      {policy.canChange && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
+      {policy.canChange && !lock && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
     </div>
     <ul className="access-pane__rows">{groups.map(group => <li key={group.id}>
       <Link to={linkTo({ kind: 'group', id: group.id })} aria-current={group.id === current ? 'page' : undefined}>

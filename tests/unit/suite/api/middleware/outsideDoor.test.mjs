@@ -10,14 +10,28 @@ import { expandContractManifest } from '#composition/access/contractManifest.mjs
 import { createHealthRouter } from '../../../../../__app_modules/wellness/health/server/api/routers/health.mjs';
 import { createHealthDashboardRouter } from '../../../../../__app_modules/wellness/health/server/api/routers/health-dashboard.mjs';
 import { createHealthMentionsRouter } from '../../../../../__app_modules/wellness/health/server/api/routers/health-mentions.mjs';
+import { createHomeAutomationRouter } from '../../../../../__app_modules/household/home/server/api/homeAutomation.mjs';
+import { createHomeDashboardRouter } from '../../../../../__app_modules/household/home/server/api/home-dashboard.mjs';
+import { createLifelogRouter } from '../../../../../__capabilities/lifelog/server/api/lifelog.mjs';
+import { routePathWithin } from '#system/http/routePath.mjs';
 
 const text = path => fs.readFileSync(new URL('../../../../../' + path, import.meta.url), 'utf8');
 const roles = { sysadmin: { apps: ['*'] }, admin: { apps: ['admin'] }, member: { apps: ['fitness'] }, kiosk: { apps: ['tv'] } };
 const people = { alice: { sub: 'alice', roles: ['member'] }, boss: { sub: 'boss', roles: ['admin'] } };
 
-// Every operation the module declares, and every route its routers really hold. A new one lands in one of the two.
-const declared = expandContractManifest(yaml.load(text('__app_modules/wellness/health/api.contract.yml'))).declaration.operations
-  .map(({ operation }) => operation).filter(operation => /^\S+ \/api\/v1\/health/.test(operation));
+// Every operation the owners declare, and every route their routers really hold. A new one lands in one of the two.
+// The liveness check is answered before the application and carries no data.
+const behind = path => OUTSIDE_DOOR_APPS.some(app => routePathWithin(path, '/api/v1' + app.path));
+const root = new URL('../../../../../', import.meta.url).pathname;
+const manifests = fs.globSync('*/**/api.contract.yml', {
+  cwd: root, exclude: path => ['node_modules', '.git', '.claude'].includes(path.split('/').at(-1)),
+});
+const declared = manifests.map(path => ({ path, ...expandContractManifest(yaml.load(text(path))) }))
+  .flatMap(({ path, declaration, errors }) => {
+    if (!declaration) throw new Error(path + ': ' + errors.join(', '));
+    return declaration.operations;
+  })
+  .map(({ operation }) => operation).filter(operation => !operation.startsWith('* ') && behind(operation.split(' ')[1]));
 const present = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : () => {}) });
 const deps = new Proxy({ logger: undefined }, { get: (target, key) => (key in target ? target[key] : present), has: () => true });
 const routesOf = (prefix, router) => router.stack.filter(layer => layer.route)
@@ -26,13 +40,18 @@ const mounted = [
   ...routesOf('/health', createHealthRouter(deps)),
   ...routesOf('/health-dashboard', createHealthDashboardRouter(deps)),
   ...routesOf('/health/mentions', createHealthMentionsRouter(deps)),
+  ...['/home', '/home-automation'].flatMap(prefix => routesOf(prefix, createHomeAutomationRouter(deps))),
+  ...routesOf('/home-dashboard', createHomeDashboardRouter(deps)),
+  ...routesOf('/lifelog', createLifelogRouter(deps)),
 ];
-const shape = operation => operation.replace(/\{[^}]+\}|:[A-Za-z]+/g, '*');
+const shape = operation => operation.replace(/\{\/:\w+\}/g, '').replace(/\{[^}]+\}|:\w+/g, '*');
 const all = [...new Set([...declared, ...mounted].map(shape))].sort();
 
 const ARRIVALS = {
   home: { peer: '192.168.1.40', headers: {} },
   homeByName: { peer: '172.18.0.51', headers: { 'x-forwarded-for': '192.168.1.40', 'x-real-ip': '192.168.1.40', 'x-forwarded-proto': 'https' } },
+  station: { peer: '127.0.0.1', headers: {} }, // the station asking itself: scheduled work, panels
+  neighbour: { peer: '::ffff:172.18.0.65', headers: {} }, // a container beside it, such as Home Assistant
   outside: { peer: '172.18.0.51', headers: { 'x-forwarded-for': '192.168.1.40, 203.0.113.9, 162.158.10.20', 'x-real-ip': '162.158.10.20', 'x-forwarded-proto': 'https' } },
 };
 
@@ -56,22 +75,27 @@ beforeAll(() => {
   server = app;
 });
 
-async function send(operation, { arrival = 'outside', user, person = 'alice', body } = {}) {
+async function send(operation, { arrival = 'outside', user, person = 'alice', body, screen } = {}) {
   handled = 0;
   const [method, path] = operation.split(' ');
   const url = path.replace(/\/health-dashboard\/\*/i, prefix => prefix.replace('*', person)).replaceAll('*', '2026-01-01');
   let call = request(server)[method.toLowerCase()](url).set({ ...ARRIVALS[arrival].headers, 'x-test-arrival': arrival });
+  if (screen) call = call.set('X-Dayside-Device', screen);
   if (user) call = call.set('x-test-user', user);
   const { status } = await (body ? call.send(body) : call);
   return { status, handled };
 }
 
-describe('the door before health', () => {
-  it('knows every health operation', () => {
-    expect(declared.length).toBeGreaterThan(140);
+describe('the door', () => {
+  it('knows every operation behind it', () => {
+    expect(manifests.length).toBeGreaterThan(50);
+    expect(declared.length).toBeGreaterThan(220);
     expect(mounted.length).toBeGreaterThan(90);
     const undeclared = mounted.map(shape).filter(operation => !declared.map(shape).includes(operation));
     expect(undeclared).toEqual([]);
+    for (const { path } of OUTSIDE_DOOR_APPS) {
+      expect(declared.some(operation => routePathWithin(operation.split(' ')[1], '/api/v1' + path)), path).toBe(true);
+    }
   });
 
   it('has every mounted health router behind it', () => {
@@ -95,7 +119,11 @@ describe('the door before health', () => {
     expect(await send(operation)).toEqual({ status: 401, handled: 0 });
     expect(await send(operation, { user: 'alice' })).toEqual({ status: 204, handled: 1 });
     expect(await send(operation, { arrival: 'home' })).toEqual({ status: 204, handled: 1 });
-    expect(await send(operation, { arrival: 'homeByName' })).toEqual({ status: 204, handled: 1 });
+    for (const arrival of ['homeByName', 'station', 'neighbour']) {
+      expect(await send(operation, { arrival }), arrival).toEqual({ status: 204, handled: 1 });
+    }
+    expect(await send(operation, { screen: 'fleet:office-tv' }), 'a screen name sent from outside').toEqual({ status: 401, handled: 0 });
+    expect(await send(operation, { screen: 'fleet:office-tv', arrival: 'home' }), 'the screen at home').toEqual({ status: 204, handled: 1 });
   });
 
   it.each(['GET /API/v1/HEALTH/day', 'GET /api/v1/health/day/', 'GET /api/v1/health', 'POST /api/v1/Health/new-route',
@@ -125,7 +153,9 @@ describe('the door before health', () => {
   });
 
   it('leaves every other app as it was', async () => {
-    for (const path of ['/healthy', '/nutribot/webhook', '/fitness/sessions']) {
+    for (const path of ['/healthy', '/nutribot/webhook', '/journalist/webhook', '/journalist/voice', '/journalist/text',
+      '/homebot/webhook', '/home-assistant/pair', '/notifications/actions', '/device/a-phone/inbox', '/location/points',
+      '/system/boot-error', '/donow/approvals/x', '/fitness/sessions']) {
       expect(await send('POST /api/v1' + path)).toEqual({ status: 204, handled: 1 });
     }
   });

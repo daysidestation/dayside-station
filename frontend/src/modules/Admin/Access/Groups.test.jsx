@@ -317,6 +317,28 @@ it('says it does not know while the policy cannot be read, and settles it on Che
   expect(sent('activate')).toHaveLength(1);
 });
 
+it('locks when the save was not answered and the check after it is answered 401, keeps the draft, and sends the save once', async () => {
+  let ended = true;
+  open('/admin/access/groups/new', { server: server(async route => {
+    if (route === 'activate') throw new Error('lost');
+    return route === 'access' && ended ? refusal(401, 'unauthenticated') : null;
+  }) });
+  await fill({ people: ['adult-three'] });
+  await click(button(/^Review/));
+  await click(review().getByRole('button', { name: 'Publish' }));
+  expect(document.querySelector('.access__lock').textContent).toMatch(/This sign-in has ended/);
+  expect(screen.getByRole('alert').textContent).toMatch(/not known whether the group “Garden crew” was saved/);
+  ended = false;
+  await click(button('Retry'));
+  expect(document.querySelector('.access__lock')).toBeNull();
+  // It was never saved: the check says so, and what was entered is there for a new review.
+  await click(button('Check now'));
+  await click(button('Close'));
+  expect(screen.getByRole('textbox', { name: /^Name/ }).value).toBe('Garden crew');
+  expect(screen.getByRole('checkbox', { name: 'adult-three' }).checked).toBe(true);
+  expect(sent('activate')).toHaveLength(1);
+});
+
 it('leaves the role to a new review when somebody else saved in between', async () => {
   open('/admin/access/groups/new', { server: server(async (route, nth, real) => {
     if (route !== 'activate' || nth !== 1) return null;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useReopened } from './accessShell.js';
 import { askPolicy, newAssignmentId } from './usePolicyEditing.js';
 import { GROUP } from './words.js';
 
@@ -28,12 +28,13 @@ const agree = (a, b) => { const [x, y] = [movesOf(a), movesOf(b)]; return x.leng
  */
 export function useNewGroup(editing) {
   const { policy } = editing;
-  const { reloadModel } = useAccessShell();
+  const { saved: tell, write, refused } = useAccessShell();
   const [state, setState] = useState({ at: 'idle' });
+  useReopened(() => setState(now => (now.at === 'failed' && now.failure.locked ? { at: 'idle' } : now)));
   const turn = useRef(0);
   const sending = useRef(false);
   useEffect(() => () => { turn.current += 1; }, []);
-  const ask = (candidate, revision, householdId) => askPolicy('preview', { revision, candidate: { ...candidate, householdId } });
+  const ask = (candidate, revision, householdId) => askPolicy(write, 'preview', { revision, candidate: { ...candidate, householdId } });
   const give = (roleId, subject) => ({ kind: 'assign', assignment: { id: newAssignmentId(), roleId, subject, resource: null } });
 
   function failed(failure) {
@@ -64,7 +65,12 @@ export function useNewGroup(editing) {
 
   /** The policy as the server has it now, or null when it cannot be read. A save that was not answered is settled by this and never sent again. */
   async function readNow() {
-    try { const response = await daysideApiResponse(ACCESS_API); return response.ok ? await response.json() : null; } catch { return null; }
+    try {
+      const response = await daysideApiResponse(ACCESS_API);
+      if (response.ok) return await response.json();
+      void refused(response.status, 'again');
+    } catch { /* Not known: said as that. */ }
+    return null;
   }
   const isSaved = (now, id) => (now.groups ?? []).some(group => group.id === id);
   const isGiven = (now, id, roleId) => (now.assignments ?? []).some(row => row.roleId === roleId && row.subject?.kind === 'group' && row.subject.id === id);
@@ -75,7 +81,7 @@ export function useNewGroup(editing) {
     const again = await ask(give(roleId, { kind: 'group', id }), revision, preview.householdId);
     if (again.failure) { half(again.failure.kind); return; }
     if (!agree(again.result.changes, preview.changes)) { half('differs'); return; }
-    const given = await askPolicy('activate', { revision, digest: again.result.digest });
+    const given = await askPolicy(write, 'activate', { revision, digest: again.result.digest });
     if (given.result) { finished({ id, preview, roleId }, given.result.revision); return; }
     if (given.failure.kind !== 'unreachable') { half(given.failure.kind); return; }
     const now = await readNow();
@@ -96,13 +102,13 @@ export function useNewGroup(editing) {
   async function once(work) {
     if (sending.current) return;
     sending.current = true;
-    try { await work(); } finally { sending.current = false; editing.reload(); reloadModel(); }
+    try { await work(); } finally { sending.current = false; tell(); }
   }
 
   const publish = () => state.at === 'review' && once(async () => {
     const { id, roleId, digest, preview } = state;
     setState({ ...state, at: 'publishing' });
-    const saved = await askPolicy('activate', { revision: preview.revision, digest });
+    const saved = await askPolicy(write, 'activate', { revision: preview.revision, digest });
     if (saved.failure?.kind === 'unreachable') await settle(state);
     else if (saved.failure) failed(saved.failure);
     else if (roleId) await giveRole(state, saved.result.revision);

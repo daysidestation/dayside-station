@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AccessHome from './AccessHome.jsx';
@@ -14,6 +14,9 @@ import RolePage from './RolePage.jsx';
 import { NewRolePage } from './RoleEditing.jsx';
 import GroupPage, { NewGroupPage } from './GroupPage.jsx';
 import WarningsPage from './WarningsPage.jsx';
+import { AccessLock } from './ChangeReview.jsx';
+import { useAccessLock } from './accessLock.js';
+import { Shell } from './accessShell.js';
 import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
@@ -21,19 +24,35 @@ import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, 
  * `overrides` maps a path prefix to a status or a body; a key that starts with `=` matches that path only.
  */
 export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
+  // One error object for one refusal, as the real read keeps it from draw to draw.
+  const errors = new Map();
+  const errorFor = (path, status) => {
+    const key = `${status} ${path}`;
+    if (!errors.has(key)) errors.set(key, Object.assign(new Error(`HTTP ${status}`), { status }));
+    return errors.get(key);
+  };
   return path => {
     if (!path) return { data: null, loading: false, error: null, reload };
     const forced = (Object.entries(overrides).find(([key]) => key === '=' + path)
       ?? Object.entries(overrides).find(([prefix]) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?')))?.[1];
     const result = typeof forced === 'number' ? { status: forced, body: null } : forced ? { status: 200, body: forced } : answer(path);
     return result.status === 200 ? { data: result.body, loading: false, error: null, reload }
-      : { data: null, loading: false, error: Object.assign(new Error(`HTTP ${result.status}`), { status: result.status }), reload };
+      : { data: null, loading: false, error: errorFor(path, result.status), reload };
   };
+}
+
+/** What the frame tells of a save and holds as the lock, for a page that a spec shows without the frame. */
+function Saves({ children }) {
+  const [saves, setSaves] = useState(0);
+  const [fresh, setFresh] = useState(null);
+  const held = useAccessLock({ here: 'here', opened: body => setFresh(body) });
+  const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1), ...held, fresh }), [saves, held, fresh]);
+  return <Shell.Provider value={shell}><AccessLock lock={held.lock} onRetry={held.retry} />{children}</Shell.Provider>;
 }
 
 export function inAdmin(element, { at = '/admin/access', path = '/admin/access' } = {}) {
   return <MemoryRouter initialEntries={[at]}><MantineProvider>
-    <Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
+    <Saves><Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes></Saves>
   </MantineProvider></MemoryRouter>;
 }
 

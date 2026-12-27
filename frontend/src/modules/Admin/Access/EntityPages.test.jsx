@@ -207,7 +207,8 @@ it.each([
   open(<PermissionPage />, 'permission', 'no.such.permission', { 'api/v1/admin/access/permissions': status });
   expect(screen.getByRole(role).textContent).toMatch(text);
   expect(screen.queryByRole('link', { name: 'Access overview' })?.getAttribute('href')).toBe(status === 401 || status === 403 ? undefined : '/admin/access');
-  expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(status === 503);
+  // The page's own: after a 401 the frame offers one for the whole of Access.
+  expect(within(screen.getByRole(role)).queryByRole('button', { name: 'Retry' }) !== null).toBe(status === 503);
 });
 
 it('lists under Changes what the history says of this entity, in the server’s words, and falls back for a server that cannot say', () => {

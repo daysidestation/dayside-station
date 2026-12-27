@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
+import { useAccessShell, useReopened } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
-import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 import { LOG_NAME, PLACE_EDIT } from './words.js';
 
 export const MEMBERSHIP_API = `${ACCESS_API}/membership`;
@@ -15,6 +14,13 @@ function failureOf(status, code) {
   return status ? PLACE_EDIT.notSaved : PLACE_EDIT.unreachable;
 }
 
+/** The list with a saved change in it, until the list itself has been read again. */
+function withChange(membership, { kind, personId, to, outgoing }) {
+  if (!membership) return null;
+  const places = kind === 'handover' ? { [personId]: 'owner', [outgoing]: 'admin' } : { [personId]: to };
+  return { ...membership, people: membership.people.map(row => (places[row.id] ? { ...row, membership: places[row.id] } : row)) };
+}
+
 /**
  * Who is the owner, an administrator or a member, and one change to it at a
  * time: review (the server says what it would do), then publish. A handover
@@ -23,44 +29,44 @@ function failureOf(status, code) {
  * `available` is false where the server has no such route (scoped sign-in),
  * and the page then shows the place without a control.
  */
-export function useMembership({ enabled = true, onChanged = null } = {}) {
+export function useMembership({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
+  const { saved, leave, write } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [done, setDone] = useState(null);
+  // The last change, and the list it was made on.
+  const [made, setMade] = useState(null);
   const turn = useRef(0);
-  const notify = useRef(onChanged);
-  notify.current = onChanged;
-  const later = useRef(null);
-  useEffect(() => () => { turn.current += 1; clearTimeout(later.current); }, []);
+  // As with the policy's own changes: only what closed Access is over once it is open again.
+  const closed = useRef(false);
+  useReopened(() => { if (closed.current) setFailure(null); });
+  useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
     const mine = ++turn.current;
     setBusy(true);
     setFailure(null);
     setDone(null);
-    try {
-      const response = await daysideApiResponse(`${MEMBERSHIP_API}/${route}`, { method: 'POST', data: body });
-      const result = await response.json().catch(() => null);
-      if (mine !== turn.current) return null;
-      if (response.ok) return result ?? {};
-      setFailure(failureOf(response.status, result?.code));
-      setPreview(null);
-      setConfirming(false);
-      if (response.status === 409) reload();
-      return null;
-    } catch {
-      if (mine === turn.current) { setFailure(failureOf(0)); setPreview(null); setConfirming(false); }
-      return null;
-    } finally {
-      if (mine === turn.current) setBusy(false);
-    }
+    const { status, ok, body: result, locked } = await write(`${MEMBERSHIP_API}/${route}`, body);
+    // Saved is saved, though this page was left meanwhile. After a handover this sign-in has ended, and nothing is read with it.
+    if (route === 'activate' && ok) { if (result?.summary?.kind === 'handover') leave(mine === turn.current); else saved(); }
+    if (mine !== turn.current) return null;
+    setBusy(false);
+    if (ok) return result ?? {};
+    setFailure(failureOf(status, result?.code));
+    closed.current = locked;
+    setPreview(null);
+    setConfirming(false);
+    // What the list says now: it changed somewhere else, or somebody else is the owner.
+    if (status === 409 || (status === 403 && !locked)) reload();
+    return null;
   }
 
   return {
-    membership: data ?? null, loading: loading && !data, available: Boolean(data), error: data ? null : error,
+    membership: made && made.on === data ? withChange(data, made.summary) : data ?? null, loading: loading && !data, available: Boolean(data), error: data ? null : error,
     preview, confirming, busy, failure, done,
     held: busy || Boolean(preview),
     /** Asks the server what a change would do. Nothing is saved. */
@@ -81,13 +87,7 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
       setPreview(null);
       setConfirming(false);
       setDone(result.summary);
-      // After a handover this sign-in has ended: there is nothing left to read with it.
-      if (result.summary?.kind === 'handover') return;
-      reload();
-      notify.current?.();
-      // The server keeps its member list a few seconds: the roles beside the place are read once more when it has caught up.
-      clearTimeout(later.current);
-      later.current = setTimeout(() => notify.current?.(), MODEL_KEPT_MS);
+      setMade({ on: data, summary: result.summary });
     },
     cancel() {
       turn.current += 1;

@@ -65,6 +65,25 @@ it('retains the draft through retry and conflict, then reloads only after confir
   expect(button('Edit goals')).toBeTruthy()
 })
 
+it('says that saving needs a sign-in and keeps the draft, for a 401 only', async () => {
+  DaysideAPI.mockRejectedValueOnce({ status: 401 }).mockRejectedValueOnce({ status: 503 })
+  const dirty = vi.fn()
+  render(settings({ onDirtyChange: dirty }))
+  click('Edit dashboard')
+  click('Rename tab')
+  fireEvent.change(screen.getByLabelText('Tab name'), { target: { value: 'Main' } })
+  click('Apply name')
+  click('Save')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to save your layout. Your draft is still here.')
+  expect(button('Main · Home')).toBeTruthy()
+  expect(dirty).toHaveBeenLastCalledWith(true)
+  click('Retry')
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2))
+  await screen.findByRole('button', { name: 'Retry' })
+  expect(screen.queryByText(/Sign in to save/)).toBeNull()
+  expect(button('Main · Home')).toBeTruthy()
+})
+
 it('sends a reset once and isolates a pending write on account switch', async () => {
   let finish
   DaysideAPI.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))

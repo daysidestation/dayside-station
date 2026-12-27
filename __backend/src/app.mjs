@@ -6102,6 +6102,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accessModelSources.setAdvise(survey);
     unscopedPolicy?.setAdvise(survey);
   } });
+  // What Admin shows of the access rules is kept for a few seconds. A save makes it read the files again.
+  // The judge and the live decisions have copies of their own and are not told.
+  const showSavedAccess = () => { accessModelSources.forget(); unscopedPolicy?.forget(); };
+  adminConfigStore.onPeopleSaved(showSavedAccess);
   v1Routers.admin.use('/access', createAccessModelRouter({
     model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
     refusals: createRefusalsReader({ baseUrl: logStoreBase({ configService }), clock: installationClock.epoch,
@@ -6117,7 +6121,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, configService, browserCutover });
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
-    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
+    mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog, onSaved: showSavedAccess });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
   // Owner, administrator and member come from the profiles until there is scoped sign-in. Only the owner changes them.
@@ -6129,7 +6133,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       ...createMemberAccess({ accounts: new DataServiceAuthAccountRepository({ dataService, configService }), sessions: authSessionStore }),
     }).mount(v1Routers.admin, { path: '/access/membership' });
   }
-  unscopedPolicy?.mount(v1Routers.admin, { path: '/access' });
+  unscopedPolicy?.mount(v1Routers.admin, { path: '/access', onSaved: showSavedAccess });
   // The access mode (off | warn | enforce), behind Admin's own guard in every mode.
   mountAccessMode(v1Routers.admin, accessModeRuntime, {
     admitted: req => !scopedAuthRuntime || req.authIdentity?.householdId === req.householdId,

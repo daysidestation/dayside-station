@@ -132,6 +132,34 @@ it('returns ordinary context when the file cannot be read', async () => {
   expect(write).not.toHaveBeenCalled();
 });
 
+it('gives a signed-out caller the default layout and saves nothing for them', async () => {
+  // Bob is head of household, for whom a signed-out caller's context stands.
+  const bobs = path.join(path.dirname(file), '../../bob/health/dashboard.yml');
+  fs.mkdirSync(path.dirname(bobs), { recursive: true });
+  fs.writeFileSync(bobs, JSON.stringify(aliceDoc));
+  const before = fs.readFileSync(bobs, 'utf8');
+  expect(await contextAs(undefined)).toEqual({
+    ...operations.context(), dashboard: { layout: null, revision: 'absent', status: 'default' },
+  });
+  const { revision } = (await contextAs('bob')).dashboard;
+  read.mockClear();
+  for (const body of [{ expectedRevision: revision, layout: null }, { expectedRevision: 'absent', layout: aliceDoc }, {}]) {
+    const refused = await appAs(undefined).put('/dashboard-layout').send(body).expect(401);
+    expect(refused.body).toEqual({ error: 'Authentication required' });
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect(atomicWrite).not.toHaveBeenCalled();
+  expect(fs.readFileSync(bobs, 'utf8')).toBe(before);
+});
+
+it('saves for the signed-in person when no account scope names one', async () => {
+  const app = express().use((req, _res, next) => { req.user = { sub: 'alice' }; next(); })
+    .use(createHealthRouter({ healthOperations: operations }));
+  await request(app).put('/dashboard-layout').send({ expectedRevision: 'absent', layout: aliceDoc }).expect(200);
+  expect((await contextAs('alice')).dashboard.layout).toEqual(aliceDoc);
+  expect((await contextAs('bob')).dashboard.revision).toBe('absent');
+});
+
 function putAs(storageKey, expectedRevision, layout) {
   return appAs(storageKey).put('/dashboard-layout').send({ expectedRevision, layout });
 }

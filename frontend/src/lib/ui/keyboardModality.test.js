@@ -19,6 +19,16 @@ describe('keyboardModality', () => {
     expect(mod.focusCameFromTab()).toBe(false);
   });
 
+  it('counts keys and pointers, not focus that a page moves', () => {
+    const before = mod.inputCount();
+    document.dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(mod.inputCount()).toBe(before);
+    key('a');
+    expect(mod.inputCount()).toBe(before + 1);
+    document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(mod.inputCount()).toBe(before + 2);
+  });
+
   it('is true right after a Tab keydown and false for other keys', () => {
     mod.trackKeyboardModality();
     key('Tab');

@@ -50,6 +50,7 @@ function DashboardEditor({ owner, server, onDirtyChange, onCancel }) {
     <LayoutEditor server={server} onDirtyChange={onDirtyChange} onCancel={onCancel}
       pending={pending} error={error} onSave={save} onReload={reload} />
     {error?.reloadFailed && <Text role="alert">Could not reload. Your changes are still here.</Text>}
+    {error?.status === 401 && <Text role="alert">Sign in to save your layout. Your draft is still here.</Text>}
     {error?.status === 422 && typeof path === 'string' && safePath.test(path) &&
       <Text role="alert">Check the layout at {path}.</Text>}
   </>;

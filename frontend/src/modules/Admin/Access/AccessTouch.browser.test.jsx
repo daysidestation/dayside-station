@@ -1,0 +1,239 @@
+// @vitest-environment node
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { chromium } from 'playwright';
+import { build } from 'vite';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../../../..');
+const shared = path.resolve(root, '../shared');
+let browser; let files;
+
+beforeAll(async () => {
+  const { output } = await build({ root, configFile: false, logLevel: 'error', publicDir: false,
+    resolve: { alias: { '@': path.join(root, 'src'), '@shared-contracts': path.join(shared, 'contracts') } },
+    define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic', jsxDev: false },
+    build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: path.join(here, 'AccessTouch.browser.fixture.jsx') } } });
+  files = output;
+  browser = await chromium.launch();
+}, 240000);
+afterAll(async () => { await browser?.close(); }, 60000);
+
+/**
+ * Runs inside a real browser page: what a finger can hit on an Access page, each area with the room its
+ * `::before`/`::after` adds. Returns the ones under `least` px, the pairs that meet, and the ones where a tap inside
+ * the area lands on something else. Self-contained, so that it can be handed to `page.evaluate`.
+ */
+function tapAreas({ least = 44 } = {}) {
+  const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck, .access-tree-about__list';
+  const wanted = [`.access :is(${ROWS}) :is(a, button)`, '.access .access-through .mantine-SegmentedControl-label', '.access .access-tree__tick input:not(:disabled)',
+    '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock, .access-head__edit) button',
+    '.access :is(.access__section-link, .access-list__new, .access-filters__clear)'].join(', ');
+  const targets = [...new Set(document.querySelectorAll(wanted))].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.mantine-Select-root, .mantine-MultiSelect-root, .access__pager'));
+  const anchorOf = e => { let at = e; while (at && getComputedStyle(at).position === 'static') at = at.parentElement; return at ?? document.documentElement; };
+  const area = e => {
+    const own = e.getBoundingClientRect();
+    const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+    for (const pseudo of ['::before', '::after']) {
+      const style = getComputedStyle(e, pseudo);
+      if (style.content === 'none' || style.content === 'normal' || style.position !== 'absolute') continue;
+      const anchor = anchorOf(e);
+      const outer = anchor.getBoundingClientRect();
+      // Placed from the inside of the anchor's border.
+      const edge = side => parseFloat(getComputedStyle(anchor)[`border${side}Width`]) || 0;
+      const around = { left: outer.left + edge('Left'), top: outer.top + edge('Top'), right: outer.right - edge('Right'), bottom: outer.bottom - edge('Bottom') };
+      const px = side => parseFloat(style[side]) || 0;
+      box.left = Math.min(box.left, around.left + px('left')); box.top = Math.min(box.top, around.top + px('top'));
+      box.right = Math.max(box.right, around.right - px('right')); box.bottom = Math.max(box.bottom, around.bottom - px('bottom'));
+    }
+    return box;
+  };
+  const name = e => `${e.closest('[class*="access-"], [class*="access__"]')?.className.toString().split(' ')[0]} "${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40)}"`;
+  const size = box => `${Math.round(box.right - box.left)}x${Math.round(box.bottom - box.top)}`;
+  const all = targets.map(e => ({ e, box: area(e), dock: Boolean(e.closest('.access-dock')) }));
+  const small = all.filter(({ box }) => box.right - box.left < least - 0.5 || box.bottom - box.top < least - 0.5).map(({ e, box }) => `${name(e)} ${size(box)}`);
+  const meeting = [];
+  all.forEach((one, i) => all.slice(i + 1).forEach(two => {
+    // The dock floats over the page, so what is under it is not beside it.
+    if (one.dock !== two.dock) return;
+    const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left);
+    const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top);
+    if (wide > 0.6 && high > 0.6) meeting.push(`${name(one.e)} and ${name(two.e)} by ${wide.toFixed(1)}x${high.toFixed(1)}`);
+  }));
+  const missed = [];
+  for (const { e, dock } of all) {
+    if (!dock) e.scrollIntoView({ block: 'center' });
+    const box = area(e);
+    // Two pixels in, so that a rounded corner is still inside.
+    const spots = [[box.left + 2, box.top + 2], [box.right - 2, box.top + 2], [box.left + 2, box.bottom - 2], [box.right - 2, box.bottom - 2]];
+    const over = new Set();
+    const off = spots.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); const own = hit && (e.contains(hit) || hit.closest('label')?.contains(e)); if (!own && hit) over.add(`${hit.tagName}.${hit.className}`.slice(0, 60)); return !own; });
+    if (off.length) missed.push(`${name(e)} ${size(box)} at ${off.length} of 4, under ${[...over].join(' and ')}`);
+  }
+  const wide = [...document.querySelectorAll('.access-shell *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).map(name);
+  return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
+}
+
+async function open(at, width, tight = false, special = null) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const css = files.find(file => file.fileName.endsWith('.css')).fileName;
+  const js = files.find(file => file.isEntry).fileName;
+  await page.route('**/*', route => {
+    const found = files.find(file => '/' + file.fileName === new URL(route.request().url()).pathname);
+    if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
+  });
+  if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
+  if (special) await page.addInitScript(name => { window[name] = true; }, special);
+  await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
+  await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
+  await page.waitForTimeout(300);
+  return page;
+}
+
+const edit = page => page.locator('.access-head__edit button').first().click();
+const unfold = page => page.evaluate(() => document.querySelectorAll('.access details').forEach(part => { part.open = true; }));
+const grow = async page => { for (let row = 0; row < 3; row += 1) { await page.evaluate(() => document.querySelectorAll('.access-tree__name[aria-expanded=false]').forEach(closed => closed.click())); await page.waitForTimeout(100); } };
+
+const PAGES = [
+  ['the overview', ''], ['people', '/people'], ['screens', '/screens'], ['services', '/services'], ['roles', '/roles'],
+  ['permissions', '/permissions', grow], ['warnings', '/warnings', unfold], ['history', '/history'], ['system, with its jobs by name', '/system', unfold],
+  ['a person', '/person/adult-three', grow], ['a person in Edit', '/person/adult-three', async page => { await edit(page); await unfold(page); }],
+  ['a role', '/role/helper', grow], ['a role in Edit', '/role/helper', async page => { await edit(page); await grow(page); }],
+  ['a screen', '/screen/screen-a', unfold], ['a permission', '/permission/finance.reports.read', unfold],
+  ['two screens that share an area', '/screens', null, true], ['groups with several people', '/people', null, true], ['roles held by groups', '/roles', null, true],
+];
+
+it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [what, width, at, first, tight])))('gives every row link and small button of %s 44 px to itself at %i px', async (_what, width, at, first, tight) => {
+  const page = await open(at, width, tight);
+  try {
+    await first?.(page);
+    await page.waitForTimeout(200);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+const LONG_ROLE = [['tutor', 'tutor-for-the-older-ones']];
+// One reason can name two roles, and a built-in one is shown by its name, with its id after it: the role, and the parent it comes from.
+it.each([
+  ['a person', '/person/adult-three', '.access-tree__through', [[600, 1], [390, null], [320, 2]]],
+  // Under the name it has the whole width: only a long role takes the second to a line of its own.
+  ['a permission', '/permission/finance.reports.read', '.access__row-why', [[600, 1], [390, 1], [320, 1]]],
+  ['a permission, under a long name,', '/permission/finance.reports.read', '.access__row-why', [[390, 2], [320, 2]], LONG_ROLE],
+  ...[['the first', [['tutor', 'admin']]], ['only the parent', [['parent', 'member']]], ['both', [['tutor', 'admin'], ['parent', 'member']]]].flatMap(([which, names]) => [
+    [`a person, ${which} built in,`, '/person/adult-three', '.access-tree__through', [[390, null], [320, null]], names],
+    [`a permission, ${which} built in,`, '/permission/finance.reports.read', '.access__row-why', [[390, null], [320, null]], names]]),
+].flatMap(([what, at, cell, widths, names]) => widths.map(([width, lines]) => [what, width, at, cell, lines, names])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines, names) => {
+  const page = await open(at, width, names, 'twoRoles');
+  try {
+    await grow(page);
+    const tops = await page.evaluate(where => [...document.querySelectorAll(where)].map(each => [...each.querySelectorAll('a')].map(link => Math.round(link.getBoundingClientRect().top))).find(links => links.length > 1), cell);
+    expect(tops).toHaveLength(2);
+    if (lines) expect(new Set(tops).size).toBe(lines);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+// "Gets access through": a role under its name, held through a group. Only the built-in roles have names so far, and the
+// longest ends before the words that lead to the group; the page is given a longer one, which reaches over the group's link.
+const THROUGH_GROUP = [['reader', 'admin'], ['policy.weekend-helpers', 'policy.garden']];
+it.each(['View', 'Edit'].flatMap(how => [390, 320].map(width => [how, width])))('gives a named role and the group it comes through an area each, in %s at %i px', async (how, width) => {
+  const page = await open('/person/adult-four', width, THROUGH_GROUP);
+  try {
+    if (how === 'Edit') await edit(page);
+    await page.evaluate(() => document.querySelectorAll('.access-through__value .access__named > a').forEach(link => { if (link.textContent === 'Administrator') link.textContent = 'Keeper of the garden and shed'; }));
+    await page.waitForTimeout(200);
+    const tops = await page.evaluate(() => [...document.querySelectorAll('.access-through__value')].filter(value => value.querySelector('.access__named') && value.querySelector('.access-through__note a'))
+      .map(value => [...value.querySelectorAll('a')].map(link => link.getBoundingClientRect().top))[0]);
+    expect(tops).toHaveLength(2);
+    expect(tops[1] - tops[0]).toBeGreaterThan(15);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([390, 320])('keeps the areas of two short names that want attention on the page and apart at %i px', async width => {
+  const page = await open('/screens', width, false, 'twoUnpaired');
+  try {
+    const names = page.locator('.access-about__who a');
+    expect(await names.allTextContents()).toEqual(['A', 'B']);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+// At a desk the frame leaves the page 1116 px of a window of 1440, and 776 px of one of 1100.
+it.each([[1440, 1116], [1100, 776]].flatMap(([width, room]) => ['adult-three', 'adult-two'].map(id => [id, width, room])))('says on one line how each thing stands for %s in Edit at %i px, and makes no row higher for it', async (id, width, room) => {
+  const page = await open('/person/' + id, width);
+  try {
+    await page.evaluate(px => { const box = document.getElementById('root'); box.style.boxSizing = 'content-box'; box.style.width = px + 'px'; }, room);
+    await edit(page);
+    await page.getByRole('button', { name: id === 'adult-two' ? 'Make a member' : 'Make an administrator' }).waitFor();
+    const heights = () => page.evaluate(() => [...document.querySelectorAll('.access-through--edit > .access-through__row')].map(row => Math.round(row.getBoundingClientRect().height)));
+    const now = await heights();
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.access-through--edit > .access-through__row')].map(row => {
+      const lines = part => { const range = document.createRange(); range.selectNodeContents(part); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; };
+      const state = row.querySelector('.access-through__state');
+      return { says: state?.textContent ?? '', lines: state?.textContent ? lines(state) : 0 };
+    }));
+    const said = rows.filter(row => row.says);
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.filter(row => row.lines !== 1)).toEqual([]);
+    // Against the words in a column of their own, squeezed into what the value and the buttons leave: no row gains a line. (Two lines
+    // of the description are 3 px higher than two of the smaller words.)
+    await page.evaluate(() => document.querySelectorAll('.access-through--edit .access-through__value > .access-through__state').forEach(state => state.parentElement.after(state)));
+    await page.addStyleTag({ content: '#root .access-through--edit { grid-template-columns: fit-content(150px) fit-content(62%) minmax(0, 1fr) auto; } #root .access-through--edit .access-through__state { display: inline; white-space: normal; }' });
+    const squeezed = await heights();
+    expect(now.map((height, i) => [height, squeezed[i]]).filter(([height, was]) => height > was + 4)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 1100])('sets the fields of a new role at one height at %i px, though one help is a line longer', async width => {
+  const page = await open('/roles/new', width);
+  try {
+    await page.getByRole('textbox', { name: /^Name/ }).fill('Night watch over the whole garden and the shed');
+    const tops = await page.evaluate(() => [...document.querySelectorAll('.access__form--role > .mantine-InputWrapper-root > .mantine-Input-wrapper')].map(field => Math.round(field.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_ROLE]])('puts why somebody can use it under the name at %i px, its two links %i px apart', async (width, apart, names) => {
+  const page = await open('/permission/finance.reports.read', width, names, 'twoRoles');
+  try {
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.access__callers li')].map(row => {
+      const [name, why] = [...row.children].map(part => { const range = document.createRange(); range.selectNodeContents(part); return [...range.getClientRects()].filter(rect => rect.width); });
+      const links = [...row.querySelectorAll('.access__row-why a')].map(link => link.getBoundingClientRect().top);
+      return { under: Math.min(...why.map(rect => rect.top)) - Math.max(...name.map(rect => rect.bottom)), left: Math.min(...why.map(rect => rect.left)) - Math.min(...name.map(rect => rect.left)),
+        links, starts: [...row.querySelectorAll('.access__row-extra')].map(part => part.getBoundingClientRect().left - row.getBoundingClientRect().left) };
+    }));
+    expect(rows.length).toBeGreaterThan(2);
+    for (const { under, left } of rows) { expect(under).toBeGreaterThan(-3); expect(under).toBeLessThan(9); expect(Math.abs(left)).toBeLessThan(1); }
+    const { links: [first, second], starts } = rows.find(row => row.links.length > 1);
+    if (apart) expect(Math.abs(starts[0])).toBeLessThan(1);
+    expect(Math.abs(second - first - apart)).toBeLessThan(4);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 390, 320])('says of the id of a new role on one line at %i px, before and after there is a name', async width => {
+  const page = await open('/roles/new', width);
+  try {
+    const field = page.getByRole('textbox', { name: /^Name/ });
+    const lines = () => page.evaluate(() => { const help = document.querySelector('.access__form--role .mantine-InputWrapper-description'); const range = document.createRange(); range.selectNodeContents(help);
+      return { says: help.textContent, lines: Math.round(help.getBoundingClientRect().height / parseFloat(getComputedStyle(help).lineHeight)) }; });
+    expect(await lines()).toEqual({ says: 'The id is made from the name.', lines: 1 });
+    await field.fill('Night watch');
+    expect(await lines()).toEqual({ says: 'Its id will be night-watch and never changes.', lines: 1 });
+  } finally { await page.close(); }
+}, 60000);

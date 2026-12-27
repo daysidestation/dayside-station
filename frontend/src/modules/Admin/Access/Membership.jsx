@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
-import { EntityLink } from './EntityPage.jsx';
+import { EntityLink, Standing } from './EntityPage.jsx';
+import { useAccessShell } from './accessShell.js';
 import { HISTORY_PATH } from './accessLinks.js';
 import { HISTORY, PERSON, PLACE, PLACE_EDIT, VERB, WORD } from './words.js';
 
@@ -26,7 +27,7 @@ export function placeChange(editing) {
   const { preview, confirming, busy, failure, done } = editing;
   const history = <Link to={HISTORY_PATH}>{HISTORY.title}</Link>;
   const said = done && !preview ? (done.kind === 'handover'
-    ? { text: done.warning ? done.text : PLACE_EDIT.handedOver(done.personId), extra: <a href="/admin/access">{PLACE_EDIT.signInAgain}</a> }
+    ? { text: done.warning ? done.text : PLACE_EDIT.handedOver(done.personId) }
     : { text: PLACE_EDIT.done(done.personId, done.to),
       // The place it was before is what Undo asks for; the owner's own handover has no way back from here.
       onUndo: done.from && done.from !== 'owner' && done.to !== 'owner' ? () => editing.review({ kind: 'role', personId: done.personId, role: done.from }) : null })
@@ -53,10 +54,7 @@ export function placeChange(editing) {
 
 /** This person's place as the household's own list has it, or null where the server has no such route. */
 export function placeOf(data, editing) {
-  const person = editing?.membership?.people.find(row => row.id === data.id);
-  if (!person) return null;
-  const handedOver = editing.done?.kind === 'handover';
-  return handedOver && editing.done.personId === person.id ? 'owner' : person.membership;
+  return editing?.membership?.people.find(row => row.id === data.id)?.membership ?? null;
 }
 
 /**
@@ -65,6 +63,7 @@ export function placeOf(data, editing) {
  * adult's place here, or hands the ownership over; everybody else reads why not.
  */
 export default function PlaceRow({ data, editing, edit = false }) {
+  const { lock } = useAccessShell();
   if (!editing) return null;
   const { membership } = editing;
   if (!membership) {
@@ -84,12 +83,13 @@ export default function PlaceRow({ data, editing, edit = false }) {
   const place = placeOf(data, editing);
   const successors = membership.people.filter(row => row.id !== you && !row.unfit);
   // One thing at a time: while a change is on screen its own buttons are the only ones.
-  const quiet = editing.held || handedOver;
+  const quiet = editing.held || handedOver || Boolean(lock);
   return <li className="access-through__row access-through__row--place">
     <span className="access-through__label">{PERSON.place}</span>
     <span className="access-through__value"><b className="access-through__name">{PLACE[place] ?? place}</b>
+      <Standing here={edit}>{WORD.inForce}</Standing>
       <span className="access-through__note">{PLACE_EDIT.means[place]}</span></span>
-    <span className="access-through__state">{WORD.inForce}</span>
+    <Standing here={!edit}>{WORD.inForce}</Standing>
     {edit && <span className="access-through__control" role="group" aria-label={PLACE_EDIT.change}>
       {!canChange && !handedOver && <span className="access__row-note">
         {ownerId ? <>{PLACE_EDIT.onlyOwner} <EntityLink kind="person" id={ownerId} />{PLACE_EDIT.changesThis}{self ? ` ${PLACE_EDIT.notOwn}` : ''}</>

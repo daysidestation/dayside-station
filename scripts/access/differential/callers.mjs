@@ -16,6 +16,7 @@ import { hashPassword } from '#system/auth/password.mjs';
 import { createAccountFactors } from '#composition/access/accountFactors.mjs';
 import { INSTALLED_STATE_GATES_POLICY } from '#composition/modules/installedStateGatesPolicy.mjs';
 import { createMembershipRuntime } from '#composition/access/memberships.mjs';
+import { atHome } from '../../../tests/_lib/atHome.mjs';
 import { createScreenKeys } from '../../../tools/cli/screen-key.cli.mjs';
 import { createServiceKeys } from '../../../tools/cli/service-key.cli.mjs';
 import { KioskSessionAuthority } from '../../../__app_modules/household/supervision/server/adapters/KioskSessionAuthority.mjs';
@@ -145,12 +146,12 @@ export async function enrolFactors({ env, cli, secrets }) {
   }
 }
 
-/** One request to the disposable server. Resolves with the status and the cookies it set. */
+/** One request to the disposable server, from a caller at home. Resolves with the status and the cookies it set. */
 export function send(port, { method = 'GET', path, headers = {}, body }) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const req = request({ host: '127.0.0.1', port, path, method, signal: AbortSignal.timeout(30000),
-      headers: { host: HOST, 'x-forwarded-proto': 'https', ...(payload && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }), ...headers },
+      headers: { host: HOST, ...atHome, ...(payload && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }), ...headers },
     }, res => {
       let text = '';
       res.setEncoding('utf8').on('data', part => { if (text.length < 65536) text += part; }).on('error', reject).on('end', () => {

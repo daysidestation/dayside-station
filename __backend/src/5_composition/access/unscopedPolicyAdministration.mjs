@@ -120,11 +120,14 @@ export function createUnscopedPolicyAdministration({ configService, dataService,
   return {
     /** The route survey, once the server has assembled its routes. */
     setAdvise(survey) { advise = survey; built = null; },
-    mount(router, { path = '/access' } = {}) {
+    /** After a save: the policy page's own copy of the member list is read again. */
+    forget() { built?.runtime.forgetKept(); },
+    /** `onSaved()` is called once a change is saved, before it is answered. */
+    mount(router, { path = '/access', onSaved = null } = {}) {
       const changing = method => method === 'preview' || method === 'activate';
       return mountAdministration(router, { ...Object.fromEntries(['inspect', 'history', 'catalog', 'targets', 'effective', 'preview', 'activate']
         .map(method => [method, (...args) => administration().api[method](...args)])) }, {
-        path, includeCatalog: true, identityOf,
+        path, includeCatalog: true, identityOf, onSaved,
         async before(req, method) {
           const verdict = await authorize(req);
           if (verdict?.allowed !== true) return { status: verdict?.status ?? 403, body: { code: verdict?.code ?? 'forbidden' } };

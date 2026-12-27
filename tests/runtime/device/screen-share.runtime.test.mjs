@@ -12,7 +12,7 @@ import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 
-let server, origin, browser, lease, opened, refuseWake, inCharge
+let server, origin, browser, startStation, lease, opened, refuseWake, inCharge
 const sockets = new Map()
 
 test.beforeAll(async () => {
@@ -91,7 +91,7 @@ test.beforeEach(async () => {
     window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.connections.push(this); window.outside.push(...(config?.iceServers ?? [])) } }
   })
   const device = { getState: async () => ({ power: { state: 'on' } }) }
-  lease = new CallLeaseService({
+  startStation = () => { lease = new CallLeaseService({
     deviceService: { get: id => (id === 'den-tv' ? device : null) },
     wakeAndLoadService: { execute: async (id, query) => {
       if (refuseWake) return { ok: false, error: 'Screen not connected' }
@@ -106,7 +106,8 @@ test.beforeEach(async () => {
     clock: { now: () => Date.now() },
     scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: async () => {} },
     identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID },
-  })
+  }) }
+  startStation()
 })
 test.afterEach(() => context.close())
 
@@ -172,6 +173,22 @@ test('a computer that does not start capturing says so; pressing Cancel says not
   await expect(page.getByRole('alert')).toContainText('did not start capturing')
   expect(lease.hasActive('den-tv')).toBe(false)
   await page.close()
+})
+
+test('a station that restarts mid-share leaves the picture up, and Stop still gives the screen back', async () => {
+  const page = await share()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  const [tv] = opened
+  // The new station knows nothing of the share, and every live connection drops.
+  startStation()
+  for (const socket of sockets.values()) socket.terminate()
+  const before = (await picture(tv)).t
+  await expect.poll(async () => (await picture(tv)).t, { timeout: 15000 }).toBeGreaterThan(before + 3)
+  const stopped = Date.now()
+  await page.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toBeVisible()
+  await expect(tv.getByText('Home page')).toBeVisible({ timeout: 60000 })
+  expect(Date.now() - stopped).toBeLessThan(15000)
 })
 
 /** The station's word that the other screen now has charge. */

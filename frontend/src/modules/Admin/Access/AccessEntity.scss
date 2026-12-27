@@ -22,7 +22,6 @@
 // On a phone what the page is edited with stays beside its name. What a publish did is a sentence, so it takes a line.
 @container (max-width: 760px) {
   .access-head__top:not(:has(.access-head__done)) { flex-wrap: nowrap; align-items: center; gap: 0 16px; > h1 { flex: 1 1 0; overflow-wrap: anywhere; } }
-  .access-head__edit .mantine-Button-root { min-width: 44px; min-height: 44px; }
 }
 
 // ---- Parts --------------------------------------------------------------------
@@ -47,6 +46,9 @@
   display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline;
   padding: 7px 0; border-bottom: 1px solid var(--ds-border);
 }
+// In Edit the buttons have the third column, and how a thing stands is said beside its name: a column for it as well
+// would leave the value too little.
+.access-through--edit { grid-template-columns: fit-content(150px) minmax(0, 1fr) auto; .access-through__state { white-space: nowrap; &:empty { display: none; } } }
 .access-through__label { font-size: 0.875rem; color: var(--ds-text-low); }
 .access-through__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; color: var(--ds-text-high); overflow-wrap: anywhere; }
 // With nothing said of how it stands, the value has that room too, and a long one does not push the others' apart.
@@ -67,9 +69,12 @@
   .access-through__label { flex: 1 0 100%; }
   .access-through__edit, .access-through__control { flex: 1 0 100%; justify-content: flex-start; }
   .access-through__control:empty { display: none; }
+  .access-through__value > .access-through__state { order: 1; flex: 1 0 100%; }
 }
 // Short values stand several to a line; nothing in the form is as wide as the page.
 .access__form--role { max-width: 1040px; border-top: 0; padding-top: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 320px)); gap: 14px 24px; align-items: start; margin: 10px 0 14px;
+  // The help over one field may be a line longer than over the next: the fields stand at one height.
+  > .mantine-InputWrapper-root { display: flex; flex-direction: column; align-self: stretch; > .mantine-Input-wrapper { margin-top: auto; } }
   > .access__limits { grid-column: 1 / -1; } }
 .access__form--areas { margin: 10px 0; }
 .access__retire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 10px; }

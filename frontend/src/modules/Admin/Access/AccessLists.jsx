@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TextInput, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
@@ -120,18 +120,45 @@ const COLUMNS = {
 // What a row's page lets somebody change: a person's access, a paired screen's areas, a role that was made here.
 const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn };
 
+/**
+ * The saved policy beside the summary, and only while both are of one revision: one that is older or newer
+ * would put a role on a row whose count no longer has it. Read again whenever the summary was. When the
+ * policy is the newer one, somebody saved between the two reads, and the summary is read once more.
+ */
+function usePolicyOf(wanted, model) {
+  // It follows the summary, not the save: read before the summary was, it would be the newer one and have that read twice.
+  // Retry reads the summary again too, so this comes after it by itself.
+  const { data, reload } = useAccessRead(model && wanted ? ACCESS_API : null, LOG_NAME.policy, { follows: false, reopens: false });
+  const { reloadModel } = useAccessShell();
+  const beside = useRef(model);
+  const corrected = useRef(null);
+  const revision = model?.policyRevision ?? null;
+  useEffect(() => {
+    if (!model || !wanted) return;
+    if (beside.current && beside.current !== model) reload();
+    beside.current = model;
+  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+  const newer = data && revision !== null && data.revision > revision ? data.revision : null;
+  useEffect(() => {
+    if (newer === null || corrected.current === newer) return;
+    corrected.current = newer;
+    reloadModel();
+  }, [newer]); // eslint-disable-line react-hooks/exhaustive-deps
+  return data && data.revision === revision ? data : null;
+}
+
 function useIndex(kind, model) {
   // The saved policy fills in what an older summary does not say, and names the roles a person has.
-  const policy = useAccessRead(model && (kind === 'person' || kind === 'role') ? ACCESS_API : null, LOG_NAME.policy);
+  const policy = usePolicyOf(kind === 'person' || kind === 'role', model);
   // A service's call list is in the answer about what runs without a person.
   const system = useAccessRead(model && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
   const nameOf = useNameOf();
   return useMemo(() => {
-    const given = id => (kind === 'role' ? policy.data?.roles?.find(role => role.id === id)?.name : null);
+    const given = id => (kind === 'role' ? policy?.roles?.find(role => role.id === id)?.name : null);
     const calls = id => (kind === 'service' ? system.data?.services?.find(entry => entry.id === id)?.calls ?? null : null);
     return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), given(row.id), row.label].find(name => name && name !== row.id) ?? null,
-      facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy.data ?? null) }));
-  }, [kind, model, policy.data, system.data, nameOf]);
+      facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy) }));
+  }, [kind, model, policy, system.data, nameOf]);
 }
 const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
 const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
@@ -140,6 +167,7 @@ const shownName = row => row.name ?? row.id;
 
 /** One kind as a table: the name and its id, then the facts that tell the rows apart, each a column that sorts. */
 function IndexRows({ kind, rows, words }) {
+  const { lock } = useAccessShell();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(null);
   const now = Date.now();
@@ -154,7 +182,7 @@ function IndexRows({ kind, rows, words }) {
   });
   const pages = Math.ceil(ordered.length / PAGE_SIZE);
   const current = Math.min(page, pages - 1);
-  const editable = Boolean(CAN_EDIT[kind]) && found.some(row => CAN_EDIT[kind](row.facts));
+  const editable = !lock && Boolean(CAN_EDIT[kind]) && found.some(row => CAN_EDIT[kind](row.facts));
   const head = (key, label, className) => {
     const on = sort?.key === key;
     return <th key={key} role="columnheader" scope="col" className={className} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
@@ -271,7 +299,7 @@ function AreasOf({ rows }) {
  * is room for both; on a narrower screen the list is its own page.
  */
 export function IndexPane({ kind, current, group }) {
-  const { model } = useAccessShell();
+  const { model, lock } = useAccessShell();
   const [text, setText] = useState('');
   const rows = useIndex(kind, model);
   const word = KIND[kind].many;
@@ -283,7 +311,7 @@ export function IndexPane({ kind, current, group }) {
     <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{word}</Link>
       <span className="access__count">{rows.length.toLocaleString()}</span>
-      {kind === 'role' && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
+      {kind === 'role' && !lock && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
     </div>
     {rows.length > 12 && <TextInput className="access-pane__filter" size="xs" type="search" aria-label={INDEX.filter(kind)} placeholder={INDEX.filter(kind)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />}
@@ -299,6 +327,7 @@ export function IndexPane({ kind, current, group }) {
 
 /** `/admin/access/people`, `/screens`, `/services`, `/roles`: everything of one kind as a table, with what the kind comes to beside it. */
 export function IndexPage({ kind }) {
+  const { lock } = useAccessShell();
   const { data: model, loading, error, reload } = useAccessModel();
   const filter = useFilter();
   const word = KIND[kind].many;
@@ -310,7 +339,7 @@ export function IndexPage({ kind }) {
       <h1 className="access__title">{word}</h1>
       {listed && <span className="access__count access-list__count">{rows.length.toLocaleString()}</span>}
       {rows.length > 12 && <FilterBox label={INDEX.filter(kind)} filter={filter} />}
-      {kind === 'role' && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
+      {kind === 'role' && !lock && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
     </header>
     {loading && !model && <LoadingState label={lower(word)} rows={5} />}
     {!(loading && !model) && Boolean(error || !model) && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}

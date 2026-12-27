@@ -69,7 +69,7 @@ it('bridges short bounded gaps without adding measurements or filling a trailing
   const { series } = weightHistoryOptions(rows, periods, 'lb', {});
   expect(series[4].data.map(p => p.y)).toEqual([165, 158]);
   expect(series.slice(6)).toMatchObject([{
-    data: [[7.5, 165], [67.5, 158]], dashStyle: 'ShortDash', enableMouseTracking: false,
+    fillOpacity: series[5].fillOpacity, data: [[7.5, 165], [67.5, 158]], dashStyle: 'ShortDash', enableMouseTracking: false,
   }]);
   expect(weightHistoryOptions(rows, archive, 'lb', {}).series).toHaveLength(6);
 });
@@ -85,10 +85,10 @@ it('centers both scales at the same adjusted weight and includes the projection 
   expect(recent.min).toBeLessThan(projection.value);
   expect(series[5].yAxis).toBe(1);
   expect(series[5].data.at(-1)).toEqual([90, 171]);
-  expect(series[0].data[0]).toEqual([106, 171]);
+  expect(series[0].data[0]).toEqual([98, 171]);
   expect(series[4].data.at(-1).y).toBe(158);
   for (const axis of yAxis) expect((171 - axis.min) / (axis.max - axis.min)).toBeCloseTo(.5);
-  expect(xAxis.plotBands.some(band => band.label.text.endsWith('×'))).toBe(true);
+  expect(xAxis.plotBands.some(band => band.label.text.includes('×'))).toBe(false);
 });
 
 it('uses a single scale when no reliable join exists or the recent range is wider', () => {

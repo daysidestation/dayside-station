@@ -6,7 +6,7 @@ import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import { COMMON, GROUP, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
-import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { groupName } from './groups.js';
 import './Access.scss';
@@ -43,27 +43,33 @@ const ASKED = { person: 'person', role: 'role', screen: 'screen', group: 'group'
 /**
  * "Changes", the last part of an entity's page: the saved changes that touched
  * it, newest first, in the server's words, and the way to all of it. The
- * server is asked for this entity's rows; one from before it could say falls
- * back to what the whole history records by person or permission.
+ * server is asked for this entity's rows. Only where it has no such address
+ * (404) the page falls back to what the whole history records by person or
+ * permission: a refusal is shown as one, and nothing wider is asked for.
  */
 export function EntityChanges({ kind, id, history = undefined, permission = null }) {
   const about = kind === 'operation' ? permission : id;
   const query = ASKED[kind] && about ? new URLSearchParams({ kind: ASKED[kind], id: about }) : null;
   const asked = useAccessRead(query ? `${ACCESS_API}/history?${query}` : null, LOG_NAME.history);
-  const older = Boolean(asked.error) || (ASKED[kind] && !about);
+  const missing = asked.error?.status === 404;
+  const older = missing || (ASKED[kind] && !about);
   // Only an older server leaves the page to read the whole history for itself.
-  const own = useAccessRead(older && history === undefined ? ACCESS_API : null, LOG_NAME.policy);
+  const own = useAccessRead(missing && kind !== 'group' && history === undefined ? ACCESS_API : null, LOG_NAME.policy);
   const rows = asked.data?.history ?? (older ? changesFor(kind, id, history ?? own.data?.history ?? [], { permission }) : []);
+  const unread = asked.error && !asked.data;
+  // The rows of a group are in no older answer, so one that could not be read is not "none".
+  const groupUnread = kind === 'group' && unread && asked.error.status !== 401 && asked.error.status !== 403;
+  const failed = groupUnread ? null : missing ? (history === undefined && !own.data ? own : null) : unread ? asked : null;
   return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={query && !older ? `${HISTORY_PATH}?${query}` : HISTORY_PATH}>{HISTORY.title}</Link>}>
+    {failed?.error && <AccessProblem error={failed.error} what={capital(COMMON.thing.history)} onRetry={failed.reload} />}
     {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
       <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.newRevision ?? row.revision)}</span>
         <span className="access__row-note">{whenSaved(row.at)}</span></span>
       <span className="access__row-why">{row.sentence ?? describeRevision(row)}</span>
     </li>)}</ul>}
     {rows.length > CHANGES_SHOWN && <p className="access__row-note">{HISTORY.earlier(rows.length - CHANGES_SHOWN)}</p>}
-    {/* The rows of a group are in no older answer, so one that could not be read is not "none". */}
-    {!rows.length && kind === 'group' && older && <p className="access__none">{GROUP.changesUnread}</p>}
-    {!rows.length && (asked.data || (older && kind !== 'group')) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
+    {groupUnread && <p className="access__none">{GROUP.changesUnread}</p>}
+    {!rows.length && !failed && (asked.data || (older && kind !== 'group')) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
   </Section>;
 }
 
@@ -188,8 +194,7 @@ export function HistoryTimeline({ editing }) {
 
 /** `/admin/access/history`: every saved change, newest first, and the way back to a revision. */
 export default function PolicyHistory() {
-  const model = useAccessModel();
-  const editing = usePolicyEditing({ onPublished: model.reload });
+  const editing = usePolicyEditing();
   const { policy } = editing;
   const change = policyChange(editing);
   return <div className="access access--history">

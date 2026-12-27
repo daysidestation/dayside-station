@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
+import { isRefusal } from './accessLock.js';
+import { useAccessShell, useRefusedRead, useReopened } from './accessShell.js';
 import { COMMON, SCREEN } from './words.js';
-import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
 const SCREENS_PAGE = '/admin/household/screens';
@@ -59,13 +60,18 @@ function lockOf({ data, mode, list }) {
   return null;
 }
 
+// The server's summary keeps the pairing records this long, and is not told when one changes.
+const PAIRING_KEPT_MS = 5500;
+
 /**
  * A screen's areas, and one change to them at a time. The areas live in the
  * screen's pairing record, not in the access policy: the change goes to the
  * pairing route, after the same review every other edit has.
  */
 export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
+  const { lock: shared, write } = useAccessShell();
   const [list, setList] = useState(null);
+  useRefusedRead(list);
   const [draft, setDraft] = useState(null);
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,35 +94,37 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
   }, [id]);
   const wanted = enabled && Boolean(data?.paired) && mode != null && mode !== 'off';
   useEffect(() => { if (wanted) void read(); }, [wanted, read]);
+  // Refused, and Retry opened Access again: asked once more, as every other read is.
+  useReopened(() => {
+    if (wanted && isRefusal(list?.status)) void read();
+    setNotice(now => (now?.locked ? null : now));
+  });
   if (!data) return null;
 
-  const lock = lockOf({ data, mode, list });
+  const lock = shared ?? lockOf({ data, mode, list });
   // The pairing record answers at once; the page's own copy follows a few seconds after a change.
   const areas = list?.row?.paired ? list.row.areas : data.areas;
   const changes = draft ? areaChanges(areas, draft) : [];
 
   async function save() {
     setBusy(true);
-    let status = 0, body = null;
     const before = areas;
-    try {
-      const response = await daysideApiResponse(PAIRING + 'areas', { method: 'POST', data: { screenId: data.id, areas: draft, expectedVersion: list.row.version } });
-      status = response.status;
-      if (response.ok) body = await response.json();
-    } catch { /* Said as unreachable below. */ }
+    const { status, ok, body: answer, locked } = await write(PAIRING + 'areas', { screenId: data.id, areas: draft, expectedVersion: list.row.version });
+    const body = ok ? answer : null;
     if (!alive.current) return;
     setBusy(false);
     setReviewing(false);
-    setDraft(null);
+    // A refusal keeps the choice: it can be reviewed again once Access is open.
+    if (status !== 401 && status !== 403) setDraft(null);
     if (body) {
       setList(now => ({ ...now, row: { ...now.row, ...body } }));
       setNotice({ done: true, before, text: SCREEN.published(body.areas.map(row => (row.act ? labelOf(row.id) : SCREEN.lookOnly(labelOf(row.id))))) });
       onChanged?.();
       clearTimeout(later.current);
-      later.current = setTimeout(() => onChanged?.(), MODEL_KEPT_MS);
+      later.current = setTimeout(() => onChanged?.(), PAIRING_KEPT_MS);
       return;
     }
-    setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged) });
+    setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged), locked });
     if (status === 409) { void read(); onChanged?.(); }
   }
   return {
@@ -163,10 +171,10 @@ export function areasChange(state) {
 export default function ScreenAreas({ state, edit = false }) {
   const { data, list, lock, areas, draft, busy } = state;
   return <>
-    {lock && data.paired && <p className="access__lock">{lock.text}
+    {lock?.text && !lock.kept && data.paired && <p className="access__lock">{lock.text}
       {lock.retry && <> <Button size="compact-xs" variant="default" onClick={state.retry}>{COMMON.retry}</Button></>}</p>}
     {edit && draft && <div className="access__form access__form--areas">
-      <AreaChoice areas={list.all} value={draft} onChange={state.setDraft} disabled={busy || state.reviewing} />
+      <AreaChoice areas={list.all} value={draft} onChange={state.setDraft} disabled={busy || state.reviewing || Boolean(lock)} />
     </div>}
     {!(edit && draft) && areas.length > 0 && <ul className="access-through">{areas.map(row => <li key={row.id} className="access-through__row">
       <span className="access-through__label">{SCREEN.area}</span>

@@ -45,13 +45,15 @@ const minute = 60_000;
 
 function cached(clock, lifetimeMs, read) {
   const kept = new Map();
-  return key => {
+  const current = key => {
     const entry = kept.get(key);
     if (entry && clock() - entry.at < lifetimeMs) return entry.value;
     const value = read(key);
     kept.set(key, { at: clock(), value });
     return value;
   };
+  current.forget = () => kept.clear();
+  return current;
 }
 
 /** The rules as they would apply, reading live data and writing none. */
@@ -154,6 +156,11 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
   let bindings;
   return {
     ...foundation, directory, policies, accessService, primary,
+    /**
+     * Drops the kept policy and member list, so the next read is of the files. For
+     * a runtime that shows them in Admin, after a save. The judge's own is never told.
+     */
+    forgetKept() { readPolicy.forget(); memberships.read.forget(); },
     /** The store itself and the proposal, for seeding and for Admin's editors (seedPolicy.mjs). */
     savedPolicies: foundation.policies, proposedPolicy: proposed,
     /** Whether the household has saved a policy of its own, or is judged by the proposed one. */
