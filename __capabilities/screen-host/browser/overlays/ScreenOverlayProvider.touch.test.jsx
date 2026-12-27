@@ -3,6 +3,7 @@ import { render, screen, act, fireEvent } from '@testing-library/react';
 import { ScreenOverlayProvider, useScreenOverlay, CHROME_IDLE_MS } from './ScreenOverlayProvider.jsx';
 import { useHasMenuNavigationContext, useMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
 import { getActionBus } from '../input/ActionBus.js';
+import { holdOwnControls } from '../../../../frontend/src/lib/ui/ownControls.js';
 
 // The provider emits `screen:overlay-mounted` on the real bus; mock it so the
 // surface-tap tests can assert on emissions without side effects.
@@ -70,6 +71,20 @@ describe('ScreenOverlayProvider touch chrome', () => {
   // is nothing to get back OUT of, and the layout (the Portal's School app)
   // owns its own header and back-navigation. Drawing the lane there only cost
   // 80px of an 800px panel and letterboxed 16:9 video.
+  it('draws no rail over content that has its own way out, and leaves its taps alone', () => {
+    const { container } = renderWith('touch');
+    act(() => { api.showOverlay(Dummy, {}, { chrome: 'media' }); });
+    let release;
+    act(() => { release = holdOwnControls(); });
+    expect(screen.queryByTestId('touch-chrome')).toBeNull();
+    getActionBus().emit.mockClear();
+    fireEvent.click(screen.getByTestId('dummy'));
+    expect(getActionBus().emit).not.toHaveBeenCalled();
+    expect(container.querySelector('.screen-overlay--touch-shell')).not.toBeNull();
+    act(() => { release(); });
+    expect(screen.getByTestId('touch-chrome-back')).toBeInTheDocument();
+  });
+
   it('draws no lane on a touch screen with no overlay and no nav content', () => {
     const { container } = renderWith('touch');
     expect(screen.queryByTestId('touch-chrome-back')).toBeNull();

@@ -94,6 +94,11 @@
 }
 
 /* Documents from a page manifest: the page fills the box and nothing is drawn over it. */
+.paged-reader--document {
+  background: #0c0c0d;
+  color: #f4f4f5;
+}
+
 .document-reader {
   position: relative;
   container-type: size;
@@ -167,7 +172,12 @@
   opacity: 1;
 }
 
-.document-reader--handy .document-reader__controls,
+/* Apart, as a browser that does not know :has() drops the whole rule it is in. */
+.document-reader--handy .document-reader__controls {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .document-reader__controls:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
@@ -181,10 +191,8 @@
   transition: transform 200ms ease;
 }
 
-.document-reader--none.document-reader--handy .document-reader__stage,
-.document-reader--none:has(.document-reader__controls :focus-visible) .document-reader__stage {
-  transform: scale(var(--shrink));
-}
+.document-reader--none.document-reader--handy .document-reader__stage { transform: scale(var(--shrink)); }
+.document-reader--none:has(.document-reader__controls :focus-visible) .document-reader__stage { transform: scale(var(--shrink)); }
 
 .document-reader__controls {
   inset-inline: 0;
@@ -536,6 +544,11 @@
 /* A finger has no keyboard. */
 @media (pointer: coarse) {
   .document-reader__controls [aria-label='Shortcuts'] { display: none; }
+}
+
+/* No room for every icon: pinching zooms too, and Close has to stay. */
+@media (max-width: 480px), (max-height: 480px) {
+  .document-reader__controls [aria-label^='Zoom'] { display: none; }
 }
 
 /* Between turns a far screen is only the page. */
