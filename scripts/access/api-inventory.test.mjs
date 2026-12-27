@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import express from 'express';
-import { captureProfileMembership } from './preflight/membership.mjs';
+import { captureUnscoped } from './preflight/unscoped.mjs';
 import { METHODS } from 'node:http';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { createRequire } from 'node:module';
@@ -334,13 +334,25 @@ it('keeps the journalist legacy job refusal ahead of both actual routes', async 
   expect(effects).toEqual([{ chatId: 'chat' }, { requestedUsername: 'person', date: '2026-01-01' }]);
 });
 
-it('captures the membership editor that only mounts before scoped sign-in', async () => {
-  const { mounted, opaque, registrations } = await captureProfileMembership();
+it('captures the profile editor and the single-household magazine agent without a listener', async () => {
+  const { mounted, opaque, registrations } = await captureUnscoped();
   expect(opaque).toEqual([]);
   expect(mounted.map(row => row.operation).sort()).toEqual([
     'GET /api/v1/admin/access/membership', 'HEAD /api/v1/admin/access/membership',
     'POST /api/v1/admin/access/membership/activate', 'POST /api/v1/admin/access/membership/preview',
+    'POST /api/v1/agents/paged-media-toc/run', 'POST /api/v1/agents/paged-media-toc/run-background',
+    'POST /api/v1/agents/paged-media-toc/run-stream',
   ]);
   expect(registrations.contracts.map(row => row.operation).sort()).toEqual(mounted.map(row => row.operation).sort());
-  for (const row of mounted) expect(row.mountedBinding?.action).toBe(row.operation.startsWith('POST') ? 'access.policy.write' : 'access.policy.read');
+  for (const row of mounted) {
+    if (row.operation.includes('/agents/')) {
+      const action = 'agents.paged-media-toc.' + row.operation.split('/').at(-1) + '.write';
+      expect(row.mountedBinding?.action).toBe(action);
+      expect(registrations.actions.find(entry => entry.id === action)).toMatchObject({
+        scope: 'person', relationship: 'subject', authority: 'admin', proof: ['session'], callerKinds: ['account'],
+      });
+    } else {
+      expect(row.mountedBinding?.action).toBe(row.operation.startsWith('POST') ? 'access.policy.write' : 'access.policy.read');
+    }
+  }
 });

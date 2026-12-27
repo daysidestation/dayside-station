@@ -1414,7 +1414,7 @@ const FitnessApp = () => {
         // be listed here, or FitnessContext (which roots at response.fitness)
         // will never see it — that's how dance_party silently went missing.
         // Both spellings: `coin_time_unit_ms` is what the config still says.
-        const unifyKeys = ['ant_devices','equipment','selectors','users','ring_time_unit_ms','coin_time_unit_ms','ring_celebrations','zones','plex','governance','ambient_led','device_colors','devices','home_screen','screens','cycle_game','dance_party','sessions','voice_memo_eligibility','content','content_source','guest_profiles','locks','playback_unlock','presence_gate','emergency','household_label','momentum'];
+        const unifyKeys = ['ant_devices','equipment','selectors','users','ring_time_unit_ms','coin_time_unit_ms','ring_celebrations','zones','plex','governance','ambient_led','device_colors','devices','home_screen','screens','cycle_game','dance_party','sessions','voice_memo_eligibility','content','content_source','guest_profiles','locks','playback_unlock','presence_gate','emergency','household_label','momentum','refresh_when_idle'];
         unifyKeys.forEach(k => {
           if (response[k] !== undefined && response.fitness[k] === undefined) {
             response.fitness[k] = response[k];
@@ -1749,7 +1749,7 @@ const FitnessApp = () => {
           {/* A browser with no fleet identity is not controllable, and still says what it is running. */}
           {!FLEET_DEVICE_ID && <DeviceStatePublisher appId="fitness" />}
           <FitnessAudienceDeclarer />
-          <FitnessRefresh enabled={fitnessConfiguration?.fitness?.refresh_when_idle === true} atMenu={currentView === 'menu'} />
+          <FitnessRefresh enabled={fitnessConfiguration?.fitness?.refresh_when_idle === true} atRest={currentView === 'menu' || (currentView === 'screen' && activeScreen === Object.keys(screensConfig)[0])} />
           {urlInitialized && <GarageHumanActivityPublisher
             deviceId={FLEET_DEVICE_ID}
             emulationOpen={currentView === 'module' && activeModule?.id === 'emulator'}
@@ -2028,12 +2028,12 @@ const FitnessAudienceDeclarer = () => {
   return <WorkoutPublisher session={active ? session : null} roster={roster} />;
 };
 
-// A workout, a strap somebody is wearing, or anything but the menu keeps the page as it is.
-const FitnessRefresh = ({ enabled, atMenu }) => {
+// A workout, a strap somebody is wearing, or anything but the home screen (or the menu) keeps the page as it is.
+const FitnessRefresh = ({ enabled, atRest }) => {
   const busy = useFitnessSelector((c) => (c?.isSessionActive ? 'workout'
     : c?.activeHeartRateParticipants?.length ? 'heart-rate' : c?.activeApp || c?.overlayApp ? 'module' : null));
   return <ScreenRefresh enabled={enabled && !!FLEET_DEVICE_ID} deviceId={FLEET_DEVICE_ID} home="fitness"
-    busy={busy ?? (atMenu ? null : 'open')} />;
+    busy={busy ?? (atRest ? null : 'open')} />;
 };
 
 // Modules/challenges consume FitnessContext events; this bridge also exposes

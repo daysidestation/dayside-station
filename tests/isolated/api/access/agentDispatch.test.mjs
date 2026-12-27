@@ -5,6 +5,8 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { createJudge } from '#composition/access/accessWarningMode.mjs';
+import { inheritHttp } from '#composition/access/inheritedHttp.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { mountAgentHttp } from '../../../../__capabilities/agent-runtime/server/api/mountAgentHttp.mjs';
 import { satelliteBearerAuth } from '../../../../__capabilities/agent-runtime/server/api/middlewares/satelliteBearerAuth.mjs';
@@ -49,6 +51,20 @@ async function fixture() {
   });
   return { app: request(result), member, orchestrator, satelliteRegistry, logger };
 }
+
+it.each(['run', 'run-stream', 'run-background'])('in Warn an unsigned magazine %s request names the permission and needs sign-in', async name => {
+  const runtime = { catalog: createFoundationActionCatalog(), primary: 'home', identityFor: () => null, routes: { enabledFor: () => true } };
+  const rules = inheritHttp({ runtime, primary: 'home', enforce: true }, []);
+  const judge = createJudge({ runtime, rules, appRoutes: {} });
+  const path = '/api/v1/agents/paged-media-toc/' + name;
+  const layer = {};
+  const row = rules.classify('POST', path, layer, false);
+  const req = { method: 'POST', path, originalUrl: path, headers: {}, get: () => undefined, body: { input: 'index' } };
+  expect(await judge({ layer, row, req, params: {} })).toMatchObject({
+    route: 'POST ' + path, permission: 'agents.paged-media-toc.' + name + '.write', effect: 'refuse', reason: 'sign_in_required',
+  });
+  expect(req.body).toEqual({ input: 'index' });
+});
 
 it('requires a matching explicit owner, isolates threads and rejects injected tool context', async () => {
   const { app, orchestrator } = await fixture();

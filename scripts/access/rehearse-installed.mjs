@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
 import { configureMeal, prepareMeal } from './preflight/meal.mjs';
-import { captureProfileMembership } from './preflight/membership.mjs';
+import { captureUnscoped } from './preflight/unscoped.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { install, withBackend } from './preflight/install.mjs';
@@ -40,7 +40,7 @@ export function command(env, ...args) {
 
 // Capture only from the same outbound-fenced, disposable installation as
 // rehearsal. Exercise the starter, a reviewed NFC rollout, and a household that
-// has set everything up. The profile membership router is exclusive to unscoped sign-in.
+// has set everything up. Capture the extra single-household routers separately.
 async function captureInstalled(out) {
   if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
     throw new Error('Capture requires a clean Linux checkout and built frontend');
@@ -81,14 +81,19 @@ async function captureInstalled(out) {
   const everything = new Set(configured.mounted.map(operation));
   const lost = reviewed.mounted.map(operation).filter(row => !everything.has(row));
   if (lost.length) throw new Error('Setting features up removed operations: ' + lost.slice(0, 5).join(', '));
-  const profiles = await captureProfileMembership();
-  configured.mounted.push(...profiles.mounted);
-  configured.opaque.push(...profiles.opaque);
-  configured.registrations.surfaces.push(...profiles.registrations.surfaces);
-  configured.registrations.contracts.push(...profiles.registrations.contracts);
+  const single = await captureUnscoped();
+  configured.mounted.push(...single.mounted);
+  configured.opaque.push(...single.opaque);
+  configured.registrations.surfaces.push(...single.registrations.surfaces);
+  configured.registrations.contracts.push(...single.registrations.contracts);
+  for (const action of single.registrations.actions) {
+    const existing = configured.registrations.actions.find(row => row.id === action.id);
+    if (!existing) configured.registrations.actions.push(action);
+    else if (!isDeepStrictEqual(existing, action)) throw new Error('Conflicting access action ' + action.id);
+  }
   writeFileSync(out, JSON.stringify(configured, null, 2) + '\n');
   process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(configured),
-    mounted: configured.mounted.length, profileMembership: profiles.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length - profiles.mounted.length }) + '\n');
+    mounted: configured.mounted.length, singleHousehold: single.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length - single.mounted.length }) + '\n');
 }
 
 async function installed() {

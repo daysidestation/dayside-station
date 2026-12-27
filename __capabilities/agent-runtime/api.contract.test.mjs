@@ -9,7 +9,7 @@ import { AgentOrchestrator } from './server/application/AgentOrchestrator.mjs';
 import { WorkingMemoryState } from './server/application/framework/WorkingMemory.mjs';
 
 const base = '/api/v1/agents', logger = { debug() {}, info() {}, warn() {}, error() {} };
-const native = ['echo', 'health-coach', 'lifeplan-guide'];
+const native = ['echo', 'health-coach', 'lifeplan-guide', 'paged-media-toc'];
 
 // The real orchestrator, routers and memory service over fake agents: nothing here can reach a model.
 const mounted = async ({ satelliteHousehold = 'home' } = {}) => {
@@ -44,7 +44,7 @@ const mounted = async ({ satelliteHousehold = 'home' } = {}) => {
   const memories = new Map();
   const workingMemory = { load: vi.fn(async (agentId, userId) => memories.get(agentId + userId) ?? new WorkingMemoryState()), save: vi.fn(async (agentId, userId, value) => { memories.set(agentId + userId, value); }) };
   const satellites = new Map([['fixture', { id: 'kitchen' }]]);
-  const fixture = await routerFixture({ owner: '__capabilities/agent-runtime', count: 21, owned: row => ['http.agents', 'http.ai'].includes(row.surfaceId),
+  const fixture = await routerFixture({ owner: '__capabilities/agent-runtime', count: 24, owned: row => ['http.agents', 'http.ai'].includes(row.surfaceId),
     mount: app => {
       for (const agentId of native) mountAgentHttp(app, { orchestrator, agentId, mountPath: base, wireFormat: 'native', logger });
       app.use(base, createAgentMemoryRouter({ logger, memoryAdministration: new AgentMemoryAdministrationService({ orchestrator, workingMemory, createEmptyState: () => new WorkingMemoryState() }) }));
@@ -60,44 +60,61 @@ const events = response => response.text.split('\n\n').filter(Boolean).map(line 
 
 it.each(native)('runs %s only on the caller\'s own data and only with that run\'s grant', async id => {
   const { as, grant, valid, compiled, state, ran, background } = await mounted();
-  const member = as('member'), mine = { input: 'hi', context: { userId: 'member' }, threadId: 'evening' };
+  const userId = id === 'paged-media-toc' ? 'admin' : 'member';
+  const requester = as(userId), mine = { input: 'hi', context: { userId }, threadId: 'evening' };
   const [run, stream, later] = ['run', 'run-stream', 'run-background'].map(kind => `${base}/${id}/${kind}`);
   for (const path of [run, stream, later]) {
     await as(null).post(path).send(mine).expect(401);
-    await member.post(path).send(mine).expect(403);
+    await requester.post(path).send(mine).expect(403);
+  }
+  // The indexer also reads and writes a shared book cache. Even an explicit
+  // grant for a member on their own agent memory cannot authorize that.
+  if (id === 'paged-media-toc') {
+    for (const kind of ['run', 'run-stream', 'run-background']) {
+      const path = `${base}/${id}/${kind}`, action = `agents.${id}.${kind}.write`;
+      expect(compiled.permissions.find(row => row.id === action)).toMatchObject({
+        defaultRoles: [], authority: 'admin', sensitive: true, scope: 'person', resourceType: 'person',
+        effects: ['read', 'write', 'execute'],
+      });
+      await as('owner').post(path).send({ input: 'hi', context: { userId: 'owner' } }).expect(403);
+      grant(action, 'member');
+      await as('member').post(path).send({ input: 'hi', context: { userId: 'member' } }).expect(403);
+    }
   }
   // One kind of run does not allow another.
-  grant(`agents.${id}.run.write`);
-  for (const path of [stream, later]) await member.post(path).send(mine).expect(403);
-  grant(`agents.${id}.run-stream.write`);
-  grant(`agents.${id}.run-background.write`);
+  grant(`agents.${id}.run.write`, userId);
+  for (const path of [stream, later]) await requester.post(path).send(mine).expect(403);
+  grant(`agents.${id}.run-stream.write`, userId);
+  grant(`agents.${id}.run-background.write`, userId);
   for (const path of [run, stream, later]) {
-    await member.post(path).send({ ...mine, context: { userId: 'other' } }).expect(403);
-    await member.post(path).send({ input: 'hi' }).expect(403);
-    await member.post(path).send({ ...mine, context: { userId: 'member', role: 'admin' } }).expect(403);
+    await requester.post(path).send({ ...mine, context: { userId: 'other' } }).expect(403);
+    await requester.post(path).send({ input: 'hi' }).expect(403);
+    await requester.post(path).send({ ...mine, context: { userId, role: 'admin' } }).expect(403);
   }
   expect(ran).not.toHaveBeenCalled();
   expect(background).not.toHaveBeenCalled();
 
-  expect(valid('post', run, await member.post(run).send(mine).expect(200)).output).toBe('Hello');
-  expect(ran.mock.calls[0][2]).toMatchObject({ userId: 'member', threadId: JSON.stringify(['home', id, 'member', 'evening']) });
-  valid('post', run, await member.post(run).send({ context: mine.context }).expect(400));
-  await member.post(run).send({ ...mine, input: 'fail' }).expect(500);
+  expect(valid('post', run, await requester.post(run).send(mine).expect(200)).output).toBe('Hello');
+  expect(ran.mock.calls[0][2]).toMatchObject({ userId, threadId: JSON.stringify(['home', id, userId, 'evening']) });
+  valid('post', run, await requester.post(run).send({ context: mine.context }).expect(400));
+  await requester.post(run).send({ ...mine, input: 'fail' }).expect(500);
 
-  const streamed = await member.post(stream).send(mine).expect(200);
+  const streamed = await requester.post(stream).send(mine).expect(200);
+  expect(ran.mock.calls.at(-1)[2]).toMatchObject({ userId, threadId: JSON.stringify(['home', id, userId, 'evening']) });
   expect(streamed.headers['content-type']).toMatch(/^text\/event-stream/);
   expect(compiled.openApi.paths[stream].post.responses[200].content).toHaveProperty(['text/event-stream']);
   expect(events(streamed).map(line => JSON.parse(line).type)).toEqual(['text-delta', 'tool-start', 'finish', 'done']);
-  const broken = await member.post(stream).send({ ...mine, input: 'fail' }).expect(200);
+  const broken = await requester.post(stream).send({ ...mine, input: 'fail' }).expect(200);
   expect(JSON.parse(events(broken).at(-1))).toEqual({ type: 'error', message: 'model unavailable' });
-  valid('post', stream, await member.post(stream).send({ context: mine.context }).expect(400));
+  valid('post', stream, await requester.post(stream).send({ context: mine.context }).expect(400));
 
-  valid('post', later, await member.post(later).send(mine).expect(202));
+  valid('post', later, await requester.post(later).send(mine).expect(202));
   expect(background).toHaveBeenCalledTimes(1);
-  valid('post', later, await member.post(later).send({ context: mine.context }).expect(400));
+  expect(background.mock.calls[0][0].context).toMatchObject({ userId, threadId: JSON.stringify(['home', id, userId, 'evening']) });
+  valid('post', later, await requester.post(later).send({ context: mine.context }).expect(400));
   state.current = false;
   ran.mockClear();
-  for (const path of [run, stream, later]) await member.post(path).send(mine).expect(403);
+  for (const path of [run, stream, later]) await requester.post(path).send(mine).expect(403);
   expect(ran).not.toHaveBeenCalled();
   expect(background).toHaveBeenCalledTimes(1);
 });
@@ -113,7 +130,7 @@ it('lists agents and assignments only for an administrator holding each grant', 
   }
   grant('agents.list.read', 'admin');
   await admin.get(assignments).expect(403);
-  expect(valid('get', base, await admin.get(base).expect(200)).agents).toHaveLength(4);
+  expect(valid('get', base, await admin.get(base).expect(200)).agents).toHaveLength(native.length + 1);
   await admin.head(base).expect(200);
   grant('agents.assignments.read', 'admin');
   expect(valid('get', route, await admin.get(assignments).expect(200)).assignments).toHaveLength(1);
