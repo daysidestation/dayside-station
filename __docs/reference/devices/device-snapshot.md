@@ -64,6 +64,8 @@ A 400 indicates malformed protocol or request parameters. Check revisions, repor
 
 All [routes](../../../__backend/src/4_api/v1/routers/device.mjs) below use GET under `/api/v1/device`. Treat responses as private and uncached.
 
+A browser screen sends a change half a second after it happens, together with any others made meanwhile, and its full report every five seconds. A report in which only a running clock with its `sampledAt` moved is left to the five-second one: viewers carry the clock on by themselves.
+
 | Path | Result and UTF-8 JSON budget |
 | --- | --- |
 | `/activities?version=1` | Object with `devices` array of permitted summaries known to Station. No polling cursor or configured-roster guarantee. |
