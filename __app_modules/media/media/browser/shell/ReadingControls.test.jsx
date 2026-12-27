@@ -41,9 +41,9 @@ const button = (name) => screen.getByRole('button', { name });
 const none = (name) => expect(screen.queryByRole('button', { name })).toBeNull();
 const key = (name, target = document.body) => fireEvent.keyDown(target, { key: name });
 
-function Mounted(props) {
+function Mounted({ access = null, ...props }) {
   return (
-    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }] }}>
+    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }], activityAccess: access }}>
       <PeekContext.Provider value={{ getController: (id) => (id === 'office' ? ctl : null), intents }}>
         <ReadingControls deviceId="office" {...props} />
         <input aria-label="Elsewhere" />
@@ -70,6 +70,32 @@ describe('ReadingControls', () => {
     receive(null);
     render(<Mounted />);
     expect(screen.queryByTestId('reading-controls')).toBeNull();
+  });
+
+  describe('with a document on the screen whose pages cannot be read', () => {
+    beforeEach(() => {
+      fleetStore.receive({ deviceId: 'office', ts: iso(Date.now()), snapshot: { sessionId: 's1', state: 'paused', position: 0,
+        currentItem: { contentId: 'komga:1', title: 'Magazine', format: 'readable_paged' } } });
+      fleetStore.receiveDocument('office', undefined);
+    });
+
+    it('says a refused account cannot turn the pages, sends nothing, and can ask again', () => {
+      const access = { denied: new Set(['office']), retry: vi.fn() };
+      render(<Mounted hotkeys access={access} />);
+      expect(screen.getByRole('status')).toHaveTextContent("You can't turn pages on Office from this account");
+      key('ArrowRight');
+      expect(http).not.toHaveBeenCalled();
+      fireEvent.click(button('Retry'));
+      expect(access.retry).toHaveBeenCalledExactlyOnceWith('office');
+    });
+
+    it('waits for the page, then shows it', () => {
+      render(<Mounted access={{ denied: new Set(), retry: vi.fn() }} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Waiting for Office to say which page it is on');
+      none('Retry');
+      act(() => fleetStore.receiveDocument('office', documentOf({ activities: [readingActivity()] })));
+      expect(screen.getByTestId('reading-place')).toHaveTextContent('5 / 128');
+    });
   });
 
   it('draws every control the activity lists', () => {

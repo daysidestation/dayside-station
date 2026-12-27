@@ -11,6 +11,9 @@ export function documentOf(snapshot) {
   return (found.find(({ focused }) => focused) ?? found[0])?.document ?? null;
 }
 
+/** The session says a document is on, whether or not its pages can be read here. */
+export const showsDocument = (snapshot) => snapshot?.currentItem?.format === 'readable_paged';
+
 const context = (entry, schema) => entry.contexts?.find((c) => c.schema === schema && c.version === 1)?.payload;
 
 function read(entry) {

@@ -8,12 +8,14 @@
 //
 // What was asked shows at once and holds until the screen reports it
 // (peek/intent.js, the `reading:*` specs in peek/intentControls.js).
-import React, { useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import {
   IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconMinus, IconPlus,
 } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
+import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { showsDocument } from "../fleet/openDocument.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useOpenDocument } from "../fleet/useOpenDocument.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
@@ -179,15 +181,32 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   );
 }
 
+/** A document is on the screen and its pages are not known here: refused, or not said yet. */
+function PagesUnknown({ deviceId }) {
+  const { device } = useDevice(deviceId);
+  const access = useContext(FleetContext)?.activityAccess;
+  const name = deviceName(device, deviceId);
+  const refused = access?.denied.has(deviceId) === true;
+  return (
+    <div className="reading-controls" data-testid="reading-unknown">
+      <div className="np-control-unavailable" role="status">
+        {refused ? `You can't turn pages on ${name} from this account` : `Waiting for ${name} to say which page it is on`}
+      </div>
+      {refused && <PlainButton className="np-go-live" onClick={() => access.retry(deviceId)}>Retry</PlainButton>}
+    </div>
+  );
+}
+
 /**
  * @param {Object} props
  * @param {string} props.deviceId - The screen showing the document
  * @param {boolean} [props.hotkeys] - Left and Right turn pages, + and - zoom, while mounted
  */
 export function ReadingControls({ deviceId, hotkeys = false }) {
-  const { controller } = useSessionController({ deviceId });
+  const { controller, snapshot } = useSessionController({ deviceId });
   const reading = useOpenDocument(deviceId);
-  if (!reading || !controller?.reading) return null;
+  if (!controller?.reading) return null;
+  if (!reading) return showsDocument(snapshot) ? <PagesUnknown deviceId={deviceId} /> : null;
   return <OpenDocument key={deviceId} deviceId={deviceId} reading={reading} commands={controller.reading} hotkeys={hotkeys} />;
 }
 

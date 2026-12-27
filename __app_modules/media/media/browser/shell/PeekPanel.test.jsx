@@ -114,6 +114,16 @@ describe('PeekPanel with a document open on the screen', () => {
     expect(screen.getByTestId('np-transport')).toBeInTheDocument();
   });
 
+  it('a refused read keeps the seek bar and play button away from a document', () => {
+    state.snapshot = { ...document(), currentItem: { contentId: 'komga:1', title: 'Magazine', format: 'readable_paged' } };
+    state.document = undefined;
+    renderPeekPanel();
+    expect(screen.getByTestId('reading-unknown')).toBeInTheDocument();
+    expect(screen.queryByTestId('np-transport')).toBeNull();
+    expect(screen.queryByTestId('np-seek')).toBeNull();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent(/^Reading$/);
+  });
+
   it('turns pages with the arrow keys', () => {
     state.snapshot = document();
     renderPeekPanel();

@@ -2877,6 +2877,11 @@ The fleet store keeps them apart from the session, and a failed read counts as
 not known. While a surface uses the hook, that screen's activity read does not
 wait behind the other screens' reads, so a page turn arrives at once.
 
+While the session's item is a document (`format: readable_paged`) and its pages
+are not known, the controls say why in place of the seek bar and the transport
+row: the account may not read that screen's activities (with a Retry), or the
+screen has not said yet.
+
 `RemoteSessionController.reading` (`turn`, `zoom`, `fit`, `layout`, `pan`,
 `close`) sends `POST /api/v1/device/:id/reading`. All but `pan` are intents
 (`reading:page`, `reading:zoom`, `reading:fit`, `reading:layout`,

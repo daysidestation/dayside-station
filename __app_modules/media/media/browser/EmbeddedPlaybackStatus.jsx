@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useSessionController } from './controller/useSessionController.js';
 import { useDevice } from './fleet/useDevice.js';
 import { useOpenDocument } from './fleet/useOpenDocument.js';
+import { showsDocument } from './fleet/openDocument.js';
 import { deviceName } from './fleet/deviceDisplay.js';
 import { usePeek } from './peek/usePeek.js';
 import { NavContext } from './shell/navContext.js';
@@ -22,7 +23,8 @@ function RemoteControls({ deviceId, onClose }) {
   }, [deviceId, enterPeek, exitPeek]);
   const target = useMemo(() => ({ deviceId }), [deviceId]);
   const { snapshot } = useSessionController(target);
-  const reading = useOpenDocument(deviceId);
+  const openDocument = useOpenDocument(deviceId);
+  const reading = !!openDocument || showsDocument(snapshot);
   const name = deviceName(device, deviceId);
   const available = !entry?.offline && !entry?.isStale;
   return (
