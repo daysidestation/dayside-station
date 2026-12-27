@@ -101,11 +101,11 @@ export function permissionGate({ roles, appRoutes, deviceRoutes = [], requireAdm
 
     const userApps = expandRolesToApps(req.roles || [], roles);
 
-    // Wildcard access (sysadmin)
-    if (userApps.includes('*')) return next();
-
-    // Check if user has access to this app
-    if (userApps.includes(app)) return next();
+    // Record only an actual legacy role decision, never an unmapped or device bypass.
+    if (userApps.includes('*') || userApps.includes(app)) {
+      req.legacyAppAdmission = { app, householdId: req.householdId };
+      return next();
+    }
 
     // Denied — 401 if no user identity, 403 if authenticated but insufficient
     const status = req.user ? 403 : 401;

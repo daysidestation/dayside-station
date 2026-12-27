@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import request from 'supertest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { createFinanceApiRouter } from './server/composition/financeApi.mjs';
@@ -316,21 +318,49 @@ it('requires an authorized account and explicitly resets invalid preferences', a
   await put(reset).expect(503);
 });
 
-it('accepts only a verified session with a bound household in legacy Finance mode', async () => {
+it('binds a signed-in legacy role to its own household through the Finance gates', async () => {
   const dataService = preferenceStore();
-  const user = { sub: 'alice', hid: 'fixture' };
-  const app = express().use((req, _res, next) => {
-    req.householdId = req.financeHouseholdId = 'fixture';
-    req.user = user;
-    next();
-  }).use('/api/v1/finance', createFinanceApiRouter({ financeServices: {}, dataService }));
+  const { app, state, compiled } = await financeFixture({ dataService });
+  state.enabled = false;
+  state.authenticated = false;
+  state.user = { sub: 'alice', hid: 'fixture', sid: 'session' };
   const call = request(app);
-  await call.get(layoutPath).expect(401);
-  user.sid = 'session';
-  user.hid = 'foreign';
-  await call.get(layoutPath).expect(403);
-  expect(dataService.user.readStrictEntry).not.toHaveBeenCalled();
-  user.hid = 'fixture';
+  const draft = { revision: 'absent', layout: custom };
   await call.get(layoutPath).expect(200);
+  await call.put(layoutPath).send(draft).expect(200);
   expect(dataService.user.readStrictEntry).toHaveBeenCalledWith('finance/fixture/dashboard', 'alice');
+
+  const appRoutes = { finance: ['finance/*'] };
+  const live = express().use(express.json(), (req, _res, next) => {
+    req.householdId = 'fixture';
+    req.user = state.user;
+    req.roles = state.roles;
+    next();
+  }).use('/api/v1', liveBrowserAccess({ policy: { enabled: () => false }, appRoutes }),
+    permissionGate({ roles: { legacy: { apps: ['finance'] } }, appRoutes }))
+    .use('/api/v1/finance', createFinanceApiRouter({ financeServices: {}, dataService }));
+  const legacy = request(live);
+  const saved = await legacy.get(layoutPath).expect(200);
+  expect(saved.body).toMatchObject({ owner: 'alice', household: 'fixture', layout: custom });
+  await legacy.put(layoutPath).send({ revision: saved.body.revision, useDefault: true }).expect(200);
+  dataService.user.readStrictEntry.mockClear();
+  for (const client of [legacy, call]) {
+    state.roles = ['legacy'];
+    state.user = { sub: 'alice', hid: 'foreign', sid: 'session' };
+    await client.put(layoutPath).send(draft).expect(403, { code: 'forbidden' });
+    state.user.hid = 'fixture';
+    await client.get(layoutPath + '?household=foreign').expect(403);
+    delete state.user.sid;
+    await client.get(layoutPath).expect(401, { code: 'unauthenticated' });
+    state.roles = [];
+    for (const [status, error] of [[403, 'Insufficient permissions'], [401, 'Authentication required']]) {
+      if (status === 401) state.user = undefined;
+      for (const method of ['get', 'put']) {
+        const result = await client[method](layoutPath).expect(status, { error });
+        const schema = compiled.openApi.paths[layoutPath][method].responses[status].content['application/json'].schema;
+        expect(validateApiPayload(schema, result.body, compiled.openApi)).toEqual([]);
+      }
+    }
+  }
+  expect(dataService.user.readStrictEntry).not.toHaveBeenCalled();
 });

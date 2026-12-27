@@ -34,9 +34,12 @@ export function createFinanceRouter({ financeService, layoutService, logger = co
     if (!signedIn) return res.status(401).json({ code: 'unauthenticated' });
     const owner = identity ? identity.membership?.personId : req.user.sub;
     const storageKey = identity?.membership?.storageKey ?? owner;
-    const household = req.financeHouseholdId;
+    const legacy = !identity && req.legacyAppAdmission?.app === 'finance';
+    const household = req.financeHouseholdId ?? (legacy ? req.legacyAppAdmission.householdId : null);
+    const selectors = [req.query.household, req.query.householdId, req.body?.household, req.body?.householdId];
     const safe = key => typeof key === 'string' && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(key);
     if (!owner || !safe(storageKey) || !safe(household) || household !== req.householdId
+      || selectors.some(id => id !== undefined && id !== household)
       || household !== (identity ? identity.householdId : req.user.hid)) {
       return res.status(403).json({ code: 'forbidden' });
     }

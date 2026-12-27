@@ -21,7 +21,7 @@ import { validateApiDocument, validateApiPayload } from '#composition/access/ope
 
 const backendRouter = createRequire(new URL('../../../__backend/package.json', import.meta.url))('express').Router;
 export async function financeFixture({ dataService, owner = 'alice', household = 'fixture', financeService = {}, costApiService = {}, catalog = createFoundationActionCatalog(), strongSignIn } = {}) {
-  const state = { enabled: true, current: true, authenticated: true, household };
+  const state = { enabled: true, current: true, authenticated: true, roles: ['legacy'], household };
   const member = { active: true, householdId: household, personId: owner, accountId: owner, ageClass: 'adult', roles: ['member'], revision: 1 };
   const identity = { session: { id: 's' }, householdId: household, membership: member, actor: { kind: 'account', id: owner },
     evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
@@ -42,7 +42,8 @@ export async function financeFixture({ dataService, owner = 'alice', household =
         req.householdId = state.household;
         if (state.authenticated) req.authIdentity = identity;
         // Legacy role admission is deliberately present to detect guard bypass.
-        req.roles = ['legacy'];
+        req.roles = state.roles;
+        req.user = state.user;
         next();
       }).use('/api/v1', guard, permissionGate({ roles: { legacy: { apps: ['finance'] } }, appRoutes }))
         .use('/api/v1/finance', dataService
