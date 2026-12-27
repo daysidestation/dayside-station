@@ -125,6 +125,8 @@ test('the shared picture plays on the screen, and Stop gives the screen back', a
   const page = await share()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   const [tv] = opened
+  // This browser allows sound, so the share keeps its own.
+  expect(await tv.evaluate(() => document.querySelector('video').muted)).toBe(false)
   // The whole picture goes out, and a busy computer may not shrink it.
   await expect.poll(() => page.evaluate(() => window.connections.at(-1).getSenders().find(s => s.track?.kind === 'video').getParameters().degradationPreference)).toBe('maintain-resolution')
   expect(await page.evaluate(() => window.asked)).toMatchObject({ video: { width: { max: 1920 }, height: { max: 1080 } } })
