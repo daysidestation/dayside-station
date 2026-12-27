@@ -396,9 +396,11 @@ html[data-browser-app-viewport] {
 }
 
 .ds-wordmark {
+  white-space: nowrap;
+  color: var(--ds-text-high);
   img { vertical-align: middle; margin-inline-end: .4rem; }
   font-family: var(--ds-font-heading); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em;
-  strong { font-family: var(--ds-font-family); color: var(--ds-info); font-weight: 700; }
+  strong { font-family: var(--ds-font-family); color: var(--ds-wordmark); font-weight: 700; }
 }
 
 .ds-chrome {
@@ -429,6 +431,25 @@ html[data-browser-app-viewport] {
     display: flex; align-items: center; justify-content: space-between;
     padding: var(--ds-space-sm) var(--ds-space-lg);
     border-bottom: 1px solid var(--ds-border);
+  }
+  &__header:has(.ds-wordmark) {
+    min-height: 3.25rem;
+    padding-inline: max(var(--ds-space-lg), var(--ds-header-inset));
+    background: var(--ds-surface);
+    gap: var(--ds-space-sm);
+    flex-wrap: wrap;
+
+    > .ds-wordmark + .ds-chrome__title {
+      flex: 1;
+      text-align: center;
+      font-size: 1rem;
+    }
+    .ds-chrome__actions { margin-inline-start: auto; }
+  }
+  @include bp.tablet-up {
+    &:has(> .ds-chrome__header .ds-wordmark):has(> .ds-chrome__nav) {
+      grid-template-areas: "header header" "nav notices" "nav main" "nav footer";
+    }
   }
   &__title { min-inline-size: 0; overflow-wrap: anywhere; margin: 0; font-size: var(--ds-type-heading); font-weight: 600; }
   &__actions { display: flex; gap: var(--ds-space-sm); }

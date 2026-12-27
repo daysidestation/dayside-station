@@ -12,7 +12,7 @@ export function DaysideWordmark({ app, className = '' }) {
   );
 }
 
-export function AppChrome({ title, tabs = [], activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
+export function AppChrome({ brand, title, tabs = [], activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
   if (actions.length > 3) {
     throw new Error('AppChrome allows at most 3 header actions — quiet chrome is the contract');
@@ -22,6 +22,7 @@ export function AppChrome({ title, tabs = [], activeTab, onTabChange, headerActi
       mainRef={mainRef}
       expandedContext={sidebarActive}
       header={<>
+        {brand}
         <h1 className="ds-chrome__title">{title}</h1>
         {actions.length ? <div className="ds-chrome__actions">{actions}</div> : null}
       </>}
