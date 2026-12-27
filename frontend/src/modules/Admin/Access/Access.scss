@@ -658,6 +658,12 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   a ~ a { min-width: 44px; text-align: right; }
   a::after { left: min(0px, 100% - 44px); right: 0; }
 }
+// Links inside a sentence, such as two roles in one reason: every line of it is 44 px high, and a short link takes its
+// room from the words before it. So no two areas meet, on one line or on several.
+@mixin sentence {
+  line-height: 44px;
+  a { display: inline-block; position: relative; &::after { content: ''; position: absolute; inset: 0 0 0 min(0px, 100% - 44px); } }
+}
 @container (max-width: 760px) {
   // Links in rows.
   .access .access-over__rows > li { min-height: 45px; }
@@ -669,8 +675,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
     grid-template-columns: subgrid; align-items: stretch; align-content: stretch; min-height: 46px; padding-block: 0;
     > * { position: relative; padding-block: 11px; align-content: center; }
     > :has(a):not(:has(a ~ a, a ~ * a)) a { position: static; &::after { inset: 0; } }
-    // Two reasons, two links: a line of 44 px each.
-    > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; line-height: 44px; }
+    > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; @include sentence; }
   }
   .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
   .access .access-about__who:has(a ~ a) { @include names; }
@@ -700,6 +705,12 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
     min-height: 89px; row-gap: 2px;
     .access-tree__leaf-name::after { inset: 0 0 50%; }
     :is(.access-tree__needs, .access-tree__through) a::after { content: ''; position: absolute; inset: 50% 0 0; }
+  }
+  // A reason with two links has lines of its own under the name, and the name keeps to its own box.
+  .access .access-tree .access-tree__row:has(.access-tree__through a ~ a, .access-tree__through a ~ * a) {
+    padding-block: 0; row-gap: 0; align-items: baseline;
+    .access-tree__leaf-name { position: relative; min-height: 44px; padding-block: 18px 6px; &::after { inset: 0; } }
+    .access-tree__through { @include sentence; }
   }
   // Picking: the box has the start of the row and the name has the rest.
   .access .access-tree--pick .access-tree__row { padding-block: 14px; }

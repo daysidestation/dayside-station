@@ -15,13 +15,26 @@ if (tight) {
 }
 const named = text => ((tight ?? []).reduce((now, [from, to]) => now.replaceAll(JSON.stringify(from), JSON.stringify(to)), text));
 
+// The spec's reason with two roles in it: a permission that comes from the parent of a role, beside one that comes another way.
+const twoRoles = body => {
+  if (!window.twoRoles) return body;
+  const via = { kind: 'role', id: 'tutor', from: 'parent', pattern: 'school.*' };
+  const copy = structuredClone(body ?? {});
+  for (const { branches = [] } of copy.services ?? []) {
+    const [last, ...rest] = [...(branches[0]?.permissions ?? [])].reverse();
+    if (rest.length) { branches[0].permissions = rest.reverse(); branches.push({ via, permissions: [last] }); }
+  }
+  for (const list of [copy.callers?.people, copy.holders?.people]) if (list?.[0]) list[0].via = via;
+  return copy;
+};
+
 // Every read is answered from the invented household; nothing leaves the page.
 const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
-  return json(status, found);
+  return json(status, twoRoles(found));
 };
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
   {inAccess(at.get('at'))}
