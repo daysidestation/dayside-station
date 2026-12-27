@@ -103,6 +103,16 @@ export function nowOn(activityService, deviceId) {
 }
 
 /**
+ * What a person would lose if the screen went away now: `nowOn`, without an app that is merely open (a kiosk always
+ * has one) and without what has ended.
+ */
+export function heldOn(activityService, deviceId) {
+  const [entry] = activityService?.summary(deviceId, OPERATOR).activities ?? [];
+  const lifecycle = entry?.contexts?.find(({ schema }) => schema === 'lifecycle')?.payload.state;
+  return entry?.schema === 'app.running' || ['ended', 'failed'].includes(lifecycle) ? null : nowOn(activityService, deviceId);
+}
+
+/**
  * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
  * device-state heartbeat, or null), `readNow(deviceId)` (`nowOn`), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch),
  * `readReport(deviceId)` (a terminal's last report) and `readCommands(deviceId)` are asked when the registry is read, so they may be set up later than this.

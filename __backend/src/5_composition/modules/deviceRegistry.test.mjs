@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createDeviceRegistry, nowOn } from './deviceRegistry.mjs';
+import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
+import { createDeviceRegistry, heldOn, nowOn } from './deviceRegistry.mjs';
 
 const bus = { onClientMessage() {}, onClientDisconnection() {} };
 const household = (files) => ({ household: { write: () => {}, read: (a) => { if (a in files) return files[a]; const e = new Error('nope'); e.code = 'ENOENT'; throw e; } } });
@@ -82,6 +83,25 @@ describe('device registry sources', () => {
     expect(nowOn(app('piano'), 'den-tv')).toMatchObject({ state: 'showing', title: 'piano' });
     const [id, reader] = asked[0];
     expect([id, reader.canView({}, { privacy: 'household' }), reader.canView({}, { privacy: 'personal' })]).toEqual(['den-tv', true, false]);
+  });
+
+  it('holds a screen for an open document, and not for one that was closed or finished, nor for an app that only runs', () => {
+    const service = new DeviceActivityService({ acceptsPublisher: () => true });
+    const lease = service.open({ deviceId: 'den-tv', connectionId: 'one', slot: 'browser', instanceId: 'page', generation: 1 });
+    let revision = 0;
+    const show = activities => { service.replace(lease, ++revision, { mode: 'full', observedAt: Date.now(), activities }); return heldOn(service, 'den-tv'); };
+    const magazine = state => ({ id: 'read', schema: 'reading.session', version: 1, label: 'Reading', primary: true, focused: true,
+      payload: { workId: 'book', page: 4, title: 'A magazine' },
+      contexts: [{ schema: 'lifecycle', version: 1, payload: { state, phase: 'reading', transitionedAt: Date.now() } }] });
+    const app = { id: 'app', schema: 'app.running', version: 1, label: 'Piano', primary: true, focused: true, payload: { appId: 'piano' } };
+    expect(show([magazine('active')])).toMatchObject({ state: 'showing', title: 'A magazine' });
+    expect(show([])).toBeNull();
+    expect(show([magazine('ended')])).toBeNull();
+    expect(show([app])).toBeNull();
+    expect(nowOn(service, 'den-tv')).toMatchObject({ state: 'showing' });
+    expect(show([magazine('active')])).not.toBeNull();
+    service.close(lease);
+    expect(heldOn(service, 'den-tv')).toBeNull();
   });
 
   describe('a board polled over HTTP', () => {
