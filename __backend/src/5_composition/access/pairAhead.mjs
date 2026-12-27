@@ -9,8 +9,8 @@ const COOKIE = '__Host-dayside_station=';
 /**
  * Pairing screens before the access rules are enforced, so none is locked out on
  * the day they are. A pairing opens one thing: a screen named in `hardware/device-activity`
- * may say what is happening on it, or read what another named one says. A signed-in person who
- * may use devices reads the same screens, one or all of them, and never reports. For the rest
+ * may say what is happening on it, or read what another named one says. A signed-in
+ * administrator reads the same screens, one or all of them, and never reports. For the rest
  * today's checks still decide, and warning mode reads it to say what the screen would lose.
  * __docs/reference/iam/shared-screens.md
  */
@@ -42,9 +42,12 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
   // What today's gate asks before any command to a device, so an activity offers its actions to nobody it would refuse.
   const usesDevices = req => expandRolesToApps(req.roles ?? [], roles).some(app => app === '*' || app === 'device');
 
-  /** Somebody signed in to this household who may use devices. The house network alone is nobody. */
-  const person = req => Boolean(req.user?.sub && req.user.sid && !req.screen && req.householdId === householdId
-    && (!req.user.hid || req.user.hid === householdId) && usesDevices(req)
+  /** The house network gives roles too, so only the roles of the sign-in count. */
+  const administers = ({ user, householdId: home }) => Boolean(home === householdId && user?.sub && user.sid
+    && expandRolesToApps(user.roles ?? [], roles).some(app => app === '*' || app === 'admin'));
+
+  /** Who may read what is on every screen, lesson results included: administrators, until a household policy says more. */
+  const person = req => Boolean(administers(req) && !req.screen && (!req.user.hid || req.user.hid === householdId) && usesDevices(req)
     && !['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site')));
 
   const reader = req => ({ policyRevision: 0, fullQueue: true, canControl: () => usesDevices(req),
@@ -72,14 +75,11 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
       next();
     }),
     /**
-     * A person signed in as an administrator. The house network gives roles too, and
-     * a pairing outlives that arrangement, so only the roles of the sign-in count.
+     * A person signed in as an administrator, by the sign-in alone: a pairing outlives the roles the house network gives.
      */
     identify(req) {
-      const { user } = req;
-      if (req.householdId !== householdId || !user?.sub || !user.sid
-          || !expandRolesToApps(user.roles ?? [], roles).some(app => app === '*' || app === 'admin')) return null;
-      const ctx = Object.freeze({ householdId, actor: Object.freeze({ kind: 'account', id: user.sub }) });
+      if (!administers(req)) return null;
+      const ctx = Object.freeze({ householdId, actor: Object.freeze({ kind: 'account', id: req.user.sub }) });
       approved.add(ctx);
       return ctx;
     },

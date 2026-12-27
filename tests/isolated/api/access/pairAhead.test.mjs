@@ -166,11 +166,11 @@ it('manages no other credential, and pairs only from its own page over HTTPS', a
   await station('pair', { publicKey: 'x' }, { 'X-Forwarded-Proto': 'http' }).expect(403);
 });
 
-it('a signed-in person who may use devices reads the named screens, with their controls, and reports nothing', async () => {
+it('a signed-in administrator reads the named screens, with their controls, and reports nothing', async () => {
   const rollout = { canPublish: (household, id) => household === 'home' && id === 'tv', canRead: () => false };
   const ask = async (more = {}, id = 'tv') => {
     const headers = more.headers ?? {};
-    const req = { method: 'GET', householdId: 'home', roles: ['viewer'], user: { sub: 'pat', sid: 'one', hid: 'home' }, activityRollout: rollout,
+    const req = { method: 'GET', householdId: 'home', roles: ['sysadmin'], user: { ...owner, hid: 'home' }, activityRollout: rollout,
       get: name => headers[name], ...more };
     await new Promise(resolve => { ahead.activities()(req, {}, resolve); });
     return req.activityAccess(id);
@@ -181,7 +181,9 @@ it('a signed-in person who may use devices reads the named screens, with their c
   expect(reader.canView({}, { privacy: 'personal' })).toBe(false);
   expect(await ask({}, undefined)).not.toBeNull(); // the whole fleet; each screen in it is asked for by name
   expect(await ask({}, 'unlisted')).toBeNull();
-  const refused = [{ method: 'POST' }, { user: undefined }, { user: { sub: 'pat', sid: null } }, { user: { sub: 'pat', sid: 'one', hid: 'other' } },
+  const refused = [{ method: 'POST' }, { user: undefined }, { user: { ...owner, sid: null } }, { user: { ...owner, hid: 'other' } },
+    // The network's own administrator role, and an account that may use devices, are not enough.
+    { user: { ...owner, roles: ['viewer'] } }, { user: { ...owner, roles: [] } },
     { roles: ['family'] }, { roles: [] }, { householdId: 'other' }, { screen: { id: 'tv' } }, { headers: { 'Sec-Fetch-Site': 'cross-site' } }];
   for (const more of refused) expect(await ask(more)).toBeNull();
 });
