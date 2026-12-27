@@ -515,19 +515,30 @@ final class ScreenRemote {
         return null;
     }
 
-    /** How long what a document says can be done to it is kept: the remote reads its screen every second. */
-    static final long ACTIONS_MS = 10_000;
+    /**
+     * How long what an activity says can be done to it is kept while the same thing is on: the remote reads its screen
+     * every second. After a read that failed or was refused, the next waits longer.
+     */
+    static final long ACTIONS_MS = 10_000, ACTIONS_REFUSED_MS = 60_000;
 
     private static final class Actions {
-        final JSONArray words;
-        final long at;
-        Actions(JSONArray words, long at) { this.words = words; this.at = at; }
+        /** What was playing or open, and the item of it. */
+        final String on, item;
+        final JSONArray playback, document;
+        final long until;
+        Actions(String on, String item, JSONArray playback, JSONArray document, long until) {
+            this.on = on;
+            this.item = item;
+            this.playback = playback;
+            this.document = document;
+            this.until = until;
+        }
     }
 
-    private final java.util.Map<String, Actions> documentActions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Actions> knownActions = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> askingActions = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private java.util.concurrent.Executor aside = task -> {
-        Thread t = new Thread(task, "document-actions");
+        Thread t = new Thread(task, "activity-actions");
         t.setDaemon(true);
         t.start();
     };
@@ -538,28 +549,36 @@ final class ScreenRemote {
     }
 
     /**
-     * The document's {@code actions}, when it said them. They are read beside the session, never before it answers, so
-     * a slow or refused read costs the remote nothing: until they are known the controls are the screen's own list.
+     * The {@code actions} of what plays (on the snapshot) and of the open document (on its {@code reading}), when they
+     * said them. They are read beside the session, never before it answers, so a slow or refused read costs the remote
+     * nothing: until they are known the controls are the screen's own list.
      */
-    private void addActions(String device, JSONObject document) throws Exception {
-        if (document == null) {
-            documentActions.remove(device);
-            return;
-        }
-        Actions known = documentActions.get(device);
-        if ((known == null || clock.getAsLong() - known.at >= ACTIONS_MS) && askingActions.add(device)) {
+    private void addActions(String device, JSONObject snapshot) throws Exception {
+        JSONObject document = snapshot.optJSONObject("reading"), item = snapshot.optJSONObject("currentItem");
+        if (document == null && item == null) return;
+        String session = snapshot.optString("sessionId", "");
+        String on = session + "\n" + (document != null);
+        String playing = item == null ? "" : item.optString("queueItemId", item.optString("contentId", ""));
+        Actions known = knownActions.get(device);
+        boolean current = known != null && known.on.equals(on);
+        // The next item can be controlled differently (a title card between photos), so it is asked about at once. Until
+        // the answer the last list stands, or a slideshow's buttons would come and go with every photo.
+        if ((!current || !known.item.equals(playing) || clock.getAsLong() >= known.until) && askingActions.add(device)) {
             aside.execute(() -> {
-                JSONArray words = null;
                 try {
-                    DeviceActivities doing = activities(device);
-                    words = doing == null ? null : doing.documentActions();
-                } catch (Exception unread) { /* the screen's own list of controls stands */ }
-                documentActions.put(device, new Actions(words, clock.getAsLong()));
-                askingActions.remove(device);
+                    DeviceActivities doing = null;
+                    try { doing = activities(device); }
+                    catch (Exception unread) { /* the screen's own list of controls stands */ }
+                    knownActions.put(device, doing == null ? new Actions(on, playing, null, null, clock.getAsLong() + ACTIONS_REFUSED_MS)
+                            : new Actions(on, playing, doing.playbackActions(session), doing.documentActions(), clock.getAsLong() + ACTIONS_MS));
+                } finally {
+                    askingActions.remove(device);
+                }
             });
-            known = documentActions.get(device);
         }
-        if (known != null && known.words != null) document.put("actions", known.words);
+        if (!current) return;
+        if (known.playback != null) snapshot.put("actions", known.playback);
+        if (document != null && known.document != null) document.put("actions", known.document);
     }
 
     /**
@@ -572,7 +591,7 @@ final class ScreenRemote {
         JSONObject reply = Replies.ok().put("status", r.status);
         if (r.status == 200) {
             JSONObject snapshot = forShell(new JSONObject(r.body));
-            addActions(device, snapshot.optJSONObject("reading"));
+            addActions(device, snapshot);
             reply.put("snapshot", snapshot);
         } else if (r.status == 503 && parse(r.body).optBoolean("offline", false)) {
             JSONObject off = parse(r.body);

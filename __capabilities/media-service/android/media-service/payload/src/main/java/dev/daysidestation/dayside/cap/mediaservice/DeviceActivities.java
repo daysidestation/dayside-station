@@ -149,10 +149,24 @@ final class DeviceActivities {
             if (row.optInt("version") != 1 || !"reading.session".equals(row.optString("schema"))) continue;
             if (open == null || row == primary) open = row;
         }
-        JSONArray contexts = open == null ? null : open.optJSONArray("contexts");
+        return actions(open);
+    }
+
+    /** The same for what plays in this session: a film, a song, the pictures of a slideshow. */
+    JSONArray playbackActions(String sessionId) {
+        for (int i = 0; i < activities.length(); i++) {
+            JSONObject row = activities.optJSONObject(i);
+            if (row.optInt("version") == 1 && "media.playback".equals(row.optString("schema"))
+                    && row.optJSONObject("payload").optString("sessionId").equals(sessionId)) return actions(row);
+        }
+        return null;
+    }
+
+    private static JSONArray actions(JSONObject row) {
+        JSONArray contexts = row == null ? null : row.optJSONArray("contexts");
         for (int i = 0; contexts != null && i < contexts.length(); i++) {
             JSONObject c = contexts.optJSONObject(i), p = c.optJSONObject("payload");
-            if ("controlTarget".equals(c.optString("schema")) && open.optString("id").equals(p.optString("activityId"))) {
+            if ("controlTarget".equals(c.optString("schema")) && row.optString("id").equals(p.optString("activityId"))) {
                 return p.optJSONArray("actions");
             }
         }
