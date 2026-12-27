@@ -40,6 +40,14 @@ export function startDraft(server) {
   return snapshot({ original, baseRevision: server.revision }, original, [], [])
 }
 
+// Acknowledgements advance the revision without replacing newer edits or undo history.
+export function acknowledge(current, submitted, server) {
+  const accepted = startDraft(server)
+  if (current === submitted) return { ...accepted, past: current.past, future: current.future }
+  const { original, baseRevision } = accepted
+  return { ...current, original, baseRevision, dirty: !sameContent(current.present, original) }
+}
+
 /** @param {Command} command */
 export function edit(draft, command) {
   const { present, past, future, original } = draft

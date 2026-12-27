@@ -720,11 +720,17 @@ companion:
   activities:         # for what has no library, by its kind: piano, reading, slideshow, game, art, camera, learning
     piano: show
     reading: show
+  piano:              # the notes played
+    history_minutes: 5
 ```
 
 The values are `off`, `mirror` and `show`. What `show` draws depends on what is on: the score, the notes played, or how
 far it is and what follows. Any other word is `off`, and so is the `false` that YAML makes of an
 unquoted `off`. A library that is not listed takes `default`.
+
+The notes played drift away from the keyboard on a log scale, so older playing draws together instead of leaving the
+screen. `piano.history_minutes` is how far back it goes: 5 when absent, 60 at most. Pausing keeps the notes.
+The view pans and zooms to the part of the keyboard in use, and after ten seconds without a note shows all of them again.
 
 ### Reusable list values and projections
 

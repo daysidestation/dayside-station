@@ -10,8 +10,8 @@ import { useBudgetRange } from './useBudgetRange.js';
 
 const local = date => new Date(date + 'T12:00:00');
 
-function Month({ date, today, select, recent }) {
-  const [month, setMonth] = useState(() => local(date));
+function Month({ date, today, select, recent, initialMonth }) {
+  const [month, setMonth] = useState(() => local(initialMonth));
   const from = localDateKey(new Date(month.getFullYear(), month.getMonth(), 1));
   const end = localDateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0));
   const to = end < today ? end : today;
@@ -21,7 +21,7 @@ function Month({ date, today, select, recent }) {
 
   function result(d) {
     const iso = localDateKey(d);
-    const day = byDate.get(iso) ?? { date: iso };
+    const day = byDate.get(iso) ?? recent?.byDate?.get(iso) ?? { date: iso };
     const balance = dailyBalance(day, today);
     const { signed, state, tone } = balance;
     const label = balanceStatus(day, balance) || (signed > 0 ? 'Surplus' : signed < 0 ? 'Deficit' : 'Break even');
@@ -52,19 +52,19 @@ function Month({ date, today, select, recent }) {
   </>;
 }
 
-export function DiaryCalendar({ date, today, onSelect, recent }) {
+export function DiaryCalendar({ date, today, onSelect, recent, label, initialMonth = date }) {
   const [opened, setOpened] = useState(false);
   useDismissLayer(opened, () => setOpened(false), { managed: true });
-  return <Popover width={400} opened={opened} onChange={setOpened} position="bottom-end" withinPortal={false}
+  return <Popover width={400} opened={opened} onChange={setOpened} position="bottom" withinPortal={false}
     trapFocus returnFocus transitionProps={{ duration: 0 }}>
     <Popover.Target>
       <UnstyledButton className="health-calendar-trigger" aria-label="Jump to date" onClick={() => setOpened(!opened)}>
-        {local(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+        {label ?? local(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
         <IconCalendar size={17} aria-hidden="true" />
       </UnstyledButton>
     </Popover.Target>
     <Popover.Dropdown className="health-calendar" aria-label="Choose diary date">
-      {opened && <Month date={date} today={today} recent={recent} select={iso => { setOpened(false); onSelect(iso); }} />}
+      {opened && <Month initialMonth={initialMonth} date={date} today={today} recent={recent} select={iso => { setOpened(false); onSelect(iso); }} />}
     </Popover.Dropdown>
   </Popover>;
 }

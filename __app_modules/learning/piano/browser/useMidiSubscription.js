@@ -17,18 +17,24 @@ const DEV_KEY_MAP = {
   '-': 77, '=': 79
 };
 
+/** The history with every held note ended now: its note-off will not come. */
+const closeAll = (history, at = Date.now()) => history.map(note => (note.endTime ? note : { ...note, endTime: at }));
+
 /**
  * React hook to subscribe to MIDI events from the piano recorder.
  *
  * Single source of truth: noteHistory array. No refs for index tracking.
  * activeNotes Map is derived state for keyboard highlighting only.
+ *
+ * @param {{ keepMs?: number, before?: object[] }} [options] `keepMs`: how long a played note stays in the history. With it
+ *   only age removes notes: a new session closes what is held and keeps the rest. `before`: a history to go on from.
  */
-export function useMidiSubscription() {
+export function useMidiSubscription({ keepMs, before } = {}) {
   const logger = useMemo(() => getChildLogger({ app: 'piano-visualizer' }), []);
   const [activeNotes, setActiveNotes] = useState(new Map());
   const [sustainPedal, setSustainPedal] = useState(false);
   const [sessionInfo, setSessionInfo] = useState(null);
-  const [noteHistory, setNoteHistory] = useState([]);
+  const [noteHistory, setNoteHistory] = useState(() => (before ? trimHistory(closeAll(before), Date.now(), keepMs) : []));
 
   // Note-EVENT stream, alongside the note-STATE above.
   //
@@ -124,12 +130,12 @@ export function useMidiSubscription() {
       if (eventData.event === 'session_start') {
         setActiveNotes(new Map());
         setSustainPedal(false);
-        setNoteHistory([]);
+        setNoteHistory(prev => (keepMs ? closeAll(prev) : []));
       }
     }
     // emitNote is stable (useCallback with no deps) but declared here so the
     // dependency is honest rather than relying on that staying true.
-  }, [logger, emitNote, emitRaw]);
+  }, [logger, emitNote, emitRaw, keepMs]);
 
   useWebSocketSubscription('midi', handleMidiMessage, [handleMidiMessage]);
 
@@ -181,14 +187,14 @@ export function useMidiSubscription() {
         }
 
         // Trim expired completed notes
-        const trimmed = trimHistory(history, now);
+        const trimmed = trimHistory(history, now, keepMs);
         if (trimmed.length !== history.length) changed = true;
 
         return changed ? trimmed : prev;
       });
     }, 2000);
     return () => clearInterval(interval);
-  }, [logger]);
+  }, [logger, keepMs]);
 
   // Dev keyboard input (localhost only)
   useEffect(() => {

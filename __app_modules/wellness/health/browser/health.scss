@@ -293,11 +293,13 @@
       padding-bottom: .3rem;
       > span {
         display: grid;
-        grid-template-rows: auto 1.65rem;
+        grid-template-rows: 1.1rem 1.65rem;
+        min-width: 0;
+        white-space: nowrap;
         align-items: center;
         justify-items: center;
         background: var(--health-header);
-        padding: .25rem .1rem;
+        padding: .35rem .45rem;
         border-inline-start: 1px solid var(--health-seam);
       }
       strong { display: inline-flex; align-items: center; gap: .25rem; font-size: .9rem; font-weight: 600; }
@@ -312,9 +314,10 @@
       }
       .health-weight-latest strong { color: var(--health-label); font-weight: 500; }
     }
-    @container (35rem < width < 43rem) {
+    @container (35rem < width < 48rem) {
       .health-weight-stats {
         font-size: .68rem;
+        > span { padding-inline: .2rem; }
         strong { font-size: .8rem; }
         .health-weight-primary strong { font-size: 1.1rem; }
         .health-weight-prefix { display: none; }
@@ -323,9 +326,10 @@
     @container (max-width: 35rem) {
       .health-weight-stats, .health-weight-stats:has(> :nth-child(6)) {
         grid-template-columns: repeat(12, minmax(0, 1fr));
-        > span { grid-column: span 4; padding-block: .15rem; grid-template-rows: auto 1.25rem; }
+        > span { grid-column: span 4; padding: .15rem .1rem; grid-template-rows: .95rem 1.25rem; }
         &:has(> :nth-child(6)) > span { grid-column: span 3; }
         > span:nth-child(-n+2), &:has(> :nth-child(6)) > span:nth-child(-n+2) { grid-column: span 6; }
+        > span:nth-child(n+3) .health-weight-prefix { display: none; }
         .health-weight-primary strong { font-size: 1.05rem; }
         strong { font-size: .8rem; }
       }
@@ -362,74 +366,82 @@
 
 .health-weekstrip {
   container-type: inline-size;
-  display: flex; flex-direction: column; gap: 0.25rem; justify-content: space-between;
-  padding-block: 0.25rem;
-
-  &__nav, &__summary, &__jump {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; flex-wrap: wrap;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding-block: .25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text-mid);
+  // Reserve the same tracks for pending, empty, cached and populated weeks.
+  &__nav, &__paging {
+    display: grid; align-items: center; grid-template-columns: 1fr auto;
+    button {
+      min-width: 44px; min-height: 44px; text-align: center; border-radius: 6px;
+      color: var(--ds-accent);
+      &:enabled:hover { background: var(--ds-surface-alt); }
+      &:disabled { color: var(--ds-text-low); }
+    }
   }
-  &__summary, &__range { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-  &__summary { color: var(--ds-text-low); strong { color: var(--ds-text-high); } }
-  &__paging { display: grid; align-items: center; grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target); }
-  &__range { text-align: center; font-weight: 700; color: var(--ds-text-high); }
-  &__jump .health-calendar-trigger {
-    display: flex; align-items: center; justify-content: space-evenly; gap: .35rem; user-select: none;
-    min-height: var(--ds-control-height); color: var(--ds-text-high); background: var(--ds-surface);
-    border: 1px solid var(--ds-border); border-radius: 8px; padding-inline: 0.5rem;
+  &__paging {
+    grid-template-columns: 44px 1fr 44px;
+    .health-calendar-trigger {
+      display: flex; align-items: center; justify-content: center; gap: .4rem;
+      color: var(--ds-text-high); font-weight: 600; font-size: .9rem; user-select: none;
+      svg { color: var(--ds-accent); }
+    }
   }
-  &__jump > button:not(.health-calendar-trigger), &__week-btn {
-    min-height: var(--ds-control-height); min-width: var(--ds-control-touch-target); text-align: center; border-radius: 8px;
-    color: var(--ds-accent);
-    &:hover { background: var(--ds-surface-alt); }
-    &:disabled { color: var(--ds-text-low); }
-  }
+  &__jump { font-size: .85rem; }
   &__week-btn { font-size: 1.35rem; }
-  &__stats { display: none; }
-  &__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 4rem; }
+  &__days, &__stats > div > div:last-child {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center;
+  }
   &__cell {
-    display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
-    min-height: 48px; min-width: 0; padding: 0.2rem 0; border: 2px solid transparent;
-    border-radius: 8px; color: var(--ds-text-mid); line-height: 1.25; text-align: center;
-    &:hover { background: var(--ds-surface-alt); }
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 0; padding: 0; border: 0; block-size: 4.5rem;
+    border-radius: 6px; color: var(--ds-text-mid); line-height: 1rem; text-align: center;
+    &:enabled:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
-    &--month-start { border-left-color: var(--ds-border); }
-    &--active { border-color: var(--ds-accent); background: var(--ds-surface); color: var(--ds-text-high); }
-    &--today .health-weekstrip__num { text-decoration: underline; text-underline-offset: 2px; }
+    &--month-start { border-left: 1px solid var(--ds-border); }
+    &--active { box-shadow: inset 0 0 0 1.5px var(--ds-accent); background: var(--ds-surface); }
+    &--today .health-weekstrip__num { color: var(--ds-accent); text-decoration: underline; text-underline-offset: 2px; }
   }
   button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -4px; }
-  &__dow { font-size: 0.8rem; font-weight: 600; }
-  &__short { display: none; }
-  &__status { color: var(--ds-text-low); font-size: 0.72rem; overflow-wrap: anywhere; }
+  &__dow { font-size: .75rem; }
+  &__num { display: block; font-size: .98rem; font-weight: 600; color: var(--ds-text-high); }
+  :disabled &__num { color: inherit; }
+  &__status { display: none; }
+  &__short { font-size: .72rem; }
+  &__short, &__kcal { block-size: 1rem; white-space: nowrap; }
   &__kcal {
-    font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+    font-size: clamp(.7rem, 3.6cqi, .94rem); font-weight: 700;
     &--green { color: var(--ds-success); }
     &--blue { color: var(--ds-info); }
     &--yellow { color: var(--ds-warning); }
     &--red { color: var(--ds-danger); }
   }
-  @container (max-width: 34rem) {
-    &__nav { gap: 0.25rem; }
-    &__paging { flex: 1; }
-    &__jump { gap: 0.25rem; }
-    &__summary { justify-content: center; gap: 0.1rem 0.5rem; }
+  &__stats {
+    font-size: .8rem; line-height: 1.125rem; margin-top: .25rem;
+    small { display: none; }
+    > div { border-top: 1px solid var(--health-rule); }
+    > div > div:first-child { display: flex; justify-content: space-between; font-size: .75rem; }
+    > div > div:last-child {
+      color: var(--ds-text-high);
+      span::after {
+        content: ''; display: block; margin: 0 auto 2px;
+        width: var(--share); height: 2px; background: var(--ds-accent);
+      }
+    }
+    [data-unit="min"] > div:last-child span::after { background: var(--ds-warning); }
+    [data-selected=true] { color: var(--ds-accent); font-weight: 700; background: var(--ds-surface); }
+  }
+  &__summary {
+    display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--health-rule);
+    min-height: 45px; line-height: 1.05rem; font-size: .75rem;
+    strong { display: block; color: var(--ds-text-high); font-size: .87rem; }
+    button { min-height: 44px; min-width: 44px; color: var(--ds-accent); text-align: right; }
+  }
+  @container (max-width: 21rem) {
+    &__paging .health-calendar-trigger { font-size: .76rem; svg { display: none; } }
     &__key { display: none; }
-    &__kcal { font-size: clamp(0.66rem, 2.9cqi, 0.9rem); }
-  }
-  @container (max-width: 28rem) {
-    &__range { font-size: 0.72rem; }
-    &__jump .health-calendar-trigger { width: 8rem; padding-inline: 0.1rem; font-size: 0.75rem; }
-    &__num { display: block; }
-    &__status { display: none; }
-    &__short { display: block; font-size: 0.65rem; }
-    &__cell { justify-content: flex-start; }
-    &__summary { font-size: 0.72rem; }
-  }
-  @container (max-width: 20rem) {
-    &__summary { min-block-size: calc(2lh + .1rem); align-content: center; }
-    &__paging { flex-basis: 100%; }
-    &__jump { margin-inline: auto; }
-    &__jump .health-calendar-trigger { width: 7.5rem; }
-    &__kcal { margin-inline: -2px; white-space: normal; overflow-wrap: anywhere; }
+    &__short { font-size: .65rem; }
   }
 }
 
@@ -608,8 +620,8 @@
 }
 .health-wordmark {
   img { vertical-align: middle; margin-inline-end: .4rem; }
-  font-size: 1.1rem; font-weight: 500; letter-spacing: -0.02em;
-  strong { color: var(--ds-accent); font-weight: 700; }
+  font-family: var(--ds-font-heading); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em;
+  strong { font-family: var(--ds-font-family); color: var(--ds-info); font-weight: 700; }
 }
 
 .health-coach {
@@ -1000,6 +1012,21 @@
     border-inline-start: 0;
   }
   .health-weekstrip { min-width: 0; padding-inline: .5rem; }
+  // Keep the input above phone navigation. Use inline units on the two
+  // comparison rows, leaving a full touch target for each day and Retry.
+  @container health-dashboard (max-width: 30rem) {
+    .health-weekstrip {
+      padding-block: 0;
+      &__cell { block-size: 48px; line-height: .95rem; }
+      &__dow, &__num { display: inline; font-size: .71rem; }
+      &__stats {
+        margin: 0; font-size: clamp(.65rem, 3cqi, .74rem); line-height: 1rem; white-space: nowrap;
+        > div > div:first-child, > div > div:last-child span::after { display: none; }
+        small { display: inline; font-size: .67rem; color: var(--health-label); }
+      }
+    }
+    [data-compact="true"] .health-trend-plot { height: 5rem; }
+  }
   .health-date-row .ds-datestepper__label { inline-size: auto; white-space: nowrap; }
   .health-workouts, .health-daily-budget { padding-inline: .75rem; }
   .health-daily-budget { padding-block: .35rem; }
@@ -1012,6 +1039,7 @@
     @container (max-width: 19rem) { grid-template-rows: 3rem 2.65rem auto; }
   }
   [data-compact="true"] .health-weight-stats {
+    padding-bottom: .1rem;
     min-height: 5.1rem;
     @container (max-width: 19rem) { min-height: 5.75rem; }
   }
@@ -1025,8 +1053,6 @@
     .health-diary-overview__trend { padding: .55rem .85rem; }
     [data-metric="balance"] .health-trend-plot { height: 12.45rem; }
     .health-weekstrip { padding: .5rem .65rem; }
-    .health-weekstrip__key { display: none; }
-    .health-weekstrip__cell { padding-inline: 1px; }
     .health-daily-budget { min-height: 15.75rem; }
     .health-exercise-trend__bars { height: 3.25rem; }
   }
@@ -1041,21 +1067,6 @@
     .health-trend-heading, .health-trend-note { display: flex; justify-content: space-between; }
     .health-trend-note { color: var(--health-meta); font-size: .75rem; }
     .health-trend-plot, .health-diary-chart { height: health.$chart-height; }
-  }
-}
-
-@media (min-width: 960px) {
-  .health-dashboard-grid, .health-today-overview {
-    .health-weekstrip__stats {
-      display: grid; gap: .25rem; font-size: .72rem; color: var(--health-label);
-      font-variant-numeric: tabular-nums;
-      > div > div:first-child {
-        display: flex; justify-content: space-between; border-top: 1px solid var(--health-rule);
-        padding-top: .15rem; color: var(--health-meta);
-      }
-      > div > div:last-child { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
-      [data-selected=true] { color: var(--ds-accent); font-weight: 600; }
-    }
   }
 }
 
@@ -1083,8 +1094,6 @@
       grid-area: week; max-width: 100%; padding: .5rem .65rem;
       border-inline-start: 1px solid var(--health-seam);
     }
-    .health-weekstrip__key { display: none; }
-    .health-weekstrip__cell { padding-inline: 1px; }
     .health-trend-rail {
       grid-area: rail; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       border-top: 1px solid var(--health-seam);
@@ -1118,8 +1127,6 @@
     @media (max-width: 1150px) {
       --health-overview-row: 18rem;
       .health-date-row { flex-wrap: wrap; }
-      .health-weekstrip__paging { flex-basis: 100%; }
-      .health-weekstrip__jump { margin-inline: auto; }
     }
   }
 }
@@ -1854,11 +1861,12 @@
 }
 
 .health-exercise-metric {
-  display: inline-flex; align-items: center; gap: .45rem;
-  color: var(--ds-accent); font: inherit; font-weight: 600;
-  min-height: 44px; padding-inline: .65rem;
-  background: var(--ds-surface-alt); border: 1px solid var(--health-rule);
-  border-radius: var(--ds-control-compact-radius); font-size: .88rem;
+  display: inline-flex; align-items: center; gap: .25rem;
+  color: var(--ds-accent); font: inherit; font-weight: 600; font-size: .88rem;
+  min-height: 1.875rem; padding-inline: .25rem; margin-inline-start: -.25rem;
+  border-radius: var(--ds-control-compact-radius);
+  @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
+  &:hover, &[aria-expanded="true"] { background: color-mix(in srgb, var(--ds-accent) 10%, transparent); }
   &:focus-visible { outline: 2px solid currentColor; }
 }
 .health-pulse { display: block; color: var(--ds-accent); width: 100%; height: 100%; }
@@ -1894,4 +1902,14 @@
   &__average::before { content: ''; display: inline-block; width: 1rem; margin-right: .35rem;
     border-top: 2px solid var(--ds-accent); vertical-align: middle; }
 }
-.health-exercise-choices [role="menuitem"] { min-height: 44px; }
+.health-exercise-choices.mantine-Menu-dropdown {
+  background: var(--ds-surface); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-control-compact-radius); padding: .2rem;
+  [role="menuitem"] {
+    font: .875rem/1.25 var(--ds-font-family); color: var(--ds-text-high);
+    min-height: 1.875rem; padding: .25rem .5rem;
+    @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
+    &[data-selected] { color: var(--ds-accent); font-weight: 600; }
+    &:hover, &[data-hovered], &:focus-visible { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); }
+  }
+}

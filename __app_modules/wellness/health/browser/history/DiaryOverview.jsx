@@ -59,8 +59,7 @@ export function WeightTrend({ date, selected = date, weights, onInspect, wide = 
   // WeightProcessor stores the one-day change of the adjusted line in kcal, surplus positive.
   const balance = current?.calorieBalance;
   const estimate = balance > 0 ? 'surplus' : balance < 0 ? 'deficit' : 'balance';
-  const reading = weights.error ? 'Weight unavailable' : latest ? <time dateTime={latest.date}>{shortDate(latest.date)}</time> :
-    weights.loading ? '…' : 'No weigh-ins';
+  const reading = weights.error ? 'Unavailable' : weights.loading ? '…' : 'No weigh-ins';
   const weightRows = useMemo(() => {
     return Array.from({ length: 90 }, (_, i) => {
       const day = addDays(weightFrom, i);
@@ -75,8 +74,9 @@ export function WeightTrend({ date, selected = date, weights, onInspect, wide = 
           <span>{archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'}</span>
           <strong>{current?.avg == null ? '—' : current.avg.toFixed(1) + ' ' + unit}<small>trend</small></strong>
         </span>
-        <span className="health-weight-latest">
-          <span>{latest ? <><span className="health-weight-prefix">Weigh-in · </span>{reading}</> : 'Weigh-in'}</span>
+        <span className="health-weight-latest" title={latest && weights.error ? "Refresh failed. Showing saved weight." : undefined}>
+          <span>{latest ? <><span className="health-weight-prefix">{weights.error ? 'Saved' : 'Weigh-in'} · </span>
+            <time dateTime={latest.date}>{shortDate(latest.date)}</time></> : 'Weigh-in'}</span>
           <strong>{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</strong>
         </span>
         <span>7d trend{change(7)}</span>
@@ -84,8 +84,9 @@ export function WeightTrend({ date, selected = date, weights, onInspect, wide = 
         <span title="Estimated from the change in smoothed weight since yesterday">
           <span><span className="health-weight-prefix">Est. </span>{estimate}</span><strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
         </span>
-        {!compact && projection && <span title="If the past 30 days of smoothed weight change continue">
-          Projected {shortDate(projection.date)}<strong>{projection.value.toFixed(1)} {unit}</strong>
+        {!compact && wide && !!projectionDays && <span title="If the past 30 days of smoothed weight change continue">
+          <span>Projected{projection && <span className="health-weight-prefix"> {shortDate(projection.date)}</span>}</span>
+          <strong>{projection ? projection.value.toFixed(1) + ' ' + unit : '—'}</strong>
         </span>}
       </span>}>
       <DiaryChart selected={selected} zoomRecent={wide} rows={weightRows} unit={unit} archive={archive} projection={projection} />
@@ -106,7 +107,8 @@ export function DeficitTrend({ date, today, recent, onInspect, days = 30 }) {
     <Trend metric="balance" title={`Deficit · ${days}d avg`} onInspect={onInspect} busy={recent.loading}
       value={`${mean == null ? '—' : signed(-mean)} kcal/day`}
       detail={`${shortDate(from)} – ${shortDate(date)}`}
-      note={recent.error ? 'Deficit unavailable' : recent.loading ? 'Loading deficit…' : `${count}/${span} usable days`}>
+      note={count ? `${count}/${span} usable days${recent.error ? ' · Saved' : ''}` :
+        recent.error ? 'Deficit unavailable' : recent.loading ? 'Loading deficit…' : `0/${span} usable days`}>
       {!!count && <DiaryChart rows={deficits} />}
     </Trend>
   );

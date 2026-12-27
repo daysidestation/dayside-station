@@ -70,6 +70,12 @@ function getIcon(item) {
   return <Icon size={16} />;
 }
 
+/** A songbook song that plays its book's preferred recording: that recording's name. Null for the default one. */
+function preferredRecording(item) {
+  const recording = item.metadata?.recording;
+  return recording?.choice === 'preferred' ? recording.label || 'Preferred' : null;
+}
+
 const normalizeValue = (v) => v?.replace(/:\s+/g, ':');
 
 /** Option top relative to the scroll viewport (offsetParent-independent). */
@@ -735,6 +741,9 @@ export function ContentCombobox({
     const parts = [indexedLabel, parentTitle].filter(Boolean);
     const subtitleText = parts.length > 0 ? parts.join(' • ') : localId;
 
+    const subtitle = resultRowLabels?.(item)?.subtitle ?? item.line ?? subtitleText;
+    const recording = preferredRecording(item);
+
     const classNames = [OPTION_CLASS];
     if (isHighlighted) classNames.push('highlighted');
     if (isCurrent) classNames.push('current');
@@ -764,7 +773,9 @@ export function ContentCombobox({
               </Group>
               <Group gap={4} wrap="nowrap">
                 <TypeIcon size={12} style={{ flexShrink: 0, opacity: 0.5 }} />
-                <Text size="xs" c="dimmed" truncate data-testid={`combobox-subtitle-${item.id}`}>{resultRowLabels?.(item)?.subtitle ?? item.line ?? subtitleText}</Text>
+                <Text size="xs" c="dimmed" truncate data-testid={`combobox-subtitle-${item.id}`}>
+                  {recording ? <><span className="content-combobox-recording">{subtitle}</span>{` • ${recording}`}</> : subtitle}
+                </Text>
               </Group>
             </Stack>
           </Group>

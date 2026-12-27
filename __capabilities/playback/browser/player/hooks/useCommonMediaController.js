@@ -381,6 +381,7 @@ export function useCommonMediaController({
     const mediaEl = getMediaEl();
     if (!state || mountedPlaybackOperationRef.current !== state || !mediaEl) return false;
     state.awaitingSeek = false;
+    state.finished = true;
     if (!state.autoplay) {
       try { mediaEl.pause?.(); } catch { /* remain fail-closed and paused */ }
       // An already paused node emits no pause event on a cold restore.
@@ -465,6 +466,17 @@ export function useCommonMediaController({
     applyMountedPlaybackOperation();
     return { ok: true };
   }, [applyMountedPlaybackOperation, getMediaEl, rendererOperation]);
+
+  // The element is about to load again while an owner's start (a handoff, a restore) is not finished. Loading forgets
+  // the position, so the start is placed again once there is metadata. Null when no start is under way.
+  const rearmMountedPlaybackOperation = useCallback(() => {
+    const state = mountedPlaybackOperationRef.current;
+    if (!state || state.cancelled || state.finished) return null;
+    state.applied = false;
+    state.awaitingSeek = false;
+    state.sawSeeking = false;
+    return { autoplay: state.autoplay };
+  }, []);
 
   const cancelMountedPlaybackOperation = useCallback((rendererToken = null) => {
     const state = mountedPlaybackOperationRef.current;
@@ -2026,6 +2038,7 @@ export function useCommonMediaController({
     getMediaEl,
     getContainerEl,
     beginMountedPlaybackOperation,
+    rearmMountedPlaybackOperation,
     cancelMountedPlaybackOperation,
     handleTerminalCandidate
   };

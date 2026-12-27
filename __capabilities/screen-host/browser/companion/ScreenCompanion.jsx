@@ -74,7 +74,8 @@ function useNoKeys(deaf) {
  *
  * @param {object} pair from useScreenPair
  * @param {{ Component, accepts }} [follow] draws the document a progress counts through; `accepts(progress)` says whether it can
- * @param {Record<string, React.ComponentType>} [live] by activity name: shows what is being played, with no document
+ * @param {Record<string, React.ComponentType>} [live] by activity name: shows what is being played, with no document. `options` is the
+ *   household's own block for that activity (`companion.piano`)
  * @param {(view: string) => void} [onView] told which view is up
  */
 export function ScreenCompanion({ pair, follow = null, live = null, onView = null }) {
@@ -120,7 +121,7 @@ export function ScreenCompanion({ pair, follow = null, live = null, onView = nul
     <div className="screen-companion" data-testid="screen-companion" data-view={view}>
       <Stage>
         {view === 'follow' ? <follow.Component progress={activity.progress} />
-          : view === 'live' ? <Live />
+          : view === 'live' ? <Live options={pair.companion?.[activity.name] ?? null} />
             : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
       </Stage>
     </div>

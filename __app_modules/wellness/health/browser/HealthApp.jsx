@@ -261,7 +261,7 @@ const HealthShell = ({ userId, dashboard }) => {
                 </Button>)}
               </Stack>
             </Sheet>
-            <Sheet open={leaving} title="Discard dashboard changes?" onClose={stay}>
+            <Sheet open={leaving && dirty !== 'saving'} title="Discard dashboard changes?" onClose={stay}>
               <Group>
                 <Button mih={44} onClick={stay}>Stay</Button>
                 <Button mih={44} color="red" variant="light" onClick={() => setDirty(false)}>Discard</Button>

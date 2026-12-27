@@ -271,3 +271,13 @@
   align-items: center;
   > .mantine-Group-root { flex: 1; min-width: 0; }
 }
+
+// The phone's mark for a song that plays its book's preferred recording: its number underlined in the accent colour.
+.content-combobox-recording {
+  text-decoration: underline;
+  text-decoration-color: var(--mantine-primary-color-filled);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+
+  .highlighted & { text-decoration-color: currentColor; }
+}
