@@ -24,6 +24,7 @@ A phone or tablet that leaves home sets `station.roams: true` as well, which cha
 - A way that works from outside is kept while it works. On Wi-Fi the way home is still looked for every ten minutes.
 - An address outside must serve. One that holds the certificate and turns the phone away is not used, and the app's
   requests and page never go straight to it: a request waits for the way home, or fails as with no connection.
+  Android tries a direct connection by itself after a failed proxy; `CarriedOnly` refuses it.
 - With a VPN up, the home address gets up to six seconds more when the first try fails, because a VPN has to wake. While
   an outside address is in use, home is tried again every ten seconds beside it.
 - What a search finds counts only on the network it began on; after a change it looks again, three times at most. An

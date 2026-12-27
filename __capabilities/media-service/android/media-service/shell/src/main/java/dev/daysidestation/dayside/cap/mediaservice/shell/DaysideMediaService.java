@@ -577,6 +577,17 @@ public class DaysideMediaService extends MediaLibraryService {
         widgetUpdates.postDelayed(retryHeld, wait);
     }
 
+    /** Another network, or the same one again: a held item does not wait for its turn. */
+    private final android.net.ConnectivityManager.NetworkCallback networkBack = new android.net.ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(android.net.Network network) {
+            widgetUpdates.post(() -> {
+                if (heldItem == null || player == null || player.getPlayerError() == null) return;
+                widgetUpdates.removeCallbacks(retryHeld);
+                widgetUpdates.postDelayed(retryHeld, 1500);
+            });
+        }
+    };
+
     /** Prepares the held item again where it was; playWhenReady survives the error, so it plays on if it was playing. */
     private void retryHeld() {
         ExoPlayer p = player;
@@ -717,6 +728,8 @@ public class DaysideMediaService extends MediaLibraryService {
         super.onCreate();
         ShellStart.ensure(this);
         dev.daysidestation.dayside.shellkit.LostCover.whenLost(STOP_WHEN_LOST);
+        try { getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(networkBack); }
+        catch (RuntimeException notWatched) { Log.w(TAG, "network not watched: a held item waits for its next try"); }
         // The notification's second line is the artist; for a chaptered book it leads with
         // the chapter ("Chapter 4 of 12 · The Return · Boethius"), as the session subtitle does.
         setMediaNotificationProvider(new androidx.media3.session.DefaultMediaNotificationProvider(this) {
@@ -948,8 +961,9 @@ public class DaysideMediaService extends MediaLibraryService {
                     remint(failed);
                     return;
                 }
-                if (failed == null || failed.localConfiguration == null
-                        || !"audio".equals(failed.localConfiguration.uri.getQueryParameter("stream"))) return;
+                // Every sound: a song's address names no stream kind, and until 2026-12-27 a check for one here left
+                // songs without any recovery.
+                if (failed == null || failed.localConfiguration == null) return;
                 int kept;
                 try { kept = KeepStore.get(DaysideMediaService.this).where(failed.mediaId); }
                 catch (RuntimeException broken) { kept = PlaybackRecovery.NOT_KEPT; }
@@ -1538,6 +1552,8 @@ public class DaysideMediaService extends MediaLibraryService {
         try { KeepStore.get(this).removeKeptListener(keptChanged); } catch (RuntimeException noStore) { /* never watched */ }
         widgetUpdates.removeCallbacks(widgetTick);
         widgetUpdates.removeCallbacks(retryHeld);
+        try { getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(networkBack); }
+        catch (RuntimeException neverWatched) { /* nothing to end */ }
         recovery.release();
         PlaylistWidgetState.progress(this, null, null);
         PlaylistWidgetState.show(this, displayedPlaylist, Phase.READY);

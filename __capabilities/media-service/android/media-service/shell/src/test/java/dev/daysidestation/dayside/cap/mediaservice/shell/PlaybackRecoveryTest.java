@@ -81,7 +81,7 @@ public class PlaybackRecoveryTest {
     @Test public void retriesBackOffThenStayAtThirtySeconds() {
         assertEquals(2_000, r.nextRetryMs());
         assertEquals(5_000, r.nextRetryMs());
-        assertEquals(10_000, r.nextRetryMs());
+        for (int i = 2; i < 30; i++) assertEquals(10_000, r.nextRetryMs());
         assertEquals(30_000, r.nextRetryMs());
         assertEquals(30_000, r.nextRetryMs());
         assertEquals(30_000, r.nextRetryMs());
