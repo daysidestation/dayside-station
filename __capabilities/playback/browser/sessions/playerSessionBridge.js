@@ -616,7 +616,7 @@ export function createPlayerSessionBridge({
     // The row says the page the document is at, not the one it was opened at, so a move goes on from there. Not
     // while the reader still shows the entry before this one.
     const page = readPage();
-    if (page && resolvedCurrent && sameVisit) currentEntry.page = page;
+    if (page && currentEntry && sameVisit) currentEntry.page = page;
     const clock = handle.getSlideClock?.();
     const slide = currentEntry && sameVisit && clock && clock.contentId === currentEntry.contentId && !currentEntry.segment
       && (currentEntry.mediaType === 'image' || ['image','titlecard'].includes(currentEntry.format)) ? clock : null;

@@ -809,7 +809,7 @@ describe('createPlayerSessionBridge', () => {
 
     it('leaves the next document at its own page while the reader still shows the one before', () => {
       const next = { contentId: 'komga:next', format: 'readable_paged', page: 4 };
-      const bridge = startBridge(() => ({ ...readerHandle(() => place), getQueueSnapshot: () => queueOf(next), getMountedContentId: () => 'komga:book' }));
+      const bridge = startBridge(() => ({ ...readerHandle(() => place), getQueueSnapshot: () => queueOf(next) }));
       expect(snapshotOf(bridge).queue.items[0].page).toBe(4);
       bridge.stop();
     });
