@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useEffect, useRef } from 'react';
 import { createClickScheduler } from './clickScheduler.js';
 
@@ -26,6 +27,7 @@ export function useMetronomeClick({
   gain,
   createScheduler = createClickScheduler,
 }) {
+  const { isCurrent } = usePianoOwnership();
   const schedRef = useRef(null);
   const bpmRef = useRef(bpm); bpmRef.current = bpm;
   const gainRef = useRef(gain); gainRef.current = gain;
@@ -51,7 +53,7 @@ export function useMetronomeClick({
 
   useEffect(() => {
     if (!enabled || !(bpmRef.current > 0)) return undefined;
-    const s = createScheduler();
+    const s = createScheduler({ isCurrent });
     schedRef.current = s;
     // Older injected schedulers may only implement the tempo interface.
     s.setGain?.(gainRef.current);
@@ -60,7 +62,7 @@ export function useMetronomeClick({
     return () => { s.stop(); schedRef.current = null; };
   // An anchored grid restarts on a tempo change: its beats are anchor + n·period, so
   // the new period re-derives them from the anchor (setBpm would keep the old phase).
-  }, [enabled, createScheduler, anchor, lead, anchored ? bpm : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, createScheduler, isCurrent, anchor, lead, anchored ? bpm : null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (bpm > 0 && !anchored) schedRef.current?.setBpm(bpm); }, [bpm, anchored]);
   useEffect(() => { schedRef.current?.setGain?.(gain); }, [gain]);

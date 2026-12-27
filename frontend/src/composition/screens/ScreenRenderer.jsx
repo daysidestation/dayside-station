@@ -21,7 +21,9 @@ import { ScreenActionHandler } from './actions/ScreenActionHandler.jsx';
 import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
-import { ScreenCompanion, useScreenPair } from "../../../../__capabilities/screen-host/browser/companion.mjs";
+import { PianoOwnership, usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
+import OwnedPiano from './widgets/OwnedPiano.jsx';
+import { ScreenCompanion, useScreenPair, usePianoGrant } from "../../../../__capabilities/screen-host/browser/companion.mjs";
 import { scoreFollow } from './companion/ScoreFollowView.jsx';
 import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
 import { ScreenCommandReceiver } from './ScreenCommandReceiver.jsx';
@@ -248,7 +250,13 @@ function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
   const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
   const registry = useMemo(() => getWidgetRegistry(), []);
-  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent });
+  const { isCurrent } = usePianoOwnership();
+  useEffect(() => {
+    if (isCurrent()) return;
+    pip.drop?.(OwnedPiano);
+    if (fullscreenComponent === OwnedPiano) dismissOverlay('fullscreen');
+  }, [fullscreenComponent, isCurrent, dismissOverlay, pip]);
+  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent, canOpenPiano: isCurrent });
   return null;
 }
 
@@ -329,7 +337,9 @@ function ScreenSurface({ screenId, configLoad }) {
   const screenKeys = useScreenKeyLabels(config?.input);
   // Two screens in one room: the one that is not in charge hears no keys and no events, makes no sound and shows the
   // page beside the other. It still answers commands. A screen with no partner is always in charge.
-  const pair = useScreenPair(browserScreen ? null : config?.websocket?.guardrails?.device ?? null);
+  const pairDevice = browserScreen ? null : config?.websocket?.guardrails?.device ?? null;
+  const pair = useScreenPair(pairDevice);
+  const piano = usePianoGrant(pairDevice, pair);
   const beside = pair.paired && !pair.lead;
   const [companionView, setCompanionView] = useState('own');
   const besideRef = React.useRef(beside);
@@ -586,6 +596,7 @@ function ScreenSurface({ screenId, configLoad }) {
   }
 
   return (
+    <PianoOwnership.Provider value={piano}>
     <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>
       {viewport(
@@ -656,6 +667,7 @@ function ScreenSurface({ screenId, configLoad }) {
       )}
     </ScreenDataProvider>
     </RoomContext.Provider>
+    </PianoOwnership.Provider>
   );
 }
 

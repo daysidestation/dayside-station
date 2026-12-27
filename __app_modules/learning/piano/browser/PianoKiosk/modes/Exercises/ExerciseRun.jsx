@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -638,6 +639,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const demoOnKeyRef = useRef(null);
   demoOnKeyRef.current = demonstration?.onKey ?? null;
   const keyEndedDemoRef = useRef(false);
+  const { isCurrent } = usePianoOwnership();
   const [runtime, setRuntime] = useState(null);
   const [lastWrong, setLastWrong] = useState(null);
   // Keys a correct press just answered: green while they stay down (drawing only).
@@ -882,6 +884,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       createAttempt: buildAttempt,
       now: () => Date.now(),
       tickMs: 50,
+      isCurrent,
       onEvent: (event, state, previous) => {
         if (event.type === 'integrity_error') {
           logger.warn('piano.exercise-input-integrity', { reason: event.reason, assessmentId: assessmentIdRef.current });
@@ -963,7 +966,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setPrePulseStopped(false);
     setPulseAnchor(null);
     setRuntime(next);
-  }, [buildAttempt, traceEvent, traceStream]);
+  }, [buildAttempt, traceEvent, traceStream, isCurrent]);
 
   useEffect(installRuntime, [installRuntime]);
   useEffect(() => {
@@ -1091,7 +1094,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     : activeNotes;
 
   const persist = useCallback(async (result, status = result?.status || 'completed', { keepalive = false } = {}) => {
-    if (persistedRef.current || !subject) return;
+    if (!isCurrent() || persistedRef.current || !subject) return;
     persistedRef.current = true;
     if (!persistAssessment) return; // The coached host owns the ordered assessment + progress outbox.
     const terminalResult = { ...(result || {}), status };
@@ -1126,7 +1129,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     });
     if (outcome === 'saved') logger.info('piano.exercise-assessment', { ...who, ...log });
     else logger.warn('piano.exercise-assessment', { ...who, ...log });
-  }, [access.persistent, challenge, currentUser, logger, programId, selectedMode, stepId, subject, persistAssessment]);
+  }, [access.persistent, challenge, currentUser, logger, programId, selectedMode, stepId, subject, persistAssessment, isCurrent]);
 
   // THE RESOLVE HOLD. A resolved attempt keeps its staff up for RESOLVE_HOLD_MS
   // before the host hears `onPassed`/`onFailed`; input is ignored meanwhile (a
@@ -1164,9 +1167,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     logger.info('piano.exercise-resolve-held', { ...traceFieldsRef.current, outcome, holdMs: RESOLVE_HOLD_MS });
     resolveTimersRef.current = [
       globalThis.setTimeout(() => setResolveHold((hold) => (hold ? { ...hold, settled: true } : hold)), RESOLVE_PULSE_MS),
-      globalThis.setTimeout(() => { resolveHeldRef.current = false; fire(); setResolveFired(true); }, RESOLVE_HOLD_MS),
+      globalThis.setTimeout(() => { if (!isCurrent()) return; resolveHeldRef.current = false; fire(); setResolveFired(true); }, RESOLVE_HOLD_MS),
     ];
-  }, [logger]);
+  }, [logger, isCurrent]);
   useEffect(() => () => {
     resolveTimersRef.current.forEach((timer) => globalThis.clearTimeout(timer));
   }, []);
@@ -1177,7 +1180,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setTroubleHold({ flagged });
     logger.info('piano.exercise-resolve-held', { ...traceFieldsRef.current, outcome: 'passed', holdMs: TROUBLE_HOLD_MS, trouble: true });
     troubleEndRef.current = (endedBy) => {
-      if (!troubleEndRef.current) return;
+      if (!troubleEndRef.current || !isCurrent()) return;
       troubleEndRef.current = null;
       resolveTimersRef.current.forEach((timer) => globalThis.clearTimeout(timer));
       resolveTimersRef.current = [];
@@ -1188,10 +1191,10 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       setResolveFired(true);
     };
     resolveTimersRef.current = [globalThis.setTimeout(() => troubleEndRef.current?.('timer'), TROUBLE_HOLD_MS)];
-  }, [logger]);
+  }, [logger, isCurrent]);
 
   useEffect(() => {
-    if (!snapshot.result || !resultReady || persistedRef.current) return;
+    if (!isCurrent() || !snapshot.result || !resultReady || persistedRef.current) return;
     // installRuntime's effect is declared earlier than this one, so a commit
     // that both replaces the runtime AND re-runs this effect (its deps —
     // `requirement`, `persist` — change on every host-driven advance, even to
@@ -1290,7 +1293,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       cueCappedRef.current = false;
       holdResolve('failed', () => onFailedRef.current?.(result), Boolean(onFailedRef.current));
     }
-  }, [challenge, traceEvent, persist, resultReady, runRequirement, snapshot, subject, holdResolve, learnCued, timed, countIn]);
+  }, [challenge, traceEvent, persist, resultReady, runRequirement, snapshot, subject, holdResolve, learnCued, timed, countIn, isCurrent]);
 
   // Completion belongs to the host whenever it supplied a callback. Every
   // host advances automatically; this piano surface has no pointer controls.
@@ -1324,7 +1327,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     cancelResolveHold();
   }, [runtime, cancelResolveHold]);
   useEffect(() => {
-    if (!judgedResult || !resultPassed || !onPassed || passTakenRef.current) return;
+    if (!isCurrent() || !judgedResult || !resultPassed || !onPassed || passTakenRef.current) return;
     passTakenRef.current = true;
     const firePass = (meta) => {
       logger.info('piano.exercise-pass-taken', { ...traceFieldsRef.current, via: 'automatic', ...(meta ? { held: true } : {}) });
@@ -1994,6 +1997,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     // runtimes produced 66 disposals, so any count of how many runs a child
     // abandoned was reading mostly phantoms.
     if (!runtimeRef.current) return;
+    if (!isCurrent()) { runtimeRef.current.dispose(); return; }
     const active = runtimeRef.current.getSnapshot();
     if (active?.result && !persistedRef.current) {
       // A completed assessment can be waiting for the musical timeline. Exit
@@ -2008,7 +2012,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       status: active?.status ?? null,
     });
     runtimeRef.current?.dispose();
-  }, [persist]);
+  }, [persist, isCurrent]);
 
   // The tier, the presentation and the stage are decided here, ABOVE the early
   // returns below, because the rep completion hold is a hook and must run on

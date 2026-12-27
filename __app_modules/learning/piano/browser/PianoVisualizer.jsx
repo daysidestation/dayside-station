@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { configure as configureLogger, getLogger } from '../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from './components/PianoKeyboard.jsx';
@@ -71,7 +72,8 @@ function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
 }
 
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
-  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription();
+  const { isCurrent } = usePianoOwnership();
+  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription(isCurrent);
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
   const { gamesConfig, deviceConfig, appConfig, timezone } = usePianoConfig();
 
@@ -338,16 +340,17 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const schoolLocked = launcherOpen && !rosterVisible && !gamesAllowed && availableSlots.length === 0;
   useEffect(() => {
     if (!schoolLocked) return undefined;
-    const timer = setTimeout(() => dismiss('school-locked-timeout'), SCHOOL_LOCK_DISMISS_MS);
+    const timer = setTimeout(() => isCurrent() && dismiss('school-locked-timeout'), SCHOOL_LOCK_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, [schoolLocked, dismiss]);
+  }, [schoolLocked, dismiss, isCurrent]);
 
   const quitGame = useCallback(() => exitGame('game-exit'), [exitGame]);
   const quitCrashedGame = useCallback(() => exitGame('crash'), [exitGame]);
 
   // An open launcher counts as activity: the player is mid-decision, not idle.
+  const closeIfCurrent = useCallback(() => { if (isCurrent()) onClose?.(); }, [onClose, isCurrent]);
   const { inactivityState, countdownProgress } =
-    useInactivityTimer(activeNotes, noteHistory, isFullscreenGame || launcherOpen, onClose);
+    useInactivityTimer(activeNotes, noteHistory, isFullscreenGame || launcherOpen, closeIfCurrent);
   const { sessionDuration } = useSessionTracking(noteHistory);
 
   // Escape closes the launcher; a running game swallows it outright.
@@ -357,11 +360,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     registerEscapeInterceptor(() => {
       // Dismiss only — escape is "never mind", so it must not cost the player
       // the game that was running underneath the launcher.
-      if (launcherOpen) dismiss('escape');
+      if (launcherOpen && isCurrent()) dismiss('escape');
       return true;
     });
     return () => unregisterEscapeInterceptor();
-  }, [isFullscreenGame, launcherOpen, dismiss, registerEscapeInterceptor, unregisterEscapeInterceptor]);
+  }, [isFullscreenGame, launcherOpen, dismiss, isCurrent, registerEscapeInterceptor, unregisterEscapeInterceptor]);
 
   // Configure root logger so child components using getLogger() directly
   // also get sessionLog: true (routes their events to the JSONL session file)
@@ -387,11 +390,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     // firing it while a replace-game is mounted used to erase a live position
     // simply because the ambient MIDI timer expired underneath it.
     if (sessionInfo?.event === 'session_end' && onSessionEnd && !isFullscreenGame) {
-      const timer = setTimeout(() => { onSessionEnd(sessionInfo); }, 2000);
+      const timer = setTimeout(() => { if (isCurrent()) onSessionEnd(sessionInfo); }, 2000);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [sessionInfo, onSessionEnd, isFullscreenGame]);
+  }, [sessionInfo, onSessionEnd, isFullscreenGame, isCurrent]);
 
   if (spamState === 'blackout') {
     const mins = Math.floor(blackoutRemaining / 60000);

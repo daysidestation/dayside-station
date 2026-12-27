@@ -23,7 +23,7 @@ const DEV_KEY_MAP = {
  * Single source of truth: noteHistory array. No refs for index tracking.
  * activeNotes Map is derived state for keyboard highlighting only.
  */
-export function useMidiSubscription() {
+export function useMidiSubscription(isCurrent = null) {
   const logger = useMemo(() => getChildLogger({ app: 'piano-visualizer' }), []);
   const [activeNotes, setActiveNotes] = useState(new Map());
   const [sustainPedal, setSustainPedal] = useState(false);
@@ -61,7 +61,7 @@ export function useMidiSubscription() {
   }, []);
 
   const handleMidiMessage = useCallback((data) => {
-    if (data.topic !== 'midi') return;
+    if (data.topic !== 'midi' || (isCurrent && !isCurrent())) return;
 
     const { type, data: eventData } = data;
 
@@ -129,13 +129,14 @@ export function useMidiSubscription() {
     }
     // emitNote is stable (useCallback with no deps) but declared here so the
     // dependency is honest rather than relying on that staying true.
-  }, [logger, emitNote, emitRaw]);
+  }, [logger, emitNote, emitRaw, isCurrent]);
 
   useWebSocketSubscription('midi', handleMidiMessage, [handleMidiMessage]);
 
   // Periodic cleanup: expire stale active notes + trim old completed notes
   useEffect(() => {
     const interval = setInterval(() => {
+      if (isCurrent && !isCurrent()) return;
       const now = Date.now();
 
       // Release stale active notes (lost note_off)
@@ -188,7 +189,7 @@ export function useMidiSubscription() {
       });
     }, 2000);
     return () => clearInterval(interval);
-  }, [logger]);
+  }, [logger, isCurrent]);
 
   // Dev keyboard input (localhost only)
   useEffect(() => {
@@ -197,6 +198,7 @@ export function useMidiSubscription() {
     const pressedKeys = new Set();
 
     const handleKeyDown = (e) => {
+      if (isCurrent && !isCurrent()) return;
       const note = DEV_KEY_MAP[e.key];
       if (!note || pressedKeys.has(e.key)) return;
       e.preventDefault();
@@ -213,6 +215,7 @@ export function useMidiSubscription() {
     };
 
     const handleKeyUp = (e) => {
+      if (isCurrent && !isCurrent()) return;
       const note = DEV_KEY_MAP[e.key];
       if (!note) return;
       e.preventDefault();
@@ -234,7 +237,7 @@ export function useMidiSubscription() {
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp, true);
     };
-  }, []);
+  }, [isCurrent]);
 
   return { activeNotes, sustainPedal, sessionInfo, isPlaying: activeNotes.size > 0, noteHistory, subscribe, subscribeRaw };
 }

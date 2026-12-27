@@ -181,3 +181,19 @@ describe('the stall endings', () => {
     expect(runtime.getSnapshot().result.notes).toBeUndefined();
   });
 });
+
+it('drops MIDI, ticks and a late stall timer after losing ownership', () => {
+  let live = true;
+  const terminal = vi.fn();
+  const runtime = createAssessmentRuntime({
+    attempt: makeAttempt(), isCurrent: () => live, onTerminal: terminal, now: () => 10, tickMs: 0,
+  });
+  runtime.start();
+  live = false;
+  runtime.observe({ midi: 60, time: 20 });
+  runtime.tick();
+  runtime.finishIncomplete();
+  expect(terminal).not.toHaveBeenCalled();
+  expect(runtime.getSnapshot().status).toBe('running');
+  runtime.dispose();
+});

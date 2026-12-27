@@ -43,6 +43,25 @@ describe('useScreenSubscriptions', () => {
     );
   }
 
+  it('blocks piano opens and dismissals at the deadline without pausing unrelated events', () => {
+    let current = true;
+    const config = {
+      midi: { response: { overlay: 'piano' }, dismiss: { event: 'end' } },
+      camera: { response: { overlay: 'camera' } },
+    };
+    widgetRegistry.get.mockReturnValue(FakePiano);
+    renderSubscriptions(config, { canOpenPiano: () => current });
+    current = false;
+    act(() => {
+      capturedCallback({ topic: 'midi', event: 'start' });
+      capturedCallback({ topic: 'midi', event: 'end' });
+      capturedCallback({ topic: 'camera' });
+    });
+    expect(showOverlay).toHaveBeenCalledTimes(1);
+    expect(showOverlay.mock.calls[0][1].topic).toBe('camera');
+    expect(dismissOverlay).not.toHaveBeenCalled();
+  });
+
   it('subscribes to topics declared in config', () => {
     const config = {
       midi: {

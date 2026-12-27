@@ -1,0 +1,167 @@
+// @vitest-environment dayside-dom
+import React from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SCREEN_PAIR_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { wsService } from '../../../services/WebSocketService.js';
+import { ScreenCompanion, useScreenPair, usePianoGrant } from '../../../../../__capabilities/screen-host/browser/companion.mjs';
+import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
+import OwnedPiano from './OwnedPiano.jsx';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: api }));
+vi.mock('../../../../../__capabilities/screen-host/browser/companion/useOtherScreen.js', () => ({
+  useOtherScreen: () => React.useMemo(() => ({ activity: { id: 'p', name: 'piano', payload: {} }, items: [], seenAt: Date.now(), readAt: Date.now() }), []),
+}));
+vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', () => ({
+  PianoVisualizer() {
+    React.useEffect(() => {
+      mounts++;
+      const menu = () => menus++;
+      window.addEventListener('keydown', menu);
+      return () => { order.push('unmounted'); window.removeEventListener('keydown', menu); };
+    }, []);
+    return <p>coach</p>;
+  },
+}));
+
+const lead = { paired: true, ready: true, lead: true, epoch: 'e', revision: 1, other: 'tv', companion: { activities: { piano: 'show' } } };
+const reply = body => ({ instanceId: body.instanceId, generation: 'g', sessionId: 's', ttlMs: 6000, epoch: 'e', revision: 1 });
+let mounts, menus, order, owner, status;
+function Host({ duplicate = false }) {
+  const pair = useScreenPair('desk');
+  owner = usePianoGrant('desk', pair);
+  return <PianoOwnership.Provider value={owner}>
+    <OwnedPiano />
+    {duplicate && <OwnedPiano />}
+    <ScreenCompanion pair={pair} live={{ piano: () => <p>notes</p> }} />
+  </PianoOwnership.Provider>;
+}
+const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const tell = data => act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data }));
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(wsService, 'connect').mockImplementation(() => {});
+  vi.spyOn(wsService, 'onStatusChange').mockImplementation(fn => { status = fn; return () => {}; });
+  mounts = menus = 0;
+  order = [];
+  api.mockReset().mockImplementation(async (_, body) => {
+    if (!body) return lead;
+    order.push(body.op);
+    return reply(body);
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+it('coldStart', async () => {
+  api.mockRejectedValueOnce(new Error('offline'));
+  render(<Host />);
+  expect(mounts).toBe(0);
+  await tick(0);
+  expect(owner.mode).toBe('waiting');
+  expect(mounts).toBe(0);
+});
+it('standalone', async () => {
+  api.mockResolvedValueOnce({ paired: false, ready: true });
+  render(<Host />);
+  await tick(0);
+  expect(mounts).toBe(1);
+  expect(order).toEqual([]);
+});
+it('companion', async () => {
+  api.mockResolvedValueOnce({ ...lead, lead: false });
+  render(<Host />);
+  await tick(0);
+  await tick(2000);
+  window.dispatchEvent(new KeyboardEvent('keydown'));
+  expect({ menus, coaches: mounts, liveViews: screen.queryAllByText('notes').length }).toEqual({ menus: 0, coaches: 0, liveViews: 1 });
+  expect(order).toEqual(['observe', 'observe']);
+});
+it('lateRenewal', async () => {
+  render(<Host />);
+  await tick(0);
+  expect(mounts).toBe(1);
+  const original = owner;
+  let finish;
+  api.mockImplementation((_, body) => new Promise(resolve => { finish = () => resolve(reply(body)); }));
+  await tick(2000);
+  await tick(2999);
+  expect(original.isCurrent()).toBe(true);
+  await tick(1);
+  await act(async () => finish());
+  expect(owner.mode).toBe('passive');
+  expect(original.isCurrent()).toBe(false);
+  expect(mounts).toBe(1);
+});
+it('keeps the same subtree on renewal and releases after teardown', async () => {
+  render(<Host />);
+  await tick(0);
+  const original = owner;
+  await tick(6000);
+  expect(order).toEqual(['claim', 'renew', 'renew', 'renew']);
+  expect(owner).toBe(original);
+  expect(mounts).toBe(1);
+  tell({ ...lead, revision: 2, lead: false });
+  tell(lead);
+  await tick(0);
+  expect(owner.mode).toBe('passive');
+  expect(order.indexOf('release')).toBeGreaterThan(order.indexOf('unmounted'));
+  expect(original.isCurrent()).toBe(false);
+});
+it('checks elapsed time before timers resume', async () => {
+  render(<Host />);
+  await tick(0);
+  vi.setSystemTime(Date.now() + 5000);
+  expect(owner.isCurrent()).toBe(false);
+});
+it('revalidates after reconnect and ignores replies from before a restart', async () => {
+  let resolve;
+  api.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  render(<Host />);
+  api.mockResolvedValueOnce({ ...lead, lead: false, epoch: 'new', revision: 0 });
+  act(() => { status({ connected: true }); status({ connected: false }); status({ connected: true }); });
+  await tick(0);
+  resolve(lead);
+  await tick(0);
+  expect(mounts).toBe(0);
+  expect(owner.mode).toBe('passive');
+});
+
+it('rejects a successful renewal before the overdue expiry task runs', async () => {
+  render(<Host />);
+  await tick(0);
+  let finish;
+  api.mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
+  await tick(2000);
+  vi.setSystemTime(Date.now() + 3000);
+  await act(async () => finish());
+  expect(owner.mode).toBe('passive');
+  expect(screen.queryByText('coach')).toBeNull();
+});
+
+it('ignores a claim superseded by a newer election', async () => {
+  let finish;
+  api.mockResolvedValueOnce(lead).mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
+  render(<Host />);
+  await tick(0);
+  tell({ ...lead, revision: 2, lead: false });
+  await act(async () => finish());
+  expect(mounts).toBe(0);
+  expect(owner.mode).toBe('passive');
+});
+
+it('never arms the second tab when its claim conflicts', async () => {
+  api.mockResolvedValueOnce(lead).mockRejectedValueOnce({ status: 409 });
+  render(<Host />);
+  await tick(0);
+  expect(mounts).toBe(0);
+  expect(owner.mode).toBe('passive');
+});
+
+it('mounts just one visualizer when two surfaces share a grant', async () => {
+  render(<Host duplicate />);
+  await tick(0);
+  window.dispatchEvent(new KeyboardEvent('keydown'));
+  expect(mounts).toBe(1);
+  expect(menus).toBe(1);
+});

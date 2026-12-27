@@ -38,7 +38,7 @@ function logger() {
  * @param {Function|null} options.fullscreenComponent - What the fullscreen slot holds, so only a subscription's own is closed
  * @param {boolean} options.hasOverlay - Whether an overlay is currently active (for guard checks)
  */
-export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null } = {}) {
+export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null, canOpenPiano = null } = {}) {
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
@@ -93,6 +93,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
       if (messageTopic !== entry.topic) continue;
 
       matched = true;
+      if (entry.overlay === 'piano' && canOpenPiano && !canOpenPiano()) continue;
 
       // Check dismiss event first
       if (entry.dismissEvent && eventName === entry.dismissEvent) {
@@ -189,7 +190,16 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (!matched) {
       logger().debug('subscription.no-match', { messageTopic, event: eventName, registeredTopics: entriesRef.current.map(e => e.topic) });
     }
-  }, [showOverlay, dismissOverlay, widgetRegistry]);
+  }, [showOverlay, dismissOverlay, widgetRegistry, canOpenPiano]);
+
+  useEffect(() => {
+    if (!canOpenPiano || canOpenPiano()) return;
+    for (const entry of entries) {
+      if (entry.overlay !== 'piano') continue;
+      clearTimeout(inactivityTimers.current[entry.topic]);
+      delete inactivityTimers.current[entry.topic];
+    }
+  }, [canOpenPiano, entries]);
 
   // Paused: whatever these topics opened goes, and nothing else does (a player that a command started stays).
   const openedRef = useRef(null);

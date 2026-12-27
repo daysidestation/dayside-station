@@ -4,72 +4,82 @@ import { wsService } from '../../../../frontend/src/services/WebSocketService.js
 import { SCREEN_PAIR_TOPIC } from '../../../../shared/contracts/media/topics.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
-/** A screen on its own: everything as it always was. */
 export const ALONE = Object.freeze({ paired: false, lead: true, other: null, companion: null });
-const RETRY_MS = 60_000;
+// Keep unrelated screen features available while piano waits for a definitive answer.
+export const WAITING = Object.freeze({ paired: null, lead: true, other: null, companion: null, ready: false });
 
-/**
- * The next state from an answer or a message. The station may not know yet who is in charge (`lead: null`, just
- * after it starts): the last word stands, and with none the screen acts as one on its own.
- */
 export function readPair(was, answer) {
-  if (!answer || typeof answer !== 'object' || answer.paired === false || typeof answer.other !== 'string' || !answer.other) return ALONE;
+  if (answer?.paired === false) return ALONE;
+  if (typeof answer?.other !== 'string' || !answer.other) return WAITING;
+  const version = answer.epoch && Number.isInteger(answer.revision)
+    ? { epoch: answer.epoch, revision: answer.revision, ready: answer.ready === true && typeof answer.lead === 'boolean' } : {};
   return { paired: true, lead: typeof answer.lead === 'boolean' ? answer.lead : was.lead, other: answer.other,
-    companion: answer.companion ?? (was.other === answer.other ? was.companion : null) };
+    companion: answer.companion ?? (was.other === answer.other ? was.companion : null), ...version };
 }
 
-/** Whether this screen shares a room with another and which of them is in charge. Alone until the station says otherwise. */
 export function useScreenPair(deviceId) {
-  const [pair, setPair] = useState(ALONE);
+  const [state, setState] = useState(null);
   useEffect(() => {
-    setPair(ALONE);
-    if (!deviceId) return undefined;
+    if (!deviceId) { setState(null); return undefined; }
     const log = getLogger().child({ component: 'screen-companion', deviceId });
     let live = true;
-    let timer = null;
-    let told = 0; // messages heard
+    let timer;
+    let told = 0;
     let turn = 0;
     let connected = null;
-    let now = ALONE;
+    let now = WAITING;
+    let latest = WAITING;
+    const retired = new Set();
     const put = (next, how) => {
+      if (next.epoch) {
+        if (retired.has(next.epoch)) return;
+        if (latest.epoch && latest.epoch !== next.epoch) retired.add(latest.epoch);
+        latest = next;
+      }
       if (JSON.stringify(next) === JSON.stringify(now)) return;
-      log.info('screen.pair', { how, lead: next.lead, other: next.other });
+      log.info('screen.pair', { how, lead: next.lead, other: next.other, epoch: next.epoch, revision: next.revision });
       now = next;
-      setPair(next);
+      setState({ deviceId, pair: next });
     };
-    const ask = () => {
+    const older = next => next.epoch && next.epoch === latest.epoch && next.revision < latest.revision;
+    const ask = async () => {
       clearTimeout(timer);
       const mine = ++turn;
       const heard = told;
-      Promise.resolve(DaysideAPI(`api/v1/device/${encodeURIComponent(deviceId)}/pair`)).then(
-        answer => {
-          if (!live || mine !== turn) return;
-          const next = readPair(now, answer);
-          // A message that came while this was on its way is newer: only the household's config is taken from the answer.
-          put(heard === told ? next : { ...now, companion: next.companion }, 'asked');
-        },
-        error => {
-          if (!live || mine !== turn) return;
-          log.warn('screen.pair.failed', { status: error?.status ?? null, error: String(error?.message ?? error) });
-          if (heard === told) put(ALONE, 'failed');
-          // No such address: a station from before pairs. It is asked again when the line comes back.
-          if (error?.status !== 404) timer = setTimeout(ask, RETRY_MS);
-        },
-      );
+      try {
+        const answer = await DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/pair');
+        if (!live || mine !== turn) return;
+        const next = readPair(now, answer);
+        if (older(next) || (heard !== told && (!next.epoch || next.epoch !== latest.epoch))) {
+          if (now.other && next.other === now.other) put({ ...now, companion: next.companion }, 'config');
+        } else put(next, 'asked');
+      } catch (error) {
+        if (!live || mine !== turn) return;
+        log.warn('screen.pair.failed', { status: error?.status ?? null, error: String(error?.message ?? error) });
+      }
+      // Recover a missed election even when the socket never reconnects.
+      if (now !== ALONE) timer = setTimeout(ask, !now.ready || connected === false ? 2000 : 15000);
     };
     ask();
     const topic = SCREEN_PAIR_TOPIC(deviceId);
     const offTopic = wsService.subscribe(topic, message => {
-      if (message?.topic !== topic) return;
-      told += 1;
-      put(readPair(now, message.data ?? message.payload ?? message), 'told');
+      if (!live || message?.topic !== topic) return;
+      const next = readPair(now, message.data ?? message.payload ?? message);
+      if (!next.paired || older(next) || retired.has(next.epoch) || (latest.epoch && !next.epoch)) return;
+      ++told;
+      if (latest.epoch && latest.epoch !== next.epoch) {
+        put(WAITING, 'epoch');
+        ask();
+      } else put(next, 'told');
     });
-    // Messages sent while the line was down are lost, so ask again when it is back.
     const offStatus = wsService.onStatusChange(status => {
-      if (status.connected && connected === false) ask();
+      if (status.connected && connected === false) {
+        put(now.paired ? { ...now, ready: false } : WAITING, 'reconnect');
+        ask();
+      }
       if (connected !== null || status.connected) connected = Boolean(status.connected);
     });
     return () => { live = false; clearTimeout(timer); offTopic?.(); offStatus?.(); };
   }, [deviceId]);
-  return pair;
+  return !deviceId ? ALONE : state?.deviceId === deviceId ? state.pair : WAITING;
 }
