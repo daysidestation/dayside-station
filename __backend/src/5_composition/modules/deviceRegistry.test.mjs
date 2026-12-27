@@ -76,6 +76,10 @@ describe('device registry sources', () => {
     expect(nowOn(film('ended'), 'den-tv')).toBeNull();
     expect(nowOn(service([]), 'den-tv')).toBeNull();
     expect(nowOn(service([{ schema: 'scene.display', label: 'den', payload: { sceneId: 'den' } }]), 'den-tv')).toBeNull();
+    const app = appId => service([{ schema: 'app.running', label: appId, payload: { appId } }]);
+    expect(nowOn(app('screen'), 'den-tv')).toBeNull();
+    expect(nowOn(app('screensaver'), 'den-tv')).toBeNull();
+    expect(nowOn(app('piano'), 'den-tv')).toMatchObject({ state: 'showing', title: 'piano' });
     const [id, reader] = asked[0];
     expect([id, reader.canView({}, { privacy: 'household' }), reader.canView({}, { privacy: 'personal' })]).toEqual(['den-tv', true, false]);
   });

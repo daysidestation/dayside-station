@@ -346,3 +346,14 @@ it.each([401,403,404,405])('stops replacing after HTTP %i until reconnect and sa
     vi.useRealTimers();
   }
 });
+
+it.each([401,403,404])('reports again within a minute after a starting station refused it with %s', async refusal => {
+  const trace = await exercise(owner,[
+    ({registry}) => { registry.registerPlayerSession(film); },
+    async ({restart,answer}) => { restart(); answer(refusal); await vi.advanceTimersByTimeAsync(5000); answer(200); },
+    // The connection has stayed open all along: nothing but time brings it back.
+    async () => { await vi.advanceTimersByTimeAsync(65_000); },
+  ]);
+  expect(trace.frames.at(-2).activities.filter(e => !e.id.startsWith('legacy:'))).toEqual([]);
+  expect(trace.frames.at(-1).activities.some(e => e.schema === 'app.running')).toBe(true);
+});

@@ -90,8 +90,9 @@ const OPERATOR = { canView: (_entry, definition) => definition.privacy === 'hous
  */
 export function nowOn(activityService, deviceId) {
   const [entry] = activityService?.summary(deviceId, OPERATOR).activities ?? [];
-  // A screen's own page or a menu is what it shows when nothing is on.
-  if (!entry || ['scene.display', 'navigation.browse'].includes(entry.schema)) return null;
+  // A screen's own page, a menu or the screensaver is what it shows when nothing is on.
+  if (!entry || ['scene.display', 'navigation.browse'].includes(entry.schema)
+    || (entry.schema === 'app.running' && ['screen', 'screensaver'].includes(entry.payload.appId))) return null;
   const { payload, label, progress } = entry;
   const playback = entry.schema === 'media.playback';
   if (playback && !['playing', 'paused', 'buffering'].includes(payload.state)) return null;

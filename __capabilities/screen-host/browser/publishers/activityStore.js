@@ -90,6 +90,9 @@ function observePlayers(deviceId, selected, local, change) {
   };
 }
 
+// A station that is starting refuses for a moment what it takes a little later, with the connection already open.
+const ASK_AGAIN_MS = 60_000;
+
 const channels = new Map();
 export function publishActivities(requestedId, selected, local) {
   if (!requestedId) return;
@@ -168,7 +171,7 @@ export function publishActivities(requestedId, selected, local) {
     channel.busy = true;
     try {
       if (!channel.lease) {
-        if (!channel.read || channel.hidden || channel.unsupported) return;
+        if (!channel.read || channel.hidden || performance.now() < (channel.refusedUntil ?? 0)) return;
         const result = await post({action:'open',slot:'browser',instanceId});
         if (!result.lease || !Number.isSafeInteger(result.serverTime)) return;
         channel.lease = result.lease;
@@ -182,6 +185,7 @@ export function publishActivities(requestedId, selected, local) {
       });
       await post({action:'replace',lease:channel.lease,revision:++channel.revision,report});
       channel.recovering = false;
+      channel.refused = false;
     } catch (error) {
       // Existing WS publication is independent, including on legacy servers.
       // A 409 rejects this observation, leaving the last valid set intact.
@@ -199,9 +203,11 @@ export function publishActivities(requestedId, selected, local) {
         // establish a fresh lease before sampling or sending another report.
         channel.lease = null;
         channel.recovering = false;
-        channel.unsupported = true;
+        channel.refusedUntil = performance.now() + ASK_AGAIN_MS;
+        if (!channel.refused) getLogger().warn('activity-report-refused',{status:error.status});
+        channel.refused = true;
       }
-      if (!channel.unsupported) getLogger().warn('activity-report-failed',{status:error.status});
+      if (!channel.refused) getLogger().warn('activity-report-failed',{status:error.status});
     } finally {
       channel.busy = false;
       if (channel.pending) { channel.pending = false; void flush(); }
@@ -210,7 +216,7 @@ export function publishActivities(requestedId, selected, local) {
   }
 
   let connected;
-  const reconnect = () => { channel.unsupported = false; void flush(); };
+  const reconnect = () => { channel.refusedUntil = 0; void flush(); };
   const unsubscribe = wsService.onStatusChange?.(status => {
     if (connected === false && status.connected) reconnect();
     connected = status.connected;

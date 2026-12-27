@@ -58,7 +58,7 @@ Use the existing [browser host](../../../__capabilities/screen-host/browser/publ
 
 `mode`, `observedAt` and `activities` are required here. Optional `status` uses the fields below. If supplied, report `version` must be 1, `revision` must match the replacement and `deviceId` must resolve to the authenticated device. Keep identity out of the request's top level. Observations must be nondecreasing since opening, never future and less than 15 seconds old. The browser sends initially, debounces changes for 500 ms and heartbeats every 5 seconds. The [service](../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs) expires ordinary reports 15 seconds after observation. Server speaker probes can have their own cadence.
 
-A 400 indicates malformed protocol or request parameters. Check revisions, report validation and stale ownership on 409. Reopening would clear the last good set. On 403 with `ACTIVITY_LEASE_LOST` reopen and sample afresh. On 401, plain 403, 404 or 405 discard the lease and stop replacements. Browser recovery waits for reconnect and Android retries opening after its one-minute backoff.
+A 400 indicates malformed protocol or request parameters. Check revisions, report validation and stale ownership on 409. Reopening would clear the last good set. On 403 with `ACTIVITY_LEASE_LOST` reopen and sample afresh. On 401, plain 403, 404 or 405 discard the lease and stop replacements. Browser and Android both open again after a minute; the browser also does so at once when its connection comes back.
 
 ## Read
 
