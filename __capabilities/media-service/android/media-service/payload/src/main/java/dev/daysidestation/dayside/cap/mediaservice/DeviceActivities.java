@@ -139,11 +139,12 @@ final class DeviceActivities {
     }
 
     /**
-     * The document open on the screen as its remote works it: {page, pageCount?, zoom, fit, layout, actions, contentId, cover?}, from the
-     * reading row's one progress, its {@code view} and its own {@code controlTarget}. Null when none is open, or the
+     * The document open on the screen as its remote works it: {page, pageCount?, zoom, fit, layout, actions, contentId, title?, cover?}, from the
+     * reading row's one progress, its {@code view} and its own {@code controlTarget}. Null when none is open, the page is an old one, or the
      * row gives no pages or no view (a read-along, which a remote cannot turn). Empty {@code actions}: they may see it and not work it.
      */
     JSONObject document() throws Exception {
+        if (stale) return null;
         JSONObject open = null;
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
@@ -159,6 +160,7 @@ final class DeviceActivities {
         if (step.has("total")) out.put("pageCount", step.getInt("total"));
         JSONObject work = open.getJSONObject("payload");
         out.put("contentId", work.optString("contentId", work.optString("workId")));
+        if (work.has("title")) out.put("title", work.getString("title"));
         if (work.has("cover")) out.put("cover", work.getString("cover"));
         // A page says its view and its controls together, so a view alone means home left the controls out: this
         // person may not work the screen.

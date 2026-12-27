@@ -479,7 +479,7 @@ public class MediaServiceCapabilityTest {
             }
             @Override public Reply postJson(String url, String json) { sent.add("POST " + url); return new Reply(200, "{\"ok\":true}"); }
             @Override public Reply postFile(String url, String type, java.io.File f, Map<String, String> h) { throw new AssertionError(); }
-        }, path -> "https://kiosk.example" + path, () -> "Phone");
+        }, path -> "https://kiosk.example" + path, () -> "Phone").withAside(followed -> { });
         assertEquals("Office", cap.call(new JSONObject().put("op", "screens")).body.getJSONArray("items").getJSONObject(0).getString("name"));
         assertEquals(204, cap.call(new JSONObject().put("op", "screen-session").put("device", "office-tv")).body.getInt("status"));
         MediaServiceCapability.Outcome play = cap.call(new JSONObject().put("op", "screen-command").put("device", "office-tv")

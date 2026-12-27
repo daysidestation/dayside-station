@@ -619,15 +619,20 @@ final class ScreenRemote {
             JSONObject item = snapshot.optJSONObject("currentItem");
             String cover = picture(document.optString("cover", ""));
             document.remove("cover");
-            if (cover != null && item != null && document.optString("contentId").equals(item.optString("contentId"))) item.put("thumbnail", cover);
+            if (item == null) {
+                // No player holds it: its title and picture all the same, with nothing of a player's to press.
+                item = new JSONObject().put("contentId", document.getString("contentId")).put("title", document.optString("title"));
+                snapshot.put("currentItem", item).put("actions", new JSONArray());
+            }
+            if (cover != null && document.optString("contentId").equals(item.optString("contentId"))) item.put("thumbnail", cover);
         }
         JSONArray playback = known.read.doing.playbackActions(snapshot.optString("sessionId", ""));
         if (playback != null) snapshot.put("actions", playback);
     }
 
     /**
-     * What the screen is doing now. status is the backend's: 200 with a snapshot, 204
-     * idle, 503 off (the last snapshot it sent, and when), 404 not heard from since the
+     * What the screen is doing now. status is the backend's: 200 with a snapshot (also for a document open with
+     * nothing playing), 204 idle, 503 off (the last snapshot it sent, and when), 404 not heard from since the
      * backend started.
      */
     JSONObject session(String device) throws Exception {
@@ -637,6 +642,11 @@ final class ScreenRemote {
             JSONObject snapshot = forShell(new JSONObject(r.body));
             addActivities(device, snapshot);
             reply.put("snapshot", snapshot);
+        } else if (r.status == 204) {
+            // Nothing plays, and a document may still be open: only the activities say so.
+            JSONObject snapshot = new JSONObject().put("state", "idle");
+            addActivities(device, snapshot);
+            if (snapshot.has("reading")) reply.put("status", 200).put("snapshot", snapshot);
         } else if (r.status == 503 && parse(r.body).optBoolean("offline", false)) {
             JSONObject off = parse(r.body);
             if (off.optJSONObject("lastKnown") != null) reply.put("snapshot", forShell(off.getJSONObject("lastKnown")));
@@ -649,7 +659,7 @@ final class ScreenRemote {
             reply.put("status", 500);
             reply.put("backendStatus", r.status);
             if (r.status == 502 || r.status == 503 || r.status == 504) reply.put("restarting", true);
-        } else if (r.status != 204 && r.status != 404) {
+        } else if (r.status != 404) {
             throw new MediaApi.Refused("device session", r.status);
         }
         return reply;
