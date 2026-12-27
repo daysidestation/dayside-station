@@ -1,12 +1,12 @@
-/* Colours and type: __docs/assets/branding. Ink and Paper are the only grounds the mark may sit on. */
-@font-face { font-family: Gabarito; font-weight: 400 900; src: url(gabarito.woff2) format("woff2") }
-@font-face { font-family: "Roboto Condensed"; font-weight: 100 900; src: url(roboto-condensed.woff2) format("woff2") }
+/* The house colours and type, as in Admin and Health: frontend/src/lib/theme/tokens.mjs. shell.test.mjs holds the two together. */
+@font-face { font-family: Gabarito; font-weight: 400 900; font-display: block; src: url(gabarito.woff2) format("woff2") }
+@font-face { font-family: "Roboto Condensed"; font-weight: 100 900; font-display: block; src: url(roboto-condensed.woff2) format("woff2") }
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#faf8f3, #1d1f1c); --text: light-dark(#1d1f1c, #faf8f3);
-  --support: light-dark(#5b5d57, #b4b4ab); --line: light-dark(#dedace, #383b36);
-  --field: light-dark(#fff, #262925); --edge: light-dark(#85877f, #7d8078);
-  --code: light-dark(#1e6b3a, #ffae1a); --tick: light-dark(#1e6b3a, #ffae1a);
+  --ground: light-dark(#ffffff, #0f1419); --text: light-dark(#1a2030, #e8eef3);
+  --support: light-dark(#566074, #94a3b8); --line: light-dark(#cdd3df, #2d3743);
+  --field: light-dark(#f3f5f9, #0a0e12); --edge: light-dark(#667086, #6b7785);
+  --code: light-dark(#3563e0, #7c9ef6); --tick: light-dark(#3563e0, #4a7bf7); --fill: light-dark(#3563e0, #2c55c7);
   background: var(--ground);
 }
 /* On body, not :root: Chromium gives body its own font and size on extension pages. */
@@ -40,20 +40,37 @@ textarea { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0
 .results dl { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem .75rem; margin: .75rem 0 0 }
 .results dl > * { margin: 0; overflow-wrap: anywhere }
 .results dt { color: var(--support) }
-iframe { display: block; width: 100%; height: 600px; border: 0 }
-body.popout { width: 440px; margin: 0 }
+/* The popout has one size, whatever is in it. What needs more room scrolls inside. */
+body.popout { position: relative; width: 440px; height: 420px; margin: 0; overflow: hidden }
 body.popout section { margin: 0; padding: 1.5rem }
 body.popout .line { margin-top: 1.25rem }
-/* Drawn as the station's page draws itself, always dark, so that one gives way to the other without a flash. */
-body.popout:has(#waiting:not([hidden])), body.popout:has(iframe) { background: #14161b; color-scheme: dark }
-#waiting { --text: #f1f3f5; --support: #9ba1ad; color: var(--support); font: 1rem/1.5 -apple-system, system-ui, sans-serif }
-body.popout #waiting { padding: 1rem }
-#waiting h1 { min-height: 2.75rem; margin: 0 0 1rem; gap: .625rem; font: 700 1rem/1.5 -apple-system, system-ui, sans-serif }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
+iframe.unseen { visibility: hidden }
+/* The station's page is always dark. Until it is here, #waiting is drawn as it will be, in the same sizes (SharePage.scss). */
+:root:has(#waiting:not([hidden]), iframe) { color-scheme: dark }
+body.popout #waiting { padding: 1rem; font-size: 1rem; -webkit-font-smoothing: antialiased }
+#waiting h1 { min-height: 2.75rem; margin: 0 0 1rem; gap: .625rem; font-size: 1.125rem; line-height: 1.35; font-weight: 600 }
 #waiting h1 img { width: 1.75rem; height: 1.75rem }
-#about { color: var(--text); font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
-#from { font-size: .875rem }
-#waiting [role=status] { margin-top: 1rem }
-button, a.button { background: #ffae1a; color: #1d1f1c; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
+#waiting svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+#waiting p { margin: 0 }
+.tools { margin: 0 -.75rem 0 auto; display: flex; color: var(--support) }
+.tools i { display: flex }
+.tools svg { padding: .75rem }
+.tabs { display: flex; margin-bottom: 1rem; border-bottom: 2px solid var(--line) }
+.tabs span { display: flex; align-items: center; gap: .625rem; box-sizing: border-box; min-height: 2.75rem; padding: 0 1rem; margin-bottom: -2px; border-bottom: 2px solid transparent; font-size: .875rem }
+[data-of=link] .tabs span:first-child { color: var(--text); border-color: var(--fill) }
+.item { display: flex; gap: 1rem; min-height: 5rem }
+.item > div { min-width: 0 }
+.cover { flex: none; display: grid; place-items: center; width: 8rem; height: 5rem; border-radius: .25rem; background: #1c2229 }
+#about { color: var(--text); font: 600 .9375rem/1.4 Gabarito, system-ui; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+#from { font-size: .875rem; line-height: 1.45 }
+.bone { border-radius: .3125rem; background: rgb(255 255 255 / 6%); margin-top: 1rem }
+.bones { display: flex; gap: .625rem }
+.well { box-sizing: border-box; padding: .35rem .75rem; height: 10.3125rem; overflow: hidden; white-space: pre-wrap; border: 1px solid var(--fill); border-radius: .25rem; color: var(--text); font-size: .875rem }
+[data-of=nothing] .well { height: 6.25rem }
+#waiting:not([data-of]) .frame, #waiting:has([role=status]:not(:empty)) .frame, #waiting:not([data-of=link]) .when-link,
+#waiting:is([data-of=nothing], :not([data-of])) .when-shared, [data-of=link] .well { display: none }
+button, a.button { background: var(--fill); color: #fff; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
 a.button { line-height: 2.75rem; border-radius: .375rem; text-decoration: none; cursor: grab }
 section > p + .line { margin-top: .75rem }
 button.plain { background: none; color: var(--code) }

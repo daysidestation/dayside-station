@@ -1,9 +1,6 @@
 // frontend/src/Apps/MediaApp.scss
 // Slim by design: colors/radii/spacing come from the Mantine theme
-// (__app_modules/Media/theme/mediaTheme.js). Only the font and app-level layout
-// variables live here.
-
-@use "./theme/fonts";
+// (theme/mediaTheme.js). Only app-level layout variables live here.
 
 .media-app {
   --media-dock-h: 56px;
@@ -11,12 +8,11 @@
   --media-mini-h: 60px;
   --media-dock-video-w: 96px;
 
-  // Visual-redesign tokens, aliased from the theme ramp (mediaTheme.js owns the
-  // hexes). Amber: primary Play/Resume, destination name, selected scope, focus.
+  // The colours are the house's, under the names below. The accent marks the selected scope and focus.
   // One left edge: the fixed content gutter (24 px laptop, 16 px phone).
   --media-gutter: 16px;
   --media-rail-w: 72px;
-  font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--mantine-font-family);
   font-size: 1rem;
 
   height: 100dvh;
@@ -33,12 +29,12 @@ html:has(.media-app) {
   --media-control-line: var(--mantine-color-dark-2);
   --media-text: var(--mantine-color-dark-0);
   --media-muted: var(--mantine-color-dark-1);
-  --media-accent: var(--mantine-color-amber-5);
+  --media-accent: var(--mantine-color-blue-4);
 }
 
 // The same tokens on the app root, as a separate rule: a WebView without :has()
 // drops the rule above whole, and the app itself must still resolve them. Here they derive
-// from the shared --ds roles, which the Media pack (MEDIA_NEUTRALS) sets to the same values
+// from the shared --ds roles, which have the same values
 // as the dark ramp steps above. The rule on <html> stays on the Mantine ramp because portaled
 // popovers sit outside .ds-root, where --ds-* would read the base contract and not the pack.
 .media-app {

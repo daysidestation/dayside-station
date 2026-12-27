@@ -1,3 +1,4 @@
+import { IconNote } from '@tabler/icons-react';
 import { daysideApiResponse } from '@/lib/api.mjs';
 
 const post = (path, data) => daysideApiResponse('/api/v1/notes' + path, { method: 'POST', data });
@@ -17,6 +18,7 @@ async function inbox() {
 /** A note in the signed-in person's Inbox. Its first line is its title. */
 export default {
   label: 'Note',
+  icon: IconNote,
   title: 'Note',
   placeholder: 'What do you want to keep?',
   saved: 'Saved to your notes.',

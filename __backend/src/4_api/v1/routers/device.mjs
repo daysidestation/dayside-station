@@ -334,7 +334,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (!activityService || !req.activityAccess) return res.sendStatus(403);
     try {
       let principal = await req.activityAccess(id);
-      if (!principal?.canView) return res.sendStatus(403);
+      if (!principal?.canView) return res.sendStatus(req.activityAccess.nobody ? 401 : 403);
       if (!id) {
         const devices = [];
         for (const deviceId of activityService.knownDeviceIds()) {

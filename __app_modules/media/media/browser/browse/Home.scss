@@ -528,7 +528,7 @@
   }
 
   // Progress for an unfinished item: 3 px along the art's bottom edge in the
-  // text colour at 70 %, never amber.
+  // text colour at 70 %, never the accent.
   .home-tile-progress {
     position: absolute;
     left: 0;
@@ -712,13 +712,13 @@
     gap: 8px;
     padding: 0 16px 0 12px;
     border-radius: var(--mantine-radius-sm);
-    background: var(--media-accent);
+    background: var(--mantine-primary-color-filled);
     color: $on-accent;
     font-size: 0.9375rem;
     font-weight: 600;
     white-space: nowrap;
     &:hover, &:focus-visible, &.home-tile-play--on { color: $on-accent; }
-    &:hover { background: color-mix(in srgb, var(--media-accent) 88%, var(--media-text)); }
+    &:hover { background: var(--mantine-primary-color-filled-hover); }
   }
 
   .home-tile-more { margin-left: 4px; }

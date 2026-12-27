@@ -6,9 +6,7 @@ import { openWindow, stationAccess, stationOrigin } from './station.js';
 const RULE = 1;
 const RETRY_MS = 2000;
 const SLOW_MS = 4000;
-/** Chromium lets a popout be 600 px tall. */
-const TALLEST = 600;
-const SHORTEST = 120;
+const SILENT_MS = 3000;
 
 /** One thing at a time in the popout, and never nothing: an empty one is a speck under the button. */
 const only = id => { for (const section of document.querySelectorAll('section')) section.hidden = !id || !section.matches(id); };
@@ -66,32 +64,34 @@ async function ask(station, url) {
   } catch { return { up: false, next: null }; } finally { chrome.webRequest.onHeadersReceived.removeListener(heard); }
 }
 
-/** What is being shared, drawn from the address alone: it is here before the station's page is. */
+/** The station's page as it will stand, drawn from the address alone: it is here before that page is. */
 function sketch(url) {
   const shared = new URLSearchParams(new URL(url).hash.slice(1));
   const link = shared.get('url');
-  document.querySelector('#about').textContent = shared.get('title') || shared.get('text') || link || '';
-  document.querySelector('#from').textContent = link && URL.canParse(link) ? new URL(link).hostname : '';
+  const host = link && URL.canParse(link) ? new URL(link).hostname : '';
+  document.querySelector('#waiting').dataset.of = host ? 'link' : shared.get('text') ? 'words' : 'nothing';
+  document.querySelector('#about').textContent = shared.get('title') || host;
+  document.querySelector('#from').textContent = host;
+  document.querySelector('#waiting .well').textContent = shared.get('text') ?? '';
 }
 
-/** The station's page in its frame, at no height until it has something to show. */
+/** The station's page in its frame, over the drawing of it and unseen until it has something to show. */
 function frameOf(station, url, answers) {
   const frame = document.createElement('iframe');
   frame.title = 'Dayside Station';
   frame.allow = 'publickey-credentials-get';
   frame.src = url;
-  frame.style.height = '0';
-  // As tall as the page says it is; a station too old to say gets the full height once it has loaded.
-  const fit = height => {
+  frame.className = 'unseen';
+  const reveal = () => {
     if (!frame.isConnected) return;
+    frame.className = '';
     only(null);
-    frame.style.height = document.body.style.minHeight = Math.min(TALLEST, Math.max(SHORTEST, height)) + 'px';
-    localStorage.setItem('height', frame.style.height);
   };
-  frame.addEventListener('load', async () => { if ((await answers).up && frame.style.height === '0px') fit(TALLEST); });
+  // The page says when it can be seen. One that never does is shown a while after it has loaded.
+  frame.addEventListener('load', async () => { if ((await answers).up) setTimeout(reveal, SILENT_MS); });
   const hear = async ({ source, origin, data }) => {
     if (source !== frame.contentWindow || origin !== station) return;
-    if (data?.dayside === 'size' && Number.isFinite(data.height)) fit(data.height);
+    if (data?.dayside) reveal();
     // The station's page can lead to Settings, saying which address it is about.
     if (data?.dayside !== 'settings') return;
     await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
@@ -153,8 +153,6 @@ async function fromTab(station) {
 }
 
 async function start() {
-  // The height it had last time, so that it does not jump when the page arrives.
-  document.body.style.minHeight = localStorage.getItem('height') ?? '';
   setTimeout(() => { const line = document.querySelector('#waiting [role=status]'); line.textContent ||= 'Opening your station…'; }, SLOW_MS);
   if (await reloading()) return;
   const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);

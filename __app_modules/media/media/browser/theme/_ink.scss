@@ -17,4 +17,4 @@ $chalk: #fff; // data-color: glyph and hairline ink over posters, video and dark
 /// Any palette color at `$alpha` opacity (the Sass stand-in for rgba($color, $alpha)).
 @function tint($color, $alpha) { @return alpha-of($color, $alpha); }
 
-$on-accent: #1a1300; // data-color: ink for text on the amber accent fill (primary buttons, chips)
+$on-accent: #fff; // data-color: text on the house blue fill (primary buttons, chips)

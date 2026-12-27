@@ -3,17 +3,16 @@
 // Mirrors the Cast.scss convention: fresh np-* class names (the legacy
 // .seek-bar/.transport-bar rules in MediaShell.scss go inert instead of
 // fighting these), plain elements styled with Mantine CSS variables from the
-// dark amber mediaTheme. 44px minimum touch targets throughout.
+// mediaTheme. 44px minimum touch targets throughout.
 
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
 @use "../shared/SrOnly";
 
-$np-amber-ink: $on-accent;
 
 @mixin np-focus-ring {
   &:focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 2px;
   }
 }
@@ -441,7 +440,7 @@ $np-amber-ink: $on-accent;
   font-weight: 700;
 }
 
-// STEER.4a/AC3 — Go to live: neutral (amber is reserved for Play/Resume), 44 px.
+// STEER.4a/AC3 — Go to live: neutral (the fill is reserved for Play/Resume), 44 px.
 .np-go-live {
   display: inline-flex;
   align-items: center;
@@ -602,14 +601,14 @@ $np-amber-ink: $on-accent;
   &--primary {
     width: 56px;
     height: 56px;
-    background: var(--mantine-color-amber-5);
+    background: var(--mantine-primary-color-filled);
     border-color: transparent;
-    color: $np-amber-ink;
+    color: $on-accent;
 
-    &:hover:not(:disabled) { background: var(--mantine-color-amber-4); }
+    &:hover:not(:disabled) { background: var(--mantine-primary-color-filled-hover); }
   }
 
-  // Toggles (shuffle / repeat) light up amber when engaged.
+  // Toggles (shuffle / repeat) light up when engaged.
   &--on {
     color: var(--media-text, var(--mantine-color-dark-0));
     border-color: var(--media-text, var(--mantine-color-dark-0));
@@ -778,7 +777,7 @@ $np-amber-ink: $on-accent;
     background: var(--media-line);
     pointer-events: none;
 
-    // Progress is text colour at 70 %, never amber.
+    // Progress is text colour at 70 %, never the accent.
     .mini-player-progress-fill {
       height: 100%;
       background: color-mix(in srgb, var(--media-text) 70%, transparent);
@@ -786,7 +785,7 @@ $np-amber-ink: $on-accent;
     }
   }
 
-  // Play or resume (ready / paused): the one amber control on the handle — a pill with
+  // Play or resume (ready / paused): the one filled control on the handle — a pill with
   // its word on wide handles, the play glyph alone (still named for its action) on a
   // phone, where the title needs the room.
   .mini-player-controls .np-icon-btn.mini-resume {
@@ -838,7 +837,7 @@ $np-amber-ink: $on-accent;
   .mini-player-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .np-icon-btn.mini-resume { width: auto; padding: 0 14px; }
 
-  // Retry / Play here / Start over: quiet text buttons, never amber.
+  // Retry / Play here / Start over: quiet text buttons, never the accent.
   .screen-handle-action {
     display: inline-flex;
     align-items: center;
@@ -1067,7 +1066,7 @@ $np-amber-ink: $on-accent;
   .peek-add-btn--lead:not(:disabled) {
     margin-left: 0;
     padding: 0 var(--mantine-spacing-md);
-    color: $np-amber-ink;
+    color: $on-accent;
   }
 
 

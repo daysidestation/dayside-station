@@ -119,10 +119,12 @@ export const PACKS = Object.freeze({
   }),
   media: Object.freeze({
     name: 'media',
-    character: 'Amber-on-near-black theater chrome (product-owned; extends '
-      + 'the base further in __app_modules/Media/theme/mediaTheme.js during Phase 6).',
-    primaryColor: 'orange',
-    accent: '#e5a00d', // AMBER[5] — was #f0a05a, drifted from the palette
+    character: 'The house look with the art in front: midnight panels, blue for the one main action, '
+      + 'focus and what is selected. Control sizes are its own (__app_modules/media/media/browser/theme/mediaTheme.js).',
+    primaryColor: 'blue',
+    accent: DS_TOKENS.accent,
+    // Media writes sentences in the dimmest tone, on panels: this one is 4.8:1 there, the house's 3.5:1.
+    colors: Object.freeze({ ...DS_TOKENS.colors, textLow: mixHex(DS_TOKENS.colors.textLow, DS_TOKENS.colors.textMid, .5) }),
   }),
   finance: Object.freeze({
     name: 'finance',

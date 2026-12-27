@@ -8,6 +8,7 @@
 //         | { title, choices: [{ url, title, cover }] } | null
 //           later: a promise of what was still being looked up (a cover); the screens do not wait for it
 //           is(item): whether what a screen reports playing is this, which gives that screen a remote
+//   recall({ url, sent, tabTitle, controllerFor })   optional: the last answer about it, at once. The same, or undefined
 //   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
 //   screens[].deviceId: the screen whose own reports say whether what was sent plays
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -35,9 +36,14 @@ export function findLink({ url = '', text = '', words = text }) {
 export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
   const peek = useContext(PeekContext);
-  const [found, setFound] = useState({});
   const live = useRef({});
   live.current = { devices: fleet?.devices ?? [], peek };
+  const controllerFor = id => live.current.peek.getController(id);
+  // What was found last time shows while it is looked up again, so opening the same link twice draws it once.
+  const [found, setFound] = useState(() => {
+    const offer = url ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;
+    return offer === undefined ? {} : { url, state: offer ? 'ready' : 'none', offer };
+  });
   const loading = Boolean(fleet?.loading);
   const known = live.current.devices.map(device => device.id).join('\n');
 
@@ -48,11 +54,11 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
     const timer = setTimeout(() => findLink({ url, text: url }).kind.open({
       url, sent, tabTitle, signal, devices: live.current.devices, nameOf: device => deviceName(device),
-      controllerFor: id => live.current.peek.getController(id),
+      controllerFor,
     }).then(offer => {
       settle({ state: offer ? 'ready' : 'none', offer });
       offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
-    }, () => settle({ state: 'failed' })), SETTLE_MS);
+    }, () => { if (!signal.aborted) setFound(was => was.url === url && was.offer ? was : { url, state: 'failed' }); }), SETTLE_MS);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [url, sent, tabTitle, loading, known]);
 

@@ -32,7 +32,7 @@
 }
 
 // Segmented control: plain text segments, the selected one in text colour at
-// a heavier weight with an amber underline. No filled shapes; 44 px tall (the
+// a heavier weight with an accent underline. No filled shapes; 44 px tall (the
 // same as the search field).
 .media-scope-chip {
   position: relative;
@@ -103,7 +103,7 @@
     height: 12px;
     flex-shrink: 0;
     border: 2px solid var(--mantine-color-dark-4);
-    border-top-color: var(--mantine-color-amber-5);
+    border-top-color: var(--media-accent);
     border-radius: 50%;
     animation: ds-spin sweep(800) linear infinite;
   }
@@ -172,7 +172,7 @@
     font-size: 16px; // >=16px prevents iOS auto-zoom on focus
 
     &::placeholder { color: var(--mantine-color-dark-2); }
-    &:focus-visible { outline: 2px solid var(--mantine-color-amber-5); outline-offset: 1px; }
+    &:focus-visible { outline: 2px solid var(--media-accent); outline-offset: 1px; }
   }
 }
 
@@ -315,7 +315,7 @@
 // ---- Destination control (where ▶ plays) -----------------------------------
 // Its own control beside the search box, outside its border (owner ruling
 // 2026-12-01): "Plays on Office Screen" with the screen's icon and a caret. One
-// target: a press opens the destination list. Plain and quiet: amber stays
+// target: a press opens the destination list. Plain and quiet: the fill stays
 // reserved for PLAY. 44 px tall everywhere.
 // The box and the control beside it share one height.
 .media-search-input-wrap .mantine-Input-input {

@@ -115,7 +115,7 @@ const DEFAULT_TEST_IDS = Object.freeze({
 });
 
 /**
- * Row 1 of the info view, shared with the Browse header: the amber Play
+ * Row 1 of the info view, shared with the Browse header: the filled Play
  * control ("▶ Play on <dest>", Start over on <screen> when the item is
  * already there) with its ▾ destination list, and More ⋯ from the one menu
  * table.

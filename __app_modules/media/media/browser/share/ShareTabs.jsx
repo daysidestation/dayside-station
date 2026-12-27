@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
+import { IconDeviceTv } from '@tabler/icons-react';
 import { getToken } from '@/lib/auth.js';
 import getLogger from '@/lib/logging/Logger.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
@@ -36,7 +37,7 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
   const rules = [...new Set([...(failed ? ['play'] : []), ...(sent?.missed ?? [])])].join();
   useEffect(() => { if (rules) logger().info('share.mapping.missed', { site: host, rules }); }, [host, rules]);
   if (!failed) return null;
-  return <Group justify="space-between" wrap="nowrap" mb="sm">
+  return <Group justify="space-between" wrap="nowrap" mt="md">
     <Text size="sm" role="status">{state === 'none' ? `Your mapping for ${host} found nothing to play.`
       : `Your mapping for ${host} did not work, so this is the next thing it could find.`}</Text>
     {window.parent !== window && <Button variant="subtle" size="compact-sm" style={{ flexShrink: 0 }}
@@ -47,7 +48,7 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, title, placeholder, saved, save(text, id) }.
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id) }.
  */
 export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const link = proposal.kind === 'link' ? proposal.url : null;
@@ -63,9 +64,10 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const scoped = useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
   const attempt = useRef({});
 
-  const screens = link && sender.state !== 'none';
+  // Nothing here plays on a screen: a note takes it. The Screen tab stays, and says why.
+  const unplayable = Boolean(link) && sender.state === 'none';
   const guess = Object.hasOwn(destinations, sorted.answer ?? '') ? sorted.answer : DEFAULT;
-  const tab = picked ?? (screens ? SCREEN : guess);
+  const tab = picked ?? (link && !unplayable ? SCREEN : guess);
   const destination = destinations[tab];
   const deciding = !picked && !sorted.done;
 
@@ -100,12 +102,13 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   }
 
   if (askSignIn) return <LoginScreen onLogin={() => setAskSignIn(false)} />;
-  return <>{link && !proposal.sent && sender.state === 'none' && <Text size="sm" mb="sm" role="status">Nothing at this link plays on a screen. You can keep it here instead.</Text>}
-    {link && proposal.sent && <MappingNote sent={proposal.sent} url={link} sender={sender} />}<Tabs value={tab} onChange={pick} keepMounted={false}>
+  const entry = (value, label, Icon) => <Tabs.Tab key={value} value={value} disabled={state === 'saving'}
+    leftSection={Icon && <Icon size={18} stroke={1.75} aria-hidden />}>{label}</Tabs.Tab>;
+  // Nothing may appear above what is already there: a line that comes later stands at the end.
+  return <><Tabs value={tab} onChange={pick} keepMounted={false}>
     <Tabs.List mb="md">
-      {screens && <Tabs.Tab value={SCREEN} disabled={state === 'saving'}>Screen</Tabs.Tab>}
-      {Object.entries(destinations).map(([id, { label }]) =>
-        <Tabs.Tab key={id} value={id} disabled={state === 'saving'}>{label}</Tabs.Tab>)}
+      {link && entry(SCREEN, 'Screen', IconDeviceTv)}
+      {Object.entries(destinations).map(([id, { label, icon }]) => entry(id, label, icon))}
     </Tabs.List>
     <Tabs.Panel value={tab}>
       {!destination ? <SendToScreen url={link} sender={sender} title={proposal.title} sent={proposal.sent} onSent={onSent} onPick={onPick} />
@@ -113,7 +116,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
           <Text role="status" fw={600}>{destination.saved}</Text>
           <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{text}</Text>
         </Stack> : <Stack>
-          <Textarea aria-label={destination.title} placeholder={destination.placeholder} autosize minRows={4} data-autofocus autoFocus
+          <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -121,12 +124,13 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
               save();
             }} />
           {problem && <Text role="alert">{problem}</Text>}
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed" role={deciding ? 'status' : undefined}>
-              {deciding ? 'Choosing where this goes…' : 'Enter to save, Shift+Enter for a new line'}</Text>
-            <Button autoContrast loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
+          <Group justify="space-between" wrap="nowrap">
+            <Text size="sm" c="dimmed" role={deciding || unplayable ? 'status' : undefined}>
+              {deciding ? 'Choosing where this goes…' : unplayable && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
+                : 'Enter to save, Shift+Enter for a new line'}</Text>
+            <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
           </Group>
         </Stack>}
     </Tabs.Panel>
-  </Tabs></>;
+  </Tabs>{link && proposal.sent && <MappingNote sent={proposal.sent} url={link} sender={sender} />}</>;
 }

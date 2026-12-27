@@ -33,7 +33,7 @@ beforeEach(async () => {
   app = express();
   app.set('trust proxy', 'loopback');
   app.use(express.json(), deviceResolver(), (req, _res, next) => {
-    Object.assign(req, { householdId: 'home', user, activityRollout: rollout });
+    Object.assign(req, { householdId: 'home', user, roles: user?.roles ?? [], activityRollout: rollout });
     next();
   });
   app.use('/station', stationIngress(), stationRouter(ahead.registry));
@@ -96,9 +96,20 @@ it('refuses a browser tab, signed in or not, under its own ID or a listed one', 
 it('refuses every other reader, and a list of all devices', async () => {
   await read('den/activities', page('den')).expect(403);
   await read('den/activities', page('attic')).expect(403);
-  await read('den/activities', secure).expect(403);
   await read('attic/activities', page('desk')).expect(403);
   await read('activities', page('desk')).expect(403);
+});
+
+it('asks nobody at all to sign in, and refuses whoever is known', async () => {
+  const phone = { ...secure, 'X-Dayside-Device': 'fleet:pocket' };
+  await read('activities', phone).expect(401);
+  await read('den/activities', phone).expect(401);
+  await read('den/activities', { ...phone, Authorization: 'Bearer its-own-token' }).expect(403);
+  user = { sub: 'kid', sid: 'two', roles: [] };
+  await read('den/activities', phone).expect(403);
+  user = { sub: 'pat', sid: 'one', roles: ['sysadmin'] };
+  await read('activities', phone).expect(200);
+  await read('den/activities', phone).expect(200);
 });
 
 it('refuses another site, plain http and a person signed in on the screen', async () => {

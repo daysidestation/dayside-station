@@ -92,11 +92,11 @@ describe('InfoPreview', () => {
     expect(calls).toEqual([]);
   });
 
-  it('does not look like PLAY: no filled/amber variant, no play glyph', () => {
+  it('does not look like PLAY: no filled variant, no play glyph', () => {
     wrap(<InfoPreview item={FILM} />);
     const btn = screen.getByTestId('detail-preview');
     expect(btn.getAttribute('data-variant')).not.toBe('filled');
-    expect(btn.className).not.toMatch(/amber|accent|play/i);
+    expect(btn.className).not.toMatch(/accent|play/i);
     expect(btn.querySelector('.tabler-icon-player-play, .tabler-icon-player-play-filled')).toBeNull();
   });
 

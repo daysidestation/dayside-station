@@ -13,7 +13,7 @@
       button.setAttribute('aria-label', 'Share to Dayside');
       button.style.cssText = 'background:none;border:0;cursor:pointer;display:inline-flex;flex:0 0 80px;flex-direction:column;align-items:center;gap:8px;color:var(--yt-spec-text-primary,inherit);font:13px Roboto,sans-serif;padding:0 4px';
       const badge = document.createElement('span');
-      badge.style.cssText = 'display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#dfa73a;color:#16171b;font:700 21px system-ui';
+      badge.style.cssText = 'display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#3563e0;color:#fff;font:700 21px system-ui';
       badge.textContent = 'DS';
       button.append(badge, 'Dayside');
       button.addEventListener('click', event => {

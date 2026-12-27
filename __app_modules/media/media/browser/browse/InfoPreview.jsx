@@ -25,7 +25,7 @@
 //
 // It starts only on a press of its own control (never on open, focus or
 // hover), plays muted, and carries a "Preview" label on the art. Its control is
-// a default (grey) button with a film glyph (the eye is Mark watched's): amber and ▶ belong to PLAY. The
+// a default (grey) button with a film glyph (the eye is Mark watched's): the fill and ▶ belong to PLAY. The
 // parent stops it through the ref (`stop()`) before PLAY dispatches; unmount
 // (Back) stops it too. Stopping pauses, removes `src` and calls load(), which
 // aborts the download.

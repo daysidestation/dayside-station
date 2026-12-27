@@ -321,13 +321,13 @@ for a product that predates the shared contract, or whose art direction goes
 beyond the 7 semantic roles and `accent` — its own component defaults, extra
 color ramps, fonts and breakpoints. Admin uses it for its editor defaults and
 scoped portals. In `__app_modules/media/media/browser/theme/mediaTheme.js`,
-`MEDIA_PACK.themeExtras` layers Media's full
-amber/dark Mantine theme (component defaultProps included) on top of the base,
-so Media's own `Button`/`Modal`/`Drawer` defaults are the sole authority,
-never silently blended with the base contract's generic ones. The Media pack
-also exports `MEDIA_TOKENS` (ink / surface / line / text / muted / accent) and
-self-hosts its one type family (Atkinson Hyperlegible Next, OFL); how they are
-used is in [`../media/media-app.md`](../media/media-app.md#visual-system).
+`MEDIA_PACK.themeExtras` sets Media's control sizes and breakpoints and lays the house colours out in the
+order its sheets use. It holds no palette and no typeface of its own; how they are used is in
+[`../media/media-app.md`](../media/media-app.md#visual-system).
+
+**The house look is the standard for every app**: the base tokens, the blue, Roboto Condensed and Gabarito,
+as in Admin and Health. A pack may shift a role for contrast or offer light mode. A palette or typeface that
+copies another product does not belong in one.
 
 Setting `themeExtras` moves ownership, not just styling: a pack that replaces
 `components` (or `other`) is no longer covered by the base guarantee above for

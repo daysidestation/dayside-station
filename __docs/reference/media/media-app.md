@@ -162,7 +162,7 @@ never touched.
 This device's Now Playing and every screen's Remote show the **same controls
 in the same layout** (`shell/TransportBar.jsx`): one bar under the seek bar,
 in three zones aligned to the picture — the title (expanded video only), the
-transport in the centre (prev · back 10 s · amber play/pause · forward 10 s ·
+transport in the centre (prev · back 10 s · filled play/pause · forward 10 s ·
 next), and at the end volume (a short slider on a pointer device, −/+ steps on
 touch, never both; the level is a tooltip and aria value), Subtitles / Audio
 chips, ⚙ (Speed, which cycles 1× → 1.25× → 1.5× → 2× → 0.75×, and Quality…),
@@ -1216,7 +1216,7 @@ screen and the triangle when it plays here, named for screen readers "Play
 <title> on Office Screen" / "Play <title> here"; rows never repeat the
 destination in words (a collection under way still reads **Continue S2E7**:
 what, not where). On a phone a row ▶ is a 44 px target both ways, in search
-and Browse. A tile carries a small amber disc on its art with the same
+and Browse. A tile carries a small filled disc on its art with the same
 name. The detail page and Browse headers have one Play control (below). A
 right-click or a 500 ms press on any ▶ or disc (Continue rows included) opens the destination list for
 that one play (`search/PlayChoice.jsx`, `usePressChoose`, built from the
@@ -1281,7 +1281,7 @@ what is on now, then by name — and shows three before **More (k)** (see
 the sheet.
 
 **Preview is a look at the film, never a play.** On the info view a neutral
-**Preview** control (film glyph, no amber, no ▶) plays the film muted on this
+**Preview** control (film glyph, no fill, no ▶) plays the film muted on this
 device inside the art (`browse/InfoPreview.jsx`). It exists only for
 direct-play video files, through the plain progressive proxy URL; an item that
 would need a transcode gets no Preview control at all. It goes through no
@@ -1387,7 +1387,7 @@ and description, and under the **On <screen> · Playing** status line with
 Pause / Open (item 5, status rather than an action), row 1 is exactly
 (consolidated 2026-12-01):
 
-- the **Play control**, one amber split button. Its main part plays where it
+- the **Play control**, one filled split button. Its main part plays where it
   says: **▶ Play on <dest>**, **Play here**, **Resume on <dest> · 42:10**,
   **Continue S3E7 on <dest>**, or **Start over on <screen>** when the item is
   already on that screen; it takes focus when the view was opened with Enter
@@ -1847,8 +1847,7 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   them). A single item's line, opened, reads **Details** as a heading with
   Less at its right, and its facts sit two to a line, each label over its
   value, without rules; a collection's stay pairs set like words.
-- **Row 1's Play is dark ink on amber** (`$on-accent`, 8:1; white on it was
-  2.2:1). More ⋯ is words and a mark, without a box.
+- **Row 1's Play is white on the house blue** (`$on-accent`). More ⋯ is words and a mark, without a box.
 
 ### Playback failure notices on this device
 
@@ -1863,21 +1862,18 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 ## Visual system
 
 The app's look is one small system, defined in the Media pack
-(`frontend/src/modules/Media/theme/mediaTheme.js`, `MEDIA_TOKENS`) and surfaced
-as `--media-*` custom properties on `<html>` (`frontend/src/Apps/MediaApp.scss`)
+(`__app_modules/media/media/browser/theme/mediaTheme.js`) and surfaced
+as `--media-*` custom properties on `<html>` (`__app_modules/media/media/browser/MediaApp.scss`)
 so portaled popovers and menus read the same values. It is a daily-use control
 surface: the art is the interface, the chrome stays out of its way.
 
-**Colour tokens.** `ink` `#14161B` (body), `surface` `#1D2027` (raised: menus,
-popovers, the handle bar), `line` `#2B2F38` (hairlines and borders), `text`
-`#ECEEF2`, `muted` `#9AA1AE`, `accent` amber `#E5A00D`. Amber appears **only** on
-the primary Play/Resume control, the destination control's device name, the
-selected scope segment's underline, the rail's 3 px selected marker, and focus
-rings. Never on per-tile bars, filled pills or progress.
-
-**Type.** One family, Atkinson Hyperlegible Next (SIL OFL), self-hosted from
-`frontend/public/fonts/atkinson-hyperlegible-next/` (latin + latin-ext variable
-files, licence beside them; declared in `theme/_fonts.scss`). Scale: row heading
+**Colour and type are the house's**, as in Admin and Health: `lib/theme/tokens.mjs` holds the
+values, and the Media pack adds no palette and no typeface. `--media-ink` is the page, `surface` what is
+raised above it, `line` hairlines, `text` and `muted` the two text tones. The filled blue
+(`--mantine-primary-color-filled`, white on it) appears **only** on the one main action, such as Play or
+Resume. `--media-accent` marks the selected scope's underline, the rail's 3 px selected marker and focus
+rings. Never on per-tile bars, filled pills or progress. Body text is Roboto Condensed, page and row
+headings are Gabarito. Scale: row heading
 1.25 rem / 600, tile title 0.9375 rem / 600 / line-height 1.3, meta 0.8125 rem /
 400 muted, header controls 0.9375 rem / 500, body 1 rem. Sentence case
 everywhere: no all-caps labels, no letter-spaced eyebrows, no arrow glyphs
@@ -1900,7 +1896,7 @@ operable, hidden when the row fits) sit at the heading's right end.
   line carries the most useful fact — "2 h 39 min left · Garage", "Next
   episode", "Recently added", "4 editions". When screens stopped in different places, a Carry on tile shows one short
   line per spot (at most two) instead.
-- Tapping the art or the title opens the item (a look); the small amber ▶ disc
+- Tapping the art or the title opens the item (a look); the small filled ▶ disc
   on the art's bottom-right corner is the one deliberate play, named for where
   it plays ("Play Sonic on Office Screen"). There is no per-tile Play bar (a
   next part is "Continue …" in the ⋯ menu).
@@ -1923,7 +1919,7 @@ the viewer's own browser).
 **When something fails to load** (Home rows, Browse, an item's detail, search):
 one quiet muted line in the place the content would have been ("Couldn't load
 suggestions.", "Couldn't load search results.") and a normal-size secondary
-**Try again** button (44 px, not full width, never amber). The user never sees an
+**Try again** button (44 px, not full width, never filled). The user never sees an
 HTTP code, a server message or "failed to load"; the detail goes to the log
 (`load.failed`, `household.load-failed`). One component and one copy table:
 `shared/LoadErrorLine.jsx` and `shared/loadErrorCopy.js`. A source that merely
@@ -1982,10 +1978,10 @@ indicator hides at 0, otherwise "N playing" with a small dot at the same height.
 
 **Handle and rail.** The bottom handle names what is there — art, title, and
 the state in words ("Ready to play", "Paused", "Playing on <this browser>") —
-with **Resume** as its one amber control when ready or paused (the word shows
-from 480 px up; on a narrower phone the amber play glyph, still named Resume,
+with **Resume** as its one filled control when ready or paused (the word shows
+from 480 px up; on a narrower phone the filled play glyph, still named Resume,
 leaves the title the room). The rail keeps Home / Browse / Devices; the selected
-item is text colour with a 3 px amber left marker, the others muted.
+item is text colour with a 3 px accent left marker, the others muted.
 
 ## What This App Is
 
@@ -3165,7 +3161,7 @@ NF-A11Y, NF-DEV):
   14 px or more. The edge of every control you press or type in (search field,
   destination control, secondary and transport buttons, scope chips) is at
   least 3:1 against what is behind it. The edge uses `--media-control-line`
-  (the ramp's dimmed grey, no new colour and no amber); the quiet `--media-line`
+  (the ramp's dimmed grey, no new colour and no accent); the quiet `--media-line`
   hairlines between regions are unchanged.
 - **One thumb on a phone.** Search (tab bar), play/pause (handle) and the aim
   (tappable on Now Playing, and its picker) are all in the lower 60 % of the

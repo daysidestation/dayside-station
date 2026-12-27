@@ -56,9 +56,12 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
   `/share/https://youtu.be/amlOe66kYTw` also work. Paths and queries can appear
   in web server logs. Never put invitations, credentials or private text there.
 - Opening the page only proposes. It shows a tab for each place the share can go:
-  **Screen** when something can open the link, then **Note**, **Journal** and **Food**.
+  **Screen** for a link, then **Note**, **Journal** and **Food**. When nothing at the link plays, it opens on
+  **Note** and **Screen** says so.
   One tab is already chosen, the person can take another, and the text goes with them.
   Tapping a screen sends; Enter or **Save** saves.
+- What a media link was found to be is kept in this browser for a day (`linkMemory.js`, the last 20), so a second
+  opening is complete at once while it is looked up again. **Clear all** clears it too. Meetings are never kept.
 - The share page does not know what a link is. It asks
   `search/link/screenSender.js` which screens can take the link, and hands it to the
   one tapped. Each kind of link (`mediaLink.js`, `zoomLink.js`) finds itself in the

@@ -5,7 +5,7 @@
 // because the picker portals into document.body. Class names are all
 // cast-* — they do NOT reuse the legacy .dispatch-* names, so the old
 // MediaShell.scss cast block goes inert instead of fighting these rules.
-// Palette: the app's dark amber Mantine theme (theme/mediaTheme.js).
+// Palette: the app's Mantine theme (theme/mediaTheme.js).
 
 // ---- Picker ---------------------------------------------------------------
 @use "../theme/ink" as *;
@@ -15,7 +15,7 @@
 // The picker is a plain list on whatever surface holds it (the Play on…
 // dialog, the Cast popover, Now Playing). No card inside a card, no fill per
 // row: rows are separated by space, a hover/press tint shows what a tap hits,
-// and amber appears only on selection (multi / destination), the replace
+// and the accent appears only on selection (multi / destination), the replace
 // confirm and the several-screens confirm.
 .cast-picker {
   display: flex;
@@ -157,7 +157,7 @@
   &:hover { background: var(--mantine-color-dark-5); }
   &:active { background: var(--mantine-color-dark-4); }
   &:focus-visible {
-    outline: 2px solid var(--media-accent, var(--mantine-color-amber-5));
+    outline: 2px solid var(--media-accent);
     outline-offset: -2px;
   }
 }
@@ -232,8 +232,8 @@
 }
 
 .cast-row--selected .cast-row__check {
-  background: var(--media-accent, var(--mantine-color-amber-5));
-  border-color: var(--media-accent, var(--mantine-color-amber-5));
+  background: var(--mantine-primary-color-filled);
+  border-color: var(--mantine-primary-color-filled);
 }
 
 // A screen that is playing something asks in its own row before replacing it.
@@ -327,7 +327,7 @@
 
   &:hover { color: var(--media-text, var(--mantine-color-dark-0)); }
   &:focus-visible {
-    outline: 2px solid var(--media-accent, var(--mantine-color-amber-5));
+    outline: 2px solid var(--media-accent);
     outline-offset: -2px;
   }
 }
@@ -368,7 +368,7 @@
   min-height: 44px;
   padding: 4px 2px;
 
-  &--unconfirmed .cast-tray-primary { color: var(--mantine-color-amber-3); }
+  &--unconfirmed .cast-tray-primary { color: var(--mantine-color-blue-3); }
   &--failed .cast-tray-primary { color: var(--mantine-color-red-4); }
   &--confirmed .cast-tray-primary { color: var(--mantine-color-green-4); }
 }
@@ -422,7 +422,7 @@
 }
 
 .cast-tray-icon--ok { color: var(--mantine-color-green-5); flex-shrink: 0; }
-.cast-tray-icon--warn { color: var(--mantine-color-amber-4); flex-shrink: 0; }
+.cast-tray-icon--warn { color: var(--mantine-color-blue-3); flex-shrink: 0; }
 .cast-tray-icon--fail { color: var(--mantine-color-red-5); flex-shrink: 0; }
 
 .cast-tray-spinner {
@@ -431,7 +431,7 @@
   flex-shrink: 0;
   border-radius: 50%;
   border: 2px solid var(--mantine-color-dark-3);
-  border-top-color: var(--mantine-color-amber-5);
+  border-top-color: var(--media-accent);
   animation: ds-spin sweep(800) linear infinite;
 }
 
@@ -451,7 +451,7 @@
 
   &:hover { background: var(--mantine-color-dark-3); }
   &:focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 1px;
   }
 }
@@ -470,7 +470,7 @@
 
   &:hover { color: var(--mantine-color-dark-0); background: var(--mantine-color-dark-5); }
   &:focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 1px;
   }
 }
@@ -502,7 +502,7 @@
 
   &:hover { background: var(--mantine-color-dark-5); }
   &:focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 1px;
   }
 }
