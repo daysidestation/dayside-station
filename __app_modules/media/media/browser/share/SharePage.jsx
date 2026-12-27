@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, Stack, Text, Textarea, Title } from '@mantine/core';
 import { IconLink, IconPlus, IconScreenShare, IconX } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -9,6 +9,7 @@ import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
 import { FleetProvider } from '../fleet/FleetProvider.jsx';
 import { PeekProvider } from '../peek/PeekProvider.jsx';
 import { bookmarklet } from '../../../../household/share/chromium/share/bookmarklet.js';
+import { forgetLinks } from '../search/link/linkMemory.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
 import { clearHistory, forgetShare, readHistory, recordShare, restoreHistory } from './shareHistory.js';
@@ -57,12 +58,12 @@ function ManualEntry({ problem, onSubmit }) {
   return <Stack gap="sm">
     {problem && <Text size="sm" role="alert" id="share-problem">{problem}</Text>}
     <Textarea aria-label="Link or text" aria-describedby={problem ? 'share-problem' : undefined} placeholder="Paste a link, Zoom invitation, or note" autoComplete="off" autoFocus data-autofocus
-      spellCheck={false} autosize minRows={3} maxRows={8} value={text}
+      spellCheck={false} rows={4} value={text}
       onChange={e => setText(e.currentTarget.value)}
       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(text); } }}
       // What is pasted into the empty field is the whole share, and nothing is sent by looking at it.
       onPaste={e => { const words = e.clipboardData?.getData('text') ?? ''; if (!text && words.trim()) { e.preventDefault(); submit(words); } }} />
-    {text.trim() && <Button autoContrast style={{ alignSelf: 'flex-end' }} onClick={() => submit(text)}>Continue</Button>}
+    {text.trim() && <Button style={{ alignSelf: 'flex-end' }} onClick={() => submit(text)}>Continue</Button>}
     {window.parent === window && <details>
       <summary>Share from your bookmarks bar</summary>
       <Text size="sm" mt="xs">Create a bookmark named Share to Dayside and paste this code into its URL field. Open it on a page to review the link here.</Text>
@@ -84,21 +85,21 @@ function ShareContent({ proposal, destinations, onSent, onPick }) {
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
-/** Inside Dispatch's popout, tells it how tall this page is, so that the popout is no taller. */
-function useFittedFrame() {
-  const ref = useRef(null);
+/** Inside Dispatch's popout, says when this page can be seen. Until then Dispatch shows its own drawing of it (popup.html). */
+function useReadyFrame() {
   useEffect(() => {
-    if (window.parent === window || typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(() => window.parent.postMessage({ dayside: 'size', height: Math.ceil(ref.current.getBoundingClientRect().height) }, '*'));
-    watch.observe(ref.current, { box: 'border-box' });
-    return () => watch.disconnect();
+    if (window.parent === window) return undefined;
+    let left = false;
+    const say = () => { if (!left) window.parent.postMessage({ dayside: 'ready' }, '*'); };
+    // With its own typeface, so that the words do not change shape once they are there.
+    Promise.resolve(document.fonts?.ready).then(say, say);
+    return () => { left = true; };
   }, []);
-  return ref;
 }
 
 export default function SharePage({ takeEntry, destinations }) {
   useDocumentTitle('Dayside Dispatch');
-  const page = useFittedFrame();
+  useReadyFrame();
   const [proposal, setProposal] = useState(() => readShare(takeEntry()));
   const [recent, setRecent] = useState(readHistory);
   const [before, setBefore] = useState(null);
@@ -116,10 +117,10 @@ export default function SharePage({ takeEntry, destinations }) {
   const readable = Boolean(proposal.text);
   const pick = ({ url, title, cover }) => go(shareProposal({ url, title, name: title, cover: cover ?? '' }));
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><main className="share-page">
-    <div className="share-page__fit" ref={page}>
+    <div className="share-page__fit">
         <Stack gap="md">
           <Group justify="space-between" className="share-page__head">
-            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h3">Dayside Dispatch</Title></Group>
+            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h2">Dayside Dispatch</Title></Group>
             <Group gap={0} wrap="nowrap" className="share-page__edge">
               {canShareScreen && <IconButton label="Share your screen" icon={IconScreenShare} onClick={openScreenShare} />}
               {readable && <IconButton label="Share something else" icon={IconPlus} onClick={() => go({ kind: 'empty' })} />}
@@ -128,7 +129,7 @@ export default function SharePage({ takeEntry, destinations }) {
           {readable ? <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => { setBefore(null); setRecent(recordShare(entry)); }} />
             : <ManualEntry problem={proposal.kind === 'empty' ? null : proposal.problem ?? PROBLEM} onSubmit={go} />}
           {!readable && <RecentShares items={recent} onOpen={open}
-            onForget={url => remove(() => forgetShare(url))} onClear={() => remove(clearHistory)}
+            onForget={url => remove(() => forgetShare(url))} onClear={() => { forgetLinks(); remove(clearHistory); }}
             onUndo={before && (() => { setRecent(restoreHistory(before)); setBefore(null); })} />}
         </Stack>
     </div>

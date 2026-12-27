@@ -4,7 +4,7 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 // device) and a screen's Remote (Peek). Now Playing ruling (2026-11-27): one
 // row in three zones, aligned to the picture's edges —
 //   lead:   what plays (title and subtitle), when the caller passes it;
-//   centre: prev · back 10 s · play/pause (amber) · forward 10 s · next;
+//   centre: prev · back 10 s · play/pause (filled) · forward 10 s · next;
 //   end:    volume (slider on a pointer device, −/+ on touch, never both) ·
 //           (a long press on volume opens a screen's mix: the Sound sheet) ·
 //           subtitles/audio · ⚙ (Speed, then the caller's settings) ·

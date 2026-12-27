@@ -16,7 +16,7 @@
 }
 
 .media-radio-option__input:focus-visible + .media-radio-option__content {
-  outline: 2px solid var(--mantine-color-amber-5);
+  outline: 2px solid var(--media-accent);
   outline-offset: 2px;
 }
 

@@ -296,13 +296,11 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await expect(inside.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
     const frame = popout.frames().find(f => f.url().startsWith(origin))
     expect(await frame.evaluate(() => [localStorage.getItem('signed-in-here'), Boolean(navigator.serviceWorker.controller)])).toEqual(['yes', true])
-    // No taller than what is in it, and it follows when that changes.
-    const heights = () => popout.evaluate(() => [document.body.offsetHeight, document.querySelector('iframe').offsetHeight])
-    const content = () => frame.evaluate(() => Math.ceil(document.querySelector('.share-page__fit').getBoundingClientRect().height))
-    await expect(async () => { const tall = await content(); expect(tall).toBeLessThan(600); expect(await heights()).toEqual([tall, tall]) }).toPass({ timeout: 15_000 })
-    const [before] = await heights()
-    await frame.evaluate(() => { document.querySelector('.share-page__fit').style.paddingBottom = '90px' })
-    await expect(async () => expect((await heights())[0]).toBeGreaterThan(before)).toPass({ timeout: 15_000 })
+    // One size, whatever is in it.
+    const size = () => popout.evaluate(() => [document.body, document.querySelector('iframe')].map(e => [e.offsetWidth, e.offsetHeight]))
+    expect(await size()).toEqual([[440, 420], [440, 420]])
+    await frame.evaluate(() => { document.querySelector('.share-page__fit').style.paddingBottom = '900px' })
+    expect(await size()).toEqual([[440, 420], [440, 420]])
     await popout.screenshot({ path: info.outputPath('popout.png') })
     // Screen sharing gets a window of its own, because this one closes at the first press elsewhere.
     const [own] = await Promise.all([context.waitForEvent('page'), inside.getByRole('button', { name: 'Share your screen' }).click()])

@@ -1,4 +1,5 @@
 import { formatLength, linkCandidate, linkDestinations, previewCard } from './linkCandidate.js';
+import { recallLink, rememberLink } from './linkMemory.js';
 import { describeShare, fetchShareTargets, playLinkOn } from './shareLinkApi.js';
 
 const LATE_COVER_MS = 4000;
@@ -7,47 +8,71 @@ const PLAY = { value: 'play', label: 'Play now' };
 const QUEUE = [{ value: 'playNext', label: 'Play next' }, { value: 'add', label: 'Add to queue' }];
 const DONE = { play: 'Sent to', playNext: 'Queued next on', add: 'Queued on' };
 
+const besides = ({ sent, tabTitle }) => ({ ...(sent && { sent }), ...(tabTitle && { tabTitle }) });
+const playable = answer => Boolean(previewCard(answer) || answer?.contentId || (answer?.kind === 'playlist' && !answer.failure));
+
+/** The offer for what a link was found to be, now or the last time it was looked up. */
+function offerOf({ url, controllerFor, ...asked }, answer, screens) {
+  const card = previewCard(answer);
+  const { contentId, playlist, startSeconds, missed } = answer;
+  const extra = besides(asked);
+  return {
+    title: card?.title || answer.title || null,
+    thumbnail: card?.thumbnail ?? null,
+    subtitle: [new URL(url).hostname, card?.channel, formatLength(card?.durationSec),
+      !playlist && startSeconds && 'Starts at ' + formatLength(startSeconds)].filter(Boolean).join(' · '),
+    remember: true,
+    is: item => Boolean(contentId && item.contentId === contentId) || Boolean(item.title) && item.title === (card?.title || answer.title),
+    ...(missed > 0 && { missed }),
+    none: 'No screens available.',
+    actions: contentId ? [PLAY, ...QUEUE] : [PLAY],
+    hint: action => playlist && action === 'play' ? 'Play now opens the playlist. Queue actions add this video only.'
+      : !playlist && startSeconds > 0 && action !== 'play' ? 'Queued videos start from the beginning.' : null,
+    screens: screens.map(({ target, deviceId, name }) => ({
+      id: target, deviceId, name, label: name,
+      async send({ action = 'play', onStatus }) {
+        onStatus('Sending…');
+        if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });
+        else if (!(await playLinkOn(url, target, ...(Object.keys(extra).length ? [extra] : [])))?.ok)
+          return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
+        return { ok: true, message: `${DONE[action]} ${name}` };
+      },
+    })),
+  };
+}
+
 /** Anything the station can play. Which service it is, and how it plays, is the server's answer. */
 export default {
   find({ url, text }) {
     const found = url || linkCandidate(text)?.url;
     return found ? { url: found } : null;
   },
+  /** The last answer about this link: an offer, null when nothing could play it, undefined when it is not known. */
+  recall(asked) {
+    const known = recallLink(asked.url, asked.sent);
+    return known ? known.answer && offerOf(asked, known.answer, known.screens) : undefined;
+  },
   /** null: nothing here can play it. A check that fails throws, since that is not an answer. */
-  async open({ url, sent, tabTitle, devices, nameOf, controllerFor, signal }) {
-    const besides = { ...(sent && { sent }), ...(tabTitle && { tabTitle }) };
-    const ask = () => describeShare(url, { signal, ...besides });
+  async open(asked) {
+    const { url, sent, devices, nameOf, signal } = asked;
+    const ask = () => describeShare(url, { signal, ...besides(asked) });
     const answer = await ask();
     if (answer?.kind === 'choices') return { title: answer.title, choices: answer.choices };
-    const card = previewCard(answer);
-    if (!card && !answer?.contentId && !(answer?.kind === 'playlist' && !answer.failure)) return null;
-    const { contentId, playlist, startSeconds, missed, more } = answer;
+    if (!playable(answer)) {
+      rememberLink(url, sent, { answer: null });
+      return null;
+    }
     // The cover alone may take a while. The screens are offered now, and it is asked for once more.
-    const later = more && !signal.aborted ? pause(LATE_COVER_MS).then(() => signal.aborted ? null : ask())
-      .then(again => { const thumbnail = previewCard(again)?.thumbnail; return thumbnail ? { thumbnail } : null; }) : null;
+    const cover = answer.more && !signal.aborted ? pause(LATE_COVER_MS).then(() => signal.aborted ? null : ask())
+      .then(again => previewCard(again)?.thumbnail ?? null) : null;
+    const screens = linkDestinations(await fetchShareTargets({ signal }), devices, nameOf).map(({ target, deviceId, name }) => ({ target, deviceId, name }));
+    const keep = thumbnail => rememberLink(url, sent, { answer: { ...answer, ...(thumbnail && { thumbnail }) }, screens });
+    // Until the late cover is here, the one it had last time stays.
+    const before = cover && previewCard(recallLink(url, sent)?.answer)?.thumbnail;
+    keep(before);
     return {
-      title: card?.title || answer.title || null,
-      thumbnail: card?.thumbnail ?? null,
-      subtitle: [new URL(url).hostname, card?.channel, formatLength(card?.durationSec),
-        !playlist && startSeconds && 'Starts at ' + formatLength(startSeconds)].filter(Boolean).join(' · '),
-      remember: true,
-      is: item => Boolean(contentId && item.contentId === contentId) || Boolean(item.title) && item.title === (card?.title || answer.title),
-      ...(missed > 0 && { missed }),
-      ...(later && { later }),
-      none: 'No screens available.',
-      actions: contentId ? [PLAY, ...QUEUE] : [PLAY],
-      hint: action => playlist && action === 'play' ? 'Play now opens the playlist. Queue actions add this video only.'
-        : !playlist && startSeconds > 0 && action !== 'play' ? 'Queued videos start from the beginning.' : null,
-      screens: linkDestinations(await fetchShareTargets({ signal }), devices, nameOf).map(({ target, deviceId, name }) => ({
-        id: target, deviceId, name, label: name,
-        async send({ action = 'play', onStatus }) {
-          onStatus('Sending…');
-          if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });
-          else if (!(await playLinkOn(url, target, ...(Object.keys(besides).length ? [besides] : [])))?.ok)
-            return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
-          return { ok: true, message: `${DONE[action]} ${name}` };
-        },
-      })),
+      ...offerOf(asked, before ? { ...answer, thumbnail: before } : answer, screens),
+      ...(cover && { later: cover.then(thumbnail => { if (!thumbnail) return null; keep(thumbnail); return { thumbnail }; }) }),
     };
   },
 };

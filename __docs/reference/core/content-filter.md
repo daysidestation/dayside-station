@@ -678,7 +678,7 @@ dragged draft re-resolves the filter many times a second.
 **Look.** `FILTER_SURROUND.definition.theme` is `content-filter`, so the frame wears
 `contentFilterTheme.scss` rather than the concert-hall `classical` theme (see
 `__docs/reference/player/surround/design.md`, Themes): a slate edit bay, no plate inset,
-Atkinson Hyperlegible Next, sizes in `em` off the frame's measured `--label-floor`. Every
+Roboto Condensed, sizes in `em` off the frame's measured `--label-floor`. Every
 colour is a `--cf-*` property from `preview/_palette.scss`. Colour means one thing only,
 the **kind** of change, shared by the timeline, legend, tooltip and rail through
 `preview/effectKinds.js`:

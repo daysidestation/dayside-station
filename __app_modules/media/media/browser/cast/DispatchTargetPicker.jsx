@@ -79,7 +79,6 @@ function ReplacePrompt({ id, what, confirmLabel, onConfirm }) {
       <span className="cast-row-confirm__text">Replace {what}?</span>
       <Button
         size="compact-sm"
-        color="amber"
         className="cast-row-confirm__go"
         data-testid={`picker-replace-${id}`}
         onClick={onConfirm}
@@ -446,7 +445,6 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
               className="cast-picker__stop"
               data-testid="picker-stop-here"
               size="sm"
-              color="amber"
               labelPosition="left"
               label="Stop it here"
               checked={mode === 'transfer'}
@@ -476,7 +474,6 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
             <Button
               data-testid="picker-submit"
               className="cast-picker__cta"
-              color="amber"
               disabled={!canSubmit || moveUnavailable}
               onClick={() => submit()}
             >

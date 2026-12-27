@@ -1,8 +1,10 @@
+import { IconNotebook } from '@tabler/icons-react';
 import { daysideApiResponse } from '@/lib/api.mjs';
 
 /** A typed journal entry, written as the signed-in person. The same id is one entry. */
 export default {
   label: 'Journal',
+  icon: IconNotebook,
   title: 'Journal entry',
   placeholder: 'What would you like to remember?',
   saved: 'Added to your journal.',

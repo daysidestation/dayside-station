@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
+import { DS_TOKENS } from '../../../frontend/src/lib/theme/tokens.mjs'
 import { menuItems, menusOf } from './menus.js'
 import { stationAccess, stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
@@ -97,4 +99,13 @@ it('opens only station paths, and asks for a station when there is none', async 
   expect(browser.tabs.create).toHaveBeenCalledWith({ url: 'https://station.test/notes' })
   await expect(context.open('//evil.test/x')).rejects.toThrow(/leaves/)
   expect(['http://a.test', 'https://u:p@a.test', 'https://a.test/x', 'nope'].map(stationOrigin)).toEqual([null, null, null, null])
+})
+
+it('wears the house colours', () => {
+  const css = readFileSync(new URL('shell.css', import.meta.url), 'utf8')
+  const { colors: dark, light: { colors: light, accent } } = DS_TOKENS
+  for (const [name, day, night] of [['ground', light.background, dark.background], ['text', light.textHigh, dark.textHigh],
+    ['support', light.textMid, dark.textMid], ['line', light.border, dark.border], ['field', light.surface, dark.surfaceAlt],
+    ['edge', light.textLow, dark.textLow], ['tick', accent, DS_TOKENS.accent], ['fill', DS_TOKENS.blue[7], DS_TOKENS.blue[8]]])
+    expect(css).toContain(`--${name}: light-dark(${day}, ${night})`)
 })

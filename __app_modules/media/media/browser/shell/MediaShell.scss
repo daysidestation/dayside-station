@@ -5,14 +5,12 @@
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
 
-// Ink color for text sitting ON the amber accent (buttons, chips): `$on-accent` in theme/ink.
-$amber-ink: $on-accent;
 
 // One focus treatment for every interactive element in the shell (matches
-// Cast.scss's convention: 2px amber outline, offset 2).
+// Cast.scss's convention: 2px accent outline, offset 2).
 @mixin media-focus-ring {
   &:focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 2px;
   }
 }
@@ -22,9 +20,9 @@ $amber-ink: $on-accent;
   color: var(--mantine-color-dark-0);
 
   // Consistent keyboard-focus ring on every interactive element, including
-  // Mantine components (their default ring is replaced by the amber token).
+  // Mantine components (their default ring is replaced by the accent).
   :is(button, a, select, input, [role='button'], [tabindex='0']):focus-visible {
-    outline: 2px solid var(--mantine-color-amber-5);
+    outline: 2px solid var(--media-accent);
     outline-offset: 2px;
   }
 
@@ -34,7 +32,7 @@ $amber-ink: $on-accent;
   input[type='radio'],
   select,
   input[type='range'] {
-    accent-color: var(--mantine-color-amber-5);
+    accent-color: var(--media-accent);
   }
 }
 
@@ -198,7 +196,7 @@ $amber-ink: $on-accent;
 }
 
 // ---- Primary nav: rail (tablet+) / tab bar (mobile) ------------------------
-// Selected = text colour (+ a 3 px amber marker on the rail's left edge);
+// Selected = text colour (+ a 3 px accent marker on the rail's left edge);
 // the others are muted. No filled shapes.
 .media-nav-item {
   position: relative;
@@ -243,7 +241,7 @@ $amber-ink: $on-accent;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: var(--mantine-color-amber-5);
+  background: var(--mantine-primary-color-filled);
   color: $on-accent;
   font-size: 10px;
   font-weight: 700;
@@ -264,7 +262,7 @@ $amber-ink: $on-accent;
     border-right: 1px solid var(--media-line);
     flex-shrink: 0;
 
-    // 3 px amber marker on the selected destination's left edge.
+    // 3 px accent marker on the selected destination's left edge.
     .media-nav-item { border-radius: 0; }
     .media-nav-item--active::before {
       content: '';
@@ -752,8 +750,8 @@ $amber-ink: $on-accent;
 }
 
 .search-deeplink-btn {
-  background: var(--mantine-color-amber-5);
-  color: $amber-ink;
+  background: var(--mantine-primary-color-filled);
+  color: $on-accent;
   border: none;
   border-radius: var(--mantine-radius-sm);
   padding: 8px 14px;
@@ -761,7 +759,7 @@ $amber-ink: $on-accent;
   cursor: pointer;
   min-height: 36px;
 
-  &:hover { background: var(--mantine-color-amber-4); }
+  &:hover { background: var(--mantine-primary-color-filled-hover); }
 }
 
 .search-source-errors {
@@ -769,7 +767,7 @@ $amber-ink: $on-accent;
   gap: var(--mantine-spacing-sm);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
   border-top: 1px solid chalk(0.06);
-  color: var(--mantine-color-amber-4);
+  color: var(--mantine-color-blue-3);
   font-size: 12px;
 }
 
@@ -915,16 +913,16 @@ $amber-ink: $on-accent;
   &:hover { background: var(--mantine-color-dark-4); }
 
   &--primary {
-    background: var(--mantine-color-amber-5);
+    background: var(--mantine-primary-color-filled);
     border-color: transparent;
-    color: $amber-ink;
+    color: $on-accent;
     font-weight: 600;
-    &:hover { background: var(--mantine-color-amber-4); }
+    &:hover { background: var(--mantine-primary-color-filled-hover); }
   }
 
   &.action-flash {
-    background: var(--mantine-color-amber-5);
-    color: $amber-ink;
+    background: var(--mantine-primary-color-filled);
+    color: $on-accent;
     transition: background var(--ds-motion-fast) ease;
   }
 }
@@ -1125,16 +1123,15 @@ $amber-ink: $on-accent;
 }
 
 // The Play control: the main part plays where it says, the ▾ joined to it
-// opens the destination list. One amber control, so the ▾ is set off by a
+// opens the destination list. One filled control, so the ▾ is set off by a
 // hairline only.
 .detail-play-split {
   display: inline-flex;
   min-width: 0;
 
-  // Dark ink on the amber fill: white on it is 2.2:1, this is 8:1.
   > .detail-play-primary {
-    color: $amber-ink;
-    .mantine-Loader-root { --loader-color: #{$amber-ink}; }
+    color: $on-accent;
+    .mantine-Loader-root { --loader-color: #{$on-accent}; }
   }
 
   > .detail-play-primary:first-child { flex: 1 1 auto; min-width: 0; }
@@ -1171,7 +1168,7 @@ $amber-ink: $on-accent;
   .detail-poster { width: 100%; }
 
   // Preview (browse/InfoPreview.jsx) plays inside the art's own box. Its label
-  // and control are neutral on purpose: amber belongs to PLAY.
+  // and control are neutral on purpose: the fill belongs to PLAY.
   .detail-preview {
     display: flex;
     flex-direction: column;
@@ -1282,14 +1279,14 @@ $amber-ink: $on-accent;
   .picker-submit {
     width: 100%;
     min-height: 40px;
-    background: var(--mantine-color-amber-5);
-    color: $amber-ink;
+    background: var(--mantine-primary-color-filled);
+    color: $on-accent;
     border: none;
     border-radius: var(--mantine-radius-sm);
     font-weight: 600;
     cursor: pointer;
 
-    &:hover { background: var(--mantine-color-amber-4); }
+    &:hover { background: var(--mantine-primary-color-filled-hover); }
     &:disabled { background: var(--mantine-color-dark-4); color: var(--mantine-color-dark-2); cursor: default; }
   }
 }
@@ -1305,7 +1302,7 @@ $amber-ink: $on-accent;
 .dispatch-target-picker {
   input[type='checkbox'],
   input[type='radio'] {
-    accent-color: var(--mantine-color-amber-5);
+    accent-color: var(--media-accent);
     width: 16px;
     height: 16px;
   }

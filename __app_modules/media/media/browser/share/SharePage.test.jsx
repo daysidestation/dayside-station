@@ -149,11 +149,13 @@ it('treats a meeting as one more link: same tabs, no preview, no sorting, no his
   expect(join.closest('button').disabled).toBe(true);
 });
 
-it('opens a page nothing can play as a note, title first, with no Screen tab', async () => {
+it('opens a page nothing can play as a note, title first, and the Screen tab says why', async () => {
   describeShare.mockResolvedValue(null);
   mount({ url: 'https://example.org/story', title: 'A story' });
   expect((await screen.findByLabelText('Note text')).value).toBe('A story\nhttps://example.org/story');
-  expect(tabs()).toEqual(['Note', 'Journal', 'Food']);
+  expect(tabs()).toEqual(['Screen', 'Note', 'Journal', 'Food']);
+  open('Screen');
+  expect(screen.getByRole('tabpanel').textContent).toBe('Nothing at this link plays on a screen.');
   expect(fetchShareTargets).not.toHaveBeenCalled();
   expect(sortShare).not.toHaveBeenCalled();
 });
@@ -335,6 +337,46 @@ it('offers the screens before a slow cover, then shows it', async () => {
     await vi.advanceTimersByTimeAsync(4100);
     await waitFor(() => expect(container.querySelector('img')?.src).toBe('https://a.example/c.jpg'));
   } finally { vi.useRealTimers(); }
+});
+
+it('draws what it found last time at once, and still looks again', async () => {
+  const first = mount({ url });
+  await screen.findByText('Living Room TV');
+  first.unmount();
+  describeShare.mockResolvedValue({ kind: 'video', title: 'Overture (new name)', contentId: 'youtube:amlOe66kYTw' });
+  mount({ url });
+  expect(screen.getByText('Overture')).toBeTruthy();
+  fireEvent.click(screen.getByText('Living Room TV'));
+  expect(playLinkOn).toHaveBeenCalledWith(url, 'living');
+  await screen.findByText('Overture (new name)');
+});
+
+it('keeps what it knew when the second look fails', async () => {
+  const first = mount({ url });
+  await screen.findByText('Living Room TV');
+  first.unmount();
+  describeShare.mockRejectedValue(new Error('offline'));
+  mount({ url });
+  await waitFor(() => expect(describeShare).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(screen.getByText('Living Room TV')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('opens as a note at once when nothing here played last time', async () => {
+  describeShare.mockResolvedValue(null);
+  const first = mount({ url });
+  await screen.findByLabelText('Note text');
+  first.unmount();
+  mount({ url });
+  expect(selected()).toBe('Note');
+});
+
+it('never keeps a meeting', async () => {
+  zoomAvailability.mockResolvedValue({ available: true });
+  mount({ text: 'Join https://zoom.us/j/123456789?pwd=secret' });
+  await screen.findByText('Join on Living Room TV');
+  expect(JSON.stringify(localStorage)).not.toContain('zoom');
 });
 
 it('puts removed history back', async () => {

@@ -317,7 +317,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           <span className="queue-item-length" data-testid={`queue-length-${it.queueItemId}`}>{formatClock(it.duration)}</span>
         )}
         {it.priority === 'upNext' && (
-          <Badge size="xs" color="amber" variant="light" className="queue-badge">up next</Badge>
+          <Badge size="xs" variant="light" className="queue-badge">up next</Badge>
         )}
         {it.addedBy === 'auto-continue' && (
           <Badge size="xs" color="gray" variant="light" className="queue-badge" data-testid={`queue-auto-${it.queueItemId}`}>

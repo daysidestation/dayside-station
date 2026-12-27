@@ -1,6 +1,7 @@
 import React, { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
-import { IconDeviceTv } from '@tabler/icons-react';
+import { IconDeviceTv, IconMovie } from '@tabler/icons-react';
+import { Skeleton } from '@/lib/ui';
 import lazyWithReload from '@/lib/chunkReload.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
 import { problemOn, watchScreen } from './screenProblem.js';
@@ -8,6 +9,30 @@ import { itemOn, useScreenReports } from './screenReports.js';
 
 // The controls are most of the Media app's player code, wanted only once something plays.
 const ScreenRemote = lazyWithReload(() => import('./ScreenRemote.jsx'));
+
+/** What is being sent. It takes the same room while it is looked up, with a cover and without one. */
+function Item({ cover, title, screen, line }) {
+  return <Group wrap="nowrap" align="flex-start" className="share-page__item">
+    <span className="share-page__cover">
+      <IconMovie size={28} stroke={1.5} aria-hidden />
+      {cover && <img src={cover} referrerPolicy="no-referrer" alt="" />}
+    </span>
+    <div style={{ minWidth: 0 }}>
+      <Title order={2} size="h3" lineClamp={2}>{title}</Title>
+      {screen && <Text size="sm">On {screen}</Text>}
+      <Text c="dimmed" size="sm" lineClamp={1}>{line}</Text>
+    </div>
+  </Group>;
+}
+
+/** The controls as they will stand, until it is known which ones there are. */
+function Looking() {
+  return <>
+    <Text className="media-sr-only" role="status">Checking link and screens…</Text>
+    <Skeleton height={54} width="68%" radius="sm" />
+    <Group gap="xs" wrap="nowrap"><Skeleton height={44} width={170} radius="sm" /><Skeleton height={44} width={130} radius="sm" /></Group>
+  </>;
+}
 
 /** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
 export function SendToScreen({ url, sender: { state, offer }, title, sent, onSent, onPick }) {
@@ -28,6 +53,9 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
   };
   const remotes = (state === 'ready' && offer.screens || []).filter(holds);
   const arrived = Boolean(delivery) && remotes.some(({ deviceId }) => deviceId === delivery.deviceId);
+  // The popout keeps its size, so what opens at the end of it is brought into view.
+  const foot = useRef(null);
+  useEffect(() => { if (again) foot.current?.scrollIntoView?.({ block: 'end' }); }, [again]);
   useEffect(() => { if (arrived) { setDelivery(was => was && { ...was, arrived }); setAgain(false); } }, [arrived]);
   useEffect(() => () => { running.current?.abort('left'); running.current = null; watching.current?.(); }, []);
 
@@ -60,7 +88,8 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
   }
 
   const { hostname, pathname } = new URL(url);
-  if (state === 'checking') return <Text role="status">Checking link and screens…</Text>;
+  if (state === 'checking') return <Stack><Item title={title || hostname} line={hostname} /><Looking /></Stack>;
+  if (state === 'none') return <Text>Nothing at this link plays on a screen.</Text>;
   if (state !== 'ready') return <Text role="alert">Couldn’t check this link for playback.</Text>;
   if (offer.choices) return <Stack gap="xs">
     <Title order={2} size="h3">Which one?</Title>
@@ -76,15 +105,9 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
   const others = offer.screens.filter(screen => !remotes.includes(screen));
   const line = delivery?.arrived && status === delivery.message ? '' : status;
   return <Stack>
-    <Group wrap="nowrap">
-      {offer.thumbnail && <img className="share-page__cover" src={offer.thumbnail} referrerPolicy="no-referrer" alt="" />}
-      <div style={{ minWidth: 0 }}>
-        <Title order={2} size="h3">{offer.title || title || hostname}</Title>
-        {only && <Text size="sm">On {only.name}</Text>}
-        {(offer.subtitle || !offer.title) && <Text c="dimmed" size="sm">{offer.subtitle || pathname}</Text>}
-      </div>
-    </Group>
-    {remotes.length > 0 && <Suspense fallback={null}>
+    <Item cover={offer.thumbnail} title={offer.title || title || hostname} screen={only?.name}
+      line={offer.subtitle || (offer.title ? '' : pathname)} />
+    {remotes.length > 0 && <Suspense fallback={<div className="share-page__remote" />}>
       {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
     </Suspense>}
     {offering && offer.screens.length > 0 && <>
@@ -96,7 +119,7 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
     </>}
     {(line || !offer.screens.length) && <Text role="status">{line || offer.none}</Text>}
     {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
-    {remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Close' : 'Send to another screen'}</Button></Group>}
+    {remotes.length > 0 && others.length > 0 && <Group ref={foot}><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Close' : 'Send to another screen'}</Button></Group>}
     {offering && hint && <Text size="xs" c="dimmed">{hint}</Text>}
   </Stack>;
 }
