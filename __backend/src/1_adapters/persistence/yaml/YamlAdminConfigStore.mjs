@@ -49,6 +49,7 @@ const hasRevisionPrecondition = content => Object.hasOwn(content || {}, 'expecte
 export class YamlAdminConfigStore extends IAdminConfigStore {
   #dataRoot;
   #configService;
+  #peopleSaved = null;
 
   constructor({ dataRoot, configService = null, assertWritable=()=>{} }) {
     super();
@@ -198,12 +199,19 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
   }
 
   readHousehold() { return this.#readYaml('household/household.yml', {}); }
-  writeHousehold(value) { return this.#writeYaml('household/household.yml', value); }
+  /** `listener()` is called after each write of the household file or of a member's profile, and not when one fails. */
+  onPeopleSaved(listener) { this.#peopleSaved = listener; }
+  #writePeople(configPath, value) {
+    const written = this.#writeYaml(configPath, value);
+    this.#peopleSaved?.();
+    return written;
+  }
+  writeHousehold(value) { return this.#writePeople('household/household.yml', value); }
   readMemberProfile(username) {
     const record = this.#readTextRecord(`users/${username}/profile.yml`);
     return record ? (yaml.load(record.raw) ?? {}) : null;
   }
-  writeMemberProfile(username, value) { return this.#writeYaml(`users/${username}/profile.yml`, value); }
+  writeMemberProfile(username, value) { return this.#writePeople(`users/${username}/profile.yml`, value); }
   readMemberLogin(username) {
     const record = this.#readTextRecord(`users/${username}/account/login.yml`)
       ?? this.#readTextRecord(`users/${username}/auth/login.yml`); // legacy fallback

@@ -74,8 +74,17 @@ marked invalid. Its operations are listed with `invalid: true` and no callers,
 errors. Every other owner is still listed, and the server starts as usual: the
 contracts are read on the first request, not at start-up.
 
-The model is built on request and kept for five seconds. A saved policy or a
-new pairing shows on the next read after that.
+The model is built on request and kept for five seconds. Something saved in
+Admin shows at once: a published policy, a changed place and a member's saved
+profile make the server forget the kept model, the policy and the member list
+under it. A model that was being read during the save is answered and not kept.
+A save that was refused or not written changes nothing. Only what is shown is
+forgotten: the judge and the live decisions keep times of their own.
+
+Everything else shows after the five seconds: a new pairing or changed screen
+areas, the mode, an invitation or enrolment, a changed account name, and a file
+changed by hand. Until the member list is saved, somebody added or removed under
+Members shows after the next start: the names come from the running configuration.
 
 ## Routes
 
