@@ -224,6 +224,30 @@ describe('useScreenSubscriptions', () => {
     expect(showOverlay).not.toHaveBeenCalled();
   });
 
+  it.each(['expired', 'replaced', 'same widget reopened', 'current'])('checks the original and reset timers when %s', (reason) => {
+    vi.useFakeTimers();
+    try {
+      for (const reset of [false, true]) {
+        const config = { midi: { on: { event: 'start' }, response: { overlay: 'piano' }, dismiss: { inactivity: 5 } } };
+        let live = true;
+        const canOpenPiano = () => live;
+        const { rerender, unmount } = renderHook(options =>
+          useScreenSubscriptions(config, showOverlay, dismissOverlay, widgetRegistry, { canOpenPiano, ...options }));
+        act(() => capturedCallback({ topic: 'midi', event: 'start' }));
+        const props = showOverlay.mock.calls.at(-1)[1];
+        rerender({ fullscreenComponent: FakePiano, fullscreenIdentity: { props } });
+        if (reset) act(() => capturedCallback({ topic: 'midi', event: 'note' }));
+        if (reason === 'expired') live = false;
+        if (reason === 'replaced') rerender({ fullscreenComponent: () => null });
+        if (reason === 'same widget reopened') rerender({ fullscreenComponent: FakePiano, fullscreenIdentity: { props: {} } });
+        act(() => vi.advanceTimersByTime(5000));
+        expect(dismissOverlay).toHaveBeenCalledTimes(reason === 'current' ? 1 : 0);
+        unmount();
+        dismissOverlay.mockClear();
+      }
+    } finally { vi.useRealTimers(); }
+  });
+
   it('handles inactivity dismiss timer', () => {
     vi.useFakeTimers();
 

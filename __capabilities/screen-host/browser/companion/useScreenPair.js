@@ -74,7 +74,7 @@ export function useScreenPair(deviceId) {
     });
     const offStatus = wsService.onStatusChange(status => {
       if (status.connected && connected === false) {
-        put(now.paired ? { ...now, ready: false } : WAITING, 'reconnect');
+        if (now.paired) put({ ...now, ready: false }, 'reconnect');
         ask();
       }
       if (connected !== null || status.connected) connected = Boolean(status.connected);

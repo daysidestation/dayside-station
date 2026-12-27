@@ -38,7 +38,7 @@ function logger() {
  * @param {Function|null} options.fullscreenComponent - What the fullscreen slot holds, so only a subscription's own is closed
  * @param {boolean} options.hasOverlay - Whether an overlay is currently active (for guard checks)
  */
-export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null, canOpenPiano = null } = {}) {
+export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent, fullscreenIdentity, canOpenPiano = null } = {}) {
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
@@ -48,6 +48,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (!subscriptions || typeof subscriptions !== 'object') return [];
     return Object.entries(subscriptions).map(([topic, cfg]) => ({
       topic,
+      presentations: new WeakSet(),
       onEvent: cfg?.on?.event ?? null,
       overlay: cfg?.response?.overlay ?? null,
       mode: cfg?.response?.mode ?? 'fullscreen',
@@ -82,6 +83,26 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     };
   }, []);
 
+  const fullscreenRef = useRef(fullscreenComponent);
+  fullscreenRef.current = fullscreenComponent;
+  const identityRef = useRef(fullscreenIdentity);
+  identityRef.current = fullscreenIdentity;
+
+  const scheduleDismiss = useCallback(entry => {
+    const { topic, overlay, mode, dismissInactivity } = entry;
+    clearTimeout(inactivityTimers.current[topic]);
+    inactivityTimers.current[topic] = setTimeout(() => {
+      delete inactivityTimers.current[topic];
+      if (overlay === 'piano' && canOpenPiano && !canOpenPiano()) return;
+      if (mode === 'fullscreen') {
+        if (fullscreenRef.current !== undefined && fullscreenRef.current !== widgetRegistry.get(overlay)) return;
+        // A command may have replaced this subscription with the same widget.
+        if (identityRef.current !== undefined && !entry.presentations.has(identityRef.current?.props)) return;
+      }
+      dismissOverlay(mode);
+    }, dismissInactivity * 1000);
+  }, [canOpenPiano, widgetRegistry, dismissOverlay]);
+
   const handleMessage = useCallback((data) => {
     const eventName = data?.event ?? data?.data?.event ?? data?.type ?? null;
     const messageTopic = data?.topic ?? null;
@@ -113,11 +134,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
 
       // Reset inactivity timer on any message from this topic (not just trigger events)
       if (entry.dismissInactivity != null && inactivityTimers.current[entry.topic]) {
-        clearTimeout(inactivityTimers.current[entry.topic]);
-        inactivityTimers.current[entry.topic] = setTimeout(() => {
-          dismissOverlay(entry.mode);
-          delete inactivityTimers.current[entry.topic];
-        }, entry.dismissInactivity * 1000);
+        scheduleDismiss(entry);
       }
 
       // Guard check — skip if condition not met
@@ -167,7 +184,9 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
       } else {
         logger().info('subscription.show-overlay', { topic: entry.topic, overlay: entry.overlay, mode: entry.mode, event: eventName });
         if (entry.mode === 'fullscreen') openedRef.current = Component;
-        showOverlay(Component, { ...data, onClose: dismissFn, onSessionEnd: dismissFn }, {
+        const props = { ...data, onClose: dismissFn, onSessionEnd: dismissFn };
+        entry.presentations.add(props);
+        showOverlay(Component, props, {
           mode: entry.mode,
           priority: entry.priority,
           timeout: entry.timeout,
@@ -175,14 +194,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
 
         // Start inactivity timer if configured
         if (entry.dismissInactivity != null && entry.dismissInactivity > 0) {
-          // Clear any existing timer for this topic
-          if (inactivityTimers.current[entry.topic]) {
-            clearTimeout(inactivityTimers.current[entry.topic]);
-          }
-          inactivityTimers.current[entry.topic] = setTimeout(() => {
-            dismissOverlay(entry.mode);
-            delete inactivityTimers.current[entry.topic];
-          }, entry.dismissInactivity * 1000);
+          scheduleDismiss(entry);
         }
       }
     }
@@ -190,7 +202,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (!matched) {
       logger().debug('subscription.no-match', { messageTopic, event: eventName, registeredTopics: entriesRef.current.map(e => e.topic) });
     }
-  }, [showOverlay, dismissOverlay, widgetRegistry, canOpenPiano]);
+  }, [showOverlay, dismissOverlay, widgetRegistry, canOpenPiano, scheduleDismiss]);
 
   useEffect(() => {
     if (!canOpenPiano || canOpenPiano()) return;
@@ -203,8 +215,6 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
 
   // Paused: whatever these topics opened goes, and nothing else does (a player that a command started stays).
   const openedRef = useRef(null);
-  const fullscreenRef = useRef(fullscreenComponent);
-  fullscreenRef.current = fullscreenComponent;
   useEffect(() => {
     if (!paused) return;
     Object.values(inactivityTimers.current).forEach(clearTimeout);

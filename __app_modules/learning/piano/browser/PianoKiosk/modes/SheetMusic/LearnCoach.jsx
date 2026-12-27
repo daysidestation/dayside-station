@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { goldGuidePhases } from './goldGuide.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coachFeedback, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
@@ -627,19 +628,23 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // the passage's icon turns into the coin on it, and it parts onto what is next.
   // The take that finishes the piece puts every passage on the curtain.
   const ceremonyMs = pieceDone ? PIECE_CEREMONY_MS : PASSAGE_CEREMONY_MS;
+  const { isCurrent } = usePianoOwnership();
   const celebrating = celebrated ? moment.id : null;
   useEffect(() => {
     if (!celebrating) return undefined;
+    let chime;
     const timer = setTimeout(() => {
-      const sounded = playPassageChime({ level: celebrated, piece: Boolean(pieceDone) });
+      if (!isCurrent()) return;
+      chime = playPassageChime({ level: celebrated, piece: Boolean(pieceDone) }, isCurrent);
+      const sounded = Boolean(chime);
       logger.info('piano.learn.celebrate', { scoreId: score.id, scope: pieceDone ? 'piece' : 'passage', level: celebrated, passages: [segment.id], sounded,
         // The line under the curtain ("Next: Go for Gold") and where the child goes when it ends, so the log can say
         // what was promised and what followed.
         behind: pieceDone && celebrated === 'silver' ? 'Go for Gold' : null, leavesFor: leaveFor?.id ?? null, ceremonyMs });
     }, verdictAt(ceremonyMs));
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); chime?.cancel?.(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one chime per celebrated take
-  }, [celebrating]);
+  }, [celebrating, isCurrent]);
   const ceremony = (() => {
     if (!celebrating) return null;
     const metal = celebrated === 'gold' ? 'Gold' : isJoin ? 'Silver' : 'Bronze';

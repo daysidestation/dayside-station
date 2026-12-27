@@ -165,3 +165,18 @@ it('mounts just one visualizer when two surfaces share a grant', async () => {
   expect(mounts).toBe(1);
   expect(menus).toBe(1);
 });
+
+it('keeps an explicitly unpaired exercise mounted through revalidation', async () => {
+  const alone = { paired: false, ready: true };
+  api.mockResolvedValueOnce(alone);
+  render(<Host />);
+  await tick(0);
+  expect(mounts).toBe(1);
+  let finish;
+  api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  act(() => { status({ connected: true }); status({ connected: false }); status({ connected: true }); });
+  expect(owner.mode).toBe('standalone');
+  await act(async () => finish(alone));
+  expect(mounts).toBe(1);
+  expect(order).toEqual([]);
+});

@@ -25,20 +25,31 @@ function tone(ac, frequency, at, seconds, gain) {
   osc.connect(envelope).connect(ac.destination);
   osc.start(at);
   osc.stop(at + seconds + 0.02);
+  return osc;
 }
 
-/** @returns {boolean} whether a sound was scheduled */
-export function playPassageChime({ level = 'silver', piece = false } = {}) {
+// Book only a complete figure that fits inside the current grant. Disconnect
+// every oscillator on teardown, including those waiting on the audio clock.
+export function playPassageChime({ level = 'silver', piece = false } = {}, isCurrent = () => true) {
+  const notes = (piece ? PIECE : FIGURES)[level] ?? FIGURES.silver;
+  const step = piece ? 0.13 : 0.11;
+  const last = piece ? 0.9 : 0.32;
+  if (!isCurrent(((notes.length - 1) * step + last + 0.02) * 1000)) return null;
+  const tones = [];
+  const cancel = () => {
+    for (const osc of tones.splice(0)) {
+      try { osc.disconnect(); } catch { /* audio device already gone */ }
+    }
+  };
   try {
     const ac = audioContext();
-    if (!ac) return false;
+    if (!ac) return null;
     if (ac.state === 'suspended') ac.resume?.();
-    const notes = (piece ? PIECE : FIGURES)[level] ?? FIGURES.silver;
-    const step = piece ? 0.13 : 0.11;
-    notes.forEach((frequency, index) => tone(ac, frequency, ac.currentTime + index * step,
-      piece && index === notes.length - 1 ? 0.9 : 0.32, 0.09));
-    return true;
-  } catch { return false; }
+    const start = ac.currentTime;
+    notes.forEach((frequency, index) => tones.push(tone(ac, frequency, start + index * step,
+      index === notes.length - 1 ? last : 0.32, 0.09)));
+    return { cancel };
+  } catch { cancel(); return null; }
 }
 
 export default playPassageChime;

@@ -247,7 +247,7 @@ export function ScreenAutoplay({ routes, layout }) {
  * This is a renderless component (returns null).
  */
 function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
-  const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent, fullscreenIdentity } = useScreenOverlay();
   const pip = usePip();
   const registry = useMemo(() => getWidgetRegistry(), []);
   const { isCurrent } = usePianoOwnership();
@@ -256,7 +256,7 @@ function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
     pip.drop?.(OwnedPiano);
     if (fullscreenComponent === OwnedPiano) dismissOverlay('fullscreen');
   }, [fullscreenComponent, isCurrent, dismissOverlay, pip]);
-  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent, canOpenPiano: isCurrent });
+  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent, fullscreenIdentity, canOpenPiano: isCurrent });
   return null;
 }
 
