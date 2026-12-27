@@ -1,3 +1,4 @@
+import { sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { matchesAdmittedTarget } from '../utils/admittedTarget.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
@@ -137,6 +138,20 @@ export async function currentSharedScreen(req, operations) {
     const allowed = await admission.shared();
     return unchanged() && allowed.some(row => operations.includes(row.operation));
   } catch { return false; }
+}
+
+/** Resolve only verified station evidence. A LAN device header alone also
+ * sets req.screen, so it can never establish authority here. */
+export function pianoStationResolver(pagesScreen) {
+  return async req => {
+    const operation = req.method + ' /api/v1/piano' + req.route.path;
+    const station = pagesScreen ? await pagesScreen(req)
+      : await currentSharedScreen(req, [operation]) && req.screen;
+    if (!station || station.householdId !== req.householdId ||
+        (pagesScreen && !sharedScreenAreas(station.grants ?? []).some(area => area.id === 'piano' && area.act)) ||
+        (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + station.id)) return null;
+    return { id: station.id, householdId: station.householdId };
+  };
 }
 
 // Only the content-trim dispatcher can request workload proof from a station

@@ -61,18 +61,26 @@ const writeStored = (entry) => {
  *   pickUser: Function,
  * }}
  */
-export function useLauncherUser() {
+export function useLauncherUser(checkpoint = null) {
   const [users, setUsers] = useState([]);
-  const [stored, setStored] = useState(readStored);
+  const [rosterStatus, setRosterStatus] = useState('loading');
+  const [request, setRequest] = useState(0);
+  const retryRoster = useCallback(() => setRequest(value => value + 1), []);
+  const [stored, setStored] = useState(() => checkpoint
+    ? { id: checkpoint.learnerId, studyDate: checkpoint.studyDay }
+    : readStored());
   const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    DaysideAPI('api/v1/piano/users')
+    let timer;
+    setRosterStatus('loading');
+    const load = retry => DaysideAPI('api/v1/piano/users')
       .then((res) => {
         if (cancelled) return;
         const roster = Array.isArray(res) ? res : res?.users ?? [];
         setUsers(roster);
+        setRosterStatus(roster.length ? 'ready' : 'empty');
         // A remembered id that is no longer on the roster is worse than none —
         // it files results under someone who does not exist.
         setStored((prev) => (
@@ -80,11 +88,15 @@ export function useLauncherUser() {
         ));
       })
       .catch((err) => {
+        if (cancelled) return;
+        setRosterStatus('failed');
+        if (retry) timer = setTimeout(() => load(false), 2000);
         getLogger().child({ component: 'piano-launcher' })
           .warn('launcher.roster-failed', { error: err.message });
       });
-    return () => { cancelled = true; };
-  }, []);
+    load(true);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [request]);
 
   const openPicker = useCallback(() => setPickerOpen(true), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
@@ -107,7 +119,7 @@ export function useLauncherUser() {
   );
 
   return {
-    users, currentUser: stored.id, identityStale,
+    users, currentUser: stored.id, identityStale, rosterStatus, retryRoster,
     pickerOpen, openPicker, closePicker, pickUser,
   };
 }

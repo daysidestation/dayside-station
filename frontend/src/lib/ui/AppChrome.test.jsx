@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { AppChrome } from './AppChrome.jsx';
+import { AppChrome, DaysideWordmark } from './AppChrome.jsx';
 
 const tabs = [
   { id: 'today', label: 'Today', icon: <svg data-testid="i1" /> },
@@ -9,6 +9,13 @@ const tabs = [
 ];
 
 describe('AppChrome', () => {
+  it('keeps the current view heading alongside a persistent app brand', () => {
+    render(<AppChrome brand={<DaysideWordmark app="Auto" />} title="Garage" />);
+    const header = screen.getByRole('banner');
+    expect(header.textContent).toContain('Dayside Auto');
+    expect(screen.getByRole('heading', { name: 'Garage', level: 1 })).toBeTruthy();
+  });
+
   it('renders title, tabs, children; marks the active tab', () => {
     render(
       <AppChrome title="Health" tabs={tabs} activeTab="today" onTabChange={() => {}}>

@@ -170,6 +170,19 @@ export function PipManager({ config: screenPipConfig, children }) {
     }, 300);
   }, [state, clearTimer, dismissOverlay]);
 
+  // Revoked content must disappear immediately, including the retained
+  // reference behind a promoted overlay. The fullscreen host owns that slot.
+  const drop = useCallback(Component => {
+    if (contentRef.current?.Component !== Component) return;
+    clearTimer();
+    clearTimeout(dismissAnimRef.current);
+    dismissAnimRef.current = null;
+    contentRef.current = null;
+    setAnimating(false);
+    setContent(null);
+    setState('idle');
+  }, [clearTimer]);
+
   // Keep ref in sync for timer callback
   dismissRef.current = dismiss;
 
@@ -195,8 +208,8 @@ export function PipManager({ config: screenPipConfig, children }) {
   const hasPip = state !== 'idle';
 
   const ctx = useMemo(() => ({
-    show, dismiss, promote, state, hasPip, registerSlot, unregisterSlot,
-  }), [show, dismiss, promote, state, hasPip, registerSlot, unregisterSlot]);
+    show, dismiss, drop, promote, state, hasPip, registerSlot, unregisterSlot,
+  }), [show, dismiss, drop, promote, state, hasPip, registerSlot, unregisterSlot]);
 
   // Compute corner-mode position/size styles
   const pipStyle = useMemo(() => {

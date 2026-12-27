@@ -15,17 +15,18 @@ export function screenPairs(devices = {}) {
   });
 }
 
-export function createScreenPairs({ configService, deviceService, activityService, sessions, reports, eventBus, logger }) {
+export function createScreenPairs({ grants, configService, deviceService, activityService, sessions, reports, eventBus, logger }) {
   const service = new ScreenPairService({
+    grants,
     pairs: () => screenPairs(configService.getHouseholdDevices()?.devices),
     readPower: async id => (await deviceService.get(id)?.getState())?.power?.displays,
     readReport: id => reports.latest(id),
     activitiesOf: id => activityService.current(id).activities,
     companion: () => configService.getHouseholdAppConfig(null, 'media')?.companion ?? null,
     nameOf: id => configService.getDeviceConfig(id)?.name ?? id,
-    onLead(id, { lead, other }) {
+    onLead(id, { tv, lead, other, epoch, revision, ready }) {
       reports.nudge(id);
-      eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { lead, other });
+      eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { tv, lead, other, epoch, revision, ready });
     },
     sessions, logger, scheduler: new NodeApplicationScheduler(),
   });

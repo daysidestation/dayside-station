@@ -43,6 +43,25 @@ describe('useScreenSubscriptions', () => {
     );
   }
 
+  it('blocks piano opens and dismissals at the deadline without pausing unrelated events', () => {
+    let current = true;
+    const config = {
+      midi: { response: { overlay: 'piano' }, dismiss: { event: 'end' } },
+      camera: { response: { overlay: 'camera' } },
+    };
+    widgetRegistry.get.mockReturnValue(FakePiano);
+    renderSubscriptions(config, { canOpenPiano: () => current });
+    current = false;
+    act(() => {
+      capturedCallback({ topic: 'midi', event: 'start' });
+      capturedCallback({ topic: 'midi', event: 'end' });
+      capturedCallback({ topic: 'camera' });
+    });
+    expect(showOverlay).toHaveBeenCalledTimes(1);
+    expect(showOverlay.mock.calls[0][1].topic).toBe('camera');
+    expect(dismissOverlay).not.toHaveBeenCalled();
+  });
+
   it('subscribes to topics declared in config', () => {
     const config = {
       midi: {
@@ -203,6 +222,30 @@ describe('useScreenSubscriptions', () => {
       capturedCallback({ topic: 'fitness', event: 'session_start' });
     });
     expect(showOverlay).not.toHaveBeenCalled();
+  });
+
+  it.each(['expired', 'replaced', 'same widget reopened', 'current'])('checks the original and reset timers when %s', (reason) => {
+    vi.useFakeTimers();
+    try {
+      for (const reset of [false, true]) {
+        const config = { midi: { on: { event: 'start' }, response: { overlay: 'piano' }, dismiss: { inactivity: 5 } } };
+        let live = true;
+        const canOpenPiano = () => live;
+        const { rerender, unmount } = renderHook(options =>
+          useScreenSubscriptions(config, showOverlay, dismissOverlay, widgetRegistry, { canOpenPiano, ...options }));
+        act(() => capturedCallback({ topic: 'midi', event: 'start' }));
+        const props = showOverlay.mock.calls.at(-1)[1];
+        rerender({ fullscreenComponent: FakePiano, fullscreenIdentity: { props } });
+        if (reset) act(() => capturedCallback({ topic: 'midi', event: 'note' }));
+        if (reason === 'expired') live = false;
+        if (reason === 'replaced') rerender({ fullscreenComponent: () => null });
+        if (reason === 'same widget reopened') rerender({ fullscreenComponent: FakePiano, fullscreenIdentity: { props: {} } });
+        act(() => vi.advanceTimersByTime(5000));
+        expect(dismissOverlay).toHaveBeenCalledTimes(reason === 'current' ? 1 : 0);
+        unmount();
+        dismissOverlay.mockClear();
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it('handles inactivity dismiss timer', () => {
@@ -437,6 +480,21 @@ describe('useScreenSubscriptions', () => {
       expect(capturedFilter).toBeNull();
       rerender({ paused: false });
       expect(capturedFilter).toEqual(['midi']);
+    });
+
+    it('catching up: opens nothing meanwhile, then what was last asked for, once and only if it is recent', () => {
+      vi.useFakeTimers({ now: 1_000_000 });
+      const { rerender } = mount({ paused: true, catchUp: true });
+      const press = (event = 'session_start') => act(() => capturedCallback({ topic: 'midi', event }));
+      const resume = () => { showOverlay.mockClear(); rerender({ paused: false, catchUp: true }); const { length } = showOverlay.mock.calls; rerender({ paused: true, catchUp: true }); return length; };
+      press();
+      press('note_off');
+      expect(showOverlay).not.toHaveBeenCalled();
+      expect([resume(), resume()]).toEqual([1, 0]);
+      press();
+      vi.advanceTimersByTime(16_000);
+      expect(resume()).toBe(0);
+      vi.useRealTimers();
     });
 
     it('closes what a topic opened', () => {

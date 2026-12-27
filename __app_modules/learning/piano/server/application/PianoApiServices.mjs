@@ -124,6 +124,20 @@ export class PianoCompositionService {
   }
 }
 
+// A Learn outcome is never a second, independent POST on a paired station.
+// Validate the exact evidence the immutable attempt store will receive.
+export function pairedEvidence(userId, { attemptId, attempt, coachEvent }) {
+  if (typeof attemptId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(attemptId)
+      || attempt?.attempt_id !== attemptId || coachEvent?.event?.id !== attemptId
+      || coachEvent.event.type !== 'outcome' || coachEvent.event.profileId !== userId
+      || (attempt.user_id != null && attempt.user_id !== userId)
+      || attempt.purpose !== 'practice' || typeof attempt.activity_id !== 'string' || !attempt.activity_id.trim()
+      || !['completed', 'timeout'].includes(attempt.status) || !validateAssessment(attempt).valid) {
+    throw Object.assign(new Error('Invalid paired assessment'), { status: 400 });
+  }
+  return { ...attempt, user_id: userId, trust_source: 'client-midi' };
+}
+
 export class PianoAttemptService {
   constructor({ store = null, createId, userDirectory, clock, logger = console }) {
     if (!clock?.now) throw new TypeError('PianoAttemptService requires clock');

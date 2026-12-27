@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 // useEdgeHold.js — the board's lowest and highest keys, held together.
 //
 // In Sheet Music on the office screen this is the one gesture that is not
@@ -15,6 +16,7 @@ const EMPTY = new Map();
  * Returns `{ holding }`, true while a hold is counting (for the hold ring).
  */
 export default function useEdgeHold({ activeNotes, low, high, holdMs = 2000, enabled = true, onHold }) {
+  const { isCurrent } = usePianoOwnership();
   const live = activeNotes instanceof Map ? activeNotes : EMPTY;
   const both = enabled && Number.isFinite(low) && Number.isFinite(high) && low !== high && live.has(low) && live.has(high);
   const anyDown = live.has(low) || live.has(high);
@@ -29,9 +31,9 @@ export default function useEdgeHold({ activeNotes, low, high, holdMs = 2000, ena
   const counting = both && !fired;
   useEffect(() => {
     if (!counting) return undefined;
-    const timer = setTimeout(() => { setFired(true); onHoldRef.current?.(); }, holdMs);
+    const timer = setTimeout(() => { if (!isCurrent()) return; setFired(true); onHoldRef.current?.(); }, holdMs);
     return () => clearTimeout(timer);
-  }, [counting, holdMs]);
+  }, [counting, holdMs, isCurrent]);
 
   return { holding: counting };
 }

@@ -108,3 +108,21 @@ describe('useLauncherUser remembered identity', () => {
     expect(result.current.identityStale).toBe(false);
   });
 });
+
+it('retries a failed roster lookup without losing the confirmed player', async () => {
+  const { DaysideAPI } = await import('../../../../../../frontend/src/lib/api.mjs');
+  DaysideAPI.mockRejectedValueOnce(new Error('offline'));
+  const { result } = renderHook(() => useLauncherUser({ learnerId: 'test-user', studyDay: '2026-12-27' }));
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(result.current).toMatchObject({ users: ROSTER, currentUser: 'test-user', rosterStatus: 'ready' });
+});
+
+it('can reload an empty roster from the keyboard', async () => {
+  h.roster = [];
+  const { result } = renderHook(() => useLauncherUser());
+  await act(async () => {});
+  expect(result.current.rosterStatus).toBe('empty');
+  h.roster = ROSTER;
+  await act(async () => result.current.retryRoster());
+  expect(result.current.users).toEqual(ROSTER);
+});

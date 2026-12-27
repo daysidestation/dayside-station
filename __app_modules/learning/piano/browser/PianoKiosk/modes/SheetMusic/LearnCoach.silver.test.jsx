@@ -1,3 +1,4 @@
+import { PianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +40,24 @@ describe('Silver in LearnCoach', () => {
     record: vi.fn(), selectTask: vi.fn(), setAside: vi.fn(() => new Promise(() => {})), retry: vi.fn(), recoveryData: vi.fn(), ...extra });
   const apply = (state, plan, task, result, dayKey = '2026-11-18') => applyCoachEvent(state, { id: result.assessmentId, type: 'outcome', task, result }, { plan, now: `${dayKey}T12:00:00Z`, dayKey });
 
+  it.each([true, false])('checks the grant before sounding and cancels booked tones on cleanup (live %s)', async (live) => {
+    vi.useFakeTimers();
+    const plan = planOf([seg('a', 0, 3), seg('b', 4, 7)]);
+    let current = true;
+    const cancel = vi.fn();
+    const view = render(<PianoOwnership.Provider value={{ isCurrent: () => current }}>
+      <LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments[0]} />
+    </PianoOwnership.Provider>);
+    pickCheck();
+    await finish(clean('ownership'));
+    current = live;
+    if (live) h.chime.mockReturnValueOnce({ cancel });
+    act(() => vi.advanceTimersByTime(1300));
+    expect(h.chime).toHaveBeenCalledTimes(live ? 1 : 0);
+    view.unmount();
+    expect(cancel).toHaveBeenCalledTimes(live ? 1 : 0);
+  });
+
   it('lets a set be chosen: the Silver check runs with hints off', () => {
     mount(); pickCheck();
     expect(h.lab.coachingTask).toMatchObject({ assist: 'none', skill: 'silver' });
@@ -67,7 +86,7 @@ describe('Silver in LearnCoach', () => {
     expect(parseInt(tile.style.getPropertyValue('--turn-delay'), 10)).toBeGreaterThan(1000);
     expect(h.chime).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1300));
-    expect(h.chime).toHaveBeenCalledWith({ level: 'silver', piece: false });
+    expect(h.chime).toHaveBeenCalledWith({ level: 'silver', piece: false }, expect.any(Function));
     expect(onPassageChange).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(PASSAGE_CEREMONY_MS));
     expect(onPassageChange).toHaveBeenCalledWith('b');
@@ -96,7 +115,7 @@ describe('Silver in LearnCoach', () => {
     expect(delays[0]).toBeLessThan(delays[1]); expect(delays[1]).toBeLessThan(delays[2]);
     expect(ceremony().querySelector('.gate-ceremony__behind').textContent).toBe('NextGo for Gold');
     act(() => vi.advanceTimersByTime(PASSAGE_CEREMONY_MS + 200));
-    expect(h.chime).toHaveBeenCalledWith({ level: 'silver', piece: true });
+    expect(h.chime).toHaveBeenCalledWith({ level: 'silver', piece: true }, expect.any(Function));
     expect(onBack).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(PIECE_CEREMONY_MS - PASSAGE_CEREMONY_MS));
     expect(onBack).toHaveBeenCalledTimes(1); expect(onPassageChange).not.toHaveBeenCalled();

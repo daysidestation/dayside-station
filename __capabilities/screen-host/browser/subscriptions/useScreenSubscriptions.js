@@ -8,6 +8,9 @@ function logger() {
   return _logger;
 }
 
+/** How old an event heard while paused may be and still be opened. */
+const MISSED_MS = 15_000;
+
 /**
  * useScreenSubscriptions - Processes YAML subscription config into live WS listeners.
  *
@@ -35,10 +38,11 @@ function logger() {
  * @param {object} widgetRegistry - From getWidgetRegistry()
  * @param {object} options - Optional config
  * @param {boolean} options.paused - Hear nothing, and close what a subscription opened (this screen is not in charge)
+ * @param {boolean} options.catchUp - While paused, still listen, and open what was last asked for as soon as the pause ends
  * @param {Function|null} options.fullscreenComponent - What the fullscreen slot holds, so only a subscription's own is closed
  * @param {boolean} options.hasOverlay - Whether an overlay is currently active (for guard checks)
  */
-export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null } = {}) {
+export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, catchUp = false, fullscreenComponent, fullscreenIdentity, canOpenPiano = null } = {}) {
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
@@ -48,6 +52,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (!subscriptions || typeof subscriptions !== 'object') return [];
     return Object.entries(subscriptions).map(([topic, cfg]) => ({
       topic,
+      presentations: new WeakSet(),
       onEvent: cfg?.on?.event ?? null,
       overlay: cfg?.response?.overlay ?? null,
       mode: cfg?.response?.mode ?? 'fullscreen',
@@ -82,6 +87,26 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     };
   }, []);
 
+  const fullscreenRef = useRef(fullscreenComponent);
+  fullscreenRef.current = fullscreenComponent;
+  const identityRef = useRef(fullscreenIdentity);
+  identityRef.current = fullscreenIdentity;
+
+  const scheduleDismiss = useCallback(entry => {
+    const { topic, overlay, mode, dismissInactivity } = entry;
+    clearTimeout(inactivityTimers.current[topic]);
+    inactivityTimers.current[topic] = setTimeout(() => {
+      delete inactivityTimers.current[topic];
+      if (overlay === 'piano' && canOpenPiano && !canOpenPiano()) return;
+      if (mode === 'fullscreen') {
+        if (fullscreenRef.current !== undefined && fullscreenRef.current !== widgetRegistry.get(overlay)) return;
+        // A command may have replaced this subscription with the same widget.
+        if (identityRef.current !== undefined && !entry.presentations.has(identityRef.current?.props)) return;
+      }
+      dismissOverlay(mode);
+    }, dismissInactivity * 1000);
+  }, [canOpenPiano, widgetRegistry, dismissOverlay]);
+
   const handleMessage = useCallback((data) => {
     const eventName = data?.event ?? data?.data?.event ?? data?.type ?? null;
     const messageTopic = data?.topic ?? null;
@@ -93,6 +118,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
       if (messageTopic !== entry.topic) continue;
 
       matched = true;
+      if (entry.overlay === 'piano' && canOpenPiano && !canOpenPiano()) continue;
 
       // Check dismiss event first
       if (entry.dismissEvent && eventName === entry.dismissEvent) {
@@ -112,11 +138,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
 
       // Reset inactivity timer on any message from this topic (not just trigger events)
       if (entry.dismissInactivity != null && inactivityTimers.current[entry.topic]) {
-        clearTimeout(inactivityTimers.current[entry.topic]);
-        inactivityTimers.current[entry.topic] = setTimeout(() => {
-          dismissOverlay(entry.mode);
-          delete inactivityTimers.current[entry.topic];
-        }, entry.dismissInactivity * 1000);
+        scheduleDismiss(entry);
       }
 
       // Guard check — skip if condition not met
@@ -166,7 +188,9 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
       } else {
         logger().info('subscription.show-overlay', { topic: entry.topic, overlay: entry.overlay, mode: entry.mode, event: eventName });
         if (entry.mode === 'fullscreen') openedRef.current = Component;
-        showOverlay(Component, { ...data, onClose: dismissFn, onSessionEnd: dismissFn }, {
+        const props = { ...data, onClose: dismissFn, onSessionEnd: dismissFn };
+        entry.presentations.add(props);
+        showOverlay(Component, props, {
           mode: entry.mode,
           priority: entry.priority,
           timeout: entry.timeout,
@@ -174,14 +198,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
 
         // Start inactivity timer if configured
         if (entry.dismissInactivity != null && entry.dismissInactivity > 0) {
-          // Clear any existing timer for this topic
-          if (inactivityTimers.current[entry.topic]) {
-            clearTimeout(inactivityTimers.current[entry.topic]);
-          }
-          inactivityTimers.current[entry.topic] = setTimeout(() => {
-            dismissOverlay(entry.mode);
-            delete inactivityTimers.current[entry.topic];
-          }, entry.dismissInactivity * 1000);
+          scheduleDismiss(entry);
         }
       }
     }
@@ -189,12 +206,19 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (!matched) {
       logger().debug('subscription.no-match', { messageTopic, event: eventName, registeredTopics: entriesRef.current.map(e => e.topic) });
     }
-  }, [showOverlay, dismissOverlay, widgetRegistry]);
+  }, [showOverlay, dismissOverlay, widgetRegistry, canOpenPiano, scheduleDismiss]);
+
+  useEffect(() => {
+    if (!canOpenPiano || canOpenPiano()) return;
+    for (const entry of entries) {
+      if (entry.overlay !== 'piano') continue;
+      clearTimeout(inactivityTimers.current[entry.topic]);
+      delete inactivityTimers.current[entry.topic];
+    }
+  }, [canOpenPiano, entries]);
 
   // Paused: whatever these topics opened goes, and nothing else does (a player that a command started stays).
   const openedRef = useRef(null);
-  const fullscreenRef = useRef(fullscreenComponent);
-  fullscreenRef.current = fullscreenComponent;
   useEffect(() => {
     if (!paused) return;
     Object.values(inactivityTimers.current).forEach(clearTimeout);
@@ -203,10 +227,34 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     openedRef.current = null;
   }, [paused, dismissOverlay]);
 
+  const missed = useRef(null); // { data, at }: the last event heard while paused that would have opened something
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const hear = useCallback((data) => {
+    // A TV may lead before the previous piano has finished teardown.
+    const awaitsGrant = catchUp && canOpenPiano && !canOpenPiano()
+      && entriesRef.current.some(entry => entry.topic === data?.topic && entry.overlay === 'piano');
+    if (!pausedRef.current && !awaitsGrant) { handleMessage(data); return; }
+    const event = data?.event ?? data?.data?.event ?? data?.type ?? null;
+    for (const entry of entriesRef.current) {
+      if (entry.topic !== data?.topic) continue;
+      if (entry.dismissEvent && event === entry.dismissEvent) missed.current = null;
+      else if (!entry.onEvent || event === entry.onEvent || (entry.alsoOnEvent && event === entry.alsoOnEvent)) missed.current = { data, at: Date.now(), overlay: entry.overlay };
+    }
+  }, [handleMessage, catchUp, canOpenPiano]);
+  useEffect(() => {
+    if (!catchUp) missed.current = null;
+    if (paused) return;
+    const last = missed.current;
+    if (last?.overlay === 'piano' && canOpenPiano && !canOpenPiano()) return;
+    missed.current = null;
+    if (last && Date.now() - last.at < MISSED_MS) handleMessage(last.data);
+  }, [paused, handleMessage, catchUp, canOpenPiano]);
+
   // Subscribe to all relevant topics (single subscription)
   useWebSocketSubscription(
-    topics.length > 0 && !paused ? topics : null,
-    handleMessage,
-    [handleMessage]
+    topics.length > 0 && (!paused || catchUp) ? topics : null,
+    hear,
+    [hear]
   );
 }

@@ -1,3 +1,5 @@
+import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
+import { grantHeaders } from './pairedPracticeClient.js';
 // usePracticeRecord.js — follows usePianoPreferences' load/gate/optimistic-PUT idiom.
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
@@ -39,6 +41,7 @@ export function compatibleLearnPassages(learn = {}, plan = {}) {
  * endpoint also serves game sessions whose server policy may allow a guest.
  */
 export default function usePracticeRecord({ scoreId, fingerprint }) {
+  const { grant, isCurrent } = usePianoOwnership();
   const { currentUser } = usePianoUser();
   const key = useMemo(() => practiceKeyOf(scoreId), [scoreId]);
   const [record, setRecord] = useState({});
@@ -76,9 +79,9 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
   }, [currentUser, key]);
 
   const put = useCallback((patch) => {
-    if (!isPersistentUser(currentUser)) return;
-    DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, patch, 'PUT').catch(() => {});
-  }, [currentUser, key]);
+    if (!isCurrent() || !isPersistentUser(currentUser)) return;
+    DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, patch, 'PUT', ...(grant ? [{ headers: grantHeaders(grant) }] : [])).catch(() => {});
+  }, [currentUser, key, grant, isCurrent]);
 
   /** One completed, non-voided gate cycle: attempts for every measure in the
    *  range; a pass wherever the cycle logged no wrong for that measure. */
@@ -118,9 +121,10 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
    * failed write. The tier best is still recordTierBest's job.
    */
   const recordPolishRun = useCallback(async (run) => {
-    if (!isPersistentUser(currentUser)) return null;
+    if (!isCurrent() || !isPersistentUser(currentUser)) return null;
     try {
-      const res = await DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, { fingerprint: fpRef.current, polishRun: run }, 'PUT');
+      const res = await DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, { fingerprint: fpRef.current, polishRun: run }, 'PUT', ...(grant ? [{ headers: grantHeaders(grant) }] : []));
+      if (!isCurrent()) return null;
       const reward = res?.polishReward ?? null;
       // The reward answers what the piece now holds, so the board shows a new diamond at once.
       if (reward?.diamond === true) setPolishAwards({ diamond: true });
@@ -130,7 +134,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
         metronome: run?.metronome ?? null, status: error?.status ?? null, error: error?.message ?? String(error) });
       return null;
     }
-  }, [currentUser, key]);
+  }, [currentUser, key, grant, isCurrent]);
 
   /** Bank one complete passage take into the config-defined Learn ladder. */
   const recordLearnRep = useCallback(({
@@ -180,8 +184,9 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
   /** Persist portable assessment evidence alongside the compact frontier. */
   const recordAssessmentAttempt = useCallback(async (attempt, { keepalive = false } = {}) => {
     if (!isPersistentUser(currentUser)) return { ok: false, skipped: 'guest' };
-    return pianoAttemptClient.record(currentUser, attempt, { keepalive });
-  }, [currentUser]);
+    if (!isCurrent()) return { ok: false, skipped: 'expired' };
+    return pianoAttemptClient.record(currentUser, attempt, { keepalive, ...(grant && { headers: grantHeaders(grant) }) });
+  }, [currentUser, grant, isCurrent]);
 
   // `persistent` is exposed so a CALLER can log why a write was skipped: from
   // outside the hook, a guest (nothing can ever persist) and a run that simply

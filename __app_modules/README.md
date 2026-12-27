@@ -4,7 +4,7 @@ Browse by purpose, then work inside the application that owns the feature.
 
 | Category | Applications |
 | --- | --- |
-| [Learning](learning/) | [School](learning/school/), [Piano](learning/piano/) |
+| [Learning](learning/) | [School](learning/school/), [Piano](learning/piano/), [Study](learning/study/) |
 | [Games](games/) | [Arcade](games/arcade/), [Chess](games/chess/), [Emulator](games/emulator/), [Party games](games/party-games/) |
 | [Wellness](wellness/) | [Fitness](wellness/fitness/), [Health](wellness/health/), [Nutribot](wellness/nutribot/), [Recording](wellness/recording/docs/display.md) |
 | [Media](media/) | [Art](media/art/), [Feed](media/feed/), [Livestream](media/livestream/), [Media](media/media/), [NewsReporter](media/newsreporter/) |

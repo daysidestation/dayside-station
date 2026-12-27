@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import BlackScene from '../widgets/BlackScene.jsx';
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
 import {screenActionActivity} from './supervisionScope.mjs';
@@ -1166,9 +1167,10 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome, removeBackdrop]);
 
   // --- Overlay: show a registered widget by name ---
+  const { isCurrent: canOpenPiano } = usePianoOwnership();
   const handleDisplayOverlay = useCallback((payload) => {
     const { overlayId } = payload || {};
-    if (!overlayId) return;
+    if (!overlayId || (overlayId === 'piano' && !canOpenPiano())) return;
     const Component = getWidgetRegistry().get(overlayId);
     if (!Component) {
       logger().warn('action.overlay.notFound', { overlayId });
@@ -1176,7 +1178,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     }
     logger().info('action.overlay.show', { overlayId });
     showOverlay(Component, {}, { mode: 'fullscreen' });
-  }, [showOverlay]);
+  }, [showOverlay, canOpenPiano]);
 
   // `display` with `stay`: the picture becomes what this screen shows whenever nothing is open on it.
   // `show` closes what is open once the picture is drawn; `under` leaves it alone.
