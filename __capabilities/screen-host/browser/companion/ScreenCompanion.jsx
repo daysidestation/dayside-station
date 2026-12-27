@@ -12,6 +12,29 @@ const NO_CONFIG = Object.freeze({});
 /** What the terminal reads off the page: `dark` turns the display off, `mirror` starts the copy of the other screen. */
 const MARKS = { off: 'dark', mirror: 'mirror' };
 
+/** The views are drawn at this size, in CSS pixels, and fitted to the screen's page, whatever its own size is. */
+const STAGE = { width: 1920, height: 1080 };
+
+function Stage({ children }) {
+  const ref = useRef(null);
+  const [fit, setFit] = useState(null);
+  useLayoutEffect(() => {
+    const page = ref.current.parentElement;
+    const read = () => {
+      const { clientWidth: width, clientHeight: height } = page;
+      if (!width || !height) return;
+      const scale = Math.min(width / STAGE.width, height / STAGE.height);
+      setFit(`translate(${(width - STAGE.width * scale) / 2}px, ${(height - STAGE.height * scale) / 2}px) scale(${scale})`);
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} className="screen-companion__stage" style={{ ...STAGE, transform: fit ?? undefined }}>{children}</div>;
+}
+
 /** No sound while the other screen is in charge. The level itself, which the station keeps, is not touched. */
 function useSilence(silent) {
   useEffect(() => {
@@ -93,9 +116,11 @@ export function ScreenCompanion({ pair, follow = null, live = null }) {
   const Live = live?.[activity.name];
   return (
     <div className="screen-companion" data-testid="screen-companion" data-view={view}>
-      {view === 'follow' ? <follow.Component place={activity.place} />
-        : view === 'live' ? <Live />
-          : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
+      <Stage>
+        {view === 'follow' ? <follow.Component place={activity.place} />
+          : view === 'live' ? <Live />
+            : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
+      </Stage>
     </div>
   );
 }
