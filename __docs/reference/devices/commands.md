@@ -29,6 +29,8 @@ and timer in its package, and whatever the package's parts found, such as `tv-li
 `reload` and `restart` are refused with `in_use`, and say why, when any of these is true:
 
 - the screen is making sound, or something is playing on it
+- a document, a game or a picture is open on it, however long ago somebody last touched it. An app that is merely
+  running does not count, and neither does what has ended
 - somebody touched it in the last five minutes
 - its page logged piano playing, keypad presses, playback or a workout in the last five minutes
 - the station cannot tell

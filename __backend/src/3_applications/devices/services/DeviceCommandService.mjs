@@ -39,7 +39,8 @@ export class DeviceCommandService {
    * @param {object} deps.reports DeviceReportService
    * @param {{ performAction(id, action, params, by), getScreenshot(id) }} [deps.remote]
    * @param {(deviceId: string) => boolean} [deps.isRemote]
-   * @param {(deviceId: string) => { state: string, title: string|null }|null} [deps.nowPlaying]
+   * @param {(deviceId: string) => { state: string, title: string|null }|null} [deps.nowPlaying] what is on that
+   *   somebody would lose: `showing` is a document, a game or a picture that is open. Null for an app merely running
    * @param {(deviceId: string, sinceMs: number) => Promise<string|null>} deps.lastUse what somebody last did on it in
    *   that time, in words, or null. Throws when that cannot be read.
    */
@@ -68,6 +69,7 @@ export class DeviceCommandService {
     if (use?.lastInputAt && now - Date.parse(use.lastInputAt) < IN_USE_MS) return 'Somebody touched it in the last five minutes';
     const playing = this.#nowPlaying(deviceId);
     if (playing?.state === 'playing') return `It is playing ${playing.title ?? 'something'}`;
+    if (playing?.state === 'showing') return `${playing.title ?? 'Something'} is open on it`;
     try {
       const done = await this.#lastUse(deviceId, IN_USE_MS);
       return done ? `In the last five minutes: ${done}` : null;

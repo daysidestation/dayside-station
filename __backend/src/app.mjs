@@ -474,7 +474,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { createDeviceRegistry, nowOn } from '#composition/modules/deviceRegistry.mjs';
+import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
@@ -5300,7 +5300,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
-  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService, readNow,
+  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
+    readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceId),
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,

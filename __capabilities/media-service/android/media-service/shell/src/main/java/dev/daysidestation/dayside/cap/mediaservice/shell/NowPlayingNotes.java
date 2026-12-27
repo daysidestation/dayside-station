@@ -34,6 +34,8 @@ final class NowPlayingNotes {
                         if ("local".equals(target)) PlaySource.mark(PlaySource.UI, "mini-bar");
                         p.play();
                     }
+                    @Override public boolean canPlayPause() { return !(p instanceof ScreenPlayer) || ((ScreenPlayer) p).takesPlayPause(); }
+
                     @Override public void next() {
                         // First: a list of one on repeat has itself as its next item, which Media3 then does not send.
                         if (nextSong(p)) ((ScreenPlayer) p).nextSong();

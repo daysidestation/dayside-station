@@ -355,8 +355,9 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
           if (!isAuthorized()) return;
           fetchedFromApi = true;
           newQueue = response.items.map(item => ({ ...item, ...itemOverrides, guid: guid() }));
-          // A document has no tracks, so its queue is empty; it is still something to open.
-          if (play && newQueue.length === 0 && await isDocument(contentRef, queueFetchTimeoutMs)) {
+          // A document has no tracks, so its queue is empty; it is still something to open. It comes as a queue
+          // too: the first play-now on a screen with no player open is mounted as one.
+          if (newQueue.length === 0 && await isDocument(contentRef, queueFetchTimeoutMs)) {
             if (!isAuthorized()) return;
             newQueue = [{ ...sourceObj, guid: guid() }];
           }

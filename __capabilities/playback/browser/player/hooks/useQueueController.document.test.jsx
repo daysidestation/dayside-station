@@ -35,11 +35,15 @@ describe('useQueueController: an item with an empty queue', () => {
     await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
   });
 
-  it('closes an empty playlist without asking what it is', async () => {
+  it('treats what a screen with no player open is sent the same way: a document opens, an empty playlist closes', async () => {
     answer(() => ({ format: 'readable_paged' }));
     const clear = vi.fn();
+    const { result } = renderHook(() => useQueueController({ queue: { contentId: 'komga:book', page: 91 }, clear }));
+    await waitFor(() => expect(result.current.playQueue).toHaveLength(1));
+    expect(result.current.playQueue[0]).toMatchObject({ contentId: 'komga:book', page: 91 });
+    expect(clear).not.toHaveBeenCalled();
+    answer(() => ({ format: null }));
     renderHook(() => useQueueController({ queue: { contentId: 'plex:list' }, clear }));
     await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
-    expect(DaysideAPI.mock.calls.some(([path]) => path.startsWith('api/v1/play/'))).toBe(false);
   });
 });
