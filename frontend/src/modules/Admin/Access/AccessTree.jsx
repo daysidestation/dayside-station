@@ -6,12 +6,12 @@ import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, linkTo } from './accessLinks.js';
+import { linkTo } from './accessLinks.js';
 import { endpoints, httpRequest } from './endpoints.js';
 import { ACCESS_WORD, AccessProblem, EntityLink, OperationLink, soft } from './EntityPage.jsx';
 import { useBuiltInGives } from './builtInGives.js';
 import { branchesFirst, buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
-import { reasonText, useAccessRead } from './useAccessModel.js';
+import { reasonText, treePath, useAccessRead, useTreeOutline } from './useAccessModel.js';
 import { API_PAGE, COMMON, HEADING, LOG_NAME, TREE, WORD, capital } from './words.js';
 
 const stored = name => {
@@ -82,6 +82,18 @@ export const TreeFigure = ({ value, label }) => (
   <span className={`access-tree__figure${value ? '' : ' access-tree__figure--zero'}`} data-label={label}>{value == null ? '…' : value.toLocaleString()}</span>
 );
 
+// A deep link may open far below the fold. Move just the adjacent list,
+// only when the selection appears outside it. Keep the page and focus still.
+function revealSelection(row) {
+  const pane = row?.closest('.access-pane--tree:not(.access-pane--page)');
+  if (!pane || !pane.clientHeight || pane.contains(document.activeElement)) return;
+  const bounds = pane.getBoundingClientRect();
+  const target = (row.querySelector('a[aria-current="page"]') ?? row).getBoundingClientRect();
+  if (target.top < bounds.top || target.bottom > bounds.bottom) {
+    pane.scrollTop += target.top - bounds.top - (pane.clientHeight - target.height) / 2;
+  }
+}
+
 /**
  * Nested rows: the one tree of the Admin access pages. A branch is a button that
  * opens it; what a row shows beside its name is the caller's: `branchCells(node)`
@@ -93,14 +105,26 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
   const { isOpen, toggle, held = null, branchCells, leafRow, inside = null, lead = null, nameOf = null, onPick = null, current = null, isCurrentLeaf = null } = rows;
   return <ul className="access-tree__rows" onKeyDown={depth === 0 ? treeKeyDown : undefined}>{nodes.map(node => {
     const indent = { '--depth': depth };
-    if (node.leaf) return <li key={node.key} className={`access-tree__row access-tree__row--leaf${isCurrentLeaf?.(node) ? ' access-tree__row--current' : ''}`} style={indent}>{leafRow(node, under)}</li>;
+    if (node.leaf) {
+      const selected = isCurrentLeaf?.(node);
+      return <li key={node.key} ref={selected ? revealSelection : null}
+        className={selected ? 'access-tree__row access-tree__row--leaf access-tree__row--current' : 'access-tree__row access-tree__row--leaf'}
+        style={indent}>{leafRow(node, under)}</li>;
+    }
     const open = isOpen(node.key);
+    // Touch users can explore a branch without leaving the list. Prefixes
+    // without their own page need only the one full-width button.
+    const split = onPick && (rows.hasPage?.(node) ?? true);
+    const arrow = <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />;
     // Where a row has a page of its own, opening it shows that page; the row closes only when it is the page already shown.
     // A row with no page of its own opens and closes; one whose page is already shown closes; one just chosen stays open.
-    const press = () => { const answer = onPick?.(node); if (answer !== false || !open) toggle(node.key); };
+    const press = () => { if (!split || onPick(node) !== false || !open) toggle(node.key); };
     return <li key={node.key}>
-      <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}${current === node.key ? ' access-tree__row--current' : ''}`} style={indent}>
+      <div className={`access-tree__row${split ? ' access-tree__row--split' : ''}${node.group ? ' access-tree__row--group' : ''}${current === node.key ? ' access-tree__row--current' : ''}`} style={indent}>
         {lead?.(node)}
+        {split && <UnstyledButton className="access-tree__toggle" aria-expanded={open}
+          aria-label={TREE.toggle(node.label, open)} disabled={Boolean(held?.(node.key))}
+          onClick={() => toggle(node.key)}>{arrow}</UnstyledButton>}
         <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} aria-current={current === node.key ? 'true' : undefined} onClick={press}
           onKeyDown={event => {
             if (event.key === 'Enter') { event.preventDefault(); press(); }
@@ -108,7 +132,7 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
             // A row the page keeps open (it leads to what is shown) cannot close: Left then goes to the branch above it.
             if ((event.key === 'ArrowRight' && !open) || (event.key === 'ArrowLeft' && open && !held?.(node.key))) { event.preventDefault(); event.stopPropagation(); toggle(node.key); }
           }}>
-          <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
+          {!split && arrow}
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.group && <DomainIcon id={node.key} />}{node.label}</span>
           {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}
         </UnstyledButton>
@@ -210,7 +234,7 @@ function PaneLeaf({ to, id, under = '', current = false, label, children = null 
  * what is under it; nothing is paged.
  */
 export default function PermissionTree({ query = '', pane = null }) {
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
+  const { data, error, reload } = useTreeOutline('permission');
   const words = useMemo(() => wordsOf(query), [query]);
   const given = useBuiltInGives(data);
   const tree = useMemo(() => (given ? buildPermissionTree(given, words) : []), [given, words]);
@@ -263,7 +287,6 @@ export default function PermissionTree({ query = '', pane = null }) {
   </div>;
 }
 
-const queryString = params => new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null)).toString();
 const NOUN = TREE.noun;
 // With a filter on, a service opens by itself only while the matches are few enough to read.
 const OPENS_ITSELF_UP_TO = 150;
@@ -307,7 +330,7 @@ function PaneRequests({ node, selected }) {
 
 /** One service's operations, read when the service is opened and filed by path prefix. */
 function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
-  const path = ACCESS_API + '/operation-tree?' + queryString({ channel, query, group: node.groupId, service: node.service, rows: 1 });
+  const path = treePath({ channel, query, group: node.groupId, service: node.service, rows: 1 });
   const { data, error, reload } = useAccessRead(path, 'operations');
   const nested = useMemo(() => (data ? buildOperationTree(data.items, node.key) : []), [data, node.key]);
   // The path rows above the API whose page is open stay open.
@@ -330,11 +353,12 @@ function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
  * service's operations are read when it is opened.
  */
 export function OperationTree({ channel = 'http', query = '', pane = null }) {
-  const read = useAccessRead(ACCESS_API + '/operation-tree?' + queryString({ channel, query }), 'operations');
+  const read = useTreeOutline('operation', channel, query);
   const { error, reload } = read;
   // While a narrower outline is read, the last one of this channel stays, so the tree does not blink between letters.
   const last = useRef(null);
-  if (read.data) last.current = { channel, data: read.data };
+  if (error) last.current = null;
+  else if (read.data) last.current = { channel, data: read.data };
   const data = read.data ?? (last.current?.channel === channel ? last.current.data : null);
   const filtering = wordsOf(query).length > 0;
   const groupsOpen = useMemo(() => (data?.groups ?? []).map(group => group.id), [data]);
@@ -373,7 +397,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     leafRow: node => (pane ? <PaneRequests node={node} selected={pane.leaf} /> : <OperationLeaf node={node} />),
     ...(pane ? { current: pane.at, isCurrentLeaf: node => node.requests ? node.requests.some(row => row.id === pane.leaf) : node.leaf.id === pane.leaf,
       // A group and a service have a page; a path prefix inside a service only opens.
-      onPick: node => (node.group || node.service ? pane.onPick(node) : undefined),
+      hasPage: node => Boolean(node.group || node.service), onPick: pane.onPick,
       branchCells: node => <TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /> } : {}),
   };
   rows.inside = (node, depth) => (node.service ? <ServiceRows node={node} depth={depth} channel={channel} query={query} rows={rows} leaf={pane?.leaf ?? null} /> : null);

@@ -165,7 +165,9 @@ it('shows the permissions as one tree, filtered by what the address says', () =>
   open('/admin/access/permissions');
   expect(within(page()).getByRole('status').textContent).toBe(`${fixtureModel.counts.permissions} permissions in 6 groups`);
   expect(within(page()).queryByRole('button', { name: 'Next' })).toBeNull();
-  expect(within(page()).getAllByRole('button', { expanded: false })).toHaveLength(6);
+  const closed = within(page()).getAllByRole('button', { expanded: false });
+  expect(closed.filter(button => button.classList.contains('access-tree__name'))).toHaveLength(6);
+  expect(closed.filter(button => button.classList.contains('access-tree__toggle'))).toHaveLength(6);
   expect(asked()).toContain('api/v1/admin/access/permission-tree');
   expect(within(page()).getByRole('searchbox').getAttribute('placeholder')).toBe('Filter permissions');
   cleanup();

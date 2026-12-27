@@ -4,14 +4,14 @@ import { Button, NativeSelect, SegmentedControl, TextInput } from '@mantine/core
 import { IconSearch } from '@tabler/icons-react';
 import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, linkTo } from './accessLinks.js';
+import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, linkTo, listTo } from './accessLinks.js';
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
 import { endpoints } from './endpoints.js';
 import { AccessProblem, EntityLink, OperationLink, Section, softId } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
 import { useBuiltInGives } from './builtInGives.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
-import { useAccessEntity, useAccessRead } from './useAccessModel.js';
+import { treePath, useAccessRead, useTreeOutline } from './useAccessModel.js';
 import { useAccessShell, useSettled } from './accessShell.js';
 import { CHANNEL_MANY, COMMON, KIND, LOG_NAME, PLACE, TREE, WARN, capital, counted } from './words.js';
 
@@ -19,7 +19,7 @@ const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase())
 const leavesOf = node => (node.leaf ? [node.leaf] : node.children.flatMap(leavesOf));
 const find = (nodes, key) => { for (const node of nodes) { if (node.key === key) return node; const below = node.children ? find(node.children, key) : null; if (below) return below; } return null; };
 const typeOf = params => API_TYPES.find(entry => entry.type === params.get('type')) ?? API_TYPES[0];
-const channelOf = (kind, params) => (kind === 'view' ? 'spa' : typeOf(params).channel);
+export const channelOf = (kind, params) => (kind === 'view' ? 'spa' : typeOf(params).channel);
 /** The address of a branch's page: the list of its kind, at that place in the tree. */
 export const branchTo = (kind, key, type = null) => LIST_PATH[kind] + '?' + new URLSearchParams({ ...(type && type !== 'http' ? { type } : {}), at: key });
 
@@ -33,46 +33,53 @@ export function shownTo(kind, show, { type = null, at = null } = {}) {
   return LIST_PATH[kind] + (tail ? '?' + tail : '');
 }
 
-/**
- * The tree of a kind standing beside the page of what is chosen in it: the
- * names and one count. A branch opens its page at `?at=`; a permission, an API
- * or a view opens its own address, and stays marked here.
- */
-export function TreePane({ kind, leaf = null, page = false }) {
-  const [params] = useSearchParams();
+const withFilter = (to, text) => text ? to + (to.includes('?') ? '&' : '?') + new URLSearchParams({ q: text }) : to;
+
+/** The same outline stands beside the selected page, or alone on a phone. */
+export function TreePane({ kind, leaf = null, page = false, channel: selected = null, service = null }) {
+  const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [text, setText] = useState(params.get('q') ?? '');
-  // The address can name what to look for (the bar's "see all"): the box follows it. The tree is asked once typing pauses.
-  const asked = params.get('q') ?? '';
-  useEffect(() => { setText(asked); }, [asked]);
-  const sought = useSettled(text.trim());
-  // An API's own page does not say its type in the address: the API does.
-  const entity = useAccessEntity('operation', kind === 'permission' ? null : leaf);
   const onList = pathname.replace(/\/+$/, '') === LIST_PATH[kind];
-  const [chosen, setChosen] = useState(null);
-  const type = leaf ? (API_TYPES.find(entry => entry.channel === entity.data?.channel)?.type ?? chosen ?? 'http') : onList ? typeOf(params).type : chosen ?? 'http';
-  const channel = kind === 'view' ? 'spa' : API_TYPES.find(entry => entry.type === type).channel;
+  const asked = onList ? params.get('q') ?? '' : null;
+  const [text, setText] = useState(asked ?? '');
+  // Detail URLs have no query of their own. Keep the current filter beside
+  // them and take it from the address on Back, including on a narrow screen.
+  useEffect(() => { if (asked !== null) setText(asked); }, [asked]);
+  const sought = useSettled(text.trim());
+  useEffect(() => {
+    if (asked === null || sought === asked || sought !== text.trim()) return;
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (sought) next.set('q', sought); else next.delete('q');
+      return next;
+    }, { replace: true });
+  }, [sought]); // eslint-disable-line react-hooks/exhaustive-deps
+  const channel = selected ?? channelOf(kind, params);
+  const type = API_TYPES.find(entry => entry.channel === channel)?.type ?? 'http';
   const at = onList ? params.get('at') : null;
-  const pane = { closed: page, at, leaf, service: leaf ? entity.data?.serviceId ?? null : null, onPick: node => { if (onList && at === node.key) return true; navigate(branchTo(kind, node.key, kind === 'operation' ? type : null)); return false; } };
+  const pane = { closed: page, at, leaf, service, onPick: node => {
+    if (onList && at === node.key) return true;
+    navigate(withFilter(branchTo(kind, node.key, kind === 'operation' ? type : null), text.trim()));
+    return false;
+  } };
   const what = lower(kind === 'operation' ? CHANNEL_MANY[channel] : KIND[kind].many);
-  return <nav className={`access-pane access-pane--tree${page ? ' access-pane--page' : ''}`} aria-label={KIND[kind].many}>
+  return <nav className={'access-pane access-pane--tree' + (page ? ' access-pane--page' : '')} aria-label={KIND[kind].many}>
     {!page && <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{KIND[kind].many}</Link>
     </div>}
-    <TextInput className="access-pane__filter" size="xs" type="search" aria-label={TREE.filter(what)} placeholder={TREE.filter(what)}
-      leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />
-    {kind !== 'permission' && <div className="access-pane__narrow">
+    <div className="access-pane__filters">
+      <TextInput className="access-pane__filter" size="xs" type="search" aria-label={TREE.filter(what)} placeholder={TREE.filter(what)}
+        leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />
       {kind === 'operation' && <NativeSelect className="access-pane__type" size="xs" aria-label={TREE.typeOfApi} value={type}
         data={API_TYPES.map(entry => ({ value: entry.type, label: entry.channel === 'http' ? TREE.overHttp : CHANNEL_MANY[entry.channel] }))}
-        onChange={event => { const next = event.currentTarget.value; setChosen(next); navigate(LIST_PATH.operation + (next === 'http' ? '' : '?type=' + next)); }} />}
-      {/* How each is protected: the answer to "which of these need nothing at all". */}
-      <NativeSelect className="access-pane__show" size="xs" aria-label={TREE.show} value={onList ? showOf(params) ?? '' : ''}
+        onChange={event => navigate(listTo(kind, { q: text.trim(), type: event.currentTarget.value }))} />}
+      {kind !== 'permission' && <NativeSelect className="access-pane__show" size="xs" aria-label={TREE.show} value={onList ? showOf(params) ?? '' : ''}
         data={[{ value: '', label: TREE.showAll(what) }, ...SHOWS.map(value => ({ value, label: TREE.shown[value] }))]}
-        onChange={event => navigate(shownTo(kind, event.currentTarget.value || null, { type: kind === 'operation' ? type : null, at: leaf ? null : at }))} />
-    </div>}
+        onChange={event => navigate(withFilter(shownTo(kind, event.currentTarget.value || null, { type: kind === 'operation' ? type : null, at }), text.trim()))} />}
+    </div>
     {kind === 'permission' ? <PermissionTree query={sought} pane={pane} />
-      : (!leaf || entity.data || entity.error) && <OperationTree key={channel} channel={channel} query={sought} pane={pane} />}
+      : <OperationTree key={channel} channel={channel} query={sought} pane={pane} />}
   </nav>;
 }
 
@@ -131,7 +138,7 @@ const WHOLE_UP_TO = 60;
 const wholeRows = (node, depth = 0) => node.children.flatMap(child => (child.leaf ? [{ child, depth }] : [{ child, depth }, ...wholeRows(child, depth + 1)]));
 
 function PermissionBranch({ at }) {
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
+  const { data, error, reload } = useTreeOutline('permission');
   const policy = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const given = useBuiltInGives(data);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
@@ -216,7 +223,6 @@ function PermissionBranch({ at }) {
   </div>;
 }
 
-const query = params => new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
 // One row per permission decision. Subsequent methods share the visible path
 // of the first row but every link still announces the complete request.
 function OperationTableRows({ items, children }) {
@@ -229,10 +235,9 @@ function OperationTableRows({ items, children }) {
   )));
 }
 
-const treePath = params => ACCESS_API + '/operation-tree?' + query(params);
 function OperationBranch({ at, channel, kind }) {
   const [groupId, service = null] = at.split('/');
-  const outline = useAccessRead(treePath({ channel }), 'operations');
+  const outline = useTreeOutline(kind, channel);
   const rows = useAccessRead(treePath({ channel, group: groupId, service, rows: 1 }), 'operations');
   const group = outline.data?.groups?.find(entry => entry.id === groupId);
   const items = rows.data?.items ?? [];
@@ -300,7 +305,7 @@ function useGroupRows(channel, groups, service = null) {
 /** The rows of a tree in one state (`?show=`): every API or view that is open to anyone, say, under the group it is filed in. */
 function ShownPage({ kind, channel, show, at }) {
   const [groupId = null, service = null] = at ? at.split('/') : [];
-  const outline = useAccessRead(treePath({ channel }), 'operations');
+  const outline = useTreeOutline(kind, channel);
   const groups = useMemo(() => catalogGroups(outline.data?.groups).filter(group => !groupId || group.id === groupId), [outline.data, groupId]);
   const { rows, readers, done } = useGroupRows(channel, groups, service);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
@@ -338,15 +343,13 @@ function ShownPage({ kind, channel, show, at }) {
 const FEW_SHOWN = 12;
 /** What stands beside a tree when nothing in it is chosen: what these are, and what each group holds. */
 function TreeSummary({ kind, channel }) {
-  const permissions = useAccessRead(kind === 'permission' ? `${ACCESS_API}/permission-tree` : null, LOG_NAME.permissions);
-  const operations = useAccessRead(kind === 'permission' ? null : treePath({ channel }), 'operations');
-  const given = useBuiltInGives(permissions.data);
+  const { data, error, reload } = useTreeOutline(kind, channel);
+  const given = useBuiltInGives(kind === 'permission' ? data : null);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
-  const groups = useMemo(() => catalogGroups(operations.data?.groups), [operations.data]);
+  const groups = useMemo(() => kind === 'permission' ? [] : catalogGroups(data?.groups), [kind, data]);
   const { rows, readers } = useGroupRows(channel, groups);
-  const error = permissions.error ?? operations.error;
-  if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={permissions.error ? permissions.reload : operations.reload} />;
+  if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
   const number = value => <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value == null ? '…' : value.toLocaleString()}</td>;
   // How many of each group stand in each state, each count the way to its list. Counted from the rows, a group at a time.
   const state = (group, show) => {
@@ -368,7 +371,7 @@ function TreeSummary({ kind, channel }) {
         <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.key)}><DomainIcon id={group.key} />{group.label}</Link></th>
         {number(group.stats.permissions)}{number(group.stats.sensitive)}{ROLE_ORDER.map(role => <React.Fragment key={role}>{number(group.stats[role])}</React.Fragment>)}{number(group.stats.operations)}
       </tr>)}</tbody>
-    </table> : operations.data?.groups?.length > 0 && <table className="access-index access-branch__table">
+    </table> : data?.groups?.length > 0 && <table className="access-index access-branch__table">
       <thead><tr><th scope="col">{TREE.groups}</th><th scope="col" className="access-index__number">{TREE.column.services}</th><th scope="col" className="access-index__number">{CHANNEL_MANY[channel]}</th>
         {SHOWS.map(show => <th key={show} scope="col" className="access-index__number">{TREE.shown[show]}</th>)}</tr></thead>
       <tbody>{groups.map(group => <tr key={group.id}>
@@ -378,7 +381,7 @@ function TreeSummary({ kind, channel }) {
         {SHOWS.map(show => <React.Fragment key={show}>{state(group, show)}</React.Fragment>)}
       </tr>)}</tbody>
       {/* The whole tree, each figure the way to its list. */}
-      <tfoot><tr><th scope="row">{TREE.showAll(lower(CHANNEL_MANY[channel]))}</th><td /><td className="access-index__number">{operations.data.total.toLocaleString()}</td>
+      <tfoot><tr><th scope="row">{TREE.showAll(lower(CHANNEL_MANY[channel]))}</th><td /><td className="access-index__number">{data.total.toLocaleString()}</td>
         {SHOWS.map(show => { const value = all(show); return <td key={show} className={`access-index__number${value ? '' : ' access-index__quiet'}`}>
           {value == null ? '…' : value ? <Link to={shownTo(kind, show, { type })}>{value.toLocaleString()}</Link> : 0}</td>; })}</tr></tfoot>
     </table>}
@@ -397,7 +400,7 @@ export function BranchPage({ kind, back = false }) {
   const channel = channelOf(kind, params);
   const type = typeOf(params).type;
   const show = kind === 'permission' ? null : showOf(params);
-  const listed = kind === 'operation' && type !== 'http' ? LIST_PATH[kind] + '?type=' + type : LIST_PATH[kind];
+  const listed = listTo(kind, { q: params.get('q'), type });
   return <div className="access access--entity access--branch">
     {back && <p className="access-branch__back"><Link to={listed}>{TREE.back(kind)}</Link></p>}
     {show && <ShownPage key={`${channel} ${show} ${at ?? ''}`} kind={kind} channel={channel} show={show} at={at} />}

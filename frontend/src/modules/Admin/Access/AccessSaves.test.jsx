@@ -175,6 +175,7 @@ it('reads the summary once more, and only once, when the policy beside it is new
   const row = () => document.querySelector('.access-index a[href="/admin/access/person/adult-three"]').closest('tr').textContent;
   expect(row()).toContain('1 role');
   expect(row()).not.toContain('Helper');
+  expect(screen.queryByRole('link', { name: 'New group' })).toBeNull();
   expect(asked(MODEL)).toBe(2);
   await settle(LONG);
   expect(asked(MODEL)).toBe(2);
@@ -351,8 +352,8 @@ it('reads again after a save what it changes, and only that', async () => {
   await settle(LONG);
   const again = api.mock.calls.map(([path]) => path).filter(path => !path.includes('/refusals'));
   expect([...new Set(again)].sort()).toEqual([POLICY, historyOf('person', 'adult-three'), `${POLICY}/membership`, MODEL, `${POLICY}/principals/person/adult-three?sources=branch`].sort());
-  // The policy twice: for the page, and for the groups in the pane beside it.
-  expect(again.length).toBeLessThanOrEqual(7);
+  // The page and pane read separately. The people and groups within the pane share one policy.
+  expect(again.length).toBeLessThanOrEqual(6);
 });
 
 it.each([
@@ -938,3 +939,135 @@ it('leaves Off its own words, and locks nothing for it', async () => {
   expect(respond.mock.calls).toHaveLength(sent);
   expect(button('Make an administrator').disabled).toBe(false);
 });
+
+async function wideCatalog(check) {
+  const original = window.matchMedia;
+  window.matchMedia = () => ({ matches: true, media: '', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  window.sessionStorage.clear();
+  try {
+    await check();
+  } finally {
+    window.matchMedia = original;
+    window.sessionStorage.clear();
+  }
+}
+
+it.each([
+  ['APIs', 'apis', 'media.queue', 'media.queue.get', 'media.queue.post'],
+  ['Views', 'views', 'browser.media', 'browser.media', 'browser.media.detail'],
+])('keeps the %s outline, query and focus while each selection is read once', (title, list, query, first, second) => wideCatalog(async () => {
+    await open('/admin/access/' + list + '?q=' + query);
+    const tree = () => screen.getByRole('navigation', { name: title }).querySelector('.access-tree');
+    const outline = tree();
+    const before = () => api.mock.calls.filter(([path]) => path.startsWith(POLICY + '/operation-tree?')).map(([path]) => path);
+    const initial = before();
+    const anchor = id => outline.querySelector('a[href="/admin/access/operation/' + id + '"]');
+    const scroll = outline.closest('nav');
+    scroll.scrollTop = 187;
+    for (const id of [first, second]) {
+      const path = POLICY + '/operations/' + id;
+      let release;
+      forced[path] = () => new Promise(resolve => { release = () => resolve(structuredClone(answer(path).body)); });
+      const link = anchor(id);
+      link.focus();
+      await click(link);
+      expect(asked(path)).toBe(1);
+      expect(tree()).toBe(outline);
+      expect(document.activeElement).toBe(link);
+      expect(screen.queryByRole('heading', { name: answer(path).body.operation })).toBeNull();
+      await act(async () => { release(); });
+      await settle(1000);
+      expect(tree()).toBe(outline);
+      expect(anchor(id)).toBe(link);
+      expect(link.getAttribute('aria-current')).toBe('page');
+      expect(document.activeElement).toBe(link);
+      expect(pane(title).getByRole('searchbox').value).toBe(query);
+      expect(scroll.scrollTop).toBe(187);
+      expect(before()).toEqual(initial);
+      expect(asked(path)).toBe(1);
+    }
+}));
+
+
+it.each([['people', POLICY], ['roles', POLICY], ['services', POLICY + '/system']])(
+  'starts both reads for %s together and waits for the summary before showing any rows', async (list, other) => {
+    let release;
+    forced[MODEL] = () => new Promise(resolve => { release = () => resolve(structuredClone(currentModel())); });
+    await open('/admin/access/' + list);
+    expect(asked(MODEL)).toBe(1);
+    expect(asked(other)).toBe(1);
+    expect(document.querySelector('.access-index tbody')).toBeNull();
+    await act(async () => { release(); });
+    await settle(1000);
+    expect(document.querySelector('.access-index tbody')).toBeTruthy();
+    expect(asked(MODEL)).toBe(1);
+    expect(asked(other)).toBe(1);
+  },
+);
+
+it('keeps the latest API selected if an earlier answer arrives last, and rereads a failed selection on Retry', () => wideCatalog(async () => {
+    const first = POLICY + '/operations/media.queue.get';
+    const second = POLICY + '/operations/media.queue.post';
+    let release;
+    forced[first] = () => new Promise(resolve => { release = () => resolve(structuredClone(answer(first).body)); });
+    forced[second] = () => { throw refusal(503); };
+    await open('/admin/access/apis?q=media.queue');
+    const nav = screen.getByRole('navigation', { name: 'APIs' });
+    const outline = nav.querySelector('.access-tree');
+    const get = within(nav).getByRole('link', { name: 'GET /api/v1/media/queue' });
+    const post = within(nav).getByRole('link', { name: 'POST /api/v1/media/queue' });
+    await click(get);
+    expect(asked(first)).toBe(1);
+    await click(post);
+    await settle(LONG);
+    expect(nav.querySelector('.access-tree')).toBe(outline);
+    const read = asked(second);
+    expect(read).toBeGreaterThan(0);
+    delete forced[second];
+    await click(button('Retry'));
+    const heading = name => screen.getByRole('heading', { name, level: 1 });
+    expect(heading('POST /api/v1/media/queue')).toBeTruthy();
+    expect(asked(second)).toBe(read + 1);
+    await act(async () => { release(); });
+    await settle(LONG);
+    expect(nav.querySelector('.access-tree')).toBe(outline);
+    expect(heading('POST /api/v1/media/queue')).toBeTruthy();
+    expect(post.getAttribute('aria-current')).toBe('page');
+    expect(get.hasAttribute('aria-current')).toBe(false);
+    expect(asked(second)).toBe(read + 1);
+    // Return to a successful read too. Its earlier answer must never be reused.
+    delete forced[first];
+    await click(get);
+    expect(asked(first)).toBe(2);
+    expect(heading('GET /api/v1/media/queue')).toBeTruthy();
+}));
+
+it('waits for an operation deep link to identify its tree before fetching the outline', () => wideCatalog(async () => {
+  const path = POLICY + '/operations/browser.media.detail';
+  let finish;
+  forced[path] = () => new Promise(resolve => { finish = () => resolve(structuredClone(answer(path).body)); });
+  const requests = () => api.mock.calls.map(([p]) => p).filter(p => p.startsWith(POLICY + '/operation-tree?'));
+  await open('/admin/access/operation/browser.media.detail');
+  expect(asked(path)).toBe(1);
+  expect(requests()).toEqual([]);
+  await act(async () => { finish(); });
+  await settle();
+  expect(asked(path)).toBe(1);
+  expect(requests().length).toBeGreaterThan(0);
+  expect(requests().every(p => p.includes('channel=spa'))).toBe(true);
+  expect(screen.getByRole('navigation', { name: 'Views' })).toBeTruthy();
+}));
+
+it.each([
+  ['permissions', 'Permissions', 'Money', '/permission-tree'],
+  ['apis', 'APIs', 'Media', '/operation-tree?channel=http'],
+  ['views', 'Views', 'Media', '/operation-tree?channel=spa'],
+])('shares one outline between the %s tree and its summary or branch', (list, title, group, path) => wideCatalog(async () => {
+  await open('/admin/access/' + list);
+  const tree = screen.getByRole('navigation', { name: title });
+  expect(asked(POLICY + path)).toBe(1);
+  await click(within(tree).getByRole('button', { name: group }));
+  expect(at()).toContain('?at=');
+  expect(asked(POLICY + path)).toBe(1);
+  expect(screen.getByRole('navigation', { name: title })).toBe(tree);
+}));

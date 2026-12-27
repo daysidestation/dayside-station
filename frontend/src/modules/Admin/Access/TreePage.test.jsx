@@ -271,3 +271,40 @@ it('keeps each permission with its method when several methods have the same add
   expect(get.closest('table').textContent).not.toContain('/api/v1/');
   expect([...get.closest('table').querySelectorAll('.access-request__path')].filter(element => element.textContent === '/media/queue')).toHaveLength(1);
 });
+
+it.each([
+  ['APIs', 'apis', 'Media', 'media'],
+  ['Views', 'views', 'Media', 'media'],
+  ['Permissions', 'permissions', 'Money', 'finance'],
+])('lets a phone expand a branch in %s in place or open its page by name', (title, list, domain, branch) => {
+  room(false);
+  const start = '/admin/access/' + list;
+  open(start);
+  const tree = pane(title);
+  const control = name => tree.getByRole('button', { name });
+  fireEvent.click(control('Collapse ' + domain));
+  expect(address()).toBe(start);
+  expect(tree.queryByRole('button', { name: branch })).toBeNull();
+  const disclosure = control('Expand ' + domain);
+  disclosure.focus();
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(disclosure);
+  expect(address()).toBe(start);
+  expect(control(branch)).toBeTruthy();
+  fireEvent.keyDown(disclosure, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(control(branch));
+  fireEvent.click(control(branch));
+  expect(address()).toMatch(new RegExp('^' + start + '\\?at='));
+});
+
+it('lets a phone reach all the methods with only the disclosures, leaving the address alone', () => {
+  room(false);
+  open('/admin/access/apis');
+  const tree = pane('APIs');
+  fireEvent.click(tree.getByRole('button', { name: 'Expand media' }));
+  expect(address()).toBe('/admin/access/apis');
+  fireEvent.click(tree.getByRole('button', { name: '/media/queue' }));
+  expect(tree.getByRole('link', { name: 'POST /api/v1/media/queue' })).toBeTruthy();
+  expect(address()).toBe('/admin/access/apis');
+});

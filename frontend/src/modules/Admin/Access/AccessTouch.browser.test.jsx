@@ -26,12 +26,12 @@ afterAll(async () => { await browser?.close(); }, 60000);
  * `::before`/`::after` adds. Returns the ones under `least` px, the pairs that meet, and the ones where a tap inside
  * the area lands on something else. Self-contained, so that it can be handed to `page.evaluate`.
  */
-function tapAreas({ least = 44 } = {}) {
+function tapAreas({ least = 44, include = '' } = {}) {
   const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck, .access-tree-about__list';
   const wanted = [`.access :is(${ROWS}) :is(a, button)`, '.access .access-through .mantine-SegmentedControl-label', '.access .access-tree__tick input:not(:disabled)',
     '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock, .access-head__edit) button',
     '.access :is(.access__section-link, .access-list__new, .access-filters__clear)'].join(', ');
-  const targets = [...new Set(document.querySelectorAll(wanted))].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.mantine-Select-root, .mantine-MultiSelect-root, .access__pager'));
+  const targets = [...new Set(document.querySelectorAll(include ? wanted + ', ' + include : wanted))].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.mantine-Select-root, .mantine-MultiSelect-root, .access__pager'));
   const anchorOf = e => { let at = e; while (at && getComputedStyle(at).position === 'static') at = at.parentElement; return at ?? document.documentElement; };
   const area = e => {
     const own = e.getBoundingClientRect();
@@ -241,5 +241,73 @@ it.each([1440, 390, 320])('says of the id of a new role on one line at %i px, be
     expect(await lines()).toEqual({ says: 'The id is made from the name.', lines: 1 });
     await field.fill('Night watch');
     expect(await lines()).toEqual({ says: 'Its id will be night-watch and never changes.', lines: 1 });
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390, 600, 1440])('gives every API method its own target and a readable path at %i px', async width => {
+  const page = await open('/apis?q=media.queue', width);
+  try {
+    const tree = page.locator('.access-pane--tree');
+    const get = tree.getByRole('link', { name: 'GET /api/v1/media/queue', exact: true });
+    const post = tree.getByRole('link', { name: 'POST /api/v1/media/queue', exact: true });
+    await get.waitFor();
+    expect(await tree.locator('.access-request__path').allTextContents()).toEqual(['/media/queue', '/media/queue/:id']);
+    const widths = await tree.locator('.access-request__method').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+    expect(widths).toHaveLength(7);
+    expect(new Set(widths).size).toBe(1);
+    const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-pane--tree :is(.access-tree__row a, .access-tree__row button, .access-tree__control)' });
+    expect(count).toBeGreaterThanOrEqual(7);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+    await post.tap();
+    await page.locator('h1[aria-label="POST /api/v1/media/queue"]').waitFor();
+    if (width === 1440) expect(await post.getAttribute('aria-current')).toBe('page');
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390, 600, 1440])('aligns the Views filter and selector within their own pane at %i px', async width => {
+  const page = await open('/views', width);
+  try {
+    const nav = page.locator('.access-pane--tree');
+    const search = await nav.locator('input[type="search"]').boundingBox();
+    const select = await nav.locator('select').boundingBox();
+    expect(Math.min(search.height, select.height)).toBeGreaterThanOrEqual(44);
+    if (width === 600) expect(Math.abs(search.y - select.y)).toBeLessThan(1);
+    if (Math.abs(search.y - select.y) > 1) {
+      expect(Math.abs(search.width - select.width)).toBeLessThan(1);
+      expect(Math.abs(search.x - select.x)).toBeLessThan(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await page.close(); }
+}, 60000);
+
+it('shows the selected method on a deep link, and holds the side list still between adjacent methods', async () => {
+  const page = await open('/operation/media.queue.get', 1440);
+  try {
+    const tree = page.locator('.access-pane--tree');
+    const get = tree.getByRole('link', { name: 'GET /api/v1/media/queue', exact: true });
+    const post = tree.getByRole('link', { name: 'POST /api/v1/media/queue', exact: true });
+    const pane = await tree.boundingBox();
+    const current = await get.boundingBox();
+    expect(current.y).toBeGreaterThanOrEqual(pane.y);
+    expect(current.y + current.height).toBeLessThanOrEqual(pane.y + pane.height);
+    const top = await tree.evaluate(el => el.scrollTop);
+    await post.click();
+    await page.locator('h1[aria-label="POST /api/v1/media/queue"]').waitFor();
+    expect(await tree.evaluate(el => el.scrollTop)).toBe(top);
+    expect(await post.evaluate(el => document.activeElement === el)).toBe(true);
+  } finally { await page.close(); }
+}, 60000);
+
+it('offers a usable Retry when the API list failed and replaces the error with the real tree', async () => {
+  const page = await open('/apis', 390, false, 'failList');
+  try {
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await retry.waitFor();
+    expect(await page.locator('.access-tree__row').count()).toBe(0);
+    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.evaluate(() => { window.failList = false; });
+    await retry.tap();
+    await page.getByRole('button', { name: 'Station core', exact: true }).waitFor();
+    expect(await retry.count()).toBe(0);
   } finally { await page.close(); }
 }, 60000);

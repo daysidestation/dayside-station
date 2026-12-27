@@ -241,7 +241,7 @@ it('beside a page shows names and one count, marks what is chosen, and tells the
   const { container } = render(inAdmin(<PermissionTree pane={{ at: 'money', leaf: null, onPick: node => { picked.push(node.key); return false; } }} />));
   expect(container.querySelector('.access-tree--pane')).toBeTruthy();
   expect(container.querySelector('.access-tree__head')).toBeNull();
-  const money = screen.getByRole('button', { name: /Money/ });
+  const money = screen.getByRole('button', { name: /^Money/ });
   expect(money.getAttribute('aria-current')).toBe('true');
   expect([...money.closest('.access-tree__row').querySelectorAll('.access-tree__figure')].map(cell => cell.textContent)).toEqual(['24']);
   // Closed and picked: it opens. Open and picked: it stays open, the page changes.

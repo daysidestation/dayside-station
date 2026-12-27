@@ -9,21 +9,22 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import { fixtureModel, policyInOff, policyNow, publishFixture, resetFixtures, seedGroups } from './accessFixtures.js';
+import { currentModel, policyInOff, policyNow, publishFixture, resetFixtures, seedGroups } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess, inAdmin, policyServer } from './accessTestKit.jsx';
 import { summarize } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { choosable, groupIdOf, groupName, madeHere, nameTaken, selfOf } from './groups.js';
 
 const POLICY = 'api/v1/admin/access';
-const SAVED = { 'api/v1/admin/access/model': { ...fixtureModel, policySaved: true, policyRevision: 4 } };
+// Seeding groups advances the policy too. Serve the summary of that revision.
+const savedModel = () => ({ 'api/v1/admin/access/model': currentModel() });
 const HELPERS = 'policy.weekend-helpers';
 beforeEach(() => { Element.prototype.scrollIntoView ??= () => {}; });
 afterEach(() => { cleanup(); respond.mockReset(); resource.mockReset(); resetFixtures(); });
 
 /** The whole view at an address. `server` plays the two routes; what is read comes from the household as it is now. */
 function open(at, { server = policyServer(), overrides = {} } = {}) {
-  resource.mockImplementation(fixtureResource({ ...SAVED, ...overrides }));
+  resource.mockImplementation(fixtureResource({ ...savedModel(), ...overrides }));
   respond.mockImplementation(server);
   return render(inAccess(at));
 }
@@ -392,7 +393,7 @@ it('lets an id break after a dot only, and still reads and copies as the id', ()
 });
 
 it('says one permission for a branch that holds one', () => {
-  resource.mockImplementation(fixtureResource(SAVED));
+  resource.mockImplementation(fixtureResource(savedModel()));
   render(inAdmin(<GivenTree name="one" ids={['media.queue.read', 'school.items.read', 'school.items.write']} />));
   expect([...document.querySelectorAll('.access-tree__figure')].map(figure => `${figure.textContent} ${figure.dataset.label}`)).toEqual(expect.arrayContaining(['1 permission', '2 permissions']));
 });

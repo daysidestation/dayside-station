@@ -779,7 +779,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 .access-request__path { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .access-request__method {
-  flex: none; width: 4.375rem; box-sizing: border-box; display: inline-block;
+  flex: none; width: 3.875rem; box-sizing: border-box; display: inline-block;
   font: 600 0.75rem/1.7 var(--mantine-font-family-monospace); text-align: center;
   color: var(--ds-text-high); background: var(--ds-surface-alt);
   border: 1px solid var(--ds-border); border-radius: 5px;

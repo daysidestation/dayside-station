@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ACCESS_API, apiPathFor } from './accessLinks.js';
 import { isRefusal } from './accessLock.js';
@@ -69,6 +69,22 @@ export const useAccessEntity = (kind, id, options) => useProjection(id ? apiPath
 
 /** Any other read: the policy, the history, the household's places, a tree, a search. `path` null reads nothing. */
 export const useAccessRead = (path, label = LOG_NAME.list, options = undefined) => useProjection(path, label, options);
+
+// The frame owns a single outline while the side list is visible. A filter
+// changes the API request, so that list reads its own matches. Nothing is
+// kept across visits and every read still shares the refusal and save rules.
+export const TreeOutline = createContext(null);
+export const treePath = params => ACCESS_API + '/operation-tree?' +
+  new URLSearchParams(Object.entries(params).filter(([, value]) => value != null && value !== '')).toString();
+
+export function useTreeOutline(kind, channel, query = '') {
+  const shared = useContext(TreeOutline);
+  const permissions = kind === 'permission';
+  const path = !kind ? null : permissions ? ACCESS_API + '/permission-tree' : treePath({ channel, query });
+  const same = path && shared?.path === path;
+  const own = useAccessRead(same ? null : path, permissions ? LOG_NAME.permissions : 'operations');
+  return same ? shared : { ...own, path };
+}
 
 /**
  * What a failed read means to the person looking at it.

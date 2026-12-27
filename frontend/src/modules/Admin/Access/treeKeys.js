@@ -10,7 +10,15 @@ const nameOf = row => (row.querySelector('.access-tree__group-name, .access-tree
 
 export function treeKeyDown(event) {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const at = event.target.closest?.(ROW);
+  // The disclosure and the name are two ways into the same branch.
+  const disclosure = event.target.closest?.('.access-tree__toggle');
+  const at = disclosure ? disclosure.parentElement.querySelector('.access-tree__name') : event.target.closest?.(ROW);
+  if (disclosure && ((event.key === 'ArrowRight' && at.getAttribute('aria-expanded') === 'false')
+    || (event.key === 'ArrowLeft' && at.getAttribute('aria-expanded') === 'true'))) {
+    event.preventDefault();
+    disclosure.click();
+    return;
+  }
   if (!at) return;
   const rows = [...event.currentTarget.querySelectorAll(ROW)];
   const index = rows.indexOf(at);

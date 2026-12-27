@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@mantine/core/styles.css';
+import '../Admin.variables.scss';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
@@ -36,9 +37,12 @@ const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), {
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
+  if (window.failList && pathname.endsWith('/operation-tree')) return json(503, { code: 'unavailable' });
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
   return json(status, twoRoles(found?.index ? twoUnpaired(found) : found));
 };
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
-  {inAccess(at.get('at'))}
+  <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
+    {inAccess(at.get('at'))}
+  </div>
 </AppThemeProvider>);

@@ -6,13 +6,13 @@ import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
-import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
+import { TreeOutline, useAccessEntity, useAccessRead, useSummaryRead, useTreeOutline } from './useAccessModel.js';
 import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
 import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
 import { AccessLock } from './ChangeReview.jsx';
 import { isRefusal, useAccessLock } from './accessLock.js';
-import { TreePane } from './TreePage.jsx';
+import { TreePane, channelOf } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
 export { useAccessShell, useNameOf } from './accessShell.js';
@@ -142,11 +142,11 @@ function ModeMenu({ model }) {
 }
 
 /** The bar inside the Access view: the ten places, the search, the mode. */
-export function AccessBar({ model }) {
+export function AccessBar({ model, treeKind }) {
   const { lock } = useAccessShell();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const current = destinationOf(pathname);
+  const current = treeKind ? FLAT.find(entry => entry.kind === treeKind) : destinationOf(pathname);
   return <div className="access-bar">
     <nav className="access-bar__places" aria-label={OVERVIEW.title}>
       {DESTINATIONS.map((run, index) => <span key={index} className="access-bar__run">
@@ -234,33 +234,49 @@ export default function AccessLayout() {
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
-  // After a handover the places read before are no longer true: only the page that did it stays, or one that holds something typed.
+  return <Shell.Provider value={shell}><AccessBody wide={wide} /></Shell.Provider>;
+}
+
+// The URL of an API and of a browser view is the same kind of URL. Read the
+// selection once inside the lock and share the answer with the detail page.
+// Only navigation coordinates survive a pending selection, never its answer.
+function AccessBody({ wide }) {
+  const location = useLocation();
+  const { model, lock, retry } = useAccessShell();
   const left = Boolean(lock?.handover);
   const stays = !left || lock.at === location.pathname;
   const beside = left ? null : besideOf(location.pathname);
-  const treed = wide && !left ? treeBesideOf(location.pathname) : null;
-  return <Shell.Provider value={shell}>
+  const tree = left ? null : treeBesideOf(location.pathname);
+  const operation = tree?.kind === 'operation' ? tree.leaf : null;
+  const resource = useAccessEntity('operation', operation);
+  const previous = useRef(null);
+  const channel = operation ? resource.data?.channel ?? previous.current?.channel ?? (resource.error ? 'http' : null)
+    : tree && tree.kind !== 'permission' ? channelOf(tree.kind, new URLSearchParams(location.search)) : null;
+  const service = operation ? resource.data?.serviceId ?? (resource.loading ? previous.current?.service : null) : null;
+  const kind = channel === 'spa' ? 'view' : tree?.kind;
+  useEffect(() => {
+    previous.current = channel && !lock ? { channel, service } : null;
+  }, [channel, service, lock]);
+  // A cold link waits for its channel instead of flashing the HTTP tree first.
+  const treed = wide && tree && (!operation || channel);
+  const outline = useTreeOutline(treed ? kind : null, channel);
+  return (
     <div className="access-shell">
-      <AccessBar model={model.data} />
+      <AccessBar model={model} treeKind={kind} />
       {/* With room for both, the list of a kind stays beside whichever of its pages is open. */}
-      <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
-        {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
-        {treed && <TreePaneFor treed={treed} />}
-        {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
-        <div key={location.pathname} className="access-shell__page">
-          <AccessLock lock={lock} onRetry={held.retry} alone={!stays} />
-          {stays && <Outlet />}
+      <TreeOutline.Provider value={outline}>
+        <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
+          {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
+          {treed && <TreePane key={kind} kind={kind} leaf={tree.leaf} channel={channel} service={service} />}
+          {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
+          <div key={location.pathname} className="access-shell__page">
+            <AccessLock lock={lock} onRetry={retry} alone={!stays} />
+            {stays && <Outlet context={operation ? { operation, resource } : null} />}
+          </div>
         </div>
-      </div>
+      </TreeOutline.Provider>
     </div>
-  </Shell.Provider>;
-}
-
-/** The tree beside a page. A view's own page is an operation's address, so the tree is the views' once the page says it is one. */
-function TreePaneFor({ treed }) {
-  const entity = useAccessEntity('operation', treed.kind === 'operation' ? treed.leaf : null);
-  const kind = treed.kind === 'operation' && entity.data?.channel === 'spa' ? 'view' : treed.kind;
-  return <TreePane key={kind} kind={kind} leaf={treed.leaf} />;
+  );
 }
 
 /** An entity address without an id (the kind crumb) opens the list of that kind. */

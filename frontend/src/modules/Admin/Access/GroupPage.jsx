@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, Select, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, GROUPS_PATH, LIST_PATH, NEW_GROUP_PATH, linkTo } from './accessLinks.js';
+import { GROUPS_PATH, LIST_PATH, NEW_GROUP_PATH, linkTo } from './accessLinks.js';
 import EntityPage, { EditSlot, EntityLink, PagedRows, Section, Standing } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
@@ -10,10 +10,9 @@ import { EntityChanges } from './PolicyHistory.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { useAccessShell, useNameOf, useTyped } from './accessShell.js';
 import { cannotGiveGroup, choosable, coveredBy, groupIdOf, groupName, madeHere, nameTaken, roleChoices, roleName, rolesOfGroup } from './groups.js';
-import { useAccessRead } from './useAccessModel.js';
 import { newAssignmentId, usePolicyEditing } from './usePolicyEditing.js';
 import { useNewGroup } from './useNewGroup.js';
-import { COMMON, GROUP, HEADING, INDEX, LOG_NAME, PERSON, VERB, WORD, savedNow } from './words.js';
+import { COMMON, GROUP, HEADING, INDEX, PERSON, VERB, WORD, savedNow } from './words.js';
 import './Access.scss';
 
 /** Whether a person signs in, from the summary's own list; null when it does not say. */
@@ -293,14 +292,13 @@ function GroupTable({ policy, groups }) {
 }
 
 /** The household's groups, under the table of people. Those not made on these pages stand apart, by id. */
-export function GroupsPart() {
+export function GroupsPart({ policy, unread }) {
   const { lock } = useAccessShell();
-  const { data: policy, error } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const part = useRef(null);
   const { hash } = useLocation();
   const read = Boolean(policy);
   useEffect(() => { if (read && hash === GROUPS_PATH.slice(GROUPS_PATH.indexOf('#'))) part.current?.scrollIntoView?.({ block: 'start' }); }, [read, hash]);
-  if (!policy && !error) return null;
+  if (!policy && !unread) return null;
   const groups = policy?.groups ?? [];
   const own = groups.filter(group => madeHere(group.id)), others = groups.filter(group => !madeHere(group.id));
   return <section ref={part} className="access-index__areas access-groups" aria-label={GROUP.many}>
@@ -317,9 +315,8 @@ export function GroupsPart() {
 }
 
 /** The groups in the list beside an open person or group: the names, the open one marked, and the way to a new one. */
-export function GroupsInPane({ current }) {
+export function GroupsInPane({ policy, current }) {
   const { lock } = useAccessShell();
-  const { data: policy } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const groups = policy?.groups ?? [];
   if (!policy || (!groups.length && !policy.canChange)) return null;
   return <div className="access-pane__more" role="group" aria-label={GROUP.many}>

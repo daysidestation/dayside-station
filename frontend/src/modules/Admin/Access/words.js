@@ -176,6 +176,7 @@ export const INDEX = {
 
 /** The trees: Permissions, APIs, Views, and the page of a branch. */
 export const TREE = {
+  toggle: (label, open) => (open ? 'Collapse ' : 'Expand ') + label,
   expandAll: 'Expand all', collapseAll: 'Collapse all', expandGroups: 'Expand groups',
   filter: what => `Filter ${what}`,
   typeOfApi: 'Type of API', overHttp: 'Over HTTP',

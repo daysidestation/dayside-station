@@ -126,39 +126,44 @@ const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: fact
  * policy is the newer one, somebody saved between the two reads, and the summary is read once more.
  */
 function usePolicyOf(wanted, model) {
-  // It follows the summary, not the save: read before the summary was, it would be the newer one and have that read twice.
-  // Retry reads the summary again too, so this comes after it by itself.
-  const { data, reload } = useAccessRead(model && wanted ? ACCESS_API : null, LOG_NAME.policy, { follows: false, reopens: false });
+  // Start the two cold reads together. Refresh existing rows only after the
+  // new summary arrives. If the first summary is still pending there is
+  // no previous revision to compare, so let a save refresh both together.
+  const { data, error, reload } = useAccessRead(wanted ? ACCESS_API : null, LOG_NAME.policy, { follows: !model, reopens: false });
   const { reloadModel } = useAccessShell();
   const beside = useRef(model);
   const corrected = useRef(null);
   const revision = model?.policyRevision ?? null;
   useEffect(() => {
-    if (!model || !wanted) return;
-    if (beside.current && beside.current !== model) reload();
-    beside.current = model;
-  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (wanted && model && beside.current && beside.current !== model) reload();
+    beside.current = wanted ? model : null;
+  }, [model, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   const newer = data && revision !== null && data.revision > revision ? data.revision : null;
   useEffect(() => {
     if (newer === null || corrected.current === newer) return;
     corrected.current = newer;
     reloadModel();
   }, [newer]); // eslint-disable-line react-hooks/exhaustive-deps
-  return data && data.revision === revision ? data : null;
+  // Group names and links must describe the same revision as the people.
+  const policy = data && data.revision === revision ? data : null;
+  return { policy, unread: Boolean(error || (data && !policy)) };
 }
 
 function useIndex(kind, model) {
   // The saved policy fills in what an older summary does not say, and names the roles a person has.
-  const policy = usePolicyOf(kind === 'person' || kind === 'role', model);
+  const { summary, lock } = useAccessShell();
+  const reading = !lock?.handover && (Boolean(model) || !summary?.error);
+  const { policy, unread } = usePolicyOf(reading && (kind === 'person' || kind === 'role'), model);
   // A service's call list is in the answer about what runs without a person.
-  const system = useAccessRead(model && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
+  const system = useAccessRead(reading && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
   const nameOf = useNameOf();
-  return useMemo(() => {
+  const rows = useMemo(() => {
     const given = id => (kind === 'role' ? policy?.roles?.find(role => role.id === id)?.name : null);
     const calls = id => (kind === 'service' ? system.data?.services?.find(entry => entry.id === id)?.calls ?? null : null);
     return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), given(row.id), row.label].find(name => name && name !== row.id) ?? null,
       facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy) }));
   }, [kind, model, policy, system.data, nameOf]);
+  return { rows, policy, unread };
 }
 const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
 const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
@@ -301,7 +306,7 @@ function AreasOf({ rows }) {
 export function IndexPane({ kind, current, group }) {
   const { model, lock } = useAccessShell();
   const [text, setText] = useState('');
-  const rows = useIndex(kind, model);
+  const { rows, policy } = useIndex(kind, model);
   const word = KIND[kind].many;
   const now = Date.now();
   const found = matching(kind, rows, wordsOf(text), now);
@@ -321,7 +326,7 @@ export function IndexPane({ kind, current, group }) {
           <span className={row.name ? 'access-pane__name' : 'access-pane__name access__id'}>{shownName(row)}</span>
           {column?.text(row.facts, now) && <span className={`access-pane__fact${needs(row) ? ' access-pane__fact--needs' : ''}`}>{column.text(row.facts, now)}</span>}
         </Link></li>)}</ul>}
-    {kind === 'person' && <GroupsInPane current={group} />}
+    {kind === 'person' && <GroupsInPane policy={policy} current={group} />}
   </nav>;
 }
 
@@ -331,7 +336,7 @@ export function IndexPage({ kind }) {
   const { data: model, loading, error, reload } = useAccessModel();
   const filter = useFilter();
   const word = KIND[kind].many;
-  const rows = useIndex(kind, model);
+  const { rows, policy, unread } = useIndex(kind, model);
   const unknown = model && model.counts?.[COUNT[kind]] == null;
   const listed = Boolean(model) && !unknown;
   return <div className="access access--list access--index">
@@ -347,7 +352,7 @@ export function IndexPage({ kind }) {
     {Boolean(model) && !error && !unknown && <div className="access-index__frame">
             <div className="access-index__table"><IndexRows kind={kind} rows={rows} words={wordsOf(filter.query)} />
               {kind === 'screen' && <AreasOf rows={rows} />}
-              {kind === 'person' && <GroupsPart />}</div>
+              {kind === 'person' && <GroupsPart policy={policy} unread={unread} />}</div>
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
   </div>;
@@ -360,9 +365,9 @@ export function IndexPage({ kind }) {
  */
 export function CatalogPage({ kind }) {
   const wide = useWide();
-  const filter = useFilter();
+  const [params] = useSearchParams();
   const word = KIND[kind].many;
-  if (wide || filter.params.get('at') || (kind !== 'permission' && filter.params.get('show'))) return <BranchPage kind={kind} back={!wide} />;
+  if (wide || params.get('at') || (kind !== 'permission' && params.get('show'))) return <BranchPage kind={kind} back={!wide} />;
   // On a narrow screen the tree is the page: one line a row, a name opening its own page.
   return <div className="access access--list access--catalog">
     <header className="access-list__head"><h1 className="access__title">{word}</h1></header>

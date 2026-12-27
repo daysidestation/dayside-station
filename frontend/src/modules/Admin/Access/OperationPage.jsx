@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { httpRequest } from './endpoints.js';
 import EntityPage, { EditSlot, EntityLink, LinkRun, Section } from './EntityPage.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
@@ -73,7 +73,10 @@ export function OperationView({ data, model }) {
 
 export default function OperationPage() {
   const { id } = useParams();
-  const resource = useAccessEntity('operation', id);
+  const selection = useOutletContext();
+  const shared = selection?.operation === id ? selection.resource : null;
+  const own = useAccessEntity('operation', shared ? null : id);
+  const resource = shared ?? own;
   return <EntityPage kind={data => channelWord(data.channel)} id={id} resource={resource} title={data => data.operation}
     head={data => ({ ...operationHead(data), edit: <EditSlot reason={WORD.setInCode} /> })}>
     {(data, model) => <OperationView data={data} model={model} />}
