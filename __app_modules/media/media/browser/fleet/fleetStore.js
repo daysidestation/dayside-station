@@ -13,6 +13,13 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
   const allSubs = new Set();
   const deviceSubs = new Map(); // deviceId -> Set<fn>
   const staleTimers = new Map(); // deviceId -> timer
+  // The document open on each device (openDocument.js), from its activities
+  // and not its session. No key: not known. Its own subscriptions, so a page
+  // turn is never taken for a session report.
+  const documents = new Map();
+  const documentSubs = new Map(); // deviceId -> Set<fn>
+  const watched = new Map(); // deviceId -> how many surfaces have it open
+  const watchSubs = new Set();
 
   function notify(deviceId) {
     const entry = byDevice.get(deviceId) ?? null;
@@ -57,6 +64,45 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       if (!deviceSubs.has(deviceId)) deviceSubs.set(deviceId, new Set());
       deviceSubs.get(deviceId).add(fn);
       return () => deviceSubs.get(deviceId)?.delete(fn);
+    },
+
+    getDocument: (deviceId) => documents.get(deviceId),
+
+    subscribeDocument(deviceId, fn) {
+      if (!documentSubs.has(deviceId)) documentSubs.set(deviceId, new Set());
+      documentSubs.get(deviceId).add(fn);
+      return () => documentSubs.get(deviceId)?.delete(fn);
+    },
+
+    /** What an activity read says is open: a document, null for none, undefined when the read failed. */
+    receiveDocument(deviceId, document) {
+      if (document === undefined) {
+        if (!documents.delete(deviceId)) return;
+      } else if (!documents.has(deviceId) || JSON.stringify(documents.get(deviceId)) !== JSON.stringify(document)) {
+        documents.set(deviceId, document);
+      }
+      for (const fn of [...documentSubs.get(deviceId) ?? []]) fn(documents.get(deviceId));
+    },
+
+    /** Another viewer: nothing read for the last one stays. */
+    forgetDocuments() {
+      for (const deviceId of [...documents.keys()]) this.receiveDocument(deviceId, undefined);
+    },
+
+    /** A remote is open on this device: its activities are read without waiting for a turn. */
+    watch(deviceId) {
+      watched.set(deviceId, (watched.get(deviceId) ?? 0) + 1);
+      for (const fn of [...watchSubs]) fn(deviceId);
+      return () => {
+        const left = watched.get(deviceId) - 1;
+        if (left > 0) watched.set(deviceId, left);
+        else watched.delete(deviceId);
+      };
+    },
+    isWatched: (deviceId) => watched.has(deviceId),
+    onWatch(fn) {
+      watchSubs.add(fn);
+      return () => watchSubs.delete(fn);
     },
 
     /** Ingest a DeviceStateBroadcast (§9.7). */

@@ -17,6 +17,7 @@ import { useDevices } from "./useDevices.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
+import { documentOf } from "./openDocument.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useClientIdentity } from "../identity/useClientIdentity.js";
 import { TIMING } from "../constants.js";
@@ -248,7 +249,7 @@ export function FleetProvider({ children }) {
   // an alias while its canonical activity grant is still being resolved.
   const [activityAccess, setActivityAccess] = useState(null);
   const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected,
-    { clientId, onAccess: setActivityAccess });
+    { clientId, onAccess: setActivityAccess, store });
   const value = useMemo(
     () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
     [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
@@ -295,7 +296,7 @@ export function useActivityDirectory(enabled) {
   return enabled ? devices : [];
 }
 
-export function useFleetActivities(devices, connected, { clientId, onAccess } = {}) {
+export function useFleetActivities(devices, connected, { clientId, onAccess, store } = {}) {
   const key = JSON.stringify([...new Set(devices.map(d => d.id))].sort());
   // A 403 belongs to the viewer and target. Reconnecting or rediscovering
   // an alias does not change the viewer's access. Signing in or pairing can.
@@ -303,6 +304,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess } = 
   useEffect(() => subscribeToken(changeSession), []);
   const viewer = useMemo(() => ({ denied: new Set(), empty: new Map() }), [clientId, session]);
   const [frames, setFrames] = useState(null);
+  useEffect(() => () => store?.forgetDocuments(), [viewer, store]);
   const accessListener = useRef(onAccess);
   useEffect(() => { accessListener.current = onAccess; }, [onAccess]);
   useEffect(() => {
@@ -323,6 +325,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess } = 
     const pending = [];
     let running = 0;
     function subscribe(id, revision) {
+      // An open remote does not wait behind the other screens' reads.
+      if (store?.isWatched(id)) { void poll(id, revision); return; }
       pending.push({ id, revision });
       if (running >= 3) return;
       resume();
@@ -339,14 +343,19 @@ export function useFleetActivities(devices, connected, { clientId, onAccess } = 
     async function poll(id, since) {
       let frame;
       let delay = 100;
+      let raced = false;
       try {
         frame = await readActivities(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
+        raced = error.status === 409;
         if (error.status === 403) delay = null;
-        else if (error.status !== 409) delay = [404, 401].includes(error.status) ? 60000 : 5000;
+        else if (!raced) delay = [404, 401].includes(error.status) ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
+      // The screen moved on between the two reads: what was read before stands until the next one.
+      if (raced) { timers.set(id, setTimeout(() => subscribe(id), delay)); return; }
+      store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       setFrames(previous => {
         if (!frame && !previous.activities.has(id)) return previous;
         const activities = new Map(previous.activities);
@@ -364,13 +373,18 @@ export function useFleetActivities(devices, connected, { clientId, onAccess } = 
       }
       timers.set(id, setTimeout(() => subscribe(id, frame?.revision), delay));
     }
+    const offWatch = store?.onWatch((id) => {
+      const at = pending.findIndex((row) => row.id === id);
+      if (at >= 0) subscribe(id, pending.splice(at, 1)[0].revision);
+    });
     publishAccess();
     for (const id of ids) if (!denied.has(id)) subscribe(id);
     return () => {
       controller.abort();
+      offWatch?.();
       timers.forEach(timer => clearTimeout(timer));
     };
-  }, [key, connected, viewer]);
+  }, [key, connected, viewer, store]);
   // Never show the previous viewer's activity while the new effect starts.
   return frames?.viewer === viewer ? frames.activities : viewer.empty;
 }

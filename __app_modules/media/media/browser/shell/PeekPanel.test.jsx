@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { documentOf } from "../fleet/openDocument.js";
+import { readingActivity } from "../fleet/openDocument.testkit.js";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 
 const transport = {
@@ -53,7 +55,8 @@ vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ pop: peekPop, push: peekP
 import { PeekPanel } from "./PeekPanel.jsx";
 
 const emptyFleetEntries = new Map();
-const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetEntries, getEntry: () => null };
+const peekFleetStore = { subscribeAll: () => () => {}, getAll: () => emptyFleetEntries, getEntry: () => null,
+  getDocument: () => state.document, subscribeDocument: () => () => {}, watch: () => () => {} };
 function PeekTestProviders({ deviceId = 'tv-1', extraDevices = [] }) {
   return (
     <FleetContext.Provider value={{ devices: [{ id: 'tv-1', name: 'Office TV', location: 'Office' }, ...extraDevices], store: peekFleetStore }}>
@@ -91,8 +94,10 @@ beforeEach(() => {
 });
 
 describe('PeekPanel with a document open on the screen', () => {
-  const place = { page: 126, pages: [126], pageCount: 128, range: null, zoom: 1, fit: 'page', layout: 'single' };
-  const document = () => ({ ...state.snapshot, state: 'paused', currentItem: { contentId: 'komga:1', title: 'Magazine' }, reading: place });
+  const open = documentOf({ activities: [readingActivity({ pages: [126, 126] })] });
+  const document = () => ({ ...state.snapshot, state: 'paused', currentItem: { contentId: 'komga:1', title: 'Magazine' } });
+  beforeEach(() => { state.document = open; });
+  afterEach(() => { state.document = null; });
 
   it('shows the reading controls in place of the transport row, and the transport row again once it closes', () => {
     const playing = state.snapshot;
@@ -103,6 +108,7 @@ describe('PeekPanel with a document open on the screen', () => {
     expect(screen.queryByTestId('np-seek')).toBeNull();
     expect(screen.getByTestId('peek-status')).toHaveTextContent(/^Reading$/);
     state.snapshot = playing;
+    state.document = null;
     view.rerender(<PeekTestProviders />);
     expect(screen.queryByTestId('reading-controls')).toBeNull();
     expect(screen.getByTestId('np-transport')).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { createFleetStore } from './fleetStore.js';
 import { useFleetSummary } from './useFleetSummary.js';
 import React, { useContext } from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
@@ -535,6 +536,42 @@ describe('per-screen activity reads', () => {
     unmount();
     await act(async () => releases.slice(1).forEach(resolve => resolve(refuse)));
     expect(reads).toHaveLength(4);
+  });
+
+  it('an open remote is read at once, past the limit, and every time after', async () => {
+    vi.useFakeTimers();
+    const store = createFleetStore();
+    const ids = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id: `screen-${id}` }));
+    const reads = [];
+    vi.stubGlobal('fetch', url => {
+      const id = decodeURIComponent(new URL(url).pathname.split('/').at(-2));
+      reads.push(id);
+      return id === 'screen-e' ? Promise.resolve(snapshot(id)) : new Promise(() => {});
+    });
+    const view = renderHook(() => useFleetActivities(ids, true, { store }));
+    expect(reads).toEqual(['screen-a', 'screen-b', 'screen-c']);
+    let stopWatching;
+    await act(async () => { stopWatching = store.watch('screen-e'); });
+    await flush();
+    expect(reads.slice(3)).toEqual(['screen-e', 'screen-e']);
+    expect(store.getDocument('screen-e')).toBeNull();
+    await flush(100);
+    expect(reads.slice(5)).toEqual(['screen-e', 'screen-e']);
+    stopWatching();
+    await flush(500);
+    expect(reads).toHaveLength(7);
+    view.unmount();
+    expect(store.getDocument('screen-e')).toBeUndefined();
+  });
+
+  it('keeps what was read when the screen moves on between two reads', async () => {
+    const responses = [snapshot(tv.id), snapshot(tv.id), snapshot(tv.id, 8), { ok: false, status: 409 }];
+    const { result, unmount } = run(async () => responses.shift() ?? new Promise(() => {}));
+    await flush();
+    await flush(100);
+    expect(responses).toEqual([]);
+    expect(result.current.frames.get(tv.id)?.revision).toBe(7);
+    unmount();
   });
 
   it('retries revision conflicts from summary, and backs off after a temporary failure', async () => {

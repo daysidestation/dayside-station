@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-let snapshot;
+let snapshot; let reading = null;
+vi.mock('./fleet/useOpenDocument.js', () => ({ useOpenDocument: () => reading }));
 vi.mock('./controller/useSessionController.js', () => ({ useSessionController: () => ({ snapshot }) }));
 vi.mock('./fleet/useDevice.js', () => ({ useDevice: () => ({ device: { id: 'office-tv', name: 'Office TV' }, entry: null }) }));
 vi.mock('./peek/usePeek.js', () => ({ usePeek: () => ({ enterPeek() {}, exitPeek() {} }) }));
@@ -15,11 +16,13 @@ vi.mock('./shell/QueuePanel.jsx', () => ({ EmbeddedQueue: () => null }));
 const { EmbeddedPlaybackStatus } = await import('./EmbeddedPlaybackStatus.jsx');
 
 it('controls the pages of a document in place of the transport, and the transport for anything else', () => {
-  snapshot = { currentItem: { title: 'Kaziranga' }, reading: { page: 125 } };
+  snapshot = { currentItem: { title: 'Kaziranga' } };
+  reading = { pages: { first: 125, last: 125 } };
   const { rerender } = render(<EmbeddedPlaybackStatus target="office-tv" setTarget={() => {}} />);
   expect(screen.getByText('pages on office-tv')).toBeTruthy();
   expect(screen.queryByText('transport')).toBeNull();
   snapshot = { currentItem: { title: 'A film' } };
+  reading = null;
   rerender(<EmbeddedPlaybackStatus target="office-tv" setTarget={vi.fn()} />);
   expect(screen.getByText('transport')).toBeTruthy();
   expect(screen.queryByText(/pages on/)).toBeNull();

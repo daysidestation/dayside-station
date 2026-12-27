@@ -143,7 +143,6 @@ export function createRemoteSessionController({
       for (const control of ITEM_SCOPED_CONTROLS) store.reset(deviceId, control);
     }
     lastItemKey = itemKey;
-    if (!snap.reading) for (const control of OPEN_DOCUMENT_CONTROLS) store.reset(deviceId, control);
     if (typeof snap.position !== 'number' || !Number.isFinite(snap.position)) return;
     const rate = rateOf(snap);
     const playing = snap.state === PLAYING;
@@ -288,6 +287,10 @@ export function createRemoteSessionController({
     reconcilePendingSteering(fleetStore.getEntry(deviceId));
   };
 
+  // Presses on a document end with it, with no words.
+  const detachDocument = fleetStore.subscribeDocument?.(deviceId, (document) => {
+    if (document === null) for (const control of OPEN_DOCUMENT_CONTROLS) store.reset(deviceId, control);
+  });
   const detachFleet = fleetStore.subscribeDevice(deviceId, (entry) => {
     syncFromSnapshot(entry);
     reconcilePendingSteering(entry);
@@ -475,7 +478,8 @@ export function createRemoteSessionController({
     };
   };
 
-  // The document open on the screen (shared/contracts/media/reading.mjs).
+  // The document open on the screen (fleet/openDocument.js; commands in shared/contracts/media/reading.mjs).
+  const openDocument = () => fleetStore.getDocument?.(deviceId);
   // Page turns and zooms are steps, so every press is sent and a second one
   // steps from the first; fit and layout send only the newest. Pan has no
   // place in the snapshot, so it is a plain command.
@@ -492,14 +496,14 @@ export function createRemoteSessionController({
   const reading = {
     turn: (to) => {
       const post = () => readingPost('turn', { to });
-      const target = readingTurnTarget(snapshot(), store.valueOr(deviceId, 'reading:page', null), to);
+      const target = readingTurnTarget(openDocument(), store.valueOr(deviceId, 'reading:page', null), to);
       return target ? openReading('reading:page', target, post) : post();
     },
     zoom: (to) => {
       const post = () => readingPost('zoom', { to });
       // A change of fit starts again at 1.
       const from = store.valueOr(deviceId, 'reading:zoom', null)?.zoom
-        ?? (store.view(deviceId, 'reading:fit').showIntent ? 1 : snapshot()?.reading?.zoom);
+        ?? (store.view(deviceId, 'reading:fit').showIntent ? 1 : openDocument()?.zoom);
       const zoom = Number.isFinite(from) ? nextReadingZoom(from, to) : null;
       return zoom == null ? post() : openReading('reading:zoom', { zoom, from, to }, post);
     },
@@ -862,7 +866,7 @@ export function createRemoteSessionController({
       asked: () => store.valueOr(deviceId, 'quality', null),
     },
 
-    // The document open on this screen (`snapshot.reading`).
+    // The document open on this screen (fleet/openDocument.js).
     reading,
 
     lifecycle: {
@@ -916,6 +920,7 @@ export function createRemoteSessionController({
     destroy() {
       clearPendingSteering();
       detachFleet();
+      detachDocument?.();
       detachIntents();
       stopTicker();
       stopActualTicker();

@@ -414,7 +414,7 @@ export function createIntentStore({
     const notes = ok && entry?.replayed !== true ? notesOf(d, snap, at) : [];
     for (const [control, slot] of d.controls) {
       slot.machine.connection(ok, at);
-      if (!ok || !snap) continue;
+      if (!ok || !snap || slot.spec.of === 'document') continue;
       const value = slot.spec.read(snap);
       if (notes.length) judgeElsewhere(d, slot, control, notes, value, at, snap);
       slot.machine.report({
@@ -429,10 +429,27 @@ export function createIntentStore({
     refresh(deviceId, at);
   };
 
+  // A control of the open document (`of: 'document'`) reads the screen's
+  // activity. That report is stamped with the server's clock, not the
+  // screen's, so it counts by when it got here. It comes once per change, so
+  // one that beat the ack is judged again when the ack arrives.
+  const feedDocument = (deviceId, at = nowFn()) => {
+    const document = fleetStore?.getDocument?.(deviceId);
+    if (document === undefined) return;
+    for (const slot of devices.get(deviceId)?.controls.values() ?? []) {
+      if (slot.spec.of === 'document') slot.machine.report({ actual: slot.spec.read(document), at });
+    }
+    refresh(deviceId, at);
+  };
+
   const watch = (deviceId) => {
     const d = device(deviceId);
     if (d.detach || typeof fleetStore?.subscribeDevice !== 'function') return d;
-    d.detach = fleetStore.subscribeDevice(deviceId, (entry) => feed(deviceId, entry));
+    const offs = [
+      fleetStore.subscribeDevice(deviceId, (entry) => feed(deviceId, entry)),
+      fleetStore.subscribeDocument?.(deviceId, () => feedDocument(deviceId)),
+    ];
+    d.detach = () => offs.forEach((off) => off?.());
     return d;
   };
 
@@ -467,7 +484,8 @@ export function createIntentStore({
       const slot = slotFor(deviceId, control, spec);
       const at = nowFn();
       const snap = fleetStore?.getEntry?.(deviceId)?.snapshot ?? null;
-      if (snap) slot.machine.report({ actual: spec.read(snap), at, replay: true }); // seed the actual only
+      const source = spec.of === 'document' ? fleetStore?.getDocument?.(deviceId) : snap;
+      if (source) slot.machine.report({ actual: spec.read(source), at, replay: true }); // seed the actual only
       // The notes already there were made before this intent: never "Changed by".
       slot.baseline = new Set(notesOf(devices.get(deviceId), snap, at).map((n) => n.key));
       const token = slot.machine.open(spec.value, at);
@@ -484,6 +502,7 @@ export function createIntentStore({
       Promise.resolve(pending).then(
         (ack) => {
           slot.machine.acknowledged(nowFn(), { appliedAt: ack?.appliedAt ?? null, token });
+          if (slot.spec.of === 'document') feedDocument(deviceId);
           refresh(deviceId);
         },
         (error) => {

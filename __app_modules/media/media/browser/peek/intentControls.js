@@ -423,16 +423,13 @@ export function elsewhereNotes(snap) {
   return out;
 }
 
-// ── A document open on the screen (`snapshot.reading`) ─────────────────────
+// ── A document open on the screen (fleet/openDocument.js) ──────────────────
 
 /** The controls that belong to the open document: they end with it. */
 export const READING_CONTROLS = Object.freeze(['reading:page', 'reading:zoom', 'reading:fit', 'reading:layout', 'reading:close']);
 
 /** The pages on the screen as `{ first, last }`; undefined with no document open. */
-export function readingPagesOf(snap) {
-  const pages = snap?.reading?.pages;
-  return Array.isArray(pages) && pages.length > 0 ? { first: Math.min(...pages), last: Math.max(...pages) } : undefined;
-}
+export const readingPagesOf = (document) => document?.pages;
 
 /**
  * The pages a Next (`next`) or Previous (`prev`) asks for, stepping from the
@@ -440,11 +437,11 @@ export function readingPagesOf(snap) {
  * reader's to say (a wide page stands alone), so the far page of a spread is a
  * guess. `turns` counts the presses since the reported pages, `from`.
  */
-export function readingTurnTarget(snap, asked, to) {
-  const shown = asked ?? readingPagesOf(snap);
+export function readingTurnTarget(document, asked, to) {
+  const shown = asked ?? readingPagesOf(document);
   if (!shown) return null;
-  const count = snap.reading.pageCount;
-  const span = snap.reading.layout === 'double' ? 2 : 1;
+  const count = document?.pageCount ?? Infinity;
+  const span = document?.layout === 'double' ? 2 : 1;
   const again = asked?.to === to;
   const step = { to, turns: again ? asked.turns + 1 : 1, from: again ? asked.from : { first: shown.first, last: shown.last } };
   if (to === 'next') {
@@ -477,6 +474,7 @@ const READING_REFUSALS = Object.freeze({
 export const readingRefusal = (code, screen, otherwise) => READING_REFUSALS[code]?.(screen) ?? otherwise;
 
 const readingSpec = ({ read, matches, pending, failed }) => Object.freeze({
+  of: 'document',
   read,
   matches,
   words: Object.freeze({
@@ -673,28 +671,28 @@ export const CONTROL_SPECS = Object.freeze({
   }),
   /** The zoom: `{ zoom, from, to }`, met by any zoom past `from` in that direction. */
   'reading:zoom': readingSpec({
-    read: (snap) => snap?.reading?.zoom,
+    read: (document) => document?.zoom,
     matches: (actual, target) => (target.to === 'in' ? actual > target.from : actual < target.from),
     pending: (screen, value) => (value?.to === 'out' ? `Zooming out on ${screen}…` : `Zooming in on ${screen}…`),
     failed: (screen) => `${screen}'s zoom didn't change`,
   }),
   /** The fit, `'page' | 'width'`; equal. */
   'reading:fit': readingSpec({
-    read: (snap) => snap?.reading?.fit,
+    read: (document) => document?.fit,
     matches: equal,
     pending: (screen, value) => `Fitting the page to the ${value === 'width' ? 'width' : 'screen'} on ${screen}…`,
     failed: (screen) => `${screen} didn't change how the page fits`,
   }),
   /** The layout asked for. A screen reports what it draws, never `auto`, so any report meets `auto`. */
   'reading:layout': readingSpec({
-    read: (snap) => snap?.reading?.layout,
+    read: (document) => document?.layout,
     matches: (actual, target) => (target === 'auto' ? actual !== undefined : actual === target),
     pending: (screen) => `Changing the page layout on ${screen}…`,
     failed: (screen) => `${screen} didn't change the page layout`,
   }),
   /** Close: `true`, met when no document is open. */
   'reading:close': readingSpec({
-    read: (snap) => (snap ? !snap.reading : undefined),
+    read: (document) => (document === undefined ? undefined : !document),
     matches: equal,
     pending: (screen) => `Closing the document on ${screen}…`,
     failed: (screen) => `${screen} didn't close the document`,

@@ -27,6 +27,7 @@ import { useNav } from "./NavProvider.jsx";
 import { QueuePanel } from "./QueuePanel.jsx";
 import { SeekBar } from "./SeekBar.jsx";
 import { TransportBar } from "./TransportBar.jsx";
+import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import { remoteStatusLine, playbackStateLabel } from "./stateCopy.js";
 import { heroSubtitle } from "./nowPlayingModel.js";
@@ -155,7 +156,7 @@ export function PeekPanel({ deviceId }) {
   const location = deviceLocation(device);
   // An open document has pages in place of a clock: its controls take the
   // place of the seek bar and the transport row until it closes.
-  const reading = !!realSnap?.reading && !!ctl.controller?.reading;
+  const reading = !!useOpenDocument(deviceId) && !!ctl.controller?.reading;
   const statePending = playIntent?.showIntent === true;
   const itemPending = itemIntent?.showIntent === true;
   const availability = useMemo(() => {

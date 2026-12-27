@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useSessionController } from './controller/useSessionController.js';
 import { useDevice } from './fleet/useDevice.js';
+import { useOpenDocument } from './fleet/useOpenDocument.js';
 import { deviceName } from './fleet/deviceDisplay.js';
 import { usePeek } from './peek/usePeek.js';
 import { NavContext } from './shell/navContext.js';
@@ -21,6 +22,7 @@ function RemoteControls({ deviceId, onClose }) {
   }, [deviceId, enterPeek, exitPeek]);
   const target = useMemo(() => ({ deviceId }), [deviceId]);
   const { snapshot } = useSessionController(target);
+  const reading = useOpenDocument(deviceId);
   const name = deviceName(device, deviceId);
   const available = !entry?.offline && !entry?.isStale;
   return (
@@ -31,12 +33,12 @@ function RemoteControls({ deviceId, onClose }) {
         <Button variant="plain" density="compact" onClick={onClose}>Hide remote</Button>
       </div>
       {/* A document has pages in place of a clock, so its own controls stand in for the transport. */}
-      {snapshot?.reading && <ReadingControls deviceId={deviceId} />}
-      {snapshot?.currentItem && !snapshot.reading && <>
+      {reading && <ReadingControls deviceId={deviceId} />}
+      {snapshot?.currentItem && !reading && <>
         <SeekBar target={target} />
         <TransportBar target={target} targetLabel={name} availability={{ available }} />
       </>}
-      {!snapshot?.reading && <EmbeddedQueue target={target} available={available} />}
+      {!reading && <EmbeddedQueue target={target} available={available} />}
     </section>
   );
 }

@@ -13,6 +13,8 @@ vi.mock("../logging/mediaLog.js", () => {
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { createFleetStore } from "../fleet/fleetStore.js";
+import { documentOf } from "../fleet/openDocument.js";
+import { readingActivity } from "../fleet/openDocument.testkit.js";
 import { createAckRouter } from "../peek/ackRouter.js";
 import { createIntentStore } from "../peek/intent.js";
 import { createRemoteSessionController } from "../peek/RemoteSessionController.js";
@@ -20,14 +22,15 @@ import { ReadingControls } from "./ReadingControls.jsx";
 
 const T0 = Date.parse('2026-12-26T12:00:00.000Z');
 const iso = (ms) => new Date(ms).toISOString();
-const PLACE = { page: 5, pages: [5], pageCount: 128, range: null, zoom: 1, fit: 'page', layout: 'single' };
-let fleetStore; let ackRouter; let intents; let http; let ctl; let capabilities;
+let fleetStore; let ackRouter; let intents; let http; let ctl;
 
-const receive = (reading, extra = {}) => fleetStore.receive({
-  deviceId: 'office', ts: iso(Date.now()),
-  snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: { contentId: 'komga:1', title: 'Magazine' }, ...(reading ? { reading: { ...PLACE, ...reading } } : {}) },
-  ...extra,
-});
+const receive = (reading, extra = {}) => {
+  fleetStore.receive({
+    deviceId: 'office', ts: iso(Date.now()),
+    snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: { contentId: 'komga:1', title: 'Magazine' } }, ...extra,
+  });
+  fleetStore.receiveDocument('office', documentOf({ activities: reading ? [readingActivity(reading)] : [] }));
+};
 const report = (reading, extra) => act(() => { receive(reading, extra); });
 const bodies = () => http.mock.calls.map(([, { commandId, ...body }]) => body);
 const settle = (n, reply) => act(async () => {
@@ -39,9 +42,8 @@ const none = (name) => expect(screen.queryByRole('button', { name })).toBeNull()
 const key = (name, target = document.body) => fireEvent.keyDown(target, { key: name });
 
 function Mounted(props) {
-  const registry = { byId: new Map([['fleet:office', { id: 'fleet:office', capabilities }]]) };
   return (
-    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }], registry }}>
+    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }] }}>
       <PeekContext.Provider value={{ getController: (id) => (id === 'office' ? ctl : null), intents }}>
         <ReadingControls deviceId="office" {...props} />
         <input aria-label="Elsewhere" />
@@ -53,7 +55,6 @@ function Mounted(props) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(T0);
-  capabilities = null;
   fleetStore = createFleetStore();
   ackRouter = createAckRouter();
   intents = createIntentStore({ fleetStore, nameOf: () => 'Office' });
@@ -71,31 +72,35 @@ describe('ReadingControls', () => {
     expect(screen.queryByTestId('reading-controls')).toBeNull();
   });
 
-  it('draws every control for a screen whose capabilities are unknown', () => {
+  it('draws every control the activity lists', () => {
     render(<Mounted />);
     for (const name of ['Previous page', 'Next page', 'Zoom in', 'Zoom out', 'Fit to width', 'Automatic layout', 'Single page', 'Two pages', 'Close document']) button(name);
     expect(screen.getByTestId('reading-place')).toHaveTextContent('5 / 128');
   });
 
-  it('draws only what the screen says it takes', () => {
-    capabilities = { reading: ['turn'] };
-    receive({ zoom: 2 });
+  it('draws only what the activity lists', () => {
+    receive({ zoom: 2, actions: ['turn'] });
     render(<Mounted />);
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Previous page', 'Next page']);
     expect(screen.getByTestId('reading-place')).toHaveTextContent('5 / 128');
     expect(screen.queryByTestId('reading-zoom')).toBeNull();
   });
 
-  it('counts within the article, and shows both pages of a spread', () => {
-    receive({ range: [4, 12] });
+  it('names the article, and shows both pages of a spread', () => {
+    receive({ label: 'Kaziranga' });
     render(<Mounted />);
-    expect(screen.getByTestId('reading-article')).toHaveTextContent('2 of 9');
+    expect(screen.getByTestId('reading-article')).toHaveTextContent('Kaziranga');
     expect(screen.getByTestId('reading-place')).toHaveTextContent('5 / 128');
-    report({ page: 12, pages: [12, 13], range: [4, 12], layout: 'double' });
-    expect(screen.getByTestId('reading-article')).toHaveTextContent('9 of 9');
+    report({ pages: [12, 13], layout: 'double' });
     expect(screen.getByTestId('reading-place')).toHaveTextContent('12–13 / 128');
-    report({ page: 40, pages: [40], range: [4, 12] });
     expect(screen.queryByTestId('reading-article')).toBeNull();
+  });
+
+  it('shows the place without buttons to somebody who may not control the screen', () => {
+    receive({ actions: null });
+    render(<Mounted />);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.getByTestId('reading-place')).toHaveTextContent('5 / 128');
   });
 
   it('Next sends one turn, shows the page at once, and settles on the report', async () => {
@@ -104,7 +109,7 @@ describe('ReadingControls', () => {
     expect(bodies()).toEqual([{ action: 'turn', to: 'next' }]);
     expect(screen.getByTestId('reading-place')).toHaveTextContent('6 / 128');
     await settle(1);
-    report({ page: 6, pages: [6] });
+    report({ pages: [6, 6] });
     expect(screen.getByTestId('reading-place')).toHaveTextContent('6 / 128');
     expect(screen.queryByTestId('reading-words')).toBeNull();
   });
@@ -147,11 +152,11 @@ describe('ReadingControls', () => {
   });
 
   it('a press at a limit is not offered', () => {
-    receive({ page: 1, pages: [1], zoom: 4 });
+    receive({ pages: [1, 1], zoom: 4 });
     render(<Mounted />);
     expect(button('Previous page')).toBeDisabled();
     expect(button('Zoom in')).toBeDisabled();
-    report({ page: 127, pages: [127, 128], layout: 'double', zoom: 1 });
+    report({ pages: [127, 128], layout: 'double', zoom: 1 });
     expect(button('Next page')).toBeDisabled();
     expect(button('Zoom out')).toBeDisabled();
   });
@@ -180,7 +185,7 @@ describe('ReadingControls', () => {
   });
 
   it('keys do only what the screen takes', () => {
-    capabilities = { reading: ['turn'] };
+    receive({ actions: ['turn'] });
     render(<Mounted hotkeys />);
     key('+');
     expect(http).not.toHaveBeenCalled();

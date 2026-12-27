@@ -2860,17 +2860,22 @@ dedupe and swallow the failure); the epoch bump happens inside the adopt handler
 backend adopt load carries `autoplay: false` for a paused snapshot.
 
 **A document on a screen** (`shell/ReadingControls.jsx`). While a screen's
-snapshot carries `reading`, its Remote shows the reading controls in place of
+activities have an open document (`fleet/openDocument.js`: a `reading.session`
+with a `view`), its Remote shows the reading controls in place of
 the seek bar and the transport row, and the state word reads "Reading"; both
-rows return when `reading` goes. `<ReadingControls deviceId hotkeys />` draws
+rows return when it goes. `<ReadingControls deviceId hotkeys />` draws
 nothing with no document open, so any page inside `FleetProvider` and
 `PeekProvider` can mount it by device id. `hotkeys` (off by default, on in the
 Remote) binds Left and Right to the pages and `+` / `-` to the zoom. Each
-control is drawn only if its word is in the `reading` list of the screen's
-`capabilities` (the household screen list); a screen that has said nothing
-gets them all. The pan pad shows while `reading.zoom` is above 1 or
-`reading.fit` is `width`. The place reads "126 / 128", with "2 of 9" above it
-inside an article's `range`.
+control is drawn only if the activity's `controlTarget` lists its word, which
+the station leaves out for somebody who may not control the screen. The pan pad
+shows while the zoom is above 1 or the fit is `width`. The place reads
+"126 / 128", with the article's name above it.
+
+The pages come from the activity's progress, through `useOpenDocument(deviceId)`.
+The fleet store keeps them apart from the session, and a failed read counts as
+not known. While a surface uses the hook, that screen's activity read does not
+wait behind the other screens' reads, so a page turn arrives at once.
 
 `RemoteSessionController.reading` (`turn`, `zoom`, `fit`, `layout`, `pan`,
 `close`) sends `POST /api/v1/device/:id/reading`. All but `pan` are intents
@@ -2883,9 +2888,11 @@ inside an article's `range`.
   least one page per press in that direction. Zoom settles on any change in
   its direction.
 - Fit and layout send only the newest press. A change of fit ends an open zoom.
-- The snapshot's `layout` is what is drawn and never `auto`, so any report
+- The `layout` in the `view` is what is drawn and never `auto`, so any report
   settles Auto and the control then marks the layout drawn.
-- `pan` has no value in the snapshot. It is a plain command, and a refusal
+- An activity report carries the station's clock, not the screen's, so it counts
+  by when it arrives, and one that beat the ack is judged again on the ack.
+- `pan` has no value in the activity. It is a plain command, and a refusal
   shows on the same line as the others.
 - A new item, or the document going, ends the open ones with no words.
 

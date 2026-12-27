@@ -3,24 +3,24 @@
 // fit, pan, lay out and close it. A screen's Remote (PeekPanel) shows them in
 // place of the transport row, and any page inside FleetProvider and
 // PeekProvider can mount them by device id. They draw nothing until that
-// screen reports an open document (`snapshot.reading`).
+// screen's activities have an open document (fleet/openDocument.js), and only
+// the buttons that activity lists for this viewer.
 //
 // What was asked shows at once and holds until the screen reports it
 // (peek/intent.js, the `reading:*` specs in peek/intentControls.js).
-import React, { useContext, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconMinus, IconPlus,
 } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
-import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { useDevice } from "../fleet/useDevice.js";
+import { useOpenDocument } from "../fleet/useOpenDocument.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
-import { screenIdFor } from "../house/houseApi.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords, showsIntent } from "../peek/intent.js";
-import { nextReadingZoom, readingPagesOf, readingRefusal } from "../peek/intentControls.js";
+import { nextReadingZoom, readingRefusal } from "../peek/intentControls.js";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { commandFailureCopy } from "./stateCopy.js";
 import "../cast/Cast.scss";
@@ -42,22 +42,11 @@ const PANS = [
 
 const span = (first, last) => (first === last ? `${first}` : `${first}–${last}`);
 
-/** "2 of 9" while the pages showing are in the article, else null. */
-function articlePlace({ first, last }, range) {
-  if (!Array.isArray(range) || last < range[0] || first > range[1]) return null;
-  const from = Math.max(first, range[0]) - range[0] + 1;
-  const to = Math.min(last, range[1]) - range[0] + 1;
-  return `${span(from, to)} of ${range[1] - range[0] + 1}`;
-}
-
 const phaseOf = (intent) => (showsIntent(intent?.state) ? intent.state : undefined);
 
 function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   const { device, entry } = useDevice(deviceId);
-  const registry = useContext(FleetContext)?.registry;
-  // The words the screen says it takes; none said means unknown, so all are drawn.
-  const words = registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
-  const takes = (word) => !words || words.includes(word);
+  const takes = (word) => reading.actions.includes(word);
 
   const pageIntent = useIntent(deviceId, 'reading:page');
   const zoomIntent = useIntent(deviceId, 'reading:zoom');
@@ -65,11 +54,13 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   const layoutIntent = useIntent(deviceId, 'reading:layout');
   const closeIntent = useIntent(deviceId, 'reading:close');
 
-  const pages = (pageIntent?.showIntent ? pageIntent.value : readingPagesOf({ reading })) ?? { first: reading.page, last: reading.page };
+  const pages = pageIntent?.showIntent ? pageIntent.value : reading.pages;
   const zoom = zoomIntent?.showIntent ? zoomIntent.value.zoom : reading.zoom;
   const fit = fitIntent?.showIntent ? fitIntent.value : reading.fit;
   const layout = layoutIntent?.showIntent ? layoutIntent.value : reading.layout;
-  const article = articlePlace(pages, reading.range);
+  // The article is the reported page's: a page asked for may be in the next one.
+  const article = reading.label;
+  const place = reading.pageCount ? `${span(pages.first, pages.last)} / ${reading.pageCount}` : span(pages.first, pages.last);
 
   const reason = entry?.offline ? 'This device is offline'
     : entry?.isStale ? 'This device state is out of date' : null;
@@ -90,7 +81,7 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
 
   const can = {
     prev: takes('turn') && !reason && pages.first > 1,
-    next: takes('turn') && !reason && pages.last < reading.pageCount,
+    next: takes('turn') && !reason && (!reading.pageCount || pages.last < reading.pageCount),
     in: takes('zoom') && !reason && nextReadingZoom(zoom, 'in') != null,
     out: takes('zoom') && !reason && nextReadingZoom(zoom, 'out') != null,
   };
@@ -123,7 +114,7 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
         <div className="reading-controls__place" role="status">
           {article && <span className="reading-controls__article" data-testid="reading-article">{article}</span>}
           <span className={article ? 'reading-controls__of' : 'reading-controls__article'} data-testid="reading-place">
-            {span(pages.first, pages.last)} / {reading.pageCount}
+            {place}
           </span>
         </div>
         {takes('turn') && (
@@ -194,9 +185,10 @@ function OpenDocument({ deviceId, reading, commands, hotkeys }) {
  * @param {boolean} [props.hotkeys] - Left and Right turn pages, + and - zoom, while mounted
  */
 export function ReadingControls({ deviceId, hotkeys = false }) {
-  const { controller, snapshot } = useSessionController({ deviceId });
-  if (!snapshot?.reading || !controller?.reading) return null;
-  return <OpenDocument key={deviceId} deviceId={deviceId} reading={snapshot.reading} commands={controller.reading} hotkeys={hotkeys} />;
+  const { controller } = useSessionController({ deviceId });
+  const reading = useOpenDocument(deviceId);
+  if (!reading || !controller?.reading) return null;
+  return <OpenDocument key={deviceId} deviceId={deviceId} reading={reading} commands={controller.reading} hotkeys={hotkeys} />;
 }
 
 export default ReadingControls;

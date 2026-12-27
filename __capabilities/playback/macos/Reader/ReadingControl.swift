@@ -44,18 +44,18 @@ struct ReadingPlace: Equatable {
     let screenName: String
     let title: String
     let pages: [Int]
-    let pageCount: Int
+    let pageCount: Int?
     let actions: [ReadingAction]
 
     /// "126 / 128", or "126–127 / 128" with two pages showing.
     var position: String {
         let first = pages.first ?? 1, last = pages.last ?? first
-        return (first == last ? "\(first)" : "\(first)–\(last)") + " / \(pageCount)"
+        return (first == last ? "\(first)" : "\(first)–\(last)") + (pageCount.map { " / \($0)" } ?? "")
     }
 }
 
 /// Finds the household screen that is showing a document and sends it reading commands.
-/// Works for any screen that reports a place in its session, whatever kind of device it is.
+/// Works for any screen whose activities have an open document, whatever kind of device it is.
 @MainActor final class ReadingControl: ObservableObject {
     static let interval: TimeInterval = 4
     /// A shortcut trusts what was last seen for this long before it looks again.
@@ -73,25 +73,49 @@ struct ReadingPlace: Equatable {
 
         var device: String { screenId ?? id }
 
-        /// The list can leave a browser screen's connection out, and its session settles it.
+        /// The list can leave a browser screen's connection out, and its activities settle it.
         /// Any other screen that is showing a document is listed as connected.
-        var mayRead: Bool { (online ?? id.hasPrefix("browser:")) && !actions.isEmpty }
-
-        var actions: [ReadingAction] {
-            guard let capabilities else { return ReadingAction.allCases }
-            return ReadingAction.allCases.filter { (capabilities.reading ?? []).contains($0.word) }
-        }
+        var mayRead: Bool { (online ?? id.hasPrefix("browser:")) && (capabilities.map { !($0.reading ?? []).isEmpty } ?? true) }
     }
 
     private struct Snapshot: Decodable {
-        struct Item: Decodable { let title: String? }
-        struct Reading: Decodable {
-            let page: Int
-            let pages: [Int]?
-            let pageCount: Int
+        /// One activity. Only the parts of an open document are read, so any other kind decodes too.
+        struct Activity: Decodable {
+            struct Payload: Decodable { let title: String? }
+            struct Progress: Decodable {
+                let kind: String
+                let current: Double?
+                let to: Double?
+                let total: Double?
+            }
+            struct Context: Decodable {
+                struct Payload: Decodable { let actions: [String]? }
+                let schema: String
+                let payload: Payload?
+            }
+            let schema: String
+            let primary: Bool?
+            let focused: Bool?
+            let payload: Payload?
+            let progress: [Progress]?
+            let contexts: [Context]?
+
+            /// A document a remote can work says how it is shown.
+            var isOpenDocument: Bool { schema == "reading.session" && has("view") && pages != nil }
+            var pages: Progress? { progress?.first { $0.kind == "pages" && $0.current != nil } }
+            /// What this user may do to it now. None without the right to control the screen.
+            var actions: [ReadingAction] {
+                let words = contexts?.first { $0.schema == "controlTarget" }?.payload?.actions ?? []
+                return ReadingAction.allCases.filter { words.contains($0.word) }
+            }
+            private func has(_ schema: String) -> Bool { contexts?.contains { $0.schema == schema } ?? false }
         }
-        let currentItem: Item?
-        let reading: Reading?
+        let activities: [Activity]
+
+        var document: Activity? {
+            let open = activities.filter(\.isOpenDocument)
+            return open.first { $0.primary == true || $0.focused == true } ?? open.first
+        }
     }
 
     @Published private(set) var place: ReadingPlace?
@@ -194,12 +218,12 @@ struct ReadingPlace: Equatable {
         return nil
     }
 
-    /// The screen's session when it is showing a document. A screen that went away has none.
+    /// The screen's activities when it is showing a document.
     private func reading(_ screen: Screen, _ session: Session) async throws -> Snapshot? {
-        guard let path = Self.path(screen.device, "session") else { return nil }
+        guard let path = Self.path(screen.device, "activities?version=1") else { return nil }
         do {
             let snapshot: Snapshot? = try await client.request(session.server, path, token: session.token)
-            return snapshot?.reading == nil ? nil : snapshot
+            return snapshot?.document == nil ? nil : snapshot
         } catch let error as APIError where error.status != 401 {
             away.insert(screen.id)
             return nil
@@ -209,11 +233,12 @@ struct ReadingPlace: Equatable {
     }
 
     private static func place(_ screen: Screen, _ snapshot: Snapshot) -> ReadingPlace? {
-        guard let reading = snapshot.reading else { return nil }
-        let title = snapshot.currentItem?.title ?? ""
+        guard let document = snapshot.document, let shown = document.pages, let first = shown.current.map({ Int($0) }) else { return nil }
+        let title = document.payload?.title ?? ""
         return ReadingPlace(screen: screen.device, screenName: screen.name ?? "a screen",
                             title: title.isEmpty ? "Document" : title,
-                            pages: reading.pages ?? [reading.page], pageCount: reading.pageCount, actions: screen.actions)
+                            pages: Array(Set([first, shown.to.map { Int($0) } ?? first])).sorted(),
+                            pageCount: shown.total.map { Int($0) }, actions: document.actions)
     }
 
     private static func path(_ device: String, _ operation: String) -> String? {

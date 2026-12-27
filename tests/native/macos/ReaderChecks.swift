@@ -514,7 +514,18 @@ enum ReaderChecks {
         override func stopLoading() {}
     }
 
-    static let document = #"{"state":"paused","currentItem":{"title":"Sample Monthly"},"reading":{"page":126,"pages":[126],"pageCount":128}}"#
+    /// A screen's activities with a document open in it, beside something else that is on.
+    static func reading(_ pages: ClosedRange<Int> = 126...126, of total: Int = 128, title: String? = "Sample Monthly",
+                        actions: [String] = ["turn", "goTo", "zoom", "fit", "pan", "layout", "close", "move"]) -> String {
+        let words = actions.map { "\"\($0)\"" }.joined(separator: ",")
+        let named = title.map { #","title":"\#($0)""# } ?? ""
+        return #"{"version":1,"deviceId":"den","revision":4,"activities":["#
+            + #"{"id":"m","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"state":"playing"},"progress":[]},"#
+            + #"{"id":"r","schema":"reading.session","version":1,"label":"Reading","primary":true,"payload":{"workId":"sample:1"\#(named)},"#
+            + #""progress":[{"key":"page","kind":"pages","unit":"pages","direction":"up","current":\#(pages.lowerBound),"to":\#(pages.upperBound),"total":\#(total),"rate":0,"advancing":false}],"#
+            + #""contexts":[{"schema":"view","version":1,"payload":{"zoom":1,"fit":"page","layout":"single"}},"#
+            + #"{"schema":"controlTarget","version":1,"payload":{"activityId":"r","actions":[\#(words)]}}]}]}"#
+    }
 
     @MainActor static func checkReadingControl() async throws {
         let config = URLSessionConfiguration.ephemeral
@@ -536,10 +547,10 @@ enum ReaderChecks {
                                  screen("fleet:tv", "tv", #"{"load":["display"]}"#)].joined(separator: ",") + "]"
         await control.refresh()
         precondition(control.place == nil)
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/session"])
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/activities"])
 
         // A screen that is reading gives the row its title, place and controls.
-        Station.sessions["/api/v1/device/den/session"] = document
+        Station.sessions["/api/v1/device/den/activities"] = reading()
         await control.refresh()
         precondition(control.place == ReadingPlace(screen: "den", screenName: "Den", title: "Sample Monthly",
                                                    pages: [126], pageCount: 128, actions: ReadingAction.allCases))
@@ -547,7 +558,7 @@ enum ReaderChecks {
         // From then on only that screen is asked.
         Station.seen = []
         await control.refresh()
-        precondition(Station.seen == ["GET /api/v1/device/den/session"])
+        precondition(Station.seen == ["GET /api/v1/device/den/activities"])
 
         // Next sends one command with an ID of its own each time.
         Station.seen = []
@@ -569,7 +580,7 @@ enum ReaderChecks {
         time += 60
         Station.seen = []
         await control.press(.next, from: "check").value
-        precondition(Station.seen == ["GET /api/v1/device/den/session", "POST /api/v1/device/den/reading"])
+        precondition(Station.seen == ["GET /api/v1/device/den/activities", "POST /api/v1/device/den/reading"])
         precondition(control.problem == nil)
 
         // Close sends no `to`, and the row goes when the document does.
@@ -581,24 +592,24 @@ enum ReaderChecks {
         await control.press(.next, from: "check").value
         precondition(Station.posts.count == 1)
 
-        // The list says nothing about a browser screen's connection, so its session is asked, under its whole
+        // The list says nothing about a browser screen's connection, so its activities are asked, under its whole
         // ID. One that is not there is not asked again until the next full look.
-        let own = "/api/v1/device/\(identity.id)/session"
+        let own = "/api/v1/device/\(identity.id)/activities"
         Station.screens = "[" + [screen("browser:gone", nil, "null", online: nil), screen("fleet:new", "new", "null", online: nil),
                                  screen(identity.id, nil, "null", online: nil)].joined(separator: ",") + "]"
-        Station.away = ["/api/v1/device/browser:gone/session"]
+        Station.away = ["/api/v1/device/browser:gone/activities"]
         Station.seen = []
         await control.refresh(everyScreen: true)
         await control.refresh()
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET /api/v1/device/browser:gone/session",
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET /api/v1/device/browser:gone/activities",
                                       "GET /api/v1/media/screens", "GET \(own)"])
-        Station.sessions = [own: document]
+        Station.sessions = [own: reading()]
         await control.refresh()
         precondition(control.place?.screen == identity.id && control.place?.actions == ReadingAction.allCases)
 
         // A screen that takes only page turns gets only those.
         Station.screens = "[" + screen("fleet:den", "den", all) + "," + screen(identity.id, nil, #"{"reading":["turn"]}"#) + "]"
-        Station.sessions = [own: #"{"currentItem":null,"reading":{"page":2,"pages":[2,3],"pageCount":9}}"#]
+        Station.sessions = [own: reading(2...3, of: 9, title: nil, actions: ["turn"])]
         await control.refresh(everyScreen: true)
         precondition(control.place?.actions == [.next, .previous] && control.place?.screen == identity.id)
         precondition(control.place?.position == "2–3 / 9" && control.place?.title == "Document")
@@ -615,9 +626,14 @@ enum ReaderChecks {
         center.post(name: NSPopover.willCloseNotification, object: nil)
         precondition(!control.isLooking)
 
-        // Unknown capabilities offer everything. Sign-out clears the row.
+        // Somebody who may not control the screen sees the place and no buttons.
+        Station.sessions = [own: reading(actions: [])]
+        await control.refresh(everyScreen: true)
+        precondition(control.place?.position == "126 / 128" && control.place?.actions == [])
+
+        // A screen that never said what it takes is asked too. Sign-out clears the row.
         Station.screens = "[" + screen("fleet:den", "den", "null") + "]"
-        Station.sessions = ["/api/v1/device/den/session": document]
+        Station.sessions = ["/api/v1/device/den/activities": reading()]
         await control.refresh(everyScreen: true)
         precondition(control.place?.actions == ReadingAction.allCases)
         control.sessionChanged(nil, ownScreen: nil)

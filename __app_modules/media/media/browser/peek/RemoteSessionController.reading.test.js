@@ -1,7 +1,9 @@
-// The document a screen is showing (`snapshot.reading`): the reading commands,
+// The document a screen is showing (its reading activity): the reading commands,
 // and the intents a press opens until the screen reports it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFleetStore } from "../fleet/fleetStore.js";
+import { documentOf } from "../fleet/openDocument.js";
+import { readingActivity } from "../fleet/openDocument.testkit.js";
 import { createAckRouter } from "./ackRouter.js";
 import { createRemoteSessionController } from "./RemoteSessionController.js";
 import { createIntentStore } from "./intent.js";
@@ -13,13 +15,15 @@ vi.mock("../logging/mediaLog.js", () => {
 
 const T0 = Date.parse('2026-12-26T12:00:00.000Z');
 const iso = (ms) => new Date(ms).toISOString();
-const PLACE = { page: 126, pages: [126], pageCount: 128, range: null, zoom: 1, fit: 'page', layout: 'single' };
 let fleetStore; let ackRouter; let intents; let http; let ctl;
 
-const report = (reading, at = Date.now(), contentId = 'komga:1') => fleetStore.receive({
-  deviceId: 'tv', ts: iso(at),
-  snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: contentId ? { contentId, title: 'Magazine' } : null, ...(reading ? { reading: { ...PLACE, ...reading } } : {}) },
+// The session says only that something is open; the pages come from the activity.
+const session = (contentId = 'komga:1') => fleetStore.receive({
+  deviceId: 'tv', ts: iso(Date.now()),
+  snapshot: { sessionId: 's1', state: 'paused', position: 0, currentItem: contentId ? { contentId, title: 'Magazine' } : null },
 });
+const report = (reading) => fleetStore.receiveDocument('tv',
+  documentOf({ activities: reading ? [readingActivity({ pages: [126, 126], ...reading })] : [] }));
 const view = (control) => intents.view('tv', control);
 const flush = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
 const ack = async (n, extra = {}) => { ackRouter.resolve({ commandId: `cmd-${n}`, ok: true, appliedAt: iso(Date.now()), ...extra }); await flush(); };
@@ -34,6 +38,7 @@ beforeEach(() => {
   http = vi.fn(async () => ({ ok: true }));
   let n = 0;
   ctl = createRemoteSessionController({ deviceId: 'tv', fleetStore, ackRouter, http, intentStore: intents, randomUuid: () => `cmd-${++n}` });
+  session();
   report({});
 });
 afterEach(() => { ctl.destroy(); intents.destroy(); vi.useRealTimers(); });
@@ -58,12 +63,12 @@ describe('reading commands', () => {
     ctl.reading.turn('next');
     expect(view('reading:page')).toMatchObject({ showIntent: true, value: { first: 127, last: 127 } });
     await ack(1);
-    report({ page: 127, pages: [127] }, T0 + 5);
+    report({ pages: [127, 127] });
     expect(view('reading:page').state).toBe('idle');
   });
 
   it('a second Next steps from the first, and every press is sent', () => {
-    report({ page: 10, pages: [10, 11], layout: 'double' });
+    report({ pages: [10, 11], layout: 'double' });
     ctl.reading.turn('next');
     expect(view('reading:page').value).toMatchObject({ first: 12, last: 13 });
     ctl.reading.turn('next');
@@ -72,11 +77,11 @@ describe('reading commands', () => {
   });
 
   it('settles on the page reached when a wide page made the guess wrong', async () => {
-    report({ page: 10, pages: [10, 11], layout: 'double' });
+    report({ pages: [10, 11], layout: 'double' });
     ctl.reading.turn('next');
     ctl.reading.turn('next');
     await ack(1); await ack(2);
-    report({ page: 13, pages: [13, 14], layout: 'double' }, T0 + 5);
+    report({ pages: [13, 14], layout: 'double' });
     expect(view('reading:page').state).toBe('idle');
   });
 
@@ -109,7 +114,7 @@ describe('reading commands', () => {
     ctl.reading.layout('auto');
     expect(view('reading:layout')).toMatchObject({ showIntent: true, value: 'auto' });
     await ack(1);
-    report({ layout: 'double', pages: [126, 127] }, T0 + 5);
+    report({ layout: 'double', pages: [126, 127] });
     expect(view('reading:layout').state).toBe('idle');
   });
 
@@ -118,8 +123,43 @@ describe('reading commands', () => {
     ctl.reading.close();
     expect(view('reading:close')).toMatchObject({ showIntent: true, value: true });
     await ack(2);
-    report(null, T0 + 5, null);
+    session(null);
+    report(null);
     expect(view('reading:close').state).toBe('idle');
     expect(view('reading:page').state).toBe('idle');
+  });
+
+  it('settles when the page arrived before the ack did', async () => {
+    ctl.reading.turn('next');
+    report({ pages: [127, 127] });
+    expect(view('reading:page').showIntent).toBe(true);
+    await ack(1);
+    expect(view('reading:page')).toMatchObject({ state: 'idle', value: { first: 127, last: 127 } });
+  });
+
+  it('a page turned on a screen whose clock is an hour ahead still settles', async () => {
+    ctl.reading.turn('next');
+    await ack(1, { appliedAt: iso(Date.now() + 3_600_000) });
+    report({ pages: [127, 127] });
+    expect(view('reading:page').state).toBe('idle');
+  });
+
+  it('a page turn does not touch the session: its clock runs on', () => {
+    fleetStore.receive({ deviceId: 'tv', ts: iso(T0), snapshot: { sessionId: 's1', state: 'playing', position: 10, currentItem: { contentId: 'komga:1' } } });
+    const stop = ctl.position.subscribe(() => {});
+    vi.setSystemTime(T0 + 3000);
+    report({ pages: [127, 127] });
+    vi.advanceTimersByTime(1000);
+    expect(ctl.position.get().seconds).toBeGreaterThan(12);
+    stop();
+  });
+
+  it('a read that failed leaves an open press alone, and does not count as closed', async () => {
+    ctl.reading.close();
+    await ack(1);
+    fleetStore.receiveDocument('tv', undefined);
+    expect(view('reading:close').showIntent).toBe(true);
+    report(null);
+    expect(view('reading:close').state).toBe('idle');
   });
 });
