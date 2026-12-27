@@ -734,8 +734,10 @@ export function createPlayerSessionBridge({
       : current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
     const item = normalizePlayableItem(capturedItem ?? nowPlaying?.item ?? null, hint);
     if (!item) return null;
-    // A document has no length; the player it opened in can still hold that of what played before.
-    if (item.duration == null && !item.format.startsWith('readable')) {
+    // A document has no length, nor has what the player cannot draw; it can still hold that of what played before.
+    const said = capturedItem ?? nowPlaying?.item ?? hint;
+    const drawn = KNOWN_FORMATS.has(said?.format ?? item.format) || Object.hasOwn(MEDIA_TYPE_TO_FORMAT, said?.mediaType ?? '');
+    if (item.duration == null && drawn && !item.format.startsWith('readable')) {
       const d = getDuration();
       if (d != null) item.duration = d;
     }
@@ -770,6 +772,8 @@ export function createPlayerSessionBridge({
     if (entry?.contentId === item.contentId) {
       Object.assign(item, withStartedFrom(presentedMedia(item, entry), entry));
       if (!item.library && libraryOf(entry)) item.library = libraryOf(entry);
+      // Its artist and album too, when the media info names neither.
+      Object.assign(item, presentedCredits(item, entry));
     }
     const itemShare = readItemShare(entry?.contentId === item.contentId ? entry.share : null)
       ?? shareOfItem(nowPlaying?.item) ?? shareOfItem(hint);

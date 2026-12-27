@@ -104,6 +104,16 @@ describe('screenInUse', () => {
     expect(at({ lastTouch: 1 })).toBe('touched');
     expect(at({ busy: 'open' })).toBe('open');
   });
+  it('does not count a player that was stopped and stays up, black and empty', () => {
+    const player = (item, state) => ({ player: { getState: () => state }, queueController: { getCurrentItem: () => item } });
+    const stopped = player(null, 'ready');
+    expect(at({ players: [stopped], busy: 'open' })).toBeNull();
+    expect(at({ players: [stopped], busy: 'open', lastTouch: 1 })).toBe('touched');
+    expect(at({ players: [stopped], busy: 'workout' })).toBe('workout');
+    expect(at({ players: [stopped], busy: 'open', activities: [{ schema: 'piano.studio', payload: {} }] })).toBe('piano.studio');
+    expect(at({ players: [stopped, player({ contentId: 'x:1' }, 'paused')], busy: 'open' })).toBe('open');
+    expect(at({ players: [player(null, 'loading')] })).toBe('player');
+  });
 });
 
 describe('ScreenRefresh', () => {

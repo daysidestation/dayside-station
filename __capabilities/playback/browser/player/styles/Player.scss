@@ -330,6 +330,21 @@
     --player-frame-grow: calc(var(--ds-motion-reveal, 300ms) * 2);
 }
 
+.player-cannot-show {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 5%;
+  text-align: center;
+
+  h1 { margin: 0; font-size: 3rem; }
+  p { margin: 0; font-size: 1.75rem; opacity: 0.75; }
+}
+
 .player-frame-backdrop {
     // Before the renderer in the DOM, so it paints below it (both z-index auto).
     position: absolute;

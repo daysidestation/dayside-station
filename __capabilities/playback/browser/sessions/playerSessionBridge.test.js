@@ -517,6 +517,21 @@ describe('createPlayerSessionBridge', () => {
     bridge.stop();
   });
 
+  it('gives what the player cannot draw no length, though it still holds the one before', () => {
+    const meta = { contentId: 'files:minuet.mxl', format: 'notation', mediaType: 'notation', title: 'Minuet' };
+    const bridge = startBridge(() => makeHandle({ meta, duration: 298.8 }));
+    expect(bridge.queueController.getCurrentItem()).not.toHaveProperty('duration');
+    bridge.stop();
+  });
+
+  it('takes the artist and album from the queue entry when the media info names neither', () => {
+    const meta = { contentId: 'plex:1', format: 'audio', title: 'Song', duration: 298 };
+    const entry = { ...meta, queueItemId: 'q1', artist: 'Composer', album: 'Record' };
+    const bridge = startBridge(() => makeHandle({ meta, queueSnapshot: { items: [entry], currentIndex: 0, upNextCount: 0 } }));
+    expect(bridge.queueController.getCurrentItem()).toMatchObject({ title: 'Song', artist: 'Composer', album: 'Record' });
+    bridge.stop();
+  });
+
   it('reports position/duration/config from the handle (volume rescaled 0..100)', () => {
     const bridge = startBridge(() => makeHandle({ time: 42.5, duration: 420, volume: 0.4, rate: 1.5 }));
     vi.advanceTimersByTime(1000);

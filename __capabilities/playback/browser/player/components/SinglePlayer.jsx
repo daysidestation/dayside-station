@@ -764,11 +764,12 @@ export function SinglePlayer(props = {}) {
       return <ContentComponent contentId={mediaInfo.id || effectiveContentId} initialData={mediaInfo} {...contentProps} {...contentScrollerBridge} />;
     }
 
-    // Unknown format: render debug info
+    // Nothing here can draw it: say so in words, for the people in the room.
     return (
-      <pre>
-        {JSON.stringify(mediaInfo, null, 2)}
-      </pre>
+      <div className="player-cannot-show" role="status">
+        <h1>{mediaInfo?.title || 'This'}</h1>
+        <p>This screen can’t show this kind of item yet.</p>
+      </div>
     );
   }
 

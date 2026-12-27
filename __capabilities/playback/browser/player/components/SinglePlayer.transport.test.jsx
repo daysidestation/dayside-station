@@ -91,7 +91,7 @@ describe('SinglePlayer transport descriptor', () => {
       advance={vi.fn()}
     />);
 
-    expect(await screen.findByText(/unregistered_embed/)).toBeInTheDocument();
+    expect(await screen.findByText(/can’t show this kind of item/)).toBeInTheDocument();
     expect(fetchMediaInfo).not.toHaveBeenCalled();
   });
 

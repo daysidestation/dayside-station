@@ -16,6 +16,13 @@ vi.mock('../renderers/ReadalongScroller.jsx', () => ({
 }));
 
 describe('SinglePlayer content renderer wiring', () => {
+  it('says in words that it cannot show an item, and never prints its data', async () => {
+    fetchMediaInfo.mockResolvedValue({ id: 'files:minuet.mxl', title: 'Minuet', format: 'notation', mediaType: 'notation', mediaUrl: '/api/v1/x' });
+    const { container } = render(<SinglePlayer contentId="files:minuet.mxl" clear={vi.fn()} advance={vi.fn()} />);
+    expect(await screen.findByText('Minuet')).toBeTruthy();
+    expect(container.textContent).toContain('can’t show');
+    expect(container.textContent).not.toContain('mediaUrl');
+  });
   it('passes onMediaRef to a readalong renderer', async () => {
     fetchMediaInfo.mockResolvedValue({
       id: 'readalong:scripture/ot/nirv/21809', title: 'Daniel 3', format: 'readalong',
