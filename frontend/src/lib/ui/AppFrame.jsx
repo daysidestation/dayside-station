@@ -25,7 +25,8 @@ export function AppView({ active, suspendOverlays = false, children }) {
   );
 }
 
-export function AppFrame({ className = '', header, navigation, context, notices, footer, mainRef, expandedContext = false, onKeyDown, children }) {
+/** A new `mainKey` starts the main area afresh, scrolled to its top, inside the same frame. */
+export function AppFrame({ className = '', header, navigation, context, notices, footer, mainRef, mainKey, expandedContext = false, onKeyDown, children }) {
   const scrollRef = useRef(null);
   const setMainRef = useMergedRef(scrollRef, mainRef);
   return (
@@ -38,7 +39,7 @@ export function AppFrame({ className = '', header, navigation, context, notices,
         </nav>
       )}
       {notices && <div className="ds-chrome__notices">{notices}</div>}
-      <main ref={setMainRef} className="ds-chrome__main">
+      <main key={mainKey} ref={setMainRef} className="ds-chrome__main">
         <AppMainContext.Provider value={scrollRef}>{children}</AppMainContext.Provider>
       </main>
       {footer && <div className="ds-chrome__footer">{footer}</div>}

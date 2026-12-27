@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { treeKeyDown } from './treeKeys.js';
-import { Link, useLocation, useNavigationType } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
@@ -52,7 +53,7 @@ export function useOpenRows(name, { filtering = false, filterKey = '', initial =
 /** Puts the page back where it was scrolled to when it is returned to with Back. */
 export function useScrollBack(ref, ready) {
   const location = useLocation();
-  const back = useNavigationType() === 'POP';
+  const back = useAdminNavigationType() === 'POP';
   const name = `access.tree.scroll.${location.pathname}${location.search}`;
   useEffect(() => {
     const note = event => {

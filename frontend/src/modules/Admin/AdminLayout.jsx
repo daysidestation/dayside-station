@@ -1,9 +1,11 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { Loader } from '@mantine/core';
 import { AppFrame } from '../../lib/ui/AppFrame.jsx';
 import { useCompactViewport } from '../../lib/ui/useCompactViewport.js';
 import { DismissStackProvider } from '../../lib/ui/dismiss/DismissStackProvider.jsx';
 import { keepTabInPanel } from '../../lib/ui/dismiss/useDialogFocus.js';
+import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import AdminNav from './AdminNav.jsx';
 import AdminHeader from './AdminHeader.jsx';
 import { useDemoStation } from './Director/useDemoStation.js';
@@ -12,7 +14,8 @@ import { BreadcrumbLabelsProvider } from './shared/breadcrumbLabels.jsx';
 import './Admin.scss';
 
 function AdminLayout() {
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
+  const held = Boolean(useContext(PublicAuthContext)?.pending);
   const compact = useCompactViewport();
   const demoStation = useDemoStation();
   const [openAt, setOpenAt] = useState(null);
@@ -40,8 +43,10 @@ function AdminLayout() {
             onKeyDown={opened ? keepTabInPanel : undefined}
             header={<AdminHeader opened={opened} opener={opener} toggle={() => opened ? dismiss() : setOpenAt(key)} />}
             navigation={<AdminNav opened={opened} onDismiss={dismiss} demoStation={demoStation} />}
+            mainKey={pathname}
           >
-            <div className="admin-content" ref={content} tabIndex={-1}><Outlet /></div>
+            {held && <Loader className="admin-held" size="xs" role="status" aria-label="Opening the page" />}
+            <div className="admin-content" ref={content} tabIndex={-1} inert={held ? '' : undefined}><Outlet /></div>
           </AppFrame>
         </BreadcrumbLabelsProvider>
       </UnsavedGuardProvider>

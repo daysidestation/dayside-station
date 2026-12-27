@@ -2,7 +2,8 @@ import React, { useLayoutEffect, useState, useMemo } from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { SubmitButton } from '@/lib/ui/SubmitButton.jsx';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
-import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { Stack, Text, Table, Badge, Button, Group, TextInput, Center, Alert, Anchor }  from '@mantine/core';
 import { IconPlus, IconPlayerPlay, IconAlertCircle, IconClock } from '@tabler/icons-react';
 import { ADMIN_SCHEDULER_JOBS_PATH, useAdminScheduler } from '../../../hooks/admin/useAdminScheduler.js';
@@ -46,7 +47,7 @@ const BAND_LABELS = {
 function SchedulerIndex() {
   const navigate = useNavigate();
   const { key: visit, state } = useLocation();
-  const navigationType = useNavigationType();
+  const navigationType = useAdminNavigationType();
   const { error, createJob, triggerJob, clearError } = useAdminScheduler();
   const { data, loading, error: readError, refresh, invalidateAfterWrite, refreshAfterWrite } = useAdminRoster(ADMIN_SCHEDULER_JOBS_PATH);
   const [retrying, setRetrying] = useState(false);

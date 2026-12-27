@@ -1,5 +1,5 @@
 import { Button } from '@mantine/core';
-import { useCallback, useContext, useState } from 'react';
+import { Fragment, useCallback, useContext, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
 import AuthFrame from './AuthFrame.jsx';
@@ -57,13 +57,29 @@ function ScopedGate({ app, householdId, children, renderOffline, methods }) {
   return <AccessSessionContext.Provider key={scopedSessionKey(session)} value={session}>{children}</AccessSessionContext.Provider>;
 }
 
+/** Whether this gate may keep its view while the next address is checked: its own sign-in form, or an
+ * admitted Admin, which holds its last confirmed page (Admin/shared/heldRoute.js). Another app would mount
+ * the next page at once. Never scoped mode, whose gate rereads the session by remounting. */
+function useHeldView({ data, pending } = {}, app, legacyApp) {
+  const access = legacyApp && !data?.station && data?.sessionMode !== 'scoped' ? data?.browserAccess : null;
+  const view = !access ? null : !access.signedIn ? app + ':sign-in' : app === 'admin' && access.apps?.includes(app) ? app : null;
+  const [shown, setShown] = useState(null);
+  const next = pending && view !== shown ? null : view;
+  if (next !== shown) setShown(next);
+  return next !== null;
+}
+
 export default function AuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
-  if (context?.data?.station) {
+  const legacyApp = app === 'auto' ? 'admin' : app;
+  const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp);
+  if (context?.error) return <AuthFrame page><ErrorState error={context.error} onRetry={context.reload} label="Session check" /></AuthFrame>;
+  if (!context?.data || (context.pending && !held)) return <LoadingState label="session" rows={2} />;
+  if (context.data.station) {
     return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" /></AuthFrame>;
   }
-  if (context?.data?.sessionMode === 'scoped') {
+  if (context.data.sessionMode === 'scoped') {
     const { householdId } = context.data;
     const methods = context.data.factorMethods;
     if (admitted?.householdId === householdId) {
@@ -72,17 +88,14 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods}>{children}</ScopedGate>;
   }
-  if (context?.error) return <AuthFrame page><ErrorState error={context.error} onRetry={context.reload} label="Session check" /></AuthFrame>;
-  if (!context?.data) return <LoadingState label="session" rows={2} />;
   if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail="Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.">
     <a href="/">Available apps</a>
   </DetailedAccessOff></AuthFrame>;
   const access = context.data.browserAccess;
-  const legacyApp = app === 'auto' ? 'admin' : app;
   if (access && ['admin', 'finance'].includes(legacyApp)) {
     if (!access.signedIn) return <LoginScreen page onLogin={context.reload} />;
     if (!access.apps?.includes(legacyApp)) return <AccessDenied app={app} />;
-    return children;
+    return <Fragment key={context.owner}>{children}</Fragment>;
   }
   return <LegacyBoundary>{children}</LegacyBoundary>;
 }

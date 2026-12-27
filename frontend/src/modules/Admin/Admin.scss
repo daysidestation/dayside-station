@@ -77,6 +77,14 @@
 // Content wrapper — sits inside AppShell.Main, provides padding + width constraints
 // ──────────────────────────────────────────────
 
+// The page shown stays while the next address is checked; only a slow check says so.
+.admin-held {
+  position: fixed;
+  inset-block-start: var(--ds-space-lg);
+  inset-inline-end: var(--ds-space-lg);
+  animation: ds-fade-in var(--ds-motion-fast) linear calc(var(--ds-motion-sweep) / 4) both;
+}
+
 .admin-content {
   padding: var(--ds-space-xxl) var(--admin-space-8);
 

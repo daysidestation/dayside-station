@@ -6,6 +6,7 @@ import { useRefreshableRead } from '../../lib/hooks/useRefreshableRead.js';
 
 export const PublicAuthContext = createContext(null);
 const NONE = [];
+const CHECK_MS = 5000;
 
 /** Own the public context read used by both app startup and the sign-in form.
  * `fallback` is drawn until the read settles (the page's boot surface). */
@@ -26,8 +27,9 @@ export function SetupCheck({ children, fallback = null }) {
   const onTimeout = useCallback(() => {
     settle({ error: new Error('The household setup check timed out.') });
   }, [settle]);
-  const read = useCallback(async (isCurrent, signal) => {
-    setResult(null);
+  const read = useCallback(async (isCurrent, signal, navigated) => {
+    // Moving to another address keeps the last answer to draw with. Any other reread drops it.
+    setResult(last => navigated === true && !bypass && last?.data ? { data: last.data, owner: last.owner } : null);
     if (bypass) {
       setReleased(true);
       return;
@@ -44,7 +46,7 @@ export function SetupCheck({ children, fallback = null }) {
       if (isCurrent()) setSessionUser(user);
       if (isCurrent()) setFeaturesOff(Array.isArray(off) && off.length ? off : NONE);
       if (isCurrent()) setDemo(isDemo === true);
-      if (isCurrent()) settle({ data: {
+      if (isCurrent()) settle({ owner: JSON.stringify([householdId, user?.sub, user?.hid]), data: {
         ...(browserAccess && { browserAccess }),
         ...(sessionMode === 'scoped' && { sessionMode, householdId, factorMethods: factorsEnabled ? ['passkey', 'totp'] : [] }),
         needsSetup,
@@ -57,8 +59,8 @@ export function SetupCheck({ children, fallback = null }) {
     }
   }, [bypass, settle]);
 
-  const { reload } = useRefreshableRead(read, { timeoutMs: 5000, onTimeout });
-  useEffect(() => { void reload(); }, [reload]);
+  const { reload } = useRefreshableRead(read, { timeoutMs: CHECK_MS, onTimeout });
+  useEffect(() => { void reload(true); }, [reload]);
   // An open page finds out from its next refused request (lib/api.mjs).
   useEffect(() => {
     const reread = () => { void reload(); };
@@ -67,13 +69,23 @@ export function SetupCheck({ children, fallback = null }) {
   }, [reload]);
 
   const current = result?.pathname === pathname ? result : null;
-  const data = current?.data ?? null;
+  const pending = !bypass && !current;
+  const answer = current?.data;
+  // One limit for the whole hold: moving on again does not renew it.
+  const holding = pending && Boolean(result?.data);
+  useEffect(() => {
+    if (!holding) return undefined;
+    const timer = setTimeout(() => setResult(last => (last?.pathname ? last : null)), CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [holding]);
   if (!released && !bypass) return fallback;
   if (setup && !current) return fallback;
-  if (setup && (!data?.needsSetup || data.setupAdmin)) return <Navigate to="/" replace />;
-  if (!setup && !bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
+  if (setup && (!answer?.needsSetup || answer.setupAdmin)) return <Navigate to="/" replace />;
+  if (!setup && !bypass && answer?.needsSetup && !answer.setupAdmin) return <Navigate to="/setup" replace />;
 
-  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, featuresOff, demo, reload }}>
+  // While `pending`, `data` is the answer for the previous address: it admits nobody (see AuthGate).
+  const { data = null, owner } = (pending ? result : current) ?? {};
+  return <PublicAuthContext.Provider value={{ data, owner, error: current?.error, pending, featuresOff, demo, reload }}>
     {children}
   </PublicAuthContext.Provider>;
 }

@@ -1,8 +1,11 @@
 import React, { useMemo } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../modules/Admin/adminTheme.js';
 import AdminSessionBoundary from '../modules/Admin/shared/AdminSessionBoundary.jsx';
+import { AdminNavigationType, useHeldRoute } from '../modules/Admin/shared/heldRoute.js';
+import { LoadingState } from '../lib/ui/states.jsx';
+import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
 import getLogger from '../lib/logging/Logger.js';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import AdminLayout from '../modules/Admin/AdminLayout.jsx';
@@ -91,9 +94,17 @@ const StudioCueReview = import.meta.env.VITE_PRIVATE_STUDIO === '1'
   ? React.lazy(() => import('../modules/DirectorPresentation/StudioCueReview.jsx'))
   : null;
 
+/** Two pages send by themselves: the film review once its film has loaded, the segment editor to
+ * autosave. They close while the next address is checked. A parent route, so that each page's own
+ * route still names the page the access inventory reviewed. */
+function ClosedWhileHeld() {
+  return React.useContext(PublicAuthContext)?.pending ? <LoadingState label="page" /> : <Outlet />;
+}
+
 function AdminApp() {
   useDocumentTitle('Admin');
   const logger = useMemo(() => getLogger().child({ app: 'admin', sessionLog: true }), []);
+  const route = useHeldRoute();
 
   React.useEffect(() => {
     logger.info('admin.app.mounted');
@@ -101,11 +112,12 @@ function AdminApp() {
 
   return (
     <AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
-      <div id="admin-portals" />
+      <div id="admin-portals" inert={route.held ? '' : undefined} />
       <Notifications position="bottom-right" autoClose={3000} />
       <div className="App admin-app">
         <AdminSessionBoundary>
-          <Routes>
+          <AdminNavigationType.Provider value={route.type}>
+          <Routes location={route.location}>
             {/* Test routes - outside AdminLayout */}
             <Route path="test/combobox" element={<ComboboxTestPage />} />
 
@@ -129,10 +141,14 @@ function AdminApp() {
               <Route path="content/sheet-music" element={<SheetMusicLibrary />} />
               <Route path="content/sheet-music/view/*" element={<SheetMusicScore />} />
               <Route path="content/filter" element={<ContentFilterLibrary />} />
-              <Route path="content/filter/:ratingKey/:rowId?" element={<ContentFilterReview />} />
+              <Route element={<ClosedWhileHeld />}>
+                <Route path="content/filter/:ratingKey/:rowId?" element={<ContentFilterReview />} />
+              </Route>
               <Route path="content/lessons" element={<LearningAdmin />} />
               <Route path="content/segments" element={<ContentSegmentsLibrary />} />
-              <Route path="content/segments/edit" element={<ContentSegmentsEditor />} />
+              <Route element={<ClosedWhileHeld />}>
+                <Route path="content/segments/edit" element={<ContentSegmentsEditor />} />
+              </Route>
               {/* Apps */}
               <Route path="apps/:appId" element={<AppConfigEditor />} />
 
@@ -242,6 +258,7 @@ function AdminApp() {
               <Route path="*" element={<Navigate to="content/lists/menus" replace />} />
             </Route>
           </Routes>
+          </AdminNavigationType.Provider>
         </AdminSessionBoundary>
       </div>
     </AppThemeProvider>
