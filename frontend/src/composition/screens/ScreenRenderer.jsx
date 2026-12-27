@@ -55,7 +55,7 @@ import { ErrorState } from '../../lib/ui/states.jsx';
 import { useScreenConfig } from './useScreenConfig.js';
 import { layoutOwnsRouting } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { resolveScreenAppPath, screenPathPersistence, appRouteReturnPath } from './screenAppPath.js';
-import { rescueGesture, RESCUE_PRESSES, RESCUE_WINDOW_MS } from "../../../../__capabilities/screen-host/browser/input.mjs";
+import { listenForRescue, RESCUE_PRESSES, RESCUE_WINDOW_MS } from "../../../../__capabilities/screen-host/browser/input.mjs";
 
 // Register built-ins on module load
 registerBuiltinWidgets();
@@ -372,7 +372,8 @@ function ScreenSurface({ screenId, configLoad }) {
 
   // Failsafe: digit 4 gets the screen back, in two different situations.
   //
-  // 1. INPUT IS DEAD — one press reloads. "Handling" means the adapter attached
+  // 1. INPUT IS DEAD — one press reloads, unless the page itself used the key
+  //    (a document reader turns back a page with it). "Handling" means the adapter attached
   //    AND (where relevant) its keymap actually loaded. If the keymap fetch
   //    failed or returned empty, NumpadAdapter silently drops every keystroke,
   //    so the failsafe must stay armed for the user to escape at all.
@@ -390,28 +391,17 @@ function ScreenSurface({ screenId, configLoad }) {
   //    So the escape hatch is deliberate repetition rather than one press: it
   //    cannot fire by accident, and no interceptor gets a vote on it.
   //
-  // CAPTURE PHASE, deliberately. NumpadAdapter's own window listener calls
-  // `stopImmediatePropagation()` on a mapped key, which would starve any
-  // same-phase listener registered after it. A capture listener on `window` runs
-  // before that can happen, so the failsafe cannot be disarmed by the very input
-  // path it exists to rescue the user from.
-  useEffect(() => {
-    let presses = [];
-    const failsafe = (e) => {
-      const key = e.key || e.code?.replace(/^(Digit|Numpad)/, '');
-      if (key !== '4' || besideRef.current) return;
-      const healthy = inputHealthyRef.current;
-      const verdict = rescueGesture({ presses, now: Date.now(), inputHealthy: healthy, repeat: e.repeat });
-      presses = verdict.presses;
-      if (!verdict.reload) return;
+  // The listening itself, and why it is in the capture phase: listenForRescue.
+  useEffect(() => listenForRescue({
+    inputHealthy: () => inputHealthyRef.current,
+    standsDown: () => Boolean(besideRef.current),
+    reload: (inputHealthy) => {
       getLogger().child({ component: 'ScreenRenderer', screenId }).warn('screen.rescue-reload', {
-        inputHealthy: healthy, presses: RESCUE_PRESSES, windowMs: RESCUE_WINDOW_MS,
+        inputHealthy, presses: RESCUE_PRESSES, windowMs: RESCUE_WINDOW_MS,
       });
       window.location.reload();
-    };
-    window.addEventListener('keydown', failsafe, true);
-    return () => window.removeEventListener('keydown', failsafe, true);
-  }, [screenId]);
+    },
+  }), [screenId]);
 
   // Focus probe: if the document loses focus, attempt to recover so keyboard input
   // from remotes/keyboards continues to route through the screen input adapters.
