@@ -140,7 +140,7 @@ One YAML file per device, named `<id>.yml`.
 | `package` | Android application ID. Required for Android |
 | `android`, `control`, `shell`, `abis`, `defaults` | Android only. See [Composed builds](../../../__platforms/android/README.md#composed-builds) |
 
-At least one profile or bundle is required. Never put a password or token in a record.
+At least one profile or bundle is required. Never put a password or token in a record. To have a device paired before anyone opens it, see [Prepared builds](prepared-builds.md).
 
 ### Profile references
 

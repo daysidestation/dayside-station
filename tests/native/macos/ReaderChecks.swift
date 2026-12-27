@@ -315,6 +315,43 @@ enum ReaderChecks {
         PairingStation.approved = false
         more = await later.askOnce(server)
         precondition(more && PairingStation.key != offered)
+
+        // By an installer: no code, and the pairing in use stays until the new key works.
+        defaults.removePersistentDomain(forName: suite)
+        PairingStation.reset()
+        let installed = pairing()
+        var answer = try await installed.install(["check", "study-mac"])
+        precondition(answer.paired == false && PairingStation.seen.isEmpty)
+        let key = try await installed.install(["offer"]).publicKey!
+        let same = try await pairing().install(["offer"]).publicKey
+        precondition(same == key && installed.screen == nil)
+        let wrong = try? await installed.install(["accept", "study-mac", "fixture", "screen.other"])
+        precondition(wrong == nil && PairingStation.seen.isEmpty)
+        PairingStation.key = key
+        PairingStation.removed = true
+        let early = try? await installed.install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        precondition(early == nil && installed.screen == nil)
+        PairingStation.removed = false
+        answer = try await installed.install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        precondition(answer.paired == true && installed.screen == "study-mac")
+        answer = try await pairing().install(["check", "study-mac"])
+        precondition(answer.paired == true)
+        answer = try await pairing().install(["check", "den-mac"])
+        precondition(answer.paired == false)
+        let next = try await pairing().install(["offer"]).publicKey
+        precondition(next != key && pairing().screen == "study-mac")
+        // The app was showing a code meanwhile: it takes the pairing and does not write over it.
+        defaults.removePersistentDomain(forName: suite)
+        PairingStation.reset()
+        let showing = pairing()
+        more = await showing.askOnce(server)
+        precondition(more && showing.screen == nil)
+        PairingStation.key = try await pairing().install(["offer"]).publicKey!
+        _ = try await pairing().install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        PairingStation.seen = []
+        more = await showing.askOnce(server)
+        precondition(!more && showing.screen == "study-mac" && PairingStation.seen.isEmpty && pairing().screen == "study-mac")
+        precondition(ReaderPairing.names("screen.study-mac.2", "study-mac") && !ReaderPairing.names("screen.study-mac.x", "study-mac"))
     }
 
     /// Paired while the app runs: the browser screen says it is gone, and the household screen appears.

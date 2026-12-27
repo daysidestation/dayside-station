@@ -2,9 +2,16 @@
 // features, links and reminder times. It holds no credentials.
 //
 //   node tools/device/macosApp.mjs companion --profiles __platforms/macos/examples --out DIR
+//
+// Add `--pair FLEET --screen ID` to have the app paired with the station as that screen before it is installed.
+// The key is made on this Mac and stays here: build on the Mac that will run the app.
+import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { dirname, join, resolve as absolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
+import { parse } from 'yaml'
+import { pairScreens } from '../cli/pair-screens.cli.mjs'
 import { macAdapter } from './adapters/macos.mjs'
 import { build } from './build.mjs'
 import { discover, isMap } from './discover.mjs'
@@ -56,14 +63,25 @@ export async function buildApp(id, profilesDir, out, root = project) {
   return build(selection, adapter, out)
 }
 
+/** Pairs the app just built, with the areas its row in the fleet file gives it. */
+export async function pairBuilt(app, screen, fleet, run = promisify(execFile), log = console.error) {
+  const row = fleet?.screens?.[screen]
+  check(row?.mac, `${screen} has no mac row in the fleet file`)
+  const failed = await pairScreens({ fleet: { ...fleet, screens: { [screen]: { ...row, mac: app } } },
+    run: (command, args) => run(command, args, { timeout: 60_000 }), log })
+  return !failed.length
+}
+
 if (process.argv[1] && absolute(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.umask(0o077)
   const { positionals: [id], values } = parseArgs({ allowPositionals: true,
-    options: { profiles: { type: 'string' }, out: { type: 'string' } } })
-  if (!id || !values.profiles || !values.out) {
-    console.error('Usage: node tools/device/macosApp.mjs ID --profiles DIR --out DIR')
+    options: { profiles: { type: 'string' }, out: { type: 'string' }, pair: { type: 'string' }, screen: { type: 'string' } } })
+  if (!id || !values.profiles || !values.out || !values.pair !== !values.screen) {
+    console.error('Usage: node tools/device/macosApp.mjs ID --profiles DIR --out DIR [--pair FLEET --screen ID]')
     process.exit(2)
   }
   const { path, modules, digest } = await buildApp(id, absolute(values.profiles), absolute(values.out))
-  console.log(JSON.stringify({ path, app: join(dirname(path), 'StationMenu.app'), modules, digest }, null, 2))
+  const app = join(dirname(path), 'StationMenu.app')
+  if (values.pair && !await pairBuilt(app, values.screen, parse(readFileSync(absolute(values.pair), 'utf8')))) process.exitCode = 1
+  console.log(JSON.stringify({ path, app, modules, digest, ...(values.pair && { screen: values.screen, paired: !process.exitCode }) }, null, 2))
 }

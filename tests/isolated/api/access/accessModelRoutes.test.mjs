@@ -47,7 +47,7 @@ const inputs = {
     calls: [{ entry: 'GET /thing', operation: 'GET /api/v1/thing', conditional: false }] }],
 };
 
-function fixture(config, { networkRoles = [] } = {}) {
+function fixture(config, { networkRoles = [], modelInputs = inputs } = {}) {
   const state = { config, sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], built: 0, asked: 0,
     // The log store, as this household's server would ask it. Down, unless a test says otherwise.
     logStore: async () => { throw new Error('connect ECONNREFUSED'); } };
@@ -72,7 +72,7 @@ function fixture(config, { networkRoles = [] } = {}) {
     refusals,
     model: async () => {
       state.built++;
-      return createAccessModel({ ...inputs, mode: state.config?.warn === true ? 'warn' : 'off', liveState: state.config?.warn === true ? 'judged' : 'open' });
+      return createAccessModel({ ...modelInputs, mode: state.config?.warn === true ? 'warn' : 'off', liveState: state.config?.warn === true ? 'judged' : 'open' });
     },
     authorize: accessModelAuthority({
       checkAuthority: createAdminRecheck({ accounts: { getAccount: async id => profiles[id] ?? null }, sessions: sessionStore, roles }),
@@ -162,6 +162,30 @@ describe.each([
 describe('the access model routes', () => {
   const on = { enabled: true, warn: true };
 
+  it('shows the read and entry requirements of one variant and links back from each without duplicating it', async () => {
+    const entry = { operationId: 'thing.edit', channel: 'http', operation: 'POST /api/v1/admin/thing',
+      variant: 'map', action: 'thing.map', access: 'protected', additionalActions: ['thing.read'] };
+    const modelInputs = { ...inputs, alsoNeeds: () => ['admin.enter'], manifests: [{
+      owner: '__app_modules/thing', operations: [entry],
+      permissions: [permission, { ...permission, id: 'thing.map' }, { ...permission, id: 'admin.enter' }],
+    }] };
+    const { client, administrator } = fixture(on, { modelInputs });
+    const get = async path => (await client.get('/admin/access' + path).set('Cookie', administrator).expect(200)).body;
+    const detail = await get('/operations/thing.edit~map');
+    expect(detail.alsoNeeds.toSorted()).toEqual(['admin.enter', 'thing.read']);
+    expect(responseSchema('iam.model.operation')(detail)).toBe(true);
+    const validPermission = responseSchema('iam.model.permission');
+    for (const permissionId of ['thing.read', 'admin.enter']) {
+      const reverse = await get('/permissions/' + permissionId);
+      expect(reverse.operations).toEqual([]);
+      expect(reverse.alsoNeededFor).toMatchObject([{ id: 'thing.edit~map', action: 'thing.map' }]);
+      expect(validPermission(reverse)).toBe(true);
+      expect(validPermission({ ...reverse, alsoNeededFor: [{ id: 'incomplete' }] })).toBe(false);
+      expect(validPermission({ ...reverse, alsoNeededFor: undefined })).toBe(false);
+    }
+    expect((await get('/operations')).total).toBe(1);
+  });
+
   it('return the shapes the Access view reads', async () => {
     const { client, administrator } = fixture(on);
     const get = async path => (await client.get('/admin/access' + path).set('Cookie', administrator).expect(200)).body;
@@ -176,7 +200,7 @@ describe('the access model routes', () => {
       },
     });
     expect(Object.keys(await get('/permissions/thing.read')).sort())
-      .toEqual(['defaultRoles', 'effects', 'holders', 'id', 'operations', 'path', 'roles', 'scope', 'sensitive', 'serviceId']);
+      .toEqual(['alsoNeededFor', 'defaultRoles', 'effects', 'holders', 'id', 'operations', 'path', 'roles', 'scope', 'sensitive', 'serviceId']);
     expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }],
       patterns: [{ pattern: '*', without: 'owner-only', label: '* (without owner-only actions)', from: 'admin', inherited: false }],
       covers: { total: 1, apps: [{ serviceId: 'thing', count: 1, of: 1 }] } });

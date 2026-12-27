@@ -27,6 +27,11 @@ export function PermissionView({ data, model }) {
         textOf={row => `${row.operation} ${row.id} ${row.channel}`}
         renderRow={row => <OperationRow key={row.id} row={row} />} />
     </Section>
+    {data.alsoNeededFor?.length > 0 && <Section title={HEADING.alsoNeededFor} count={data.alsoNeededFor.length}>
+      <PagedRows rows={data.alsoNeededFor} label={HEADING.alsoNeededFor}
+        textOf={row => `${row.operation} ${row.id} ${row.channel} ${row.action}`}
+        renderRow={row => <OperationRow key={row.id} row={row} showPermission repeated={row.id.includes('~')} />} />
+    </Section>}
     <Section title={HEADING.rolesGive} count={data.roles.length}>
       <PagedRows rows={data.roles} label={PERMISSION_PAGE.roles} none={PERMISSION_PAGE.noRole}
         textOf={row => row.id}
