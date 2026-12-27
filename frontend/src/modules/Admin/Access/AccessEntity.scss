@@ -19,6 +19,11 @@
 .access-head__edit { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; flex: none; }
 .access-head__done { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--ds-text-mid); }
 .access-head__fixed { font-size: 0.875rem; color: var(--ds-text-low); }
+// On a phone what the page is edited with stays beside its name. What a publish did is a sentence, so it takes a line.
+@container (max-width: 760px) {
+  .access-head__top:not(:has(.access-head__done)) { flex-wrap: nowrap; align-items: center; gap: 0 16px; > h1 { flex: 1 1 0; overflow-wrap: anywhere; } }
+  .access-head__edit .mantine-Button-root { min-width: 44px; min-height: 44px; }
+}
 
 // ---- Parts --------------------------------------------------------------------
 .access__section-head {

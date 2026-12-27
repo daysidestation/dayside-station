@@ -198,6 +198,7 @@
 .access-review__move, .access-system__all {
   > summary { padding-left: 18px; list-style: none; &::-webkit-details-marker { display: none; } &::before { left: 0; } }
 }
+.access-system__all > summary::before { top: calc(4px + 0.75em - 7px); }
 
 // Services as an index: read down each column, each closed until asked for, no
 // rule between them; the count follows the name. An opened one takes the whole width.
@@ -627,6 +628,12 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 // A figure that opens the list it counted reads as a link; the list sits under the figures.
 .access .access__figure--opens, .access .access__figure-link { color: var(--ds-accent); cursor: pointer; text-decoration: none; &:hover { text-decoration: underline; } }
 .access .access__figure-link .access__figure { color: inherit; }
+// Where the count and both ways to open a tree do not fit on a line, the count has its own.
+@container (max-width: 310px) { .access-tree__controls { flex-wrap: wrap; > .access-tree__summary { flex: 1 0 100%; } } }
+@container (max-width: 760px) {
+  .access-tree__control { min-height: 44px; }
+  .access__facts--figures :is(.access__figure--opens, .access__figure-link) { display: inline-block; min-width: 44px; line-height: 44px; }
+}
 .access-selfcheck {
   list-style: none; margin: 10px 0 0; padding: 0; font-size: 0.875rem;
   > li { padding: 6px 0; border-top: 1px solid var(--ds-border); }
