@@ -54,8 +54,11 @@ enum SessionHandover {
             if process.isRunning { process.terminate() }
             throw error
         }
-        // The new build has an item of its own now.
-        try await store.clear()
+        // The new build has an item of its own now. macOS sometimes refuses to delete the old one; the hand-over still stands.
+        do { try await store.clear() } catch {
+            Diagnostics.app.error("session.handover_leftover", ["reason": Diagnostics.failure(error)])
+            return "handed over; this build's own copy could not be removed"
+        }
         return "handed over"
     }
 
