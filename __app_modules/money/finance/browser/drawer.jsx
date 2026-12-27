@@ -1,12 +1,8 @@
 import moment from "moment";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import HighchartsTreeMap from "highcharts/modules/treemap";
 import HC_More from "highcharts/highcharts-more";
-
-HighchartsTreeMap(Highcharts);
-HC_More(Highcharts); // waterfall chart type lives in highcharts-more — keep
 
 import { TextInput } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
@@ -479,10 +475,7 @@ function DrawerWaterFallChart({ periodData, setTransactionFilter }) {
   }, [periodData, setTransactionFilter]);
 
   return <div className="waterfall-chart">
-                <HighchartsReact
-                    highcharts={Highcharts}
-                    options={options}
-                />
+    <ThemedHighchart label="Cash flow" modules={[HC_More]} options={options} />
   </div>
 
 }
@@ -519,7 +512,7 @@ export function DrawerTreeMapChart({ transactions, setTransactionFilter }) {
     tooltip: {
       useHTML: true,
       pointFormatter: function() {
-        return `<b>${this.name}</b><br/>$${Math.round(this.value).toLocaleString()}`;
+        return `<b>${this.name}</b><br/>${formatAsCurrency(this.value)}`;
       }
     },
     plotOptions: {
@@ -543,10 +536,7 @@ export function DrawerTreeMapChart({ transactions, setTransactionFilter }) {
 
   return (
     <div className="treemap-chart">
-      <HighchartsReact
-        highcharts={Highcharts}
-        options={options}
-      />
+      <ThemedHighchart label="Spending by transaction" modules={[HighchartsTreeMap]} options={options} />
     </div>
   );
 }
@@ -619,8 +609,6 @@ export function SpendingPieDrilldownChart({ transactions, setTransactionFilter }
     yAxis: { title: null, labels: { enabled: false }, gridLineWidth: 0 },
     tooltip: {
       useHTML: true,
-      backgroundColor: "#fff", // data-color: Highcharts tooltip fill
-      borderColor: "#333", // data-color: Highcharts tooltip rule
       borderWidth: 1,
       style: { textAlign: "center" },
       followPointer: true,
@@ -766,7 +754,7 @@ export function SpendingPieDrilldownChart({ transactions, setTransactionFilter }
       <div className="drill-crumb-row">
         <span className="drill-crumbs">{renderBreadcrumbs(handleBackClick)}</span>
       </div>
-      <HighchartsReact highcharts={Highcharts} options={chartOptions} />
+      <ThemedHighchart label="Spending by category" options={chartOptions} />
     </div>
   );
 }

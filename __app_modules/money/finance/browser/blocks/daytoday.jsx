@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import { MonthTabs } from "./monthly.jsx";
 import { resolveMonth } from '../dashboard/tilePreferences.mjs';
 import { useToday } from "../hooks/useToday.mjs";
@@ -43,9 +42,8 @@ export const BudgetDayToDay = ({ setDrawerContent, budget, month = 'current' }) 
       <h2>Day-to-day Spending</h2>
       <div className="budget-block-content">
         {monthHeader}
-        <HighchartsReact
+        <ThemedHighchart label="Day-to-day spending"
           className="budget-burn-down-chart"
-          highcharts={Highcharts}
           options={options}
         />
       </div>

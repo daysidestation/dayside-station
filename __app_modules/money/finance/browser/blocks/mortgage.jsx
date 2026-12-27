@@ -6,7 +6,7 @@ import { EmptyState } from "../EmptyState.jsx";
 import { pressable } from "../lib/a11y.mjs";
 import { Tabs, Badge, Button, Select, TextInput, Tooltip } from "@mantine/core";
 import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import { resolvePlan } from "../dashboard/tilePreferences.mjs";
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useToday } from "../hooks/useToday.mjs";
@@ -218,7 +218,6 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
       // fall exactly on a month gridline (no drift).
       tickPositions: monthTicks,
       gridLineWidth: 0.5,
-      gridLineColor: "#dcdcdc", // data-color: Highcharts gridline
       minorTicks: false,
       labels: {
         formatter() {
@@ -227,7 +226,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
             : '';
         },
         rotation: -45,
-        style: { color: '#666', fontSize: '10px' } // data-color: Highcharts axis label
+        style: { fontSize: '10px' }
       },
       plotLines: [
         ...yearLines.map(t => ({
@@ -265,10 +264,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
           formatter() {
             return formatCompactCurrency(this.value);
           },
-          style: { color: '#999' } // data-color: Highcharts axis label
         },
-        gridLineColor: "#888", // data-color: Highcharts gridline
-        minorGridLineColor: "#dcdcdc", // data-color: Highcharts gridline
       },
       plotOptions: {
       series: {
@@ -365,13 +361,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
           <div><span>Rent/mo</span><b>{formatAsCurrency(monthlyRent, "K")}</b></div>
         </Tooltip>
       </div>
-      <div style={chartContainerStyle}>
-      <HighchartsReact
-      highcharts={Highcharts}
-      options={options}
-      containerProps={{ style: { width: '100%', height: '100%' } }}
-      />
-      </div>
+      <ThemedHighchart label="Mortgage projections" options={options} style={chartContainerStyle} />
       </div>
     );
   }
