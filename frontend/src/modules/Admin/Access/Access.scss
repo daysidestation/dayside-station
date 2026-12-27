@@ -641,3 +641,67 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 .access-selfcheck__group { color: var(--ds-text-high); font-weight: 600; .access__count { margin-left: 8px; font-weight: 400; } }
 #contract-errors, #not-covered-requests, #self-checked, #warnings { scroll-margin-top: calc(var(--access-bar-height, 56px) + 16px); }
+
+// ---- What a finger can hit on a phone --------------------------------------------
+// A small link or button keeps its look and answers in 44 by 44 px around it. Lines that each hold one stand 44 px
+// apart, so two areas never meet; where a row holds one link only, the row's own height is the area.
+@mixin tap {
+  position: relative;
+  // Never smaller than the thing itself. It grows evenly up and down, and to the right.
+  &::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) min(0px, 100% - 44px) min(0px, (100% - 44px) / 2) 0; }
+}
+@container (max-width: 760px) {
+  // Links in rows.
+  .access .access-over__rows > li { min-height: 45px; }
+  .access .access__rows:not(.access__rows--lines):has(a) > li, .access .access-through:has(a, button) > .access-through__row { padding-block: 11px; min-height: 45px; align-content: center; }
+  .access :is(.access__rows, .access-through) a:not(.access-warning__pages a) { @include tap; }
+  .access :is(.access__rows, .access-through) a.access__id { display: inline-block; }
+  .access .access__rows > li:has(> .access__row-main a):has(> .access__row-why a) { row-gap: 24px; padding-bottom: 13px; }
+  .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
+  .access .access-about__who:has(a ~ a) { line-height: 44px; a { display: inline-block; } }
+  .access .access__run:has(a) { gap: 28px 14px; a { min-width: 30px; } }
+  .access .access-through__note > a:only-child { display: inline-block; }
+
+  // One link, one row: the whole row.
+  .access :is(.access-about__needs, .access-system__names, .access-selfcheck ul, .access-tree-about__list) li:not(:has(a ~ a)) { position: relative; a::after { content: ''; position: absolute; inset: 0; } }
+  .access :is(.access-system__names, .access-selfcheck ul, .access-tree-about__list) li:has(a) { display: grid; align-content: center; min-height: 44px; padding-block: 3px; }
+  .access .access-system__table tbody { a { @include tap; display: inline-block; } th:has(a), td > a, .access-system__calls li:has(a) { padding-block: 12px; } }
+  .access .access-history__day li > a { min-height: 44px; align-content: center; }
+
+  // Tables: the name, and Edit at the other end of the row.
+  .access .access-index:not(.access-system__table) tbody {
+    th, td { padding-block: 12.5px; }
+    a { @include tap; display: inline-block; }
+    .access-index__edit a::after { left: min(0px, 100% - 44px); right: 0; }
+    // Several links in one cell wrap onto lines of their own.
+    td:has(a ~ a) { padding-block: 0; line-height: 44px; }
+  }
+
+  // The trees.
+  .access .access-tree .access-tree__row { position: relative; min-height: 44px; align-content: center; }
+  .access .access-tree :is(.access-tree__name, .access-tree__leaf-name)::after { content: ''; position: absolute; inset: 0; }
+  .access .access-tree .access-tree__row:has(.access-tree__needs a, .access-tree__through a) {
+    padding-block: 13px; row-gap: 26px;
+    .access-tree__leaf-name, .access-tree__needs a, .access-tree__through a { @include tap; display: inline-block; }
+  }
+  // Picking: the box has the start of the row and the name has the rest.
+  .access .access-tree--pick .access-tree__row { padding-block: 14px; }
+  .access .access-tree--pick .access-tree__tick .mantine-Checkbox-input::after { content: ''; position: absolute; inset: -14px; }
+  .access .access-tree--pick :is(.access-tree__name, .access-tree__leaf-name)::after { left: calc(var(--depth, 0) * var(--tree-indent) + 30px); }
+
+  // Links and small buttons that stand alone or beside each other.
+  .access :is(.access__section-link, .access-list__new, .access-filters__clear) { @include tap; }
+  .access .access-system__all > summary { @include tap; }
+  .access :is(.access-through, .access__stuck, .access__limits, .access__retire, .access-dock) .mantine-Button-root:not([data-loading]) { overflow: visible; @include tap; }
+  .access .access-through__control { row-gap: 22px; }
+  .access .access-through__value:has(a) ~ .access-through__control:has(button, label) { margin-top: 22px; }
+  .access .access__section-link::after { inset: min(0px, 100% - 42px) 0 -2px min(0px, 100% - 44px); }
+  .access .access-through .mantine-SegmentedControl-root { overflow: visible; }
+  .access .access-through .mantine-SegmentedControl-control::after { content: none; }
+  .access .access-through .mantine-SegmentedControl-label { min-width: 44px; }
+  .access .access-through .mantine-SegmentedControl-label::after { content: ''; position: absolute; inset: -12px 0; }
+  .access .access-through .mantine-Checkbox-label { @include tap; }
+}
+@container (max-width: 560px) {
+  .access .access-index:not(.access-system__table, .access-index--person, .access-index--role, .access-index--screen, .access-branch__table--whole, .access-index__areas *) tbody tr { padding-block: 0; }
+}

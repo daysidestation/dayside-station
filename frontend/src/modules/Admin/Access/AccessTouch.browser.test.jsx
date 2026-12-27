@@ -1,0 +1,118 @@
+// @vitest-environment node
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { chromium } from 'playwright';
+import { build } from 'vite';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../../../..');
+const shared = path.resolve(root, '../shared');
+let browser; let files;
+
+beforeAll(async () => {
+  const { output } = await build({ root, configFile: false, logLevel: 'error', publicDir: false,
+    resolve: { alias: { '@': path.join(root, 'src'), '@shared-contracts': path.join(shared, 'contracts') } },
+    define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic', jsxDev: false },
+    build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: path.join(here, 'AccessTouch.browser.fixture.jsx') } } });
+  files = output;
+  browser = await chromium.launch();
+}, 240000);
+afterAll(async () => { await browser?.close(); }, 60000);
+
+/**
+ * Runs inside a real browser page: what a finger can hit on an Access page, each area with the room its
+ * `::before`/`::after` adds. Returns the ones under `least` px, the pairs that meet, and the ones where a tap inside
+ * the area lands on something else. Self-contained, so that it can be handed to `page.evaluate`.
+ */
+function tapAreas({ least = 44 } = {}) {
+  const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck, .access-tree-about__list';
+  const wanted = [`.access :is(${ROWS}) :is(a, button)`, '.access .access-through .mantine-SegmentedControl-label', '.access .access-tree__tick input:not(:disabled)',
+    '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock) button',
+    '.access :is(.access__section-link, .access-list__new, .access-filters__clear)'].join(', ');
+  const targets = [...new Set(document.querySelectorAll(wanted))].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.mantine-Select-root, .mantine-MultiSelect-root, .access__pager'));
+  const anchorOf = e => { let at = e; while (at && getComputedStyle(at).position === 'static') at = at.parentElement; return at ?? document.documentElement; };
+  const area = e => {
+    const own = e.getBoundingClientRect();
+    const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+    for (const pseudo of ['::before', '::after']) {
+      const style = getComputedStyle(e, pseudo);
+      if (style.content === 'none' || style.content === 'normal' || style.position !== 'absolute') continue;
+      const anchor = anchorOf(e);
+      const outer = anchor.getBoundingClientRect();
+      // Placed from the inside of the anchor's border.
+      const edge = side => parseFloat(getComputedStyle(anchor)[`border${side}Width`]) || 0;
+      const around = { left: outer.left + edge('Left'), top: outer.top + edge('Top'), right: outer.right - edge('Right'), bottom: outer.bottom - edge('Bottom') };
+      const px = side => parseFloat(style[side]) || 0;
+      box.left = Math.min(box.left, around.left + px('left')); box.top = Math.min(box.top, around.top + px('top'));
+      box.right = Math.max(box.right, around.right - px('right')); box.bottom = Math.max(box.bottom, around.bottom - px('bottom'));
+    }
+    return box;
+  };
+  const name = e => `${e.closest('[class*="access-"], [class*="access__"]')?.className.toString().split(' ')[0]} "${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40)}"`;
+  const size = box => `${Math.round(box.right - box.left)}x${Math.round(box.bottom - box.top)}`;
+  const all = targets.map(e => ({ e, box: area(e), dock: Boolean(e.closest('.access-dock')) }));
+  // Names that follow each other with commas are as wide as they read: more would take from the next one.
+  const named = e => e.closest('.access-about__who, .access-index td')?.querySelector('a ~ a');
+  const small = all.filter(({ e, box }) => (box.right - box.left < least - 0.5 && !named(e)) || box.bottom - box.top < least - 0.5).map(({ e, box }) => `${name(e)} ${size(box)}`);
+  const meeting = [];
+  all.forEach((one, i) => all.slice(i + 1).forEach(two => {
+    // The dock floats over the page, so what is under it is not beside it.
+    if (one.dock !== two.dock) return;
+    const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left);
+    const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top);
+    if (wide > 0.6 && high > 0.6) meeting.push(`${name(one.e)} and ${name(two.e)} by ${wide.toFixed(1)}x${high.toFixed(1)}`);
+  }));
+  const missed = [];
+  for (const { e, dock } of all) {
+    if (!dock) e.scrollIntoView({ block: 'center' });
+    const box = area(e);
+    const spots = [[box.left + 2, box.top + 2], [box.right - 2, box.top + 2], [box.left + 2, box.bottom - 2], [box.right - 2, box.bottom - 2]];
+    const over = new Set();
+    const off = spots.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); const own = hit && (e.contains(hit) || hit.closest('label')?.contains(e)); if (!own && hit) over.add(`${hit.tagName}.${hit.className}`.slice(0, 60)); return x > 0 && x < innerWidth && y > 0 && y < innerHeight && !own; });
+    if (off.length) missed.push(`${name(e)} ${size(box)} at ${off.length} of 4, under ${[...over].join(' and ')}`);
+  }
+  const wide = [...document.querySelectorAll('.access-shell *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).map(name);
+  return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
+}
+
+async function open(at, width) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const css = files.find(file => file.fileName.endsWith('.css')).fileName;
+  const js = files.find(file => file.isEntry).fileName;
+  await page.route('**/*', route => {
+    const found = files.find(file => '/' + file.fileName === new URL(route.request().url()).pathname);
+    if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
+  });
+  await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
+  await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
+  await page.waitForTimeout(300);
+  return page;
+}
+
+const edit = page => page.locator('.access-head__edit button').first().click();
+const unfold = page => page.evaluate(() => document.querySelectorAll('.access details').forEach(part => { part.open = true; }));
+const grow = async page => { for (let row = 0; row < 3; row += 1) { await page.evaluate(() => document.querySelectorAll('.access-tree__name[aria-expanded=false]').forEach(closed => closed.click())); await page.waitForTimeout(100); } };
+
+const PAGES = [
+  ['the overview', ''], ['people', '/people'], ['screens', '/screens'], ['services', '/services'], ['roles', '/roles'],
+  ['permissions', '/permissions', grow], ['warnings', '/warnings', unfold], ['history', '/history'], ['system, with its jobs by name', '/system', unfold],
+  ['a person', '/person/adult-three', grow], ['a person in Edit', '/person/adult-three', async page => { await edit(page); await unfold(page); }],
+  ['a role', '/role/helper', grow], ['a role in Edit', '/role/helper', async page => { await edit(page); await grow(page); }],
+  ['a screen', '/screen/screen-a', unfold], ['a permission', '/permission/finance.reports.read', unfold],
+];
+
+it.each(PAGES.flatMap(([what, at, first]) => [390, 320].map(width => [what, width, at, first])))('gives every row link and small button of %s 44 px to itself at %i px', async (_what, width, at, first) => {
+  const page = await open(at, width);
+  try {
+    await first?.(page);
+    await page.waitForTimeout(200);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
