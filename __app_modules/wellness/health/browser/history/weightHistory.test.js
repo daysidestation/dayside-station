@@ -19,6 +19,10 @@ it('reserves exactly half for 90 days, keeps gaps and draws a single reading as 
   expect(series[0].data.at(-1)[0]).toBe(179.5);
   expect(series[3].data).toEqual([[15, 152], [15, 180], [15, null]]);
   expect(series[4].data.map(p => p.x)).toEqual([15, 75]);
+  expect(series[5]).toMatchObject({
+    type: 'area', connectNulls: false, fillOpacity: 0.22,
+    data: [[0, 165], [15, 165], [30, 165], [45, null], [60, 158], [75, 158], [90, 158]],
+  });
   expect(yAxis.min).toBeLessThan(152);
   expect(yAxis.max).toBeGreaterThan(180);
 });

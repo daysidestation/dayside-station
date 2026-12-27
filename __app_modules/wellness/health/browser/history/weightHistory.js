@@ -10,6 +10,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens) {
   const step = split ? split / archive.length : 0;
   const ranges = [];
   const means = [];
+  const area = [];
   const bands = [];
   const scale = [];
   archive.forEach((period, i) => {
@@ -17,12 +18,20 @@ export function weightHistoryOptions(rows, archive, unit, tokens) {
     const last = bands.at(-1);
     if (last?.unit === period.unit) last.to = (i + 1) * step;
     else bands.push({ unit: period.unit, from: i * step, to: (i + 1) * step });
-    if (!period.days) return;
+    if (!period.days) {
+      area.push([x, null]);
+      return;
+    }
+    // Extend to the edge of each measured run, including isolated periods.
+    const mean = fromPounds(period.mean, unit);
+    if (!archive[i - 1]?.days) area.push([i * step, mean]);
+    area.push([x, mean]);
+    if (!archive[i + 1]?.days) area.push([(i + 1) * step, mean]);
     const low = fromPounds(period.low, unit);
     const high = fromPounds(period.high, unit);
     scale.push(low, high);
     if (high > low) ranges.push([x, low], [x, high], [x, null]);
-    means.push({ x, y: fromPounds(period.mean, unit), custom: { ...period, low, high } });
+    means.push({ x, y: mean, custom: { ...period, low, high } });
   });
   const base = buildWeightChartOptions({ entries: rows, tokens, unit, windowDays: 90, scale });
   if (!base) return null;
@@ -38,6 +47,9 @@ export function weightHistoryOptions(rows, archive, unit, tokens) {
       enableMouseTracking: false, data: ranges, zIndex: 2 },
     { type: 'scatter', name: 'Period mean', data: means, color: tokens.accent,
       marker: { radius: 2.1, symbol: 'circle' }, zIndex: 3 },
+    { type: 'area', name: 'Historical mean fill', data: area, color: tokens.accent,
+      fillOpacity: base.plotOptions.areaspline.fillOpacity, lineWidth: 0, marker: { enabled: false },
+      enableMouseTracking: false, connectNulls: false, zIndex: 1 },
   ] : [];
   const tickMap = new Map();
   for (const band of bands) {
