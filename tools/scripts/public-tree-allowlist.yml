@@ -102,6 +102,7 @@ largeText:
   - __backend/package-lock.json
   - __app_modules/learning/school/services/ti86-app/gui/screens.yml
   - __app_modules/learning/piano/browser/PianoApp.scss
+  - __app_modules/wellness/health/browser/health.scss
   # Hand-written, grown past 100 KB (2026-11-13): the school lifecycle composition,
   # the cycle-game container and three reference docs.
   - __app_modules/learning/school/server/composition/schoolLifecycle.mjs
