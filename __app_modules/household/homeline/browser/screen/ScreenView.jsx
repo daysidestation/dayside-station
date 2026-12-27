@@ -110,7 +110,9 @@ function JoinedScreen({ deviceId, clear }) {
     if (!element || !peer.remoteStream) return;
     element.srcObject = peer.remoteStream;
     // A browser that refuses sound before a press still shows the picture.
-    element.play()?.catch?.(() => {
+    // Any other refusal is this effect running again with a newer stream, which plays by itself.
+    element.play()?.catch?.(error => {
+      if (error.name !== 'NotAllowedError') return;
       logger.warn('screen-view.muted', {});
       element.muted = true;
       element.play()?.catch?.(() => {});
