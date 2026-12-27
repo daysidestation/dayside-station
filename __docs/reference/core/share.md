@@ -46,8 +46,12 @@ extra permission for it, and the page also works without the extension.
 
 The browser's window can come up with nothing to pick and a grey Share button: the computer gives it no pictures. No
 page can see that or draw over it, so the window beside it says what to do (`CaptureHelp.jsx`), and opens those steps
-when the person comes back without having picked: the Mac's Screen Recording setting for Chrome, then a restart of the
-computer. A Chrome tab can be shared meanwhile.
+when the person comes back without having picked: the Mac's Screen Recording setting for Chrome, quitting every copy of
+Chrome, then a restart of the computer. A Chrome tab can be shared meanwhile.
+
+On a Mac, several running copies of one browser (automated tests start hidden ones) push each other off the system's
+capture service, and none gets a picture. A copy that was pushed off stays empty after the others close, until it is
+started again. Tests should use a browser with its own identity, such as the test runner's Chromium, and close it.
 
 Of [two screens in one room](../devices/screen-pairs.md) only the one in charge is offered, because the other is muted.
 If the TV goes on or off while a share runs on that pair, the share ends and the window says to share again.
