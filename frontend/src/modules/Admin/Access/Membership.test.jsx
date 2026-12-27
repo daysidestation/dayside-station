@@ -98,6 +98,21 @@ it('hands the ownership over only after it is asked twice, both times in red and
   expect(reload).not.toHaveBeenCalled();
 });
 
+it.each(['handover_incomplete', 'handover_history_incomplete'])('shows who became the owner and warns about unfinished steps (%s)', async warning => {
+  person('adult-two', { refuse: { activate: [200, { done: true, summary: { kind: 'handover', personId: 'adult-two', warning, signedOut: [],
+    text: 'adult-two is now the owner. Check both profiles and sign-ins. Do not repeat the handover.'
+      + (warning === 'handover_history_incomplete' ? ' History could not record the unfinished steps.' : '') } }] } });
+  await edit();
+  await click(place().getByRole('button', { name: 'Hand over ownership' }));
+  await click(review().getByRole('button', { name: 'Hand over' }));
+  await click(review().getByRole('button', { name: 'Hand over' }));
+  const notice = screen.getByText(/adult-two is now the owner.*Check both/i).textContent;
+  expect(notice.includes('History could not record')).toBe(warning === 'handover_history_incomplete');
+  expect(screen.queryByText(/You have been signed out/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it('gives an administrator who is not the owner the place to read, and says who changes it', async () => {
   person('adult-three', { you: 'adult-two' });
   expect(current()).toBe('Member');
@@ -138,7 +153,9 @@ it.each([
   [[403, { code: 'owner_only' }], /Only the owner can change this/],
   [[409, { code: 'stale' }], /The household’s people changed while this was open/],
   [[409, { code: 'not_adult' }], /A child’s account cannot be an administrator or the owner\. Nothing was changed/],
-  [[503, { code: 'history_unavailable' }], /could not be written to the history, so it was not made/],
+  [[503, { code: 'history_unavailable' }], /could not be written to the history, so it was not made.*Review.*again/],
+  [[503, { code: 'handover_unconfirmed' }], /Could not confirm who owns the household/],
+  [[503, { code: 'membership_history_incomplete' }], /History may show a change that did not finish/],
   [[503, { code: 'membership_unavailable' }], /Open the History to see whether anything was recorded/],
 ])('says what became of a change the server did not take (%j)', async (refusal, text) => {
   person('adult-three', { refuse: { activate: refusal } });

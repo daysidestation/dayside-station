@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { standardPads } from '../../../../../frontend/src/lib/input/standardPads.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { readPads, padsSignature, describePress, dropTwins, LIT_MS } from './liveInput.js';
 
@@ -8,7 +9,7 @@ let lastPadEdgeAt = 0;
 const EDGE_WINDOW_MS = 250;
 
 const readRaw = () => {
-  try { return typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : []; }
+  try { return standardPads(); }
   catch { return []; }
 };
 

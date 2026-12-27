@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
+import { DiaryCalendar } from './DiaryCalendar.jsx';
 import { useBudgetRange } from "./useBudgetRange.js";
 import { dailyBalance, balanceStatus } from '../dailyBalance.js';
 import { summarizePeriod } from '../history/periods.js';
@@ -82,8 +83,7 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
             disabled={end >= today} onClick={() => moveWeek(7)}>›</UnstyledButton>
         </div>
         <div className="health-weekstrip__jump">
-          <input type="date" aria-label="Jump to date" value={date} max={today}
-            onChange={event => select(event.target.value)} />
+          <DiaryCalendar date={date} today={today} recent={recent} onSelect={select} />
           {date !== today || end !== weekEnd(today) ? (
             <UnstyledButton onClick={() => select(today)}>Today</UnstyledButton>
           ) : null}
@@ -122,7 +122,7 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
               }}
               onClick={() => select(d)}>
               <span className="health-weekstrip__dow">{WEEKDAY_SHORT[dt.getDay()]} <span className="health-weekstrip__num">{dt.getDate()}</span></span>
-              {signed != null && <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>{signedKcal(signed)}</span>}
+              {signed != null && <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>{signedKcal(-signed)}</span>}
               {status && <span className="health-weekstrip__status">{status}</span>}
               {status && <span className="health-weekstrip__short" aria-hidden="true">
                 {compactStatus[status]}
@@ -133,9 +133,9 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
       </div>
       <div className="health-weekstrip__summary">
         {!loading && !error && <strong>{outcome(total, true) ?? 'Net —'}</strong>}
-        <span className="health-weekstrip__key">kcal · − deficit / + surplus</span>
+        <span className="health-weekstrip__key">kcal · + deficit / − surplus</span>
         <span role="status">{loading ? 'Loading week…' : error ? 'Could not load week' :
-          `Average ${mean == null ? '—' : signedKcal(mean) + ' kcal'} · ${count} usable ${count === 1 ? 'day' : 'days'}`}</span>
+          `Average ${mean == null ? '—' : signedKcal(-mean) + ' kcal'} · ${count} usable ${count === 1 ? 'day' : 'days'}`}</span>
       </div>
     </div>
   );

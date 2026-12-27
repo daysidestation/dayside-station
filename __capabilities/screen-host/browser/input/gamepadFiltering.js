@@ -9,6 +9,8 @@
 // reported at two indices) is handled downstream by GamepadAdapter via a
 // short same-id cooldown, NOT by collapsing here.
 
+import { standardPads } from '../../../../frontend/src/lib/input/standardPads.js';
+
 const NON_GAMEPAD_PATTERNS = /mouse|keyboard|touchpad|trackball|presenter/i;
 
 export function isPlausibleGamepad(gp) {
@@ -20,11 +22,8 @@ export function isPlausibleGamepad(gp) {
 }
 
 export function getActiveGamepads() {
-  const raw = (typeof navigator !== 'undefined' && navigator.getGamepads)
-    ? navigator.getGamepads()
-    : [];
   const out = [];
-  for (const gp of raw) {
+  for (const gp of standardPads()) {
     if (!isPlausibleGamepad(gp)) continue;
     out.push(gp);
   }

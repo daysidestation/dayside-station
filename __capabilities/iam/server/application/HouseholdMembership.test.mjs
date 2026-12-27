@@ -23,11 +23,20 @@ function setup({ failOn = null, reshape = () => {} } = {}) {
   let tokens = 0;
   const failing = name => { if (failOn === name) throw new Error('disk'); };
   const api = createHouseholdMembership({
-    token: () => 'digest-' + (++tokens), endSessions: id => ended.push(id),
+    token: () => 'digest-' + (++tokens), endSessions: id => { failing('end:' + id); ended.push(id); },
     record: entry => { failing('record'); history.push(entry); return true; },
     store: {
-      readHousehold: () => structuredClone(files.household),
-      writeHousehold: value => { failing('household'); writes.push('household'); files.household = structuredClone(value); },
+      readHousehold: () => {
+        if (writes.includes('household')) failing('unreadable-after-write');
+        return structuredClone(files.household);
+      },
+      writeHousehold: value => {
+        failing('household');
+        writes.push('household');
+        files.household = structuredClone(value);
+        failing('after-household');
+        failing('unreadable-after-write');
+      },
       readProfile: id => (files.profiles[id] ? structuredClone(files.profiles[id]) : null),
       writeProfile: (id, value) => { failing('profile:' + id + ':' + writes.filter(row => row === id).length); writes.push(id); files.profiles[id] = structuredClone(value); },
       hasPassword: id => files.passwords.has(id),
@@ -167,8 +176,8 @@ describe('household membership', () => {
   it('nothing is changed when the history cannot be written', () => {
     const { files, writes, change } = setup({ failOn: 'record' });
     const before = structuredClone(files);
-    expect(change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b')).toEqual({ status: 503, code: 'history_unavailable' });
-    expect(change('adult-a', { kind: 'role', personId: 'adult-b', role: 'admin' })).toEqual({ status: 503, code: 'history_unavailable' });
+    expect(change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b')).toMatchObject({ status: 503, code: 'history_unavailable', retryable: true });
+    expect(change('adult-a', { kind: 'role', personId: 'adult-b', role: 'admin' })).toMatchObject({ status: 503, code: 'history_unavailable', retryable: true });
     expect([files, writes]).toEqual([before, []]);
   });
 
@@ -184,10 +193,40 @@ describe('household membership', () => {
 
   it('a handover that fails after the head moved has an owner, and the outgoing owner is still an administrator', () => {
     const { api, files, history, change } = setup({ failOn: 'profile:adult-a:1' });
-    expect(() => change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b')).toThrow('disk');
+    const result = change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b');
+    expect(result).toMatchObject({ done: true, summary: { personId: 'adult-b', warning: 'handover_incomplete' } });
+    expect(result.summary.signedOut.sort()).toEqual(['adult-a', 'adult-b']);
     expect(api.read('adult-b')).toMatchObject({ ownerId: 'adult-b', canChange: true });
     expect(api.read('adult-a').people.find(row => row.id === 'adult-a').membership).toBe('admin');
     expect(files.profiles['adult-a'].roles).toEqual(expect.arrayContaining(['admin']));
+    expect(history.at(-1)).toMatchObject({ incomplete: true });
+    expect(history.at(-1).failed).toBeUndefined();
+  });
+
+  it.each([['adult-b', []], ['adult-a', ['adult-b']]])('only confirms the sign-outs that finished if signing out %s throws', (id, signedOut) => {
+    const { files, history, change } = setup({ failOn: 'end:' + id });
+    const result = change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b');
+    expect(files.household.head).toBe('adult-b');
+    expect(result.summary).toMatchObject({ warning: 'handover_incomplete', signedOut });
+    expect(history.at(-1)).toMatchObject({ incomplete: true });
+    expect(history.at(-1).failed).toBeUndefined();
+  });
+
+  it('does not roll the profiles back if the new head is already on disk when the writer throws', () => {
+    const { api, files, history, change } = setup({ failOn: 'after-household' });
+    const result = change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b');
+    expect(files.household.head).toBe('adult-b');
+    expect(api.read('adult-b')).toMatchObject({ ownerId: 'adult-b', canChange: true });
+    expect(result.summary).toMatchObject({ warning: 'handover_incomplete', signedOut: [] });
+    expect(history.at(-1).failed).toBeUndefined();
+  });
+
+  it('does not guess the owner or undo either profile if a failed write cannot be checked', () => {
+    const { files, history, change, writes } = setup({ failOn: 'unreadable-after-write' });
+    const result = change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b');
+    expect(result).toMatchObject({ status: 503, code: 'handover_unconfirmed', retryable: false });
+    expect(writes).toEqual(['adult-a', 'adult-b', 'household']);
+    expect(files.profiles['adult-b'].type).toBe('owner');
     expect(history.at(-1)).toMatchObject({ incomplete: true });
     expect(history.at(-1).failed).toBeUndefined();
   });

@@ -41,10 +41,12 @@ export function createHouseholdMembershipRoutes({ configStore, configService, da
       hasPassword: id => Boolean(configStore.readMemberLogin(id)?.password_hash),
     },
     record(entry) {
-      const kept = dataService.household.readStrictEntry(HISTORY, householdId).value?.entries;
-      const entries = [{ receipt: randomUUID(), ...entry }, ...(Array.isArray(kept) ? kept : [])].slice(0, KEPT);
-      dataService.household.writeAtomic(HISTORY, { entries }, householdId);
-      return true;
+      const previous = dataService.household.readStrictEntry(HISTORY, householdId);
+      // Only an absent file starts a history. Never replace a damaged one.
+      const kept = previous.found === false ? [] : previous.value?.entries;
+      if (!Array.isArray(kept)) return false;
+      const entries = [{ receipt: randomUUID(), ...entry }, ...kept].slice(0, KEPT);
+      return dataService.household.writeAtomic(HISTORY, { entries }, householdId) === true;
     },
   });
   return {

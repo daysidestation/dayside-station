@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { standardPads } from '../../../../../frontend/src/lib/input/standardPads.js';
 
 const AXIS_DEADZONE = 0.5;
 // Standard-mapping button indices.
@@ -53,10 +54,7 @@ export function useArcadeInput({ onIntent, enabled = true, getGamepads, primeOnS
   // Gamepad — rAF poll with per-button edge detection.
   useEffect(() => {
     if (!enabled) return undefined;
-    const read = getGamepads
-      || (typeof navigator !== 'undefined' && navigator.getGamepads
-        ? () => navigator.getGamepads()
-        : () => []);
+    const read = () => standardPads(getGamepads);
 
     let raf = null;
     const prev = new Map(); // key → boolean (was-active last frame)
@@ -69,7 +67,7 @@ export function useArcadeInput({ onIntent, enabled = true, getGamepads, primeOnS
     };
 
     const poll = () => {
-      const pads = read() || [];
+      const pads = read();
       for (const gp of pads) {
         if (!gp) continue;
         const b = gp.buttons || [];

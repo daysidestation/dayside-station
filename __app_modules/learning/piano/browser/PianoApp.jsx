@@ -42,6 +42,8 @@ import { PianoActivity } from './PianoActivity.jsx';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
+import { activitySignal } from './PianoKiosk/activitySignal.js';
 import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
 import { StageProvider } from './PianoKiosk/stage/StageProvider.jsx';
 import { useStage } from './PianoKiosk/stage/StageContext.js';
@@ -305,11 +307,16 @@ function PianoShell() {
   const { deviceVoice } = usePianoSound();
   const modeLabel = modeKey ? MODE_LABELS[modeKey] : '';
   useRenderWatchdog();
+  // Anywhere but the menu, something is open: a score, a course, a game thought over.
+  const inUse = onStage || stageHeld ? 'stage' : modeKey ? `piano:${modeKey}` : playing || videoActive ? 'playing'
+    : playerLocks.length > 0 ? 'locked' : whoOpen ? 'prompt' : activeNotes?.size > 0 ? 'notes' : null;
   // Video stalls on this kiosk log the tablet's Wi-Fi link (the app's `wifi` page tool).
   useEffect(() => installBridgeWifiProbe(), []);
 
   return (
       <PianoActivity mode={onStage ? 'stage' : (modeKey ?? 'menu')} profile={currentProfile} voice={deviceVoice?.name}>
+      <ScreenRefresh enabled={config.refreshWhenIdle && !!KIOSK_DEVICE_ID} deviceId={KIOSK_DEVICE_ID} home="piano"
+        busy={inUse} lastTouch={activitySignal.lastActivityAt} />
       <PianoBreadcrumbProvider>
         <div className="piano-app" data-fullscreen={fullscreen ? 'true' : undefined}>
           <ProfilePicker

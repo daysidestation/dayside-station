@@ -137,9 +137,11 @@ export function ExerciseSection({ date, sessions, active = true, recent, loading
     {!sessions.length && <div className="health-workouts__empty">
       {loading ? 'Loading exercise…' : unavailable ? 'Exercise unavailable' : 'No exercise logged'}
     </div>}
-    {sessions.map((workout, index) => <ExerciseRow key={workout.id ?? `${date}-${index}`} workout={workout}
+    <div className="health-workouts__list">
+      {sessions.map((workout, index) => <ExerciseRow key={workout.id ?? `${date}-${index}`} workout={workout}
       linked={homeSessions.find(session => workout.homeSessionId && (String(session.sessionId) === String(workout.homeSessionId)
         || session.segments?.some(segment => String(segment.sessionId) === String(workout.homeSessionId))))} />)}
+    </div>
     {details.error ? <UnstyledButton className="health-exercise__retry" onClick={details.reload}>Workout details unavailable · Retry</UnstyledButton> : null}
     {recent && <ExerciseTrend date={date} recent={recent} minutes={unavailable || loading ? null : minutes} />}
   </section>;

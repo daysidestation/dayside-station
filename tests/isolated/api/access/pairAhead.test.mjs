@@ -13,7 +13,7 @@ import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const origin = 'https://station.example';
-const roles = { family: { apps: ['home'] }, sysadmin: { apps: ['*'] } };
+const roles = { family: { apps: ['home'] }, viewer: { apps: ['device'] }, sysadmin: { apps: ['*'] } };
 const owner = { sub: 'pat', sid: 'one', roles: ['sysadmin'] };
 let app, ahead, restarted, user, networkRoles, now, logged;
 const logger = Object.fromEntries(['info', 'warn', 'error'].map(level => [level, (event, data) => logged.push([level, event, data])]));
@@ -164,4 +164,24 @@ it('manages no other credential, and pairs only from its own page over HTTPS', a
   for (const path of ['issue', 'rotate', 'metadata', 'bindOwner']) await manage(path, { credentialId: 'x' }).expect(404);
   await station('pair', { publicKey: 'x' }, { Host: 'home.example' }).expect(403);
   await station('pair', { publicKey: 'x' }, { 'X-Forwarded-Proto': 'http' }).expect(403);
+});
+
+it('a signed-in person who may use devices reads the named screens, with their controls, and reports nothing', async () => {
+  const rollout = { canPublish: (household, id) => household === 'home' && id === 'tv', canRead: () => false };
+  const ask = async (more = {}, id = 'tv') => {
+    const headers = more.headers ?? {};
+    const req = { method: 'GET', householdId: 'home', roles: ['viewer'], user: { sub: 'pat', sid: 'one', hid: 'home' }, activityRollout: rollout,
+      get: name => headers[name], ...more };
+    await new Promise(resolve => { ahead.activities()(req, {}, resolve); });
+    return req.activityAccess(id);
+  };
+  const reader = await ask();
+  expect(reader.canControl('any')).toBe(true);
+  expect(reader.canView({}, { privacy: 'household' })).toBe(true);
+  expect(reader.canView({}, { privacy: 'personal' })).toBe(false);
+  expect(await ask({}, undefined)).not.toBeNull(); // the whole fleet; each screen in it is asked for by name
+  expect(await ask({}, 'unlisted')).toBeNull();
+  const refused = [{ method: 'POST' }, { user: undefined }, { user: { sub: 'pat', sid: null } }, { user: { sub: 'pat', sid: 'one', hid: 'other' } },
+    { roles: ['family'] }, { roles: [] }, { householdId: 'other' }, { screen: { id: 'tv' } }, { headers: { 'Sec-Fetch-Site': 'cross-site' } }];
+  for (const more of refused) expect(await ask(more)).toBeNull();
 });

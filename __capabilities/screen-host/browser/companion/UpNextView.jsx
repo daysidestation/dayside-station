@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeImageUrl } from '../../../../frontend/src/lib/api.mjs';
+import { activityTitle } from '../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 import { listAround } from './useOtherScreen.js';
 
 const ROWS = 7;
@@ -80,7 +81,7 @@ export function UpNextView({ activity, items, readAt }) {
   const artists = differs('artist', item, near);
   const shown = covers ? near.slice(0, ROWS_WITH_ART) : near;
   const credits = [item?.artist, item?.album].filter((line, index, all) => line && line !== item.title && all.indexOf(line) === index);
-  const title = item?.title ?? payload.title ?? payload.exercise ?? activity.label;
+  const title = item ? item.title ?? activity.label : activityTitle(activity);
 
   return (
     <section className={`companion-next${rows.length ? '' : ' companion-next--alone'}`}>

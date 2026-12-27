@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconAlertTriangle, IconArrowDownRight, IconArrowUpRight, IconEqual, IconHelpCircle, IconTarget } from '@tabler/icons-react';
 import { Button } from '@mantine/core';
 import { budgetGeometry } from "./budgetGeometry.js";
 import { budgetStory } from "./budgetStory.js";
@@ -18,9 +19,14 @@ const MACROS = [
   { key: 'fat', goalKey: 'fatG', label: 'Fat' },
 ];
 
-function Allowance({ value, label }) {
+function Allowance({ value, label, goal = false }) {
+  const tone = value == null ? 'unknown' : value === 0 ? 'even'
+    : value < 0 ? (goal ? 'over' : 'surplus') : 'available';
+  const Icon = { unknown: IconHelpCircle, even: IconEqual, over: IconAlertTriangle,
+    surplus: IconArrowUpRight, available: goal ? IconTarget : IconArrowDownRight }[tone];
   return (
-    <div>
+    <div data-status={tone}>
+      <Icon size={20} aria-hidden="true" />
       <span>{value == null ? '—' : <><strong>{n(Math.abs(value))}</strong> kcal</>}</span>
       <span>{label}</span>
     </div>
@@ -34,7 +40,7 @@ function DailyAllowances({ goalLeft, toEven }) {
     : toEven < 0 ? 'Estimated surplus' : 'To estimated break-even';
   return (
     <div className="health-budget__allowances" role="group" aria-label="Daily allowances">
-      <Allowance value={goalLeft} label={goal} />
+      <Allowance goal value={goalLeft} label={goal} />
       <Allowance value={toEven} label={even} />
     </div>
   );

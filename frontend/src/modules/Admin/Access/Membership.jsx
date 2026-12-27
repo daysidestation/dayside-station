@@ -26,7 +26,7 @@ export function placeChange(editing) {
   const { preview, confirming, busy, failure, done } = editing;
   const history = <Link to={HISTORY_PATH}>{HISTORY.title}</Link>;
   const said = done && !preview ? (done.kind === 'handover'
-    ? { text: PLACE_EDIT.handedOver(done.personId), extra: <a href="/admin/access">{PLACE_EDIT.signInAgain}</a> }
+    ? { text: done.warning ? done.text : PLACE_EDIT.handedOver(done.personId), extra: <a href="/admin/access">{PLACE_EDIT.signInAgain}</a> }
     : { text: PLACE_EDIT.done(done.personId, done.to),
       // The place it was before is what Undo asks for; the owner's own handover has no way back from here.
       onUndo: done.from && done.from !== 'owner' && done.to !== 'owner' ? () => editing.review({ kind: 'role', personId: done.personId, role: done.from }) : null })

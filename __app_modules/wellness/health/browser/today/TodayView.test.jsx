@@ -109,13 +109,13 @@ it('keeps breakfast editable when analytics fail', async () => {
     return baseApi()(path);
   });
   r(<TodayView />);
-  expect(await screen.findByText('Balance unavailable')).toBeVisible();
+  expect(await screen.findByText('Deficit unavailable')).toBeVisible();
   const input = await screen.findByRole('combobox', { name: 'Add to Breakfast' });
   fireEvent.change(input, { target: { value: 'Toast' } });
   expect(input).toHaveValue('Toast');
 });
 
-it('pages across New Year without moving the log and preserves other URL parameters', () => {
+it('pages across New Year without moving the log and preserves other URL parameters', async () => {
   function Query() { return <output data-testid="query">{useLocation().search}</output>; }
   resetApiResourceCache();
   apiMock.mockImplementation(baseApi());
@@ -125,7 +125,9 @@ it('pages across New Year without moving the log and preserves other URL paramet
   const query = () => Object.fromEntries(new URLSearchParams(screen.getByTestId('query').textContent));
   fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
   expect(query()).toEqual({ date: '2021-01-04', week: '2021-01-03', other: 'keep' });
-  fireEvent.change(screen.getByLabelText('Jump to date'), { target: { value: '2020-12-20' } });
+  fireEvent.click(screen.getByLabelText('Jump to date'));
+  fireEvent.click(await screen.findByLabelText(/Previous month/i));
+  fireEvent.click(await screen.findByLabelText(/December 20, 2020/i));
   expect(query()).toEqual({ date: '2020-12-20', week: '2020-12-20', other: 'keep' });
   fireEvent.click(screen.getByRole('button', { name: 'Today' }));
   expect(query()).toMatchObject({ date: localTodayISO(), other: 'keep' });

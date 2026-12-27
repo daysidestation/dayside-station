@@ -56,8 +56,8 @@ for (const width of [320, 390, 768, 800, 1024, 1280, 1440]) {
       </style>${diary}<div class="health-today">${chart}</div>`);
       const week = page.locator('.health-weekstrip__days');
       expect(await week.locator('button').count()).toBe(7);
-      expect(await week.innerText()).toContain('−2000');
-      expect(await week.innerText()).toContain('+1600');
+      expect(await week.innerText()).toContain('+2000');
+      expect(await week.innerText()).toContain('−1600');
       for (const selector of ['.health-weekstrip__days', '.health-balance__days']) {
         const controls = page.locator(selector);
         const labels = width <= 448 && selector === '.health-weekstrip__days'

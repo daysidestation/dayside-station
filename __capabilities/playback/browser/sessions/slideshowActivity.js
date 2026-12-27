@@ -81,7 +81,7 @@ export function slideshowActivity(run,visual,soundtrack) {
   const visualEntry = entries[1];
   const actions = phase === 'card' ? run.actions?.filter(a => a.startsWith('skip')) : run.actions;
   if (actions?.length) visualEntry.contexts.push(context('controlTarget',{
-    deviceId:run.deviceId,activityId:visualEntry.id,actions,
+    deviceId:run.deviceId,activityId:visualEntry.id,actions:[...actions,'move'],
   }));
   if (soundtrack) {
     const music = child(run,soundtrack,'soundtrack',soundtrack.sessionId);

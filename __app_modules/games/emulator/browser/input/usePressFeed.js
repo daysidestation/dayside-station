@@ -9,6 +9,7 @@
 // pressed at least once this visit (never faked), keys = every press in order
 // (for the verdict and the test-result log), padInputs = pad presses.
 import { useEffect, useRef, useState } from 'react';
+import { standardPads } from '../../../../../frontend/src/lib/input/standardPads.js';
 import { normalizeKey } from './keyTestModel.js';
 import { padHeld } from './deviceFaceModel.js';
 
@@ -71,15 +72,14 @@ export function usePressFeed({ address = null, kind = 'remote', subscribeRemoteK
   // A gamepad: poll the Gamepad API once a frame while the page is up.
   useEffect(() => {
     if (!active || kind !== 'pad') return undefined;
-    const read = getGamepads
-      || (() => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []));
+    const read = () => standardPads(getGamepads);
     let prev = null;
     let raf = null;
     let stopped = false;
     const poll = () => {
       if (stopped) return;
       let pads = [];
-      try { pads = [...(read() || [])].filter(Boolean); } catch { pads = []; }
+      try { pads = read().filter(Boolean); } catch { pads = []; }
       const now = padHeld(pads);
       // The first look records what is already held without calling it a press.
       if (prev) {

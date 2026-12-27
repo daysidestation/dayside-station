@@ -26,9 +26,13 @@ describe('hybrid budget ruler', () => {
     expect(pair()).toHaveTextContent(/450 kcal.*Left in goal.*850 kcal.*To estimated break-even/);
     rerender(view(2050));
     expect(pair()).toHaveTextContent(/150 kcal.*Over goal.*250 kcal/);
+    expect(pair().children[0]).toHaveAttribute('data-status', 'over');
+    expect(pair().children[1]).toHaveAttribute('data-status', 'available');
     rerender(view(2300));
+    expect(pair().children[1]).toHaveAttribute('data-status', 'even');
     expect(pair()).toHaveTextContent(/At estimated break-even/);
     rerender(view(2400));
+    expect(pair().children[1]).toHaveAttribute('data-status', 'surplus');
     expect(pair()).toHaveTextContent(/500 kcal.*Over goal.*100 kcal.*Estimated surplus/);
   });
 

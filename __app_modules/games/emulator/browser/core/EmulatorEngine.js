@@ -38,6 +38,8 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
   let ready = false;
   let bootPromise = null;
   let bootGeneration = 0;
+  // Sets the bindings of one port for the pad that plays there, as handed to boot().
+  let bindPadToPort = null;
   // Our own picture-shader presets, as handed to boot(). Kept so applyShader
   // can find a preset's binary textures — see the note there.
   let shaderTable = {};
@@ -81,12 +83,13 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
     }
   }
 
-  async function boot({ mount, romUrl, pathtodata, core = 'gb', controls, volume, shaders, checkpointProvenance, memoryCore } = {}) {
+  async function boot({ mount, romUrl, pathtodata, core = 'gb', controls, bindPad = null, volume, shaders, checkpointProvenance, memoryCore } = {}) {
     if (bootPromise) return bootPromise;
 
     const generation = ++bootGeneration;
     let ownedAssets = null;
     shaderTable = shaders || {};
+    bindPadToPort = bindPad;
     if (checkpointProvenance) memoryCore = null;
     log().info('boot.start', { core, customShaders: Object.keys(shaderTable), memoryCore: memoryCore ? `${memoryCore.name}-${memoryCore.variant}` : null });
     if (checkpointProvenance) progressPlayable = false;
@@ -572,6 +575,30 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
   }
 
   /**
+   * Set the bindings of each player's port for the pad that plays there. EmulatorJS
+   * keeps one set per port and none per pad, so this runs whenever a pad takes a port.
+   */
+  function bindPads() {
+    const { controls, gamepadSelection } = instance ?? {};
+    if (!bindPadToPort || !controls || !Array.isArray(gamepadSelection)) return;
+    // EmulatorJS's own copy of a pad does not keep its mapping: the browser is asked.
+    const pads = Array.from(win?.navigator?.getGamepads?.() || []).filter(Boolean);
+    gamepadSelection.forEach((key, port) => {
+      const pad = key && pads.find((entry) => `${entry.id}_${entry.index}` === key);
+      if (pad && controls[port]) bindPadToPort(pad, controls[port]);
+    });
+  }
+
+  /** A pad that wakes during a game takes a port through EmulatorJS's own listener: bind right after it. */
+  function bindLatePads() {
+    const listeners = instance?.gamepad?.listeners;
+    const assign = listeners?.connected;
+    if (!bindPadToPort || typeof assign !== 'function' || assign.bindsPads) return;
+    listeners.connected = (event) => { assign(event); bindPads(); };
+    listeners.connected.bindsPads = true;
+  }
+
+  /**
    * Claim a player slot for every already-connected gamepad.
    *
    * WHY THIS EXISTS (EmulatorJS 4.2.3 bug): `gamepadEvent` routes input by
@@ -625,6 +652,8 @@ export function createEmulatorEngine({ load = loadEmulatorJS, win = window, logg
         claimed += 1;
         log().info('gamepad-claim.assigned', { id: pad.id, slot });
       }
+      bindPads();
+      bindLatePads();
       if (claimed > 0) {
         try { instance.updateGamepadLabels?.(); } catch { /* cosmetic only */ }
       }

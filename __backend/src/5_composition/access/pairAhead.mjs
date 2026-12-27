@@ -9,7 +9,8 @@ const COOKIE = '__Host-dayside_station=';
 /**
  * Pairing screens before the access rules are enforced, so none is locked out on
  * the day they are. A pairing opens one thing: a screen named in `hardware/device-activity`
- * may say what is happening on it, or read what another named one says. For the rest
+ * may say what is happening on it, or read what another named one says. A signed-in person who
+ * may use devices reads the same screens, one or all of them, and never reports. For the rest
  * today's checks still decide, and warning mode reads it to say what the screen would lose.
  * __docs/reference/iam/shared-screens.md
  */
@@ -38,21 +39,35 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     return req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + screen.id ? null : screen;
   }
 
+  // What today's gate asks before any command to a device, so an activity offers its actions to nobody it would refuse.
+  const usesDevices = req => expandRolesToApps(req.roles ?? [], roles).some(app => app === '*' || app === 'device');
+
+  /** Somebody signed in to this household who may use devices. The house network alone is nobody. */
+  const person = req => Boolean(req.user?.sub && req.user.sid && !req.screen && req.householdId === householdId
+    && (!req.user.hid || req.user.hid === householdId) && usesDevices(req)
+    && !['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site')));
+
+  const reader = req => ({ policyRevision: 0, fullQueue: true, canControl: () => usesDevices(req),
+    canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true });
+
   return {
     registry,
     /**
      * What the installed dispatcher gives the activity routes once the rules are enforced. Until then there is no
-     * household policy to ask, so this is narrower: one named device at a time, and never the whole fleet.
+     * household policy to ask, so this is narrower: a screen reads one named device at a time, and never the whole fleet.
      */
     activities: () => markHttpMiddleware((req, _res, next) => {
       req.activityAccess = async (deviceId) => {
+        if (req.method === 'GET' && person(req)) {
+          return deviceId === undefined || req.activityRollout?.canPublish(householdId, deviceId) ? reader(req) : null;
+        }
         const screen = await pagesScreen(req);
         if (!screen || !req.activityRollout?.canPublish(householdId, deviceId)) return null;
         if (req.method === 'POST') {
           return screen.id === deviceId ? { deviceId, connectionId: JSON.stringify([householdId, deviceId, screen.credentialId, screen.version, screen.bindingRevision]) } : null;
         }
         if (req.method !== 'GET' || !req.activityRollout.canRead(householdId, screen.id)) return null;
-        return { policyRevision: 0, fullQueue: true, canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
+        return reader(req);
       };
       next();
     }),

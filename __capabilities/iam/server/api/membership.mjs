@@ -11,7 +11,8 @@
  *   403 owner_only            an administrator who is not the owner, for preview and activate
  *   409 owner_needs_handover  the owner's own role; not_adult, no_sign_in, no_profile; no_change; stale
  *   400 invalid_change, confirm_required      404 no_such_member
- *   503 membership_unavailable, history_unavailable
+ *   503 membership_unavailable, history_unavailable (review and retry), membership_history_incomplete, handover_unconfirmed
+ *   200 summary.warning means ownership changed but cleanup is incomplete. Do not repeat the handover.
  *
  * Mount it on the Admin router, behind that router's own guard. `before(req)`
  * is the mounting side's check of every request and may answer `{ status, body }`.

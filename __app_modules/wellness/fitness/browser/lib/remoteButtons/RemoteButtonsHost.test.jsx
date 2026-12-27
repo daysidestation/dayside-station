@@ -12,6 +12,7 @@ vi.mock('../../identity/useIdentity.js', () => ({ useOptionalIdentity: () => ide
 
 import { RemoteButtonsHost } from './RemoteButtonsHost.jsx';
 import { useBluetoothScreenBluetooth } from './remoteButtonsContext.js';
+import { describePads, standardPad } from '@/lib/input/standardPads.js';
 
 const RIGHT = 'AA:BB:CC:00:00:01'; // made-up fixture
 let seen;
@@ -76,5 +77,16 @@ describe('RemoteButtonsHost', () => {
       push({ address: LEFT, key: 'MediaTrackNext', state: 'down' });
       expect(keys).toEqual(['ArrowDown', 'ArrowLeft']);
     } finally { window.removeEventListener('keydown', on); }
+  });
+
+  it('tells every screen where a described pad has its buttons', async () => {
+    const pad = { id: 'Some Pad (Vendor: abcd Product: 0001)', mapping: '', axes: [], buttons: Array.from({ length: 12 }, (_, i) => ({ pressed: i === 11 })) };
+    apiSpy.mockImplementation(async (path) => (path === 'api/v1/emulator/library'
+      ? { input: { controllers: [{ match: 'abcd.*0001', gamepad: { start: 'RIGHT_STICK' } }] } } : { remotes: {} }));
+    try {
+      expect(standardPad(pad).buttons[9].pressed).toBe(false);
+      render(<RemoteButtonsHost kiosk><Probe /></RemoteButtonsHost>);
+      await waitFor(() => expect(standardPad(pad).buttons[9].pressed).toBe(true));
+    } finally { describePads([]); }
   });
 });

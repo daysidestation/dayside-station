@@ -444,6 +444,33 @@ subscriptions:
 
 Processing: for each topic, subscribe via `useWebSocketSubscription`. When a message arrives, check `on.event` filter (no filter = trigger on any message). On match, resolve `response.overlay` from widget registry, call `showOverlay`. Dismiss via event match, fixed timeout, or inactivity timer.
 
+### Taking a new build
+
+An open screen keeps the page it loaded, so after a deploy it runs the old one. With the setting below it reloads itself
+onto the new build once nobody is using it. **It is off unless set to `true`.**
+
+| Page | Setting |
+|---|---|
+| A screen | `refreshWhenIdle: true` in its screen file |
+| The piano kiosk | `refreshWhenIdle: true` in the piano config, for all pianos or under one of `pianos` |
+| The fitness kiosk | `refresh_when_idle: true` in the fitness config |
+
+[`ScreenRefresh`](../../../__capabilities/screen-host/browser/refresh/ScreenRefresh.jsx) is the one rule for all of them.
+It compares `<meta name="dayside-build">` in the station's page with its own build when the connection comes back, and
+every ten minutes. A screen is in use, and is left alone, when any of these is true:
+
+- It has an activity other than a picture, a menu or its own home page. A kind it does not know counts as use, and so
+  does a [shared computer screen](share.md#share-your-screen).
+- A player is open, playing or paused. An open document is one too.
+- Something covers the home page, or it follows a document beside the other screen in the room.
+- A page holds off reloads (`wsService.suppressAutoReload`). The reload after three minutes without the station, which is
+  separate and always on, honours the same holds.
+- Somebody touched it or pressed a key in the last five minutes.
+
+Each screen waits up to two minutes of its own, so they do not all reload together. A build is tried once per tab: a page
+that comes back still old waits for the next deploy. `screen.refresh.waiting`, `.reloading`, `.still-old`, `.unknown` and
+`.failed` in the log say why it did or did not.
+
 ### Two screens in one room
 
 Two screens can be a [pair](../devices/screen-pairs.md), one of them in charge. `useScreenPair` reads

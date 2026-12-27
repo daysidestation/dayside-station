@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from 'react';
 import { ActivityParent, mountId, useDeviceActivity } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
+import { staysHere } from '../../../../../shared/contracts/device-activity/moving.mjs';
 
 // A recovered participant launch can outlive the agenda that started it.
 export const InheritedLaunch = createContext(false);
@@ -38,6 +39,7 @@ export function usePartyActivity(gameId, sessionId, state, seats = emptySeats, r
     contexts.push({schema:'party',version:1,payload:{sessionId,role}});
     const projected = project?.(state);
     const phase = typeof state.phase === 'string' && state.phase.trim() ? state.phase : projected?.phase ?? 'playing';
+    if (phase !== 'ended') contexts.push(staysHere(id));
     const payload = {gameId,title,...projected,phase};
     const round = Number.isSafeInteger(state.roundIndex) ? state.roundIndex + 1 : state.round;
     if (Number.isSafeInteger(round) && round > 0) payload.round = round;

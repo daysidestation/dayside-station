@@ -15,15 +15,15 @@ const signed = (value, digits = 0) => {
 
 const DiaryChart = lazy(() => import('./DiaryCharts.jsx'));
 
-function Trend({ metric, onInspect, title, value, detail, note, busy, children }) {
+function Trend({ metric, onInspect, title, value, detail, note, busy, footer, children }) {
   const id = useId();
   return (
-    <UnstyledButton className="health-diary-overview__trend" aria-label={`Inspect ${metric}`}
+    <UnstyledButton className="health-diary-overview__trend" data-metric={metric} aria-label={`Inspect ${metric === 'balance' ? 'deficit' : metric}`}
       aria-describedby={id} aria-busy={busy} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
       <span id={id}>
         <span className="health-trend-heading"><span>{title}</span><strong>{value}</strong></span>
         <span className="health-trend-plot"><Suspense fallback={null}>{children}</Suspense></span>
-        <span className="health-trend-note"><span>{detail}</span><span>{note}</span></span>
+        {footer ?? <span className="health-trend-note"><span>{detail}</span><span>{note}</span></span>}
       </span>
     </UnstyledButton>
   );
@@ -39,9 +39,16 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
     [readings, weightFrom, date]);
   const byDate = useMemo(() => new Map(entries.map(row => [row.date, row])), [entries]);
   const latest = entries.findLast(row => row.measurement != null);
-  const current = byDate.get(date)?.avg;
-  const prior = byDate.get(addDays(date, -7))?.avg;
-  const delta = current != null && prior != null ? signed(current - prior, 1) + ' ' + unit : '—';
+  const current = byDate.get(date);
+  const change = days => {
+    const prior = byDate.get(addDays(date, -days))?.avg;
+    return current?.avg == null || prior == null ? '—' : signed(current.avg - prior, 1) + ' ' + unit;
+  };
+  // WeightProcessor stores the one-day change of the adjusted line in kcal, surplus positive.
+  const balance = current?.calorieBalance;
+  const estimate = balance > 0 ? 'Est. surplus' : balance < 0 ? 'Est. deficit' : 'Est. balance';
+  const reading = weights.error ? 'Weight unavailable' : latest ? <time dateTime={latest.date}>{shortDate(latest.date)}</time> :
+    weights.loading ? 'Loading weight…' : 'No weigh-ins';
   const { count, mean, span } = summarizePeriod({ from, to: date }, recent.days, entries, today);
   const weightRows = useMemo(() => {
     return Array.from({ length: 84 }, (_, i) => {
@@ -49,26 +56,31 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
       return byDate.get(day) ?? { date: day, avg: null, measurement: null };
     });
   }, [byDate, weightFrom]);
-  const balances = useMemo(() => Array.from({ length: span }, (_, i) => {
+  const deficits = useMemo(() => Array.from({ length: span }, (_, i) => {
     const day = addDays(from, i);
-    return dailyBalance(recent.byDate.get(day) ?? { date: day }, today);
+    const { tone, signed } = dailyBalance(recent.byDate.get(day) ?? { date: day }, today);
+    return { date: day, tone, deficit: signed == null ? null : -signed };
   }), [from, span, recent.byDate, today]);
 
   return (
     <div className="health-diary-overview">
       <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
       <Trend metric="weight" title="Weight · 12 weeks" onInspect={onInspect} busy={weights.loading}
-        value={latest ? `${latest.measurement.toFixed(1)} ${unit}` : '—'}
-        detail={weights.error ? 'Weight unavailable' : latest ? <time dateTime={latest.date}>{shortDate(latest.date)}</time> :
-          weights.loading ? 'Loading weight…' : 'No weigh-ins'}
-        note={`7d trend ${delta}`}>
+        value={<>{latest && <small>{reading}</small>}{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</>}
+        footer={<span className="health-weight-stats">
+          <span>7d trend<strong>{change(7)}</strong></span>
+          <span>30d trend<strong>{change(30)}</strong></span>
+          <span title="Estimated from the change in smoothed weight since yesterday">
+            {estimate}<strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
+          </span>
+        </span>}>
         <DiaryChart rows={weightRows} unit={unit} />
       </Trend>
-      <Trend metric="balance" title="Balance · 30d avg" onInspect={onInspect} busy={recent.loading}
-        value={`${mean == null ? '—' : signed(mean)} kcal/day`}
+      <Trend metric="balance" title="Deficit · 30d avg" onInspect={onInspect} busy={recent.loading}
+        value={`${mean == null ? '—' : signed(-mean)} kcal/day`}
         detail={`${shortDate(from)} – ${shortDate(date)}`}
-        note={recent.error ? 'Balance unavailable' : recent.loading ? 'Loading balance…' : `${count}/${span} usable days`}>
-        {!!count && <DiaryChart rows={balances} />}
+        note={recent.error ? 'Deficit unavailable' : recent.loading ? 'Loading deficit…' : `${count}/${span} usable days`}>
+        {!!count && <DiaryChart rows={deficits} />}
       </Trend>
     </div>
   );

@@ -36,7 +36,7 @@ The checkpoint/cue banner is the shared kit's `MomentBanner`; its colours come f
 | Input | Laser | Bomb | Missile | Boost |
 |---|---|---|---|---|
 | Bike 2×2 panel | Top-left (1) | Top-right (2) | Bottom-left (3) | Bottom-right (4) |
-| Gamepad standard indexes | A (0) / RT (7) | B (1) / X (2) / LT (6) | LB (4) | Y (3) |
+| Gamepad standard indexes | A (0) / RB (5) / RT (7) | B (1) / X (2) / LT (6) | LB (4) | Y (3) |
 | Keyboard | Space / F | B | M | V |
 | Step mat (a partner) | — | Stomp | — | — |
 | Remote (per bike, config) | rider direction mapped to `laser` | … `bomb` | … `missile` | … `boost` |
@@ -76,7 +76,7 @@ Unknown directions or actions are dropped and logged once as `skyline_glider.rem
 
 Numeric keys 1–4 operate the current panel; Escape opens the flight menu. Existing text-entry and browser shortcuts retain their meaning.
 
-On an 8BitDo SFC30 (standard mapping in Firefox), that is the bottom face button (printed **B**) or **R** for the laser, and the right face button (printed **A**), **Y** or **L** for a bomb. The pad's letters follow the SNES layout, so they are swapped against the Xbox names above.
+On an 8BitDo SFC30, which has no triggers, the bottom face button (printed **B**) and **R** fire the laser, the right face button (printed **A**) drops a bomb and **L** is the missile. The two upper/left face buttons are bomb and boost; which letter is which is not checked on the real pad. The pad's letters follow the SNES layout, so they are swapped against the Xbox names above. It is the same in every browser: where one does not give the pad the standard mapping, its buttons are put at the standard places by the `gamepad:` list in `input.yml` (see [controller pairing](../gaming/controller-pairing.md)).
 
 - Each press fires once; holding does not autofire. A button already held when flight starts is ignored until released. A press on a frame where no time passes waits for the next frame. Presses during a sensor pause or crash are dropped.
 - **Laser:** leaves the craft nose at the craft's altitude (entity boxes count as `laser_aim`, default 0.045, taller for it, so a shot a hair off a target lands; terrain stays exact) and travels `laser_speed_s` course-seconds per second faster than the craft, until it leaves the right edge of the screen (measured from the camera, so a boosted craft does not shoot further); a course may shorten that with `laser_range_s`. Each step sweeps its whole path, so thin objects cannot be skipped. It stops at the first terrain or non-scenery entity it reaches, destroying that entity if it is vulnerable to the laser and being absorbed otherwise. It is unlimited, with a `laser_cooldown_s` cooldown.

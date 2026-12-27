@@ -35,6 +35,7 @@ import InvadersMenus, { InvadersTouchKeys } from './InvadersMenus.jsx';
 import InvadersPoseBridge from './InvadersPoseBridge.jsx';
 import InvadersReady from './InvadersReady.jsx';
 import InvadersResult from './InvadersResult.jsx';
+import { standardPads } from '@/lib/input/standardPads.js';
 import InvadersScene from './InvadersScene.jsx';
 import useInvadersAim from './useInvadersAim.js';
 import useInvadersBoost from './useInvadersBoost.js';
@@ -103,7 +104,7 @@ const EMPTY_PRESSES = Object.freeze({ steps: Object.freeze([]), stomps: Object.f
 // (button 8, leave the game) are read in a round, and they only stop it; any
 // other press is logged and ignored (useInvadersFire). The keyboard plays only
 // in a dev build: the garage's Bluetooth remotes and keyboards send keys too.
-const readPads = () => { try { return Array.from(navigator.getGamepads?.() || []).filter(Boolean); } catch { return []; } };
+const readPads = () => { try { return standardPads().filter(Boolean); } catch { return []; } };
 const startPressed = () => readPads().some((pad) => !!pad.buttons?.[9]?.pressed);
 const selectPressed = () => readPads().some((pad) => !!pad.buttons?.[8]?.pressed);
 /** Whether game keys (Space/F/B fire, the arrows aim) play: a dev build only, never the kiosk. Read per call so a test can stub it. */

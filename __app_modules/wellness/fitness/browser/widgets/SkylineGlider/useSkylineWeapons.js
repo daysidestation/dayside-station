@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { standardPads } from '@/lib/input/standardPads.js';
 
 // Fire buttons for flight. Presses are edge-detected and queued; the flight
 // loop drains the queue once per animation frame and hands it to stepFlight.
@@ -8,8 +9,8 @@ import { useCallback, useEffect, useRef } from 'react';
 // button a rider reaches for.
 
 const TRIGGER_THRESHOLD = 0.5;
-// Standard mapping: A / RT fire the laser; B / X / LT drop a bomb.
-export const WEAPON_BUTTONS = Object.freeze({ laser: [0, 7], bomb: [1, 2, 6], missile: [4], boost: [3] });
+// Standard mapping: A / RB / RT fire the laser, B / X / LT drop a bomb, LB is the missile, Y the boost.
+export const WEAPON_BUTTONS = Object.freeze({ laser: [0, 5, 7], bomb: [1, 2, 6], missile: [4], boost: [3] });
 export const WEAPON_KEYS = Object.freeze({ ' ': 'laser', f: 'laser', F: 'laser', b: 'bomb', B: 'bomb', m:'missile', M:'missile', v:'boost', V:'boost' });
 
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -59,13 +60,11 @@ export function useSkylineWeapons({ enabled = true, getGamepads, onGamepad, onFi
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const read = getGamepads
-      || (() => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []));
     const held = new Map();
     const seen = new Set();
     let frame = 0;
     const poll = () => {
-      for (const pad of Array.from(read() || [])) {
+      for (const pad of standardPads(getGamepads)) {
         if (!pad) continue;
         const primed = seen.has(pad.index);
         if (!primed) { seen.add(pad.index); onGamepadRef.current?.(pad); }

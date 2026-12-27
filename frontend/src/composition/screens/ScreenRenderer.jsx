@@ -27,6 +27,9 @@ import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
 import { ScreenCommandReceiver } from './ScreenCommandReceiver.jsx';
 import { ScreenScreensaver } from './ScreenScreensaver.jsx';
 import { ScreenExit } from './ScreenExit.jsx';
+import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
+import { useScreenScene } from "../../../../__capabilities/screen-host/browser/providers.mjs";
+import { isContentActive } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { ScreenPresencePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { SessionSourceProvider } from "../../../../__capabilities/playback/browser/sessions.mjs";
 import { createRegistrySessionSource } from "../../../../__capabilities/playback/browser/sessions.mjs";
@@ -63,6 +66,20 @@ registerBuiltinWidgets();
 bindBackButton();
 // Log all remote button presses for Shield TV audit
 enableGlobalKeyCapture();
+
+/** Of the views beside another screen, those with nothing on them for anybody. */
+const EMPTY_COMPANION = new Set(['own', 'off', 'mirror']);
+
+/** What only the screen itself can say about being in use: something open on it, or a page followed beside the other screen. */
+function IdleRefresh({ enabled, deviceId, companionView }) {
+  const { currentContent } = useMenuNavigationContext();
+  const { hasOverlay, hasBackdrop } = useScreenOverlay();
+  const { artSceneActive } = useScreenScene();
+  // Art over the screen is how it rests.
+  const open = isContentActive(currentContent, (hasOverlay || hasBackdrop) && !artSceneActive);
+  const busy = open ? 'open' : EMPTY_COMPANION.has(companionView) ? null : 'companion';
+  return <ScreenRefresh enabled={enabled} deviceId={deviceId} busy={busy} />;
+}
 
 /**
  * ScreenAutoplay - Parses URL path suffix and query params into navigation actions.
@@ -314,6 +331,7 @@ function ScreenSurface({ screenId, configLoad }) {
   // page beside the other. It still answers commands. A screen with no partner is always in charge.
   const pair = useScreenPair(browserScreen ? null : config?.websocket?.guardrails?.device ?? null);
   const beside = pair.paired && !pair.lead;
+  const [companionView, setCompanionView] = useState('own');
   const besideRef = React.useRef(beside);
   besideRef.current = beside;
   const inputHealthyRef = React.useRef(false);
@@ -619,10 +637,12 @@ function ScreenSurface({ screenId, configLoad }) {
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
                   <ScreenPresencePublisher deviceId={config.websocket?.guardrails?.device} />
+                  <IdleRefresh enabled={config.refreshWhenIdle === true && !browserScreen && !preview && !framed}
+                    deviceId={config.websocket?.guardrails?.device ?? null} companionView={companionView} />
                   <ScreenProvider config={config.layout}>
                     {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer />}
                   </ScreenProvider>
-                  <ScreenCompanion pair={pair} follow={scoreFollow} live={LIVE_VIEWS} />
+                  <ScreenCompanion pair={pair} follow={scoreFollow} live={LIVE_VIEWS} onView={setCompanionView} />
                 </PipManager>
                 </SessionSourceProvider>
               </ScreenOverlayProvider>
