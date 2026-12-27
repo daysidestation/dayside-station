@@ -12,6 +12,12 @@ function room({ presets = {}, power = 'off', unavailable = [], occupied = false,
     programs:Object.fromEntries(keys.map(key => [key,{art:`art:${key}`,active:`art:${key}-music`,showtime:`query:${key}`}])) };
   const tracker = { current: () => scene, ownerGeneration: () => generation };
   const wake = vi.fn(async (_id, query, opts) => {
+    if (opts.guardAmbience && query.queue && initialArt) {
+      if (!opts.guardAmbience()) return {ok:false};
+      now++;
+      activeSnapshot = {state:'playing',currentItem:{contentId:'plex:1'},queue:{currentIndex:0,items:[{contentId:'plex:1',queueItemId:'video'}]}};
+      return {ok:true,dispatchId:opts.dispatchId};
+    }
     if (!wakeOk) return { ok:false };
     now += 1; scene = { scene:{kind:query.display?.endsWith('-music') ? 'active' : 'art',ready:true,ref:query.display},lastSeen:now };
     return {ok:true,dispatchId:opts.dispatchId};
@@ -23,7 +29,7 @@ function room({ presets = {}, power = 'off', unavailable = [], occupied = false,
     ambianceService:{canPresent:async ({trackIds}) => { if (takeover) scene = { scene: {kind:'media',ready:true},lastSeen:now }; return !unavailable.includes(trackIds ? 'active':'art'); }},
     savedQueryService:{getQuery:async () => ({items:[{source:'reviewed-rotation',params:{profile:'christmas-sacred'}}]})}, contentCatalog:{resolve:async ref => { if ((failTier === 'showtime' && ref.startsWith('query:')) || (failTier === 'active' && ref === 'plex:music')) throw new Error('unavailable'); return ref; },resolvePlayables:async () => [{id:'plex:1'}]},
     fleet:{state:async () => { if (++reads === (replacementFirst ? 1 : 2) && replacement === 'active-visit') { scene={scene:{kind:'active',ref:'art:quiet',visitId:'visit-two',ready:true},lastSeen:now}; } else if (reads === (replacementFirst ? 1 : 2) && replacement) { activeSnapshot = {...activeSnapshot,currentItem:{contentId:replacement === 'new-visit' ? 'plex:a' : 'plex:b'},queue:{currentIndex:0,items:[{contentId:replacement === 'new-visit' ? 'plex:a' : 'plex:b',queueItemId:'visit-b'}]}}; } if (reads === 2 && takeoverSecond) { generation++; scene = {scene:{kind:'media',ref:'plex:new',ready:true},lastSeen:now}; } return {state:{power:{displays:{tv:power}}}}; }}, sessions:{getSnapshot:()=>activeSnapshot ? {online:true,lastSeenAt:new Date(now).toISOString(),snapshot:activeSnapshot} : null, input},tracker,
-    sendDisplay:async (_id, ref) => { now += 1; scene = {scene:{kind:'art',ref,ready:true},lastSeen:now}; return {ok:true}; }, wakeAndLoad:{execute:wake}, hasActiveCall:async()=>{ if (++callReads === 3 && duringFinalCall) { generation++; scene={scene:{kind:'home',ready:true},lastSeen:now}; } return false; }, vacationOff:async()=>vacation,
+    sendDisplay:async (_id, ref) => { now += 1; scene = {scene:{kind:'art',ref,ready:true},lastSeen:now}; return {ok:true}; }, wakeAndLoad:{execute:wake}, hasActiveCall:()=>{ if (++callReads === 3 && duringFinalCall) { generation++; scene={scene:{kind:'home',ready:true},lastSeen:now}; } return false; }, vacationOff:async()=>vacation,
     clock:{now:()=>now,wait:async ms=>{now+=ms;}}, newId:()=> 'dispatch', logger:{info(){},warn(){}} });
   return {service,wake,input,selector};
 }
@@ -244,4 +250,15 @@ it('marks Automatic unavailable for a level offered only by a fixed theme', asyn
   for (const row of Object.values(selector.programs)) delete row.art;
   const [room] = await service.nfcOptions();
   expect(room.levels[0]).toEqual({id:'silent',automatic:false,themes:[{id:'christmas',label:'Christmas'}]});
+});
+
+it('starts the reviewed Showtime queue over Art on explicit remote selection',async()=>{
+  const {service,wake}=room({power:'on',initialArt:true});
+  expect(await service.start({deviceId:'tv',source:'remote-switch',tier:'showtime'})).toMatchObject({status:'started',tier:'showtime'});
+  expect(wake).toHaveBeenCalledWith('tv',{queue:'query:christmas-sacred'},expect.anything());
+});
+it('leaves a new owner alone during a remote switch',async()=>{
+  const {service,wake}=room({power:'on',initialArt:true,takeoverSecond:true});
+  expect((await service.start({deviceId:'tv',source:'remote-switch',tier:'showtime'})).status).toBe('skipped');
+  expect(wake).not.toHaveBeenCalled();
 });

@@ -30,7 +30,7 @@ Selection uses the configured local date: June 28–July 4 first; then Christmas
 
 The selector's optional `controller` block sets a literal `mqtt_topic`, positive integer `arm_ms` and `settle_ms`, and `actions`, a map from raw MQTT action payloads to semantic actions. The example lists all supported mappings. Use the actual observed payloads as keys; unmapped actions are ignored. MQTT must also be enabled and configured for the server. An invalid controller block disables the controller without disabling the selector. Observe the physical device's complete press/release sequence and timing before enabling it.
 
-A dot's short release arms Active (dot 1) or Showtime (dot 2) for the configured interval; Play starts the armed tier or Art while the TV is off. A long press clears the arm. A double press clears it and, while playing media or Active, requests a guarded step back to Art; from Art it goes Home. On an active screen, Play toggles playback, previous/next send one skip, and volume sends one hardware step. Hold-repeat volume actions are not mapped by the example. No screen or sound feedback is required for arming.
+Press the one-dot button for Active or the two-dot button for Showtime. Repeated taps renew the selection. A long press clears it. Play starts the selected mode even when Art is already showing. With no selection, Play starts Art when the TV is off or toggles playback on an active screen. On an active screen, previous/next send one skip, and volume sends one hardware step. Hold-repeat volume actions are not mapped by the example. No screen or sound feedback is required for arming.
 
 ## Legacy scheduled windows
 
