@@ -44,6 +44,11 @@ over the home network, for as long as the window is open. Closing it, **Stop sha
 Back on the screen all end it. It uses a [Home Line lease](../call/README.md#a-shared-screen). The extension needs no
 extra permission for it, and the page also works without the extension.
 
+The browser's window can come up with nothing to pick and a grey Share button: the computer gives it no pictures. No
+page can see that or draw over it, so the window beside it says what to do (`CaptureHelp.jsx`), and opens those steps
+when the person comes back without having picked: the Mac's Screen Recording setting for Chrome, then a restart of the
+computer. A Chrome tab can be shared meanwhile.
+
 Of [two screens in one room](../devices/screen-pairs.md) only the one in charge is offered, because the other is muted.
 If the TV goes on or off while a share runs on that pair, the share ends and the window says to share again.
 

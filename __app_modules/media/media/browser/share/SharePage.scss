@@ -20,20 +20,21 @@
   // What a button shows ends on the page's right edge, not its padding.
   &__edge { margin-right: -.75rem; &.mantine-Button-root { margin-right: calc(var(--button-padding-x) * -1); } }
   .mantine-ActionIcon-root { color: var(--mantine-color-dimmed); }
-  &__item { min-height: 5rem; }
+  &__item { min-height: 6rem; }
   &__cover {
     flex: none;
     display: grid;
     place-items: center;
     position: relative;
-    overflow: hidden;
     width: 8rem;
-    height: 5rem;
+    height: 6rem;
     color: var(--mantine-color-dimmed);
     background: var(--mantine-color-dark-5);
     border-radius: var(--mantine-radius-sm);
-    // Over the sign, which shows until the picture is here.
-    img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    // The sign and its box stand until the picture is here; then the picture keeps its own shape.
+    &[data-there] { background: none; }
+    img { position: absolute; top: 0; left: 0; max-width: 100%; max-height: 100%; border-radius: inherit; }
+    &:not([data-there]) img { opacity: 0; }
   }
   &__remote { min-height: 6.5rem; }
   summary { cursor: pointer; font-size: .875rem; color: var(--mantine-color-dimmed); line-height: 2.75rem; }
@@ -44,7 +45,7 @@
   &__again.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
   &__recent-row { min-height: 3rem; }
   &__recent-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding-block: .25rem; text-align: left; }
-  &__recent-cover { flex: none; display: grid; place-items: center; color: var(--mantine-color-dimmed); width: 4rem; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
+  &__recent-cover { flex: none; display: grid; place-items: center; color: var(--mantine-color-dimmed); width: 4rem; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
   .mantine-Tabs-tab { min-height: 2.75rem; &:not([data-active]) { color: var(--mantine-color-dimmed); } }
   .mantine-Button-root[data-variant='subtle'] { color: var(--mantine-color-dimmed); font-weight: 400; }
   // Mantine cuts a label at its line: letters that hang below it, as in Living, lost their tails.

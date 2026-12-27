@@ -106,6 +106,26 @@ function withoutClock(activities) {
   })));
 }
 
+// A clock further than this from where it would have run to was moved: a seek.
+const MOVED_SECONDS = 2;
+
+/** When each running clock would have stood at 0, in seconds: the same in every report until somebody moves it. */
+function clockStarts(activities, observedAt) {
+  const starts = new Map();
+  for (const {id,payload,progress} of activities) {
+    if (payload?.state === 'playing' && Number.isFinite(payload.position)) {
+      const rate = payload.config?.playbackRate > 0 ? payload.config.playbackRate : 1;
+      starts.set(id,observedAt/1000-payload.position/rate);
+    }
+    for (const p of progress ?? []) {
+      if (!p.advancing || !(p.rate > 0) || !Number.isFinite(p.sampledAt)) continue;
+      starts.set(id+' '+p.key,p.sampledAt/1000-(p.direction === 'down' ? -1 : 1)*p.current/p.rate);
+    }
+  }
+  return starts;
+}
+const clockMoved = (now, before) => [...now].some(([key,start]) => Math.abs(start-(before?.get(key) ?? start)) > MOVED_SECONDS);
+
 const channels = new Map();
 export function publishActivities(requestedId, selected, local) {
   if (!requestedId) return;
@@ -138,7 +158,8 @@ export function publishActivities(requestedId, selected, local) {
     if (channel.lease && channel.read && !channel.hidden && !channel.busy) {
       try {
         const observedAt = Math.floor(performance.now()+channel.offset);
-        if (withoutClock(selectPrimary(channel.read(observedAt))) === channel.sent) return;
+        const activities = selectPrimary(channel.read(observedAt));
+        if (withoutClock(activities) === channel.sent && !clockMoved(clockStarts(activities,observedAt),channel.clocks)) return;
       } catch { /* flush reports it */ }
     }
     void flush();
@@ -210,6 +231,7 @@ export function publishActivities(requestedId, selected, local) {
       channel.sent = null;
       await post({action:'replace',lease:channel.lease,revision:++channel.revision,report});
       channel.sent = withoutClock(report.activities);
+      channel.clocks = clockStarts(report.activities,observedAt);
       channel.recovering = false;
       channel.refused = false;
     } catch (error) {
