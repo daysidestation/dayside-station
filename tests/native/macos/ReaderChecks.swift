@@ -471,10 +471,11 @@ enum ReaderChecks {
         static var sessions: [String: String] = [:]
         static var postStatus = 200
         static var away: Set<String> = []
+        static var refused: Set<String> = []
         static var seen: [String] = []
         static var posts: [[String: String]] = []
 
-        static func reset() { screens = "[]"; sessions = [:]; postStatus = 200; seen = []; posts = []; away = [] }
+        static func reset() { screens = "[]"; sessions = [:]; postStatus = 200; seen = []; posts = []; away = []; refused = [] }
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -498,6 +499,8 @@ enum ReaderChecks {
                 answer(200, #"{"screens":\#(Self.screens)}"#)
             } else if let session = Self.sessions[path] {
                 answer(200, session)
+            } else if Self.refused.contains(path) {
+                answer(403, "Forbidden")
             } else if Self.away.contains(path) {
                 answer(404, #"{"error":"Device not found"}"#)
             } else {
@@ -547,7 +550,8 @@ enum ReaderChecks {
                                  screen("fleet:tv", "tv", #"{"load":["display"]}"#)].joined(separator: ",") + "]"
         await control.refresh()
         precondition(control.place == nil)
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/activities"])
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/activities",
+                                      "GET /api/v1/device/den/session"])
 
         // A screen that is reading gives the row its title, place and controls.
         Station.sessions["/api/v1/device/den/activities"] = reading()
@@ -597,12 +601,14 @@ enum ReaderChecks {
         let own = "/api/v1/device/\(identity.id)/activities"
         Station.screens = "[" + [screen("browser:gone", nil, "null", online: nil), screen("fleet:new", "new", "null", online: nil),
                                  screen(identity.id, nil, "null", online: nil)].joined(separator: ",") + "]"
-        Station.away = ["/api/v1/device/browser:gone/activities"]
+        Station.away = ["/api/v1/device/browser:gone/activities", "/api/v1/device/browser:gone/session"]
+        let ownSession = "/api/v1/device/\(identity.id)/session"
         Station.seen = []
         await control.refresh(everyScreen: true)
         await control.refresh()
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET /api/v1/device/browser:gone/activities",
-                                      "GET /api/v1/media/screens", "GET \(own)"])
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET \(ownSession)",
+                                      "GET /api/v1/device/browser:gone/activities", "GET /api/v1/device/browser:gone/session",
+                                      "GET /api/v1/media/screens", "GET \(own)", "GET \(ownSession)"])
         Station.sessions = [own: reading()]
         await control.refresh()
         precondition(control.place?.screen == identity.id && control.place?.actions == ReadingAction.allCases)
@@ -616,6 +622,18 @@ enum ReaderChecks {
         Station.posts = []
         await control.press(.zoomIn, from: "check").value
         precondition(Station.posts.isEmpty)
+
+        // A screen whose activities are refused is worked from its session, with what it says it takes.
+        // The refused read is not repeated.
+        Station.refused = [own]
+        Station.sessions = [ownSession: #"{"currentItem":{"title":"Sample Monthly"},"reading":{"page":2,"pages":[2,3],"pageCount":9}}"#]
+        await control.refresh(everyScreen: true)
+        precondition(control.place?.position == "2–3 / 9" && control.place?.title == "Sample Monthly")
+        precondition(control.place?.actions == [.next, .previous])
+        Station.seen = []
+        await control.refresh()
+        precondition(Station.seen == ["GET \(ownSession)"])
+        Station.refused = []
 
         // Looks when the popover opens and stops when it closes.
         let center = NotificationCenter()
