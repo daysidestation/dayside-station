@@ -94,6 +94,19 @@ describe('QueryAdapter surround-segments source', () => {
     expect(plex.getItem).toHaveBeenCalledTimes(1);
   });
 
+  it('gives its title and a picture from one recording when the contents are not wanted', async () => {
+    const { adapter, plex } = makeAdapter();
+    const item = await adapter.getItem('query:winter-songs', { contents: false });
+    expect(item).toMatchObject({ id: 'query:winter-songs', title: 'Winter Songs', metadata: { type: 'query' } });
+    expect(item.thumbnail).toMatch(/^\/thumb\/plex:100[12]$/);
+    expect(item.metadata).not.toHaveProperty('childCount');
+    expect(plex.getItem).toHaveBeenCalledTimes(1);
+
+    plex.getItem.mockClear();
+    expect((await adapter.getItem('query:winter-songs')).metadata.childCount).toBe(2);
+    expect(plex.getItem).toHaveBeenCalledTimes(2);
+  });
+
   it('drops the clips of a recording that does not resolve', async () => {
     const { adapter } = makeAdapter({ missing: ['plex:1001'] });
     const items = await adapter.resolvePlayables('query:winter-songs');

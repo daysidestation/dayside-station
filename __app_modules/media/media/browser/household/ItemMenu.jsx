@@ -234,7 +234,6 @@ export function ItemMenu({
       shadow="sm"
       // Opened whole, the menu is placed again so its last rows stay inside the window.
       positionDependencies={[grown]}
-      middlewares={{ flip: true, shift: { crossAxis: true, padding: 8 } }}
       dropdownProps={{ 'data-testid': `${testId}-menu`, className: 'item-menu-dropdown' }}
       trigger={trigger}
     >

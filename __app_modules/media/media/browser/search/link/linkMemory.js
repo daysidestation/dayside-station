@@ -28,6 +28,8 @@ export function rememberLink(url, sent, { answer, screens = [] }, now = Date.now
   try { storage()?.setItem(KEY, JSON.stringify(next)); } catch { /* full or blocked: the link is looked up each time */ }
 }
 
-export function forgetLinks() {
-  try { storage()?.removeItem(KEY); } catch { /* ignore */ }
+/** Forgets one address, however it was sent; with none given, all of them. */
+export function forgetLinks(url) {
+  const kept = url ? all(Date.now()).filter(e => e.key.split('\n')[0] !== url) : [];
+  try { kept.length ? storage()?.setItem(KEY, JSON.stringify(kept)) : storage()?.removeItem(KEY); } catch { /* ignore */ }
 }

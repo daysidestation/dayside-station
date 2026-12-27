@@ -48,14 +48,17 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id) }.
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id) },
+ * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then.
  */
 export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const link = proposal.kind === 'link' ? proposal.url : null;
   const sender = useScreenSender(link, proposal.sent, proposal.title);
   const sorted = useSorted(link ? null : proposal.text);
   const [picked, setPicked] = useState(null);
-  const [text, setText] = useState(proposal.text);
+  const [shared, setShared] = useState(proposal.text);
+  // What was typed where the link itself is not wanted, by tab.
+  const [typed, setTyped] = useState({});
   const [state, setState] = useState('editing');
   const [savedTo, setSavedTo] = useState(null);
   const [problem, setProblem] = useState('');
@@ -64,12 +67,16 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const scoped = useContext(PublicAuthContext)?.data?.sessionMode === 'scoped';
   const attempt = useRef({});
 
-  // Nothing here plays on a screen: a note takes it. The Screen tab stays, and says why.
+  // Nothing here plays on a screen: a note takes it, and there is no Screen tab.
   const unplayable = Boolean(link) && sender.state === 'none';
   const guess = Object.hasOwn(destinations, sorted.answer ?? '') ? sorted.answer : DEFAULT;
-  const tab = picked ?? (link && !unplayable ? SCREEN : guess);
+  const chosen = unplayable && picked === SCREEN ? null : picked;
+  const tab = chosen ?? (link && !unplayable ? SCREEN : guess);
   const destination = destinations[tab];
-  const deciding = !picked && !sorted.done;
+  const deciding = !chosen && !sorted.done;
+  const linkFree = Boolean(link) && destination?.takesLinks === false;
+  const text = linkFree ? typed[tab] ?? '' : shared;
+  const setText = value => (linkFree ? setTyped(was => ({ ...was, [tab]: value })) : setShared(value));
 
   function pick(next) {
     logger().info('share.tab-picked', { from: tab, to: next });
@@ -107,7 +114,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   // Nothing may appear above what is already there: a line that comes later stands at the end.
   return <><Tabs value={tab} onChange={pick} keepMounted={false}>
     <Tabs.List mb="md">
-      {link && entry(SCREEN, 'Screen', IconDeviceTv)}
+      {link && !unplayable && entry(SCREEN, 'Screen', IconDeviceTv)}
       {Object.entries(destinations).map(([id, { label, icon }]) => entry(id, label, icon))}
     </Tabs.List>
     <Tabs.Panel value={tab}>
@@ -125,8 +132,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
             }} />
           {problem && <Text role="alert">{problem}</Text>}
           <Group justify="space-between" wrap="nowrap">
-            <Text size="sm" c="dimmed" role={deciding || unplayable ? 'status' : undefined}>
-              {deciding ? 'Choosing where this goes…' : unplayable && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
+            <Text size="sm" c="dimmed" role={deciding || (unplayable && !linkFree) ? 'status' : undefined}>
+              {deciding ? 'Choosing where this goes…' : unplayable && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
                 : 'Enter to save, Shift+Enter for a new line'}</Text>
             <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
           </Group>

@@ -42,8 +42,6 @@
 // than the window. Its marks are dimmer than the words.
 .item-menu-dropdown {
   max-width: 20rem;
-  max-height: calc(100dvh - 16px);
-  overflow-y: auto;
 }
 .item-menu-dropdown__title {
   overflow: hidden;

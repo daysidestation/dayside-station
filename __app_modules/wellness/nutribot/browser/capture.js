@@ -8,6 +8,8 @@ export default {
   title: 'Food log',
   placeholder: 'What did you eat or drink?',
   saved: 'Added to today’s food log.',
+  // A page's address says nothing about a meal.
+  takesLinks: false,
   async save(text, id) {
     // The food route logs to the household's default person when a sign-in has
     // ended, so confirm there is one before sending.
