@@ -45,6 +45,38 @@ describe('useOtherScreen', () => {
     expect(result.current).toMatchObject({ activity: { item: { title: 'T1' } }, items: [] });
   });
 
+  it.each([['empty', []], ['the list before it', queue.slice(0, 1).map(row => ({ ...row, queueItemId: 'old' }))], ['a 409', null]])(
+    'asks again soon when the first answer for a new item is %s', async (_name, first) => {
+      let asked = 0;
+      api.read.mockImplementation(async path => {
+        if (!list(path)) return path.includes('since') ? new Promise(() => {}) : ok(snapshot(4, [song(2)]));
+        asked += 1;
+        if (asked === 1) return first ? ok({ deviceId: 'tv', version: 1, revision: 4, items: first, cursor: null }) : { ok: false, status: 409 };
+        return ok({ deviceId: 'tv', version: 1, revision: 4, items: queue, cursor: null });
+      });
+      const { result } = renderHook(() => useOtherScreen('tv', true));
+      await run(200);
+      const { readAt } = result.current;
+      await run(1100);
+      expect(listAround(result.current.activity, result.current.items)).toMatchObject({ position: 2, total: 3 });
+      // The clock runs on from when the position was read.
+      expect(result.current.readAt).toBe(readAt);
+      await run(60_000);
+      expect(asked).toBe(2);
+    });
+
+  it('stops asking for a list the item never stands in', async () => {
+    let asked = 0;
+    api.read.mockImplementation(async path => {
+      if (!list(path)) return path.includes('since') ? new Promise(() => {}) : ok(snapshot(4, [song(9)]));
+      asked += 1;
+      return ok({ deviceId: 'tv', version: 1, revision: 4, items: queue, cursor: null });
+    });
+    renderHook(() => useOtherScreen('tv', true));
+    await run(60_000);
+    expect(asked).toBe(6);
+  });
+
   it('an unchanged report does not count as news', async () => {
     api.read.mockImplementation(async path => ok(list(path) ? { revision: 1, items: [], cursor: null } : snapshot(1, [song(1)])));
     const { result } = renderHook(() => useOtherScreen('tv', true));

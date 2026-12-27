@@ -179,6 +179,7 @@ public final class MediaServiceCapability implements Capability {
         if (screens == null) screens = new ScreenRemote(http, backend::url, () -> (String) core.settings().get(REMOTE_NAME))
                 .withSelf(core::deviceId)
                 .withPlayingCredential(requestUrl -> Backend.phoneCredentialForUrl(core.shell(), requestUrl))
+                .withSignIn(dev.daysidestation.dayside.core.backend.OwnerCookie::mark)
                 .withActivities(() -> InboxIdentity.inboxDeviceId(core.deviceId(), emulator));
         if (intake == null) intake = new IntakeRemote(http, backend::url);
         if (clock == null) clock = System::currentTimeMillis;
