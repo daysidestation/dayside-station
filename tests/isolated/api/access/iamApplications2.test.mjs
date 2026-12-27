@@ -65,7 +65,7 @@ it('Partition personal applications', async () => {
     healthService: { execute: metrics, getHealthForDate: () => metric, getHealthForRange: metrics },
     dashboardService: { execute: () => ({ today: metric, history: { daily: [metric], weekly: [metric], monthly: [metric] } }) },
     longitudinalService: { aggregate: () => ({ daily: [{ steps: 456, protein: 42, calorieBalance: 23 }], weekly: [] }) },
-    healthOperations: { context: key => rows.get(key) ?? {} }, photoStore: { resolvePath: photo },
+    healthOperations: { dashboardContext: key => rows.get(key) ?? {} }, photoStore: { resolvePath: photo },
     savedMealsService: { create: (meal, key) => ({ ...meal, key }) } }));
   app.use('/nutrition', nutrition({ nutritionOperations: {
     logFood(key, date, entry) { rows.set(key, entry); return entry; },
