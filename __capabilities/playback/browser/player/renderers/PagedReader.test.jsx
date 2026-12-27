@@ -109,4 +109,14 @@ describe('PagedReader: the place it publishes', () => {
     unmount();
     expect(onRegisterMediaAccess).toHaveBeenLastCalledWith({});
   });
+
+  it('gives the Player its way out: closed by a Stop as by its own Close', async () => {
+    let access = {};
+    const clear = vi.fn();
+    await mount({ onRegisterMediaAccess: (next) => { access = next; }, clear });
+    let closed;
+    act(() => { closed = access.closeDocument(); });
+    expect(closed).toBe(true);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
 });

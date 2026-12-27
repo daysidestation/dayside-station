@@ -262,7 +262,7 @@ final class ActivityRows {
                     && optional(p,"contentId waitingReason","text")
                     && optional(p,"accuracyPercent wordsPerMinute cardsPerMinute","number") && p.optDouble("accuracyPercent",0)<=100; break;
             case "reading.session": valid = text(p,"workId") && optional(p,"chapter verse page","ordinal")
-                    && optional(p,"contentId narrator title","text"); break;
+                    && optional(p,"contentId narrator title cover","text"); break;
             case "supervision.session": valid = oneOf(p,"state","allowed blocked approval-pending checking") && optional(p,"remainingSeconds","number"); break;
             case "navigation.browse": valid = text(p,"collectionId") && optional(p,"depth","ordinal"); break;
             case "call.session": valid = oneOf(p,"phase","ringing negotiating connected degraded reconnecting ended") && optional(p,"audio video","boolean"); break;

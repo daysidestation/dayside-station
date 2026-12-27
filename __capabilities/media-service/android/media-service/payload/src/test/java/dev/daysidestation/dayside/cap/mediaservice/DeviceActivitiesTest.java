@@ -87,7 +87,7 @@ public class DeviceActivitiesTest {
             @Override public Reply get(String path) {
                 if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\"" + (closed[0] ? "" : ",\"reading\":{\"page\":9}") + "}");
                 asked.add(path.substring(path.indexOf("version=1")));
-                return refused[0] ? new Reply(403,"") : new Reply(200,"{\"deviceId\":\"tv\",\"version\":1,\"revision\":" + revision[0]
+                return refused[0] ? new Reply(502,"") : new Reply(200,"{\"deviceId\":\"tv\",\"version\":1,\"revision\":" + revision[0]
                         + ",\"activities\":" + new JSONArray().put(doc).put(song) + "}");
             }
         };
@@ -126,6 +126,56 @@ public class DeviceActivitiesTest {
         asked.clear();
         aside.remove(0).run();
         assertEquals("nothing known: read at once","version=1",asked.get(0));
+    }
+
+    /** A screen whose session no longer says the document itself: only the activity does. */
+    @Test public void aDocumentOutlivesALostReadButNotARefusal() throws Exception {
+        long[] now = {0};
+        int[] status = {200};
+        JSONObject step = new JSONObject().put("key","page").put("kind","pages").put("unit","pages").put("direction","up")
+                .put("current",106).put("total",128).put("rate",0).put("advancing",false);
+        JSONObject doc = entry("reading.session").put("id","doc").put("progress",new JSONArray().put(step)).put("contexts",new JSONArray()
+                .put(new JSONObject().put("schema","view").put("version",1).put("payload",new JSONObject()
+                        .put("zoom",1).put("fit","page").put("layout","single"))));
+        doc.getJSONObject("payload").put("workId","komga:b").put("contentId","komga:b").put("cover","/api/v1/cover?w=800");
+        String[] item = {"komga:b"};
+        for (int refusal : new int[] {401,403,404,0,502}) {
+            java.util.List<Runnable> aside = new java.util.ArrayList<>();
+            now[0] = 0;
+            status[0] = 200;
+            Wire wire = new Wire() {
+                @Override public Reply get(String path) {
+                    if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"s\",\"currentItem\":{\"contentId\":\"" + item[0]
+                            + "\",\"thumbnail\":\"/api/v1/small\"}}");
+                    if (status[0] == 0) throw new java.io.UncheckedIOException(new java.io.IOException("no network"));
+                    return new Reply(status[0],"{\"deviceId\":\"tv\",\"version\":1,\"revision\":3,\"activities\":" + new JSONArray().put(doc) + "}");
+                }
+            };
+            ScreenRemote remote = new ScreenRemote(wire,s -> "https://home" + s,() -> "",() -> "id",() -> now[0]).withAside(aside::add);
+            remote.session("tv");
+            aside.remove(0).run();
+            JSONObject seen = remote.session("tv").getJSONObject("snapshot");
+            assertEquals(106,seen.getJSONObject("reading").getInt("page"));
+            assertEquals("its cover, large","https://home/api/v1/cover?w=800",seen.getJSONObject("currentItem").getString("thumbnail"));
+            item[0] = "plex:1";
+            assertEquals("another item keeps its own picture","https://home/api/v1/small",
+                    remote.session("tv").getJSONObject("snapshot").getJSONObject("currentItem").getString("thumbnail"));
+            item[0] = "komga:b";
+
+            now[0] = 5000;
+            status[0] = refusal;
+            aside.remove(0).run();
+            boolean lost = refusal == 0 || refusal == 502;
+            assertEquals("just after " + refusal,lost,remote.session("tv").getJSONObject("snapshot").has("reading"));
+            if (!lost) continue;
+            now[0] = 5000 + ScreenRemote.UNREAD_MS;
+            remote.session("tv");
+            aside.remove(0).run();
+            now[0] = 5000 + ScreenRemote.KEPT_MS - 1;
+            assertTrue("a second loss does not start the time again, nor end it",remote.session("tv").getJSONObject("snapshot").has("reading"));
+            now[0]++;
+            assertFalse("then it goes",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        }
     }
 
     @Test public void versionedRows() throws Exception {
