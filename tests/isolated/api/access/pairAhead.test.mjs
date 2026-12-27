@@ -181,18 +181,9 @@ it('a signed-in administrator reads the named screens, with their controls, and 
   expect(reader.canView({}, { privacy: 'personal' })).toBe(false);
   expect(await ask({}, undefined)).not.toBeNull(); // the whole fleet; each screen in it is asked for by name
   expect(await ask({}, 'unlisted')).toBeNull();
-  // Everybody else today's device gate lets through reads what the screen's session already tells them, and no more.
-  const sees = (principal, schema, privacy = 'household') => principal.canView({ schema }, { privacy });
-  for (const more of [{ user: undefined }, { user: { ...owner, sid: null } }, { user: { ...owner, roles: ['viewer'] } }, { user: { ...owner, hid: 'other' } }]) {
-    const narrow = await ask({ ...more, roles: ['viewer'] });
-    expect([sees(narrow, 'media.playback'), sees(narrow, 'reading.session'), sees(narrow, 'learning.session'), sees(narrow, 'camera.live'), narrow.fullQueue])
-      .toEqual([true, true, false, false, false]);
-    expect(await ask({ ...more, roles: ['viewer'] }, 'unlisted')).toBeNull();
-  }
-  const refused = [{ method: 'POST' }, { roles: ['family'] }, { roles: [] }, { householdId: 'other' }, { screen: { id: 'tv' } },
-    { headers: { 'Sec-Fetch-Site': 'cross-site' } }];
-  for (const more of refused) {
-    expect(await ask(more)).toBeNull();
-    expect(await ask({ ...more, user: undefined })).toBeNull();
-  }
+  const refused = [{ method: 'POST' }, { user: undefined }, { user: { ...owner, sid: null } }, { user: { ...owner, hid: 'other' } },
+    // The network's own administrator role, and an account that may use devices, are not enough.
+    { user: { ...owner, roles: ['viewer'] } }, { user: { ...owner, roles: [] } },
+    { roles: ['family'] }, { roles: [] }, { householdId: 'other' }, { screen: { id: 'tv' } }, { headers: { 'Sec-Fetch-Site': 'cross-site' } }];
+  for (const more of refused) expect(await ask(more)).toBeNull();
 });
