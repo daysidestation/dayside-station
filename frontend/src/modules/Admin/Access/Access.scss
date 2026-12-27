@@ -275,7 +275,7 @@
   tr:hover .access-over__leads { color: var(--ds-accent); }
 }
 // The arrow keeps its place at the right whatever the line wraps to.
-.access-over__leads { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--ds-text-low); }
+.access-over__leads { pointer-events: none; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--ds-text-low); }
 .access-over__note { color: var(--ds-text-low); font-size: 0.875rem; }
 .access-over__last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; max-width: 760px; }
 @container (max-width: 760px) {

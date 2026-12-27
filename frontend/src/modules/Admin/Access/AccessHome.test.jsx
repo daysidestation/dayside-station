@@ -22,7 +22,10 @@ const attn = () => within(screen.getByRole('region', { name: 'Needs attention' }
 it('says the mode, what needs attention, the last few changes and how many there are of each kind, and nothing else', () => {
   const { container } = open({
     ...model({ policySaved: true, policyRevision: 4 }),
-    'api/v1/admin/access/refusals': { refusals: 1234 },
+    'api/v1/admin/access/refusals': { classTotals: [
+      { classification: 'real_refusal', count: 1234 },
+      { classification: 'identity_missing', count: 2 },
+    ] },
   });
   expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Recent changes', 'In this household']);
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
@@ -40,12 +43,14 @@ it('says the mode, what needs attention, the last few changes and how many there
   });
   expect(rows).toEqual([
     ['Requests Enforce would refuse', '1,234', '/admin/access/warnings'],
+    ['Requests that did not say who or what sent them', '2', '/admin/access/warnings'],
     ['APIs that check for themselves', String(fixtureModel.unchecked.routes), '/admin/access/warnings#not-covered'],
     ['APIs with no reviewed rule', '3', '/admin/access/warnings#not-covered'],
     ['Apps with contract errors', '1', '/admin/access/warnings#not-covered'],
     ['Unpaired screens', '1', '/admin/access/screens'],
   ]);
-  expect(table.getByText('last 24 hours')).toBeTruthy();
+  expect(table.getAllByText('last 24 hours').map(note => note.closest('th').querySelector('a').textContent))
+    .toEqual(rows.slice(0, 2).map(([name]) => name));
   // The last few changes, newest first, each in the server's words and each the way to that change in the History.
   const recent = within(screen.getByRole('region', { name: 'Recent changes' }));
   const changes = recent.getAllByRole('listitem');
