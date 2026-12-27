@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { treeKeyDown } from './treeKeys.js';
 import { Link, useLocation } from 'react-router-dom';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
@@ -57,24 +57,41 @@ export function useScrollBack(ref, ready) {
   const location = useLocation();
   const back = useAdminNavigationType() === 'POP';
   const name = `access.tree.scroll.${location.pathname}${location.search}`;
-  useEffect(() => {
+  const wanted = useRef(null);
+  if (!wanted.current) wanted.current = { name, top: back ? stored(name) : null };
+  useLayoutEffect(() => {
+    const cancel = () => { wanted.current.top = null; };
+    if (wanted.current.name !== name) cancel();
     const note = event => {
       const target = event.target === document ? document.scrollingElement : event.target;
-      if (target?.contains?.(ref.current)) store(name, target.scrollTop);
+      if (!target?.contains?.(ref.current)) return;
+      cancel();
+      store(name, target.scrollTop);
     };
     window.addEventListener('scroll', note, { capture: true, passive: true });
-    return () => window.removeEventListener('scroll', note, { capture: true });
+    const movement = ['wheel', 'touchmove', 'keydown'];
+    movement.forEach(type => window.addEventListener(type, cancel, { capture: true, passive: true }));
+    return () => {
+      window.removeEventListener('scroll', note, true);
+      movement.forEach(type => window.removeEventListener(type, cancel, true));
+    };
   }, [name, ref]);
-  const done = useRef(false);
-  useEffect(() => {
-    if (!ready || done.current) return;
-    done.current = true;
-    const top = back ? stored(name) : null;
-    if (typeof top !== 'number' || top <= 0) return;
-    let at = ref.current?.parentElement;
+  // An open service may still be a single loading line. Check again when
+  // its rows arrive, and let the browser clamp only once the list is final.
+  const restore = useCallback(() => {
+    const { top } = wanted.current;
+    const tree = ref.current;
+    if (!tree || wanted.current.name !== name || typeof top !== 'number' || top <= 0) return;
+    let at = tree.parentElement;
     while (at && !(at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
-    (at ?? document.scrollingElement)?.scrollTo?.({ top });
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    at ??= document.scrollingElement;
+    if (!at) return;
+    if (at.scrollHeight - at.clientHeight < top && tree.querySelector('.access-tree__inside[role="status"]')) return;
+    wanted.current.top = null;
+    at.scrollTo?.({ top });
+  }, [name, ref]);
+  useLayoutEffect(() => { if (ready) restore(); }, [ready, restore]);
+  return restore;
 }
 
 /** A number in a column. Zero is there to be skipped past. */
@@ -242,7 +259,7 @@ export default function PermissionTree({ query = '', pane = null }) {
   const groups = useMemo(() => tree.map(group => group.key), [tree]);
   const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query, initial: pane?.closed && tree.reduce((sum, group) => sum + 1 + group.children.length, 0) > FITS_OPEN ? NONE_OPEN : groups });
   const frame = useRef(null);
-  useScrollBack(frame, Boolean(data));
+  useScrollBack(frame, Boolean(given && tree.length && !error));
   if (error) return pane?.errorOnPage ? null : <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
   if (!given) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   const total = data.permissions.length;
@@ -319,6 +336,8 @@ function paneNodes(nodes) {
 function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
   const path = treePath({ channel, query, group: node.groupId, service: node.service, rows: 1 });
   const { data, error, reload } = useAccessRead(path, 'operations');
+  const { restore } = rows;
+  useLayoutEffect(() => { if (data || error) restore(); }, [data, error, restore]);
   const nested = useMemo(() => (data ? buildOperationTree(data.items, node.key) : []), [data, node.key]);
   // The path rows above the API whose page is open stay open.
   const visible = useMemo(() => rows.pane ? paneNodes(nested) : nested, [nested, rows.pane]);
@@ -359,14 +378,14 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     return { for: pickedFor, keys: typeof change === 'function' ? change(keys) : change };
   });
   const frame = useRef(null);
-  useScrollBack(frame, Boolean(data));
+  const restore = useScrollBack(frame, Boolean(data?.total && !error));
   const tree = useMemo(() => catalogGroups(data?.groups).map(group => ({
     key: group.id, label: group.label, group: true, names: group.services.map(service => service.id), stats: { permissions: group.operations },
     // A service with one operation is that operation: there is nothing to open.
     children: branchesFirst(group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }
       : { key: `${group.id}/${service.id}`, label: service.id, service: service.id, groupId: group.id, children: [], stats: { permissions: service.operations } }))),
   })), [data]);
-  if (error) return pane?.errorOnPage ? null : <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
+  if (error) return pane?.errorOnPage ? null : <AccessProblem error={error} what={TREE.theList(channel)} onRetry={reload} />;
   if (!data) return <LoadingState label={NOUN[channel][1]} rows={6} />;
   if (!data.total) return <p className="access__none">{query ? [TREE.nothingMatches(query), TREE.tryFor.operation].join(' ') : COMMON.none}</p>;
   const [one, many] = NOUN[channel];
@@ -377,6 +396,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
   const trail = new Set(pane?.service ? tree.flatMap(group => group.children.filter(service => service.service === pane.service || service.leaf?.id === pane.leaf)
     .flatMap(service => [group.key, service.key])) : []);
   const rows = {
+    restore,
     isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)), held: key => trail.has(key),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
     branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,

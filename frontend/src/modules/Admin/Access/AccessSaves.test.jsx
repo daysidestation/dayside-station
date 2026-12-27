@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import React from 'react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -1211,3 +1213,149 @@ it.each(['page', 'side list'])('keeps focus and position in the %s after a group
     expect(area.scrollTop).toBe(193);
   } finally { scroll.mockRestore(); }
 }));
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Back</button>;
+}
+
+const withBack = path => <MemoryRouter initialEntries={[path]}><Back />{inAccess(path).props.children}</MemoryRouter>;
+const holdRead = path => {
+  let finish;
+  forced[path] = () => new Promise(resolve => { finish = () => resolve(structuredClone(answer(path).body)); });
+  return async () => { await act(async () => { finish(); }); await settle(); };
+};
+
+it('on return waits for the new callers after saving a change elsewhere', () => wideCatalog(async () => {
+  const path = POLICY + '/operations/school.reports.post';
+  render(withBack('/admin/access/operation/school.reports.post'));
+  await settle();
+  const callers = () => screen.queryByRole('region', { name: 'Who can use it' });
+  await click(callers().querySelector('a[href="/admin/access/person/adult-three"]'));
+  await click(button('Edit'));
+  await click(button('Remove role helper'));
+  await click(button('Publish'));
+  const release = holdRead(path);
+  await click(button('Back'));
+  expect(asked(path)).toBe(2);
+  expect(callers()).toBeNull();
+  await release();
+  expect(callers().querySelector('a[href="/admin/access/person/adult-three"]')).toBeNull();
+  expect(asked(path)).toBe(2);
+}));
+
+it.each(['permission-tree', 'roles/owner'])('on return waits for the new %s before showing permission counts', read => wideCatalog(async () => {
+  render(withBack('/admin/access/permissions'));
+  await settle();
+  const tree = () => document.querySelector('.access-pane--tree .access-tree');
+  expect(tree()).toBeTruthy();
+  await click(screen.getByRole('link', { name: 'People' }));
+  const path = POLICY + '/' + read;
+  const release = holdRead(path);
+  await click(button('Back'));
+  expect(asked(path)).toBe(2);
+  expect(tree()).toBeNull();
+  expect(document.querySelector('.access-tree-about table')).toBeNull();
+  await release();
+  expect(tree()).toBeTruthy();
+  expect(asked(path)).toBe(2);
+}));
+
+it.each(['service', 'grants', 'manual', 'navigation'])('on return to a phone tree restores scroll with delayed %s', async delay => {
+  const original = window.matchMedia;
+  window.matchMedia = () => ({ matches: false, media: '', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  window.sessionStorage.clear();
+  try {
+    const permissions = delay === 'grants';
+    const path = '/admin/access/' + (permissions ? 'permissions' : 'apis');
+    const target = permissions ? 'permission-tree' : 'operation-tree?channel=http&group=media&service=media&rows=1';
+    const { container } = render(<div style={{ overflowY: 'auto' }}>{withBack(path)}</div>);
+    const area = container.firstChild;
+    // A short outline fits only a fraction of the expanded list. Model the
+    // browser's clamp until the rows under the saved disclosure appear.
+    const leaf = () => area.querySelector(permissions ? '.access-tree__row--leaf' : 'a[href="/admin/access/operation/media.queue.post"]');
+    Object.defineProperties(area, {
+      clientHeight: { value: 400 },
+      scrollHeight: { get: () => leaf() ? 2000 : 520 },
+    });
+    area.scrollTo = ({ top }) => { area.scrollTop = Math.min(top, area.scrollHeight - area.clientHeight); };
+    await settle();
+    if (permissions) await click(button('Expand all'));
+    else {
+      await click(button('Expand media'));
+      await click(button('/media/queue'));
+    }
+    expect(leaf()).toBeTruthy();
+    area.scrollTop = 1350;
+    fireEvent.scroll(area);
+    await click(permissions ? leaf().querySelector('a') : leaf());
+    area.scrollTop = 0;
+    const release = holdRead(POLICY + '/' + (permissions ? 'roles/owner' : target));
+    await click(button('Back'));
+    expect(leaf()).toBeNull();
+    if (delay === 'navigation') {
+      await click(screen.getByRole('link', { name: 'People' }));
+      await release();
+      expect(area.scrollTop).toBe(0);
+      expect(leaf()).toBeNull();
+      return;
+    }
+    if (delay === 'manual') {
+      area.scrollTop = 55;
+      fireEvent.scroll(area);
+    }
+    await release();
+    expect(leaf()).toBeTruthy();
+    expect(area.scrollTop).toBe(delay === 'manual' ? 55 : 1350);
+  } finally {
+    window.matchMedia = original;
+    window.sessionStorage.clear();
+  }
+});
+
+it('on return reuses the same answer only after a fresh successful read', async () => {
+  const path = POLICY + '/targets';
+  const answer = { round: 1 };
+  forced[path] = () => answer;
+  const { result, rerender } = renderHook(key => useAccessRead(key), { initialProps: path });
+  await settle();
+  expect(result.current.data).toBe(answer);
+  rerender(null);
+  forced[path] = () => { throw refusal(503); };
+  rerender(path);
+  await settle(LONG);
+  expect(result.current.error.status).toBe(503);
+  expect(result.current.data).toBeNull();
+  rerender(null);
+  let finish;
+  forced[path] = () => new Promise(resolve => { finish = () => resolve(answer); });
+  rerender(path);
+  await settle();
+  expect(result.current.error).toBeNull();
+  expect(result.current.data).toBeNull();
+  await act(async () => { finish(); });
+  await settle();
+  expect(result.current.data).toBe(answer);
+  expect(asked(path)).toBe(3);
+});
+
+it('on return while another selection is pending reads the first selection again', async () => {
+  const path = POLICY + '/operations/media.queue.get';
+  const other = POLICY + '/operations/media.queue.post';
+  const { result, rerender } = renderHook(key => useAccessRead(key), { initialProps: path });
+  await settle();
+  expect(result.current.data.id).toBe('media.queue.get');
+  const finishOther = holdRead(other);
+  rerender(other);
+  await settle();
+  const finishFirst = holdRead(path);
+  rerender(path);
+  await settle();
+  expect(result.current.data).toBeNull();
+  await finishOther();
+  expect(result.current.data).toBeNull();
+  await finishFirst();
+  expect(result.current.data.id).toBe('media.queue.get');
+  expect(asked(path)).toBe(2);
+  expect(asked(other)).toBe(1);
+});

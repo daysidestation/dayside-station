@@ -16,6 +16,42 @@ function heldResponse() {
 describe('useApiResource', () => {
   beforeEach(() => apiMock.mockReset());
 
+  it.each([false, true])('only resets the last answer on disable when requested (%s)', async resetOnDisable => {
+    const path = '/api/v1/selected';
+    const first = { people: ['one'] };
+    const next = heldResponse();
+    apiMock.mockResolvedValueOnce(first).mockReturnValueOnce(next.promise);
+    const { result, rerender } = renderHook(active => useApiResource(active ? path : null, { resetOnDisable }), {
+      initialProps: true,
+    });
+    await waitFor(() => expect(result.current.data).toEqual(first));
+    rerender(false);
+    rerender(true);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.hasResult).toBe(!resetOnDisable);
+    expect(result.current.data).toEqual(resetOnDisable ? null : first);
+    await act(async () => next.resolve(first));
+    expect(result.current.data).toEqual(first);
+    expect(result.current.hasResult).toBe(true);
+    expect(apiMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears errors and previous answers when an enabled resource opts into a reset', async () => {
+    const path = '/api/v1/no-longer-active';
+    apiMock.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce({ status: 403 });
+    const { result, rerender } = renderHook(enabled => useApiResource(path, { enabled, resetOnDisable: true }), {
+      initialProps: true,
+    });
+    await waitFor(() => expect(result.current.data?.ok).toBe(true));
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.error?.status).toBe(403));
+    rerender(false);
+    expect(result.current.data).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(result.current.hasResult).toBe(false);
+    expect(result.current.loading).toBe(false);
+  });
+
   it('loads data and clears loading', async () => {
     apiMock.mockResolvedValue({ ok: 1 });
     const { result } = renderHook(() => useApiResource('api/v1/thing'));

@@ -337,3 +337,111 @@ it('presents services with branches first in both the tree and group detail', ()
   expect(Boolean(branch.compareDocumentPosition(simple) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   expect(section('Contains').getAllByRole('link').map(link => link.textContent)).toEqual([service.id, 'basic']);
 });
+
+const coreRows = 'api/v1/admin/access/operation-tree?channel=http&group=core&rows=1';
+const cutCore = { total: 1001, items: [answer(coreRows).body.items.find(row => row.id === 'status.ping')] };
+const summaryPage = () => document.querySelector('.access-shell__page');
+
+it.each(['open', 'refused', 'uncovered'])('on return from a failed %s group read shows the gap and retries the rows', show => {
+  const route = '/admin/access/apis?show=' + show + '&at=core';
+  const reload = vi.fn();
+  resource.mockImplementation(fixtureResource({ ['=' + coreRows]: 503 }, { reload }));
+  const { rerender } = render(inAccess(route));
+  const page = within(summaryPage());
+  expect(page.queryByText(TREE.shownNone[show])).toBeNull();
+  expect(page.queryByText('0 APIs')).toBeNull();
+  expect(page.getByText(/could not be read/)).toBeTruthy();
+  fireEvent.click(page.getByRole('button', { name: 'Retry' }));
+  expect(reload).toHaveBeenCalledTimes(1);
+  resource.mockImplementation(fixtureResource());
+  rerender(inAccess(route));
+  expect(page.queryByText(/could not be read/)).toBeNull();
+  expect(page.getByText(/\d+ APIs/)).toBeTruthy();
+});
+
+it('on return from a cut group read keeps the rows without claiming a total or a definitive empty', () => {
+  open('/admin/access/apis?show=open&at=core', { ['=' + coreRows]: cutCore });
+  const page = within(summaryPage());
+  expect(page.getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
+  expect(page.queryByText('1 APIs')).toBeNull();
+  expect(page.getByText(/Only the first/)).toBeTruthy();
+  cleanup();
+  open('/admin/access/apis?show=refused&at=core', { ['=' + coreRows]: cutCore });
+  expect(screen.queryByText(TREE.shownNone.refused)).toBeNull();
+  expect(screen.queryByText('0 APIs')).toBeNull();
+  expect(screen.getByText(/Only the first/)).toBeTruthy();
+});
+
+it.each([503, cutCore])('on return from incomplete rows avoids definitive group and catalog counts in the summary', result => {
+  open('/admin/access/apis', { ['=' + coreRows]: result });
+  const page = within(summaryPage());
+  const group = page.getByRole('rowheader', { name: 'Station core' }).closest('tr');
+  const total = page.getByRole('rowheader', { name: 'All APIs' }).closest('tr');
+  for (const row of [group, total]) {
+    expect([...row.cells].slice(-3).map(cell => cell.textContent)).toEqual(['?', '?', '?']);
+  }
+  expect(page.getByText(result === 503 ? /could not be read/ : /Only the first/)).toBeTruthy();
+  if (result === 503) expect(page.getByRole('button', { name: 'Retry' })).toBeTruthy();
+});
+
+it.each(['apis', 'permissions', 'views'])('on return to the %s catalog carries the filter through its summary and branch links', path => {
+  const list = '/admin/access/' + path;
+  open(list + '?q=media');
+  const group = () => within(summaryPage()).getByRole('link', { name: 'Media' });
+  fireEvent.click(group());
+  expect(new URLSearchParams(address().split('?')[1]).get('q')).toBe('media');
+  const branch = section('Contains').getAllByRole('link').find(link => link.href.includes('at='));
+  expect(new URL(branch.href).searchParams.get('q')).toBe('media');
+  fireEvent.click(branch);
+  expect(new URLSearchParams(address().split('?')[1]).get('q')).toBe('media');
+});
+
+it('on return from a filtered state keeps its query in group, service and all-group links', () => {
+  open('/admin/access/apis?q=media');
+  const page = within(summaryPage());
+  fireEvent.click(page.getByRole('link', { name: 'Station core' }).closest('tr').querySelector('a[href*="show=open"]'));
+  expect(new URLSearchParams(address().split('?')[1]).get('q')).toBe('media');
+  const service = page.getByRole('link', { name: 'hardware' });
+  const all = page.getByRole('link', { name: 'All APIs' });
+  for (const link of [service, all]) expect(new URL(link.href).searchParams.get('q')).toBe('media');
+  fireEvent.click(all);
+  expect(new URL(page.getByRole('link', { name: 'Station core' }).href).searchParams.get('q')).toBe('media');
+});
+
+it('on return from a phone branch keeps its filter and API type', () => {
+  room(false);
+  open('/admin/access/apis?type=live&at=media&q=media');
+  const back = within(summaryPage()).getByRole('link', { name: 'All APIs' });
+  expect(new URL(back.href).searchParams.get('q')).toBe('media');
+  expect(new URL(back.href).searchParams.get('type')).toBe('live');
+});
+
+it('on return from a failed refresh keeps known rows with a warning and no exact count', () => {
+  const route = '/admin/access/apis?show=open&at=core';
+  const { rerender } = open(route);
+  const previous = fixtureResource();
+  const failed = fixtureResource({ ['=' + coreRows]: 503 });
+  resource.mockImplementation(path => path === coreRows ? { ...failed(path), data: previous(path).data } : previous(path));
+  rerender(inAccess(route));
+  const page = within(summaryPage());
+  expect(page.getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
+  expect(page.getByText(/could not be read/)).toBeTruthy();
+  expect(page.queryByText(/\d+ APIs/)).toBeNull();
+});
+
+it('on return to a partial group keeps the known service counts without asserting permission totals', () => {
+  open('/admin/access/apis?at=core', { ['=' + coreRows]: cutCore });
+  expect(screen.getByText(/Only the first/)).toBeTruthy();
+  expect(section('Permissions these need').queryByText('none')).toBeNull();
+  const service = section('Contains').getByRole('link', { name: 'hardware' }).closest('tr');
+  expect(service.cells[2].textContent).toBe('?');
+});
+
+it('on return to a mixed result keeps known rows and marks the unread group', () => {
+  open('/admin/access/apis?show=open', { ['=api/v1/admin/access/operation-tree?channel=http&group=media&rows=1']: 503 });
+  const page = within(summaryPage());
+  expect(page.getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
+  expect(page.getByText(/Media could not be read/)).toBeTruthy();
+  expect(page.queryByText(/\d+ APIs/)).toBeNull();
+  expect(page.getByRole('button', { name: 'Retry' })).toBeTruthy();
+});

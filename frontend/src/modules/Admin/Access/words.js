@@ -228,7 +228,7 @@ export const TREE = {
   shownNone: { open: 'Nothing here is open to anyone.', refused: 'Nothing here is refused for everyone.', uncovered: 'Everything here is covered by warnings.' },
   shownCount: (count, what) => `${count.toLocaleString()} ${what}`,
   shownIn: place => `in ${place}`,
-  counting: 'counting',
+  counting: 'counting', incomplete: 'Incomplete list',
   // The trees themselves: what each row counts, and what stands above and under the rows.
   noun: Object.fromEntries(Object.keys(CHANNEL).map(key => [key, [CHANNEL[key], CHANNEL_MANY[key]].map(word => word.replace(/^(?!API)./, letter => letter.toLowerCase()))])),
   figure: { permissions: count => (count === 1 ? 'permission' : 'permissions'), opens: count => (count === 1 ? 'API or view' : 'APIs and views') },
@@ -238,7 +238,7 @@ export const TREE = {
   allIn: (total, groups) => `${total.toLocaleString()} permissions in ${counted(groups, 'group')}`,
   countIn: (count, [one, many], matching, groups) => `${count.toLocaleString()} ${count === 1 ? one : many}${matching ? ' match' : ''}, in ${counted(groups, 'group')}`,
   unknownWhy: (what, reason) => `${what === 'people' ? 'People who can use each permission' : 'Screens that can use each permission'} show “?” because ${reason}.`,
-  thisService: 'This service', theList: 'The list',
+  thisService: 'This service', theList: channel => channel === 'http' ? 'The API list' : channel === 'spa' ? 'The view list' : 'The list',
   reading: label => `Reading ${label}…`,
   firstListed: (count, total) => `The first ${count.toLocaleString()} of ${total.toLocaleString()} are listed. Filter to see the rest.`,
   whoCount: 'Who can use it',
@@ -453,8 +453,8 @@ export const WARN = {
     summaries: count => `Read from ${counted(count, 'summary', 'summaries')} of the warning log.`,
   },
   listUnread: 'The list of APIs could not be read just now.', listNone: 'The server did not say which they are.', loading: 'the APIs',
-  groupUnread: group => `The APIs of ${group} could not be read just now.`,
-  groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
+  groupUnread: (group, what = 'APIs') => `The ${what} of ${group} could not be read just now.`,
+  groupCut: (count, what = 'APIs', group) => `Only the first ${count.toLocaleString()} ${what} in ${group ?? 'this group'} were checked.`,
   job: 'What warnings cannot vouch for. A quiet log does not cover these.',
   inCode: 'In the code and contracts', contractApis: 'APIs with a contract error',
   live: { enforced: 'Decided by the access rules.', judged: 'Checked by warnings. Nothing is refused.', open: 'Open. Nothing checks them.' },
@@ -501,7 +501,7 @@ export const COMMON = {
   unreadNow: what => `${what} could not be read just now.`,
   nobodyCanUse: 'Nobody can use it', onlyByNameOrPattern: 'a role gives it only by name or by a pattern',
   // What is being read, for the line that says it is loading or could not be read.
-  thing: { model: 'the access model', policy: 'the access policy', catalog: 'the permission list', permissions: 'the permissions', history: 'the policy history' },
+  thing: { model: 'access details', policy: 'the access policy', catalog: 'the permission list', permissions: 'the permissions', history: 'the policy history' },
 };
 
 /** Household groups: the part of People, the page of one, and the making of one. */
@@ -772,7 +772,7 @@ export const API_PAGE = {
   },
   undeclared: 'Needs a permission, and none is declared for it.', noneDeclared: 'none declared',
   people: count => counted(count, 'person', 'people'), screens: count => counted(count, 'screen'), services: count => counted(count, 'service'),
-  summary: (permission, who) => `Needs ${permission}. ${who.length ? `${who.join(', ')} can use it` : COMMON.nobodyCanUse}.`,
+  summary: (permission, who) => `Needs ${permission}. ${who.length ? `${andList(who)} can use it` : COMMON.nobodyCanUse}.`,
   sensitive: `sensitive: ${COMMON.onlyByNameOrPattern}`,
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
@@ -1003,7 +1003,7 @@ export const PROBLEM = {
   signIn: { title: 'Sign in to read the access model', detail: 'The access model names people and what each can do, so it always takes a signed-in administrator.' },
   notAdmin: { title: 'Only an administrator can read the access model', detail: 'This sign-in does not open it. Nothing here is shown to anyone else.' },
   missing: { title: what => `${what} is not in the access model`, detail: 'It may have been renamed or removed. Search for it in the bar above.' },
-  unavailable: { title: 'The access model could not be built', detail: `The server could not read the contracts, the policy or the pairings just now. ${UNCHANGED}` },
+  unavailable: { title: what => `${what} could not be loaded.`, detail: `Try again in a moment. ${UNCHANGED}` },
   failed: { title: what => `${what} failed to load`, detail: 'Check the connection, then try again.' },
   // A word the server gives for a count it could not compute, in plain language.
   reasons: {

@@ -54,6 +54,7 @@ it('shows an API with what it needs, and who can use it in people, screens and s
   expect(title.querySelector('.access-request__path').textContent).toBe('/media/queue');
   expect(screen.getByText('/api/v1/media/queue')).toBeTruthy();
   expect(screen.getByText('API', { selector: '.access__kind' })).toBeTruthy();
+  expect(container.querySelector('.access-head__summary').textContent).toMatch(/people and 1 screen can use it/);
   expect(within(screen.getByRole('region', { name: 'Needs' })).getByRole('link', { name: 'media.queue.write' }).getAttribute('href')).toBe(linkTo({ kind: 'permission', id: 'media.queue.write' }));
   expect(screen.getByRole('group', { name: 'People' })).toBeTruthy();
   expect(within(screen.getByRole('group', { name: 'Screens' })).getByText(/through area/).textContent).toBe('through area media (use)');
@@ -205,7 +206,7 @@ it.each([
   [404, 'status', /is not in the access model/],
   [403, 'alert', /Only an administrator can read the access model/],
   [401, 'alert', /Sign in to read the access model/],
-  [503, 'alert', /could not be built/],
+  [503, 'alert', /could not be loaded/],
 ])('gives an honest state for %i', (status, role, text) => {
   open(<PermissionPage />, 'permission', 'no.such.permission', { 'api/v1/admin/access/permissions': status });
   expect(screen.getByRole(role).textContent).toMatch(text);

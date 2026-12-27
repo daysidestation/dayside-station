@@ -118,7 +118,7 @@ it('says so when the tree is refused or cannot be read', () => {
   expect(screen.getByRole('alert').textContent).toMatch(/Only an administrator can read the access model/);
   cleanup();
   open({ overrides: { [TREE]: 503 } });
-  expect(screen.getByRole('alert').textContent).toMatch(/could not be built/);
+  expect(screen.getByRole('alert').textContent).toMatch(/The permissions could not be loaded/);
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 });
 

@@ -35,6 +35,17 @@ export function shownTo(kind, show, { type = null, at = null } = {}) {
 
 const withFilter = (to, text) => text ? to + (to.includes('?') ? '&' : '?') + new URLSearchParams({ q: text }) : to;
 
+// The right-hand links lead to the same places as the tree, with its filter.
+function useTreeLinks(kind) {
+  const [params] = useSearchParams();
+  const type = kind === 'operation' ? typeOf(params).type : null;
+  const query = params.get('q');
+  return {
+    branch: key => withFilter(branchTo(kind, key, type), query),
+    shown: (show, at) => withFilter(shownTo(kind, show, { type, at }), query),
+  };
+}
+
 /** The same outline stands beside the selected page, or alone on a phone. */
 export function TreePane({ kind, leaf = null, page = false, channel: selected = null, service = null }) {
   const [params, setParams] = useSearchParams();
@@ -69,7 +80,7 @@ export function TreePane({ kind, leaf = null, page = false, channel: selected = 
   const what = lower(kind === 'operation' ? CHANNEL_MANY[channel] : KIND[kind].many);
   return <nav className={'access-pane access-pane--tree' + (page ? ' access-pane--page' : '')} aria-label={KIND[kind].many}>
     {!page && <div className="access-pane__head">
-      <Link className="access-pane__title" to={LIST_PATH[kind]}>{KIND[kind].many}</Link>
+      <Link className="access-pane__title" to={listTo(kind, { q: text.trim(), type })}>{KIND[kind].many}</Link>
     </div>}
     <div className="access-pane__filters">
       <TextInput className="access-pane__filter" size="xs" type="search" aria-label={TREE.filter(what)} placeholder={TREE.filter(what)}
@@ -141,6 +152,7 @@ const WHOLE_UP_TO = 60;
 const wholeRows = (node, depth = 0) => node.children.flatMap(child => (child.leaf ? [{ child, depth }] : [{ child, depth }, ...wholeRows(child, depth + 1)]));
 
 function PermissionBranch({ at }) {
+  const { branch } = useTreeLinks('permission');
   const { given, error, reload } = useTreeOutline('permission');
   const policy = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
@@ -193,7 +205,7 @@ function PermissionBranch({ at }) {
         <tbody>{wholeRows(node).map(({ child, depth }) => {
           const row = child.leaf;
           if (!row) return <tr key={child.key} className="access-branch__under"><th scope="row" colSpan={3 + (show.sensitive ? 1 : 0) + (show.roles ? 1 : 0)} style={{ '--depth': depth }}>
-            <Link className="access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link><span className="access__count">{child.stats.permissions.toLocaleString()}</span></th></tr>;
+            <Link className="access__id" to={branch(child.key)}>{child.path}.*</Link><span className="access__count">{child.stats.permissions.toLocaleString()}</span></th></tr>;
           const quiet = row.holders?.people === 0 && !row.holders?.screens && !row.holders?.services;
           return <tr key={child.key}>
             <th scope="row" style={{ '--depth': depth }}><Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>{softId(row.id)}</Link></th>
@@ -213,7 +225,7 @@ function PermissionBranch({ at }) {
           const roles = rolesOf(child);
           return <tr key={child.key}>
             <th scope="row">{row ? <Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>{softId(row.id)}</Link>
-              : <Link className="access-index__name access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link>}</th>
+              : <Link className="access-index__name access__id" to={branch(child.key)}>{child.path}.*</Link>}</th>
             {show.count && <td className="access-index__number">{row ? '' : child.stats.permissions.toLocaleString()}</td>}
             <td>{(row ? row.effects ?? [] : Object.entries(child.stats.effects).filter(([, count]) => count).map(([effect]) => effect)).join(', ')}</td>
             {show.sensitive && <td>{row ? (row.sensitive ? TREE.sensitiveWord : '') : child.stats.sensitive ? TREE.sensitiveOf(child.stats.sensitive, child.stats.permissions) : ''}</td>}
@@ -238,28 +250,30 @@ function OperationTableRows({ items, children }) {
 }
 
 function OperationBranch({ at, channel, kind }) {
+  const { branch } = useTreeLinks(kind);
   const [groupId, service = null] = at.split('/');
   const outline = useTreeOutline(kind, channel);
   const rows = useAccessRead(treePath({ channel, group: groupId, service, rows: 1 }), 'operations');
   const group = outline.data?.groups?.find(entry => entry.id === groupId);
   const items = rows.data?.items ?? [];
   const needs = useMemo(() => { const count = new Map(); for (const row of items) if (row.action) count.set(row.action, (count.get(row.action) ?? 0) + 1); return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); }, [items]);
-  if (outline.error || rows.error) return <AccessProblem error={outline.error ?? rows.error} what={TREE.theList} onRetry={outline.error ? outline.reload : rows.reload} />;
+  if (outline.error || rows.error) return <AccessProblem error={outline.error ?? rows.error} what={TREE.theList(channel)} onRetry={outline.error ? outline.reload : rows.reload} />;
   if (!outline.data || !rows.data) return <LoadingState label={KIND[kind].many} rows={6} />;
   if (!group || (service && !group.services.some(entry => entry.id === service))) return <p className="access__none" role="status">{TREE.noBranch}</p>;
   const word = kind === 'view' ? TREE.column.views : TREE.column.apis;
   const one = kind === 'view' ? TREE.column.view : TREE.column.api;
   const none = items.filter(row => !row.action).length;
+  const partial = rows.data.total > items.length;
   return <div className="access__page">
     <Head kind={service ? TREE.kindOf.service : TREE.kindOf.group} name={service ?? group.label} id={null}
-      states={[`${rows.data.total.toLocaleString()} ${lower(CHANNEL_MANY[channel])}`, TREE.permissions(needs.length), none ? `${none.toLocaleString()} ${TREE.noPermission}` : null]} />
-    <Section title={TREE.needs} count={needs.length} job={needs.length ? TREE.needsJob : null}>
+      states={[`${rows.data.total.toLocaleString()} ${lower(CHANNEL_MANY[channel])}`, partial ? TREE.incomplete : TREE.permissions(needs.length), !partial && none ? `${none.toLocaleString()} ${TREE.noPermission}` : null]} />
+    {partial && <p className="access__row-note">{WARN.groupCut(items.length, lower(CHANNEL_MANY[channel]))}</p>}
+    <Section title={TREE.needs} count={partial ? null : needs.length} job={needs.length ? TREE.needsJob : null}>
       {needs.length ? <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{TREE.column.permission}</th><th scope="col" className="access-index__number">{word}</th></tr></thead>
-        <tbody>{needs.map(([id, count]) => <tr key={id}><th scope="row"><EntityLink kind="permission" id={id} /></th><td className="access-index__number">{count.toLocaleString()}</td></tr>)}</tbody>
-      </table> : <p className="access__none">{COMMON.none}</p>}
+        <tbody>{needs.map(([id, count]) => <tr key={id}><th scope="row"><EntityLink kind="permission" id={id} /></th><td className="access-index__number">{partial ? '?' : count.toLocaleString()}</td></tr>)}</tbody>
+      </table> : !partial && <p className="access__none">{COMMON.none}</p>}
     </Section>
-    {rows.data.total > items.length && <p className="access__row-note">{WARN.groupCut(items.length)}</p>}
     {service ? <Section title={TREE.contains} count={rows.data.total}>
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{one}</th><th scope="col">{TREE.column.needs}</th></tr></thead>
@@ -271,9 +285,9 @@ function OperationBranch({ at, channel, kind }) {
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{TREE.column.service}</th><th scope="col" className="access-index__number">{word}</th><th scope="col" className="access-index__number">{TREE.column.distinct}</th></tr></thead>
         <tbody>{branchesFirst(group.services, entry => entry.item).map(entry => <tr key={entry.id} className={entry.item ? 'access-branch__direct' : undefined}>
-          <th scope="row"><Link className="access-index__name access__id" to={branchTo(kind, `${group.id}/${entry.id}`, kind === 'operation' ? API_TYPES.find(type => type.channel === channel)?.type : null)}>{entry.id}</Link></th>
+          <th scope="row"><Link className="access-index__name access__id" to={branch(`${group.id}/${entry.id}`)}>{entry.id}</Link></th>
           <td className="access-index__number">{entry.operations.toLocaleString()}</td>
-          <td className="access-index__number">{new Set(items.filter(row => row.area === entry.id && row.action).map(row => row.action)).size.toLocaleString()}</td>
+          <td className="access-index__number">{partial ? '?' : new Set(items.filter(row => row.area === entry.id && row.action).map(row => row.action)).size.toLocaleString()}</td>
         </tr>)}</tbody>
       </table>
     </Section>}
@@ -284,9 +298,11 @@ function OperationBranch({ at, channel, kind }) {
 function GroupReader({ channel, group, service = null, onRows }) {
   const read = useAccessRead(treePath({ channel, group, service, rows: 1 }), 'operations');
   useEffect(() => {
-    if (read.data) onRows(group, { items: read.data.items ?? [], total: read.data.total ?? 0 });
-    else if (read.error) onRows(group, { items: [], total: 0, error: true });
-  }, [read.data, read.error]); // eslint-disable-line react-hooks/exhaustive-deps
+    onRows(group, {
+      items: read.data?.items ?? [], total: read.data?.total, loading: read.loading,
+      error: Boolean(read.error), retry: read.reload,
+    });
+  }, [group, onRows, read.data, read.error, read.loading, read.reload]);
   return null;
 }
 /**
@@ -297,11 +313,33 @@ function GroupReader({ channel, group, service = null, onRows }) {
 function useGroupRows(channel, groups, service = null) {
   const [found, setFound] = useState({});
   // An answer that says what is already held changes nothing: a reader that hands over a fresh copy on every render must not start another.
-  const same = (a, b) => a && a.total === b.total && Boolean(a.error) === Boolean(b.error) && a.items.length === b.items.length && a.items.every((item, index) => item.id === b.items[index].id && item.access === b.items[index].access);
+  const same = (a, b) => a && a.total === b.total && a.error === b.error && a.loading === b.loading
+    && a.items.length === b.items.length && a.items.every((item, index) =>
+      item.id === b.items[index].id && item.access === b.items[index].access && item.unchecked === b.items[index].unchecked);
   const onRows = useCallback((group, rows) => setFound(before => (same(before[`${channel} ${group}`], rows) ? before : { ...before, [`${channel} ${group}`]: rows })), [channel]);
   const rows = Object.fromEntries(groups.map(group => [group.id, found[`${channel} ${group.id}`] ?? null]));
   const readers = groups.map(group => <GroupReader key={`${channel} ${group.id} ${service ?? ''}`} channel={channel} group={group.id} service={service} onRows={onRows} />);
-  return { rows, readers, done: groups.every(group => rows[group.id]) };
+  const done = groups.every(group => rows[group.id] && !rows[group.id].loading);
+  const complete = groups.every(group => completeRead(rows[group.id]));
+  return { rows, readers, done, complete };
+}
+
+const completeRead = read => read && !read.loading && !read.error && read.total === read.items.length;
+
+function GroupNotices({ groups, rows, channel }) {
+  const what = lower(CHANNEL_MANY[channel]);
+  const prefix = React.useId();
+  return groups.map(group => {
+    const read = rows[group.id];
+    if (!read || read.loading || completeRead(read)) return null;
+    const description = prefix + group.id;
+    return <p key={group.id} className="access__row-note access__actions" role="status">
+      {read.error ? <>
+        <span id={description}>{WARN.groupUnread(group.label, what)}</span>
+        <Button size="xs" variant="default" aria-describedby={description} onClick={read.retry}>{COMMON.retry}</Button>
+      </> : WARN.groupCut(read.items.length, what, group.label)}
+    </p>;
+  });
 }
 
 /** The rows of a tree in one state (`?show=`): every API or view that is open to anyone, say, under the group it is filed in. */
@@ -309,35 +347,34 @@ function ShownPage({ kind, channel, show, at }) {
   const [groupId = null, service = null] = at ? at.split('/') : [];
   const outline = useTreeOutline(kind, channel);
   const groups = useMemo(() => catalogGroups(outline.data?.groups).filter(group => !groupId || group.id === groupId), [outline.data, groupId]);
-  const { rows, readers, done } = useGroupRows(channel, groups, service);
-  const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
-  if (outline.error) return <AccessProblem error={outline.error} what={TREE.theList} onRetry={outline.reload} />;
+  const { rows, readers, done, complete } = useGroupRows(channel, groups, service);
+  const { branch, shown } = useTreeLinks(kind);
+  if (outline.error) return <AccessProblem error={outline.error} what={TREE.theList(channel)} onRetry={outline.reload} />;
   if (!outline.data) return <LoadingState label={KIND[kind].many} rows={6} />;
-  const kept = groups.map(group => ({ group, list: (rows[group.id]?.items ?? []).filter(row => isShown(row, show)), read: rows[group.id] })).filter(entry => entry.list.length || entry.read?.error);
+  const kept = groups.map(group => ({ group, list: (rows[group.id]?.items ?? []).filter(row => isShown(row, show)), read: rows[group.id] })).filter(entry => entry.list.length);
   const total = kept.reduce((sum, entry) => sum + entry.list.length, 0);
   const what = lower(CHANNEL_MANY[channel]);
   const place = service ?? groups[0]?.label;
-  const cut = groups.filter(group => rows[group.id] && rows[group.id].total > rows[group.id].items.length);
+
   return <div className="access__page">
     {readers}
     <Head kind={groupId && place ? `${CHANNEL_MANY[channel]} ${TREE.shownIn(place)}` : CHANNEL_MANY[channel]} name={TREE.shown[show]} words
-      states={[done ? TREE.shownCount(total, what) : TREE.counting, groupId ? null : done ? counted(kept.length, 'group') : null]} />
-    <p className="access-head__summary">{TREE.shownMeans[show]} {groupId && <Link to={shownTo(kind, show, { type })}>{TREE.showAll(what)}</Link>}</p>
-    {done && !total ? <p className="access__none" role="status">{TREE.shownNone[show]}</p>
-      : <table className="access-index access-branch__table access-shown" aria-busy={!done}>
+      states={[complete ? TREE.shownCount(total, what) : done ? TREE.incomplete : TREE.counting, !groupId && complete ? counted(kept.length, 'group') : null]} />
+    <p className="access-head__summary">{TREE.shownMeans[show]} {groupId && <Link to={shown(show)}>{TREE.showAll(what)}</Link>}</p>
+    <GroupNotices groups={groups} rows={rows} channel={channel} />
+    {complete && !total ? <p className="access__none" role="status">{TREE.shownNone[show]}</p>
+      : (total > 0 || !done) && <table className="access-index access-branch__table access-shown" aria-busy={!done}>
         <thead><tr><th scope="col">{kind === 'view' ? TREE.column.view : TREE.column.api}</th><th scope="col">{TREE.column.service}</th>
           {show !== 'open' && <th scope="col">{TREE.column.needs}</th>}</tr></thead>
         {kept.map(({ group, list, read }) => <tbody key={group.id}>
           {!groupId && <tr className="access-shown__group"><th scope="rowgroup" colSpan={show === 'open' ? 2 : 3}>
-            <Link to={shownTo(kind, show, { type, at: group.id })}><DomainIcon id={group.id} />{group.label}</Link><span className="access__count">{list.length.toLocaleString()}</span></th></tr>}
-          {read?.error && <tr><td colSpan={3} className="access__none">{WARN.groupUnread(group.label)}</td></tr>}
+            <Link to={shown(show, group.id)}><DomainIcon id={group.id} />{group.label}</Link>{completeRead(read) && <span className="access__count">{list.length.toLocaleString()}</span>}</th></tr>}
           <OperationTableRows items={list}>{row => <>
-            <td><Link className="access__id" to={branchTo(kind, `${group.id}/${row.area}`, type)}>{row.area}</Link></td>
+            <td><Link className="access__id" to={branch(`${group.id}/${row.area}`)}>{row.area}</Link></td>
             {show !== 'open' && <td className={row.action ? undefined : 'access-index__quiet'}>{row.action ? <EntityLink kind="permission" id={row.action} /> : TREE.noPermission}</td>}
           </>}</OperationTableRows>
         </tbody>)}
       </table>}
-    {cut.map(group => <p key={group.id} className="access__row-note">{group.label}: {WARN.groupCut(rows[group.id].items.length)}</p>)}
   </div>;
 }
 
@@ -347,19 +384,22 @@ const FEW_SHOWN = 12;
 function TreeSummary({ kind, channel }) {
   const { data, given, error, reload } = useTreeOutline(kind, channel);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
-  const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
+  const { branch, shown } = useTreeLinks(kind);
   const groups = useMemo(() => kind === 'permission' ? [] : catalogGroups(data?.groups), [kind, data]);
-  const { rows, readers } = useGroupRows(channel, groups);
-  if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
+  const { rows, readers, done, complete } = useGroupRows(channel, groups);
+  if (error) return <AccessProblem error={error} what={TREE.theList(channel)} onRetry={reload} />;
   const number = value => <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value == null ? '…' : value.toLocaleString()}</td>;
   // How many of each group stand in each state, each count the way to its list. Counted from the rows, a group at a time.
   const state = (group, show) => {
     const read = rows[group.id];
-    if (!read || read.error) return <td className="access-index__number access-index__quiet" aria-label={read ? undefined : TREE.counting}>{read ? '?' : '…'}</td>;
+    if (!completeRead(read)) {
+      const waiting = !read || read.loading;
+      return <td className="access-index__number access-index__quiet" aria-label={waiting ? TREE.counting : TREE.incomplete}>{waiting ? '…' : '?'}</td>;
+    }
     const value = read.items.filter(row => isShown(row, show)).length;
-    return <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value ? <Link to={shownTo(kind, show, { type, at: group.id })}>{value.toLocaleString()}</Link> : 0}</td>;
+    return <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value ? <Link to={shown(show, group.id)}>{value.toLocaleString()}</Link> : 0}</td>;
   };
-  const all = show => (groups.every(group => rows[group.id] && !rows[group.id].error) ? groups.reduce((sum, group) => sum + rows[group.id].items.filter(row => isShown(row, show)).length, 0) : null);
+  const all = show => complete ? groups.reduce((sum, group) => sum + rows[group.id].items.filter(row => isShown(row, show)).length, 0) : null;
   return <div className="access__page access-tree-about">
     {kind !== 'permission' && readers}
     <p className="access-tree-about__means">{TREE.about[kind]}</p>
@@ -369,14 +409,14 @@ function TreeSummary({ kind, channel }) {
         <th scope="col" className="access-index__number">{TREE.column.sensitive}</th>{ROLE_ORDER.map(role => <th key={role} scope="col" className="access-index__number">{PLACE[role]}</th>)}
         <th scope="col" className="access-index__number">{TREE.column.opensCount}</th></tr></thead>
       <tbody>{tree.map(group => <tr key={group.key}>
-        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.key)}><DomainIcon id={group.key} />{group.label}</Link></th>
+        <th scope="row"><Link className="access-index__name" to={branch(group.key)}><DomainIcon id={group.key} />{group.label}</Link></th>
         {number(group.stats.permissions)}{number(group.stats.sensitive)}{ROLE_ORDER.map(role => <React.Fragment key={role}>{number(group.stats[role])}</React.Fragment>)}{number(group.stats.operations)}
       </tr>)}</tbody>
     </table> : data?.groups?.length > 0 && <table className="access-index access-branch__table">
       <thead><tr><th scope="col">{TREE.groups}</th><th scope="col" className="access-index__number">{TREE.column.services}</th><th scope="col" className="access-index__number">{CHANNEL_MANY[channel]}</th>
         {SHOWS.map(show => <th key={show} scope="col" className="access-index__number">{TREE.shown[show]}</th>)}</tr></thead>
       <tbody>{groups.map(group => <tr key={group.id}>
-        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.id, type)}><DomainIcon id={group.id} />{group.label}</Link></th>
+        <th scope="row"><Link className="access-index__name" to={branch(group.id)}><DomainIcon id={group.id} />{group.label}</Link></th>
         {number(group.services.length)}
         {number(group.operations)}
         {SHOWS.map(show => <React.Fragment key={show}>{state(group, show)}</React.Fragment>)}
@@ -384,8 +424,9 @@ function TreeSummary({ kind, channel }) {
       {/* The whole tree, each figure the way to its list. */}
       <tfoot><tr><th scope="row">{TREE.showAll(lower(CHANNEL_MANY[channel]))}</th><td /><td className="access-index__number">{data.total.toLocaleString()}</td>
         {SHOWS.map(show => { const value = all(show); return <td key={show} className={`access-index__number${value ? '' : ' access-index__quiet'}`}>
-          {value == null ? '…' : value ? <Link to={shownTo(kind, show, { type })}>{value.toLocaleString()}</Link> : 0}</td>; })}</tr></tfoot>
+          {value == null ? done ? '?' : '…' : value ? <Link to={shown(show)}>{value.toLocaleString()}</Link> : 0}</td>; })}</tr></tfoot>
     </table>}
+    <GroupNotices groups={groups} rows={rows} channel={channel} />
     {/* A state that only a few stand in is listed here, so the question is answered without another page. */}
     {kind !== 'permission' && <div className="access__split access-tree-about__few">{SHOWS.filter(show => all(show) > 0 && all(show) <= FEW_SHOWN).map(show => <Section key={show} title={TREE.shown[show]} count={all(show)} job={TREE.shownMeans[show]}>
       <ul className="access-tree-about__list">{endpoints(groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))))

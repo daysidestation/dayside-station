@@ -190,7 +190,7 @@ it('keeps the page readable when the mode route cannot be read', () => {
   expect(screen.getByRole('region', { name: 'Needs attention' })).toBeTruthy();
 });
 
-it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /could not be built/]])('gives an honest state when the model answers %i', (status, text) => {
+it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /Access details could not be loaded/]])('gives an honest state when the model answers %i', (status, text) => {
   open({ 'api/v1/admin/access/model': status });
   expect(screen.getByRole('alert').textContent).toMatch(text);
   expect(screen.queryByRole('region', { name: 'Mode' })).toBeNull();

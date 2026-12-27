@@ -49,7 +49,9 @@ const changesWithASave = path => !NOT_SAVED_HERE.some(fixed => path === fixed ||
  * read again once when Retry has opened that lock (`reopens: false` where it is asked again anyway).
  */
 function useProjection(path, label, { follows = true, reopens = true } = {}) {
-  const read = useAllowed(useApiResource(path, { ...READ, enabled: Boolean(path), label }));
+  // A mounted reader may switch away and back to the same address. Its
+  // previous list of people must not reappear while the new read is pending.
+  const read = useAllowed(useApiResource(path, { ...READ, enabled: Boolean(path), resetOnDisable: true, label }));
   const before = useRef(false);
   if (read.data) before.current = true;
   useRefusedRead(read.error, path === ACCESS_API ? (before.current ? 'again' : 'first') : null);
@@ -79,7 +81,7 @@ export function describeAccessError(error, what = PROBLEM.thisPage) {
   if (status === 401) return { kind: 'refused', ...PROBLEM.signIn };
   if (status === 403) return { kind: 'refused', ...PROBLEM.notAdmin };
   if (status === 404) return { kind: 'missing', title: PROBLEM.missing.title(what), detail: error.why ?? PROBLEM.missing.detail };
-  if (status === 503) return { kind: 'unavailable', ...PROBLEM.unavailable };
+  if (status === 503) return { kind: 'unavailable', title: PROBLEM.unavailable.title(what), detail: PROBLEM.unavailable.detail };
   return { kind: 'failed', title: PROBLEM.failed.title(what), detail: PROBLEM.failed.detail };
 }
 

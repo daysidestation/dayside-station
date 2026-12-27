@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '../Admin.variables.scss';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
@@ -38,11 +39,18 @@ window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
   if (window.failList && pathname.endsWith('/operation-tree')) return json(503, { code: 'unavailable' });
+  if (window.failGroup && pathname.endsWith('/operation-tree') && new URLSearchParams(search).get('group') === 'core') {
+    return json(503, { code: 'unavailable' });
+  }
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
   return json(status, twoRoles(found?.index ? twoUnpaired(found) : found));
 };
+// Use real browser history for the Back check, including batched reads
+// which can complete without displaying an intermediate loading frame.
+const routes = inAccess(at.get('at'));
+if (window.realHistory) window.history.replaceState(null, '', at.get('at'));
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
   <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
-    {inAccess(at.get('at'))}
+    {window.realHistory ? <BrowserRouter>{routes.props.children}</BrowserRouter> : routes}
   </div>
 </AppThemeProvider>);

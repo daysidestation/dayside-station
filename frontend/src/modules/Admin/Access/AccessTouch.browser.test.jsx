@@ -255,12 +255,26 @@ it.each([320, 390, 600, 1440])('gives every API method its own target and a read
     const widths = await tree.locator('.access-request__method').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
     expect(widths).toHaveLength(7);
     expect(new Set(widths).size).toBe(1);
+    const styles = await tree.locator('.access-request__method').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return [style.color, style.backgroundColor, style.borderColor].join(' ');
+    }));
+    // A method opens its description. It has no action or selection colour.
+    expect(new Set(styles).size).toBe(1);
     const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-pane--tree :is(.access-tree__row a, .access-tree__row button, .access-tree__control)' });
     expect(count).toBeGreaterThanOrEqual(7);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
     await post.tap();
     await page.locator('h1[aria-label="POST /api/v1/media/queue"]').waitFor();
-    if (width === 1440) expect(await post.getAttribute('aria-current')).toBe('page');
+    if (width === 1440) {
+      await page.mouse.move(0, 0);
+      expect(await post.getAttribute('aria-current')).toBe('page');
+      const backgrounds = await tree.locator('.access-request__method').evaluateAll(nodes =>
+        nodes.map(node => [node.closest('a').hasAttribute('aria-current'), getComputedStyle(node).backgroundColor]));
+      const normal = new Set(backgrounds.filter(([selected]) => !selected).map(([, fill]) => fill));
+      expect(normal.size).toBe(1);
+      expect(normal.has(backgrounds.find(([selected]) => selected)[1])).toBe(false);
+    }
   } finally { await page.close(); }
 }, 60000);
 
@@ -272,6 +286,10 @@ it.each([320, 390, 600, 1440])('aligns the Views filter and selector within thei
     const select = await nav.locator('select').boundingBox();
     expect(Math.min(search.height, select.height)).toBeGreaterThanOrEqual(44);
     if (width === 600) expect(Math.abs(search.y - select.y)).toBeLessThan(1);
+    if (width < 1440) {
+      const title = await page.getByRole('heading', { name: 'Views', exact: true, level: 1 }).boundingBox();
+      expect(Math.abs(search.x - title.x)).toBeLessThan(1);
+    }
     if (Math.abs(search.y - select.y) > 1) {
       expect(Math.abs(search.width - select.width)).toBeLessThan(1);
       expect(Math.abs(search.x - select.x)).toBeLessThan(1);
@@ -287,6 +305,10 @@ it('shows the selected method on a deep link, and holds the side list still betw
     const get = tree.getByRole('link', { name: 'GET /api/v1/media/queue', exact: true });
     const post = tree.getByRole('link', { name: 'POST /api/v1/media/queue', exact: true });
     const pane = await tree.boundingBox();
+    const callers = page.locator('.access__callers');
+    const first = await callers.locator('h3').first().boundingBox();
+    const empty = await callers.getByText('No services can use it.').boundingBox();
+    expect(Math.abs(first.y - empty.y)).toBeLessThan(2);
     const current = await get.boundingBox();
     expect(current.y).toBeGreaterThanOrEqual(pane.y);
     expect(current.y + current.height).toBeLessThanOrEqual(pane.y + pane.height);
@@ -305,11 +327,65 @@ it.each([390, 1440])('offers one usable Retry at %i px when the API list failed 
     await retry.first().waitFor();
     expect(await retry.count()).toBe(1);
     expect(await page.getByRole('alert').count()).toBe(1);
+    expect(await page.getByRole('alert').textContent()).toContain('The API list could not be loaded.');
     expect(await page.locator('.access-tree__row').count()).toBe(0);
     expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.evaluate(() => { window.failList = false; });
     await retry.tap();
     await page.getByRole('button', { name: 'Station core', exact: true }).waitFor();
+    expect(await retry.count()).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([390, 1440])('keeps a standalone request inside its service at %i px', async width => {
+  const page = await open('/apis', width);
+  try {
+    const tree = page.locator('.access-pane--tree');
+    await tree.getByRole('button', { name: 'Expand hardware', exact: true }).click();
+    const branch = tree.getByRole('button', { name: '/hardware/sessions', exact: true }).locator('.access-tree__branch-name');
+    const single = tree.getByRole('link', { name: 'GET /api/v1/ping', exact: true }).locator('.access-request__method');
+    const left = await branch.boundingBox();
+    const right = await single.boundingBox();
+    expect(Math.abs(left.x - right.x)).toBeLessThan(1);
+  } finally { await page.close(); }
+}, 60000);
+
+it('keeps the time window close to the issue it qualifies', async () => {
+  const page = await open('', 390);
+  try {
+    const note = page.locator('.access-over__rows .access-over__note').first();
+    const gap = await note.evaluate(el => {
+      const label = document.createRange();
+      label.selectNodeContents(el.parentElement.querySelector('a'));
+      return el.getBoundingClientRect().top - label.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeLessThanOrEqual(6);
+  } finally { await page.close(); }
+}, 60000);
+
+it('restores Permissions on browser Back when the three role answers arrive immediately', async () => {
+  const page = await open('/permissions', 1440, false, 'realHistory');
+  try {
+    const tree = page.locator('.access-pane--tree .access-tree');
+    await tree.waitFor();
+    await page.getByRole('link', { name: 'People', exact: true }).click();
+    await page.waitForURL('**/admin/access/people');
+    await page.goBack();
+    await page.waitForURL('**/admin/access/permissions');
+    await tree.waitFor();
+    expect(await tree.getByRole('button', { name: 'Station core', exact: true }).count()).toBe(1);
+  } finally { await page.close(); }
+}, 60000);
+
+it('offers a full-size Retry for a failed group and recovers its rows', async () => {
+  const page = await open('/apis?show=open&at=core', 1440, false, 'failGroup');
+  try {
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await retry.waitFor();
+    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.evaluate(() => { window.failGroup = false; });
+    await retry.click();
+    await page.getByRole('link', { name: 'GET /api/v1/ping' }).waitFor();
     expect(await retry.count()).toBe(0);
   } finally { await page.close(); }
 }, 60000);

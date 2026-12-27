@@ -327,7 +327,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 }
 
 .access-system__column { display: grid; gap: 34px; align-content: start; min-width: 0; }
-.access-pane.access-pane--tree.access-pane--page { padding-left: 8px; }
 @container (max-width: 560px) {
   // A service's name stands over its call list where there is no room beside it.
   .access .access-system__table thead { display: none; }
@@ -500,7 +499,9 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   .access-tree__row--current .access-request-set a:not([aria-current]) { font-weight: 400; }
   .access-request-set:has(> :only-child) { padding-top: 0; }
   &.access-tree--operations {
-    li:not(.access-tree__row) + .access-tree__row--leaf { margin-top: 4px; border-top: 1px solid var(--ds-border); border-radius: 0; }
+    .access-tree__row--current:has(.access-request-set) { background: transparent; }
+    // Align a single method with the text just past a branch's disclosure.
+    a.access-tree__leaf-name { padding-left: 0; margin-left: calc(44px + var(--depth, 0) * var(--tree-indent)); }
   }
 }
 .access-request-set {

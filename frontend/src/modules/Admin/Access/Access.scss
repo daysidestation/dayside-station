@@ -162,7 +162,7 @@
   .access__rows { grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 16px; }
   .access__row-why { font-size: 0.875rem; }
 }
-.access__callers-group > h3 { margin-top: 12px; margin-bottom: 6px; }
+.access__callers-group > h3, .access__callers > .access__none { margin-top: 12px; margin-bottom: 6px; }
 .access__callers-group > .access__none { padding: 2px 0 4px; }
 
 // ---- A service's worth of permissions or operations, closed until asked for ----
@@ -271,6 +271,7 @@
     &:focus-visible::after { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
     &:hover { text-decoration: underline; }
   }
+  th:has(.access-over__note) a { min-height: 0; padding-bottom: 0; }
   .access-over__note { display: block; padding-bottom: 6px; }
   tr:hover .access-over__leads { color: var(--ds-accent); }
 }
@@ -781,15 +782,11 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access-request__method {
   flex: none; width: 3.875rem; box-sizing: border-box; display: inline-block;
   font: 600 0.75rem/1.7 var(--mantine-font-family-monospace); text-align: center;
-  color: var(--ds-text-high); background: var(--ds-surface-alt);
-  border: 1px solid var(--ds-border); border-radius: 5px;
-  &[data-method='GET'], &[data-method='HEAD'] {
-    background: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-surface));
-    border-color: color-mix(in srgb, var(--ds-accent) 25%, var(--ds-border));
-  }
-  &[data-method='DELETE'] { color: var(--ds-danger); }
-  a:is(:hover, :focus-visible, [aria-current]) & { color: var(--ds-text-high); border-color: var(--ds-accent); }
-  a[aria-current] & { background: color-mix(in srgb, var(--ds-accent) 22%, var(--ds-surface)); }
+  color: var(--ds-text-mid);
+  border: 1px solid color-mix(in srgb, var(--ds-text-mid) 15%, transparent); border-radius: 4px;
+  // These are links to descriptions. Only the current address has a fill.
+  a:is(:hover, :focus-visible) & { color: var(--ds-accent); text-decoration: underline; text-underline-offset: 2px; }
+  a[aria-current] & { color: var(--ds-background); background: var(--ds-accent); border-color: var(--ds-accent); }
 }
 .access-index:has(.access-request) {
   .access-request-next > * { border-top: 0; }

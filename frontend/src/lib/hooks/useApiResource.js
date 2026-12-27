@@ -606,7 +606,7 @@ function refreshAbortError() {
 
 export function useApiResource(path, {
   deps = [], enabled = true, label, logger = defaultLogger,
-  swr = false, dedupe = true, retryTransient = true, clearDataOnError = false,
+  swr = false, dedupe = true, retryTransient = true, clearDataOnError = false, resetOnDisable = false,
   freshMs, timeoutMs,
 } = {}) {
   // Single shared cache lookup for the three lazy initializers below — each
@@ -750,7 +750,18 @@ export function useApiResource(path, {
       pendingRefresh.current = null;
       pending.waiters.forEach(waiter => waiter[method](value));
     };
-    if (!enabled || !path) { setLoading(false); return undefined; }
+    if (!enabled || !path) {
+      setLoading(false);
+      // An inactive reader normally keeps its last answer. Visit-specific
+      // data can opt out without invalidating another reader's shared cache.
+      if (resetOnDisable) {
+        setResultPath(null);
+        setData(NO_RESULT);
+        setError(null);
+        setRevalidating(false);
+      }
+      return undefined;
+    }
     const { hit: cacheHit, value: cachedValue } = swr ? cacheGet(path) : { hit: false };
     const automatic = fetchedReload.current === reloadRequest;
     if (cacheHit && automatic && isFresh() && !activeCacheReads.has(path)) {
@@ -844,14 +855,14 @@ export function useApiResource(path, {
 
     return retireRead;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, enabled, reloadRequest, swr, dedupe, retryTransient, clearDataOnError, freshMs, timeoutMs, ...deps]);
+  }, [path, enabled, reloadRequest, swr, dedupe, retryTransient, clearDataOnError, resetOnDisable, freshMs, timeoutMs, ...deps]);
 
   // Effects run after render: conceal the previous key synchronously, not
   // just after the new request starts, so stale rows are never actionable.
   // With swr, a key change that the cache already holds paints that key's
   // own snapshot in the SAME render instead of one empty frame first — the
   // flash a day flip used to show before the effect copied the cache over.
-  const matches = resultPath === path;
+  const matches = resultPath === path && (!resetOnDisable || Boolean(enabled && path));
   if (!matches && swr && enabled && path && swrCache.has(path)) {
     return { data: peekApiResource(path), hasResult: true, resourceKey: path, loading: false, error: null,
       revalidating: !isFresh(), reload, refresh, poll };
