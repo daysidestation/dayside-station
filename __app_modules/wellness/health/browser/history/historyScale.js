@@ -1,9 +1,9 @@
 import { at, monthBoundaries } from '../progress/weightChart.js';
 
-const names = { year: 'Years', quarter: 'Quarters', month: 'Months', week: 'Weeks' };
+const names = { projection: 'Projection', year: 'Years', quarter: 'Quarters', month: 'Months', week: 'Weeks' };
 const monthDay = iso => new Date(at(iso)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-export function historyScale(rows, archive, tokens) {
+export function historyScale(rows, archive, tokens, projectedDate) {
   const split = archive.length ? 90 : 0;
   const step = split ? split / archive.length : 0;
   const bands = [];
@@ -26,20 +26,23 @@ export function historyScale(rows, archive, tokens) {
     }
   }
   for (const i of [0, 21, 42, 63, 84]) tickMap.set(split + i + .5, monthDay(rows[i].date));
+  if (projectedDate) tickMap.set(split + 119.5, monthDay(projectedDate));
   const tickPositions = [...tickMap.keys()];
   const muted = { color: tokens.textMid, fontSize: '11px' };
   return {
     dayX, split, step, tickPositions,
     xAxis: {
-      type: 'linear', min: 0, max: split + 90, startOnTick: false, endOnTick: false,
+      type: 'linear', min: 0, max: split + (projectedDate ? 120 : 90), startOnTick: false, endOnTick: false,
       tickPositions, tickLength: 0, lineColor: tokens.textMid, crosshair: { color: tokens.textMid },
       labels: { formatter() { return tickMap.get(this.value); }, rotation: 0, style: muted },
       gridLineWidth: 1, gridLineColor: 'var(--health-rule)',
       plotLines: [
         ...monthBoundaries(rows, tokens.border).map(({ value }) => ({ value: dayX(value), color: tokens.border, width: 1 })),
+        ...(projectedDate ? [{ value: split + 89.5, color: tokens.textMid, width: 1, dashStyle: 'Dash' }] : []),
         ...bands.map(({ to }) => ({ value: to, color: to === split ? tokens.accent : tokens.border, width: to === split ? 2 : 1, zIndex: 4 })),
       ],
-      plotBands: split ? [...bands.filter(b => b.to - b.from >= 12), { from: split, to: split + 90, unit: 'day' }].map(({ from, to, unit: band }) => ({
+      plotBands: split || projectedDate ? [...bands.filter(b => b.to - b.from >= 12), { from: split, to: split + 90, unit: 'day' },
+        ...(projectedDate ? [{ from: split + 90, to: split + 120, unit: 'projection' }] : [])].map(({ from, to, unit: band }) => ({
         from, to, color: 'transparent', label: { text: names[band] ?? 'Last 90 days', y: -5, style: muted },
       })) : [],
     },

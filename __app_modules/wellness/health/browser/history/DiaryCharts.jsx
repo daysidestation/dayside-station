@@ -36,12 +36,12 @@ function deficitOptions(rows, tokens) {
   };
 }
 
-export default function DiaryChart({ rows, unit, archive }) {
+export default function DiaryChart({ rows, unit, archive, projection }) {
   const host = useRef(null);
   const tokens = useChartThemeTokens(host);
   const options = useMemo(() => {
     if (!tokens) return null;
-    const base = unit ? weightHistoryOptions(rows, archive, unit, tokens) : deficitOptions(rows, tokens);
+    const base = unit ? weightHistoryOptions(rows, archive, unit, tokens, projection) : deficitOptions(rows, tokens);
     if (!base) return null;
     const first = at(rows[0].date);
     const last = at(rows.at(-1).date);
@@ -50,7 +50,7 @@ export default function DiaryChart({ rows, unit, archive }) {
     for (let t = last - 2 * 86400000; t > first + week * .6; t -= week) ticks.unshift(t);
     return {
       ...base, accessibility: { enabled: false },
-      chart: { ...base.chart, height: null, animation: false, spacing: [unit && archive.length ? 22 : 6, 1, 1, 4], style: { fontFamily: 'inherit' } },
+      chart: { ...base.chart, height: null, animation: false, spacing: [unit && (archive.length || projection) ? 22 : 6, 1, 1, 4], style: { fontFamily: 'inherit' } },
       legend: { enabled: false },
       plotOptions: { ...base.plotOptions, series: { animation: false } },
       xAxis: unit ? base.xAxis : {
@@ -76,7 +76,7 @@ export default function DiaryChart({ rows, unit, archive }) {
         },
       }] },
     };
-  }, [rows, unit, tokens, archive]);
+  }, [rows, unit, tokens, archive, projection]);
   return <span ref={host} className="health-diary-chart" aria-hidden="true">
     {options && <HighchartsReact containerProps={{ style: { width: '100%', height: '100%' } }} highcharts={Highcharts} options={options} />}
   </span>;
