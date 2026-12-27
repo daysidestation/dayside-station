@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -82,16 +83,21 @@ async function open(at, width, tight = false, special = null) {
   page.on('pageerror', error => errors.push(error.message));
   const css = files.find(file => file.fileName.endsWith('.css')).fileName;
   const js = files.find(file => file.isEntry).fileName;
-  await page.route('**/*', route => {
-    const found = files.find(file => '/' + file.fileName === new URL(route.request().url()).pathname);
+  await page.route('**/*', async route => {
+    const { pathname } = new URL(route.request().url());
+    // The app's own letters. Without them the browser takes the machine's, which are wider and differ from one to the next.
+    if (pathname.startsWith('/fonts/ui/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'font/woff2', body: await readFile(path.join(root, 'public/fonts/ui', path.basename(pathname))) });
+    const found = files.find(file => '/' + file.fileName === pathname);
     if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
-    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
   });
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (special) await page.addInitScript(name => { window[name] = true; }, special);
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
   await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
   await page.waitForTimeout(300);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => [...document.fonts].some(font => font.family.includes('Roboto Condensed') && font.status === 'loaded'))).toBe(true);
   return page;
 }
 
