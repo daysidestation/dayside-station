@@ -184,8 +184,14 @@
 
 .mini-board {
   > p { position: relative; }
-  & &__tile { min-height: 132px; padding-bottom: var(--editor-control); }
+  container-type: inline-size;
+  & &__tile { min-height: 108px; padding-block: 0.5rem var(--editor-control); }
   .layout-editor__handle { position: absolute; left: calc(50% - 22px); bottom: 0; }
+  // Three columns still leave room for a separate handle and a centered label.
+  @container (min-width: 38rem) {
+    & &__tile { min-height: 88px; padding: 0.5rem 1.5rem 0.5rem 3.75rem; }
+    .layout-editor__handle { left: 0.875rem; bottom: calc(50% - 22px); }
+  }
   &__target {
     position: absolute;
     pointer-events: none;
