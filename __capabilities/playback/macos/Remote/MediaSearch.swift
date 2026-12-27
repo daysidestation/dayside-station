@@ -111,7 +111,7 @@ struct MediaResult: Decodable, Identifiable, Equatable {
             + (replacing ? [.init(name: "replaceOk", value: "1")] : [])
         let encoded = (query.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
         do {
-            let reply: Reply = try await client.request(session.server, "\(path)?\(encoded)", token: session.token)
+            let reply: Reply = try await client.request(session.server, "\(path)?\(encoded)", token: session.token, timeout: 75)
             guard self.session == session else { return }
             sending = reply.ok == false ? .failed("\(screen.title) did not start it.") : .started(screen: screen.title)
             Diagnostics.app.notice("remote.play", ["ok": reply.ok == false ? "false" : "true"])

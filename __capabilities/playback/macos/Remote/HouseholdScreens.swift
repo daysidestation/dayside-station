@@ -1,5 +1,6 @@
 import AppKit
 import DesktopCore
+import DesktopShell
 import Foundation
 
 /// A screen or speaker as the station lists it.
@@ -101,8 +102,10 @@ enum TransportAction: Equatable {
         self.pause = pause
     }
 
-    /// Where something can be started: everything set up in the house, and browsers that are open now.
-    var targets: [HouseholdScreen] { screens.filter { $0.takes("play") } }
+    /// Where something can be started: everything set up in the house, and browsers that are open now. Never this Mac.
+    var targets: [HouseholdScreen] {
+        screens.filter { $0.takes("play") && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
+    }
 
     var shown: Playing? {
         playing.first { $0.id == picked } ?? playing.first { $0.session.isPlaying } ?? playing.first

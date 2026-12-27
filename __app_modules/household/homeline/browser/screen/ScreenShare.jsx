@@ -10,6 +10,9 @@ import { screensInCharge } from './inCharge.mjs';
 import { useScreenShare } from './useScreenShare.js';
 import './ScreenShare.scss';
 
+/** The Mac app films the screen itself and asks what to share, so what is said about Chrome does not hold there. */
+const inMacApp = () => typeof window !== 'undefined' && !!window.daysideCapture;
+
 function Preview({ stream }) {
   const video = useRef(null);
   useEffect(() => { if (video.current) video.current.srcObject = stream; }, [stream]);
@@ -52,7 +55,7 @@ export default function ScreenShare() {
         <Text role="status">{share.phase === 'live' ? `Showing on ${name}` : `Opening ${name}`}</Text>
         {share.stream && <Preview stream={share.stream} />}
         <Button color="red" onClick={share.stop}>Stop sharing</Button>
-        <Text size="sm" c="dimmed">Keep this window open. {share.sound ? 'Sound is included.' : 'There is no sound. To include it, share a tab and turn on its audio.'}</Text>
+        <Text size="sm" c="dimmed">Keep this window open. {share.sound ? 'Sound is included.' : inMacApp() ? 'There is no sound.' : 'There is no sound. To include it, share a tab and turn on its audio.'}</Text>
       </> : <>
         {share.problem && <Alert color="red" role="alert">{share.problem}</Alert>}
         {!canCapture && <Text role="alert">This browser cannot share its screen. Use Chrome on a computer.</Text>}
@@ -62,8 +65,8 @@ export default function ScreenShare() {
           <div className="screen-share__screens">
             {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
           </div>
-          <Text size="sm" c="dimmed">Chrome then asks what to share. Click a picture there, then Share. Protected video, such as Netflix, shows as black.</Text>
-          <CaptureHelp returned={share.returned} blocked={share.blocked} />
+          <Text size="sm" c="dimmed">{inMacApp() ? 'You then pick what to share.' : 'Chrome then asks what to share. Click a picture there, then Share.'} Protected video, such as Netflix, shows as black.</Text>
+          {!inMacApp() && <CaptureHelp returned={share.returned} blocked={share.blocked} />}
         </>}
         {canCapture && screens?.length === 0 && <Text>No household screen can show this yet.</Text>}
         {canCapture && !screens && !error && <Text c="dimmed">Loading your screens…</Text>}

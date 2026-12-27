@@ -15,6 +15,7 @@ func monitorLayout(_ frames: [CGRect], in size: CGSize) -> [CGRect] {
 @MainActor struct ThisMacPage: View {
     @State private var monitors: [Monitor] = []
     @State private var picked: CGDirectDisplayID?
+    @StateObject private var access = BluetoothAccess()
     @State private var bluetooth: [BluetoothItem] = []
     @State private var changing: String?
     @State private var problem: String?
@@ -30,7 +31,7 @@ func monitorLayout(_ frames: [CGRect], in size: CGSize) -> [CGRect] {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Bluetooth").font(.headline)
                     ForEach(bluetooth) { row($0) }
-                    if bluetooth.isEmpty { Text("Nothing is paired with this Mac.").foregroundStyle(.secondary) }
+                    bluetoothNote
                     if let problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,6 +113,22 @@ func monitorLayout(_ frames: [CGRect], in size: CGSize) -> [CGRect] {
         }
     }
 
+    @ViewBuilder private var bluetoothNote: some View {
+        switch access.state {
+        case .allowedAlways:
+            if bluetooth.isEmpty { Text("Nothing is paired with this Mac.").foregroundStyle(.secondary) }
+        case .notDetermined:
+            Text("macOS asks you before Dayside can see them.").foregroundStyle(.secondary)
+            Button("Show Devices…") { Panel.close(); access.ask() }
+        default:
+            Text("macOS does not let Dayside see them.").foregroundStyle(.secondary)
+            Button("Open System Settings") {
+                Panel.close()
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") { NSWorkspace.shared.open(url) }
+            }
+        }
+    }
+
     private func change(_ item: BluetoothItem) {
         changing = item.id
         problem = nil
@@ -125,10 +142,10 @@ func monitorLayout(_ frames: [CGRect], in size: CGSize) -> [CGRect] {
 
     private func read() {
         monitors = Monitor.connected()
-        bluetooth = BluetoothItem.paired()
         outputs = SoundDevice.all(.output)
         inputs = SoundDevice.all(.input)
         output = SoundDevice.chosen(.output)
         input = SoundDevice.chosen(.input)
+        if access.state == .allowedAlways { bluetooth = BluetoothItem.paired() }
     }
 }

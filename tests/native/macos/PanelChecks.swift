@@ -11,6 +11,7 @@ enum PanelChecks {
         try await checkRemote()
         try await checkSearch()
         try await checkHomeLine()
+        checkCapture()
         checkMonitorLayout()
         checkSections()
     }
@@ -28,8 +29,8 @@ enum PanelChecks {
         precondition(line.devices == nil)
         // Only the station's own pages load, and only they get the camera.
         let server = ReaderChecks.session.server
-        precondition(CallWindow.isStation(server.appending(path: "call"), server))
-        precondition(!CallWindow.isStation(URL(string: "https://elsewhere.example/call")!, server))
+        precondition(StationWindow.isStation(server.appending(path: "call"), server))
+        precondition(!StationWindow.isStation(URL(string: "https://elsewhere.example/call")!, server))
     }
 
     @MainActor static func checkRemote() async throws {
@@ -120,6 +121,15 @@ enum PanelChecks {
         precondition(search.sending == .failed("Den TV did not start it."))
         search.sessionChanged(nil)
         precondition(search.results.isEmpty && search.text.isEmpty && search.sending == nil)
+    }
+
+    static func checkCapture() {
+        // Even sizes, never larger than a household screen shows, and a small window is not blown up.
+        precondition(ScreenCapture.fitted(CGSize(width: 1920, height: 1080), scale: 2) == CGSize(width: 1920, height: 1080))
+        precondition(ScreenCapture.fitted(CGSize(width: 1080, height: 1920), scale: 1) == CGSize(width: 606, height: 1080))
+        precondition(ScreenCapture.fitted(CGSize(width: 301, height: 201), scale: 1) == CGSize(width: 300, height: 200))
+        precondition(ScreenCapture.byteStream(Data([0, 0, 0, 2, 9, 8, 0, 0, 0, 1, 7])) == Data([0, 0, 0, 1, 9, 8, 0, 0, 0, 1, 7]))
+        precondition(ScreenCapture.byteStream(Data([0, 0, 0, 9, 1])).isEmpty, "A length past the end is dropped")
     }
 
     static func checkMonitorLayout() {
