@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, NativeSelect, SegmentedControl, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
+import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, kindOfOperation, linkTo } from './accessLinks.js';
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
@@ -288,7 +289,7 @@ function useGroupRows(channel, groups, service = null) {
 function ShownPage({ kind, channel, show, at }) {
   const [groupId = null, service = null] = at ? at.split('/') : [];
   const outline = useAccessRead(treePath({ channel }), 'operations');
-  const groups = useMemo(() => (outline.data?.groups ?? []).filter(group => !groupId || group.id === groupId), [outline.data, groupId]);
+  const groups = useMemo(() => catalogGroups(outline.data?.groups).filter(group => !groupId || group.id === groupId), [outline.data, groupId]);
   const { rows, readers, done } = useGroupRows(channel, groups, service);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
   if (outline.error) return <AccessProblem error={outline.error} what={TREE.theList} onRetry={outline.reload} />;
@@ -309,7 +310,7 @@ function ShownPage({ kind, channel, show, at }) {
           {show !== 'open' && <th scope="col">{TREE.column.needs}</th>}</tr></thead>
         {kept.map(({ group, list, read }) => <tbody key={group.id}>
           {!groupId && <tr className="access-shown__group"><th scope="rowgroup" colSpan={show === 'open' ? 2 : 3}>
-            <Link to={shownTo(kind, show, { type, at: group.id })}>{group.label}</Link><span className="access__count">{list.length.toLocaleString()}</span></th></tr>}
+            <Link to={shownTo(kind, show, { type, at: group.id })}><DomainIcon id={group.id} />{group.label}</Link><span className="access__count">{list.length.toLocaleString()}</span></th></tr>}
           {read?.error && <tr><td colSpan={3} className="access__none">{WARN.groupUnread(group.label)}</td></tr>}
           {list.map(row => <tr key={row.id}>
             <th scope="row"><Link className="access-index__name access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link></th>
@@ -331,7 +332,7 @@ function TreeSummary({ kind, channel }) {
   const given = useBuiltInGives(permissions.data);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
-  const groups = useMemo(() => operations.data?.groups ?? [], [operations.data]);
+  const groups = useMemo(() => catalogGroups(operations.data?.groups), [operations.data]);
   const { rows, readers } = useGroupRows(channel, groups);
   const error = permissions.error ?? operations.error;
   if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={permissions.error ? permissions.reload : operations.reload} />;
@@ -353,14 +354,14 @@ function TreeSummary({ kind, channel }) {
         <th scope="col" className="access-index__number">{TREE.column.sensitive}</th>{ROLE_ORDER.map(role => <th key={role} scope="col" className="access-index__number">{PLACE[role]}</th>)}
         <th scope="col" className="access-index__number">{TREE.column.opensCount}</th></tr></thead>
       <tbody>{tree.map(group => <tr key={group.key}>
-        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.key)}>{group.label}</Link></th>
+        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.key)}><DomainIcon id={group.key} />{group.label}</Link></th>
         {number(group.stats.permissions)}{number(group.stats.sensitive)}{ROLE_ORDER.map(role => <React.Fragment key={role}>{number(group.stats[role])}</React.Fragment>)}{number(group.stats.operations)}
       </tr>)}</tbody>
     </table> : operations.data?.groups?.length > 0 && <table className="access-index access-branch__table">
       <thead><tr><th scope="col">{TREE.groups}</th><th scope="col" className="access-index__number">{TREE.column.services}</th><th scope="col" className="access-index__number">{CHANNEL_MANY[channel]}</th>
         {SHOWS.map(show => <th key={show} scope="col" className="access-index__number">{TREE.shown[show]}</th>)}</tr></thead>
-      <tbody>{operations.data.groups.map(group => <tr key={group.id}>
-        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.id, type)}>{group.label}</Link></th>
+      <tbody>{groups.map(group => <tr key={group.id}>
+        <th scope="row"><Link className="access-index__name" to={branchTo(kind, group.id, type)}><DomainIcon id={group.id} />{group.label}</Link></th>
         {number(group.services.length)}
         {number(group.operations)}
         {SHOWS.map(show => <React.Fragment key={show}>{state(group, show)}</React.Fragment>)}

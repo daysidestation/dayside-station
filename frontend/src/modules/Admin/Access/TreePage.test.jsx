@@ -22,6 +22,18 @@ const address = () => screen.getByTestId('address').textContent;
 const pane = name => within(screen.getByRole('navigation', { name }));
 const section = name => within(screen.getByRole('region', { name }));
 
+it.each(['permissions', 'apis', 'views'])('orders and identifies the same domains in the %s tree and summary', path => {
+  open('/admin/access/' + path);
+  const names = [...document.querySelectorAll('.access-pane--tree .access-tree__group-name')];
+  const summary = [...document.querySelectorAll('.access-tree-about tbody tr th[scope="row"]')];
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.map(row => row.textContent)).toEqual(summary.map(row => row.textContent));
+  expect(names.map(row => row.textContent)).toEqual(['Station core', 'Shared services', 'Media', 'Learning', 'Wellness', 'Money']);
+  for (const name of [...names, ...summary]) {
+    expect(name.querySelector('svg[aria-hidden="true"]'), name.textContent).toBeTruthy();
+  }
+});
+
 it('knows which addresses a tree stands beside', () => {
   expect(treeBesideOf('/admin/access/permissions')).toEqual({ kind: 'permission', leaf: null });
   expect(treeBesideOf('/admin/access/permission/media.queue.write')).toEqual({ kind: 'permission', leaf: 'media.queue.write' });

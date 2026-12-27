@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
+import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_WORD, AccessProblem, EntityLink, soft } from './EntityPage.jsx';
@@ -107,7 +108,7 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
             if ((event.key === 'ArrowRight' && !open) || (event.key === 'ArrowLeft' && open && !held?.(node.key))) { event.preventDefault(); event.stopPropagation(); toggle(node.key); }
           }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
-          <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.label}</span>
+          <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.group && <DomainIcon id={node.key} />}{node.label}</span>
           {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}
         </UnstyledButton>
         {branchCells(node)}
@@ -324,7 +325,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
   });
   const frame = useRef(null);
   useScrollBack(frame, Boolean(data));
-  const tree = useMemo(() => (data?.groups ?? []).map(group => ({
+  const tree = useMemo(() => catalogGroups(data?.groups).map(group => ({
     key: group.id, label: group.label, group: true, names: group.services.map(service => service.id), stats: { permissions: group.operations },
     // A service with one operation is that operation: there is nothing to open.
     children: group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }

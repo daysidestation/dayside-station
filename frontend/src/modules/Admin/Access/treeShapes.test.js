@@ -16,11 +16,21 @@ const data = {
     permission('admin.config.write', 'core', { effects: ['read', 'write', 'execute'] }),
   ],
 };
+it('puts the station and shared services first without hiding new domains or changing the answer', () => {
+  const groups = Object.freeze(['games', 'beta', 'services', 'alpha', 'core', 'household'].map(id => ({ id, label: id })));
+  const permissions = groups.map(group => permission(group.id + '.read', group.id));
+  expect(buildPermissionTree({ groups, permissions }).map(node => node.key))
+    .toEqual(['core', 'services', 'household', 'games', 'alpha', 'beta']);
+  expect(groups[0].id).toBe('games');
+  expect(buildPermissionTree({ groups, permissions }, ['alpha']).map(node => node.key)).toEqual(['alpha']);
+});
+
 const labels = nodes => nodes.map(node => (node.leaf ? node.leaf.id : [node.label, labels(node.children)]));
 
 it('nests each group by the dotted parts of the id, folding a chain with no siblings into one row', () => {
   const tree = buildPermissionTree(data);
   expect(labels(tree)).toEqual([
+    ['Station core', [['admin.config', ['admin.config.read', 'admin.config.write']]]],
     ['Wellness', [
       ['fitness', [
         ['sessions', ['fitness.sessions.read', ['write', ['fitness.sessions.write', 'fitness.sessions.write.all']]]],
@@ -29,13 +39,12 @@ it('nests each group by the dotted parts of the id, folding a chain with no sibl
       'health.coach.plan.read',
       'nutrition.log',
     ]],
-    ['Station core', [['admin.config', ['admin.config.read', 'admin.config.write']]]],
   ]);
-  expect(tree[0].names).toEqual(['fitness', 'health.coach.plan.read', 'nutrition.log']);
+  expect(tree[1].names).toEqual(['fitness', 'health.coach.plan.read', 'nutrition.log']);
 });
 
 it('counts what is under every node from the rows themselves, each effect by its own name', () => {
-  const [wellness, core] = buildPermissionTree(data);
+  const [core, wellness] = buildPermissionTree(data);
   expect(wellness.stats).toEqual({ permissions: 6, sensitive: 1, owner: 2, admin: 2, member: 1, operations: 8, effects: { read: 4, write: 2, execute: 1 } });
   expect(wellness.children[0].stats).toMatchObject({ permissions: 4, operations: 6, effects: { read: 3, write: 2 } });
   // Only an effect that occurs under a node is counted there.
@@ -71,7 +80,7 @@ it('keeps only what matches every word, with the nodes above it and counts of wh
 it('gives every node a key of its own, and says which open', () => {
   const tree = buildPermissionTree(data);
   const keys = openableKeys(tree);
-  expect(keys).toEqual(['wellness', 'wellness/fitness', 'wellness/fitness.sessions', 'wellness/fitness.sessions.write', 'core', 'core/admin.config']);
+  expect(keys).toEqual(['core', 'core/admin.config', 'wellness', 'wellness/fitness', 'wellness/fitness.sessions', 'wellness/fitness.sessions.write']);
   const every = [];
   const walk = nodes => nodes.forEach(node => { every.push(node.key); if (!node.leaf) walk(node.children); });
   walk(tree);
@@ -116,7 +125,7 @@ it('files commands by their words and jobs by their name', () => {
 
 it('gives no figure for a built-in role when what the roles give could not be read', () => {
   const unread = { groups: data.groups, permissions: data.permissions.map(row => ({ ...row, givenBy: null })) };
-  const [wellness] = buildPermissionTree(unread);
+  const wellness = buildPermissionTree(unread).find(group => group.key === 'wellness');
   expect(wellness.stats).toMatchObject({ permissions: 6, owner: null, admin: null, member: null });
   expect(wellness.children[0].stats.owner).toBeNull();
 });

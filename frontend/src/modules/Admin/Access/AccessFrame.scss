@@ -230,6 +230,11 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 }
 // Names and one count: no column heads, no rules between rows. The count follows the name it counts, so the eye does
 // not cross the pane to pair them; the name's button still runs the whole row, under the count.
+.access-domain-icon {
+  display: inline-block; vertical-align: -0.27em; margin-inline-end: 7px;
+  color: var(--ds-text-mid); pointer-events: none;
+  [aria-current] &, a:hover &, button:hover & { color: var(--ds-accent); }
+}
 .access-tree.access-tree--pane {
   --tree-columns: auto minmax(0, max-content) auto minmax(0, 1fr); --tree-indent: 14px;
   font-size: 0.8125rem;

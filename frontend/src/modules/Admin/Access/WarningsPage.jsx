@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { UnstyledButton } from '@mantine/core';
+import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, linkTo } from './accessLinks.js';
 import { AccessProblem, Figures, Section } from './EntityPage.jsx';
@@ -23,7 +24,7 @@ function SelfCheckedOf({ group }) {
   if (read.error) return <li className="access__none">{WARN.groupUnread(group.label)}</li>;
   if (!rows.length) return null;
   return <li>
-    <span className="access-selfcheck__group">{group.label}<span className="access__count">{rows.length}</span></span>
+    <span className="access-selfcheck__group"><DomainIcon id={group.id} />{group.label}<span className="access__count">{rows.length}</span></span>
     <ul>{rows.map(row => <li key={row.id}><Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.operation ?? row.id}</Link></li>)}</ul>
     {read.data.total > read.data.items.length && <p className="access__row-note">{WARN.groupCut(read.data.items.length)}</p>}
   </li>;
@@ -35,7 +36,7 @@ function SelfChecked() {
   if (outline.error) return <p className="access__none">{WARN.listUnread}</p>;
   if (!outline.data) return <LoadingState label={WARN.loading} rows={2} />;
   return <ul className="access-selfcheck" id="self-checked" aria-label={WARN.selfChecked}>
-    {(outline.data.groups ?? []).map(group => <SelfCheckedOf key={group.id} group={group} />)}
+    {catalogGroups(outline.data.groups).map(group => <SelfCheckedOf key={group.id} group={group} />)}
     {/* A server that marks none of them leaves the count without its list: say so, never an empty space. */}
     <li className="access-selfcheck__none">{WARN.listNone}</li>
   </ul>;

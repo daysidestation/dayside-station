@@ -27,7 +27,7 @@ it('starts with every group closed, each saying what is under it', () => {
   const total = permissionTreeFixture().permissions.length;
   expect(screen.getByRole('status').textContent).toBe(`${total} permissions in 6 groups`);
   expect(screen.getAllByRole('button', { expanded: false }).map(button => button.querySelector('.access-tree__group-name').textContent))
-    .toEqual(['Learning', 'Media', 'Money', 'Wellness', 'Shared services', 'Station core']);
+    .toEqual(['Station core', 'Shared services', 'Media', 'Learning', 'Wellness', 'Money']);
   expect(hrefs(container)).toEqual([]);
   // Money: twelve nouns, read and write. The owner and the administrator give all of it by their rule; a member none.
   // Each effect is counted by its own name, and one that does not occur has no column.
@@ -76,7 +76,7 @@ it('a filter keeps what matches with the rows above it, opens them, and counts o
   const { container } = open({ query: 'reports write' });
   expect(screen.getByRole('status').textContent).toMatch(/^6 of \d+ permissions match, in 6 groups$/);
   expect([...container.querySelectorAll('.access-tree__row--leaf a')].map(link => link.textContent))
-    .toEqual(['school', 'media', 'finance', 'fitness', 'iam', 'hardware'].map(service => `${service}.reports.write`));
+    .toEqual(['hardware', 'iam', 'media', 'school', 'fitness', 'finance'].map(service => `${service}.reports.write`));
   expect(figures(rowOf(branch(/Wellness/)))[0]).toBe('1 permission');
   // A row closed by hand stays closed until the filter changes.
   fireEvent.click(branch(/Wellness/));
@@ -220,7 +220,7 @@ it('stands open to the first level under each group on a first visit, and as it 
   resource.mockImplementation(fixtureResource());
   const first = render(inAdmin(<PermissionTree />));
   expect(screen.getAllByRole('button', { expanded: true }).map(button => button.querySelector('.access-tree__group-name')?.textContent))
-    .toEqual(['Learning', 'Media', 'Money', 'Wellness', 'Shared services', 'Station core']);
+    .toEqual(['Station core', 'Shared services', 'Media', 'Learning', 'Wellness', 'Money']);
   expect(screen.getByRole('button', { name: 'finance' }).getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(screen.getByRole('button', { name: /Money/ }));
   first.unmount();

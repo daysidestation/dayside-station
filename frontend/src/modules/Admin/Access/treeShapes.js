@@ -1,7 +1,7 @@
 // The shapes the Access view's trees are drawn from. Everything here is
-// computed from the projection's answer: no list of apps or domains is kept in
-// the browser.
+// computed from the projection's answer. Presentation order is shared by the catalogs.
 
+import { catalogGroups } from './catalogGroups.js';
 import { pathOf } from './rolePatterns.js';
 
 const ROLES = ['owner', 'admin', 'member'];
@@ -86,7 +86,7 @@ export function buildPermissionTree({ groups = [], permissions = [] } = {}, word
     const text = [row.id, labels.get(row.group), ...(row.effects ?? []), row.sensitive ? 'sensitive' : ''].join(' ').toLowerCase();
     return words.every(word => text.includes(word));
   });
-  return groups.flatMap(group => {
+  return catalogGroups(groups).flatMap(group => {
     const rows = kept.filter(row => row.group === group.id);
     if (!rows.length) return [];
     // Nested by path, the service that declares a permission first: every row above a permission is a pattern a role can hold.
