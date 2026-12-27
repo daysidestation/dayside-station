@@ -21,6 +21,20 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const ranges = [];
   const means = [];
   const area = [];
+  const bridges = [];
+  // Mark both ends together so the measured fill ends at the mean
+  // where a bridge starts, or at the period edge for a longer gap.
+  const joined = new Set();
+  let previous = -1;
+  archive.forEach((period, i) => {
+    if (!period.days) return;
+    if (previous >= 0 && i > previous + 1 &&
+        Date.parse(period.from) - Date.parse(archive[previous + 1].from) <= 90 * 86400000) {
+      joined.add(previous + 1);
+      joined.add(i);
+    }
+    previous = i;
+  });
   const scale = projection ? [projection.value] : [];
   archive.forEach((period, i) => {
     const x = (i + .5) * step;
@@ -28,11 +42,19 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
       area.push([x, null]);
       return;
     }
-    // Extend to the edge of each measured run, including isolated periods.
+    // Join short gaps only between observed means. Keep interpolated values
+    // out of the observation series, tooltips, trend and projection.
     const mean = fromPounds(period.mean, unit);
-    if (!archive[i - 1]?.days) area.push([i * step, mean]);
+    if (!archive[i - 1]?.days) {
+      if (joined.has(i)) {
+        const last = means.at(-1);
+        bridges.push([[last.x, last.y], [x, mean]]);
+      } else {
+        area.push([i * step, mean]);
+      }
+    }
     area.push([x, mean]);
-    if (!archive[i + 1]?.days) area.push([(i + 1) * step, mean]);
+    if (!archive[i + 1]?.days && !joined.has(i + 1)) area.push([(i + 1) * step, mean]);
     const low = fromPounds(period.low, unit);
     const high = fromPounds(period.high, unit);
     scale.push(low, high);
@@ -51,9 +73,13 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
       enableMouseTracking: false, data: ranges, zIndex: 2 },
     { type: 'scatter', name: 'Period mean', data: means, color: tokens.accent,
       marker: { radius: 2.1, symbol: 'circle' }, zIndex: 3 },
-    { type: 'area', name: 'Historical mean fill', data: area, color: tokens.accent,
-      fillOpacity: base.plotOptions.areaspline.fillOpacity, lineWidth: 0, marker: { enabled: false },
+    { type: 'areaspline', name: 'Historical mean fill', data: area, color: tokens.accent,
+      fillOpacity: base.plotOptions.areaspline.fillOpacity, lineWidth: 1.25, marker: { enabled: false },
       enableMouseTracking: false, connectNulls: false, zIndex: 1 },
+    ...bridges.map(data => ({
+      type: 'area', name: 'Interpolated gap', data, color: tokens.accent, fillOpacity: .14,
+      lineWidth: 1.5, dashStyle: 'ShortDash', marker: { enabled: false }, enableMouseTracking: false, zIndex: 1,
+    })),
   ] : [];
   const forecast = projection ? [{
     type: 'line', name: '30-day projection', color: tokens.accent, dashStyle: 'ShortDash', zIndex: 5,

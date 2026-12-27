@@ -20,7 +20,7 @@ it('reserves exactly half for 90 days, keeps gaps and draws a single reading as 
   expect(series[3].data).toEqual([[15, 152], [15, 180], [15, null]]);
   expect(series[4].data.map(p => p.x)).toEqual([15, 75]);
   expect(series[5]).toMatchObject({
-    type: 'area', connectNulls: false, fillOpacity: 0.22,
+    type: 'areaspline', connectNulls: false, fillOpacity: 0.22,
     data: [[0, 165], [15, 165], [30, 165], [45, null], [60, 158], [75, 158], [90, 158]],
   });
   expect(yAxis.min).toBeLessThan(152);
@@ -55,4 +55,21 @@ it('includes rising projections in the scale and skips missing or stale trends',
   expect(projectWeight(rows.slice(-30))).toBeNull();
   expect(projectWeight(rows.map((r, i) => i >= 83 ? { ...r, measurement: null } : r))).toBeNull();
   expect(projectWeight(rows.map((r, i) => i === 59 ? { ...r, avg: null } : r))).toBeNull();
+});
+
+it('bridges short bounded gaps without adding measurements or filling a trailing gap', () => {
+  const periods = [
+    { ...archive[0], to: '2023-12-25' },
+    { days: 0, from: '2023-12-26' },
+    { days: 0, from: '2024-01-01' },
+    { days: 0, from: '2024-02-01' },
+    { ...archive[2], from: '2024-03-01' },
+    { days: 0, from: '2024-04-01' },
+  ];
+  const { series } = weightHistoryOptions(rows, periods, 'lb', {});
+  expect(series[4].data.map(p => p.y)).toEqual([165, 158]);
+  expect(series.slice(6)).toMatchObject([{
+    data: [[7.5, 165], [67.5, 158]], dashStyle: 'ShortDash', enableMouseTracking: false,
+  }]);
+  expect(weightHistoryOptions(rows, archive, 'lb', {}).series).toHaveLength(6);
 });
