@@ -173,11 +173,10 @@ export function createAdministration({ hash, policies, directory, accessService,
     return { assignments, directAssignments, derivedAssignments, unavailableAssignments };
   }
 
-  async function effectiveResources(identity, state, subject, descriptor) {
+  async function effectiveResources(identity, state, subject, descriptor, entry) {
     const { householdId, members } = state;
     const member = members.find(row => subject.kind === 'person' ? row.personId === subject.id
       : subject.kind === 'account' && row.accountId === subject.id);
-    const entry = permissions(householdId).find(row => row.id === descriptor.id);
     const role = entry && { permissions: [entry], future: [] };
     if (workloadSubject(subject)) {
       if (!role) return [];
@@ -201,8 +200,13 @@ export function createAdministration({ hash, policies, directory, accessService,
     return external;
   }
 
+  // Each action a review may show, with its permission. Listed once for a review: building the list costs
+  // as much as the household has permissions.
   function effectiveDescriptors(state) {
-    return [...state.enabled, ...matrixActions(state.householdId).filter(row => !state.enabled.some(existing => existing.id === row.id))];
+    const enabled = new Set(state.enabled.map(row => row.id));
+    const entries = new Map(permissions(state.householdId).map(row => [row.id, row]));
+    return [...state.enabled, ...matrixActions(state.householdId).filter(row => !enabled.has(row.id))]
+      .map(descriptor => ({ descriptor, entry: entries.get(descriptor.id) }));
   }
 
   async function effectiveChoices(identity, state, subjects) {
@@ -210,10 +214,10 @@ export function createAdministration({ hash, policies, directory, accessService,
     return Promise.all(subjects.filter(subject => subject.kind !== 'group').map(async ({ kind, id, label }) => {
       const subject = { kind, id };
       const actions = new Map();
-      for (const descriptor of descriptors) {
+      for (const { descriptor, entry } of descriptors) {
         const callerKind = kind === 'person' ? 'account' : kind;
         if (!descriptor.callerKinds?.includes(callerKind)) continue;
-        for (const { resource } of await effectiveResources(identity, state, subject, descriptor)) {
+        for (const { resource } of await effectiveResources(identity, state, subject, descriptor, entry)) {
           if (resource.householdId !== state.householdId || !resource.id) continue;
           const row = actions.get(descriptor.id) ?? { id: descriptor.id, resources: [] };
           if (!row.resources.some(target => target.type === resource.type && target.id === resource.id)) {
@@ -240,8 +244,8 @@ export function createAdministration({ hash, policies, directory, accessService,
       const state = reviewState(identity.householdId);
       if (input.revision !== state.policy.revision) return stale;
       const candidates = [];
-      for (const descriptor of effectiveDescriptors(state).filter(row => row.id === input.action)) {
-        candidates.push(...(await effectiveResources(identity, state, input.subject, descriptor)).map(row => ({ ...row, descriptor })));
+      for (const { descriptor, entry } of effectiveDescriptors(state).filter(row => row.descriptor.id === input.action)) {
+        candidates.push(...(await effectiveResources(identity, state, input.subject, descriptor, entry)).map(row => ({ ...row, descriptor })));
       }
       const target = candidates.find(({ resource }) => resource.householdId === state.householdId
         && resource.type === input.resource.type && resource.id === input.resource.id);
@@ -262,6 +266,12 @@ export function createAdministration({ hash, policies, directory, accessService,
     return review(identity, 'admin.enter', async state => {
       const { householdId, policy, members, enabled, permission, editable, delegated, canChange } = state;
       const workloads = catalogAvailable ? enrolledWorkloads(householdId) : [];
+      const personal = new Map();
+      for (const { id, action, effect, grantee } of policy.grants) {
+        if (grantee.kind !== 'person') continue;
+        const key = JSON.stringify([action, grantee.id]);
+        personal.set(key, [...personal.get(key) ?? [], { id, effect }]);
+      }
       const workloadSubjects = await Promise.all(workloads.map(async ({ kind, id, label, category, grants }) => {
         const targets = [];
         for (const entry of permissions(householdId).filter(entry => isDelegableRolePermission(entry)
@@ -316,8 +326,7 @@ export function createAdministration({ hash, policies, directory, accessService,
           service: descriptor.resource.type === 'service' ? descriptor.resource.id : null,
           ...(descriptor.serviceId ? { serviceId: descriptor.serviceId, effects: descriptor.effects } : {}),
           ...await permission(member, descriptor),
-          exceptions: policy.grants.filter(g => g.action === descriptor.id && g.grantee.kind === 'person'
-            && g.grantee.id === member.personId).map(g => ({ id: g.id, effect: g.effect })),
+          exceptions: personal.get(JSON.stringify([descriptor.id, member.personId])) ?? [],
         })))),
       };
     }, 'live', catalogAvailable);

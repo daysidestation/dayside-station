@@ -99,6 +99,18 @@ export class AccessService {
     return known.get(key);
   }
 
+  // A grant only ever applies to the action it names, so a review sorts the rows by action once.
+  #grantsFor(actionId, rows, review) {
+    if (!review.has(rows)) {
+      const byAction = new Map();
+      for (const row of rows) {
+        if (byAction.has(row.action)) byAction.get(row.action).push(row); else byAction.set(row.action, [row]);
+      }
+      review.set(rows, byAction);
+    }
+    return review.get(rows).get(actionId) ?? [];
+  }
+
   #grantResolver(ctx, policy, roleId = null, review = null) {
     const run = this.harness?.runFor(ctx);
     if (run && !run.persona) return this.#harnessResolver(run);
@@ -118,8 +130,12 @@ export class AccessService {
       };
     }
     const inherited = policy ? this.#expandRoles(policy, ctx, roleId, review) : [];
-    return (context, action, resource, snapshot, evaluator) =>
-      resolveGrants(context, action, resource, snapshot, evaluator, inherited, roleId);
+    return (context, action, resource, snapshot, evaluator) => {
+      // Only a review has sorted rows. A policy without a list of grants goes on as it is, to be refused.
+      const sorted = review && Array.isArray(snapshot?.grants);
+      const rows = sorted ? { ...snapshot, grants: this.#grantsFor(action.id, snapshot.grants, review) } : snapshot;
+      return resolveGrants(context, action, resource, rows, evaluator, sorted ? this.#grantsFor(action.id, inherited, review) : inherited, roleId);
+    };
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null, explanation = null) {

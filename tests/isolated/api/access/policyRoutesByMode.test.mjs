@@ -513,3 +513,29 @@ it('a policy saved in warn is kept and shown read-only after the mode goes back 
   expect(saved().revision).toBe(2);
   expect(house.switchFile()).toBe('enabled: true\nwarn: false\n');
 });
+
+it('lists each person\'s own exceptions and choices from the saved policy, and a saved change at once', async () => {
+  const { administrator, judge, saved } = fixture({ enabled: true, warn: true });
+  const own = (id, action, person, effect) => ({ id, action, effect, scope: 'household', grantee: { kind: 'person', id: person }, mandatory: false });
+  const listed = body => body.permissions.map(({ personId, action, exceptions }) => ({ personId, action, exceptions }));
+  // Worked out the plain way: every row against every grant.
+  const expected = body => {
+    const { grants } = saved();
+    return body.permissions.map(({ personId, action }) => ({ personId, action, exceptions: grants
+      .filter(row => row.action === action && row.grantee.kind === 'person' && row.grantee.id === personId).map(({ id, effect }) => ({ id, effect })) }));
+  };
+  const before = (await administrator.get('')).body;
+  expect(listed(before)).toEqual(expected(before));
+  judge.savedPolicies.activate('home', 1, { ...saved(), grants: [...saved().grants, own('one', 'finance.enter', 'adult-b', 'allow'),
+    own('two', 'finance.enter', 'adult-b', 'deny'), own('three', 'finance.enter', 'child-c', 'deny'), own('four', 'calendar.read', 'adult-a', 'deny')] },
+    { receipt: 'receipt-a', at: 1, realActor: 'system', effectiveActor: 'system', subjects: [], actions: [], scopes: [] });
+  const after = (await administrator.get('')).body;
+  expect(after.revision).toBe(2);
+  expect(listed(after)).toEqual(expected(after));
+  expect(after.permissions.find(row => row.action === 'finance.enter' && row.personId === 'adult-b').exceptions)
+    .toEqual([{ id: 'one', effect: 'allow' }, { id: 'two', effect: 'deny' }]);
+  expect(after.permissions.find(row => row.action === 'calendar.read' && row.personId === 'adult-a')).toMatchObject({ access: 'denied' });
+  const choices = after.effectiveSubjects.find(row => row.id === 'adult-b').actions.map(row => row.id);
+  expect(new Set(choices).size).toBe(choices.length);
+  expect(choices).toContain('calendar.read');
+});
