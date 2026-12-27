@@ -678,7 +678,8 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
     > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; @include sentence; }
   }
   .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
-  .access .access-about__who:has(a ~ a) { @include names; }
+  // These start at the edge of the page. The first reaches out over its 16 px margin and no further, and has the rest itself.
+  .access .access-about__who:has(a ~ a) { @include names; a:first-of-type { min-width: 28px; &::after { left: max(-16px, min(0px, 100% - 44px)); } } }
   .access .access__run:has(a) { gap: 28px 14px; a { min-width: 30px; } }
   .access .access-through__note > a:only-child { display: inline-block; }
 

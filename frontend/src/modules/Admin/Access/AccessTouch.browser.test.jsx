@@ -75,7 +75,7 @@ function tapAreas({ least = 44 } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, twoRoles = false) {
+async function open(at, width, tight = false, special = null) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -88,7 +88,7 @@ async function open(at, width, tight = false, twoRoles = false) {
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
   });
   if (tight) await page.addInitScript(() => { window.tight = [['Display A', 'A'], ['Tablet B', 'B']]; });
-  if (twoRoles) await page.addInitScript(() => { window.twoRoles = true; });
+  if (special) await page.addInitScript(name => { window[name] = true; }, special);
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
   await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
   await page.waitForTimeout(300);
@@ -123,12 +123,23 @@ it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [wha
 it.each([
   ['a person', '/person/adult-three', '.access-tree__through'], ['a permission', '/permission/finance.reports.read', '.access__row-why'],
 ].flatMap(([what, at, cell]) => [[600, 1], [390, null], [320, 2]].map(([width, lines]) => [what, width, at, cell, lines])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines) => {
-  const page = await open(at, width, false, true);
+  const page = await open(at, width, false, 'twoRoles');
   try {
     await grow(page);
     const tops = await page.evaluate(where => [...document.querySelectorAll(where)].map(each => [...each.querySelectorAll('a')].map(link => Math.round(link.getBoundingClientRect().top))).find(links => links.length > 1), cell);
     expect(tops).toHaveLength(2);
     if (lines) expect(new Set(tops).size).toBe(lines);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([390, 320])('keeps the areas of two short names that want attention on the page and apart at %i px', async width => {
+  const page = await open('/screens', width, false, 'twoUnpaired');
+  try {
+    const names = page.locator('.access-about__who a');
+    expect(await names.allTextContents()).toEqual(['A', 'B']);
     const { count, ...found } = await page.evaluate(tapAreas, {});
     expect(count).toBeGreaterThan(0);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });

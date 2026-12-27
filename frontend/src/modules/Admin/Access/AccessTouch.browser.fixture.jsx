@@ -13,6 +13,9 @@ if (tight) {
   seedGroups();
   changeAreasFixture({ screenId: 'tablet-b', expectedVersion: 1, areas: [{ id: 'media', act: true }, { id: 'school', act: true }] });
 }
+// The spec's screens that want attention: the two with the shortest names stand unpaired, and the third is paired.
+const twoUnpaired = body => (!window.twoUnpaired ? body : { ...body, index: { ...body.index,
+  screens: body.index.screens.map(row => ({ ...row, paired: row.id === 'panel-c', label: { 'screen-a': 'A', 'tablet-b': 'B' }[row.id] ?? row.label })) } });
 const named = text => ((tight ?? []).reduce((now, [from, to]) => now.replaceAll(JSON.stringify(from), JSON.stringify(to)), text));
 
 // The spec's reason with two roles in it: a permission that comes from the parent of a role, beside one that comes another way.
@@ -34,7 +37,7 @@ window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
-  return json(status, twoRoles(found));
+  return json(status, twoRoles(found?.index ? twoUnpaired(found) : found));
 };
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
   {inAccess(at.get('at'))}
