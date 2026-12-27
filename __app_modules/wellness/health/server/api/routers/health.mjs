@@ -216,9 +216,8 @@ export function createHealthRouter(config) {
    * With one adult and no session the answer is unchanged, which is what makes
    * this safe to land ahead of anyone actually logging in.
    */
-  const getDefaultUsername = (req = null) => (
-    req?.personal?.storageKey || req?.user?.sub || healthOperations.defaultUsername()
-  );
+  const signedIn = (req = null) => req?.personal?.storageKey || req?.user?.sub || null;
+  const getDefaultUsername = (req = null) => signedIn(req) || healthOperations.defaultUsername();
 
   /**
    * Get today's date in YYYY-MM-DD format
@@ -230,10 +229,13 @@ export function createHealthRouter(config) {
     ? healthOperations.runNutritionOperation(userId, id, payload, action) : action();
 
   router.put('/dashboard-layout', (req, res) => {
-    return res.json(healthOperations.saveDashboardRequest(getDefaultUsername(req), req.body));
+    // A layout belongs to one person, so nobody stands in for a caller who is not signed in.
+    const username = signedIn(req);
+    if (!username) return res.status(401).json({ error: 'Authentication required' });
+    return res.json(healthOperations.saveDashboardRequest(username, req.body));
   });
 
-  router.get('/context', (req, res) => res.json(healthOperations.dashboardContext(getDefaultUsername(req))));
+  router.get('/context', (req, res) => res.json(healthOperations.dashboardContext(signedIn(req))));
 
   router.post('/nutrition/receipts/reconcile', asyncHandler(async (req, res) => {
     const publisher = config.receiptPublisherProvider?.();

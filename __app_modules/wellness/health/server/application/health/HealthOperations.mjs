@@ -137,8 +137,10 @@ export class HealthOperations {
     return this.healthData.replaceDashboard(userId, expectedRevision, doc, resolveDashboard);
   }
 
+  /** @param {string|null} userId the signed-in person; absent, the layout is the default, never the head's own */
   dashboardContext(userId) {
     const context = this.context(userId);
+    if (!userId) return { ...context, dashboard: { layout: null, revision: 'absent', status: 'default' } };
     let entry;
     try {
       entry = this.healthData.loadDashboard(context.userId);
