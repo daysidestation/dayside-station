@@ -68,3 +68,15 @@ it('does not use the screen grant to rescue a signed-in person the policy refuse
   const { as } = fixture({ user: { sub: 'member', sid: 's' } });
   await as('get', CHART).expect(401);
 });
+
+it('gives a screen name sent from outside nothing, though the proxy makes the visitor look local', async () => {
+  const { as, served } = fixture();
+  const proxied = chain => as('get', CHART).set({ 'X-Forwarded-For': chain, 'X-Real-IP': chain.split(', ').at(-1), 'X-Forwarded-Proto': 'https' });
+  for (const chain of ['203.0.113.9', '203.0.113.9, 162.158.10.20', '192.168.1.40, 203.0.113.9, 162.158.10.20', '203.0.113.9, 192.168.1.40', '2001:db8::9']) {
+    expect((await proxied(chain)).status, chain).toBe(401);
+  }
+  await as('get', CHART).set('CF-Ray', 'x').expect(401);
+  expect(served).toEqual([]);
+  await proxied('192.168.1.40').expect(204);
+  expect(served).toEqual([[CHART, 'home']]);
+});

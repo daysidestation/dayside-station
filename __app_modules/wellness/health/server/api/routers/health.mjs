@@ -661,7 +661,7 @@ export function createHealthRouter(config) {
    * the UI shows an empty-state message.
    */
   router.get('/coaching/schema', asyncHandler(async (req, res) => {
-    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username ?? req.user?.sub);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }
@@ -692,7 +692,7 @@ export function createHealthRouter(config) {
    * SetDailyCoachingUseCase, which handles validation.
    */
   router.post('/coaching/:date', asyncHandler(async (req, res) => {
-    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username ?? req.user?.sub);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }

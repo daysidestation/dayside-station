@@ -431,6 +431,8 @@ import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
+import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
 import { currentService, serviceAccess, serviceOf } from '#api/middleware/serviceAccess.mjs';
 import { featureGate } from '#api/middleware/featureGate.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
@@ -973,6 +975,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   app.use('/api/v1', markHttpMiddleware(resolveToken));
 
+  const gateways = defaultGateways();
+  const fromHome = req => arrivesFromHome(req, { gateways });
+
+  // Health data is nobody's from outside without a sign-in, whatever the access
+  // rules are set to. Where they are enforced, personalAccess decides instead.
+  app.use('/api/v1', markHttpMiddleware(outsideDoor({
+    apps: OUTSIDE_DOOR_APPS, roles: authConfig?.roles || {}, fromHome,
+    skip: req => Boolean(scopedAuthRuntime?.routes.enabledFor(req)),
+    logger: rootLogger.child({ module: 'outsideDoor' }),
+  })));
+
   // Screens never sign in. A declared screen (devices.yml, the Fleet rule
   // `content_control || fleet === true`) sending its fleet device id over the house
   // network gets req.screen, never req.user. Only routes that opt in accept it:
@@ -1057,7 +1070,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     const logger = rootLogger.child({ module: 'live-browser-access' });
     app.use('/api/v1', liveBrowserAccess({
       policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger, clock: installationClock.epoch }),
-      appRoutes: authConfig?.app_routes, logger,
+      appRoutes: authConfig?.app_routes, logger, fromHome,
       screenMayRead: (id, householdId, grant) => {
         const reads = configService.getDeviceConfig(id, householdId)?.screen_reads;
         return Array.isArray(reads) && reads.includes(grant);
