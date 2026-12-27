@@ -65,11 +65,56 @@ it('shows an API with what it needs, and who can use it in people, screens and s
   expect(container.textContent).not.toMatch(/live request|API catalog|API Explorer/i);
 });
 
+it('links the extra read without suggesting a device request is inside Admin', () => {
+  const path = 'api/v1/admin/access/operations/media.queue.post';
+  const entry = { ...answer(path).body, id: 'nfc.admin~map', operation: 'POST /api/v1/device/:id/nfc/admin',
+    action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] };
+  open(<OperationPage />, 'operation', entry.id, { ['api/v1/admin/access/operations/' + entry.id]: entry });
+  const needs = within(screen.getByRole('region', { name: 'Needs' }));
+  expect(needs.getByRole('link', { name: 'nfc.tags.read' }).getAttribute('href'))
+    .toBe(linkTo({ kind: 'permission', id: 'nfc.tags.read' }));
+  expect(needs.queryByText(/inside the administration area/i)).toBeNull();
+});
+
+it('distinguishes the Admin entry rule from a read permission on the same operation', () => {
+  const path = 'api/v1/admin/access/operations/media.queue.post';
+  const entry = { ...answer(path).body, operation: 'POST /api/v1/admin/household/nfc', action: 'nfc.household.map',
+    alsoNeeds: ['nfc.household.read', 'admin.enter'] };
+  open(<OperationPage />, 'operation', entry.id, { [path]: entry });
+  const needs = within(screen.getByRole('region', { name: 'Needs' }));
+  const read = needs.getByRole('link', { name: 'nfc.household.read' });
+  const admin = needs.getByRole('link', { name: 'admin.enter' });
+  expect(read.closest('li').textContent).not.toMatch(/inside the administration area/i);
+  expect(admin.closest('li').textContent).toMatch(/inside the administration area/i);
+});
+
+it('links each secondary use by exact variant and keeps it out of the primary count', () => {
+  const path = 'api/v1/admin/access/permissions/media.queue.read';
+  const address = 'POST /api/v1/device/:id/nfc/admin';
+  const variants = ['map', 'remove'].map(variant => ({
+    id: 'nfc.admin~' + variant, channel: 'http', operation: address, action: 'nfc.tags.' + variant,
+    access: 'protected', serviceId: 'nfc',
+  }));
+  const data = answer(path).body;
+  open(<PermissionPage />, 'permission', data.id, { [path]: { ...data, alsoNeededFor: variants } });
+  const primary = screen.getByRole('region', { name: 'Opens' });
+  const secondary = screen.getByRole('region', { name: 'Also needed for' });
+  for (const row of variants) {
+    const to = linkTo({ kind: 'operation', id: row.id });
+    expect(hrefs(primary)).not.toContain(to);
+    expect(within(secondary).getByRole('link', { name: address + ' · ' + row.id }).getAttribute('href')).toBe(to);
+    expect(hrefs(secondary)).toContain(linkTo({ kind: 'permission', id: row.action }));
+  }
+});
+
 it('shows a view as a route that people open', () => {
   open(<OperationPage />, 'view', 'browser.admin.access');
   expect(screen.getByText('View', { selector: '.access__kind' })).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
-  expect(screen.getByText('it is inside the administration area')).toBeTruthy();
+  const needs = within(screen.getByRole('region', { name: 'Needs' }));
+  expect(needs.getByRole('link', { name: 'iam.items.read' }).getAttribute('href'))
+    .toBe(linkTo({ kind: 'permission', id: 'iam.items.read' }));
+  expect(needs.queryByText(/inside the administration area/i)).toBeNull();
   // Screens and services are not worked out for a view, so the page says nothing of them.
   expect(screen.queryByRole('group', { name: 'Screens' })).toBeNull();
   expect(screen.queryByText(/screens/)).toBeNull();

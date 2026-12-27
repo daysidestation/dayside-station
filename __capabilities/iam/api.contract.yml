@@ -845,7 +845,21 @@ operations:
           description: Read one permission and who holds it
           content:
             application/json:
-              schema: {type: object, required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, roles, holders], properties: {id: {type: string}, path: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}, roles: {type: array, items: {type: object}}, holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}
+              schema:
+                type: object
+                required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, alsoNeededFor, roles, holders]
+                properties:
+                  id: {type: string}
+                  path: {type: string}
+                  serviceId: {type: string}
+                  effects: {type: array, items: {type: string}}
+                  scope: {type: string}
+                  sensitive: {type: boolean}
+                  defaultRoles: {type: array, items: {type: string}}
+                  operations: &permissionOperations {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}
+                  alsoNeededFor: *permissionOperations
+                  roles: {type: array, items: {type: object}}
+                  holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}

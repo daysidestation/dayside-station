@@ -29,6 +29,7 @@ export const HEADING = {
   canUse: 'Can use',
   gives: 'Gives',
   opens: 'Opens',
+  alsoNeededFor: 'Also needed for',
   rolesGive: 'Roles that give it',
   whoCanUse: 'Who can use it',
   whoHas: 'Who has it',
@@ -36,7 +37,7 @@ export const HEADING = {
   changes: 'Changes',
 };
 export const HEADING_ORDER = [HEADING.arrives, HEADING.madeOf, HEADING.needs, HEADING.canUse, HEADING.gives, HEADING.opens,
-  HEADING.rolesGive, HEADING.whoCanUse, HEADING.whoHas, HEADING.warnings, HEADING.changes];
+  HEADING.alsoNeededFor, HEADING.rolesGive, HEADING.whoCanUse, HEADING.whoHas, HEADING.warnings, HEADING.changes];
 
 /** The editing verbs. Nothing else commits, and nothing else leaves an edit. */
 export const VERB = { edit: 'Edit', review: 'Review', publish: 'Publish', cancel: 'Cancel', restore: 'Restore', handOver: 'Hand over' };

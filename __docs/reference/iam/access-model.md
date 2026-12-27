@@ -39,19 +39,27 @@ another.
 | Shared screen | The [areas](shared-screens.md) chosen when it was paired | `{ area, kind }`, where `kind` is `view` or `act`, and `area` is `any` for what every paired screen opens |
 | Background service | Its [call list](background-services.md), which is in code | `{ entry }`, the entry as written in the list; `conditional: true` when the entry also checks what is asked for |
 
-A screen or a service never appears with a role. A service's list cannot be
-edited in Admin: its page is read-only and names the file that holds the list.
+This caller list shows screen areas and service calls. A scoped role on a device
+or service has a separate assignment and still needs a credential for that
+action and target. The service page names the file that holds its call list.
 
-For a person the model runs the same decision the access rules run
-(`decideAccess`, with the role expansion in `roleGrants.mjs`), for somebody who
-has signed in and shown every proof the permission asks for. So it also applies
-the rules that are not grants: a permission with administrator authority needs
-an adult administrator, and a member with no account can sign in nowhere and
-holds nothing. A grant on one named resource is not counted as holding the
-permission. A permission over a person's own records is marked `own: true`.
+For a person the model runs `decideAccess` with the role expansion in
+`roleGrants.mjs`. It assumes a signed-in account with the required proof and
+uses a sample resource. A member with no account cannot appear in that list.
+A grant on a named resource needs a check against that specific resource.
+The summary marks person-scoped permissions with `own: true`. The relationship
+and any delegation determine whose records the person may use.
 
-An operation inside the administration area lists only people who also hold
-`admin.enter`; its page names that second permission in `alsoNeeds`.
+The **Needs** section shows the operation's main permission. **Also needs**
+lists every other permission for that exact variant, including those in the
+contract's `additionalActions` and the `admin.enter` check on Admin requests.
+Each appears once. A person must hold all of them to appear on that operation.
+In Warn this describes the policy. The existing request checks still decide.
+
+For example, the map and remove variants of the device NFC request have
+different main permissions. Both require `nfc.tags.read`, as does submitting
+a tap. The page for `nfc.tags.read` links to those three uses under **Also
+needed for**. Its **Opens** count includes only the read operation.
 
 Only `protected` operations list callers. A `public` operation is open and a
 `refused` one is closed; `access` says which.
@@ -104,7 +112,7 @@ permission `access.policy.read`.
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
 | `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
-| `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
+| `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
 | `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
@@ -129,8 +137,12 @@ An operation's `id` is its `operationId` in the contract, followed by `~` and
 the variant where one operation has several. `channel` is `http`, `spa`, `ws`,
 `cli` or `job`. `action` is the permission's id, or null.
 
-`holders` on a permission is the people who hold it, and the screens and
-services that can call any operation needing it. `how` on a role says whether
+`operations` contains only primary uses. `alsoNeededFor` contains the other
+operations that require this permission. Both arrays can be empty. Only the
+primary use contributes to operation counts in the tree.
+
+`holders` on a permission lists the people who hold it and the screens and
+services that can call any of its primary operations. `how` on a role says whether
 the role names the permission (`direct`), covers it by a pattern of its own or
 as a built-in role (`default`), or gets it from a parent role (`inherited`).
 `pattern` is the [pattern](permission-matrix.md) responsible, as people read
