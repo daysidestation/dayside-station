@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button, SegmentedControl, Select } from '@mantine/core';
-import { EntityLink, Section } from './EntityPage.jsx';
+import { EntityLink, Section, Standing } from './EntityPage.jsx';
 import { COMMON, HEADING, KIND, PART, PERSON, ROLE_EDIT, WORD } from './words.js';
 import { MODE_PATH, NEW_ROLE_PATH } from './accessLinks.js';
 import { EditingLock } from './ChangeReview.jsx';
@@ -80,13 +80,15 @@ function GiveRole({ data, editing }) {
 const SETTING = ['inherit', 'allow', 'deny'].map(value => ({ value, label: PERSON.setting[value] }));
 
 /** One personal setting: the permission, what it is set to, and in Edit the control that changes it. */
-function PersonalRow({ data, row, editing, edit, standing }) {
+function PersonalRow({ data, row, editing, edit, beside = edit, standing }) {
   const value = row.exceptions?.[0]?.effect ?? 'inherit';
+  const stands = value === 'inherit' ? null : standing;
   return <li className="access-through__row">
     <span className="access-through__label">{PERSON.personal}</span>
     <span className="access-through__value"><EntityLink kind="permission" id={row.action} />
+      <Standing here={beside}>{stands}</Standing>
       <span className="access-through__note">{value === 'inherit' ? <>{PERSON.access[row.access] ?? row.access}, {whyOf(row)}</> : PERSON.setTo(value)}</span></span>
-    <span className="access-through__state">{value === 'inherit' ? null : standing}</span>
+    <Standing here={!beside}>{stands}</Standing>
     {edit && <span className="access-through__control">
       <SegmentedControl size="xs" aria-label={PERSON.settingFor(row.action)} value={value}
         disabled={!row.editable || Boolean(editing.lock) || editing.held} data={SETTING}
@@ -106,6 +108,8 @@ export default function PersonAccess({ data, model, editing = null, membership =
   const roles = rolesOf(data, policy).filter(row => !(membership?.membership && row.through === 'membership'));
   const canEdit = Boolean(edit && editing && policy);
   const standing = standingOf(data.decidedBy);
+  const profileStands = data.decidedBy === 'profile' ? WORD.inForce : null;
+  const roleStands = row => (row.through === 'membership' ? WORD.inForce : row.through === 'idle' ? null : standing);
   const mine = (policy?.permissions ?? []).filter(row => row.personId === data.id);
   const settings = mine.filter(row => row.exceptions?.length);
   const listed = new Set(settings.map(row => row.action));
@@ -124,16 +128,18 @@ export default function PersonAccess({ data, model, editing = null, membership =
         <span className="access-through__value">{data.profileRoles === null && <><span className="access__unknown-figure">?</span> <span className="access-through__note">{PERSON.profileUnread}</span></>}
           {data.profileRoles?.length > 0 && <span className="access__run">{data.profileRoles.map(id => <span key={id} className="access__id">{id}</span>)}</span>}
           {data.profileRoles?.length === 0 && <span className="access__none">{COMMON.none}</span>}
+          <Standing here={edit}>{profileStands}</Standing>
         <span className="access-through__note">{PERSON.readByOld} <Link to="/admin/household/members">{PERSON.editedOnMembers}</Link></span></span>
-        <span className="access-through__state">{data.decidedBy === 'profile' ? WORD.inForce : null}</span>
+        <Standing here={!edit}>{profileStands}</Standing>
         {edit && <span className="access-through__control" />}
       </li>}
       {roles.map(row => <li key={[row.id, row.through, row.assignmentId ?? ''].join(':')} className="access-through__row">
         <span className="access-through__label">{row.through === 'membership' ? PERSON.place : KIND.role.one}</span>
         <span className="access-through__value"><EntityLink kind="role" id={row.id} />
+          <Standing here={edit}>{roleStands(row)}</Standing>
           <span className="access-through__note">{row.through === 'group' ? <>{PERSON.throughGroup} <EntityLink kind="group" id={row.groupId} /></> : THROUGH[row.through] ?? row.through}
             {row.resource && <> {PERSON.onlyOn(row.resource)}</>}</span></span>
-        <span className="access-through__state">{row.through === 'membership' ? WORD.inForce : row.through === 'idle' ? null : standing}</span>
+        <Standing here={!edit}>{roleStands(row)}</Standing>
         {edit && <span className="access-through__control">
           {canEdit && row.assignmentId && <Button size="compact-xs" variant="subtle" disabled={blocked} aria-label={PERSON.removeRole(row.id)}
             onClick={() => editing.review({ kind: 'revoke', assignmentId: row.assignmentId })}>{COMMON.remove}</Button>}
@@ -142,12 +148,13 @@ export default function PersonAccess({ data, model, editing = null, membership =
             onClick={() => editing.review({ kind: 'saveGroup', group: { id: row.group.id, personIds: row.group.personIds.filter(id => id !== data.id) } })}>{PERSON.leaveGroup}</Button>}
         </span>}
       </li>)}
-      {settings.map(row => <PersonalRow key={row.action} data={data} row={row} editing={editing} edit={canEdit} standing={standing} />)}
+      {settings.map(row => <PersonalRow key={row.action} data={data} row={row} editing={editing} edit={canEdit} beside={edit} standing={standing} />)}
       {others.map(row => <li key={row.id} className="access-through__row">
         <span className="access-through__label">{PERSON.personal}</span>
         <span className="access-through__value"><EntityLink kind="permission" id={row.permission} />
+          <Standing here={edit}>{standing}</Standing>
           <span className="access-through__note">{PERSON.setTo(row.effect)}</span></span>
-        <span className="access-through__state">{standing}</span>
+        <Standing here={!edit}>{standing}</Standing>
         {edit && <span className="access-through__control" />}
       </li>)}
       {canEdit && <GiveRole data={data} editing={editing} />}

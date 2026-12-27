@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useReopened } from './accessShell.js';
 import { askPolicy, newAssignmentId } from './usePolicyEditing.js';
 import { GROUP } from './words.js';
 
@@ -30,6 +30,7 @@ export function useNewGroup(editing) {
   const { policy } = editing;
   const { saved: tell, write, refused } = useAccessShell();
   const [state, setState] = useState({ at: 'idle' });
+  useReopened(() => setState(now => (now.at === 'failed' && now.failure.locked ? { at: 'idle' } : now)));
   const turn = useRef(0);
   const sending = useRef(false);
   useEffect(() => () => { turn.current += 1; }, []);

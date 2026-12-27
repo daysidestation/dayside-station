@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Button, Checkbox, Select, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, GROUPS_PATH, LIST_PATH, NEW_GROUP_PATH, linkTo } from './accessLinks.js';
-import EntityPage, { EditSlot, EntityLink, PagedRows, Section } from './EntityPage.jsx';
+import EntityPage, { EditSlot, EntityLink, PagedRows, Section, Standing } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
@@ -71,8 +71,9 @@ function MadeOf({ policy, group, editing, edit }) {
       {rows.map(row => <li key={row.id} className="access-through__row">
         <span className="access-through__label">{GROUP.role}</span>
         <span className="access-through__value"><EntityLink kind="role" id={row.roleId} mono={false}>{roleName(policy, row.roleId)}</EntityLink>
+          <Standing here={edit}>{standing}</Standing>
           {row.resource && <span className="access-through__note">{PERSON.onlyOn(row.resource)}</span>}</span>
-        <span className="access-through__state">{standing}</span>
+        <Standing here={!edit}>{standing}</Standing>
         {edit && <span className="access-through__control"><Button size="compact-xs" variant="subtle" disabled={blocked || mine} aria-label={GROUP.removeRole(roleName(policy, row.roleId))}
           onClick={() => editing.review({ kind: 'revoke', assignmentId: row.id })}>{COMMON.remove}</Button></span>}
       </li>)}

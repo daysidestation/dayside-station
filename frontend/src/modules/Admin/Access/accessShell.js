@@ -27,6 +27,16 @@ export function useRefusedRead(error, policy = null) {
   const { refused } = useContext(Shell);
   useEffect(() => { if (error?.status) void refused(error.status, policy); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+/** Runs `then` once whenever Retry has opened Access again: what was refused and is still wanted is read, what was said of it is taken away. */
+export function useReopened(then) {
+  const { openings } = useContext(Shell);
+  const seen = useRef(openings);
+  useEffect(() => {
+    if (seen.current === openings) return;
+    seen.current = openings;
+    then();
+  }, [openings]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 /** The display name of a person, screen or service, or null when there is none and the id is what there is to show. */
 export const useNameOf = () => useContext(Shell).nameOf;
 

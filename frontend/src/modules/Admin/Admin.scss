@@ -86,6 +86,8 @@
 }
 
 .admin-content {
+  // It takes the focus after a move, for the keyboard to go on from: it is no control, so no ring around the whole page.
+  &:focus { outline: none; }
   padding: var(--ds-space-xxl) var(--admin-space-8);
 
   @media (max-width: 768px) {

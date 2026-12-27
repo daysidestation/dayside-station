@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useReopened } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, PLACE_EDIT } from './words.js';
 
@@ -40,6 +40,9 @@ export function useMembership({ enabled = true } = {}) {
   // The last change, and the list it was made on.
   const [made, setMade] = useState(null);
   const turn = useRef(0);
+  // As with the policy's own changes: only what closed Access is over once it is open again.
+  const closed = useRef(false);
+  useReopened(() => { if (closed.current) setFailure(null); });
   useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
@@ -54,6 +57,7 @@ export function useMembership({ enabled = true } = {}) {
     setBusy(false);
     if (ok) return result ?? {};
     setFailure(failureOf(status, result?.code));
+    closed.current = locked;
     setPreview(null);
     setConfirming(false);
     // What the list says now: it changed somewhere else, or somebody else is the owner.

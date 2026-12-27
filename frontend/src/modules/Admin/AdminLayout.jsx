@@ -1,9 +1,10 @@
-import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Loader } from '@mantine/core';
 import { AppFrame } from '../../lib/ui/AppFrame.jsx';
 import { useCompactViewport } from '../../lib/ui/useCompactViewport.js';
 import { DismissStackProvider } from '../../lib/ui/dismiss/DismissStackProvider.jsx';
+import { inputCount } from '../../lib/ui/keyboardModality.js';
 import { keepTabInPanel } from '../../lib/ui/dismiss/useDialogFocus.js';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import AdminNav from './AdminNav.jsx';
@@ -15,6 +16,31 @@ import './Admin.scss';
 
 // Every page of Access stands in one frame of its own, which stays while its pages change: it is where a late save is told.
 const areaOf = pathname => /^\/admin\/access(?=\/|$)/i.exec(pathname)?.[0].toLowerCase() ?? pathname;
+
+/**
+ * Where the keyboard stands after a move. The page cannot hold the focus while the session is checked, and the browser
+ * drops it. It goes back to the link that was pressed if that is still there, and to the page otherwise, unless
+ * somebody has pressed something or moved it meanwhile. The page changes when the check is over, so the link is
+ * noted when it begins.
+ */
+function useMovedFocus(pathname, held, content) {
+  const at = useRef(pathname);
+  const before = useRef(null);
+  const move = useRef(null);
+  useLayoutEffect(() => {
+    const now = before.current ?? { from: document.activeElement, inputs: inputCount() };
+    before.current = held ? now : null;
+    if (at.current === pathname) return;
+    at.current = pathname;
+    move.current = now;
+  }, [pathname, held]);
+  useEffect(() => {
+    if (held || !move.current || (document.activeElement && document.activeElement !== document.body)) return;
+    const { from, inputs } = move.current;
+    if (inputs !== inputCount()) return;
+    (from?.isConnected && from !== document.body ? from : content.current)?.focus({ preventScroll: true });
+  }, [pathname, held, content]);
+}
 
 function AdminLayout() {
   const { key, pathname } = useLocation();
@@ -30,6 +56,8 @@ function AdminLayout() {
     setOpenAt(null);
     opener.current?.focus();
   }, []);
+
+  useMovedFocus(pathname, held, content);
 
   // A new page starts at its top, also where the main area stays.
   useLayoutEffect(() => { if (main.current) main.current.scrollTop = 0; }, [pathname]);

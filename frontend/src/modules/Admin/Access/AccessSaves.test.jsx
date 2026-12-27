@@ -886,6 +886,43 @@ it.each([
   expect(lock?.handover ? 'handover' : lock?.reason ?? null).toBe(expected);
 });
 
+it.each([
+  ['a new role', '/roles/new', async () => { await typeName('Garden crew'); }, () => click(button('Review'))],
+  ['a new group', '/groups/new', async () => { await typeName('Garden crew'); }, () => click(button('Review'))],
+  ['a place', '/person/adult-three', async () => { await click(button('Edit')); }, () => click(button('Make an administrator'))],
+  ['a screen', '/screen/screen-a', async () => { await click(button('Edit')); await tick('Fitness'); await click(button('Review')); }, () => click(button('Publish'))],
+])('takes away that the sign-in had ended once Retry has opened Access, for %s', async (_what, url, prepare, sends) => {
+  await open('/admin/access' + url);
+  await prepare();
+  const real = respond.getMockImplementation();
+  let status = 401;
+  respond.mockImplementation(async (path, init) => (init?.method !== 'POST' || path.endsWith('/screens') || !status ? real(path, init) : new Response('{}', { status })));
+  await sends();
+  expect(button('Close')).toBeTruthy();
+  status = 0;
+  await click(button('Retry'));
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  // At once, without a Close first.
+  await (screen.queryByRole('button', { name: 'Review' }) ? click(button('Review')) : sends());
+  expect(button('Publish')).toBeTruthy();
+});
+
+it.each([['a refusal of one change', 403], ['a save that failed', 503]])('keeps %s until it is closed, also when Retry opens Access after another refusal', async (_what, status) => {
+  await open('/admin/access/roles/new');
+  await typeName('Garden crew');
+  refuse(status, 200);
+  await click(button('Review'));
+  const said = screen.getByRole('alert').textContent;
+  api.mockImplementationOnce(async () => { throw refusal(401); });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
+  await settle(1000);
+  isLocked();
+  await click(button('Retry'));
+  expect([...document.querySelectorAll('.access-dock')].map(dock => dock.textContent).join()).toContain(said);
+  await click(button('Close'));
+  isOpen();
+});
+
 it('leaves Off its own words, and locks nothing for it', async () => {
   await open('/admin/access/person/adult-three');
   await click(button('Edit'));

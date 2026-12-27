@@ -75,6 +75,9 @@ export const soft = text => (typeof text === 'string'
 /** A permission's id with a place to break after each dot, under the same rule. */
 export const softId = id => id.split(/(?<=\.)/).flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 
+/** How a row of "gets access through" stands. In a column of its own, or in Edit, where the buttons have that room, beside the name. */
+export const Standing = ({ here, children }) => (here ? <span className="access-through__state">{children}</span> : null);
+
 /**
  * A neighbour, always through linkTo. A person, a screen, a service or a role
  * is shown by its name with the id muted beside it; anything without a name is

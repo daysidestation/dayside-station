@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
-import { EntityLink } from './EntityPage.jsx';
+import { EntityLink, Standing } from './EntityPage.jsx';
 import { useAccessShell } from './accessShell.js';
 import { HISTORY_PATH } from './accessLinks.js';
 import { HISTORY, PERSON, PLACE, PLACE_EDIT, VERB, WORD } from './words.js';
@@ -87,8 +87,9 @@ export default function PlaceRow({ data, editing, edit = false }) {
   return <li className="access-through__row access-through__row--place">
     <span className="access-through__label">{PERSON.place}</span>
     <span className="access-through__value"><b className="access-through__name">{PLACE[place] ?? place}</b>
+      <Standing here={edit}>{WORD.inForce}</Standing>
       <span className="access-through__note">{PLACE_EDIT.means[place]}</span></span>
-    <span className="access-through__state">{WORD.inForce}</span>
+    <Standing here={!edit}>{WORD.inForce}</Standing>
     {edit && <span className="access-through__control" role="group" aria-label={PLACE_EDIT.change}>
       {!canChange && !handedOver && <span className="access__row-note">
         {ownerId ? <>{PLACE_EDIT.onlyOwner} <EntityLink kind="person" id={ownerId} />{PLACE_EDIT.changesThis}{self ? ` ${PLACE_EDIT.notOwn}` : ''}</>

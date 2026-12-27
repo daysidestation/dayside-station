@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_API } from './accessLinks.js';
 import { lockOf } from './accessLock.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useReopened } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, REVIEW } from './words.js';
 
@@ -16,10 +16,10 @@ function failureOf(status, code) {
 /** A new assignment's id. The server keeps it, and Remove names it. */
 export const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
 
-/** One question to `preview` or `activate`: `{ result }`, or `{ failure }` in the words of the review. */
+/** One question to `preview` or `activate`: `{ result }`, or `{ failure }` in the words of the review, `locked` when it closed Access. */
 export async function askPolicy(write, route, body) {
-  const { status, ok, body: result } = await write(`${ACCESS_API}/${route}`, body);
-  return ok ? { result: result ?? {} } : { failure: failureOf(status, result?.code) };
+  const { status, ok, body: result, locked } = await write(`${ACCESS_API}/${route}`, body);
+  return ok ? { result: result ?? {} } : { failure: { ...failureOf(status, result?.code), locked } };
 }
 
 /**
@@ -36,6 +36,8 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [published, setPublished] = useState(null);
+  // That the sign-in had ended is over once Access is open again. Every other failure stays until it is closed.
+  useReopened(() => setFailure(now => (now?.locked ? null : now)));
   // The policy that opened a locked Access again is newer than what was read before it, though its revision may be the same
   // (the mode, or what this sign-in may do, has none). It stands here until the policy is read again. An error from before it is over.
   const came = useRef({ fresh, read: null, error: null, mine: false });

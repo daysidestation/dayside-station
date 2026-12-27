@@ -145,3 +145,40 @@ it.each([390, 320])('keeps the areas of two short names that want attention on t
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
   } finally { await page.close(); }
 }, 60000);
+
+// At a desk the frame leaves the page 1116 px of a window of 1440, and 776 px of one of 1100.
+it.each([[1440, 1116], [1100, 776]].flatMap(([width, room]) => ['adult-three', 'adult-two'].map(id => [id, width, room])))('says on one line how each thing stands for %s in Edit at %i px, and makes no row higher for it', async (id, width, room) => {
+  const page = await open('/person/' + id, width);
+  try {
+    await page.evaluate(px => { const box = document.getElementById('root'); box.style.boxSizing = 'content-box'; box.style.width = px + 'px'; }, room);
+    await edit(page);
+    await page.getByRole('button', { name: id === 'adult-two' ? 'Make a member' : 'Make an administrator' }).waitFor();
+    const heights = () => page.evaluate(() => [...document.querySelectorAll('.access-through--edit > .access-through__row')].map(row => Math.round(row.getBoundingClientRect().height)));
+    const now = await heights();
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.access-through--edit > .access-through__row')].map(row => {
+      const lines = part => { const range = document.createRange(); range.selectNodeContents(part); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; };
+      const state = row.querySelector('.access-through__state');
+      return { says: state?.textContent ?? '', lines: state?.textContent ? lines(state) : 0 };
+    }));
+    const said = rows.filter(row => row.says);
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.filter(row => row.lines !== 1)).toEqual([]);
+    // Against the words in a column of their own, squeezed into what the value and the buttons leave: no row gains a line. (Two lines
+    // of the description are 3 px higher than two of the smaller words.)
+    await page.evaluate(() => document.querySelectorAll('.access-through--edit .access-through__value > .access-through__state').forEach(state => state.parentElement.after(state)));
+    await page.addStyleTag({ content: '#root .access-through--edit { grid-template-columns: fit-content(150px) fit-content(62%) minmax(0, 1fr) auto; } #root .access-through--edit .access-through__state { display: inline; white-space: normal; }' });
+    const squeezed = await heights();
+    expect(now.map((height, i) => [height, squeezed[i]]).filter(([height, was]) => height > was + 4)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 1100])('sets the fields of a new role at one height at %i px, though one help is a line longer', async width => {
+  const page = await open('/roles/new', width);
+  try {
+    await page.getByRole('textbox', { name: /^Name/ }).fill('Night watch over the whole garden and the shed');
+    const tops = await page.evaluate(() => [...document.querySelectorAll('.access__form--role > .mantine-InputWrapper-root > .mantine-Input-wrapper')].map(field => Math.round(field.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
+  } finally { await page.close(); }
+}, 60000);

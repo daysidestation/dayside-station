@@ -1,0 +1,55 @@
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
+import AdminLayout from './AdminLayout.jsx';
+import { useHeldRoute } from './shared/heldRoute.js';
+
+vi.mock('./AdminNav.jsx', () => ({ default: () => null }));
+vi.mock('./AdminHeader.jsx', () => ({ default: () => <button type="button">Elsewhere</button> }));
+
+const Frame = () => <><Link to="/admin/access/two">Two</Link><Routes><Route path="one" element={<Link to="/admin/access/two">In the page</Link>} /><Route path="two" element={<p>Second</p>} /></Routes></>;
+const app = checked => <MemoryRouter initialEntries={['/admin/access/one']}><MantineProvider><Session checked={checked} /></MantineProvider></MemoryRouter>;
+// The sign-in is checked for each address: `checked` names the one that has its answer.
+const Session = ({ checked }) => <PublicAuthContext.Provider value={{ data: {}, pending: !useLocation().pathname.endsWith(checked) }}><Held /></PublicAuthContext.Provider>;
+// As Admin draws it: the old page stays until the check of the next address is over.
+const Held = () => <Routes location={useHeldRoute().location}><Route element={<AdminLayout />}><Route path="/admin/access/*" element={<Frame />} /></Route></Routes>;
+afterEach(cleanup);
+
+/** Presses a link; the session is checked, and the browser drops the focus from what is inert (jsdom does not). */
+async function move(name, meanwhile = () => {}) {
+  const { rerender } = render(app('one'));
+  const link = screen.getByRole('link', { name });
+  link.focus();
+  await act(async () => { fireEvent.click(link); });
+  expect(screen.queryByText('Second')).toBeNull();
+  document.activeElement.blur();
+  meanwhile();
+  rerender(app('two'));
+  return link;
+}
+const content = () => document.querySelector('.admin-content');
+
+it('gives the focus back to the link that was pressed when it is still there', async () => {
+  const link = await move('Two');
+  expect(screen.getByText('Second')).toBeTruthy();
+  expect(document.activeElement).toBe(link);
+});
+it('gives the focus to the page when the link has gone with the old one', async () => {
+  await move('In the page');
+  expect(document.activeElement).toBe(content());
+});
+it.each([
+  ['moved the focus', () => screen.getByRole('button', { name: 'Elsewhere' }).focus(), () => screen.getByRole('button', { name: 'Elsewhere' })],
+  ['pressed somewhere', () => fireEvent.pointerDown(document.body), () => document.body],
+])('leaves the focus alone when somebody has %s meanwhile', async (_what, act_, where) => {
+  await move('Two', act_);
+  expect(document.activeElement).toBe(where());
+});
+it('takes no focus when Admin opens, nor when the session is checked later without a move', () => {
+  const { rerender } = render(app('no answer yet'));
+  rerender(app('one')); rerender(app('no answer yet')); rerender(app('one'));
+  expect(document.activeElement).toBe(document.body);
+});

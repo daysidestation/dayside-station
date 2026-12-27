@@ -4,7 +4,7 @@ import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
 import { isRefusal } from './accessLock.js';
-import { useAccessShell, useRefusedRead } from './accessShell.js';
+import { useAccessShell, useRefusedRead, useReopened } from './accessShell.js';
 import { COMMON, SCREEN } from './words.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
@@ -69,7 +69,7 @@ const PAIRING_KEPT_MS = 5500;
  * pairing route, after the same review every other edit has.
  */
 export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
-  const { lock: shared, write, openings } = useAccessShell();
+  const { lock: shared, write } = useAccessShell();
   const [list, setList] = useState(null);
   useRefusedRead(list);
   const [draft, setDraft] = useState(null);
@@ -95,12 +95,10 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
   const wanted = enabled && Boolean(data?.paired) && mode != null && mode !== 'off';
   useEffect(() => { if (wanted) void read(); }, [wanted, read]);
   // Refused, and Retry opened Access again: asked once more, as every other read is.
-  const seen = useRef(openings);
-  useEffect(() => {
-    if (seen.current === openings) return;
-    seen.current = openings;
+  useReopened(() => {
     if (wanted && isRefusal(list?.status)) void read();
-  }, [openings]); // eslint-disable-line react-hooks/exhaustive-deps
+    setNotice(now => (now?.locked ? null : now));
+  });
   if (!data) return null;
 
   const lock = shared ?? lockOf({ data, mode, list });
@@ -111,7 +109,7 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
   async function save() {
     setBusy(true);
     const before = areas;
-    const { status, ok, body: answer } = await write(PAIRING + 'areas', { screenId: data.id, areas: draft, expectedVersion: list.row.version });
+    const { status, ok, body: answer, locked } = await write(PAIRING + 'areas', { screenId: data.id, areas: draft, expectedVersion: list.row.version });
     const body = ok ? answer : null;
     if (!alive.current) return;
     setBusy(false);
@@ -126,7 +124,7 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
       later.current = setTimeout(() => onChanged?.(), PAIRING_KEPT_MS);
       return;
     }
-    setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged) });
+    setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged), locked });
     if (status === 409) { void read(); onChanged?.(); }
   }
   return {
