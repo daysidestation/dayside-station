@@ -1,5 +1,5 @@
 import { useFoodMutation } from "../operations/useFoodMutation.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { PortionContext, usePortionDraft } from "./usePortionDraft.js";
 import { nutrientSummary } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { SHARED_LOG_IDS } from "../../portable/contracts/nutrition/sharedLogIds.mjs";
@@ -19,7 +19,7 @@ import { useAddedRowHighlight } from "./addFlow.js";
 import { ExerciseSection } from "./ExerciseSection.jsx";
 import { RowPreviewProvider } from "./RowPreview.jsx";
 import { EquationStrip } from "./EquationStrip.jsx";
-import { initialHistory } from '../history/historyState.js';
+import { historyReducer, initialHistory } from '../history/historyState.js';
 import { useHistory } from '../history/useHistory.js';
 import { HistoryPanel } from '../history/HistoryPanel.jsx';
 import { DiaryOverview } from '../history/DiaryOverview.jsx';
@@ -28,7 +28,11 @@ import { MacroBarRow } from "./MacroBarRow.jsx";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
 import { LogTable } from "./LogTable.jsx";
 import { MealAddRow } from "./MealAddRow.jsx";
-import { DayInputBar } from "./DayInputBar.jsx";
+import { RecordingContext } from '../capture/RecordingContext.js';
+import { DashboardGrid } from '../dashboard/DashboardGrid.jsx';
+import { diaryNeeds } from '../dashboard/tileNeeds.js';
+import { renderDiaryTile } from '../dashboard/DiaryTiles.jsx';
+import { useDayInputBar } from "./DayInputBar.jsx";
 import { useMealMoves, mealEntries, dayEntries, MoveResult, isDefiniteRefusal, refusalReason, unconfirmedMoveText } from "./mealDrag.jsx";
 import { dayLabel } from "./moveDays.js";
 import { MoveDayItems, MENU_CLASSES } from "./MoveDayControl.jsx";
@@ -133,7 +137,7 @@ function MealActionsMenu({ label, children }) {
     trigger.current?.focus({ preventScroll: true });
   });
   return <Menu opened={open} onChange={setOpen} closeOnEscape={!stackHandlesEscape} position="bottom-end" classNames={MENU_CLASSES}>
-    <Menu.Target><ActionIcon ref={trigger} className="health-meal__capture-btn" variant="subtle" aria-label={`${label} actions`}>⋯</ActionIcon></Menu.Target>
+    <Menu.Target><ActionIcon ref={trigger} className="health-meal__capture-btn" variant="subtle" aria-label={`${label} actions`} title={`${label} actions`}>⋯</ActionIcon></Menu.Target>
     <Menu.Dropdown>{children}</Menu.Dropdown>
   </Menu>;
 }
@@ -161,7 +165,46 @@ function FoodReviewRecovery({ resource, suppressError }) {
   );
 }
 
-export function TodayView({ historyState = initialHistory, dispatchHistory, active = true, followUpTarget = null, onSetupGoals, onCoachTap }) {
+export function TodayView(props) {
+  return <DiarySession key={props.owner} {...props} />;
+}
+
+function DiarySession({ historyState: suppliedHistory, dispatchHistory: suppliedDispatch, active = true,
+  followUpTarget = null, onSetupGoals, onCoachTap, tab, owner, renderExtra, onOpenDay, onRecordingChange,
+  renderBalanceDetail, detail, progressReturn, onVisibilityChange }) {
+  const [localHistory, localDispatch] = useReducer(historyReducer, initialHistory);
+  const historyState = suppliedHistory ?? localHistory;
+  const dispatchHistory = suppliedDispatch ?? (tab ? localDispatch : null);
+  const [layout, setLayout] = useState(null);
+  const frames = tab && layout?.id === tab.id ? layout.frames : {};
+  const ids = Object.keys(frames);
+  const visible = type => ids.some(id => tab.tiles[id]?.type === type);
+  const needs = tab ? diaryNeeds(tab, ids, frames) : undefined;
+  const dayActive = active && (!tab || needs.day);
+  const logActive = active && (!tab || visible('mealLog'));
+  const inputActive = active && (!tab || visible('dayInput'));
+  const needsStepper = tab && !visible('week') && !visible('budget')
+    && (needs.day || needs.recent || needs.weight || visible('medicalTrend'));
+
+  // Claim synchronously, before asking for microphone permission.
+  const recorder = useRef(null);
+  const [recording, setRecording] = useState(null);
+  const microphone = {
+    busy: Boolean(recording),
+    claim(token, type) {
+      if (recorder.current) return false;
+      recorder.current = token;
+      setRecording(type);
+      return true;
+    },
+    release(token) {
+      if (recorder.current !== token) return;
+      recorder.current = null;
+      setRecording(null);
+    },
+  };
+  useEffect(() => { onRecordingChange?.(Boolean(recording)); }, [recording, onRecordingChange]);
+
   const pageRef = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const dateParam = searchParams.get('date');
@@ -173,12 +216,15 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const inlineReturn = useRef(null);
   const closeButton = useRef(null);
   const [weightOnly, setWeightOnly] = useState(true);
-  function inspect(metric, trigger) {
+  function inspect(metric, trigger = pageRef.current) {
     setWeightOnly(metric === 'weight');
     inlineReturn.current = null;
-    inspection.current = { trigger, opening: true, scroll: trigger.closest('main')?.scrollTop ?? 0 };
+    inspection.current = {
+      tabId: tab?.id, tileId: trigger.closest('[data-tile-id]')?.dataset.tileId, trigger,
+      opening: true, scroll: trigger.closest('main')?.scrollTop ?? 0,
+    };
     dispatchHistory({ type: 'expand', expanded: true });
-    if (historyState.expanded) {
+    if (expanded) {
       inspection.current.opening = false;
       closeButton.current?.focus();
     }
@@ -186,19 +232,34 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   function closeHistory() {
     inlineReturn.current = null;
     dispatchHistory({ type: 'expand', expanded: false });
-    const { trigger, scroll } = inspection.current;
-    trigger.focus({ preventScroll: true });
-    const main = trigger.closest('main');
+    const { trigger, tileId, scroll = 0 } = inspection.current ?? {};
+    // Open day can visit a different tab. Back remounts the original
+    // instrument, so restore focus to its new button in the same slot.
+    const metric = weightOnly ? 'weight' : 'balance';
+    const candidates = pageRef.current.querySelectorAll('[data-metric="' + metric + '"]');
+    const target = trigger?.isConnected && trigger !== pageRef.current ? trigger
+      : [...candidates].find(button => button.closest('[data-tile-id]')?.dataset.tileId === tileId)
+        ?? candidates[0] ?? pageRef.current;
+    target.focus({ preventScroll: true });
+    const main = pageRef.current.closest('main');
     if (main) main.scrollTop = scroll;
   }
   function openDay(iso) {
     inlineReturn.current = { key: location.key, scroll: pageRef.current.closest('main')?.scrollTop ?? 0 };
     dispatchHistory({ type: 'expand', expanded: false });
-    setDate(iso);
+    if (onOpenDay) onOpenDay(iso);
+    else setDate(iso);
     const main = pageRef.current.closest('main');
     if (main) main.scrollTop = 0;
-    inspection.current.trigger.focus({ preventScroll: true });
+    inspection.current?.trigger.focus({ preventScroll: true });
   }
+  const inspectedHere = !tab || inspection.current?.tabId === tab.id;
+  const expanded = historyState.expanded && inspectedHere;
+  useLayoutEffect(() => {
+    if (active && detail === 'balance' && inlineReturn.current?.key !== location.key) {
+      inspect('balance', pageRef.current.querySelector('[data-metric="balance"]') ?? pageRef.current);
+    }
+  }, [active, detail, tab?.id]);
   useLayoutEffect(() => {
     if (!active) return;
     if (inlineReturn.current?.key === location.key && !historyState.expanded) {
@@ -206,20 +267,21 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
     }
   }, [active, location.key, historyState.expanded, dispatchHistory]);
   useLayoutEffect(() => {
-    if (active && historyState.expanded && inspection.current?.opening) {
+    if (active && expanded && inspection.current?.opening) {
       inspection.current.opening = false;
       closeButton.current?.focus({ preventScroll: true });
-      closeButton.current?.scrollIntoView({ block: 'start' });
+      closeButton.current?.scrollIntoView?.({ block: 'start' });
     }
-  }, [active, historyState.expanded]);
+  }, [active, expanded]);
 
   const isHealthSessionActive = useHealthSessionGuard();
   const dayStatusSubmission = useKeyedSubmission();
   const [dayStatusErrors, setDayStatusErrors] = useState(() => new Map());
   const weekParam = searchParams.get('week');
   const viewportEnd = isISODate(weekParam) && weekParam <= weekEnd(todayISO()) ? weekEnd(weekParam) : weekEnd(date);
-  const day = useHealthDay(date, { enabled: active });
-  const history = useHistory({ active, expanded: historyState.expanded && !weightOnly, today: todayISO(), asOf: date, week: weekEnd(date) });
+  const day = useHealthDay(date, { enabled: dayActive });
+  const history = useHistory({ active, needs, expanded: visible('balanceHistory') || (expanded && !weightOnly),
+    today: todayISO(), asOf: date, week: weekEnd(date) });
   const setDayStatus = (submittedDate, status, reloadDay) => dayStatusSubmission.run(submittedDate, async () => {
     setDayStatusErrors(previous => {
       const updated = new Map(previous);
@@ -255,9 +317,9 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   // days and the coach line — waits until the server has
   // answered for the day and the browser has had an idle moment, so a slow
   // request never holds the page or a connection the day is waiting on.
-  const settled = useAfterFirstPaint(!day.loading && !day.revalidating);
+  const settled = useAfterFirstPaint(logActive && !day.loading && !day.revalidating);
   // Warm ±7 days and each meal's shortlist once the viewed day is on screen.
-  useHealthDayPrefetch(date, { enabled: active, ready: settled && !day.loading });
+  useHealthDayPrefetch(date, { enabled: logActive, ready: settled && !day.loading });
   const [captureToasts, setCaptureToasts] = useState(NO_CAPTURE_TOASTS);
   const mealUndo = captureToasts.undo;
   const clearMealUndo = () => setCaptureToasts(state => ({ ...state, undo: null }));
@@ -299,7 +361,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   };
   const mealLog = searchParams.get('mealLog');
   useEffect(() => {
-    if (!active || !mealLog || day.loading || day.revalidating || day.error || !day.authoritative) return;
+    if (!logActive || !mealLog || day.loading || day.revalidating || day.error || !day.authoritative) return;
     const row = day.items.find(item => (item.logId || item.logUuid) === mealLog);
     if (row) setEditing({ row, date });
     else setCaptureNotice('This saved meal was not found on this day.');
@@ -308,7 +370,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
       next.delete('mealLog');
       return next;
     }, { replace: true });
-  }, [active, date, day.items, day.loading, day.revalidating, day.error, day.authoritative, mealLog, setSearchParams]);
+  }, [logActive, date, day.items, day.loading, day.revalidating, day.error, day.authoritative, mealLog, setSearchParams]);
   useEffect(() => {
     if (!selectedCapture || selectedCapture.date !== date) return;
     const row = day.items.find(item => selectedCapture.entryIds.includes(String(entryId(item))));
@@ -319,12 +381,17 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   }, [date, day.items, selectedCapture]);
   const [captureMode, setCaptureMode] = useState(() => searchParams.get('capture') === 'barcode' ? 'barcode' : null);
   const barcodeShortcut = useRef(searchParams.get('capture') === 'barcode');
+  const shortcutRequested = searchParams.get('capture') === 'barcode';
   useEffect(() => {
     if (!active) {
       setCaptureMode(null);
       barcodeShortcut.current = false;
+    } else if (shortcutRequested && !barcodeShortcut.current) {
+      barcodeShortcut.current = true;
+      setBarcodeDate(date);
+      setCaptureMode('barcode');
     }
-  }, [active]);
+  }, [active, shortcutRequested, date]);
   // The meal launching the scanner supplies its default review target.
   const [barcodeTargetBucket, setBarcodeTargetBucket] = useState(null);
   const [unknownUpc, setUnknownUpc] = useState(null);
@@ -394,12 +461,12 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const copyOperations = useRef(new Map());
   const nutrition = useNutritionInput();
   // Only the coach line reads this, and it is the slowest call Health makes.
-  const dash = useApiResource(HEALTH_DASHBOARD_PATH, { enabled: active && settled, label: 'dashboard', logger, swr: true });
+  const dash = useApiResource(HEALTH_DASHBOARD_PATH, { enabled: logActive && settled, label: 'dashboard', logger, swr: true });
   // Review belongs to the shared food log, regardless of capture surface.
   // In particular, scanner/Telegram UPC captures can remain pending until
   // a portion is confirmed. Health must offer confirmation for those too.
   const pendingReview = useApiResource(pendingReviewPath(date),
-    { deps: [date], enabled: active, label: 'pending-review', logger, swr: true });
+    { deps: [date], enabled: logActive, label: 'pending-review', logger, swr: true });
   const pendingLogs = pendingReview.data?.pending || [];
   // The DURABLE kitchen-scale ledger for this date (Task 5.4). Distinct from
   // `pendingReview` above, which is about NutriLogs awaiting Accept/Discard:
@@ -408,7 +475,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   // them. `swr:true` for the same reason the day itself uses it: a reload
   // after a dismiss/pair revalidates quietly instead of blanking the section.
   const observations = useApiResource(observationsPath(date),
-    { deps: [date], enabled: active, label: 'observations', logger, swr: true });
+    { deps: [date], enabled: logActive, label: 'observations', logger, swr: true });
   const { regionProps: measurementsRegion, retry: retryMeasurements } = useRetryRegion(
     observations.reload, observations.loading || observations.revalidating,
   );
@@ -789,7 +856,8 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   };
   const bucketHeaderAction = (bucketId, rows, label) => {
     if (!active || !rows.length) return null;
-    return <MealActionsMenu label={label}>
+    return groupActions => <MealActionsMenu label={label}>
+      {groupActions}
       {date !== todayISO() ? <Menu.Item onClick={() => copyMealToToday(rows, bucketId, label)}>Copy to today</Menu.Item> : null}
       <Menu.Item onClick={() => saveBucketAsMeal(rows, label)}>Save as meal</Menu.Item>
       <Menu.Divider />
@@ -877,46 +945,95 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   );
   const strandedPortion = !coldLoading && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
 
+  const budget = (
+    <div className="health-daily-budget">
+      <div className="health-date-row">
+        <DateStepper date={date} onChange={setDate} max={todayISO()}
+          label={viewportEnd !== weekEnd(date) ? date : null} />
+        {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
+          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
+          onSet={status => setDayStatus(date, status, day.reload)} /> : null}
+      </div>
+      <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
+        macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
+        onSetupGoals={onSetupGoals} />
+      {/* Watch-micro bars sit directly under the summary (F4.1); the macros
+          moved into the summary itself. They read the SAME day sums the budget
+          does — BudgetService computes both over one fold — so the bars and the
+          kcal number can never disagree. */}
+      <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
+        macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
+        showIntake={false} showMacros={false} />
+    </div>
+  );
+  const dayInput = useDayInputBar({ date, today: todayISO(), active: inputActive, entries: dayEntries(movedDay.items),
+    onResult: handleDayInput, onMoveDay: (rows, iso, options) => moves.moveFromDay(rows, iso, null, options),
+    onClaimMove: setSheetMove, onMoveHandedBack: setHandedBackMove });
+  const foodLog = (columns, active) => (
+    <section aria-label="Food log" {...foodLogRegion}
+      onFocusCapture={event => {
+        if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);
+      }}
+      onBlurCapture={foodLogFocus.onBlurCapture}>
+      <LogTable columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
+        fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
+        coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
+        onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}
+        bucketHeaderAction={bucketHeaderAction}
+        onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture}
+        onMealChanged={result=>handleCaptureResult(result)} captureTasks={[...capturePending.values()]}
+        hiddenIds={moves.hiddenIds} measuredByUuid={measuredByUuid} addedIds={addedIds} onMoveEntry={moves.move} onMoveMeal={moves.moveMeal} onMoveToDay={moves.moveToDay}
+        onNotice={message => { setCaptureRetry(null); setCaptureNotice(message); }}
+        renderAddRow={(bucket, label, meal) => <MealAddRow drafts={drafts.current} bucket={bucket} label={label} date={date} active={active}
+          onVoiceCapture={meal?.onVoiceCapture} selectedCount={meal?.selectedIds?.length || 0} busy={false} onOrphanedRetry={keepOrphanedRecording}
+          onAdded={() => day.reload()} onFoodAdded={offerAddedFood} onSentencePending={text => beginSentencePending(bucket, text)} onPhotoCapture={onPhotoCapture} onOpenBarcode={openBarcode}
+          onOpenTemplates={(bucketId, focusTemplateId) => setTemplateVisit({ date, bucketId, focusTemplateId })}
+          onManageFoods={() => setManageFoods(true)} />} />
+    </section>
+  );
+  const onViewportChange = value => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    next.set('week', value);
+    return next;
+  });
+  const session = {
+    date, today: todayISO(), setDate, day, preview, history, inspect, onSetupGoals, active,
+    onOpenDay: expanded ? openDay : onOpenDay ?? setDate, historyState, dispatchHistory,
+    progressReturn, viewportEnd, onViewportChange, budget, dayInput, mealLog: foodLog,
+  };
   return (
-    <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
+    <RecordingContext.Provider value={microphone}>
+    <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today" tabIndex={-1}>
+      {needsStepper && <div className="health-date-row">
+        <DateStepper date={date} onChange={setDate} max={todayISO()} />
+      </div>}
+      {tab ? <DashboardGrid tab={tab} owner={owner} onVisibilityChange={onVisibilityChange}
+        busyIds={recording ? new Set(Object.keys(tab.tiles).filter(id => tab.tiles[id].type === recording)) : undefined}
+        onFramesChange={frames => setLayout({ id: tab.id, frames })}
+        renderTile={(id, tile, frame) => renderDiaryTile(tile.type, tile, frame, session)
+          ?? renderExtra?.(id, tile, frame, session)} /> :
       <div className="health-today-overview">
         <DiaryOverview workouts={wide ? exercise : null} recent={history.recent} weights={history.diaryWeights} onInspect={dispatchHistory && inspect}
           active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
-          onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+          onViewportChange={onViewportChange} />
         <div className="health-day-summary">
-          <div className="health-daily-budget">
-            <div className="health-date-row">
-              <DateStepper date={date} onChange={setDate} max={todayISO()}
-                label={viewportEnd !== weekEnd(date) ? date : null} />
-              {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
-                busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
-                onSet={status => setDayStatus(date, status, day.reload)} /> : null}
-            </div>
-            <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
-              macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
-              onSetupGoals={onSetupGoals} />
-            {/* Watch-micro bars sit directly under the summary (F4.1); the macros
-                moved into the summary itself. They read the SAME day sums the budget
-                does — BudgetService computes both over one fold — so the bars and the
-                kcal number can never disagree. */}
-            <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
-              macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
-              showIntake={false} showMacros={false} />
-          </div>
+          {budget}
           {!wide && !phone && exercise()}
         </div>
-      </div>
-      {active && historyState.expanded && <>
+      </div>}
+      {active && expanded && <>
         <Button variant="light" mih={44} ref={closeButton} onClick={closeHistory}>Close history</Button>
         <HistoryPanel weightOnly={weightOnly} history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
           dispatch={action => {
             dispatchHistory(action);
             if (action.type === 'reset') dispatchHistory({ type: 'expand', expanded: true });
-          }} onOpenDay={openDay} />
+          }} onOpenDay={openDay}>
+          {!weightOnly && renderBalanceDetail ? args => renderBalanceDetail({ ...args, session }) : null}
+        </HistoryPanel>
       </>}
       {/* Follow-ups arrive on their own schedule (a 15 s poll, a scale), so they
           take no room on the page: a bell in the header (followUpTarget). */}
-      <FollowUpTray active={active} target={followUpTarget} observations={unmatched}
+      <FollowUpTray active={logActive} target={followUpTarget} observations={unmatched}
         bellRegionProps={{ ...measurementsRegion, role: 'group', 'aria-label': 'Measurements' }}
         onObservationsChanged={() => observations.reload()} onChanged={day.reload} />
       <TodayToasts pageRef={pageRef} captureNotice={captureNotice} captureRetry={captureRetry} retryBusy={nutrition.busy}
@@ -938,37 +1055,19 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
           what is on screen and says so in one line. A panel only when there
           is nothing to show, and one per outage: when the day itself failed,
           the review and measurement failures are the same outage. */}
-      {day.error && !day.loaded ? <ErrorState error={day.error} onRetry={retryDay} label="Food log" /> : null}
-      <FoodReviewRecovery key={date} resource={pendingReview} suppressError={Boolean(day.error)} />
-      {!day.error && observations.error && !observations.data ? <ErrorState error={observations.error} onRetry={retryMeasurements} label="Measurements unavailable" /> : null}
-      {refreshFailed ? <Button variant="subtle" size="compact-xs" color="gray" className="health-refresh-failed" onClick={retryDay}>
+      {dayActive && day.error && !day.loaded ? <ErrorState error={day.error} onRetry={retryDay} label="Food log" /> : null}
+      {logActive && <FoodReviewRecovery key={date} resource={pendingReview} suppressError={Boolean(day.error)} />}
+      {logActive && !day.error && observations.error && !observations.data ? <ErrorState error={observations.error} onRetry={retryMeasurements} label="Measurements unavailable" /> : null}
+      {dayActive && refreshFailed ? <Button variant="subtle" size="compact-xs" color="gray" className="health-refresh-failed" onClick={retryDay}>
         Couldn't refresh · Retry</Button> : null}
-      <DayInputBar date={date} today={todayISO()} active={active} entries={dayEntries(movedDay.items)} onResult={handleDayInput}
-        onMoveDay={(rows, iso, options) => moves.moveFromDay(rows, iso, null, options)} onClaimMove={setSheetMove} onMoveHandedBack={setHandedBackMove} />
-      {phone && exercise()}
-      <section aria-label="Food log" {...foodLogRegion}
-        onFocusCapture={event => {
-          if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);
-        }}
-        onBlurCapture={foodLogFocus.onBlurCapture}>
-        <LogTable active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
-          fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
-          coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
-          onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}
-          bucketHeaderAction={bucketHeaderAction}
-          onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture}
-          onMealChanged={result=>handleCaptureResult(result)} captureTasks={[...capturePending.values()]}
-          hiddenIds={moves.hiddenIds} measuredByUuid={measuredByUuid} addedIds={addedIds} onMoveEntry={moves.move} onMoveMeal={moves.moveMeal} onMoveToDay={moves.moveToDay}
-          onNotice={message => { setCaptureRetry(null); setCaptureNotice(message); }}
-          renderAddRow={(bucket, label, meal) => <MealAddRow drafts={drafts.current} bucket={bucket} label={label} date={date} active={active}
-            onVoiceCapture={meal?.onVoiceCapture} selectedCount={meal?.selectedIds?.length || 0} busy={false} onOrphanedRetry={keepOrphanedRecording}
-            onAdded={() => day.reload()} onFoodAdded={offerAddedFood} onSentencePending={text => beginSentencePending(bucket, text)} onPhotoCapture={onPhotoCapture} onOpenBarcode={openBarcode}
-            onOpenTemplates={(bucketId, focusTemplateId) => setTemplateVisit({ date, bucketId, focusTemplateId })}
-            onManageFoods={() => setManageFoods(true)} />} />
-      </section>
-      <NeedsReviewSection pending={pendingLogs} onChanged={day.reload} onConfirmed={(entry, placed) => offerAddedFood(
-        { committed: true, logId: entry.id, items: entry.items, date: placed.date || entry.date, mealTime: placed.mealTime }, date)} />
-      {coachLine ? <Button variant="subtle" onClick={() => onCoachTap()}>{coachLine}</Button> : null}
+      {!tab && dayInput}
+      {!tab && phone && exercise()}
+      {!tab && foodLog(2, active)}
+      {logActive && <>
+        <NeedsReviewSection pending={pendingLogs} onChanged={day.reload} onConfirmed={(entry, placed) => offerAddedFood(
+          { committed: true, logId: entry.id, items: entry.items, date: placed.date || entry.date, mealTime: placed.mealTime }, date)} />
+        {coachLine ? <Button variant="subtle" onClick={() => onCoachTap()}>{coachLine}</Button> : null}
+      </>}
       <BarcodeOperationStatus open={active && captureStatusOpen} onClose={closeHealthCaptureStatus}
         undoBusy={undoBusy} onUndo={undoMealChange} onView={receipt => {
           setSelectedCapture(receipt);
@@ -1028,6 +1127,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
         onLogged={logged => offerAddedFood(logged, date, { added: true })}
         onClose={() => setTemplateVisit(null)} />
     </div></PortionContext.Provider>
+    </RecordingContext.Provider>
   );
 }
 export default TodayView;

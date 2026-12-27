@@ -4,7 +4,7 @@ import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiReso
 import { budgetTimelinePath } from '../healthResources.js';
 import { useBudgetRange } from '../today/useBudgetRange.js';
 
-export function useHistory({ active, expanded, asOf, today, week, archiveOnly = false }) {
+export function useHistory({ active, expanded, asOf, today, week, archiveOnly = false, needs }) {
   // The server supplies the end date. Re-read at rollover, independently of
   // diary paging. Leave SWR off so this archive never enters the disk cache.
   // On reopening, the hook retains the previous response until its fetch
@@ -20,27 +20,32 @@ export function useHistory({ active, expanded, asOf, today, week, archiveOnly = 
   // Progress already has these dates in the archive, so only read a fallback if it fails.
   const from = week ? addCalendarDays(week, -35) : asOf && addCalendarDays(asOf, -29);
   const to = week ? (week < today ? week : today) : asOf;
-  const needsRecent = !archiveOnly || (!!timeline.error && timeline.error.status !== 409);
+  const needsRecent = (needs ? !!needs.recent : !archiveOnly)
+    || (!!expanded && !!timeline.error && timeline.error.status !== 409);
   const recent = useBudgetRange(from, to, { enabled: active && needsRecent });
   const diaryWeights = useApiResource(week ? `api/v1/health/weight?view=timeline&through=${asOf}` : null, {
-    enabled: active && !!week, swr: true, freshMs: 30000, label: 'weight-timeline',
+    enabled: active && !!week && (!needs || !!needs.weight), swr: true, freshMs: 30000, label: 'weight-timeline',
   });
   const weights = useApiResource('api/v1/health/weight', {
-    enabled: active && (!week || expanded), swr: true, freshMs: 30000, label: 'weight',
+    enabled: active && (expanded || (!week && (!needs || !!needs.weight))), swr: true, freshMs: 30000, label: 'weight',
+  });
+
+  const workouts = useApiResource('api/v1/health/workouts?view=timeline&through=' + asOf, {
+    enabled: active && !!needs?.exerciseArchive, swr: true, freshMs: 30000, label: 'exercise-timeline',
   });
 
   useEffect(() => { setStartedDay(archiveDay); }, [archiveDay]);
 
   function retry() {
     if (!active) return;
-    if (recent.error) recent.reload();
-    if (diaryWeights.error) diaryWeights.reload();
-    if (weights.error) weights.reload();
+    if (needsRecent && recent.error) recent.reload();
+    if ((!needs || needs.weight) && diaryWeights.error) diaryWeights.reload();
+    if ((expanded || !week) && weights.error) weights.reload();
     if (expanded && timeline.error) timeline.reload();
   }
 
   const starting = archiveDay && archiveDay !== startedDay;
-  return { recent: { ...recent, from, to }, weights, diaryWeights, retry, timeline: starting
+  return { recent: { ...recent, from, to }, weights, diaryWeights, workouts, retry, timeline: starting
     ? { ...timeline, data: null, error: null, loading: true, hasResult: false }
     : timeline };
 }

@@ -465,3 +465,16 @@ it('foods being picked open no preview card',()=>{
  fireEvent.pointerEnter(container.querySelector('.health-row-name'),{pointerType:'mouse',clientX:5,clientY:5});
  expect(document.querySelector('.health-row-preview__card')).toBeNull();
 });
+
+it('places labeled meal action icons beside the heading and keeps workflows out of the header', () => {
+  renderLog({ byBucket: new Map([['evening', [...rows, {kind:'group',uuid:'dish',name:'Soup',mealTime:'evening'}]]]) });
+  const header = screen.getByText('Dinner', {selector:'h4'}).closest('header');
+  for (const name of ['Select foods', 'Suggest groups', 'Edit groups']) {
+    const action = screen.getByRole('button', {name});
+    expect(header.contains(action)).toBe(true);
+    expect(action.querySelector('svg')).toBeTruthy();
+  }
+  fireEvent.click(screen.getByRole('button', {name:'Edit groups'}));
+  expect(header.parentElement.querySelector('.health-meal-command-panel')).toBeTruthy();
+  expect(header.querySelector('.health-meal-command-panel')).toBeNull();
+});

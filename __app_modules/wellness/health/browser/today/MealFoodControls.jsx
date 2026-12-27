@@ -1,12 +1,23 @@
 import { useFoodMutation } from "../operations/useFoodMutation.js";
 import { useRef, useState } from 'react';
-import { Button, NativeSelect } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { ActionIcon, Button, Menu, NativeSelect, Tooltip, VisuallyHidden } from '@mantine/core';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
+import { IconChecklist, IconCheck, IconWand, IconEdit, IconLayersIntersect } from '@tabler/icons-react';
+
+function MealTool({ label, icon: Icon, children, ...props }) {
+  return <Tooltip label={label} withArrow openDelay={350} events={{ hover: true, focus: true, touch: false }}>
+    <ActionIcon variant="subtle" size={44} aria-label={label} {...props}>
+      <Icon size={17} stroke={1.7} aria-hidden="true" />{children}
+    </ActionIcon>
+  </Tooltip>;
+}
+
 const logger = createAppLogger('health').child('meal-food-controls');
 const idOf = row => row.uuid || row.id;
 const nameOf = row => row.name || row.label || row.item;
 
-export function MealFoodControls({ date, bucket, rows, selectedIds, selecting, onSelectionMode, onChanged, extraActions }) {
+export function MealFoodControls({ date, bucket, rows, selectedIds, selecting, onSelectionMode, onChanged, extraActions, renderHeader = tools => tools }) {
   const foodAPI = useFoodMutation(rows);
   const [panel, setPanel] = useState(null);
   const [name, setName] = useState('');
@@ -44,15 +55,33 @@ export function MealFoodControls({ date, bucket, rows, selectedIds, selecting, o
   const editGroup = id => {
     setGroupId(id); setMembers(rows.filter(row => row.parentId === id).map(idOf));
   };
+  const narrow = useMediaQuery('(max-width: 450px)', false, { getInitialValueInEffect: false });
+  const compact = narrow && typeof extraActions === 'function';
+  const edit = () => { editGroup(idOf(parents[0])); setPanel('membership'); };
+  const group = () => { setName(''); setPanel('group'); };
+  const inMenu = compact && (canGroup || foods.length >= 2 || parents.length > 0) ? <>
+    {canGroup && <Menu.Item disabled={busy} onClick={group}>Group selected foods ({selectedFoods.length})</Menu.Item>}
+    {foods.length >= 2 && <Menu.Item disabled={busy} onClick={suggest}>Suggest groups</Menu.Item>}
+    {!!parents.length && <Menu.Item disabled={busy} onClick={edit}>Edit groups</Menu.Item>}
+    <Menu.Divider />
+  </> : null;
+  const tools = <div className="health-meal-tools">
+    <MealTool data-select-foods label={selecting ? 'Done selecting' : 'Select foods'}
+      icon={selecting ? IconCheck : IconChecklist} variant={selecting ? 'light' : 'subtle'}
+      onClick={() => onSelectionMode(!selecting)} disabled={busy} />
+    {!compact && (selecting || canGroup) && <MealTool label="Group selected foods" icon={IconLayersIntersect}
+      disabled={busy || !canGroup} style={canGroup ? undefined : { visibility: 'hidden' }}
+      onClick={group}>
+      <VisuallyHidden>Group ({selectedFoods.length})</VisuallyHidden>
+    </MealTool>}
+    {!compact && foods.length >= 2 && <MealTool label="Suggest groups" icon={IconWand}
+      onClick={suggest} loading={busy && panel !== 'group'} />}
+    {!compact && !!parents.length && <MealTool label="Edit groups" icon={IconEdit} disabled={busy}
+      onClick={edit} />}
+    {typeof extraActions === 'function' ? extraActions(inMenu) : extraActions}
+  </div>;
   return <>
-    <div className={selecting ? 'health-meal-tools health-meal-tools--selecting' : 'health-meal-tools'}>
-      <Button size="compact-xs" variant="subtle" data-select-foods onClick={()=>onSelectionMode(!selecting)} disabled={busy}>{selecting ? 'Done selecting' : 'Select foods'}</Button>
-      {/* Holds its place while selecting, so ticking never rewraps this row. */}
-      {selecting || canGroup ? <Button size="compact-xs" variant="light" aria-label="Group selected foods" disabled={busy || !canGroup} style={canGroup ? undefined : { visibility: 'hidden' }} onClick={()=>{setName('');setPanel('group');}}>Group ({Math.max(selectedFoods.length, 2)})</Button> : null}
-      {foods.length >= 2 ? <Button size="compact-xs" variant="subtle" onClick={suggest} loading={busy && panel !== 'group'}>Suggest groups</Button> : null}
-      {parents.length ? <Button size="compact-xs" variant="subtle" disabled={busy} onClick={()=>{editGroup(idOf(parents[0]));setPanel('membership');}}>Edit groups</Button> : null}
-      {extraActions}
-    </div>
+    {renderHeader(tools)}
     {panel ? <div className="health-meal-command-panel">
       {panel === 'group' ? <><label>Dish name<input type="text" aria-label="Dish name" value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label>
         <Button size="compact-xs" disabled={!name.trim() || busy} onClick={()=>run(()=>command({action:'group',name:name.trim(),selectedIds:selectedFoods.map(idOf)}))}>Create dish</Button></> : null}

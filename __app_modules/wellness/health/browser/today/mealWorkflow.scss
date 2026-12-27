@@ -5,11 +5,25 @@
 @keyframes health-analysis-stripes { // --ds-motion-base controls this animation
  to { background-position: 17px 0; } }
 @media (prefers-reduced-motion: reduce) { .health-capture-progress__track > span { animation: none; transition: none; } }
-.health-meal-tools, .health-meal-command-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
-// Selecting adds a control here. The line scrolls rather than wraps, so opening
-// selection does not push the foods below it.
-// Zero width plus full minimum: its controls must not widen the meal (WebKit counts them).
-.health-meal-tools--selecting { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 0; min-width: 100%; > * { flex: none; } }
+.health-meal-command-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+.health-meal__heading, .health-meal-tools { display: flex; align-items: center; }
+.health-meal__heading { grid-column: 1 / 3; gap: .4rem; }
+.health-meal__heading .health-meal-tools button {
+  color: var(--ds-text-mid);
+  width: 44px;
+  height: 44px;
+  &:hover, &:focus-visible { color: var(--ds-accent); }
+}
+.health-meal { container-type: inline-size; }
+@container (max-width: 39rem) {
+  .health-meal .health-meal__header { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
+  .health-meal__heading { margin-inline-end: auto; }
+}
+@container (max-width: 27rem) {
+  .health-meal .health-meal__header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .health-meal .health-meal__heading { grid-column: 1; grid-row: 1 / 3; }
+  .health-meal .health-meal__macros, .health-meal .health-meal__header-right { grid-column: 2; justify-self: end; }
+}
 .health-meal-selection-row { display: flex; align-items: center; gap: 4px; }
 .health-meal-selection-row > .health-row-line { flex: 1; min-width: 0; }
 .health-meal-command-panel { padding: 8px; margin: 4px 0; border: 1px solid var(--ds-border, #39414c); border-radius: 6px; font-size: .8rem; }

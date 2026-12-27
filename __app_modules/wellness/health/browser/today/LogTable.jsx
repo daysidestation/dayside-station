@@ -124,12 +124,13 @@ function Section({
     });
   };
 
-  return (
-    <section className={['health-meal', drop.dragging && 'health-meal--drop-candidate', drop.over && 'health-meal--drop-over'].filter(Boolean).join(' ')}
-      ref={node => { sectionRef.current = node; drop.ref(node); }}>
+  const renderHeader = tools => (
       <header ref={mealDrag.ref} {...mealDrag.handlers}
         className={['health-meal__header', mealDrag.draggable && 'health-meal__header--draggable', mealDrag.dragging && 'health-meal__header--dragging'].filter(Boolean).join(' ')}>
-        <h4 className="health-meal__label">{label}</h4>
+        <div className="health-meal__heading">
+          <h4 className="health-meal__label">{label}</h4>
+          {tools}
+        </div>
         {rows.length ? <MacroBadges rows={rows} className="health-meal__macros" showLabels /> : null}
         <span className="health-meal__header-right">
           {awaitingEntries
@@ -143,10 +144,16 @@ function Section({
             ? <MealFastToggle date={date} bucket={bucket} label={label} fasted={fasted} onChanged={onFastChanged} /> : null}
         </span>
       </header>
+  );
+
+  return (
+    <section className={['health-meal', drop.dragging && 'health-meal--drop-candidate', drop.over && 'health-meal--drop-over'].filter(Boolean).join(' ')}
+      ref={node => { sectionRef.current = node; drop.ref(node); }}>
+
       {bucket && rows.length && onChanged ? <MealFoodControls date={date} bucket={bucket} rows={rows} selectedIds={selectedIds} selecting={selecting}
-        extraActions={headerAction}
+        renderHeader={renderHeader} extraActions={headerAction}
         onSelectionMode={on => onSelectionMode(on, sectionRef.current)}
-        onChanged={result=>{onMealCommandDone(selectedIds);onChanged(result);}}/> : null}
+        onChanged={result=>{onMealCommandDone(selectedIds);onChanged(result);}}/> : renderHeader(null)}
       {clarification ? <div className="health-meal-command-panel"><span>{clarification.question}</span>
         <div className="health-meal-command-actions">{clarification.choices.map(choice=><Button key={choice.id} size="compact-xs" disabled={clarifying} onClick={async()=>{
           setClarifying(true);setClarifyError(null);
@@ -281,7 +288,7 @@ function DaySelectionBar({ barRef, byBucket, date, selection, moving, setMoving,
 }
 
 export function LogTable({
-  byBucket, date, active = true, onRowTap, onConfirm, onRequestDelete,
+  byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
   bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
   renderAddRow = null, addedIds = null, onMoveEntry = null, onMoveMeal = null, onMoveToDay = null,
@@ -465,7 +472,7 @@ export function LogTable({
   const log = <div className="health-log-frame" ref={frameRef}>
     {selecting ? <DaySelectionBar barRef={barRef} byBucket={byBucket} date={date} selection={selection} moving={moving} setMoving={setMoving}
       onMoveToDay={onMoveToDay} onMoveMeal={onMoveMeal} onDone={selectionMoved} onNotice={onNotice} /> : null}
-    <div className="health-log" ref={logRef}>
+    <div className="health-log" data-columns={columns} ref={logRef}>
       {[EARLY_COLUMN, LATE_COLUMN].map((ids, index) => (
         <div key={index} className="health-log__column">
           {ids.map(id => BUCKETS.find(b => b.id === id)).map(renderBucket)}
