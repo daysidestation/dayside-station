@@ -55,6 +55,8 @@ struct PopoverRequest: Equatable {
     @Published var voiceBlocker: VoiceBlocker?
     @Published var voiceReceipt: CaptureAcceptance?
     @Published var availableSize: CGSize?
+    /// The full view, with a menu on the left. Every opening starts compact.
+    @Published var expanded = false
 }
 
 @MainActor final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
@@ -472,6 +474,7 @@ struct PopoverRequest: Equatable {
         presentation.voiceOnly = false
         presentation.voiceBlocker = nil
         presentation.voiceReceipt = nil
+        presentation.expanded = false
         popover.animates = true
         guard let closing, HeldIntakePolicy.ownsPresentation(closing.id, currentID: nextPresentationID),
               let previous = closing.previous, !previous.isTerminated,

@@ -1,0 +1,108 @@
+import DesktopCore
+import DesktopShell
+import Foundation
+@testable import Remote
+@testable import ThisMac
+
+/// Checks for the full view's own pages: the media remote and the drawing of this Mac's monitors.
+enum PanelChecks {
+    @MainActor static func run() async throws {
+        try await checkRemote()
+        checkMonitorLayout()
+        checkSections()
+    }
+
+    @MainActor static func checkRemote() async throws {
+        typealias Station = HouseStation
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Station.self]
+        let house = HouseholdScreens(client: SessionClient(configuration: config))
+        await house.refresh()
+        precondition(Station.seen.isEmpty, "Signed out, nothing is asked")
+        house.sessionChanged(ReaderChecks.session)
+
+        Station.answers["/api/v1/media/screens"] = #"""
+        {"screens":[
+          {"id":"fleet:den","screenId":"den","name":"Den TV","room":"Den","online":true,"capabilities":{"transport":["play","pause","seekAbs"],"config":["volume"]}},
+          {"id":"fleet:lamp","screenId":"lamp","name":"Lamp","online":true,"capabilities":null},
+          {"id":"fleet:mac","screenId":"mac","name":"Mac","online":true,"capabilities":{"transport":[]}},
+          {"id":"fleet:off","screenId":"off","name":"Off","online":false},
+          {"id":"browser:gone","name":"Old tab","online":null}]}
+        """#
+        Station.answers["/api/v1/device/den/session"] =
+            #"{"state":"playing","position":61.5,"currentItem":{"title":"Rivers","grandparentTitle":"Planet","duration":3000,"format":"dash_video"},"config":{"volume":30}}"#
+        Station.answers["/api/v1/device/lamp/session"] = #"{"state":"paused","position":0,"currentItem":{"title":"Song"}}"#
+        Station.answers["/api/v1/device/mac/session"] = #"{"state":"paused","currentItem":{"title":"Monthly","format":"readable_paged"}}"#
+        await house.refresh()
+        precondition(house.screens.map(\.title) == ["Den TV", "Lamp", "Mac", "Off"], "A closed tab is not a device")
+        precondition(!Station.seen.contains("GET /api/v1/device/off/session"), "A device that is off is not asked")
+        precondition(house.playing.map(\.screen.title) == ["Den TV", "Lamp"], "A document has its own row")
+        precondition(house.shown?.session.title == "Rivers" && house.shown?.session.detail == "Planet")
+        house.picked = "fleet:lamp"
+        precondition(house.shown?.session.title == "Song")
+
+        // One press is one command. A control the screen does not take sends nothing.
+        let den = house.screens[0], lamp = house.screens[1]
+        Station.seen = []; Station.bodies = []
+        await house.press(.pause, on: den)?.value
+        await house.press(.seek(to: 90), on: den)?.value
+        await house.setVolume(140, on: den)?.value
+        precondition(house.press(.next, on: den) == nil && house.setVolume(10, on: lamp) == nil)
+        precondition(Station.seen.filter { !$0.hasPrefix("GET") } == [
+            "POST /api/v1/device/den/session/transport", "POST /api/v1/device/den/session/transport", "PUT /api/v1/device/den/session/volume"])
+        precondition(Station.bodies.map { $0["action"] as? String } == ["pause", "seekAbs", nil])
+        precondition(Station.bodies[1]["value"] as? Double == 90 && Station.bodies[2]["level"] as? Int == 100)
+        precondition(Set(Station.bodies.compactMap { $0["commandId"] as? String }).count == 3)
+
+        Station.refuse = 409
+        await house.press(.pause, on: den)?.value
+        precondition(house.problem == "Den TV is not connected.")
+        Station.refuse = nil
+        precondition(RemoteControls.clock(61) == "1:01" && RemoteControls.clock(3725) == "1:02:05")
+        house.sessionChanged(nil)
+        precondition(house.playing.isEmpty && house.screens.isEmpty)
+    }
+
+    static func checkMonitorLayout() {
+        precondition(monitorLayout([], in: CGSize(width: 100, height: 100)).isEmpty)
+        // A wide monitor with an upright one on its right, lower by 500: y points up in macOS and down in the drawing.
+        let places = monitorLayout([CGRect(x: 0, y: 0, width: 2000, height: 1000), CGRect(x: 2000, y: -500, width: 1000, height: 2000)],
+                                   in: CGSize(width: 300, height: 400))
+        precondition(places == [CGRect(x: 0, y: 50, width: 200, height: 100), CGRect(x: 200, y: 0, width: 100, height: 200)])
+    }
+
+    @MainActor static func checkSections() {
+        ThisMac.Registration.install()
+        Remote.Registration.install()
+        precondition(AppSection.items.map(\.id) == ["now", "this-mac", "devices"], "Menu order, not install order")
+        precondition(HomeSection.items.contains { $0.id == "playing" })
+    }
+
+    final class HouseStation: URLProtocol {
+        static var answers: [String: String] = [:]
+        static var seen: [String] = []
+        static var bodies: [[String: Any]] = []
+        static var refuse: Int?
+        private static let lock = NSLock()
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let path = request.url!.path, isRead = request.httpMethod == "GET"
+            Self.lock.lock()
+            defer { Self.lock.unlock() }
+            Self.seen.append("\(request.httpMethod!) \(path)")
+            if let stream = request.httpBodyStream {
+                stream.open()
+                Self.bodies.append((try? JSONSerialization.jsonObject(with: stream)) as? [String: Any] ?? [:])
+                stream.close()
+            }
+            let answer = isRead ? Self.answers[path] : "{}"
+            let status = !isRead ? Self.refuse ?? 200 : answer == nil ? 404 : 200
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+}

@@ -26,6 +26,7 @@ struct CompanionView: View {
     @State private var naturalHeight: CGFloat?
     @State private var captureFocusRequestID: UInt64?
     @State private var route: PopoverRoute = .setup
+    @AppStorage("panel.page") private var pageID = "now"
     @FocusState private var setupFocus: SetupField?
 
     private enum SetupField { case server, username, password }
@@ -41,19 +42,11 @@ struct CompanionView: View {
         let availableWidth = presentation.availableSize?.width ?? .infinity
         let width = presentation.voiceOnly ? min(DesktopDesign.voiceWidth, availableWidth)
             : CGFloat(route.width(available: Double(availableWidth)))
-        ScrollView {
-            content
-                .padding(presentation.voiceOnly ? DesktopDesign.voiceInset : DesktopDesign.inset)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background {
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: PopoverContentHeight.self, value: geometry.size.height)
-                    }
-                }
+        Group {
+            if isExpanded { fullView } else { compactView }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: width, height: naturalHeight.map { min($0, heightLimit) })
+        .frame(width: isExpanded ? min(DesktopDesign.fullSize.width, availableWidth) : width,
+               height: isExpanded ? min(DesktopDesign.fullSize.height, heightLimit) : naturalHeight.map { min($0, heightLimit) })
         .frame(maxHeight: heightLimit)
         .background(PopoverPalette(scheme: scheme).surface.ignoresSafeArea())
         .tint(PopoverPalette(scheme: scheme).link)
@@ -79,6 +72,23 @@ struct CompanionView: View {
         }
         .onChange(of: model.household?.householdName) { _, _ in focusSetup() }
         .onAppear { focusSetup() }
+    }
+
+    private var isExpanded: Bool { presentation.expanded && !presentation.voiceOnly && model.session != nil }
+
+    private var compactView: some View {
+        ScrollView {
+            content
+                .padding(presentation.voiceOnly ? DesktopDesign.voiceInset : DesktopDesign.inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: PopoverContentHeight.self, value: geometry.size.height)
+                    }
+                }
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var content: some View {
@@ -115,7 +125,7 @@ struct CompanionView: View {
             if model.profile.requiresAccount { BrowserLinks(model: model) }
         case .home:
             if model.session != nil { ForEach(HomeSection.items) { $0.view() } }
-            CompanionHome(model: model, openCapture: openCapture)
+            CompanionHome(model: model, openCapture: openCapture, part: model.session == nil ? .everything : .compact)
         case .capture(let kind):
             capture(kind)
         case .shortcuts:
@@ -224,6 +234,90 @@ struct CompanionView: View {
         }
     }
 
+    /// The feature pages and the panel's own, in menu order.
+    private var pages: [AppSection.Item] {
+        var own: [AppSection.Item] = []
+        func add(_ id: String, _ title: String, _ symbol: String, _ order: Int, _ part: CompanionHome.Part) {
+            own.append(.init(id: id, title: title, symbol: symbol, order: order) {
+                AnyView(CompanionHome(model: model, openCapture: openCapture, part: part))
+            })
+        }
+        if model.has("food-reminders") || model.has("tracker-status") { add("health", "Health", "heart", 20, .health) }
+        if !captureKinds.isEmpty { own.append(.init(id: "capture", title: "Quick Capture", symbol: "square.and.pencil", order: 30) { AnyView(EmptyView()) }) }
+        if model.has("links"), !model.profile.links.isEmpty { add("links", "Open in Browser", "globe", 60, .links) }
+        return (AppSection.items + own).sorted { $0.order < $1.order }
+    }
+
+    private var captureKinds: [CaptureDraft.Kind] {
+        (model.has("meal-capture") ? [.dated] : []) + (model.has(TextEntry.feature) ? [.entry] : [])
+    }
+
+    private var isCapturing: Bool { if case .capture = route { true } else { false } }
+
+    private func openPage(_ id: String) {
+        // Capture goes straight to the editor. The page before it is where a sent entry returns to.
+        if id == "capture", let kind = model.activeDraftKind ?? captureKinds.first {
+            if !isCapturing { openCapture(kind, .today) }
+            return
+        }
+        pageID = id
+        if route != .home { openHome() }
+    }
+
+    private var fullView: some View {
+        let pages = pages
+        let page = isCapturing ? pages.first { $0.id == "capture" }
+            : pages.first { $0.id == pageID && $0.id != "capture" } ?? pages.first
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(pages) { item in
+                    let isShown = item.id == page?.id
+                    Button { openPage(item.id) } label: {
+                        Label(item.title, systemImage: item.symbol)
+                            .labelStyle(MenuLabel())
+                            .foregroundStyle(isShown ? PopoverPalette(scheme: scheme).surface : Color.primary)
+                            .background(isShown ? Color.primary : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isShown ? .isSelected : [])
+                }
+                Spacer()
+                Button { presentation.expanded = false } label: {
+                    Label("Compact View", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(MenuLabel())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                Divider().padding(.vertical, 6)
+                footer
+            }
+            .padding(10).frame(width: 190)
+            .background(.quaternary.opacity(0.4))
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesktopDesign.sectionGap) {
+                    if route == .home, let page {
+                        Text(page.title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        page.view()
+                        if let message = model.message { Text(message).font(.callout).foregroundStyle(.secondary) }
+                    } else {
+                        if isCapturing, model.activeDraftKind == nil, !model.recordingIntake, captureKinds.count > 1 {
+                            Picker("Entry", selection: Binding(get: { model.captureKind ?? .dated }, set: { openCapture($0, .today) })) {
+                                Text("Food").tag(CaptureDraft.Kind.dated)
+                                Text("Journal").tag(CaptureDraft.Kind.entry)
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        }
+                        regularContent.frame(maxWidth: 480, alignment: .leading)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
     private var taskHeader: some View {
         HStack(spacing: DesktopDesign.controlGap) {
             Button {
@@ -253,6 +347,13 @@ struct CompanionView: View {
                 }
             }
             Spacer(minLength: 6)
+            if model.session != nil && !presentation.expanded {
+                Button { presentation.expanded = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .help("Open the full view").accessibilityLabel("Open the full view")
+            }
             Menu {
                 Button("Keyboard Shortcuts…") { route = .shortcuts }
                 if !model.profile.requiresAccount && route == .home {
@@ -466,5 +567,16 @@ struct CompanionView: View {
             }
         }
         .textFieldStyle(.roundedBorder)
+    }
+}
+
+private struct MenuLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.frame(width: 18)
+            configuration.title.lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8).frame(minHeight: 30)
     }
 }

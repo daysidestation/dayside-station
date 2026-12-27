@@ -1,1 +1,3 @@
-public enum Registration { public static func install() {} }
+public enum Registration {
+    @MainActor public static func install() { SessionHandover.install() }
+}
