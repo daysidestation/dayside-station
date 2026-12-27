@@ -2868,7 +2868,8 @@ nothing with no document open, so any page inside `FleetProvider` and
 `PeekProvider` can mount it by device id. `hotkeys` (off by default, on in the
 Remote) binds Left and Right to the pages and `+` / `-` to the zoom. Each
 control is drawn only if the activity's `controlTarget` lists its word, which
-the station leaves out for somebody who may not control the screen. The pan pad
+the station leaves out for somebody who may not control the screen, and the
+screen's `capabilities` (the household screen list) do not leave it out. The pan pad
 shows while the zoom is above 1 or the fit is `width`. The place reads
 "126 / 128", with the article's name above it.
 

@@ -19,6 +19,7 @@ import { showsDocument } from "../fleet/openDocument.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { useOpenDocument } from "../fleet/useOpenDocument.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
+import { screenIdFor } from "../house/houseApi.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { useIntent } from "../peek/useIntent.js";
 import { intentCue, intentWords, showsIntent } from "../peek/intent.js";
@@ -48,7 +49,9 @@ const phaseOf = (intent) => (showsIntent(intent?.state) ? intent.state : undefin
 
 function OpenDocument({ deviceId, reading, commands, hotkeys }) {
   const { device, entry } = useDevice(deviceId);
-  const takes = (word) => reading.actions.includes(word);
+  // The words this viewer may send, less any the screen says it does not take.
+  const words = useContext(FleetContext)?.registry?.byId?.get?.(screenIdFor(deviceId))?.capabilities?.reading ?? null;
+  const takes = (word) => reading.actions.includes(word) && (!words || words.includes(word));
 
   const pageIntent = useIntent(deviceId, 'reading:page');
   const zoomIntent = useIntent(deviceId, 'reading:zoom');

@@ -41,9 +41,10 @@ const button = (name) => screen.getByRole('button', { name });
 const none = (name) => expect(screen.queryByRole('button', { name })).toBeNull();
 const key = (name, target = document.body) => fireEvent.keyDown(target, { key: name });
 
-function Mounted({ access = null, ...props }) {
+function Mounted({ access = null, takes = null, ...props }) {
+  const registry = { byId: new Map([['fleet:office', { id: 'fleet:office', capabilities: takes && { reading: takes } }]]) };
   return (
-    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }], activityAccess: access }}>
+    <FleetContext.Provider value={{ store: fleetStore, devices: [{ id: 'office', name: 'Office' }], activityAccess: access, registry }}>
       <PeekContext.Provider value={{ getController: (id) => (id === 'office' ? ctl : null), intents }}>
         <ReadingControls deviceId="office" {...props} />
         <input aria-label="Elsewhere" />
@@ -112,6 +113,13 @@ describe('ReadingControls', () => {
     expect(screen.queryByTestId('reading-words')).toBeNull();
     expect(screen.queryByTestId('reading-unknown')).toBeNull();
     button('Close document');
+  });
+
+  it('leaves out what the screen says it does not take', () => {
+    render(<Mounted takes={['turn', 'close']} />);
+    button('Next page');
+    button('Close document');
+    for (const name of ['Zoom in', 'Fit to width', 'Automatic layout']) none(name);
   });
 
   it('draws every control the activity lists', () => {
