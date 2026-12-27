@@ -1,12 +1,7 @@
 .finance-theme {
   --fin-on-fill: #fff; // data-color: white ink on charcoal/blue fills
   .ds-chrome__header { position: relative; gap: var(--ds-space-sm); }
-  .ds-chrome__actions, .finance-wordmark {
-    display: flex;
-    align-items: center;
-    gap: var(--ds-space-sm);
-  }
-  .finance-wordmark strong { color: var(--ds-accent); }
+  .ds-chrome__actions { align-items: center; }
   .finance-account-badge {
     position: absolute;
     right: 0;
@@ -22,15 +17,26 @@
   }
   @media (max-width: 620px) {
     .ds-chrome__header { flex-wrap: wrap; padding: var(--ds-space-sm); }
-    .finance-wordmark { font-size: 1rem; gap: 0.25rem; }
-    .finance-wordmark img { display: none; }
+    .ds-wordmark { font-size: 1rem; }
+    .ds-wordmark img { display: none; }
     .ds-chrome__actions { gap: 0; margin-left: auto; }
     .finance-year select { font-size: 0.8rem; padding-left: 0.35rem; padding-right: 1.35rem; }
   }
+  .ds-chrome__tab-icon { display: none; }
   .ds-chrome__tab-label { overflow-wrap: anywhere; min-width: 0; }
   .ds-chrome__main { padding: var(--ds-space-sm); }
   .ds-chrome__main > div:has(> .finance-dashboard-grid) { height: 100%; }
-  .finance-dashboard-grid { gap: var(--ds-space-sm); }
+  .finance-dashboard-grid {
+    gap: var(--ds-space-sm);
+    // Preserve room for the month controls and mortgage summary on short screens.
+    --dashboard-min-row: 15rem;
+  }
+  .drill-chart-wrap > [role="group"] { flex: 1; min-height: 0; }
+  .budget-burn-down-chart .highcharts-subtitle { fill: var(--ds-text-mid) !important; }
+  .overviewTable { font-size: 0.85rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  @media (min-width: 1001px) and (max-width: 1200px) {
+    .overviewTable { font-size: 0.8rem; line-height: 1.1; }
+  }
   .finance-dashboard-grid[data-fit="false"] .budget-block { height: clamp(20rem, 48dvh, 32rem); }
   .budget-block {
     display: flex;
@@ -68,7 +74,6 @@
     .mantine-Group-root { flex-wrap: wrap !important; gap: 0.15rem !important; }
     button { font-size: 0.8rem; height: 1.7rem; padding: 0 0.15rem !important; }
   }
-  .overviewTable { font-size: 0.85rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 
   .transaction-table { font-size: 0.9rem; }
   .transaction-table td:last-child { text-align: right; white-space: nowrap; }
@@ -548,7 +553,7 @@ tr.income .amount-col{
   margin-left: 10px;
 }
 .drill-crumb {
-  color: black;
+  color: var(--ds-text-high);
   text-decoration: none;
   cursor: pointer;
   background-color: color-mix(in srgb, var(--ds-text-high) 13%, transparent);

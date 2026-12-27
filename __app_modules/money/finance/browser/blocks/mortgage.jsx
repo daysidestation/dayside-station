@@ -159,8 +159,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
       // current balance. Convert from [x, y] tuple to point-object form so
       // Highcharts attaches the label only to that one point. (Done AFTER
       // maxY to avoid breaking the array-destructure in step 6.) The label
-      // floats up into the empty space above the line, in dark text for
-      // readability against the light chart background.
+      // floats up into the empty space above the line.
       if (pastData.length > 0) {
         const [lastX, lastY] = pastData[pastData.length - 1];
         pastData[pastData.length - 1] = {
@@ -176,7 +175,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
               return `<b>${formatAsCurrency(this.y, 'K')}</b>`;
             },
             style: {
-              color: '#1f2937', // data-color: Highcharts tooltip ink
+              color: 'var(--ds-text-high)',
               fontSize: '13px',
               fontWeight: 'bold',
               textOutline: 'none'
@@ -258,16 +257,19 @@ export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings 
         max: maxY,
         startOnTick: false,
         endOnTick: false,
-        tickInterval: 100000,
-        minorTickInterval: 25000,
+        // Small balances and short dashboard charts need a scale of their own.
+        tickPixelInterval: 42,
+        minTickInterval: 1,
+        minorTickInterval: 'auto',
         labels: {
           formatter() {
-            return formatCompactCurrency(this.value);
+            return this.axis.tickInterval < 1000 ? formatAsCurrency(this.value) : formatCompactCurrency(this.value);
           },
         },
       },
       plotOptions: {
       series: {
+        animation: zoomable,
         lineWidth: 2,
         marker: { enabled: false }
       },

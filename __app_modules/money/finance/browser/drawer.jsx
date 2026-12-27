@@ -598,6 +598,8 @@ export function SpendingPieDrilldownChart({ transactions, setTransactionFilter }
     credits: { enabled: false },
     legend: { enabled: false },
     xAxis: {
+      // Reserve the right quarter for the pie, including when every bar is tall.
+      width: "73%",
       type: "category",
       labels: {
         rotation: -25,
@@ -662,8 +664,8 @@ export function SpendingPieDrilldownChart({ transactions, setTransactionFilter }
       pie: {
 
         animation: false,
-        center: ["85%", "20%"],
-        size: "30%",
+        center: ["87%", "45%"],
+        size: "23%",
         showInLegend: false,
         dataLabels: { enabled: false },
         cursor: "pointer",

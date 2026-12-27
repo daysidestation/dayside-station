@@ -3,7 +3,7 @@ import { SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { DropPreview, PlacementControls } from './PlacementControls.jsx'
 import { describeChange, focusHandle, useBoardDrag } from './useBoardDrag.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Checkbox, NativeSelect, TextInput, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Sheet } from '@/lib/ui/Sheet.jsx'
@@ -144,7 +144,8 @@ export function LayoutEditor({ adapter, server, onSave, onDone, onReload, onDirt
   const drag = useBoardDrag({ draft, mode, dispatch })
 
   const dirty = saving || autoSave ? 'saving' : draft.dirty
-  useEffect(() => { onDirtyChange?.(dirty) }, [onDirtyChange, dirty])
+  // Arm navigation guards before a user can leave the newly edited screen.
+  useLayoutEffect(() => { onDirtyChange?.(dirty) }, [onDirtyChange, dirty])
 
   // Send one revision at a time. Edits made while the request is in flight
   // are coalesced and sent against the acknowledged revision.

@@ -11,7 +11,7 @@ import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccess
 import { PACKS } from '@/lib/theme/packs.mjs'
 import { DS_TOKENS } from '@/lib/theme/tokens.mjs'
 import {
-  ActionMenu, AppChrome, AppThemeProvider, AppView, ColorSchemeMenu, DismissStackProvider,
+  ActionMenu, AppChrome, AppThemeProvider, AppView, ColorSchemeMenu, DaysideWordmark, DismissStackProvider,
   EmptyState, ErrorState, LoadingState, Sheet, UiIcon, useCompactViewport,
 } from '@/lib/ui'
 import { DashboardGrid } from '@/lib/ui/dashboard/DashboardGrid.jsx'
@@ -154,8 +154,7 @@ function FinanceShell({ scope }) {
   </div>
 
   return <FinanceDataContext.Provider value={context}>
-    <AppChrome title={<span className="finance-wordmark"><img src="/icon.svg" alt="" width="27" height="27" />
-      Dayside <strong>Finance</strong></span>}
+    <AppChrome title={<DaysideWordmark app="Finance" />}
       tabs={!settings && layout.tabs.length > 1 ? layout.tabs.map(({ id, label }) => ({ id, label, href: route.href(id) })) : []}
       activeTab={tab.id} headerActions={actions} notices={notices}>
       <AppView active={!settings}>
