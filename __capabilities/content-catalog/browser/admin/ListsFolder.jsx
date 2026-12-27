@@ -91,10 +91,10 @@ function dualCollisionDetection(args) {
   return closestCenter(args);
 }
 
-function ListsFolder({ resolveListEditor, agendasIndexUrl }) {
+function ListsFolder({ resolveListEditor, agendasIndexUrl, pageForMissingMenu }) {
   const { type, name: listName } = useParams();
   return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName}
-    resolveListEditor={resolveListEditor} agendasIndexUrl={agendasIndexUrl} />;
+    resolveListEditor={resolveListEditor} agendasIndexUrl={agendasIndexUrl} pageForMissingMenu={pageForMissingMenu} />;
 }
 
 function ContentDragPreview({ value, pickedInfo }) {
@@ -107,7 +107,7 @@ function ContentDragPreview({ value, pickedInfo }) {
   );
 }
 
-function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
+function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, pageForMissingMenu }) {
   const navigate = useNavigate();
   const {
     sections, setSections, flatItems, reading, error, readError, canEditList, listMetadata,
@@ -193,12 +193,27 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
   );
 
   const loadFolder = useCallback(afterSave => {
-    // A failed read shows as the read error (readError); it never moves the page.
+    // A failed read shows as the read error (readError). Only a missing menu can move the page (below).
     if (type && listName) return fetchList(afterSave).catch(() => {});
   }, [type, listName, fetchList]);
   useEffect(() => { loadFolder(false); }, [loadFolder]);
   const retryRead = () => loadFolder(readError?.afterSave);
   const { regionProps, retry } = useRetryRegion(retryRead, reading);
+
+  // An old address of a menu that is an agenda now goes to that agenda. The error stays when there is none.
+  const menuMissing = type === 'menus' && !readError?.afterSave && readError?.error.status === 404;
+  useEffect(() => {
+    if (!menuMissing || !pageForMissingMenu) return undefined;
+    const lookup = new AbortController();
+    pageForMissingMenu(listName, { signal: lookup.signal }).then(page => {
+      if (!page || lookup.signal.aborted) return;
+      mutationLog().info('lists.menu_moved', { listName, page });
+      navigate(page, { replace: true });
+    }).catch(err => {
+      if (!lookup.signal.aborted) mutationLog().warn('lists.menu_moved.lookup_failed', { listName, message: err.message });
+    });
+    return () => lookup.abort();
+  }, [menuMissing, pageForMissingMenu, listName, navigate]);
   const settingsRead = { error: readError, loading: reading, retry: retryRead };
 
   // Filter items by search query
@@ -610,8 +625,7 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
       >
         <div className="sections-scroll" role="region" aria-label="List contents" {...regionProps}>
           <ListReadError error={readError} reading={reading} onRetry={retry}
-            recoveryUrl={type === 'menus' && !readError?.afterSave && readError?.error.status === 404
-              ? agendasIndexUrl : undefined} />
+            missing={menuMissing} recoveryUrl={menuMissing ? agendasIndexUrl : undefined} />
           <div inert={readError || pending.structural ? '' : undefined} onBlurCapture={event => {
             // Suspending the controls blurs an active inline editor. Keep its
             // draft until the snapshot recovers and the user finishes editing.
