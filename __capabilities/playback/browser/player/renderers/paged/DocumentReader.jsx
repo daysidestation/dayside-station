@@ -139,7 +139,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const at = page == null ? -1 : Math.max(0, groupOf(groups, page));
   const pagesShown = at >= 0 ? groups[at] ?? [] : [];
   const firstShown = pagesShown[0] ?? null;
-  useReadingActivity({ workId: contentId, page: firstShown ?? undefined });
+  useReadingActivity({ workId: contentId, page: firstShown ?? undefined, pageCount });
 
   const inOrder = (group) => (rtl ? [...group].reverse() : group);
   const sizesOf = (group) => drawnSizes(inOrder(group).map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, view.fit);

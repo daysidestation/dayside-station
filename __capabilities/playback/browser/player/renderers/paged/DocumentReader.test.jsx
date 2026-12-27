@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentReader from './DocumentReader.jsx';
+import { useReadingActivity } from '../../useReadingActivity.js';
 
 let box = { width: 1080, height: 1920 };
 vi.mock('./useBoxSize.js', () => ({ useBoxSize: () => [() => {}, box, null] }));
@@ -285,6 +286,11 @@ describe('DocumentReader: a place, a pinch and a bad image', () => {
     point('pointerup', 2, 640); point('pointermove', 1, 400); point('pointerup', 1, 300);
     expect(spread.style.transform).toContain('scale(1.5)');
     expect(shown()).toEqual([3]);
+  });
+
+  it('reports the page and how many there are', async () => {
+    await mount({ page: 3 });
+    expect(useReadingActivity.mock.lastCall[0]).toEqual({ workId: 'komga:book', page: 3, pageCount: 6 });
   });
 
   it('tries a page again when it is turned back to', async () => {

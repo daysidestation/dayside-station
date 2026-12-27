@@ -2,13 +2,13 @@ import { useMemo } from 'react';
 import { mountId, useDeviceActivity } from '../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 
 const ordinal = n => Number.isSafeInteger(n) && n > 0;
-export function useReadingActivity({ workId, contentId, chapter, verse, page, narrator, clock, paused, complete }) {
+export function useReadingActivity({ workId, contentId, chapter, verse, page, pageCount, narrator, clock, paused, complete }) {
   const id = useMemo(mountId, [workId]);
   const phase = complete ? 'complete' : paused ? 'paused' : 'reading';
   const transitionedAt = useMemo(() => Date.now(), [id, phase]);
   const progress = [];
   if (ordinal(page)) progress.push({ key: 'page', kind: 'pages', direction: 'up', unit: 'pages',
-    current: page, advancing: false, rate: 0 });
+    current: page, advancing: false, rate: 0, ...(ordinal(pageCount) && pageCount >= page && { total: pageCount }) });
   if (clock && Number.isFinite(clock.currentTime) && clock.currentTime >= 0) {
     const advancing = !paused && !complete;
     progress.push({ key: 'audio', kind: 'elapsed', direction: 'up', unit: 'seconds',
