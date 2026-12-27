@@ -175,7 +175,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `app.running` | appId | mode while mounted |
 | `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
 | `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
-| `piano.studio` | recording (boolean) | elapsedSeconds while mounted |
+| `piano.studio` | recording (boolean) | None. A recording's length is its progress |
 | `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, round (ordinal), timerSeconds, participants (text array), turn, scores (finite number array) per run |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |

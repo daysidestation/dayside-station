@@ -15,7 +15,7 @@ const renderers = {
   'game.session@1': p => p.title,
   'agenda.session@1': (p, label) => joinParts([label, p.step]),
   'art.display@1': (p, label) => joinParts([p.title ?? label, p.artist]),
-  'media.slideshow@1': (p, label) => joinParts([p.title ?? label, p.ordinal && p.count ? p.ordinal + '/' + p.count : null]),
+  'media.slideshow@1': (p, label) => p.title ?? label,
 };
 
 /** What an activity is, in a few words. Every browser view of another device says it with these. */
