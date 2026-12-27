@@ -53,10 +53,7 @@ export function placeChange(editing) {
 
 /** This person's place as the household's own list has it, or null where the server has no such route. */
 export function placeOf(data, editing) {
-  const person = editing?.membership?.people.find(row => row.id === data.id);
-  if (!person) return null;
-  const handedOver = editing.done?.kind === 'handover';
-  return handedOver && editing.done.personId === person.id ? 'owner' : person.membership;
+  return editing?.membership?.people.find(row => row.id === data.id)?.membership ?? null;
 }
 
 /**

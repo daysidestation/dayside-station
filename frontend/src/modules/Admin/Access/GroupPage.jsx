@@ -167,7 +167,7 @@ function OneGroup({ id }) {
   }, [wanted, settled]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = policyChange(editing, { nameFor: nameOf });
   const pending = !change.dock && members.count > 0;
-  const dock = pending ? { state: 'pending', count: members.count, onCancel: members.clear,
+  const dock = pending ? { state: 'pending', count: members.count, blocked: lockWord(lock), onCancel: members.clear,
     onReview: () => editing.review({ kind: 'saveGroup', group: { id, personIds: members.chosen } }) }
     : editing.failure?.kind === 'stale' && members.count > 0 ? { ...change.dock, text: GROUP.kept } : change.dock;
   return <EntityPage kind="group" id={id} resource={resource} dock={<ReviewDock change={dock} />}
@@ -182,7 +182,7 @@ function OneGroup({ id }) {
       <MadeOf policy={policy} group={data} editing={editing} edit={edit} />
       <div className={edit ? undefined : 'access__beside'}>
         <Gives policy={policy} group={data} />
-        <WhoHas policy={policy} group={data} edit={edit} chosen={members.chosen} onChange={members.choose} disabled={editing.held} />
+        <WhoHas policy={policy} group={data} edit={edit} chosen={members.chosen} onChange={members.choose} disabled={editing.held || Boolean(lock)} />
       </div>
       <RefusalsFor kind="group" id={id} model={model} published={editing.published?.revision ?? null} />
       <EntityChanges kind="group" id={id} />
@@ -228,7 +228,7 @@ export function NewGroupPage() {
   const change = policyChange(undoing ? editing : flow, { nameFor: nameOf });
   const reviewing = flow.preview && !undoing ? { ...change.dock, when: <>{change.dock.when}{flow.roleId && <p className="access__review-detail">{GROUP.twoSteps}</p>}</> } : change.dock;
   const dock = reviewing ? (flow.failure?.kind === 'stale' && !undoing ? { ...reviewing, text: GROUP.kept } : reviewing)
-    : over || undoing ? null : { state: 'pending', label: GROUP.aNew, blocked: !id ? GROUP.needsName : taken && GROUP.needsAnother,
+    : over || undoing ? null : { state: 'pending', label: GROUP.aNew, blocked: lockWord(editing.lock) || (!id ? GROUP.needsName : taken && GROUP.needsAnother),
       onReview: () => flow.create({ id, personIds: draft.personIds, roleId: draft.roleId }), onCancel: () => navigate(LIST_PATH.person) };
   const blocked = flow.held || Boolean(editing.lock);
   const undone = Boolean(editing.published);
@@ -248,7 +248,7 @@ export function NewGroupPage() {
           <Link to={linkTo({ kind: 'group', id: flow.id })}>{GROUP.open}</Link></p>}
         {over && <p className="access__decides"><Button size="xs" variant="default" disabled={Boolean(dock) || flow.at === 'unsure'}
           onClick={() => { flow.cancel(); editing.dismiss(); setDraft(EMPTY); }}>{GROUP.another}</Button></p>}
-        {policy && !editing.lock && !over && <>
+        {policy && (!editing.lock || editing.lock.kept) && !over && <>
           <Section title={HEADING.madeOf}>
             <div className="access__form access__form--role">
               <TextInput label={GROUP.name} placeholder={GROUP.namePlaceholder} value={draft.name} required disabled={blocked} error={taken}
@@ -263,7 +263,7 @@ export function NewGroupPage() {
           </Section>
         </>}
         {flow.outcome && <Unfinished flow={flow} policy={policy} />}
-        {!editing.lock && <ReviewDock change={dock} />}
+        {(!editing.lock || editing.lock.kept) && <ReviewDock change={dock} />}
       </>}
     </div>
   </div>;

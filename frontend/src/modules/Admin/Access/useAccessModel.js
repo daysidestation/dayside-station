@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ACCESS_API, apiPathFor } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
@@ -25,18 +25,12 @@ export function useSummaryRead(enabled = true) {
 
 /**
  * The summary: mode, counts, what is unchecked, and the index of people, screens, services and roles.
- * One read serves the frame and its pages. A page opened later has it read again, and is given nothing
- * from before until that is answered.
+ * One read serves the frame and its pages; the frame decides when it is asked again.
  */
 export function useAccessModel() {
-  const { summary, opened } = useAccessShell();
+  const { summary } = useAccessShell();
   const own = useSummaryRead(!summary);
-  const [before] = useState(() => (summary && opened.current ? { data: summary.data, error: summary.error } : null));
-  useEffect(() => { if (before) summary.reload(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!summary) return own;
-  if (!before || summary.data !== before.data) return summary;
-  const error = summary.error === before.error ? null : summary.error;
-  return { ...summary, data: null, loading: !error, error };
+  return summary ?? own;
 }
 
 /**

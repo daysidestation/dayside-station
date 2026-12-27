@@ -36,7 +36,10 @@ export function useNewGroup(editing) {
   const ask = (candidate, revision, householdId) => askPolicy('preview', { revision, candidate: { ...candidate, householdId } });
   const give = (roleId, subject) => ({ kind: 'assign', assignment: { id: newAssignmentId(), roleId, subject, resource: null } });
 
-  function failed(failure) {
+  async function failed(failure) {
+    const mine = turn.current;
+    await editing.lockIfRefused(failure);
+    if (mine !== turn.current) return;
     setState({ at: 'failed', failure });
     if (failure.kind === 'stale' || failure.kind === 'off') editing.reload();
   }
@@ -48,12 +51,12 @@ export function useNewGroup(editing) {
     setState({ at: 'asking' });
     const group = await ask({ kind: 'saveGroup', group: { id, personIds } }, revision, householdId);
     if (mine !== turn.current) return;
-    if (group.failure) { failed(group.failure); return; }
+    if (group.failure) { await failed(group.failure); return; }
     const changes = [];
     for (const personId of roleId ? personIds : []) {
       const given = await ask(give(roleId, { kind: 'person', id: personId }), revision, householdId);
       if (mine !== turn.current) return;
-      if (given.failure) { failed(given.failure); return; }
+      if (given.failure) { await failed(given.failure); return; }
       changes.push(...given.result.changes ?? []);
     }
     setState({ at: 'review', id, roleId, digest: group.result.digest, preview: {
@@ -104,7 +107,7 @@ export function useNewGroup(editing) {
     setState({ ...state, at: 'publishing' });
     const saved = await askPolicy('activate', { revision: preview.revision, digest });
     if (saved.failure?.kind === 'unreachable') await settle(state);
-    else if (saved.failure) failed(saved.failure);
+    else if (saved.failure) await failed(saved.failure);
     else if (roleId) await giveRole(state, saved.result.revision);
     else finished({ id, preview, roleId }, saved.result.revision);
   });

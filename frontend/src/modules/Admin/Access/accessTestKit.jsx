@@ -35,7 +35,8 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
 /** What the frame tells of a save, for a page that a spec shows without the frame. */
 function Saves({ children }) {
   const [saves, setSaves] = useState(0);
-  const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1) }), [saves]);
+  const [left, setLeft] = useState(false);
+  const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1), left, leave: () => setLeft(true) }), [saves, left]);
   return <Shell.Provider value={shell}>{children}</Shell.Provider>;
 }
 

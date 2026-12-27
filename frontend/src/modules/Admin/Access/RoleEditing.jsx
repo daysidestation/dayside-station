@@ -5,7 +5,7 @@ import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
-import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
+import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -91,7 +91,7 @@ export function draftChange(state, editing, { creating = false } = {}) {
   const policy = policyChange(editing);
   if (policy.dock || !state.draft) return policy;
   if (!creating && !state.count) return policy;
-  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: ROLE_EDIT.aNewRole } : { count: state.count }), blocked: state.blocked,
+  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: ROLE_EDIT.aNewRole } : { count: state.count }), blocked: lockWord(editing.lock) || state.blocked,
     onReview: state.review, onCancel: creating ? state.leave : () => state.setDraft(state.stored) } };
 }
 
@@ -220,11 +220,11 @@ export function NewRolePage() {
       </header>
       {editing.loading ? <LoadingState label={COMMON.thing.policy} rows={4} /> : <>
         <EditingLock editing={editing} />
-        {!madeId && policy && !editing.lock && <>
+        {!madeId && policy && (!editing.lock || editing.lock.kept) && <>
           <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
           <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} />
         </>}
-        <ReviewDock change={editing.lock ? null : change.dock} />
+        <ReviewDock change={editing.lock && !editing.lock.kept ? null : change.dock} />
       </>}
     </div>
   </div>;

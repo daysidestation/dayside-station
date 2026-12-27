@@ -154,7 +154,7 @@ export function AccessBar({ model }) {
     <NativeSelect className="access-bar__picker" size="xs" aria-label={BAR.picker} value={current?.to ?? ''}
       data={[...(current ? [] : [{ value: '', label: OVERVIEW.title }]), ...FLAT.map(entry => ({ value: entry.to, label: entry.label }))]}
       onChange={event => { if (event.currentTarget.value) navigate(event.currentTarget.value); }} />
-    <SearchBox />
+    <SearchBox key={pathname} />
     <ModeMenu model={model} />
   </div>;
 }
@@ -195,6 +195,7 @@ function useCrumbs() {
   useBreadcrumbLabel(NEW_GROUP_PATH, GROUP.new);
 }
 
+const SUMMARY_KEPT_MS = 60_000;
 /**
  * The frame every Access page sits in. An older address of the Overview
  * (`?kind=…`, `#access-not-checked`) is sent on to the page that holds it now.
@@ -205,12 +206,21 @@ export default function AccessLayout() {
   const nameOf = useNames(model.data);
   useCrumbs();
   const { data, loading, error, reload } = model;
-  const opened = useRef(false);
-  useEffect(() => { opened.current = true; }, []);
   const [saves, setSaves] = useState(0);
+  const [left, setLeft] = useState(false);
+  const leave = useCallback(() => setLeft(true), []);
+  // Pages opened one after another share the read. One that failed, or is older than a minute, is asked again on the next move.
+  const readAt = useRef(Date.now());
+  useEffect(() => { readAt.current = Date.now(); }, [data]);
+  const at = useRef(location.pathname);
+  useEffect(() => {
+    if (at.current === location.pathname) return;
+    at.current = location.pathname;
+    if (!left && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
-  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, opened, saves, saved }),
-    [data, loading, error, reload, nameOf, saves, saved]);
+  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, saves, saved, left, leave }),
+    [data, loading, error, reload, nameOf, saves, saved, left, leave]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
@@ -223,7 +233,8 @@ export default function AccessLayout() {
       <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
         {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
         {treed && <TreePaneFor treed={treed} />}
-        <div className="access-shell__page"><Outlet /></div>
+        {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
+        <div key={location.pathname} className="access-shell__page"><Outlet /></div>
       </div>
     </div>
   </Shell.Provider>;

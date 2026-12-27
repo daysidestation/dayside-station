@@ -30,6 +30,11 @@ function failureOf(status, code) {
   return { kind, text: REVIEW.failed[kind] };
 }
 
+/** Whether this sign-in may still read the policy, asked without touching what is on screen: 401, 403, or null when it may or nobody can say. */
+async function refusedNow() {
+  try { const { status } = await daysideApiResponse(ACCESS_API); return status === 401 || status === 403 ? status : null; } catch { return null; }
+}
+
 /** A new assignment's id. The server keeps it, and Remove names it. */
 export const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
 
@@ -53,16 +58,26 @@ export async function askPolicy(route, body) {
  */
 export function usePolicyEditing({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
-  const { saved } = useAccessShell();
+  const { saved, left } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [published, setPublished] = useState(null);
+  const [refused, setRefused] = useState(null);
   const stamp = data ? `${data.householdId}:${data.revision}` : null;
   const live = useRef(stamp);
   live.current = stamp;
   const turn = useRef(0);
   useEffect(() => () => { turn.current += 1; }, []);
+
+  /**
+   * Locks the editor when a refused change means that this sign-in may change nothing any more. The server
+   * answers 403 for one change it does not allow too, so the policy's own read tells the two apart.
+   */
+  async function lockIfRefused(failed) {
+    if (failed?.kind === 'signedOut') setRefused(401);
+    else if (failed?.kind === 'refused') setRefused(await refusedNow());
+  }
 
   async function send(route, body) {
     const mine = ++turn.current;
@@ -73,6 +88,8 @@ export function usePolicyEditing({ enabled = true } = {}) {
     const { result, failure: failed } = await askPolicy(route, body);
     // Saved is saved, though this page was left meanwhile: the frame is still there.
     if (route === 'activate' && result) saved();
+    if (mine !== turn.current) return null;
+    if (failed) await lockIfRefused(failed);
     if (mine !== turn.current) return null;
     setBusy(false);
     // A preview of a policy that has since been read again describes nothing on screen. A publish is reported whatever else moved.
@@ -88,14 +105,27 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const current = preview && data && preview.revision === data.revision && preview.householdId === data.householdId ? preview : null;
   // After a publish the policy on screen is one revision behind until it has been read again. A change started from it would be refused as stale.
   const settling = Boolean(published && data && data.revision < published.revision);
+  const lock = lockOf({ data, error }) ?? (left ? { reason: 'signedOut', text: REVIEW.lock.left }
+    // `kept`: what was typed stays on screen, and Retry opens it again once this sign-in may change it.
+    : refused ? { reason: refused === 401 ? 'signedOut' : 'refused', kept: true, retry: true, text: refused === 401 ? REVIEW.lock.ended : REVIEW.lock.noLonger } : null);
+  /** Reads the policy again. While refused it asks first, so a second refusal does not take what was typed off the screen. */
+  async function again() {
+    if (refused) {
+      const status = await refusedNow();
+      setRefused(status);
+      if (status) return;
+      setFailure(null);
+    }
+    reload();
+  }
   return {
-    policy: data ?? null, loading: loading && !data, lock: lockOf({ data, error }), reload,
+    policy: data ?? null, loading: loading && !data, lock, reload: again, lockIfRefused,
     preview: current, busy, failure, published,
     /** True when a control should not start another change. */
     held: busy || Boolean(current) || settling,
     /** Asks the server what a change would do. Nothing is saved. */
     async review(candidate, about = null) {
-      if (!data || settling) return;
+      if (!data || settling || lock) return;
       setPreview(null);
       const result = await send('preview', { revision: data.revision, candidate: { ...candidate, householdId: data.householdId } });
       if (result) setPreview({ ...result, candidate, about, revision: data.revision, householdId: data.householdId });

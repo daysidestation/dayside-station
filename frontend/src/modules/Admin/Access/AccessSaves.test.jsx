@@ -376,3 +376,115 @@ it('reads the policy once after a change published on the history page itself', 
   await settle(LONG);
   expect(asked(POLICY)).toBe(reads + 1);
 });
+
+const placeNow = () => document.querySelector('.access-through__row--place .access-through__name').textContent;
+
+it('shows a new place on the page as soon as it is saved, before anything is read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const never = () => new Promise(() => {});
+  for (const path of [MODEL, POLICY, `${POLICY}/membership`, `${POLICY}/principals/person/adult-three?sources=branch`]) forced[path] = never;
+  await click(button('Publish'));
+  expect(placeNow()).toBe('Administrator');
+});
+
+it('goes by the household’s own list once that is read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const old = structuredClone(answer(`${POLICY}/membership`).body);
+  forced[`${POLICY}/membership`] = () => structuredClone(old);
+  await click(button('Publish'));
+  expect(placeNow()).toBe('Member');
+});
+
+it('after a handover offers no Edit, shows no old places beside the page, and says to sign in again', async () => {
+  await open('/admin/access/person/adult-two');
+  expect(inPane('People', 'adult-one')).toContain('Owner');
+  await click(button('Edit'));
+  await click(button('Hand over ownership'));
+  await click(button('Hand over'));
+  await click(button('Hand over'));
+  expect(placeNow()).toBe('Owner');
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(pane('People').queryByText(/^(Owner|Administrator|Member)$/)).toBeNull();
+  expect(pane('People').getByRole('link', { name: 'Sign in again' })).toBeTruthy();
+});
+
+/** Refuses what the editors send. `reads` is what the policy's own read answers after that. */
+function refuse(status, reads = status) {
+  const real = respond.getMockImplementation();
+  respond.mockImplementation(async (path, init) => {
+    if (/\/(preview|activate)$/.test(path)) return new Response(JSON.stringify({ code: 'forbidden' }), { status });
+    return path === POLICY && reads !== 200 ? new Response('{}', { status: reads }) : real(path, init);
+  });
+  return () => respond.mockImplementation(real);
+}
+const nameField = () => screen.getByRole('textbox', { name: /^Name/ });
+const typeName = async name => { await act(async () => { fireEvent.change(nameField(), { target: { value: name } }); }); };
+
+it.each([['role', 401], ['role', 403], ['group', 401], ['group', 403]])('locks a new %s after a %i and keeps what was typed, until this sign-in may change it again', async (kind, status) => {
+  await open(`/admin/access/${kind}s/new`);
+  await typeName('Garden crew');
+  const allow = refuse(status);
+  await click(button('Review'));
+  expect(screen.getAllByText(status === 401 ? /sign-in has ended/ : /This sign-in cannot/).length).toBeGreaterThan(0);
+  expect(nameField().value).toBe('Garden crew');
+  expect(nameField().disabled).toBe(true);
+  await click(button('Close'));
+  expect(button('Review').disabled).toBe(true);
+  expect(screen.getByRole('group', { name: 'Changes not yet published' }).textContent).toContain(status === 401 ? 'Signed out' : 'Administrators only');
+  await click(button('Retry'));
+  expect(nameField().disabled).toBe(true);
+  allow();
+  await click(button('Retry'));
+  expect(nameField().value).toBe('Garden crew');
+  expect(nameField().disabled).toBe(false);
+  expect(button('Review').disabled).toBe(false);
+});
+
+it('locks a new role when its publish is refused, and keeps what was typed', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Gardener');
+  await click(button('Review'));
+  refuse(403);
+  await click(button('Publish'));
+  expect(nameField().value).toBe('Gardener');
+  expect(nameField().disabled).toBe(true);
+});
+
+it('does not lock the editor when only the one change is refused', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Gardener');
+  refuse(403, 200);
+  await click(button('Review'));
+  await click(button('Close'));
+  expect(nameField().value).toBe('Gardener');
+  expect(nameField().disabled).toBe(false);
+  expect(button('Review').disabled).toBe(false);
+});
+
+it.each([401, 403])('offers no change of a person any more once a change of place answers %i', async status => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(status);
+  forced[`${POLICY}/membership`] = () => { throw refusal(status); };
+  await click(button('Make an administrator'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Nothing was changed/);
+  expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
+  expect(button('Remove role helper').disabled).toBe(true);
+});
+
+it('carries nothing published on one person’s page to the next, and empties the search', async () => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  expect(screen.getByText(/is now an administrator/)).toBeTruthy();
+  const search = () => screen.getByRole('searchbox', { name: 'Search access' });
+  fireEvent.change(search(), { target: { value: 'adult' } });
+  await click(pane('People').getAllByRole('link').find(link => link.getAttribute('href').endsWith('/adult-two')));
+  expect(at()).toBe('/admin/access/person/adult-two');
+  expect(screen.queryByText(/is now an administrator/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(search().value).toBe('');
+});

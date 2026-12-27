@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 /**
- * `summary` is the frame's read of the model, with `opened` true once the frame stands: `useAccessModel` shares it.
+ * `summary` is the frame's read of the model: `useAccessModel` shares it.
  * `saved()` is called once by whoever saved something: the summary is read again, and `saves` counts it for the parts that follow.
+ * `leave()` is called once the ownership was handed over: `left` is true from then on, and this sign-in reads and changes nothing more.
  */
-export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null, summary: null, opened: { current: false }, saves: 0, saved() {} });
+export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null, summary: null, saves: 0, saved() {}, left: false, leave() {} });
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
 export const useAccessShell = () => useContext(Shell);
 /** The display name of a person, screen or service, or null when there is none and the id is what there is to show. */
