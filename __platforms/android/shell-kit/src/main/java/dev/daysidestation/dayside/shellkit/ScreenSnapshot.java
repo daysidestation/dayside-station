@@ -151,6 +151,8 @@ public final class ScreenSnapshot {
     public boolean stateGiven;
     /** The snapshot said where playback is ({@code position} a number). */
     public boolean positionGiven;
+    /** The page of the document open there ({@code reading.page}); 0 when none is. */
+    public int page;
     /** The newest note the screen shows ("Paused by Phone"), or empty. */
     public final String note;
     /** The newest note's kind ("replaced", "paused"…) and the session's origin kind ("routine", "device"…); "" when absent. */
@@ -294,6 +296,8 @@ public final class ScreenSnapshot {
         parsed.stateGiven = !snap.optString("state", "").isEmpty();
         // An older hub sends a null position: no bar then, never one at 0 (DeviceTileModel).
         parsed.positionGiven = snap.opt("position") instanceof Number;
+        JSONObject reading = snap.optJSONObject("reading");
+        parsed.page = reading == null ? 0 : Math.max(0, reading.optInt("page", 0));
         parsed.rate = rate > 0 && !Double.isNaN(rate) && !Double.isInfinite(rate) ? (float) rate : -1f;
         return parsed;
     }

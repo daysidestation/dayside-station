@@ -6731,7 +6731,8 @@ public class NowPlayingActivity extends Activity {
         boolean connected = c != null && c.isConnected();
         boolean hasItem = connected && c.getMediaItemCount() > 0;
         DeviceSurface.Kind kind = deviceKind();
-        String doing = DeviceSurface.reachLine(kind, remoteReach, connected, hasItem, active(c), starting != null);
+        String doing = hasItem && starting == null && remoteReading != null ? remoteReading.pageSaid()
+                : DeviceSurface.reachLine(kind, remoteReach, connected, hasItem, active(c), starting != null);
         viewChip.set(icon, chip, NowPlayingFrame.viewSpoken(id, name) + ", " + doing);
         // Move (phone 374): the cast icon on every view, this phone's included; a tap opens Move to….
         whereButton.setImageResource(R.drawable.dayside_np_cast);

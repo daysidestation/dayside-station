@@ -9,6 +9,7 @@ package dev.daysidestation.dayside.shellkit;
  * <li>A status to say ("Off", "Status unavailable"): the icon, the name, the status.</li>
  * <li>Playing or paused: the item's thumbnail in the icon's box, the name, a hairline progress bar when the
  *     duration is known (none otherwise: never a made-up bar), and the title (" · paused" when paused).</li>
+ * <li>A document open: the same, with the page before the title ("Page 91 · August 2010").</li>
  * </ul>
  *
  * <p>Screens and speakers send the same fleet session shape (home's HubFleetBridge maps a hub lane into it):
@@ -27,6 +28,8 @@ public final class DeviceTileModel {
         public final long receivedAtMs;
         /** The playback rate; 1 when unknown. */
         public final float rate;
+        /** The page shown when the item is a document, which neither plays nor pauses; 0 for anything else. */
+        public int page;
 
         public NowPlaying(String thumbnail, String title, long positionMs, long durationMs, boolean playing, long receivedAtMs, float rate) {
             this.thumbnail = thumbnail == null ? "" : thumbnail;
@@ -36,6 +39,11 @@ public final class DeviceTileModel {
             this.playing = playing;
             this.receivedAtMs = receivedAtMs;
             this.rate = rate > 0 && !Float.isNaN(rate) && !Float.isInfinite(rate) ? rate : 1f;
+        }
+
+        public NowPlaying onPage(int page) {
+            this.page = Math.max(0, page);
+            return this;
         }
     }
 
@@ -64,6 +72,7 @@ public final class DeviceTileModel {
     /** The title playing (" · paused" when paused; "Playing" or "Paused" with no title), else the status, else "". */
     public String secondLine() {
         if (now == null) return status;
+        if (now.page > 0) return "Page " + now.page + (now.title.isEmpty() ? "" : " · " + now.title);
         if (now.title.isEmpty()) return now.playing ? "Playing" : "Paused";
         return now.playing ? now.title : now.title + " · paused";
     }

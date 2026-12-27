@@ -23,6 +23,11 @@ public class DeviceTileModelTest {
         assertEquals("Off", DeviceTileModel.status("Garage", "Off").secondLine());
     }
 
+    @Test public void aDocumentSaysItsPageAndIsNeverPaused() {
+        assertEquals("Page 91 · Blue in Green", DeviceTileModel.playing("Mac", now(-1, -1, false, 0).onPage(91)).secondLine());
+        assertEquals("Mac, Page 91 · Blue in Green", DeviceTileModel.playing("Mac", now(-1, -1, false, 0).onPage(91)).spoken());
+    }
+
     @Test public void aPlayingTileHasItsThumbnailBarAndTitle() {
         DeviceTileModel m = DeviceTileModel.playing("Office TV", now(60_000, 240_000, true, 1000));
         assertTrue(m.showsThumbnail());

@@ -46,6 +46,12 @@ public class DeviceStateTest {
         assertEquals(false, DeviceState.ASLEEP.dimmed());
     }
 
+    @Test public void anOpenDocumentSaysItsPage() throws Exception {
+        JSONObject open = snap("paused", true).put("reading", new JSONObject().put("page", 91));
+        JSONObject reply = new JSONObject().put("status", 200).put("snapshot", open);
+        assertEquals("Page 91 · Flows", new DeviceState.Card("Mac", false).render(reply, "", false, 100).secondLine());
+    }
+
     @Test public void revokedActivityRestoresLegacyTileAfterFailedCheck() throws Exception {
         JSONObject failed = new JSONObject().put("status",500);
         for (String state : new String[]{"playing","paused"}) {

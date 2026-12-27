@@ -145,7 +145,7 @@ public final class TargetPicker {
                 ScreenSnapshot.Entry now = snap.currentEntry();
                 if (now == null) return DeviceTileModel.idle(name);
                 return DeviceTileModel.playing(name, new DeviceTileModel.NowPlaying(now.thumbnail, now.title,
-                        snap.positionGiven ? snap.positionMs : -1, now.durationMs, "playing".equals(snap.state), receivedAt, snap.rate));
+                        snap.positionGiven ? snap.positionMs : -1, now.durationMs, "playing".equals(snap.state), receivedAt, snap.rate).onPage(snap.page));
             }
             default: return DeviceTileModel.status(name, "Can't check");
         }

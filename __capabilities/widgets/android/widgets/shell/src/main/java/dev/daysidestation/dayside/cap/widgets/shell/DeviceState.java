@@ -93,9 +93,11 @@ enum DeviceState {
             long positionMs = pos instanceof Number ? Math.round(((Number) pos).doubleValue() * 1000) : -1;
             long durationMs = dur instanceof Number && ((Number) dur).doubleValue() > 0 ? Math.round(((Number) dur).doubleValue() * 1000) : -1;
             JSONObject config = snapshot.optJSONObject("config");
+            JSONObject reading = snapshot.optJSONObject("reading");
             float rate = config == null ? 1f : (float) config.optDouble("playbackRate", 1);
             return DeviceTileModel.playing(name,new DeviceTileModel.NowPlaying(item.optString("thumbnail",""),
-                    item.optString("title",""),positionMs,durationMs,state == PLAYING,receivedAt,rate));
+                    item.optString("title",""),positionMs,durationMs,state == PLAYING,receivedAt,rate)
+                    .onPage(reading == null ? 0 : reading.optInt("page",0)));
         }
     }
 
