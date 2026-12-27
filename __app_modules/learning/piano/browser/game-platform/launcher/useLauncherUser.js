@@ -63,6 +63,9 @@ const writeStored = (entry) => {
  */
 export function useLauncherUser(checkpoint = null) {
   const [users, setUsers] = useState([]);
+  const [rosterStatus, setRosterStatus] = useState('loading');
+  const [request, setRequest] = useState(0);
+  const retryRoster = useCallback(() => setRequest(value => value + 1), []);
   const [stored, setStored] = useState(() => checkpoint
     ? { id: checkpoint.learnerId, studyDate: checkpoint.studyDay }
     : readStored());
@@ -70,11 +73,14 @@ export function useLauncherUser(checkpoint = null) {
 
   useEffect(() => {
     let cancelled = false;
-    DaysideAPI('api/v1/piano/users')
+    let timer;
+    setRosterStatus('loading');
+    const load = retry => DaysideAPI('api/v1/piano/users')
       .then((res) => {
         if (cancelled) return;
         const roster = Array.isArray(res) ? res : res?.users ?? [];
         setUsers(roster);
+        setRosterStatus(roster.length ? 'ready' : 'empty');
         // A remembered id that is no longer on the roster is worse than none —
         // it files results under someone who does not exist.
         setStored((prev) => (
@@ -82,11 +88,15 @@ export function useLauncherUser(checkpoint = null) {
         ));
       })
       .catch((err) => {
+        if (cancelled) return;
+        setRosterStatus('failed');
+        if (retry) timer = setTimeout(() => load(false), 2000);
         getLogger().child({ component: 'piano-launcher' })
           .warn('launcher.roster-failed', { error: err.message });
       });
-    return () => { cancelled = true; };
-  }, []);
+    load(true);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [request]);
 
   const openPicker = useCallback(() => setPickerOpen(true), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
@@ -109,7 +119,7 @@ export function useLauncherUser(checkpoint = null) {
   );
 
   return {
-    users, currentUser: stored.id, identityStale,
+    users, currentUser: stored.id, identityStale, rosterStatus, retryRoster,
     pickerOpen, openPicker, closePicker, pickUser,
   };
 }

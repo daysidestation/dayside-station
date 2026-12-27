@@ -27,15 +27,20 @@ export function usePianoConfig() {
   // The household zone, served beside the file. Learn reads the study day on it.
   const [timezone, setTimezone] = useState(null);
   const pianoConfigRef = useRef(null);
+  const [configFailed, setConfigFailed] = useState(false);
+  const [request, setRequest] = useState(0);
+  const retryConfig = () => setRequest(value => value + 1);
 
   useEffect(() => {
     let cancelled = false;
+    setConfigFailed(false);
 
     const fetchGamesConfig = async (attempt = 0) => {
       try {
         const pianoAppConfig = await DaysideAPI('api/v1/piano/display-config');
         const gamesC = pianoAppConfig?.parsed?.games ?? null;
         if (!cancelled) {
+          setConfigFailed(!pianoAppConfig?.parsed);
           setGamesConfig(gamesC); setAppConfig(pianoAppConfig?.parsed ?? null);
           setTimezone(typeof pianoAppConfig?.householdTimezone === 'string' ? pianoAppConfig.householdTimezone : null);
         }
@@ -54,7 +59,8 @@ export function usePianoConfig() {
     const initPiano = async () => {
       try {
         const pianoConfig = await fetchGamesConfig();
-        if (cancelled || !pianoConfig) return;
+        if (cancelled) return;
+        if (!pianoConfig) { setConfigFailed(true); return; }
         pianoConfigRef.current = pianoConfig;
         setDeviceConfig(pianoConfig);
 
@@ -81,12 +87,13 @@ export function usePianoConfig() {
     return () => {
       cancelled = true;
       const config = pianoConfigRef.current;
+      pianoConfigRef.current = null;
       if (config?.on_close) {
         DaysideAPI(`/api/v1/home/ha/script/${config.on_close}`, {}, 'POST')
           .catch(err => logger.warn('ha.on-close-failed', { error: err.message }));
       }
     };
-  }, [logger]);
+  }, [logger, request]);
 
-  return { gamesConfig, deviceConfig, appConfig, timezone };
+  return { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig };
 }

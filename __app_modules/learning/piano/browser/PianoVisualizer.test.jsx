@@ -801,3 +801,22 @@ describe('PianoVisualizer: the day\'s game time, the same allowance as the table
     expect(gameProps.activeNotes.size).toBe(0);
   });
 });
+
+it('offers keyboard retry and explicit exit on an empty paired roster', async () => {
+  const { PairedPracticeContext } = await import('./PianoKiosk/modes/SheetMusic/pairedPracticeClient.js');
+  const practice = { current: () => true, exit: vi.fn(async () => {}) };
+  appConfig = {};
+  launcherState.activeGameId = 'sheet-music';
+  launcherUserState.rosterStatus = 'empty';
+  launcherUserState.retryRoster = vi.fn();
+  const view = render(<PairedPracticeContext.Provider value={practice}>
+    <PianoVisualizer />
+  </PairedPracticeContext.Provider>);
+  expect(view.getByRole('status').textContent).toMatch(/No piano profiles.*C4.*D4/);
+  const play = note => selectionArgs.onSelect(selectionArgs.slots.find(slot => slot.note === note).item);
+  act(() => play(60));
+  expect(launcherUserState.retryRoster).toHaveBeenCalledTimes(1);
+  await act(async () => play(62));
+  expect(practice.exit).toHaveBeenCalledTimes(1);
+  expect(launcherState.exitGame).toHaveBeenCalled();
+});

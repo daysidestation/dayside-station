@@ -44,14 +44,17 @@ function exercise(drill) {
   return out;
 }
 
-function following(checkpoint, { recommended: task, baseBpm }) {
+function following(checkpoint, { recommended: task, baseBpm }, passed) {
   const prior = checkpoint.drill;
+  const sameStep = task && task.key === prior.task?.key && task.passageId === prior.passage;
+  const misses = Number.isSafeInteger(prior.retry?.count) ? prior.retry.count : 0;
+  const count = sameStep && !passed ? misses + 1 : 0;
   const bpm = task?.tempoPercent && baseBpm ? Math.round(baseBpm * task.tempoPercent / 100) : null;
   const drill = task ? exercise({
     scoreId: task.scoreId, revision: task.fingerprint, passage: task.passageId, hands: task.parts,
     mode: task.mode, bpm, rung: task.skill, tempoPercent: task.tempoPercent,
     countIn: prior.countIn ?? null, metronome: prior.metronome ?? null,
-    retry: { depth: task.depth, reason: task.reason ?? null }, task,
+    retry: { count, depth: task.depth, reason: task.reason ?? null }, task,
   }) : null;
   return { ...checkpoint, sequence: checkpoint.sequence + 1, drill };
 }
@@ -125,8 +128,8 @@ export class PairedPractice {
           || (drill.task && JSON.stringify(coachTask(task)) !== JSON.stringify(drill.task))) invalid();
       await this.coach.record(learnerId, practiceKeyOfScore(drill.scoreId), coachEvent, {
         evidence,
-        accept: (projection, acceptedAt) => {
-          const next = following(checkpoint, projection);
+        accept: (projection, acceptedAt, passed) => {
+          const next = following(checkpoint, projection, passed);
           if (checkpoint.studyDay !== this.studyDay()) refuse(409, 'Stale assessment');
           commit({ pending: { attemptId, signature, evidence, coachEvent, acceptedAt, checkpoint: next,
             lastContact: this.contactFor(a.deviceId)?.lastContact ?? null } });

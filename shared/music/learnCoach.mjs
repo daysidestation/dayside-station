@@ -1900,6 +1900,13 @@ function freshnessUpdate(plan, current, task, result, { dayKey, legacy, passed, 
 const defaultBarLabel = (start, end) => (start === end ? `Bar ${start + 1}` : `Bars ${start + 1}-${end + 1}`);
 const lowerFirst = (text) => String(text).charAt(0).toLowerCase() + String(text).slice(1);
 
+// Both the live coach and a replacement screen count misses by the coach's
+// verdict. A warm-up is complete on any take, including an unsuccessful one.
+export function coachTakePassed(task, reason) {
+  return ['silver', 'passed', 'silver-count', 'silver-allowed', 'gold-open', 'still-sharp', 'win'].includes(reason)
+    || ['warm-up', 'hands-warm-up', 'known'].includes(task.reason);
+}
+
 /**
  * The take's answer in words. `barLabel(start, end)` names measure indices as the page prints them
  * (a score with a pickup numbers it 0, so index + 1 is one bar too many); a surface without the

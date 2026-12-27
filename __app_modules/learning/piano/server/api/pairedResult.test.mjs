@@ -187,3 +187,24 @@ it('requires learner confirmation before a replacement can resume on a new study
   await api.post(path).set(replacement).send(fresh).expect(200);
   expect(attempts.list('learner4')).toHaveLength(2);
 });
+
+it('recovers the updated miss count immediately after acceptance without a new launch', async () => {
+  const checkpoint = await practice.read(authority);
+  const task = fixture.plan.tasks.find(item => item.skill === 'right');
+  const drill = { ...checkpoint.drill, task, hands: task.parts, rung: task.skill, mode: task.mode, retry: { count: 1 } };
+  await practice.save(authority, { ...checkpoint, sequence: 2, drill });
+  const attemptId = 'miss-one';
+  const coachEvent = fixture.outcome(attemptId, { task });
+  const attempt = { ...fixture.attempts.get(attemptId), score: 0, verdict: { score: 0, passed: false },
+    criteria: { completeness: 0, cleanliness: 0, placement: 0 },
+    diagnostics: { expected_notes: 10, matched_notes: 1, wrong_notes: 1, missed_notes: 9 },
+    activity_id: 'learn:score:right', rubric: { id: 'onsets' } };
+  // Lose the page as soon as the acceptance is journalled.
+  attempts.save = () => { throw new Error('power off'); };
+  await expect(practice.finish(authority, { sequence: 2, attemptId, attempt, coachEvent })).rejects.toThrow('power off');
+  generation = 'replacement';
+  open();
+  const recovered = await practice.read({ ...authority, generation });
+  expect(recovered).toMatchObject({ sequence: 3, drill: { task: { key: task.key }, retry: { count: 2 } } });
+  expect(attempts.list('learner4')).toHaveLength(1);
+});

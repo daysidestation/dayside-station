@@ -1,4 +1,4 @@
-import { applyCoachEvent, coachSummary, createCoachPlan, coachTaskKey, isGoldWork, projectCoach, reviewsPlayedOn, COACH_VERSION, MAX_DRILL_DEPTH } from '#shared/music/learnCoach.mjs';
+import { applyCoachEvent, coachFeedback, coachTakePassed, coachSummary, createCoachPlan, coachTaskKey, isGoldWork, projectCoach, reviewsPlayedOn, COACH_VERSION, MAX_DRILL_DEPTH } from '#shared/music/learnCoach.mjs';
 import { resolveSkipMode, stepAccess } from '#shared/music/learnSkipping.mjs';
 import { sittingTakes } from '#shared/music/learnCoach.mjs';
 import { applyMoodJudgement, moodBasisLive } from '#shared/music/learnMood.mjs';
@@ -437,7 +437,12 @@ export class PianoLearnCoachService {
       // The pair queue owns acceptance. No assessment, certification or reward
       // from this take is written until the validated transition is durable.
       assertCurrent?.();
-      accept?.(after, now);
+      if (accept) {
+        const bar = event.task.assist === 'none'
+          ? before.segments.find(segment => segment.id === event.task.passageId)?.silverBar : null;
+        const passed = coachTakePassed(event.task, coachFeedback(result, event.task, { bar }).reason);
+        accept(after, now, passed);
+      }
       if (evidence) this.attemptStore.save(userId, evidence);
       this.#logMastery({ userId, plan, event, before, after, state });
       const acknowledged = { signature, revision: state.revision, fingerprint: plan.fingerprint, scoreId: plan.scoreId };

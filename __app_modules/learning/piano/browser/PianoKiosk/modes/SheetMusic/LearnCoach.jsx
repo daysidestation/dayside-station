@@ -2,7 +2,7 @@ import { useConfirmedDrill, usePairedPractice } from './pairedPracticeClient.js'
 import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { goldGuidePhases } from './goldGuide.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { coachFeedback, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
+import { coachFeedback, coachTakePassed, coachTaskKey, entryShiftBeats, isGoldWork, isMemoryTask, knownTask, knownUnit, oneHandTask, assistedFade, passageProgress, silverBarTake, wantsListenFirst } from '../../../../../../../shared/music/learnCoach.mjs';
 import { currentStep, passageAccess, resolveSkipMode } from '../../../../../../../shared/music/learnSkipping.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { roundScore } from '../../../performance/timedVerdicts.js';
@@ -454,7 +454,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
     const reviewBar = played.assist === 'none' && played.review ? projected?.silverBar ?? null : null;
     const message = coachFeedback(raw, played, { barLabel: (start, end) => measureRangeLabel(measuresRef.current, start, end), bar: silverBar ?? reviewBar });
     // A warm-up (R4 before the day's first Gold step, R5 a hand before rejoining the hands) is done by any take: never a "try again".
-    const passed = ['silver', 'passed', 'silver-count', 'silver-allowed', 'gold-open', 'still-sharp', 'win'].includes(message.reason) || isWarmUp(played);
+    const passed = coachTakePassed(played, message.reason);
     if (silverBar) {
       const taken = silverBarTake(silverBar, raw);
       logger.info('piano.learn.silver-bar', { scoreId: score.id, unit: segment.id, kind: silverBar.kind, cleanliness: roundScore(taken.cleanliness), counted: taken.counted,

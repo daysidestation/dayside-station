@@ -72,12 +72,33 @@ function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
   return <Component activeNotes={inputPaused ? NO_KEYS : live} inputPaused={inputPaused} {...rest} />;
 }
 
+const recoveryKeys = [{ note: 60, item: 'retry' }, { note: 62, item: 'leave' }];
+
+function PracticeLoading({ activeNotes, practice, rosterStatus, retryRoster, configFailed, retryConfig, onLeave }) {
+  const rosterUnavailable = rosterStatus === 'empty' || rosterStatus === 'failed';
+  const message = rosterStatus === 'empty' ? 'No piano profiles are set up.'
+    : rosterUnavailable ? 'Piano profiles could not be loaded.'
+      : configFailed ? 'Piano settings could not be loaded.' : null;
+  useNoteSelection({ activeNotes, slots: recoveryKeys, onSelect: action => {
+    if (!practice.current()) return;
+    if (action === 'leave') {
+      practice.exit().then(() => { if (practice.current()) onLeave(); }).catch(() => {});
+      return;
+    }
+    if (rosterUnavailable) retryRoster();
+    if (configFailed) retryConfig();
+  } });
+  return <div role="status" className="piano-mode__placeholder">
+    {message ? message + ' Play C4 to try again or D4 to leave.' : 'Loading piano profiles and settings… Play D4 to leave.'}
+  </div>;
+}
+
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const { isCurrent } = usePianoOwnership();
   const practice = usePairedPractice();
   const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription(isCurrent, practice?.observeInput);
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
-  const { gamesConfig, deviceConfig, appConfig, timezone } = usePianoConfig();
+  const { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig } = usePianoConfig();
 
   // Launcher slots come from the REGISTRY, not the games config: config only
   // ever listed the five games that had activation combos, which is why chess,
@@ -109,7 +130,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
 
   // Who is playing. The kiosk knows from its roster context; this screen has to
   // be told, so it remembers the last answer and the top key changes it.
-  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser } = useLauncherUser(practice?.checkpoint);
+  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser, rosterStatus, retryRoster } = useLauncherUser(practice?.checkpoint);
   // `schoolLearner` comes from the roster the server just served, so the gate
   // is skipped for a household member School does not track — and skipped on
   // the SERVER's say-so, not the browser's. Undefined until the roster lands,
@@ -635,7 +656,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}>
               {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)
-                ? <p role="status">Loading piano profiles and settings…</p>
+                ? <PracticeLoading activeNotes={activeNotes} practice={practice} onLeave={quitGame}
+                    rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed} retryConfig={retryConfig} />
                 : <MountedGame
                 Component={activeGameEntry.LazyComponent}
                 activeNotes={activeNotes}
