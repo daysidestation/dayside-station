@@ -120,13 +120,12 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
+export function createPianoRouter({ pairedPractice, pianoStation, pairFor, pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
   const router = express.Router();
-  const pairedAuthority = async req => {
-    const station = await pianoStation?.(req);
+  const pairedAuthority = (req, station) => {
     if (!station || station.householdId !== req.householdId ||
         (req.body?.deviceId != null && req.body.deviceId !== station.id) ||
         (req.body?.householdId != null && req.body.householdId !== station.householdId)) return null;
@@ -136,17 +135,23 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
     return instanceId && generation && sessionId
       ? { householdId: station.householdId, deviceId: station.id, instanceId, generation, sessionId } : null;
   };
+  const rejected = (req, res, authority, status, reason) => {
+    logger.warn?.('piano.paired-practice.rejected', { generation: authority?.generation,
+      sessionId: authority?.sessionId, deviceId: authority?.deviceId, reason,
+      attemptId: req.body?.attemptId ?? req.body?.attempt_id ?? req.body?.event?.id ?? null });
+    return res.status(status).json({ error: reason });
+  };
   const pairedRoute = handler => asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const authority = await pairedAuthority(req);
-    if (!authority || !pairedPractice) return res.sendStatus(403);
+    const authority = pairedAuthority(req, await pianoStation?.(req));
+    if (!authority || !pairedPractice || req.user || req.authIdentity) {
+      return rejected(req, res, authority, 403, 'Verified piano station required');
+    }
     try {
       return await handler(req, res, authority);
     } catch (error) {
       if (![400, 403, 409].includes(error.status)) throw error;
-      logger.warn?.('piano.paired-practice.rejected', { generation: authority.generation,
-        sessionId: authority.sessionId, deviceId: authority.deviceId, reason: error.message });
-      return res.status(error.status).json({ error: error.message });
+      return rejected(req, res, authority, error.status, error.message);
     }
   });
   router.get('/paired-practice', pairedRoute(async (_req, res, a) => res.json(await pairedPractice.snapshot(a))));
@@ -159,6 +164,39 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
     await pairedPractice.clear(a, req.body.sequence);
     return res.sendStatus(204);
   }));
+  router.post('/paired-practice/result', pairedRoute(async (req, res, a) => {
+    res.json(await pairedPractice.finish(a, req.body));
+  }));
+
+  // A verified station has the piano activity.record permission. A personal
+  // client needs its own authority, independent of LAN or device headers.
+  const practiceWrite = (kind, handler) => asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const learnAttempt = kind === 'attempt' && (req.body?.context?.learnCoachTask || req.body?.context?.surface === 'sheet-music-learn');
+    if (!pairFor || (kind === 'attempt' && !learnAttempt && req.body?.purpose === 'challenge')) return handler(req, res);
+    const station = await pianoStation(req);
+    if (!station) {
+      if (req.user && pianoAttemptAuthority({ user: req.user }, userId).allowed) return handler(req, res);
+      return rejected(req, res, null, 403, 'Piano writer required');
+    }
+    if (pairFor(station.id) === null) return handler(req, res);
+    const a = pairedAuthority(req, station);
+    if (!a || !pairedPractice || req.user || req.authIdentity) return rejected(req, res, a, 403, 'Practice grant required');
+    if ((kind === 'coach' && req.body?.event?.type === 'outcome') || learnAttempt) {
+      return rejected(req, res, a, 403, 'Use paired result');
+    }
+    try {
+      return await pairedPractice.mutate(a, ({ state, assertCurrent }) => {
+        if (!pairedPractice.isLearner(userId) || (state.checkpoint && state.checkpoint.learnerId !== userId)) {
+          return rejected(req, res, a, 403, 'Wrong practice learner');
+        }
+        return handler(req, res, assertCurrent);
+      });
+    } catch (error) {
+      if (![400, 403, 409].includes(error.status)) throw error;
+      return rejected(req, res, a, error.status, error.message);
+    }
+  });
   router.post('/activity', (req, res) => req.recordRoomActivity
     ? req.recordRoomActivity('piano') : res.sendStatus(403));
   router.get('/display-config', (req, res) => {
@@ -318,7 +356,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
     res.json({ attempts });
   }));
 
-  router.post('/users/:userId/attempts', asyncHandler((req, res) => {
+  router.post('/users/:userId/attempts', practiceWrite('attempt', (req, res, assertCurrent) => {
     const body = req.body || {};
     if (!pianoAttemptStore) {
       logger.error?.('piano.attempt.failed', attemptTelemetry(body, 'failed', {
@@ -368,6 +406,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
     const persistenceStartedAt = Date.now();
     let attempt;
     try {
+      assertCurrent?.();
       attempt = pianoAttemptStore.save(req.params.userId, {
         ...body,
         attempt_id: body.attempt_id || idFactory(),
@@ -1077,9 +1116,9 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
       scoreId: req.query.scoreId, fingerprint: req.query.fingerprint,
     }));
   }));
-  router.post('/users/:userId/practice/:scoreKey/coach', asyncHandler(async (req, res) => {
+  router.post('/users/:userId/practice/:scoreKey/coach', practiceWrite('coach', async (req, res, assertCurrent) => {
     if (!pianoLearnCoachService) return res.status(501).json({ error: 'Coaching unavailable' });
-    res.json(await pianoLearnCoachService.record(req.params.userId, req.params.scoreKey, req.body));
+    res.json(await pianoLearnCoachService.record(req.params.userId, req.params.scoreKey, req.body, { assertCurrent }));
   }));
   // Bracket-assignment (out[b] = …) invokes inherited setters, so a JSON body
   // carrying an own key literally named "__proto__" (JSON.parse permits this)
@@ -1137,7 +1176,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
     res.json(rec);
   });
 
-  router.put('/users/:userId/practice/:scoreKey', asyncHandler((req, res) => {
+  router.put('/users/:userId/practice/:scoreKey', practiceWrite('practice', (req, res, assertCurrent) => {
     const { userId, scoreKey } = req.params;
     if (!PRACTICE_KEY_RE.test(scoreKey)) return res.status(400).json({ error: 'Invalid score key' });
     const current = ds.getPractice(userId, scoreKey);
@@ -1163,6 +1202,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer
         learn: mergeLearn(current.learn, body.learn),
         updatedAt: new Date().toISOString(),
       };
+    assertCurrent?.();
     ds.savePractice(userId, scoreKey, merged);
     logger.info?.('piano.practice.save', { userId, scoreKey });
     // Judged only after the write it rides on is saved; the service never throws.

@@ -39,6 +39,7 @@
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/mash-notify","variant":"","operationId":"piano.piano.mash.notify.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"DELETE /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.delete"},
       {"surfaceId":"http.piano","channel":"http","operation":"PUT /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.put"},
+      {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/paired-practice/result","variant":"","operationId":"piano.piano.paired.practice.result.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/pieces/:number","variant":"","operationId":"piano.piano.room.recordings.id.pieces.number.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/finish","variant":"","operationId":"piano.piano.room.recordings.id.finish.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"PATCH /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.room.recordings.id.patch"}

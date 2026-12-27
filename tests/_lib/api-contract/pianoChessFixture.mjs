@@ -180,7 +180,7 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(159);
+  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(160);
   expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(24);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });

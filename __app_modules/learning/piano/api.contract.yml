@@ -2057,3 +2057,19 @@ operationGroups:
   methods: [PUT]
   paths:
   - {"path": "/api/v1/piano/paired-practice", "id": "piano.piano.paired.practice"}
+- defaults:
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http:
+      description: "Accept one completed or timed-out Learn take against the confirmed sequence."
+      parameters: [{"name": "X-Piano-Instance", "in": "header", "required": true, "schema": {"type": "string"}, "example": "instance"}, {"name": "X-Piano-Generation", "in": "header", "required": true, "schema": {"type": "string"}, "example": "generation"}, {"name": "X-Piano-Session", "in": "header", "required": true, "schema": {"type": "string"}, "example": "session"}]
+      security: [{"stationCookie": []}]
+      responses: {"400": {"description": "Invalid settings"}, "401": {"description": "Authentication required"}, "403": {"description": "Verified piano station required"}, "409": {"description": "Stale grant, learner or sequence"}, "200": {"description": "Confirmed checkpoint after this take", "content": {"application/json": {"schema": {"type": "object", "properties": {"sessionId": {"type": "string"}, "sequence": {"type": "integer"}, "learnerId": {"type": "string"}, "studyDay": {"type": "string"}, "selection": {"type": "object", "properties": {"shelf": {"type": "string"}, "page": {"type": "integer"}, "piece": {"type": ["string", "null"]}}}, "drill": {"type": ["object", "null"], "properties": {"scoreId": {"type": "string"}, "revision": {"type": "string"}, "passage": {"type": "string"}, "hands": {"type": "array", "items": {"type": "string"}}, "mode": {"type": "string"}, "bpm": {"type": ["number", "null"]}, "rung": {"type": "string"}, "retry": {"type": ["object", "null"]}, "task": {"type": "object"}}}}, "required": ["sessionId", "sequence", "learnerId", "studyDay", "selection", "drill"]}, "examples": {"sample": {"value": {"sessionId": "session", "sequence": 1, "learnerId": "player", "studyDay": "2026-12-27", "selection": {"shelf": "recent", "page": 0, "piece": "score"}, "drill": null}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"attemptId": {"type": "string"}, "sequence": {"type": "integer"}, "attempt": {"type": "object", "properties": {"attempt_id": {"type": "string"}, "purpose": {"const": "practice"}, "activity_id": {"type": "string"}, "status": {"enum": ["completed", "timeout"]}}}, "coachEvent": {"type": "object", "properties": {"plan": {"type": "object"}, "event": {"type": "object"}}}}, "required": ["attemptId", "sequence", "attempt", "coachEvent"]}, "examples": {"sample": {"value": {"attemptId": "attempt-one", "sequence": 1, "attempt": {"attempt_id": "attempt-one", "activity_id": "learn:score:silver", "purpose": "practice", "status": "completed"}, "coachEvent": {"plan": {}, "event": {}}}}}}}}
+  methods: [POST]
+  paths:
+  - {"path": "/api/v1/piano/paired-practice/result", "id": "piano.piano.paired.practice.result"}

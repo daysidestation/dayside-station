@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
@@ -5,6 +6,10 @@ import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/util
 /** One file per installation pair. Only the server-issued session names a file. */
 export class PairedPracticeStore {
   constructor({ root }) { this.root = root; }
+
+  signature(result) {
+    return createHash('sha256').update(JSON.stringify(result ?? null)).digest('hex');
+  }
 
   #file(sessionId) {
     if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(sessionId)) throw new Error('Invalid pair session');

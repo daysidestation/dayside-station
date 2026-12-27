@@ -245,7 +245,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
   }) : null;
   roomRecordings?.resume().catch((error) => roomRecordingsLogger.error?.('piano.room-recording.resume-failed', { error: error.message }));
   const pairedPractice = practiceAuthority && new PairedPractice({
-    current: practiceAuthority.current,
+    coach: pianoLearnCoachService, current: practiceAuthority.current,
     contactFor: practiceAuthority.contactFor,
     store: new PairedPracticeStore({ root: configService.getHouseholdPath('piano/paired-practice', householdId) }),
     isLearner: learnerId => pianoStudioDatastore.getRoster().some(user => user.id === learnerId),

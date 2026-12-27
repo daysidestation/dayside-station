@@ -1,3 +1,6 @@
+import { practiceKeyOfScore } from '../../portable/music/practiceKey.mjs';
+import { pairedEvidence } from './PianoApiServices.mjs';
+
 const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const invalid = () => refuse(400, 'Invalid practice settings');
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 1024;
@@ -40,11 +43,23 @@ function exercise(drill) {
   return out;
 }
 
+function following(checkpoint, { recommended: task, baseBpm }) {
+  const prior = checkpoint.drill;
+  const bpm = task?.tempoPercent && baseBpm ? Math.round(baseBpm * task.tempoPercent / 100) : null;
+  const drill = task ? exercise({
+    scoreId: task.scoreId, revision: task.fingerprint, passage: task.passageId, hands: task.parts,
+    mode: task.mode, bpm, rung: task.skill, tempoPercent: task.tempoPercent,
+    countIn: prior.countIn ?? null, metronome: prior.metronome ?? null,
+    retry: { depth: task.depth, reason: task.reason ?? null }, task,
+  }) : null;
+  return { ...checkpoint, sequence: checkpoint.sequence + 1, drill };
+}
+
 export class PairedPractice {
   #queues = new Map();
 
-  constructor({ store, current, contactFor, studyDay, isLearner }) {
-    Object.assign(this, { store, current, contactFor, studyDay, isLearner });
+  constructor({ store, current, contactFor, studyDay, isLearner, coach }) {
+    Object.assign(this, { store, current, contactFor, studyDay, isLearner, coach });
   }
 
   // Never hold a queue slot for an arbitrary client-supplied session. Revalidate
@@ -65,11 +80,55 @@ export class PairedPractice {
         this.store.save(key, updated);
         Object.assign(state, updated);
       };
+      if (state.pending?.checkpoint) {
+        const { checkpoint, evidence, coachEvent, acceptedAt } = state.pending;
+        await this.coach.record(checkpoint.learnerId, practiceKeyOfScore(checkpoint.selection.piece),
+          coachEvent, { evidence, acceptedAt });
+        this.#complete(state.pending, commit);
+      }
       return operation({ state, commit, assertCurrent });
     });
     this.#queues.set(key, next);
     try { return await next; }
     finally { if (this.#queues.get(key) === next) this.#queues.delete(key); }
+  }
+
+  #complete({ checkpoint, attemptId, signature, lastContact }, commit) {
+    commit({ checkpoint, sequence: checkpoint.sequence, pending: null, lastContact,
+      completed: { attemptId, signature, sequence: checkpoint.sequence } });
+    return checkpoint;
+  }
+
+  finish(a, result) {
+    return this.mutate(a, async ({ state, commit }) => {
+      const { checkpoint, completed } = state;
+      const { attemptId, coachEvent, sequence } = result ?? {};
+      if (!checkpoint || !this.isLearner(checkpoint.learnerId)) refuse(403, 'Unknown piano learner');
+      const signature = this.store.signature(result);
+      if (completed && completed.attemptId === attemptId) {
+        if (completed.signature !== signature || completed.sequence !== state.sequence) refuse(409, 'Conflicting assessment');
+        return checkpoint;
+      }
+      const { learnerId, drill } = checkpoint;
+      if (!drill || sequence !== state.sequence || checkpoint.studyDay !== this.studyDay()) refuse(409, 'Stale assessment');
+      const evidence = pairedEvidence(learnerId, result);
+      const task = coachEvent.event.task;
+      if (!task || task.scoreId !== drill.scoreId || task.fingerprint !== drill.revision
+          || task.passageId !== drill.passage || task.mode !== drill.mode || task.skill !== drill.rung
+          || JSON.stringify(task.parts) !== JSON.stringify(drill.hands)
+          || JSON.stringify(coachTask(evidence.context?.learnCoachTask)) !== JSON.stringify(coachTask(task))
+          || (drill.task && JSON.stringify(coachTask(task)) !== JSON.stringify(drill.task))) invalid();
+      await this.coach.record(learnerId, practiceKeyOfScore(drill.scoreId), coachEvent, {
+        evidence,
+        accept: (projection, acceptedAt) => {
+          const next = following(checkpoint, projection);
+          if (checkpoint.studyDay !== this.studyDay()) refuse(409, 'Stale assessment');
+          commit({ pending: { attemptId, signature, evidence, coachEvent, acceptedAt, checkpoint: next,
+            lastContact: this.contactFor(a.deviceId)?.lastContact ?? null } });
+        },
+      });
+      return this.#complete(state.pending, commit);
+    });
   }
 
   snapshot(a) {

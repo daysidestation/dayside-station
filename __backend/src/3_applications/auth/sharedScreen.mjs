@@ -113,6 +113,7 @@ const piano = {
   act: [
     'POST /device/:self/pair/grant',
     'GET /piano/paired-practice', 'PUT /piano/paired-practice', 'DELETE /piano/paired-practice',
+    'POST /piano/paired-practice/result',
     'POST /piano-games/:gameId/dialogue', 'POST /piano-games/:gameId/games', 'POST /piano-games/:gameId/history',
     'POST /piano-games/:gameId/move', 'POST /piano-games/:gameId/progress', 'POST /piano-games/chess/analyze',
     'POST /piano-games/chess/games', 'POST /piano-games/chess/history', 'POST /piano-games/chess/live',
