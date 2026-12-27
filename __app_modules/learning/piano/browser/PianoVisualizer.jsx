@@ -414,7 +414,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // the mechanism that hid the ambient view while doing nothing at all. What a
   // replace game hides is decided in the JSX below.
   return (
-    <PianoActivity mode={activeIsPractice ? 'sheetmusic' : isFullscreenGame ? 'games' : 'visualizer'}
+    <PianoActivity mode={activeGameId === 'sheet-music' ? 'office-learn' : isFullscreenGame ? 'games' : 'visualizer'}
       profile={{ id: currentUser, name: currentUserName }}>
     <div className="piano-visualizer">
       {warningVisible && (

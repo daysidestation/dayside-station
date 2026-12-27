@@ -20,16 +20,16 @@ beforeEach(() => {
   readPower = vi.fn(async () => ({ tv: power }));
   pairs = make();
 });
-const make = (listed = [{ tv: 'den-tv', monitor: 'den-desk', display: 'tv' }]) => new ScreenPairService({ pairs: () => listed, readPower,
+const make = (listed = [{ tv: 'den-tv', monitor: 'den-desk', display: 'tv' }], onLead = (id, { lead }) => told.push([id, lead])) => new ScreenPairService({ pairs: () => listed, readPower,
   readReport: () => ({ online, report: { displays: [{ id: 'tv', connected }] } }), activitiesOf: id => activities[id] ?? [], sessions,
-  onLead: (id, { lead }) => told.push([id, lead]), scheduler: {}, clock: { now: () => now } });
+  onLead, scheduler: {}, clock: { now: () => now } });
 const after = async (ms) => { now += ms; await pairs.tick(); };
 const lead = () => ['den-tv', 'den-desk'].find(id => pairs.answer(id).lead) ?? null;
 const settle = async (value) => { power = value; await after(3000); await after(4000); };
 
 it('says nothing about a screen outside a pair, and reads nothing without one', async () => {
   expect(pairs.answer('gym')).toBeNull();
-  expect(pairs.answer('den-tv')).toEqual({ lead: null, other: 'den-desk', displays: [], companion: null });
+  expect(pairs.answer('den-tv')).toEqual({ lead: null, other: 'den-desk', displays: [], companion: null, epoch: expect.any(String), revision: 0, ready: false });
   online = false;
   await after(3000);
   pairs = make([]);
@@ -110,4 +110,83 @@ it('waits for a lesson on the monitor to end', async () => {
   activities = {};
   await after(3000);
   expect(lead()).toBe('den-tv');
+});
+
+// Published by PianoVisualizer's Sheet Music entry and the active ScorePlayer.
+const office = { id: 'app', schema: 'app.running', foreground: true, payload: { appId: 'piano', mode: 'office-learn' } };
+const drill = { id: 'drill', parentId: 'app', schema: 'piano.practice', focused: true,
+  payload: { instrument: 'Piano', exercise: 'score', performing: true }, contexts: [staysHere('drill')] };
+const recording = { id: 'record', schema: 'piano.studio', payload: { recording: true }, contexts: [staysHere('record')] };
+
+async function leadAt(entries, elapsed) {
+  await after(0);
+  activities['den-desk'] = entries;
+  power = 'on';
+  await after(0);
+  await after(elapsed);
+  return lead();
+}
+
+it('learnHeld', async () => {
+  expect(await leadAt([office, drill], 3999)).toBe('den-desk');
+});
+
+it('transfer', async () => {
+  sessions.snapshots['den-desk'] = film;
+  sessions.accept = false;
+  expect(await leadAt([office, drill], 4000)).toBe('den-tv');
+  activities = { 'den-tv': [office, drill] };
+  sessions.snapshots['den-tv'] = film;
+  connected = false;
+  await after(0);
+  await after(4000);
+  expect(lead()).toBe('den-desk');
+  expect(sessions.calls).toEqual([]);
+});
+
+it('otherHold', async () => {
+  expect(await leadAt([office, drill, recording], 4000)).toBe('den-desk');
+});
+
+it('does not exempt the tablet or a different app instance', async () => {
+  const tablet = { ...office, id: 'tablet', payload: { appId: 'piano', mode: 'sheetmusic' } };
+  expect(await leadAt([office, tablet, { ...drill, parentId: tablet.id }], 4000)).toBe('den-desk');
+});
+
+it('unknown', async () => {
+  power = null;
+  await after(0);
+  expect(pairs.answer('den-tv')).toMatchObject({ ready: false, lead: null });
+  await settle('on');
+  const initial = pairs.answer('den-tv');
+  await settle(null);
+  expect(pairs.answer('den-tv')).toMatchObject({ ready: true, lead: true, epoch: initial.epoch });
+  expect(pairs.answer('den-tv').revision).toBeGreaterThan(initial.revision);
+});
+
+it('versions ownership changes and film rollback for both screens', async () => {
+  const updates = [];
+  pairs = make(undefined, (id, answer) => updates.push({ id, ...answer }));
+  await after(0);
+  sessions.snapshots['den-desk'] = film;
+  sessions.accept = false;
+  await settle('on');
+  const tv = updates.filter(e => e.id === 'den-tv');
+  const monitor = updates.filter(e => e.id === 'den-desk');
+  expect(tv.slice(-2).map(e => e.lead)).toEqual([true, false]);
+  tv.forEach(({ revision, epoch }, i) => {
+    expect(revision).toBeGreaterThan(tv[i - 1]?.revision ?? 0);
+    expect(monitor[i]).toMatchObject({ revision, epoch });
+  });
+  expect(tv.at(-1).revision).toBe(pairs.answer('den-tv').revision);
+});
+
+it('does not let an earlier failed film move pin the Learn picker', async () => {
+  sessions.snapshots['den-desk'] = film;
+  sessions.accept = false;
+  expect(await leadAt([], 4000)).toBe('den-desk');
+  activities['den-desk'] = [office];
+  await after(3000);
+  expect(lead()).toBe('den-tv');
+  expect(sessions.calls).toEqual(['pause den-desk', 'adopt den-tv']);
 });

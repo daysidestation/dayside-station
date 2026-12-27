@@ -1,3 +1,4 @@
+import { entries } from '../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 import { render, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -88,7 +89,9 @@ vi.mock('./gameRegistry.js', async (importOriginal) => {
   const actual = await importOriginal();
   const { useContext } = await import('react');
   const { default: GameBudgetContext } = await import('./PianoKiosk/modes/Games/GameBudgetContext.js');
+  const { usePianoPractice } = await import('./PianoActivity.jsx');
   const GameStub = (props) => {
+    usePianoPractice(launcherState.activeGameId === 'sheet-music' ? 'score' : null, true);
     gameProps = props;
     gameBudgetSeen.value = useContext(GameBudgetContext);
     if (gameShouldThrow) throw new Error('the board fell over');
@@ -274,6 +277,12 @@ describe('PianoVisualizer game launcher', () => {
     expect(queryByTestId('game-stub')).toBeTruthy();
     expect(launcherState.exitGame).not.toHaveBeenCalled();
     expect(gameProps).toMatchObject({ currentUser: 'kid1', identityStale: true, users: [{ id: 'kid1', name: 'Kid One' }] });
+    const activities = [...entries.values()].map(entry => entry.value);
+    const drill = activities.find(a => a.schema === 'piano.practice');
+    expect(activities.find(a => a.id === drill.parentId)).toMatchObject({
+      schema: 'app.running', payload: { appId: 'piano', mode: 'office-learn' },
+    });
+    expect(drill.contexts).toContainEqual({ schema: 'controlTarget', version: 1, payload: { activityId: drill.id, actions: [] } });
     expect(typeof gameProps.onPickUser).toBe('function');
     expect(typeof gameProps.subscribeRaw).toBe('function');
   });
