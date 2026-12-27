@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import cases from '../../../../shared/contracts/device-activity/reader-cases.json';
+import { progressOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
 import { clock, currentAt, progressText } from './progress.js';
 
 const seconds = { unit: 'seconds', direction: 'up', current: 102, total: 250, advancing: true, rate: 1 };
@@ -14,6 +16,11 @@ describe('progress', () => {
   });
   it('never invents a page or a photo between two reports', () => {
     expect(currentAt({ unit: 'items', direction: 'up', current: 3, total: 9, advancing: true, rate: 0.2 }, 0, 60_000)).toBe(3);
+  });
+  it('uses the same words as the phone', () => {
+    const { snapshot, progressWords } = cases.find(c => c.progressWords);
+    const said = Object.fromEntries(snapshot.activities.map(entry => [entry.id, progressText(progressOf(entry)) ?? '']));
+    expect(said).toEqual(progressWords);
   });
   it('says it in words, whatever is counted', () => {
     const say = (unit, more) => progressText({ unit, direction: 'up', current: 4, total: 52, ...more });
