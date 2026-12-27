@@ -3,3 +3,8 @@ apply from: rootProject.file('gradle/payload-lib.gradle')
 android {
     namespace 'dev.daysidestation.dayside.core'
 }
+
+// Its tests read these shared cases: a change there must run them again.
+tasks.withType(Test).configureEach {
+    inputs.file(rootProject.file('../../shared/contracts/fixtures/proof-statement.json'))
+}

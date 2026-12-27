@@ -12,3 +12,8 @@ dependencies {
     compileOnly project(':shell-kit')
     testImplementation project(':capabilities:push-receiver:shell')
 }
+
+// Its tests read these shared cases: a change there must run them again.
+tasks.withType(Test).configureEach {
+    inputs.file(rootProject.file('../../shared/contracts/fixtures/proof-statement.json'))
+}

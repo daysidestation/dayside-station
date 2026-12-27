@@ -321,7 +321,10 @@ final class ActivityRows {
             if (best == null || rank(row) > rank(best)) best = row;
             else if (rank(row) == rank(best)) {
                 long at = row.optLong("activatedAt",-1), prior = best.optLong("activatedAt",-1);
-                if (at > prior || (at == prior && row.optString("id").compareTo(best.optString("id"))<0)) best = row;
+                boolean focused = row.optBoolean("focused");
+                // As the station's registry.mjs: equal starts (its first report after a restart) go to the focused row.
+                if (at > prior || (at == prior && (focused != best.optBoolean("focused") ? focused
+                        : row.optString("id").compareTo(best.optString("id"))<0))) best = row;
             }
         }
         return claims == 1 ? claimed : best;

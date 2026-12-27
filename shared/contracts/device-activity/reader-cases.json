@@ -931,5 +931,21 @@
     ],
     "expectedPrimaryId": "good",
     "labels": {}
+  },
+  {
+    "name": "equal activation prefers the focused document over its player",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"schema":"media.playback","version":1,"label":"Playback","payload":{"sessionId":"music","state":"playing","currentItem":{"contentId":"song","format":"audio","duration":null},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":0},"meta":{"ownerId":"player","updatedAt":"2026-01-01T00:00:00Z"}},"id":"a-player","primary":false,"foreground":true,"activatedAt":5},
+        {"schema":"reading.session","version":1,"label":"Reading","payload":{"workId":"komga:book","page":90,"title":"August 2010"},"id":"document","primary":false,"focused":true,"activatedAt":5}
+      ]
+    },
+    "expectedIds": ["a-player", "document"],
+    "expectedPrimaryId": "document",
+    "labels": {}
   }
 ]
