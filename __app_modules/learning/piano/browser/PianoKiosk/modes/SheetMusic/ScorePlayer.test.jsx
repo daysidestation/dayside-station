@@ -445,12 +445,46 @@ describe('ScorePlayer — the office screen on a piece done for today', () => {
     }
     throw new Error('never exhausted');
   };
-  const open = () => {
-    const keys = { input: 'keyboard-only', canListen: false, menuOpen: false, onExit: vi.fn(), publishStrip: () => {} };
+  const open = (resume = null) => {
+    const keys = { resume, input: 'keyboard-only', canListen: false, menuOpen: false, onExit: vi.fn(), publishStrip: () => {} };
     render(<MemoryRouter initialEntries={['/']}><LocationProbe /><KeyboardOnlyContext.Provider value={keys}>
       <ScorePlayer score={{ id: 'files:mary.musicxml', title: 'Mary', musicXml: '<score/>' }} /></KeyboardOnlyContext.Provider></MemoryRouter>);
     return keys;
   };
+  it('resumes the exact saved hand instead of the recommended step', async () => {
+    setup();
+    open();
+    await waitFor(() => expect(h.learnLabProps).not.toBeNull());
+    const first = h.learnLabProps.coachingTask;
+    expect(first.parts).toEqual(['rh']);
+    cleanup();
+    h.learnLabProps = null;
+    const task = { ...first, parts: ['lh'], skill: 'left', key: 'saved-hand' };
+    const keys = open({ revision: first.fingerprint, passage: first.passageId, task });
+    await waitFor(() => expect(h.learnLabProps?.coachingTask).toMatchObject(task));
+    expect(keys.onExit).not.toHaveBeenCalled();
+    expect(h.learnLabProps.startOnReady).toBeFalsy();
+  });
+  it('returns to the picker when the saved recovery now has a locked parent', async () => {
+    setup();
+    let parent;
+    h.coachState = plan => { parent = plan.tasks.find(item => item.skill === 'left'); return null; };
+    open();
+    await waitFor(() => expect(h.learnLabProps).not.toBeNull());
+    cleanup();
+    h.learnLabProps = null;
+    h.config.sheetmusic.learn.skipping = { default: 'strict' };
+    const task = { ...parent, key: 'shorter', depth: 1, parent };
+    const keys = open({ revision: task.fingerprint, passage: task.passageId, task });
+    await waitFor(() => expect(keys.onExit).toHaveBeenCalledWith('restore', 'unavailable'));
+    expect(h.learnLabProps).toBeNull();
+  });
+  it('does not launch a recommendation over an obsolete revision', async () => {
+    setup();
+    const keys = open({ revision: 'old', passage: 'gone' });
+    await waitFor(() => expect(keys.onExit).toHaveBeenCalledWith('restore', 'revision'));
+    expect(h.learnLabProps).toBeNull();
+  });
   it('opens the next step of a piece with work left (control)', async () => {
     setup();
     const keys = open();

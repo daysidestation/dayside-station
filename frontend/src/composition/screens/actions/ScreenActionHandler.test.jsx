@@ -1,3 +1,4 @@
+import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { render, renderHook, act, waitFor, fireEvent } from '@testing-library/react';
 import { wsService } from '../../../services/WebSocketService.js';
 import { useCommandAckPublisher } from '../../../../../__capabilities/screen-host/browser/publishers/useCommandAckPublisher.js';
@@ -87,6 +88,18 @@ describe('ScreenActionHandler', () => {
     resetVolumeModuleState();
     __resetPlayerQueueOpRegistryForTests();
     window.localStorage.clear();
+  });
+
+  it('rejects a piano overlay command after expiry while accepting other widgets', () => {
+    let current = true;
+    const view = render(<PianoOwnership.Provider value={{ isCurrent: () => current }}>
+      <ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>
+    </PianoOwnership.Provider>);
+    current = false;
+    act(() => getActionBus().emit('display:overlay', { overlayId: 'piano' }));
+    expect(view.queryByTestId('art-scene')).toBeNull();
+    act(() => getActionBus().emit('display:overlay', { overlayId: 'art' }));
+    expect(view.getByTestId('art-scene')).toBeTruthy();
   });
 
   it('opens Agenda content in its capable host', () => {

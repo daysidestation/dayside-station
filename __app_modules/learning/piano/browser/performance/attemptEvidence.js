@@ -37,7 +37,7 @@ export function buildPianoAttemptEvidence({
 /** HTTP transport shared by Learn, Exercises, and Gaming. It never throws. */
 export function createPianoAttemptClient({ fetchImpl = (...args) => fetch(...args), now = () => Date.now() } = {}) {
   return Object.freeze({
-    async record(userId, evidence, { keepalive = false } = {}) {
+    async record(userId, evidence, { keepalive = false, headers } = {}) {
       const startedAt = now();
       if (typeof userId !== 'string' || !userId.trim()) {
         return { ok: false, status: 0, data: null, error: 'user-required', durationMs: Math.max(0, now() - startedAt) };
@@ -45,7 +45,7 @@ export function createPianoAttemptClient({ fetchImpl = (...args) => fetch(...arg
       try {
         const response = await fetchImpl(`/api/v1/piano/users/${encodeURIComponent(userId)}/attempts`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...headers },
           body: JSON.stringify(evidence),
           keepalive,
         });

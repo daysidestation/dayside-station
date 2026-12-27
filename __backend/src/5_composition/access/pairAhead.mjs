@@ -54,7 +54,7 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
     canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true });
 
   return {
-    registry,
+    registry, pagesScreen,
     /**
      * What the installed dispatcher gives the activity routes once the rules are enforced. Until then there is no
      * household policy to ask, so this is narrower: a screen reads one named device at a time, and never the whole fleet.

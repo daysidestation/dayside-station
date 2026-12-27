@@ -264,6 +264,8 @@ export function createDeviceApiRouter(config) {
     // and the offline fallback for a phone's mix command.
     audioMix: config.audioMix ?? null,
     screenPairs: config.screenPairs ?? null,
+    screenGrants: config.screenGrants,
+    pagesScreen: config.pagesScreen,
     fleetService: fleet,
     presenceService: new DevicePresenceService({
       store: config.presenceStore ?? null,

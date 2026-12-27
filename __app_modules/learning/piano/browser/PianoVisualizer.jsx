@@ -1,3 +1,5 @@
+import { usePairedPractice } from './PianoKiosk/modes/SheetMusic/pairedPracticeClient.js';
+import { usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { configure as configureLogger, getLogger } from '../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from './components/PianoKeyboard.jsx';
@@ -70,10 +72,33 @@ function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
   return <Component activeNotes={inputPaused ? NO_KEYS : live} inputPaused={inputPaused} {...rest} />;
 }
 
+const recoveryKeys = [{ note: 60, item: 'retry' }, { note: 62, item: 'leave' }];
+
+function PracticeLoading({ activeNotes, practice, rosterStatus, retryRoster, configFailed, retryConfig, onLeave }) {
+  const rosterUnavailable = rosterStatus === 'empty' || rosterStatus === 'failed';
+  const message = rosterStatus === 'empty' ? 'No piano profiles are set up.'
+    : rosterUnavailable ? 'Piano profiles could not be loaded.'
+      : configFailed ? 'Piano settings could not be loaded.' : null;
+  useNoteSelection({ activeNotes, slots: recoveryKeys, onSelect: action => {
+    if (!practice.current()) return;
+    if (action === 'leave') {
+      practice.exit().then(() => { if (practice.current()) onLeave(); }).catch(() => {});
+      return;
+    }
+    if (rosterUnavailable) retryRoster();
+    if (configFailed) retryConfig();
+  } });
+  return <div role="status" className="piano-mode__placeholder">
+    {message ? message + ' Play C4 to try again or D4 to leave.' : 'Loading piano profiles and settings… Play D4 to leave.'}
+  </div>;
+}
+
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
-  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription();
+  const { isCurrent } = usePianoOwnership();
+  const practice = usePairedPractice();
+  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription({ isCurrent, observeInput: practice?.observeInput });
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
-  const { gamesConfig, deviceConfig, appConfig, timezone } = usePianoConfig();
+  const { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig } = usePianoConfig();
 
   // Launcher slots come from the REGISTRY, not the games config: config only
   // ever listed the five games that had activation combos, which is why chess,
@@ -105,7 +130,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
 
   // Who is playing. The kiosk knows from its roster context; this screen has to
   // be told, so it remembers the last answer and the top key changes it.
-  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser } = useLauncherUser();
+  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser, rosterStatus, retryRoster } = useLauncherUser(practice?.checkpoint);
   // `schoolLearner` comes from the roster the server just served, so the gate
   // is skipped for a household member School does not track — and skipped on
   // the SERVER's say-so, not the browser's. Undefined until the roster lands,
@@ -338,16 +363,17 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const schoolLocked = launcherOpen && !rosterVisible && !gamesAllowed && availableSlots.length === 0;
   useEffect(() => {
     if (!schoolLocked) return undefined;
-    const timer = setTimeout(() => dismiss('school-locked-timeout'), SCHOOL_LOCK_DISMISS_MS);
+    const timer = setTimeout(() => isCurrent() && dismiss('school-locked-timeout'), SCHOOL_LOCK_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, [schoolLocked, dismiss]);
+  }, [schoolLocked, dismiss, isCurrent]);
 
   const quitGame = useCallback(() => exitGame('game-exit'), [exitGame]);
   const quitCrashedGame = useCallback(() => exitGame('crash'), [exitGame]);
 
   // An open launcher counts as activity: the player is mid-decision, not idle.
+  const closeIfCurrent = useCallback(() => { if (isCurrent()) onClose?.(); }, [onClose, isCurrent]);
   const { inactivityState, countdownProgress } =
-    useInactivityTimer(activeNotes, noteHistory, isFullscreenGame || launcherOpen, onClose);
+    useInactivityTimer(activeNotes, noteHistory, isFullscreenGame || launcherOpen, closeIfCurrent);
   const { sessionDuration } = useSessionTracking(noteHistory);
 
   // Escape closes the launcher; a running game swallows it outright.
@@ -357,11 +383,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     registerEscapeInterceptor(() => {
       // Dismiss only — escape is "never mind", so it must not cost the player
       // the game that was running underneath the launcher.
-      if (launcherOpen) dismiss('escape');
+      if (launcherOpen && isCurrent()) dismiss('escape');
       return true;
     });
     return () => unregisterEscapeInterceptor();
-  }, [isFullscreenGame, launcherOpen, dismiss, registerEscapeInterceptor, unregisterEscapeInterceptor]);
+  }, [isFullscreenGame, launcherOpen, dismiss, isCurrent, registerEscapeInterceptor, unregisterEscapeInterceptor]);
 
   // Configure root logger so child components using getLogger() directly
   // also get sessionLog: true (routes their events to the JSONL session file)
@@ -387,11 +413,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     // firing it while a replace-game is mounted used to erase a live position
     // simply because the ambient MIDI timer expired underneath it.
     if (sessionInfo?.event === 'session_end' && onSessionEnd && !isFullscreenGame) {
-      const timer = setTimeout(() => { onSessionEnd(sessionInfo); }, 2000);
+      const timer = setTimeout(() => { if (isCurrent()) onSessionEnd(sessionInfo); }, 2000);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [sessionInfo, onSessionEnd, isFullscreenGame]);
+  }, [sessionInfo, onSessionEnd, isFullscreenGame, isCurrent]);
 
   if (spamState === 'blackout') {
     const mins = Math.floor(blackoutRemaining / 60000);
@@ -414,7 +440,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // the mechanism that hid the ambient view while doing nothing at all. What a
   // replace game hides is decided in the JSX below.
   return (
-    <PianoActivity mode={activeIsPractice ? 'sheetmusic' : isFullscreenGame ? 'games' : 'visualizer'}
+    <PianoActivity mode={activeGameId === 'sheet-music' ? 'office-learn' : isFullscreenGame ? 'games' : 'visualizer'}
       profile={{ id: currentUser, name: currentUserName }}>
     <div className="piano-visualizer">
       {warningVisible && (
@@ -629,7 +655,10 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
             <Suspense fallback={null}>
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}>
-              <MountedGame
+              {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)
+                ? <PracticeLoading activeNotes={activeNotes} practice={practice} onLeave={quitGame}
+                    rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed} retryConfig={retryConfig} />
+                : <MountedGame
                 Component={activeGameEntry.LazyComponent}
                 activeNotes={activeNotes}
                 inputPaused={launcherOpen}
@@ -655,10 +684,10 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 /* Practice saves per player: Sheet Music asks who is playing
                    when the remembered pick is from another day. */
                 users={users}
-                identityStale={identityStale}
+                identityStale={practice?.checkpoint ? !!practice.confirm : identityStale}
                 onPickUser={pickUser}
                 onDeactivate={quitGame}
-              />
+              />}
               </GameBudgetContext.Provider>
               </MatchGateContext.Provider>
             </Suspense>

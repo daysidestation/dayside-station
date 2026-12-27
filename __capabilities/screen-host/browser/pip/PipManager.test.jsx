@@ -42,6 +42,16 @@ function setup() {
 }
 
 describe('PipManager — fullscreen-aware fallback', () => {
+  it('drops a revoked widget immediately without disturbing a different widget', () => {
+    const current = setup();
+    act(() => current().pip.show(MockCameraOverlay));
+    act(() => current().pip.drop(() => null));
+    expect(current().pip.hasPip).toBe(true);
+    act(() => current().pip.drop(MockCameraOverlay));
+    expect(current().pip.hasPip).toBe(false);
+    expect(screen.queryByTestId('camera-overlay')).toBeNull();
+  });
+
   it('falls back to corner mode when panel mode is requested while a fullscreen overlay is active', () => {
     const getHandles = setup();
 

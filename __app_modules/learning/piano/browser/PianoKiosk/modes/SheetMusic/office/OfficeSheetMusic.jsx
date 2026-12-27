@@ -1,3 +1,4 @@
+import { usePairedPractice } from '../pairedPracticeClient.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import IsolatedMemoryRouter from './IsolatedMemoryRouter.jsx';
 import getLogger from '../../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -54,6 +55,15 @@ export default function OfficeSheetMusic({
   activeNotes, subscribe = null, subscribeRaw = null, appConfig = null, timezone = null, keyboard = null,
   currentUser = null, playerName = null, users = NO_PIECES, identityStale = false, onPickUser = null, onDeactivate = null,
 }) {
+  const practice = usePairedPractice();
+  const [saved] = useState(() => practice?.checkpoint);
+  const [notice, setNotice] = useState(null);
+  const [leaving, setLeaving] = useState(false);
+  const leave = useCallback(reason => {
+    if (!practice) return onDeactivate?.(reason);
+    setLeaving(true);
+    practice.exit().then(() => { if (practice.current()) onDeactivate?.(reason); }).catch(() => {});
+  }, [practice, onDeactivate]);
   const logger = useMemo(() => getLogger().child({ component: 'office-sheet-music' }), []);
   // ── The menu: the board's lowest + highest keys, held ─────────────────────
   const [menuOpen, setMenuOpen] = useState(false);
@@ -67,6 +77,10 @@ export default function OfficeSheetMusic({
   })), [users]);
   useNoteSelection({ activeNotes, slots: userSlots, enabled: askPlayer && !menuOpen, onSelect: (item) => {
     logger.info('office-sheet-music.player-picked', { userId: item.id, stale: identityStale });
+    if (item.id !== currentUser) {
+      setScoreId(null);
+      setBrowse({ level: 'mine', shelf: 0, page: 0, shelvesPage: 0 });
+    }
     setConfirmedUser(item.id);
     onPickUser?.(item.id);
   } });
@@ -75,7 +89,7 @@ export default function OfficeSheetMusic({
   // The office keyboard's range and the office's own click timing over the shared config (officeConfig.js).
   const config = useMemo(() => officePianoConfig(appConfig, { timezone, keyboard }), [appConfig, timezone, keyboard]);
   const [pieces, setPieces] = useState(null); // null loading, [] none, false failed
-  const [scoreId, setScoreId] = useState(null);
+  const [scoreId, setScoreId] = useState(() => saved?.learnerId === currentUser ? saved?.drill?.scoreId ?? null : null);
   const listedAt = useRef(0); // when the piece list last finished loading
   const pieceOpenedAt = useRef(0);
   const [openCount, setOpenCount] = useState(0);
@@ -106,12 +120,38 @@ export default function OfficeSheetMusic({
   const shelves = useMemo(() => resolveScoreGroups(config.sheetmusic)
     .map((group, index) => ({ label: group.label ?? `Shelf ${index + 1}`, listPath: collectionListPath(group.ref) }))
     .filter((shelf) => shelf.listPath), [config.sheetmusic]);
-  const [browse, setBrowse] = useState({ level: 'mine', shelf: 0, page: 0, shelvesPage: 0 });
+  const [browse, setBrowse] = useState(() => {
+    const { shelf, page = 0 } = saved?.learnerId === currentUser ? saved?.selection ?? {} : {};
+    const index = shelves.findIndex(item => item.listPath === shelf);
+    return { level: index >= 0 ? 'shelf' : shelf === 'shelves' ? 'shelves' : 'mine',
+      shelf: Math.max(0, index), page, shelvesPage: shelf === 'shelves' ? page : 0 };
+  });
   const [shelfItems, setShelfItems] = useState({}); // listPath → items | false
   // A new player starts on their own list.
-  useEffect(() => { setScoreId(null); setBrowse({ level: 'mine', shelf: 0, page: 0, shelvesPage: 0 }); }, [currentUser]);
+  const previousUser = useRef(currentUser);
+  useEffect(() => {
+    if (previousUser.current === currentUser) return;
+    previousUser.current = currentUser;
+    setScoreId(null);
+    setBrowse({ level: 'mine', shelf: 0, page: 0, shelvesPage: 0 });
+  }, [currentUser]);
 
   const openShelf = browse.level === 'shelf' ? shelves[browse.shelf] ?? null : null;
+  useEffect(() => {
+    const shelf = saved?.selection?.shelf;
+    if (shelf && !['mine', 'recent', 'shelves'].includes(shelf) && !shelves.some(item => item.listPath === shelf)) {
+      setNotice('That shelf is unavailable. Choose another shelf.');
+    }
+  }, [saved, shelves]);
+  const selection = useMemo(() => ({
+    shelf: openShelf?.listPath ?? browse.level,
+    page: browse.level === 'shelves' ? browse.shelvesPage : browse.page,
+    piece: null,
+  }), [browse, openShelf]);
+  useEffect(() => {
+    if (!practice || !currentUser || askPlayer || scoreId || leaving) return;
+    practice.save(currentUser, selection);
+  }, [practice, currentUser, askPlayer, scoreId, selection, leaving]);
   // The open shelf, or — on the shelves — every shelf, so each face can show its cover and count.
   const wanted = useMemo(() => (browse.level === 'shelves' ? shelves : openShelf ? [openShelf] : []), [browse.level, shelves, openShelf]);
   const requested = useRef(new Set());
@@ -194,6 +234,7 @@ export default function OfficeSheetMusic({
     logger.info('office-sheet-music.piece-opened', { userId: currentUser, scoreId: item.scoreId, badge: item.next?.skill ?? null, from: browse.level,
       via: 'key', note: slot.note ?? null, slot: slot.index ?? null, msSinceListed: listedAt.current ? Date.now() - listedAt.current : null });
     pieceOpenedAt.current = Date.now();
+    setNotice(null);
     setScoreId(item.scoreId);
   } });
 
@@ -202,8 +243,14 @@ export default function OfficeSheetMusic({
   const backToPieces = useCallback((reason = 'back', cause = null) => {
     logger.info('office-sheet-music.back-to-pieces', { scoreId, reason, cause: cause ?? (reason === 'menu' ? 'menu' : 'unknown'), msInPiece: pieceOpenedAt.current ? Date.now() - pieceOpenedAt.current : null });
     setScoreId(null);
+    if (cause === 'revision') setNotice('The score has changed. Choose the piece again.');
+    if (cause === 'unavailable') setNotice('That exercise is unavailable. Choose another piece.');
     setOpenCount((count) => count + 1);
   }, [logger, scoreId]);
+
+  const scoreLoaded = useCallback(ok => {
+    if (practice && !ok) backToPieces('load', 'unavailable');
+  }, [practice, backToPieces]);
 
   // ── The drill's actions, for the menu ───────────────────────────────────
   // Learn publishes what its touch controls did (useKeyStrip): the coach's
@@ -240,21 +287,21 @@ export default function OfficeSheetMusic({
     if (hold.action === 'leave') {
       logger.info('office-sheet-music.menu-hold-leave', { scoreId, by: 'hold' });
       setMenuOpen(false);
-      onDeactivate?.('menu-hold');
+      leave('menu-hold');
       return;
     }
     logger.info('office-sheet-music.menu-opened', { scoreId, by: 'hold' });
     setMenuOpen(true);
-  }, [hold.action, logger, scoreId, onDeactivate]);
+  }, [hold.action, logger, scoreId, leave]);
   const { holding } = useEdgeHold({ activeNotes, low: edges[0], high: edges[1], onHold: toggleMenu });
   const onMenuChoice = useCallback((id) => {
     logger.info('office-sheet-music.menu-choice', { choice: id, scoreId });
     setMenuOpen(false);
     if (id === 'resume') return;
     if (id === 'pieces') { backToPieces('menu'); return; }
-    if (id === 'leave') { onDeactivate?.('menu-leave'); return; }
+    if (id === 'leave') { leave('menu-leave'); return; }
     drillAction(id)?.onSelect?.();
-  }, [logger, scoreId, backToPieces, onDeactivate, drillAction]);
+  }, [logger, scoreId, backToPieces, leave, drillAction]);
   const claim = useMemo(() => musicClaim({ menuOpen, edges, held: activeNotes }), [menuOpen, edges, activeNotes]);
   // The menu's passage map row: Learn draws the piece's passages into it while the menu is open in a piece.
   const [menuMapEl, setMenuMapEl] = useState(null);
@@ -266,9 +313,10 @@ export default function OfficeSheetMusic({
   // `canListen`: the office piano's recorder only reads the keyboard; there is no note OUTPUT to play a
   // passage through (OfficeMidiProvider's sends are no-ops), so Listen is not drawn (owner ruling).
   const keyboardOnly = useMemo(() => ({
+    resume: openCount === 0 && saved?.learnerId === currentUser ? saved?.drill : null,
     input: 'keyboard-only', canListen: false, onExit: backToPieces, publishStrip, menuOpen, menuHolding: holding,
     menuMapTarget: menuOpen ? menuMapEl : null, choiceHint: menuChoiceHint,
-  }), [backToPieces, publishStrip, menuOpen, holding, menuMapEl]);
+  }), [backToPieces, publishStrip, menuOpen, holding, menuMapEl, openCount, saved, currentUser]);
 
   const menu = (
     <>
@@ -284,6 +332,7 @@ export default function OfficeSheetMusic({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- one mount line per launch
   }, []);
 
+  if (leaving) return null;
   if (askPlayer) {
     return (
       <div className="office-sheet-music office-sheet-music--who">
@@ -301,7 +350,7 @@ export default function OfficeSheetMusic({
           {!scoreId && (
             pieces === null ? <p className="office-sheet-music__status" role="status">Finding your pieces…</p>
               : <OfficePiecePicker title={pickerTitle} status={pickerStatus}
-                  notice={browse.level === 'shelves' && !hasOwn ? 'No pieces started yet. Pick a shelf.' : null} kind={browse.level === 'shelves' ? 'shelves' : 'pieces'}
+                  notice={notice ?? (browse.level === 'shelves' && !hasOwn ? 'No pieces started yet. Pick a shelf.' : null)} kind={browse.level === 'shelves' ? 'shelves' : 'pieces'}
                   slots={page.slots} browse={browseRow} page={page} hint={MENU_HINT} />
           )}
           {scoreId && (
@@ -311,7 +360,7 @@ export default function OfficeSheetMusic({
                   <PianoPlaybackProvider>
                     <IsolatedMemoryRouter>
                       <div className="office-sheet-music__learn">
-                        <NotationScore key={scoreId} contentId={scoreId} />
+                        <NotationScore onLoad={scoreLoaded} key={scoreId} contentId={scoreId} />
                       </div>
                     </IsolatedMemoryRouter>
                   </PianoPlaybackProvider>

@@ -1,3 +1,4 @@
+import { entries } from '../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 import { render, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -88,7 +89,9 @@ vi.mock('./gameRegistry.js', async (importOriginal) => {
   const actual = await importOriginal();
   const { useContext } = await import('react');
   const { default: GameBudgetContext } = await import('./PianoKiosk/modes/Games/GameBudgetContext.js');
+  const { usePianoPractice } = await import('./PianoActivity.jsx');
   const GameStub = (props) => {
+    usePianoPractice(launcherState.activeGameId === 'sheet-music' ? 'score' : null, true);
     gameProps = props;
     gameBudgetSeen.value = useContext(GameBudgetContext);
     if (gameShouldThrow) throw new Error('the board fell over');
@@ -274,6 +277,12 @@ describe('PianoVisualizer game launcher', () => {
     expect(queryByTestId('game-stub')).toBeTruthy();
     expect(launcherState.exitGame).not.toHaveBeenCalled();
     expect(gameProps).toMatchObject({ currentUser: 'kid1', identityStale: true, users: [{ id: 'kid1', name: 'Kid One' }] });
+    const activities = [...entries.values()].map(entry => entry.value);
+    const drill = activities.find(a => a.schema === 'piano.practice');
+    expect(activities.find(a => a.id === drill.parentId)).toMatchObject({
+      schema: 'app.running', payload: { appId: 'piano', mode: 'office-learn' },
+    });
+    expect(drill.contexts).toContainEqual({ schema: 'controlTarget', version: 1, payload: { activityId: drill.id, actions: [] } });
     expect(typeof gameProps.onPickUser).toBe('function');
     expect(typeof gameProps.subscribeRaw).toBe('function');
   });
@@ -791,4 +800,23 @@ describe('PianoVisualizer: the day\'s game time, the same allowance as the table
     expect(gameProps.inputPaused).toBe(true);
     expect(gameProps.activeNotes.size).toBe(0);
   });
+});
+
+it('offers keyboard retry and explicit exit on an empty paired roster', async () => {
+  const { PairedPracticeContext } = await import('./PianoKiosk/modes/SheetMusic/pairedPracticeClient.js');
+  const practice = { current: () => true, exit: vi.fn(async () => {}) };
+  appConfig = {};
+  launcherState.activeGameId = 'sheet-music';
+  launcherUserState.rosterStatus = 'empty';
+  launcherUserState.retryRoster = vi.fn();
+  const view = render(<PairedPracticeContext.Provider value={practice}>
+    <PianoVisualizer />
+  </PairedPracticeContext.Provider>);
+  expect(view.getByRole('status').textContent).toMatch(/No piano profiles.*C4.*D4/);
+  const play = note => selectionArgs.onSelect(selectionArgs.slots.find(slot => slot.note === note).item);
+  act(() => play(60));
+  expect(launcherUserState.retryRoster).toHaveBeenCalledTimes(1);
+  await act(async () => play(62));
+  expect(practice.exit).toHaveBeenCalledTimes(1);
+  expect(launcherState.exitGame).toHaveBeenCalled();
 });
