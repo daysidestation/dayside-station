@@ -566,7 +566,7 @@ final class ScreenRemote {
     }
 
     /**
-     * Puts the open document (its {@code reading}) and the {@code actions} of what plays on the snapshot. The remote
+     * Puts the open document (its {@code reading}, in place of the session's own) and the {@code actions} of what plays on the snapshot. The remote
      * reads its session every second, and each read keeps one wait for the next change going beside it, so a page
      * turned on the screen shows here at once. The session never waits for it.
      */
@@ -1033,9 +1033,24 @@ final class ScreenRemote {
             absolute(songs.optJSONObject(i));
             media(songs.optJSONObject(i), true);
         }
-        // The open document is its activity's to tell (addActivities).
+        JSONObject document = document(snapshot.optJSONObject("reading"));
         snapshot.remove("reading");
+        if (document != null) snapshot.put("reading", document);
         return snapshot;
+    }
+
+    /**
+     * The session's own word on the open document, only what the remote uses and only values it can. The activity's
+     * replaces it ({@link #addActivities}); it stands for a screen whose activities this phone may not read.
+     */
+    private static JSONObject document(JSONObject said) throws Exception {
+        int page = said == null ? 0 : pageNumber(said.opt("page")), count = said == null ? 0 : pageNumber(said.opt("pageCount"));
+        if (page < 1) return null;
+        double zoom = said.opt("zoom") instanceof Number ? said.optDouble("zoom") : 1;
+        JSONObject out = new JSONObject().put("page", page).put("zoom", zoom > 0 && !Double.isInfinite(zoom) ? zoom : 1);
+        if (count > 0) out.put("pageCount", count);
+        if (PAGE_FIT.matcher(said.optString("fit", "")).matches()) out.put("fit", said.getString("fit"));
+        return out;
     }
 
     /** A page number as JSON carries it: a positive whole number; 0 for anything else. */

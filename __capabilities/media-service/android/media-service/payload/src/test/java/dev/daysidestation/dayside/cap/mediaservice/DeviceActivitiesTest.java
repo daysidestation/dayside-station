@@ -90,7 +90,7 @@ public class DeviceActivitiesTest {
             }
         };
         ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id",() -> now[0]).withAside(aside::add);
-        assertFalse("the session does not wait, and its own block is not read",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        assertEquals("the session does not wait: its own word until then",9,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
         remote.session("tv");
         assertEquals("one read at a time",1,aside.size());
         aside.remove(0).run();
@@ -113,10 +113,10 @@ public class DeviceActivitiesTest {
         refused[0] = true;
         remote.session("tv");
         aside.remove(0).run();
-        assertTrue("one lost read keeps the last answer",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        assertEquals("one lost read keeps the last answer",5,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
         assertTrue("and is not asked again at once",aside.isEmpty());
         now[0] = ScreenRemote.KEPT_MS;
-        assertFalse("but not for long",remote.session("tv").getJSONObject("snapshot").has("reading"));
+        assertEquals("but not for long",9,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
         asked.clear();
         aside.remove(0).run();
         assertEquals("nothing known: read at once","version=1",asked.get(0));
