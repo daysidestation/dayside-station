@@ -87,7 +87,7 @@ async function open(at, width, tight = false, special = null) {
     if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
   });
-  if (tight) await page.addInitScript(() => { window.tight = [['Display A', 'A'], ['Tablet B', 'B']]; });
+  if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (special) await page.addInitScript(name => { window[name] = true; }, special);
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
   await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
@@ -119,11 +119,15 @@ it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [wha
   } finally { await page.close(); }
 }, 60000);
 
+const LONG_ROLE = [['tutor', 'tutor-for-the-older-ones']];
 // One reason can name two roles: the role, and the parent it comes from.
 it.each([
-  ['a person', '/person/adult-three', '.access-tree__through'], ['a permission', '/permission/finance.reports.read', '.access__row-why'],
-].flatMap(([what, at, cell]) => [[600, 1], [390, null], [320, 2]].map(([width, lines]) => [what, width, at, cell, lines])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines) => {
-  const page = await open(at, width, false, 'twoRoles');
+  ['a person', '/person/adult-three', '.access-tree__through', [[600, 1], [390, null], [320, 2]]],
+  // Under the name it has the whole width: only a long role takes the second to a line of its own.
+  ['a permission', '/permission/finance.reports.read', '.access__row-why', [[600, 1], [390, 1], [320, 1]]],
+  ['a permission, under a long name,', '/permission/finance.reports.read', '.access__row-why', [[390, 2], [320, 2]], LONG_ROLE],
+].flatMap(([what, at, cell, widths, names]) => widths.map(([width, lines]) => [what, width, at, cell, lines, names])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines, names) => {
+  const page = await open(at, width, names, 'twoRoles');
   try {
     await grow(page);
     const tops = await page.evaluate(where => [...document.querySelectorAll(where)].map(each => [...each.querySelectorAll('a')].map(link => Math.round(link.getBoundingClientRect().top))).find(links => links.length > 1), cell);
@@ -180,5 +184,33 @@ it.each([1440, 1100])('sets the fields of a new role at one height at %i px, tho
     const tops = await page.evaluate(() => [...document.querySelectorAll('.access__form--role > .mantine-InputWrapper-root > .mantine-Input-wrapper')].map(field => Math.round(field.getBoundingClientRect().top)));
     expect(tops).toHaveLength(2);
     expect(tops[0]).toBe(tops[1]);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_ROLE]])('puts why somebody can use it under the name at %i px, its two links %i px apart', async (width, apart, names) => {
+  const page = await open('/permission/finance.reports.read', width, names, 'twoRoles');
+  try {
+    const rows = await page.evaluate(() => [...document.querySelectorAll('.access__callers li')].map(row => {
+      const [name, why] = [...row.children].map(part => { const range = document.createRange(); range.selectNodeContents(part); return [...range.getClientRects()].filter(rect => rect.width); });
+      const links = [...row.querySelectorAll('.access__row-why a')].map(link => link.getBoundingClientRect().top);
+      return { under: Math.min(...why.map(rect => rect.top)) - Math.max(...name.map(rect => rect.bottom)), left: Math.min(...why.map(rect => rect.left)) - Math.min(...name.map(rect => rect.left)),
+        links };
+    }));
+    expect(rows.length).toBeGreaterThan(2);
+    for (const { under, left } of rows) { expect(under).toBeGreaterThan(-3); expect(under).toBeLessThan(9); expect(Math.abs(left)).toBeLessThan(1); }
+    const [first, second] = rows.find(row => row.links.length > 1).links;
+    expect(Math.abs(second - first - apart)).toBeLessThan(4);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 390, 320])('says of the id of a new role on one line at %i px, before and after there is a name', async width => {
+  const page = await open('/roles/new', width);
+  try {
+    const field = page.getByRole('textbox', { name: /^Name/ });
+    const lines = () => page.evaluate(() => { const help = document.querySelector('.access__form--role .mantine-InputWrapper-description'); const range = document.createRange(); range.selectNodeContents(help);
+      return { says: help.textContent, lines: Math.round(help.getBoundingClientRect().height / parseFloat(getComputedStyle(help).lineHeight)) }; });
+    expect(await lines()).toEqual({ says: 'The id is made from the name.', lines: 1 });
+    await field.fill('Night watch');
+    expect(await lines()).toEqual({ says: 'Its id will be night-watch and never changes.', lines: 1 });
   } finally { await page.close(); }
 }, 60000);

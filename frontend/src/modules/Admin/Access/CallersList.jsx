@@ -6,8 +6,9 @@ import { PERSON, KIND, WHO, areaLevel } from './words.js';
 export function personReason(via, own) {
   const tail = own ? <span className="access__row-extra">{PERSON.ownOnly}</span> : null;
   // A role may hold it by a pattern, and may have it from a parent role: either is said when the server says it, neither needs the other.
-  if (via?.kind === 'role') return <>{PERSON.throughRole} <EntityLink kind="role" id={via.id} />
-    {via.from && via.from !== via.id && <span className="access__row-extra">{PERSON.fromParent} <EntityLink kind="role" id={via.from} /></span>}
+  // The two roles stand together, so that on a phone they can share a line with what follows right under them.
+  if (via?.kind === 'role') return <><span className="access__row-ways">{PERSON.throughRole} <EntityLink kind="role" id={via.id} />
+    {via.from && via.from !== via.id && <span className="access__row-extra">{PERSON.fromParent} <EntityLink kind="role" id={via.from} /></span>}</span>
     {via.pattern && <span className="access__row-extra">{PERSON.byPattern} <span className="access__id">{via.pattern}</span></span>}{tail}</>;
   if (via?.kind === 'exception') return <>{WHO.throughSetting} <span className="access__id">{via.id}</span>{tail}</>;
   if (via?.kind === 'group') return <>{PERSON.throughGroup} <span className="access__id">{via.id}</span>{tail}</>;

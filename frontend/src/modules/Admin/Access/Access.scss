@@ -671,11 +671,27 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access :is(.access__rows, .access-through) a:not(.access-warning__pages a) { @include tap; }
   .access :is(.access__rows, .access-through) a.access__id { display: inline-block; }
   // A name and the link that says why stay on one line, side by side: each has its side of the row, top to bottom.
-  .access .access__rows:not(.access__rows--refusals, .access__rows--edit):has(> li > .access__row-why a) > li {
+  .access .access__rows:not(.access__rows--refusals, .access__rows--edit, .access__callers *):has(> li > .access__row-why a) > li {
     grid-template-columns: subgrid; align-items: stretch; align-content: stretch; min-height: 46px; padding-block: 0;
     > * { position: relative; padding-block: 11px; align-content: center; }
     > :has(a):not(:has(a ~ a, a ~ * a)) a { position: static; &::after { inset: 0; } }
     > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; @include sentence; }
+  }
+  // Who can use it: the reason is under the name, as it is where it has no link. The name has 44 px down to its own line,
+  // the reason 44 px from its first line on, so the two lines stay together.
+  .access .access__callers .access__rows > li { grid-template-columns: minmax(0, 1fr); }
+  .access .access__callers .access__rows > li:has(> .access__row-why a) {
+    padding-block: 2px; row-gap: 0; align-content: start;
+    .access__row-extra { font-size: inherit; }
+    > * { position: relative; min-height: 44px; }
+    > .access__row-main { align-content: end; padding-bottom: 2px; }
+    > .access__row-why { padding: 2px 0 11px; }
+    > :has(a):not(:has(a ~ * a)) a { position: static; &::after { inset: 0; } }
+    // Two roles share a line where they fit. Under each other they are 44 px apart, and what follows is right under them.
+    .access__row-ways:has(a ~ * a) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 24px 4px;
+      a { display: inline-block; position: relative; &::after { inset: 0 0 min(0px, 100% - 44px) min(0px, 100% - 44px); } }
+      ~ .access__row-extra { margin-left: 0; margin-right: 10px; } }
+    > .access__row-why:has(a ~ * a):not(:has(> .access__row-ways ~ *)) { padding-bottom: 24px; }
   }
   .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
   // These start at the edge of the page. The first reaches out over its 16 px margin and no further, and has the rest itself.
