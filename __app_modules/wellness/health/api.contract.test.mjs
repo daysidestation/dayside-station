@@ -96,8 +96,19 @@ it('reconciles Health mounts and enforces personal and administrator access befo
     renderer: new NutritionReceiptRenderer(),
     surface: { updateMessage: (...args) => receiptWrites.push(args) }, logger: { info() {}, warn() {} },
   });
+  const dashboards = {};
+  let failWrite = false;
   const healthOperations = new HealthOperations({
     healthData: {
+      loadDashboard: user => ({ found: user in dashboards, value: dashboards[user] }),
+      replaceDashboard(user, revision, doc, resolve) {
+        if (failWrite) throw Object.assign(new Error('Unavailable'), { status: 503 });
+        if (resolve(this.loadDashboard(user)).revision !== revision) {
+          throw Object.assign(new Error('Conflict'), { status: 409 });
+        }
+        dashboards[user] = doc;
+        return resolve(this.loadDashboard(user));
+      },
       loadDayClosedData: user => closures[user],
       markDayStatus: (user, date, status) => { closures[user][date] = status; },
       clearDayStatus: (user, date) => { delete closures[user][date]; },
@@ -144,7 +155,7 @@ it('reconciles Health mounts and enforces personal and administrator access befo
       }));
       return app;
     } });
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 151,
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 152,
     owned: row => row.sourceOwner === owner && row.observed });
   expect(compiled.permissions).toHaveLength(6);
   expect(compiled.permissions.every(permission => permission.scope === 'person' && permission.sensitive && !permission.defaultRoles.length)).toBe(true);
@@ -155,6 +166,51 @@ it('reconciles Health mounts and enforces personal and administrator access befo
     if (body) expect(validateApiPayload(op.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
     expect(validateApiPayload(op.responses[status].content['application/json'].schema, response, compiled.openApi)).toEqual([]);
   };
+  const contextPath = prefix + '/context';
+  const context = await auth(app.get(contextPath)).expect(200);
+  expect(context.headers['cache-control']).toBe('private, no-store');
+  expect(context.body).toMatchObject({
+    userId: 'reader', dashboard: { layout: null, revision: 'absent', status: 'default' },
+  });
+  validate('get', contextPath, null, context.body);
+  await auth(app.get(contextPath + '?userId=other')).expect(403);
+  await app.get(contextPath).expect(401);
+
+  const layoutPath = prefix + '/dashboard-layout';
+  const layout = {
+    version: 1, home: 'medical',
+    tabs: [{ id: 'medical', label: 'Medical', tiles: { readings: { type: 'medicalReadings' } },
+      rows: [{ tiles: ['readings'] }] }],
+  };
+  const body = { expectedRevision: 'absent', layout };
+  await app.put(layoutPath).send(body).expect(401);
+  await auth(app.put(layoutPath + '?personId=q')).send(body).expect(403);
+  await auth(app.put(layoutPath)).send({ ...body, userId: 'other' }).expect(403);
+  const writeGrant = grants.splice(grants.findIndex(grant => grant.action === 'health.write'), 1)[0];
+  await auth(app.put(layoutPath)).send(body).expect(403);
+  grants.push(writeGrant);
+  expect(dashboards).toEqual({});
+  failWrite = true;
+  const unavailable = await auth(app.put(layoutPath)).send(body).expect(503);
+  validate('put', layoutPath, body, unavailable.body, 503);
+  failWrite = false;
+  const invalid = await auth(app.put(layoutPath)).send({ ...body, layout: { ...layout, home: 'missing' } }).expect(422);
+  validate('put', layoutPath, null, invalid.body, 422);
+  const malformed = await auth(app.put(layoutPath)).send({ layout }).expect(400);
+  validate('put', layoutPath, null, malformed.body, 400);
+  const layoutSaved = await auth(app.put(layoutPath)).send(body).expect(200);
+  validate('put', layoutPath, body, layoutSaved.body);
+  const custom = await auth(app.get(contextPath)).expect(200);
+  expect(custom.body.dashboard).toEqual(layoutSaved.body);
+  expect(custom.body.dashboard.layout).toEqual(layout);
+  validate('get', contextPath, null, custom.body);
+  const layoutStale = await auth(app.put(layoutPath)).send(body).expect(409);
+  validate('put', layoutPath, body, layoutStale.body, 409);
+  const reset = { expectedRevision: layoutSaved.body.revision, layout: null };
+  const resetResponse = await auth(app.put(layoutPath)).send(reset).expect(200);
+  validate('put', layoutPath, reset, resetResponse.body);
+  expect(dashboards).toEqual({ reader: { version: 1, useDefault: true } });
+
   const status = await auth(app.get(prefix + '/status')).expect(200);
   validate('get', prefix + '/status', null, status.body);
   const medical = { metric: 'custom', value: 7, unit: 'units', date: '2026-01-01' };
