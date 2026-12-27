@@ -26,14 +26,15 @@ export function closeNote(history, idx, endTime) {
   return next;
 }
 
-/** Trim history: drop expired completed notes, keep all active + recent completed. */
-export function trimHistory(history, now) {
-  const cutoff = now - DISPLAY_DURATION;
+/** Trim history: drop expired completed notes, keep all active + recent completed. A longer `keepMs` keeps as many more. */
+export function trimHistory(history, now, keepMs = DISPLAY_DURATION) {
+  const cutoff = now - keepMs;
+  const max = Math.ceil(MAX_HISTORY_SIZE * Math.max(1, keepMs / DISPLAY_DURATION));
   const trimmed = history.filter((n) => !n.endTime || n.endTime > cutoff);
-  if (trimmed.length > MAX_HISTORY_SIZE) {
+  if (trimmed.length > max) {
     const active = trimmed.filter((n) => !n.endTime);
     const completed = trimmed.filter((n) => n.endTime);
-    return [...completed.slice(-(MAX_HISTORY_SIZE - active.length)), ...active];
+    return [...completed.slice(-(max - active.length)), ...active];
   }
   return trimmed;
 }

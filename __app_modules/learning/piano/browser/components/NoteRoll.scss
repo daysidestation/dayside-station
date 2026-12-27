@@ -1,0 +1,12 @@
+.note-roll {
+  display: flex;
+  flex-direction: column;
+
+  canvas { flex: 1; width: 100%; min-height: 0; }
+  &__keys {
+    flex: none;
+    height: var(--note-roll-keys, 150px);
+    overflow: hidden;
+    > div { height: 100%; transform-origin: 0 0; }
+  }
+}
