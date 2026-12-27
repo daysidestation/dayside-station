@@ -401,11 +401,13 @@ export const OVERVIEW = {
     noPolicy: 'No policy is saved yet', noPolicyNote: 'warnings use a proposed one until one is saved',
     unread: 'The warning log could not be read', unreadNote: 'so what Enforce would refuse is not known',
     lastDay: 'last 24 hours',
-    refused: count => `${counted(count, 'request')} would be refused by Enforce`,
-    unidentified: count => `${counted(count, 'request')} did not say who or what sent ${count === 1 ? 'it' : 'them'}`,
-    uncovered: (selfChecked, noRule) => `${[selfChecked ? `${counted(selfChecked, 'API')} ${selfChecked === 1 ? 'checks for itself' : 'check for themselves'}` : null, noRule ? `${selfChecked ? Number(noRule).toLocaleString() : counted(noRule, 'API')} ${noRule === 1 ? 'has' : 'have'} no reviewed rule` : null].filter(Boolean).join(' and ')}: not covered by warnings`,
-    contracts: count => `${counted(count, 'app')} ${count === 1 ? 'has' : 'have'} a contract error`,
-    unpaired: count => `${counted(count, 'screen')} ${count === 1 ? 'is' : 'are'} not paired`,
+    issue: 'Issue', count: 'Count', dash: '—', waiting: 'Reading the warning log…',
+    refused: 'Requests Enforce would refuse',
+    unidentified: 'Requests that did not say who or what sent them',
+    selfChecked: 'APIs that check for themselves',
+    noRule: 'APIs with no reviewed rule',
+    contracts: 'Apps with contract errors',
+    unpaired: 'Unpaired screens',
   },
 };
 

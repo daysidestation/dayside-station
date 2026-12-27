@@ -247,7 +247,6 @@
 @container (max-width: 760px) {
   .access-over__changes a { grid-template-columns: minmax(0, 1fr); .access-over__label { display: none; } }
   .access-over__kinds a { min-height: 44px; align-items: center; }
-  .access-over__rows > li { min-height: 44px; align-content: center; }
 }
 .access-over__mode { margin-bottom: 6px; }
 .access-mode__row > .access-mode__track { justify-self: start; }
@@ -255,14 +254,25 @@
   display: grid; grid-template-columns: 72px fit-content(40%) minmax(0, 60ch); gap: 0 20px; align-items: center;
 }
 .access-mode__label { color: var(--ds-text-mid); font-size: 0.875rem; }
-// What needs somebody: one line each, the sentence is the way in.
+// The whole row opens the page, including the count and arrow.
 .access-over__rows {
-  list-style: none; margin: 0; padding: 0; max-width: 760px;
-  // The whole line opens the page, and the arrow at its end says so.
-  > li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 7px 24px 7px 0; border-bottom: 1px solid var(--ds-border); }
-  a::after { content: ''; position: absolute; inset: 0; }
-  > li:hover .access-over__leads { color: var(--ds-accent); }
-  a { font-weight: 600; text-decoration: none; font-variant-numeric: tabular-nums; &:hover { text-decoration: underline; } }
+  width: 100%; max-width: 760px; border-collapse: collapse;
+  tr { position: relative; border-bottom: 1px solid var(--ds-border); }
+  th { text-align: left; padding: 0; font-weight: 400; }
+  thead th { color: var(--ds-text-low); font-size: 0.875rem; padding-bottom: 6px; }
+  th:last-child, td {
+    text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+    padding-inline: 12px 24px;
+  }
+  a {
+    display: flex; align-items: center; min-height: 44px; padding-block: 6px;
+    font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
+    &::after { content: ''; position: absolute; inset: 0; }
+    &:focus-visible::after { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+    &:hover { text-decoration: underline; }
+  }
+  .access-over__note { display: block; padding-bottom: 6px; }
+  tr:hover .access-over__leads { color: var(--ds-accent); }
 }
 // The arrow keeps its place at the right whatever the line wraps to.
 .access-over__leads { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--ds-text-low); }
@@ -666,7 +676,6 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 @container (max-width: 760px) {
   // Links in rows.
-  .access .access-over__rows > li { min-height: 45px; }
   .access .access__rows:not(.access__rows--lines):has(a) > li, .access .access-through:has(a, button) > .access-through__row { padding-block: 11px; min-height: 45px; align-content: center; }
   .access :is(.access__rows, .access-through) a:not(.access-warning__pages a) { @include tap; }
   .access :is(.access__rows, .access-through) a.access__id { display: inline-block; }

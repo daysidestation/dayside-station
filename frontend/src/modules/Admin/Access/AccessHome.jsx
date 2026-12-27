@@ -15,7 +15,7 @@ const MOST = 5;
 const NEED = OVERVIEW.need;
 
 /**
- * What needs somebody next, most pressing first and at most five: each row is
+ * What needs somebody next, most pressing first and at most five issues: each row is
  * there only while it is true, and each opens the page that lists what it counted.
  */
 export function attention(model, report = null, { unread = false } = {}) {
@@ -23,22 +23,26 @@ export function attention(model, report = null, { unread = false } = {}) {
   if (!model) return rows;
   if (!model.policySaved) rows.push({ key: 'policy', text: NEED.noPolicy, note: NEED.noPolicyNote, to: HISTORY_PATH });
   // A log that cannot be read is not a quiet one.
-  if (model.mode !== 'off' && unread) rows.push({ key: 'unread', text: NEED.unread, note: NEED.unreadNote, to: WARNINGS_PATH });
-  if (model.mode !== 'off' && report) {
+  if (model.mode !== 'off' && (unread || report?.available === false)) rows.push({ key: 'unread', text: NEED.unread, note: NEED.unreadNote, to: WARNINGS_PATH });
+  if (model.mode !== 'off' && report && report.available !== false) {
     const classes = new Map((report.classTotals ?? []).map(row => [row.classification, row.count]));
     const refused = report.classTotals ? classes.get('real_refusal') ?? 0 : report.refusals ?? 0;
-    if (refused) rows.push({ key: 'refused', text: NEED.refused(refused), note: NEED.lastDay, to: WARNINGS_PATH });
+    if (refused) rows.push({ key: 'refused', text: NEED.refused, count: refused, note: NEED.lastDay, to: WARNINGS_PATH });
     const unknown = classes.get('identity_missing') ?? 0;
-    if (unknown) rows.push({ key: 'unidentified', text: NEED.unidentified(unknown), note: NEED.lastDay, to: WARNINGS_PATH });
+    if (unknown) rows.push({ key: 'unidentified', text: NEED.unidentified, count: unknown, note: NEED.lastDay, to: WARNINGS_PATH });
   }
-  // Each figure is one that Not covered shows, so the row and the part it opens say the same numbers.
-  const [selfChecked, noRule] = [model.unchecked?.routes ?? 0, model.unchecked?.withoutRule ?? 0];
-  if (selfChecked || noRule) rows.push({ key: 'uncovered', text: NEED.uncovered(selfChecked, noRule), to: `${WARNINGS_PATH}#not-covered` });
+  // Not covered is one priority with two independently reported figures.
+  const coverage = [];
+  const { routes, withoutRule } = model.unchecked ?? {};
+  const to = `${WARNINGS_PATH}#not-covered`;
+  if (routes > 0) coverage.push({ key: 'selfChecked', text: NEED.selfChecked, count: routes, to });
+  if (withoutRule > 0) coverage.push({ key: 'noRule', text: NEED.noRule, count: withoutRule, to });
+  if (coverage.length) rows.push(coverage);
   const broken = model.invalidContracts?.length ?? 0;
-  if (broken) rows.push({ key: 'contracts', text: NEED.contracts(broken), to: `${WARNINGS_PATH}#not-covered` });
+  if (broken) rows.push({ key: 'contracts', text: NEED.contracts, count: broken, to });
   const unpaired = (model.index?.screens ?? []).filter(row => !row.paired).length;
-  if (unpaired) rows.push({ key: 'screens', text: NEED.unpaired(unpaired), to: LIST_PATH.screen });
-  return rows.slice(0, MOST);
+  if (unpaired) rows.push({ key: 'screens', text: NEED.unpaired, count: unpaired, to: LIST_PATH.screen });
+  return rows.slice(0, MOST).flat();
 }
 
 const newestFirst = policy => [...(policy?.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
@@ -84,10 +88,24 @@ export default function AccessHome() {
               <ModeControl fallbackMode={model.mode} onChanged={reload} />
             </section>
             <Section title={OVERVIEW.attention}>
-              {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>
-                <Link to={row.to}>{row.text}</Link>{row.note && <span className="access-over__note">{row.note}</span>}
-                <IconChevronRight className="access-over__leads" size={16} stroke={2} aria-hidden="true" />
-              </li>)}</ul> : <p className="access__none">{OVERVIEW.nothing}</p>}
+              {rows.length ? <table className="access-over__rows" aria-label={OVERVIEW.attention}>
+                <thead><tr>
+                  <th scope="col">{NEED.issue}</th>
+                  <th scope="col">{NEED.count}</th>
+                </tr></thead>
+                <tbody>{rows.map(row => <tr key={row.key}>
+                  <th scope="row">
+                    <Link to={row.to}>{row.text}</Link>
+                    {row.note && <span className="access-over__note">{row.note}</span>}
+                  </th>
+                  <td>
+                    {row.count?.toLocaleString() ?? NEED.dash}
+                    <IconChevronRight className="access-over__leads" size={16} stroke={2} aria-hidden="true" />
+                  </td>
+                </tr>)}</tbody>
+              </table> : <p className="access__none">
+                {model.mode !== 'off' && !refusals.data ? NEED.waiting : OVERVIEW.nothing}
+              </p>}
             </Section>
             {policy.data && <Section title={OVERVIEW.recent} aside={recent.length ? <Link className="access__section-link" to={HISTORY_PATH}>{HISTORY.title}</Link> : null}>
               {recent.length ? <ol className="access-over__changes">{recent.map(row => <li key={row.receipt ?? row.at}>
