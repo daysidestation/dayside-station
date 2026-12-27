@@ -1,5 +1,5 @@
-import { createContext, useCallback, useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { daysideApiResponse } from '../../lib/api.mjs';
 import { setSessionUser } from '../../lib/auth.js';
 import { useRefreshableRead } from '../../lib/hooks/useRefreshableRead.js';
@@ -11,7 +11,10 @@ const CHECK_MS = 5000;
 /** Own the public context read used by both app startup and the sign-in form.
  * `fallback` is drawn until the read settles (the page's boot surface). */
 export function SetupCheck({ children, fallback = null }) {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  // One visit is one address somebody went to. An app that redirects inside itself is still on it.
+  const visit = useRef(key);
+  if (useNavigationType() !== 'REPLACE') visit.current = key;
   const setup = /^\/setup\/*$/i.test(pathname);
   const bypass = /^\/invite\/[^/]+\/*$/i.test(pathname);
   const [released, setReleased] = useState(false);
@@ -85,7 +88,7 @@ export function SetupCheck({ children, fallback = null }) {
 
   // While `pending`, `data` is the answer for the previous address: it admits nobody (see AuthGate).
   const { data = null, owner } = (pending ? result : current) ?? {};
-  return <PublicAuthContext.Provider value={{ data, owner, error: current?.error, pending, featuresOff, demo, reload }}>
+  return <PublicAuthContext.Provider value={{ data, owner, error: current?.error, pending, visit: visit.current, featuresOff, demo, reload }}>
     {children}
   </PublicAuthContext.Provider>;
 }
