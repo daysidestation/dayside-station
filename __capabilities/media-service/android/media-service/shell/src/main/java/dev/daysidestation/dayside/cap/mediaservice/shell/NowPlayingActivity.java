@@ -6737,8 +6737,8 @@ public class NowPlayingActivity extends Activity {
         // Move (phone 374): the cast icon on every view, this phone's included; a tap opens Move to….
         whereButton.setImageResource(R.drawable.dayside_np_cast);
         whereButton.setContentDescription("Move to another device. " + whereSaid);
-        // No session: nothing to move, so no WHERE.
-        boolean where = hasItem;
+        // No session: nothing to move, so no WHERE. Nor for what says it cannot go to another screen.
+        boolean where = hasItem && movable();
         int w = where ? View.VISIBLE : View.INVISIBLE;
         if (whereButton.getVisibility() != w) whereButton.setVisibility(w);
         paintIconRow(hasItem, rowTextItem);
@@ -9967,6 +9967,9 @@ public class NowPlayingActivity extends Activity {
      * Shuffle on a target that refuses it (a hub speaker: it cannot reshuffle what it plays): the button stays,
      * dimmed, and a tap says why and what works instead, never a dead button with no reason.
      */
+    /** False for what a screen says would be lost by moving it (ScreenSnapshot.actions without "move"). */
+    private boolean movable() { return !(remote() && locks(remoteLocked, "move")); }
+
     private boolean shuffleRefused() { return remote() && locks(remoteLocked, "shuffle"); }
 
     /** The icon row's shuffle and lyrics slots: shuffle moves to lyrics' slot beside speed on a screen's video. */
@@ -9996,7 +9999,7 @@ public class NowPlayingActivity extends Activity {
             lyricsButton.setVisibility(View.GONE);
             textButton.setVisibility(tx ? View.VISIBLE : View.GONE);
             vis(lyricsSlot, tx);
-            vis(whereSlot, row.contains("move"));
+            vis(whereSlot, movable() && row.contains("move"));
             whereButton.setVisibility(View.VISIBLE);
             paintDot(shuffleDot, shuffleButton);
             paintDot(repeatDot, repeatButton);
@@ -10011,7 +10014,7 @@ public class NowPlayingActivity extends Activity {
         vis(shuffleSlot, row.contains("speed"));
         vis((View) repeatButton.getParent(), false);
         vis(lyricsSlot, false);
-        vis(whereSlot, hasItem && row.contains("move"));
+        vis(whereSlot, hasItem && movable() && row.contains("move"));
         whereButton.setVisibility(View.VISIBLE);
         paintDot(shuffleDot, shuffleButton);
         paintDot(repeatDot, repeatButton);

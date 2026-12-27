@@ -66,14 +66,18 @@ public class DeviceActivitiesTest {
         long[] now = {0};
         boolean[] refused = {false};
         int[] asked = {0};
+        String[] item = {"song"};
+        JSONObject song = entry("media.playback").put("primary",false).put("contexts",new JSONArray().put(new JSONObject()
+                .put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
+                        .put("activityId","music").put("actions",new JSONArray().put("skipNext"))))).put("id","music");
         JSONObject doc = entry("reading.session").put("id","doc").put("contexts",new JSONArray().put(new JSONObject()
                 .put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
                         .put("activityId","doc").put("actions",new JSONArray().put("turn")))));
         String detail = new JSONObject().put("deviceId","tv").put("version",1).put("revision",3)
-                .put("activities",new JSONArray().put(doc)).toString();
+                .put("activities",new JSONArray().put(doc).put(song)).toString();
         Wire wire = new Wire() {
             @Override public Reply get(String path) {
-                if (path.contains("/session?")) return new Reply(200,"{\"reading\":{\"page\":4}}");
+                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\",\"currentItem\":{\"contentId\":\"" + item[0] + "\"},\"reading\":{\"page\":4}}");
                 asked[0]++;
                 return refused[0] ? new Reply(403,"") : new Reply(200,detail);
             }
@@ -84,7 +88,12 @@ public class DeviceActivitiesTest {
         assertEquals("one read at a time",1,aside.size());
         aside.remove(0).run();
         assertEquals("[\"turn\"]",remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getJSONArray("actions").toString());
+        assertEquals("[\"skipNext\"]",remote.session("tv").getJSONObject("snapshot").getJSONArray("actions").toString());
         assertEquals(2,asked[0]);
+        item[0] = "next song";
+        assertTrue("the last list stands until the next answer",remote.session("tv").getJSONObject("snapshot").has("actions"));
+        assertEquals("the next item is asked about at once",1,aside.size());
+        aside.remove(0).run();
         now[0] = ScreenRemote.ACTIONS_MS;
         refused[0] = true;
         remote.session("tv");

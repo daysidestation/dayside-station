@@ -637,9 +637,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
      */
     static java.util.Set<Integer> commandsFor(ScreenSnapshot snap, boolean sendable, DeviceSurface.Capabilities caps) {
         java.util.Set<Integer> c = guessedCommands(snap, sendable);
-        if (caps == null) return c;
         boolean hasPrevious = snap.current > 0;
         boolean playing = ScreenCommands.playWhenReady(snap);
+        // What plays says what it takes now: a narrower list than the screen's own.
+        if (!snap.takes(playing ? "pause" : "play")) c.remove(COMMAND_PLAY_PAUSE);
+        if (!snap.takes("skipNext")) c.removeAll(java.util.Arrays.asList(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM));
+        if (!snap.takes("skipPrev")) {
+            c.remove(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
+            if (hasPrevious) c.remove(COMMAND_SEEK_TO_PREVIOUS);
+        }
+        if (caps == null) return c;
         java.util.Set<Integer> kept = new java.util.LinkedHashSet<>();
         for (int command : c) if (advertised(command, caps, hasPrevious, playing)) kept.add(command);
         return kept;
@@ -653,7 +660,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
     static boolean offersNextSong(ScreenSnapshot snap, boolean sendable, DeviceSurface.Capabilities caps) {
         return sendable && snap.online() && !snap.entries.isEmpty() && snap.songs.size() > 1
                 && !TransportRow.hasNext(snap.current, snap.entries.size(), snap.repeat)
-                && (caps == null || caps.has("transport", "skipNext"));
+                && snap.takes("skipNext") && (caps == null || caps.has("transport", "skipNext"));
     }
 
     boolean nextSongOffered() { return offersNextSong(snap, device != null && misses == 0 && !unconfirmed, capabilities()); }

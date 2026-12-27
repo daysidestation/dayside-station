@@ -100,7 +100,9 @@ function present(e,principal,detail,ids,deviceId,visible) {
   if (ids.has(e.parentId)) result.parentId = e.parentId;
   // The place in a queue is no progress. What plays is measured in seconds, unless its player counts the content itself.
   const progress = media(e) ? e.progress?.find(p => p.noun) ?? playbackProgress(e.payload) : progressOf(e);
-  if (def.privacy !== 'personal' && (progress || e.progress)) {
+  // Which photo it is on tells the size of the queue, which takes a full read.
+  const counted = e.schema !== 'media.slideshow' || principal.fullQueue === true;
+  if (def.privacy !== 'personal' && counted && (progress || e.progress)) {
     const named = progress?.contentId && principal.canViewItem?.({contentId:progress.contentId}) === true;
     result.progress = progress ? [pick(progress,[...measures,...(named ? ['contentId','label','next'] : [])])] : [];
   }

@@ -120,6 +120,11 @@ public final class ScreenSnapshot {
      */
     public java.util.Set<String> locked = Collections.emptySet();
     /**
+     * What plays says can be done to it now ({@code actions}: play, pause, skipNext, skipPrev, move); null when it does
+     * not say. Only these words narrow anything: a control with no word of its own (seek, volume) is not theirs to name.
+     */
+    public java.util.Set<String> actions;
+    /**
      * The snapshot's own stamp ({@code meta.updatedAt}): when its owner last published it; "" when absent. A
      * hub speaker publishes on a ~10 s heartbeat (HubFleetBridge) while the phone reads every second, so most
      * answers are the same snapshot again, with the same, older position.
@@ -276,7 +281,17 @@ public final class ScreenSnapshot {
         JSONObject cur = snap.optJSONObject("currentItem");
         parsed.rateLocked = cur != null && (cur.optBoolean("isLive", false) || cur.optBoolean("embed", false)
                 || "embed".equals(cur.optString("format", "")) || "iframe".equals(cur.optString("format", "")));
+        JSONObject open = snap.optJSONObject("reading");
+        parsed.actions = words(snap.optJSONArray("actions"));
+        java.util.Set<String> moved = open == null ? null : words(open.optJSONArray("actions"));
+        if (moved == null) moved = parsed.actions;
         parsed.locked = locked(config);
+        if (moved != null && !moved.contains("move")) {
+            // It would be lost on another screen: the same refusal as a config lock.
+            java.util.Set<String> held = new java.util.HashSet<>(parsed.locked);
+            held.add("move");
+            parsed.locked = Collections.unmodifiableSet(held);
+        }
         String fit = config == null ? "" : config.optString("fit", "");
         parsed.fit = fit.equals("fit") || fit.equals("zoom") || fit.equals("fill") ? fit : "";
         Object full = config == null ? null : config.opt("fullscreen");
@@ -319,18 +334,25 @@ public final class ScreenSnapshot {
 
     /** {@code config.locked} as a set of words; absent or not a list of strings: empty. */
     public static java.util.Set<String> locked(JSONObject config) {
-        JSONArray list = config == null ? null : config.optJSONArray("locked");
-        if (list == null) return Collections.emptySet();
+        java.util.Set<String> out = words(config == null ? null : config.optJSONArray("locked"));
+        return out == null ? Collections.emptySet() : out;
+    }
+
+    private static java.util.Set<String> words(JSONArray list) {
+        if (list == null) return null;
         java.util.Set<String> out = new java.util.HashSet<>();
         for (int i = 0; i < list.length(); i++) {
             Object v = list.opt(i);
             if (v instanceof String && !((String) v).isEmpty()) out.add((String) v);
         }
-        return out.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(out);
+        return Collections.unmodifiableSet(out);
     }
 
     /** The target refuses this control (see {@link #locked}). */
     public boolean locks(String control) { return locked.contains(control); }
+
+    /** What plays takes this action now, or did not say what it takes (see {@link #actions}). */
+    public boolean takes(String action) { return actions == null || actions.contains(action); }
 
     public boolean online() { return reach == Reach.PLAYING_OR_PAUSED || reach == Reach.IDLE; }
 

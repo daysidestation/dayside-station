@@ -87,6 +87,32 @@ public class ScreenCapabilitiesTest {
         assertTrue("nothing before it: Previous only restarts", c.contains(Player.COMMAND_SEEK_TO_PREVIOUS));
     }
 
+    private static ScreenSnapshot saying(String actions) throws Exception {
+        return ScreenSnapshot.parse(new JSONObject(SNAP.replace("\"position\":12", "\"position\":12,\"actions\":" + actions)));
+    }
+
+    @Test public void whatPlaysNarrowsTheButtonsToTheActionsItLists() throws Exception {
+        Set<Integer> card = ScreenPlayer.commandsFor(saying("[\"skipNext\",\"move\"]"), true, null);
+        assertTrue(card.contains(Player.COMMAND_SEEK_TO_NEXT));
+        assertFalse(card.contains(Player.COMMAND_PLAY_PAUSE));
+        assertFalse(card.contains(Player.COMMAND_SEEK_TO_PREVIOUS));
+        assertFalse(card.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM));
+        assertTrue("a control with no word of its own is not theirs to name", card.contains(Player.COMMAND_SET_DEVICE_VOLUME));
+        Set<Integer> both = ScreenPlayer.commandsFor(saying("[\"pause\",\"skipNext\"]"), true, DeviceSurface.Capabilities.parse(PLAIN));
+        assertTrue(both.contains(Player.COMMAND_PLAY_PAUSE));
+        assertFalse("never one the screen does not take", both.contains(Player.COMMAND_SEEK_TO_NEXT));
+        assertEquals("one that lists none keeps today's buttons", offered(null),
+                ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SNAP)), true, null));
+    }
+
+    @Test public void onlyWhatSaysItCannotMoveLosesMove() throws Exception {
+        assertFalse(saying("[\"skipNext\",\"move\"]").locks("move"));
+        assertTrue(saying("[\"skipNext\"]").locks("move"));
+        assertFalse(ScreenSnapshot.parse(new JSONObject(SNAP)).locks("move"));
+        String open = SNAP.replace("\"position\":12", "\"position\":12,\"actions\":[\"pause\"],\"reading\":{\"page\":4,\"actions\":[\"turn\",\"move\"]}");
+        assertFalse("an open document speaks for itself", ScreenSnapshot.parse(new JSONObject(open)).locks("move"));
+    }
+
     @Test public void withNoCapabilitiesTheTypeGuessIsUnchanged() throws Exception {
         Set<Integer> guess = ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SNAP)), true);
         Set<Integer> none = ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SNAP)), true, null);

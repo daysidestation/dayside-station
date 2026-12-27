@@ -73,10 +73,15 @@ export function slideshowActivity(run,visual,soundtrack) {
     ...(current.thumbnail && {thumbnail:current.thumbnail}),
     ...(typeof capturedAt==='string' && {capturedAt}),
     ...(current.slideshow?.duration>0 && phase!=='segment' && {duration:current.slideshow.duration})};
+  // Which photo, and how fast they turn. A card or a clip between two photos keeps the place of the one before it.
+  const seen = items.slice(0,index+1).filter(photo).length;
+  const seconds = phase==='photo' && currentItem.duration>0 ? currentItem.duration : null;
+  const progress = seen > 0 && [{key:'photos',kind:'sequence',unit:'items',direction:'up',noun:'photo',current:seen,
+    total:items.filter(photo).length,rate:seconds?1/seconds:0,advancing:Boolean(seconds) && visual.state==='playing',contentId:run.queryId}];
   const show = {id:run.id,schema:'media.slideshow',version:1,label:'Slideshow',primary:false,
     focused:run.foreground,payload:{queryId:run.queryId,title:run.title,runId:run.id,phase,
       ordinal:index+1,count:items.length,photoCount:items.filter(photo).length,
-      ...(photo(current) && {photoOrdinal:items.slice(0,index+1).filter(photo).length})}};
+      ...(photo(current) && {photoOrdinal:seen})},...(progress && {progress})};
   const entries = [show,child(run,{...visual,currentItem},'visual',run.visualId)];
   const visualEntry = entries[1];
   const actions = phase === 'card' ? run.actions?.filter(a => a.startsWith('skip')) : run.actions;
