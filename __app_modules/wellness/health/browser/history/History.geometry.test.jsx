@@ -303,11 +303,18 @@ it.each(widths)('holds the diary in place and shares page margins through hydrat
   try {
     await routes(page, hold, { context });
     const position = async selector => page.locator(selector).first().boundingBox();
+    const tracks = () => page.locator(
+      '.health-weekstrip__days, .health-weekstrip__stats, .health-weekstrip__summary, [data-tile-type="weight"], .health-day-input__row'
+    ).evaluateAll(nodes => nodes.map(node => [node.className, node.getBoundingClientRect().top]));
+    const pending = await tracks();
+    expect(pending).toHaveLength(5);
     const before = await position('.health-day-input__row');
     release();
     await page.locator('.health-today .highcharts-area').waitFor();
     const after = await position('.health-day-input__row');
     expect(Math.abs(before.y - after.y)).toBeLessThanOrEqual(1);
+    const loaded = await tracks();
+    loaded.forEach(([name, top], i) => expect(Math.abs(top - pending[i][1]), name).toBeLessThanOrEqual(1));
     expect(reads).toHaveLength(1);
     const diary = await position('.health-today');
     expect(diary.width).toBeLessThanOrEqual(1360);

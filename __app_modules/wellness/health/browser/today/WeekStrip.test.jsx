@@ -43,6 +43,16 @@ beforeEach(() => {
 const strip = (props = {}) => r(<WeekStrip date="2026-09-06" today="2026-09-06" onDateChange={() => {}} {...props} />);
 
 describe('WeekStrip', () => {
+  it('keeps the week total and retries a failed refresh of this range', () => {
+    const day = dayFor('2026-08-31');
+    const reload = vi.fn();
+    strip({ recent: { from: day.date, to: '2026-09-06', days: [day],
+      byDate: new Map([[day.date, day]]), error: new Error('offline'), reload } });
+    expect(screen.getByText('850 kcal deficit')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Cached · Retry' }));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it('nets all completed outcomes including the surplus', async () => {
     strip();
     expect(await screen.findByText('4,400 kcal deficit')).toBeVisible();
