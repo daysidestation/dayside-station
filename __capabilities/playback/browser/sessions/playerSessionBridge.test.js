@@ -785,6 +785,12 @@ describe('createPlayerSessionBridge', () => {
       bridge.stop();
     });
 
+    it('has no length, whatever played in the same player before it', () => {
+      const bridge = startBridge(() => ({ ...readerHandle(() => place), getDuration: () => 188 }));
+      expect(snapshotOf(bridge).currentItem).not.toHaveProperty('duration');
+      bridge.stop();
+    });
+
     it('has none for a video, for a reader that has not opened its document, or for a place that does not validate', () => {
       const video = { contentId: 'plex:1', format: 'video' };
       const playing = startBridge(() => ({ ...makeHandle({ meta: video, queueSnapshot: queueOf(video) }), getReading: () => null }));

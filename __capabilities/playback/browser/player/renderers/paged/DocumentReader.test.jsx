@@ -338,6 +338,15 @@ describe('from across the room', () => {
     expect(onPlace.mock.lastCall[0]).toMatchObject({ pages: [2, 3], zoom: 1, layout: 'double' });
   });
 
+  it('is a household screen run by a computer with a mouse, too', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'den-tv');
+    await mount({ page: 2 });
+    key('+');
+    expect(shown()).toEqual([2]);
+    expect(screen.getByRole('img').style.width).toBe('1920px');
+  });
+
   it('leaves a laptop alone: zooming in keeps the pair', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     await mount({ page: 2 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
+import { getDeviceId } from '../../../../../../frontend/src/lib/deviceIdentity.js';
 import { useReadingActivity } from '../../useReadingActivity.js';
 import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages } from './pageLayout.js';
 import { initialView, pageView } from './pageView.js';
@@ -42,9 +43,12 @@ function sizedUrl(url, width) {
   return `${url}${url.includes('?') ? '&' : '?'}w=${Math.ceil(width)}`;
 }
 
-/** A television: a large box with no mouse and no touch, read from across the room. */
-const isFar = (box) => box.width >= 1600 && typeof window !== 'undefined' && !(window.navigator?.maxTouchPoints > 0)
-  && window.matchMedia?.('(pointer: coarse), (pointer: none)')?.matches === true;
+/**
+ * A television: a large box read from across the room. A household screen is one even when it is a computer with a
+ * mouse plugged in, as the remote is what turns its pages. Any other browser is one with no mouse and no touch.
+ */
+const isFar = (box) => box.width >= 1600 && typeof window !== 'undefined' && (getDeviceId().startsWith('fleet:')
+  || (!(window.navigator?.maxTouchPoints > 0) && window.matchMedia?.('(pointer: coarse), (pointer: none)')?.matches === true));
 
 function useManifest(manifestUrl) {
   const [state, setState] = useState({ manifest: null, failed: false });

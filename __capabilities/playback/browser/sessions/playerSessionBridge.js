@@ -734,7 +734,8 @@ export function createPlayerSessionBridge({
       : current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
     const item = normalizePlayableItem(capturedItem ?? nowPlaying?.item ?? null, hint);
     if (!item) return null;
-    if (item.duration == null) {
+    // A document has no length; the player it opened in can still hold that of what played before.
+    if (item.duration == null && !item.format.startsWith('readable')) {
       const d = getDuration();
       if (d != null) item.duration = d;
     }
