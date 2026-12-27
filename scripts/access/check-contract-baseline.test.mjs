@@ -125,3 +125,32 @@ it('keeps malformed baseline contents out of the diagnostics', ({ onTestFinished
   expect(rejected.stderr).not.toContain('private-example');
   expect(rejected.stderr).toContain('Cannot read reviewed permission baseline');
 }, 15000);
+
+it('checks the mounted backend contract when a route or its access binding changes', ({ onTestFinished }) => {
+  const { cwd, raw } = checkout(onTestFinished);
+  const owner = '__backend/api.contract.test.mjs';
+  const child = '__capabilities/iam/api.contract.test.mjs';
+  const router = '__backend/src/4_api/v1/routers/device.mjs';
+  const binding = '__backend/src/5_composition/access/deviceDispatch.mjs';
+  raw(owner, '');
+  raw(child, '');
+  raw('tests/_infrastructure/config/vitest.config.mjs', '');
+  // Record which tests the real hook selected without starting another test runner.
+  raw('node_modules/vitest/vitest.mjs', `
+    import { writeFileSync } from 'node:fs';
+    const files = process.argv.filter(arg => arg.endsWith('/api.contract.test.mjs'));
+    writeFileSync('selected.json', JSON.stringify(files));
+    if (process.env.FAIL_BACKEND && files.includes('__backend/api.contract.test.mjs')) process.exitCode = 1;
+  `);
+  const run = (paths, fail = false) => {
+    raw('selected.json', '[]');
+    const result = spawnSync(join(dirname(hook), 'lib/ci-preflight.sh'), [], {
+      cwd, input: paths.join('\n') + '\n', encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: cwd, FAIL_BACKEND: fail ? '1' : '' },
+    });
+    return { status: result.status, files: JSON.parse(readFileSync(join(cwd, 'selected.json'), 'utf8')) };
+  };
+  for (const path of [router, binding]) expect(run([path], true)).toEqual({ status: 1, files: [owner] });
+  expect(run([router, binding, owner, '__capabilities/iam/server/public.mjs'])).toEqual({ status: 0, files: [owner, child] });
+  expect(run(['frontend/src/Apps/AdminApp.jsx', '__docs/runbooks/api-contract-playbook.md'])).toEqual({ status: 0, files: [] });
+});

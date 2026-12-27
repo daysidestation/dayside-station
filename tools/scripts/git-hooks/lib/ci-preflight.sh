@@ -7,8 +7,9 @@
 #   1. Device inputs and fixed registrations (cutover + parity, about 3 s):
 #      a reviewed fingerprint goes stale whenever a mapped source file changes.
 #      This failed 31 runs on 2026-12-25 before anyone saw it locally.
-#   2. The contract test of every owner whose declaration, server code or
-#      contract test is in the push (`<owner>/api.contract.test.mjs`).
+#   2. The nearest owner contract test for a declaration, server implementation
+#      or contract test. The backend mounts routes and binds their permissions
+#      under src. Other owners use a server directory.
 #
 # The whole installed-contract comparison (`npm run api:contracts:ci`) needs a
 # disposable installation and a built frontend, minutes on a busy host, so it
@@ -47,7 +48,7 @@ if [ -n "$code" ] && [ -f tests/unit/device/parity.test.mjs ]; then
 fi
 
 config=tests/_infrastructure/config/vitest.config.mjs
-owners=$(printf '%s\n' "$files" | grep -E '(^|/)api\.contract\.(yml|test\.mjs)$|/server/' | while read -r path; do
+owners=$(printf '%s\n' "$files" | grep -E '(^|/)api\.contract\.(yml|test\.mjs)$|/server/|^__backend/src/(4_api|5_composition/access)/' | while read -r path; do
   dir=$(dirname "$path")
   while [ "$dir" != . ] && [ "$dir" != / ]; do
     if [ -f "$dir/api.contract.test.mjs" ]; then echo "$dir/api.contract.test.mjs"; break; fi
