@@ -5,7 +5,7 @@ import { readContractManifests } from '#composition/access/accessModelSources.mj
 
 // An invented installation: two apps in one domain, one in another, and the shared places.
 const permission = (id, serviceId, extra = {}) => ({
-  id, serviceId, resourceType: 'router', scope: 'household', defaultRoles: [], sensitive: false, resolver: 'registered.dispatch',
+  id, label: 'Fixture ' + id, serviceId, resourceType: 'router', scope: 'household', defaultRoles: [], sensitive: false, resolver: 'registered.dispatch',
   effects: ['read'], callerKinds: ['account'], surfaces: ['browser'], proof: ['session'], ...extra,
 });
 const operation = (operationId, text, action, extra = {}) => ({
@@ -101,8 +101,10 @@ describe('the permission tree', () => {
     expect(tree.permissions).toHaveLength(11);
     expect(new Set(tree.permissions.map(row => row.id)).size).toBe(11);
     expect(tree.permissions.find(row => row.id === 'fitness.sessions.read')).toEqual({
-      id: 'fitness.sessions.read', group: 'wellness', serviceId: 'fitness', effects: ['read'], scope: 'household', sensitive: false,
-      defaultRoles: ['admin', 'owner'], operations: 3, holders: { people: 1, screens: 1, services: 1 },
+      id: 'fitness.sessions.read', label: 'Fixture fitness.sessions.read', path: 'fitness.sessions.read', group: 'wellness', serviceId: 'fitness', effects: ['read'], scope: 'household', sensitive: false,
+      defaultRoles: ['admin', 'owner'], operations: 3,
+      roles: [{ id: 'admin', how: 'direct' }, { id: 'owner', how: 'default', pattern: '*' }],
+      exceptions: { allow: 0, deny: 0 }, extra: 0, limited: 0, holders: { people: 1, screens: 1, services: 1 },
     });
     // The administrator's role covers every household permission that is not the owner's alone, sensitive ones included.
     expect(tree.permissions.find(row => row.id === 'health.read')).toMatchObject({ group: 'wellness', sensitive: true, operations: 1, holders: { people: 1, screens: 0, services: 0 } });
@@ -126,7 +128,9 @@ describe('the permission tree', () => {
     expect(noRoster.reasons).toEqual({ people: 'member_list_unreadable' });
     const noPolicy = model({ policy: null }).permissionTree();
     expect(noPolicy.permissions[0].holders.people).toBeNull();
-    expect(noPolicy.reasons).toEqual({ people: 'policy_unavailable' });
+    expect(noPolicy.reasons).toEqual({ people: 'policy_unavailable', roles: 'policy_unavailable' });
+    // An unreadable policy is not a permission without a role.
+    expect(noPolicy.permissions[0]).toMatchObject({ roles: null, exceptions: null, limited: null, extra: 0 });
     const noPairing = model({ screens: null, reasons: { screens: 'pairing_unavailable' } }).permissionTree();
     expect(noPairing.permissions[0].holders).toMatchObject({ screens: null, services: expect.any(Number) });
     expect(noPairing.reasons).toEqual({ screens: 'pairing_unavailable' });

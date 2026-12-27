@@ -9,6 +9,11 @@ function focusFirstAction(dropdown) {
   (first ?? dropdown).focus({ preventScroll: true });
 }
 
+// A menu too tall for either side of its button slides over it, and one taller than the window
+// scrolls: no entry is ever outside the window.
+const IN_WINDOW = { flip: true, shift: { crossAxis: true, padding: 8 } };
+const FITS = { maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' };
+
 /** Enter a transient action menu and return to the trigger for Escape or Tab traversal. */
 export function ActionMenu({ trigger, dropdownProps, children, disabled, ...positioning }) {
   const [open, setOpen] = useState(false);
@@ -37,6 +42,7 @@ export function ActionMenu({ trigger, dropdownProps, children, disabled, ...posi
 
   return (
     <Menu
+      middlewares={IN_WINDOW}
       {...positioning}
       disabled={disabled}
       opened={open && enabled}
@@ -46,7 +52,7 @@ export function ActionMenu({ trigger, dropdownProps, children, disabled, ...posi
       transitionProps={{ duration: 0 }}
     >
       <Menu.Target ref={triggerRef}>{trigger}</Menu.Target>
-      <Menu.Dropdown {...dropdownProps} ref={focusFirstAction} onKeyDownCapture={onMenuKeyDown}>
+      <Menu.Dropdown {...dropdownProps} style={{ ...FITS, ...dropdownProps?.style }} ref={focusFirstAction} onKeyDownCapture={onMenuKeyDown}>
         {children}
       </Menu.Dropdown>
     </Menu>

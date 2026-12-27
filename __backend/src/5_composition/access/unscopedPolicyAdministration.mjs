@@ -122,6 +122,12 @@ export function createUnscopedPolicyAdministration({ configService, dataService,
     setAdvise(survey) { advise = survey; built = null; },
     /** After a save: the policy page's own copy of the member list is read again. */
     forget() { built?.runtime.forgetKept(); },
+    /** What the policy gives one caller. Asked of the files each time: a pairing or a place moves no policy revision. */
+    coverage(req, question) {
+      const { api, runtime } = administration();
+      runtime.forgetKept();
+      return api.coverage(identityOf(req), question);
+    },
     /** `onSaved()` is called once a change is saved, before it is answered. */
     mount(router, { path = '/access', onSaved = null } = {}) {
       const changing = method => method === 'preview' || method === 'activate';

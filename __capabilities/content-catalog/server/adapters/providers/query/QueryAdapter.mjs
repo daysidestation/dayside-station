@@ -76,17 +76,21 @@ export class QueryAdapter {
   /**
    * Get a query definition as a content item.
    * @param {string} id - e.g. "query:dailynews" or "dailynews"
+   * @param {{contents?: boolean}} [options] - `contents: false`: the title and a
+   *   picture only. A list can hold hundreds of recordings, each a request of its
+   *   own, and a tile that names the list needs none of them. No `childCount` then.
    * @returns {Promise<Object|null>}
    */
-  async getItem(id) {
+  async getItem(id, { contents = true } = {}) {
     const name = this.#stripPrefix(id);
     const query = this.#savedQueryService.getQuery(name);
     if (!query) return null;
 
     // An explicit cover wins; otherwise the first playable's thumbnail (which
     // is null when the query opens with a title card).
-    const playables = await this.resolvePlayables(id);
-    const thumbnail = await this.getThumbnailUrl(name) || playables[0]?.thumbnail || null;
+    const playables = contents ? await this.resolvePlayables(id) : null;
+    const thumbnail = await this.getThumbnailUrl(name)
+      || (playables ? playables[0]?.thumbnail : await this.#firstPicture(query)) || null;
 
     // Derive query type from the first content entry (skip titlecards)
     const firstContent = (query.items || []).find(e => e.source && e.type !== 'titlecard');
@@ -106,9 +110,18 @@ export class QueryAdapter {
         queryType: querySource,
         sources: firstContent?.filters?.sources || [],
         librarySectionTitle: queryTypeLabel,
-        childCount: playables.length,
+        ...(playables && { childCount: playables.length }),
       },
     };
+  }
+
+  /** The first entry's picture that plays today, opening no more of the query than that takes. */
+  async #firstPicture(query) {
+    const today = this.#now().getDay();
+    const entry = query.items.find((candidate) => listItemMatchesDay(candidate, today));
+    if (!entry || entry.type === 'titlecard') return null;
+    if (entry.query) return (await this.getItem(entry.query, { contents: false }))?.thumbnail ?? null;
+    return (await this.#resolveContentEntry(entry, { limit: 1 }))[0]?.thumbnail ?? null;
   }
 
   /**
@@ -258,9 +271,10 @@ export class QueryAdapter {
    * Resolve a single content entry from the items array.
    * Dispatches by source type (freshvideo, immich, plex, surround-segments).
    * @param {Object} entry - Content entry with source, params, etc.
+   * @param {{limit?: number}} [options] - surround-segments only: the clips wanted
    * @returns {Promise<Array>}
    */
-  async #resolveContentEntry(entry) {
+  async #resolveContentEntry(entry, { limit } = {}) {
     // Composite items use `type`, flat-normalized items use `source`
     const src = entry.source || entry.type;
 
@@ -277,7 +291,7 @@ export class QueryAdapter {
     }
 
     if (src === 'surround-segments') {
-      return this.#resolveSurroundSegments(entry);
+      return this.#resolveSurroundSegments(entry, { limit });
     }
 
     if (src === 'plex') {
@@ -497,14 +511,14 @@ export class QueryAdapter {
    * @param {Object} entry - Normalized query entry with params
    * @returns {Promise<Array>}
    */
-  async #resolveSurroundSegments(entry) {
+  async #resolveSurroundSegments(entry, { limit } = {}) {
     if (!this.#surroundSegments) {
       console.warn('[QueryAdapter] Surround segment reader not available for surround-segments query');
       return [];
     }
     const params = entry.params || {};
     const sidecars = this.#surroundSegments.read(params.works);
-    const clips = segmentItems({ sidecars, params, rng: this.#random });
+    const clips = segmentItems({ sidecars, params, rng: this.#random }).slice(0, limit);
     if (!clips.length) return [];
 
     const recordings = new Map();

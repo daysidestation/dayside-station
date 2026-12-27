@@ -64,6 +64,25 @@ needed for**. Its **Opens** count includes only the read operation.
 Only `protected` operations list callers. A `public` operation is open and a
 `refused` one is closed; `access` says which.
 
+### What a permission's conditions mean
+
+A contract declares conditions on each permission. A page may state only what the
+access rules check. `permissions/:id` returns them as `conditions`, beside `scope`
+and `sensitive`.
+
+| Field | What is checked | What may be said |
+|---|---|---|
+| `callerKinds` | The caller is of a listed kind. A role's pattern covers only what an account can call. | "A signed-in person", "a device" or "a service" may ask. A device is not necessarily a paired screen. |
+| `surfaces` | The request came by a listed way in. | "In a browser", "by a service". |
+| `proof` | The caller's own evidence (session, device or service key), then any **one** of the listed proofs. `open` counts only for a caller nobody has identified. | Join them with "or". Signing in is the ordinary requirement. |
+| `scope` | `household` and `person`: the target belongs to this household. `person`: the target also has an owner. `system`: it belongs to the installation. | "About one person's records" for `person`. Never "own records only". |
+| `relationship` | `subject`: the record is the caller's own, or was delegated to them. `device-owner`: the caller owns the device, or is that device. | "Their own records, or with a delegation"; "the phone's owner". |
+| `authority` | `admin`: an adult administrator, or an adult whose household role covers it by a pattern. `owner`: the adult owner. | "Administrators, or a role with a pattern over it"; "the owner only". |
+| `sensitive` | Never a refusal by itself. Built-in defaults and older whole-service selections leave it out, and changes under it are audited. | A flag, not a condition. |
+
+The door into Admin, a further permission and a handler's own check belong to one
+operation. A target limit belongs to one assignment.
+
 ## What it is read from
 
 | Part | Source |
@@ -112,7 +131,8 @@ permission `access.policy.read`.
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
 | `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
-| `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
+| `coverage/:kind/:id?targetType=&targetId=` | Every permission for one person, screen or service, [below](#looking-at-one-person-screen-or-service) |
+| `permissions/:id` | `{ id, label, path, serviceId, effects, scope, sensitive, defaultRoles, conditions, operations: [OperationRow & { alsoNeeds? }], alsoNeededFor: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
 | `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
@@ -284,6 +304,59 @@ Omit the query to keep the flat response with `via` on each permission.
 For the changes that affected a person, role, screen or permission, see
 [change history](administration.md#change-history).
 
+### Looking at one person, screen or service
+
+`coverage/:kind/:id` answers every permission at once for one caller. `kind` is
+`person`, `screen` or `service`. `targetType=device&targetId=<id>` asks about one
+target, such as one phone. Both are needed, and anything else in the query is a 400
+`invalid_target`.
+
+```
+{ kind, id, target: { type, id, label?, verified } | null, policyRevision, reason,
+  counts: { covered, not_covered, depends, unknown },
+  permissions: [{ id, status, reason?, limits? }],
+  operations:  [{ id, status, reason?, limits?, missing? }] }
+```
+
+| `status` | Meaning |
+|---|---|
+| `covered` | The policy gives it, once a person has signed in. |
+| `not_covered` | It does not. `reason: 'explicit_denial'` is a denial that wins over a role. Without a reason, nothing gives it. |
+| `depends` | It is covered for part of what was asked. `limits` names each part. |
+| `unknown` | Something could not be read or verified. `reason` says what. |
+
+| Limit | Meaning |
+|---|---|
+| `target` | `only` these targets, or all `except` these. `verified: false` marks one a rule names that could not be checked. |
+| `owner` | Only the caller's `own` records, or only `others`. |
+| `proof` | A further proof: any one of `anyOf`. |
+| `check` | A check of the app's own, in `checks`. |
+| `operations` | `reached` operations `of` those the permission opens. |
+| `call` | The service's list has a condition on this `entry`. |
+
+`operations` lists only those whose answer differs from their main permission's. An
+operation that needs several permissions is covered with all of them, on the same
+target, and `missing` names those that are not covered. Any other protected
+operation answers as its main permission does. Where a permission is not covered,
+neither are its operations unless listed.
+
+The policy's own evaluator answers each case through the explanation behind
+`POST /access/effective`, without assuming a proof or an example record. For a screen
+or service the areas or call list are added, and a scoped role counts only with a
+credential that names the same action and target. Whether a sign-in is recent enough
+is decided at the request. This is what the policy says. In Warn the existing checks
+decide.
+
+Nothing here is kept. The policy, places, pairings and enrollments are read for each
+request, because a pairing or a place can change without a policy revision. A change
+during the read gives `unknown` with `changed_while_reading`. An unreadable member
+list, or a viewer whom the policy does not let review others, gives `unknown` for
+every permission and names nobody.
+
+An installation without scoped sign-in cannot verify a phone. A role limited to one
+then shows as `depends` with `verified: false`, and as `unknown` with
+`target_unverified` when that phone is asked for.
+
 ### What enforcement would refuse
 
 `refusals` reads the [warning events](warning-mode.md#for-whom) back from the log store.
@@ -412,22 +485,32 @@ is a new group.
 ```
 permission-tree
   { groups: [{ id, label, kind: 'apps' | 'shared', permissions }],
-    permissions: [{ id, group, serviceId, effects, scope, sensitive, defaultRoles,
+    permissions: [{ id, label, path, group, serviceId, effects, scope, sensitive, defaultRoles,
                     operations,                       // how many operations need it
+                    roles: [{ id, how, pattern?, from? }],   // as on permissions/:id
+                    exceptions: { allow, deny },      // personal grants
+                    extra,                            // operations needing a further permission
+                    limited,                          // assignments bound to one target
                     holders: { people, screens, services } }],
-    reasons: { people?, screens? } }
+    reasons: { people?, roles?, screens? } }
 ```
 
 `holders.people` is null when there is no member list or no policy, and
-`holders.screens` when pairing cannot be read; `reasons` says why. Groups with
+`holders.screens` when pairing cannot be read. `roles`, `exceptions` and `limited`
+are null when the policy cannot be read; an empty `roles` means no role gives it.
+`label` is the contract's plain name, and null only for a contract the check refused. `reasons` says why. Groups with
 nothing in them are left out.
 
 ```
 operation-tree?channel=http
   { total, groups: [{ id, label, kind, operations, services: [{ id, operations, item? }] }] }
 operation-tree?channel=http&rows=1&group=wellness&service=fitness
-  { total, items: [OperationRow & { group, area }] }      // at most 1,000
+  { total, items: [OperationRow & { group, area, alsoNeeds? }] }      // at most 1,000
 ```
+
+`operation-tree?channel=spa&rows=1` is every page in one read. `access` is the class
+the contract declares, also where a public or refused page names an action. The roles
+that open a protected page are those of its `action` in `permission-tree`.
 
 `channel` is `http` (the default), `spa` for UI views, `ws`, `cli` or `job`.
 `query` narrows either answer by words. An operation's `area` is the service it
@@ -446,6 +529,7 @@ carries it as `item`, so it can be shown without being opened.
 | File | Holds |
 |---|---|
 | `__capabilities/iam/server/application/AccessModel.mjs` | The model. Pure: everything it reads is handed in. |
+| `__capabilities/iam/server/application/AccessCoverage.mjs` | Sums up the evaluator's decisions about one caller. `Administration.mjs` asks for them. |
 | `__capabilities/iam/server/application/accessGroups.mjs` | Which group a contract's permissions and operations are browsed under |
 | `__capabilities/iam/server/api/accessModel.mjs` | The router. |
 | `__backend/src/5_composition/access/accessModelSources.mjs` | Reads the contracts, policy, member list, pairings, service lists and switches, and holds the administrator check. |
@@ -455,7 +539,7 @@ carries it as `item`, so it can be shown without being opened.
 
 `app.mjs` mounts the router on the Admin parent at `/access`, in front of the
 policy routes described in [administration](administration.md). It answers its
-own eleven paths and passes every other request on to them.
+own twelve paths and passes every other request on to them.
 
 ## The Access view in Admin
 

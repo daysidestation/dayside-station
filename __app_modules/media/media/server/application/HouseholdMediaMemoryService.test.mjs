@@ -373,6 +373,27 @@ describe('list-change listeners and degraded reads (batch A review)', () => {
     expect(later.degraded).toBe(true);
   });
 
+  it('asks for an item once at a time, and keeps an answer that came too late', async () => {
+    const { deps } = build({ records: [P('plex:film', { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' })] });
+    let arrive;
+    deps.contentCatalog.getItem = vi.fn(() => new Promise((resolve) => { arrive = resolve; }));
+    const runtime = { withDeadline: (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('t')), ms))]) };
+    const service = new HouseholdMediaMemoryService({ ...deps, clock: Date, runtime, describeTimeoutMs: 20 });
+    const [first, second] = await Promise.all([service.recent({}), service.recent({})]);
+    expect([first.degraded, second.degraded]).toEqual([true, true]);
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(1);
+    arrive(EPISODES['plex:film']);
+    const later = await service.recent({});
+    expect(later).toMatchObject({ degraded: false, items: [{ title: 'Film' }] });
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a list without opening what it holds', async () => {
+    const { service, deps } = build({ records: [P('plex:film', { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' })] });
+    await service.recent({});
+    expect(deps.contentCatalog.getItem).toHaveBeenCalledWith(expect.anything(), 'plex:film', { contents: false });
+  });
+
   it('carry on says degraded when only the next-episode lookup ran out of time', async () => {
     const { deps } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),

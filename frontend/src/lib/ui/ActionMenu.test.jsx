@@ -60,6 +60,14 @@ describe('ActionMenu', () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it('never grows past the window: a long menu scrolls', async () => {
+    setup();
+    fireEvent.click(trigger());
+    const menu = (await screen.findByRole('menuitem', { name: 'First' })).closest('[role="menu"]');
+    expect(menu.style.overflowY).toBe('auto');
+    expect(menu.style.maxHeight).toContain('100dvh');
+  });
+
   it('a disabled menu never opens', () => {
     setup({ disabled: true });
     fireEvent.click(trigger());
