@@ -7,11 +7,11 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, linkTo, listTo } from './accessLinks.js';
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
 import { endpoints } from './endpoints.js';
-import { AccessProblem, EntityLink, OperationLink, Section, softId } from './EntityPage.jsx';
-import { buildPermissionTree } from './treeShapes.js';
-import { useBuiltInGives } from './builtInGives.js';
+import { AccessProblem, EntityLink, OperationLink, OperationLinks, Section, softId } from './EntityPage.jsx';
+import { branchesFirst, buildPermissionTree } from './treeShapes.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
-import { treePath, useAccessRead, useTreeOutline } from './useAccessModel.js';
+import { useAccessRead } from './useAccessModel.js';
+import { treePath, useTreeOutline } from './treeReads.js';
 import { useAccessShell, useSettled } from './accessShell.js';
 import { CHANNEL_MANY, COMMON, KIND, LOG_NAME, PLACE, TREE, WARN, capital, counted } from './words.js';
 
@@ -138,9 +138,8 @@ const WHOLE_UP_TO = 60;
 const wholeRows = (node, depth = 0) => node.children.flatMap(child => (child.leaf ? [{ child, depth }] : [{ child, depth }, ...wholeRows(child, depth + 1)]));
 
 function PermissionBranch({ at }) {
-  const { data, error, reload } = useTreeOutline('permission');
+  const { given, error, reload } = useTreeOutline('permission');
   const policy = useAccessRead(ACCESS_API, LOG_NAME.policy);
-  const given = useBuiltInGives(data);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const node = useMemo(() => find(tree, at), [tree, at]);
   const leaves = useMemo(() => (node ? leavesOf(node) : []), [node]);
@@ -268,7 +267,7 @@ function OperationBranch({ at, channel, kind }) {
     </Section> : <Section title={TREE.contains} count={group.services.length}>
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{TREE.column.service}</th><th scope="col" className="access-index__number">{word}</th><th scope="col" className="access-index__number">{TREE.column.distinct}</th></tr></thead>
-        <tbody>{group.services.map(entry => <tr key={entry.id}>
+        <tbody>{branchesFirst(group.services, entry => entry.item).map(entry => <tr key={entry.id} className={entry.item ? 'access-branch__direct' : undefined}>
           <th scope="row"><Link className="access-index__name access__id" to={branchTo(kind, `${group.id}/${entry.id}`, kind === 'operation' ? API_TYPES.find(type => type.channel === channel)?.type : null)}>{entry.id}</Link></th>
           <td className="access-index__number">{entry.operations.toLocaleString()}</td>
           <td className="access-index__number">{new Set(items.filter(row => row.area === entry.id && row.action).map(row => row.action)).size.toLocaleString()}</td>
@@ -343,8 +342,7 @@ function ShownPage({ kind, channel, show, at }) {
 const FEW_SHOWN = 12;
 /** What stands beside a tree when nothing in it is chosen: what these are, and what each group holds. */
 function TreeSummary({ kind, channel }) {
-  const { data, error, reload } = useTreeOutline(kind, channel);
-  const given = useBuiltInGives(kind === 'permission' ? data : null);
+  const { data, given, error, reload } = useTreeOutline(kind, channel);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
   const groups = useMemo(() => kind === 'permission' ? [] : catalogGroups(data?.groups), [kind, data]);
@@ -387,8 +385,8 @@ function TreeSummary({ kind, channel }) {
     </table>}
     {/* A state that only a few stand in is listed here, so the question is answered without another page. */}
     {kind !== 'permission' && <div className="access__split access-tree-about__few">{SHOWS.filter(show => all(show) > 0 && all(show) <= FEW_SHOWN).map(show => <Section key={show} title={TREE.shown[show]} count={all(show)} job={TREE.shownMeans[show]}>
-      <ul className="access-tree-about__list">{groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))).map((row, index, list) => <li key={row.id}>
-        <OperationLink row={row} repeated={list.some((other, at) => at !== index && other.operation === row.operation)} /></li>)}</ul>
+      <ul className="access-tree-about__list">{endpoints(groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))))
+        .map(items => <li key={items[0].id}><OperationLinks items={items} /></li>)}</ul>
     </Section>)}</div>}
   </div>;
 }

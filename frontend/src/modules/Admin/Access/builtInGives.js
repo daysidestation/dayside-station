@@ -16,10 +16,10 @@ export const heldIds = role => new Set([...(role.direct ?? []), ...(role.selecte
  * The answer of `permission-tree` with its permission rows, each with `givenBy`: the built-in roles that give it. Null until the three role pages
  * have answered; when one cannot be read the rows come back with `givenBy: null`, and nothing is counted for a role.
  */
-export function useBuiltInGives(tree) {
-  const owner = useAccessEntity('role', 'owner', FIXED);
-  const admin = useAccessEntity('role', 'admin', FIXED);
-  const member = useAccessEntity('role', 'member', FIXED);
+export function useBuiltInGives(tree, enabled) {
+  const owner = useAccessEntity('role', enabled ? 'owner' : null, FIXED);
+  const admin = useAccessEntity('role', enabled ? 'admin' : null, FIXED);
+  const member = useAccessEntity('role', enabled ? 'member' : null, FIXED);
   return useMemo(() => {
     if (!tree) return null;
     const mark = givenBy => ({ ...tree, permissions: (tree.permissions ?? []).map(row => ({ ...row, givenBy: givenBy(row) })) });

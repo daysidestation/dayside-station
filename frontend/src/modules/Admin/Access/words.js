@@ -510,6 +510,8 @@ export const GROUP = {
   job: 'People who are given roles together. Whoever is in a group has every role the group is given.',
   none: 'No group has been made yet.', nobodyIn: 'nobody', noRoles: 'no role',
   unread: COMMON.unreadNow('The groups'),
+  loading: 'Reading groups…',
+  changed: 'Access changed while the list was loading. Read it again to see the current groups.',
   // Groups the policy holds that were not made on these pages.
   others: 'Other groups', othersJob: 'These were not made here, so each is known by its id alone.',
   column: { group: 'Group', people: 'People', roles: 'Roles' },

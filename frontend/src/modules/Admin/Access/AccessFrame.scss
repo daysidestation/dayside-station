@@ -366,6 +366,8 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-tree-about tfoot th, .access-tree-about tfoot td { border-top: 1px solid var(--ds-border); border-bottom: 0; color: var(--ds-text-mid); font-weight: 400; }
 .access-tree-about__few { margin-top: 8px; }
 .access-tree-about__list li { padding: 5px 0; border-bottom: 1px solid var(--ds-border); }
+.access-tree-about__list .access-request-set { margin-left: 0; }
+.access-branch__table tr:not(.access-branch__direct) + .access-branch__direct { border-top: 2px solid var(--ds-border); }
 // A pattern shown whole: a part that opens further heads the permissions it holds.
 .access-branch__table--whole th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); }
 .access-branch__under th { padding-top: 14px; color: var(--ds-text-mid); font-weight: 400; }
@@ -451,6 +453,10 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 }
 
 // ---- Groups: a part of the page of people, and the choice of who is in one -------
+.access-groups__notice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  button { min-width: 44px; min-height: 44px; }
+}
 .access-groups__head { display: flex; align-items: baseline; gap: 20px; .access-list__new { font-size: 0.875rem; } }
 .access-groups__others { margin-top: 22px; h3 { font-size: 0.875rem; font-weight: 600; color: var(--ds-text-high); } }
 // Both tables of groups keep the same columns.
@@ -490,6 +496,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     .access-tree__chevron { margin-inline: 15px; }
   }
   .access-tree__row--current .access-request-set a:not([aria-current]) { font-weight: 400; }
+  .access-request-set:has(> :only-child) { padding-top: 0; }
   &.access-tree--operations {
     li:not(.access-tree__row) + .access-tree__row--leaf { margin-top: 4px; border-top: 1px solid var(--ds-border); border-radius: 0; }
   }

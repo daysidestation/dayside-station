@@ -7,11 +7,11 @@ import { IconChevronRight } from '@tabler/icons-react';
 import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
 import { linkTo } from './accessLinks.js';
-import { endpoints, httpRequest } from './endpoints.js';
-import { ACCESS_WORD, AccessProblem, EntityLink, OperationLink, soft } from './EntityPage.jsx';
-import { useBuiltInGives } from './builtInGives.js';
+import { endpoints } from './endpoints.js';
+import { ACCESS_WORD, AccessProblem, EntityLink, OperationLink, OperationLinks } from './EntityPage.jsx';
 import { branchesFirst, buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
-import { reasonText, treePath, useAccessRead, useTreeOutline } from './useAccessModel.js';
+import { reasonText, useAccessRead } from './useAccessModel.js';
+import { treePath, useTreeOutline } from './treeReads.js';
 import { API_PAGE, COMMON, HEADING, LOG_NAME, TREE, WORD, capital } from './words.js';
 
 const stored = name => {
@@ -234,9 +234,8 @@ function PaneLeaf({ to, id, under = '', current = false, label, children = null 
  * what is under it; nothing is paged.
  */
 export default function PermissionTree({ query = '', pane = null }) {
-  const { data, error, reload } = useTreeOutline('permission');
+  const { data, given, error, reload } = useTreeOutline('permission');
   const words = useMemo(() => wordsOf(query), [query]);
-  const given = useBuiltInGives(data);
   const tree = useMemo(() => (given ? buildPermissionTree(given, words) : []), [given, words]);
   const keys = useMemo(() => openableKeys(tree), [tree]);
   // Open to the first level under each group: enough to read what there is without opening anything.
@@ -316,18 +315,6 @@ function paneNodes(nodes) {
   });
 }
 
-function PaneRequests({ node, selected }) {
-  if (!node.requests) return <OperationLink className="access-tree__leaf-name access__id" row={node.leaf} current={node.leaf.id === selected} />;
-  const request = httpRequest(node.leaf);
-  return <div className="access-request-set access__id" role="group" aria-label={request.address}>
-    <span className="access-request__path">{soft(request.path)}</span>
-    <div className="access-request-set__methods">{node.requests.map(row =>
-      <OperationLink key={row.id} row={row} current={row.id === selected} methodOnly
-        repeated={node.requests.some(other => other !== row && other.operation === row.operation)} />)}
-    </div>
-  </div>;
-}
-
 /** One service's operations, read when the service is opened and filed by path prefix. */
 function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
   const path = treePath({ channel, query, group: node.groupId, service: node.service, rows: 1 });
@@ -394,7 +381,9 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
     branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
     pane: Boolean(pane),
-    leafRow: node => (pane ? <PaneRequests node={node} selected={pane.leaf} /> : <OperationLeaf node={node} />),
+    leafRow: (node, under) => (pane
+      ? <OperationLinks items={node.requests ?? [node.leaf]} under={under} selected={pane.leaf} className="access-tree__leaf-name access__id" />
+      : <OperationLeaf node={node} />),
     ...(pane ? { current: pane.at, isCurrentLeaf: node => node.requests ? node.requests.some(row => row.id === pane.leaf) : node.leaf.id === pane.leaf,
       // A group and a service have a page; a path prefix inside a service only opens.
       hasPage: node => Boolean(node.group || node.service), onPick: pane.onPick,

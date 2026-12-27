@@ -474,28 +474,44 @@ time from `search`, and longer lists on a page are filtered and paged in place.
 
 ### The trees, in Admin
 
-Permissions, APIs and UI views are each one tree with no pages
-(`AccessTree.jsx`; the shapes are built in `treeShapes.js`). It starts with the
-groups closed, each with its counts. The search box filters the tree: what
-matches stays, with the rows above it, opened. A permission is matched on its
-id, its group, its effects and the word "sensitive". What is open is kept for the
-visit (`sessionStorage`), and coming back with Back restores the scroll.
+The three trees share `TreeRows` in `AccessTree.jsx`. The server determines
+which groups exist. The presentation weights and decorative icons in
+`catalogGroups.js` put Station core and Shared services first. New groups
+remain visible. Adding a permission or role does not require a UI change.
 
-| Tree | Levels | A closed row shows | A leaf shows |
-|---|---|---|---|
-| Permissions | Group, then the dotted parts of the id. A chain with no siblings is one row (`admin.recording`). | How many permissions; how many carry each effect (Read, Write, Execute, Impersonate, Inject, Clock, Provision: a column only for an effect that occurs in what is shown, and no figure where it does not occur under the row); how many are sensitive; how many each built-in role gets by default; how many operations need them | Its effects, whether it is sensitive, its default roles, the operations that need it and who holds it, and links to its page |
-| APIs, UI views | Group, then service, then path prefix. A prefix with fewer than four operations has no row of its own. | How many operations | The operation, linked, any flag (`open to anyone`, `closed to everyone`, `not judged`), and the permission it needs |
+| Tree | Branches | Selection |
+|---|---|---|
+| Permissions | Group and dotted parts of the permission id. A chain without siblings becomes one row. | Choose a permission to see the operations it opens, default grants and current holders. |
+| APIs and Views | Group, service and path prefix. A service with one operation links straight to it. Expandable branches precede direct links. | Choose a method or view to see its permission and callers. |
 
-The rows themselves are one component, `TreeRows`, with `useOpenRows` for what
-is open. The role editor's permission picker (`Household/PermissionBrowser.jsx`:
-service, resource, action, with checkboxes) is drawn by the same two.
+`treeShapes.js` builds the rows. `endpoints.js` groups methods only when
+their exact HTTP paths and services match. Each method keeps its operation
+id, link, permission and state. Counts refer to individual operations.
+The shorter label drops only the default `/api/v1` prefix at a path boundary.
+The full request remains available in search, the link name and the detail
+page.
 
-"Expand all" opens every permission row. For APIs and UI views the outline is
-counts only and a service's operations are read when it is opened, so the
-control is "Expand groups". With a filter on, services open by themselves while
-no more than 150 operations match; past that a service waits to be opened. A
-holder count the server could not compute shows "?" with the reason above the
-tree.
+On a wide screen the tree and its summary share one outline for the visit.
+A direct link to a view waits for its channel before opening a tree. A new
+selection in the same tree keeps the filter, focus and scroll position while
+the detail loads. On smaller screens the tree is a page of its own, with
+large trees initially collapsed. Back restores the filter and scroll.
+`useOpenRows` remembers expanded branches in `sessionStorage`. It also
+serves the role permission picker.
+
+Permission search matches the id, group, effects and the word “sensitive”.
+The API and view filters run on the server. **Expand groups** opens the
+first level. A service loads its operations when opened. A filter with up
+to 150 matches opens matching services automatically. Broader results wait
+for the administrator to choose a service.
+
+People, roles and services request their list details alongside the
+summary. The people and groups on one list share a policy read. Role and
+group names from the policy appear only alongside the matching summary
+revision. If the two answers differ, the page asks for the older one once.
+If they still differ, **Retry** reads both together. An unavailable group
+list and a revision mismatch have separate messages. A refused read still
+engages the Access lock, and handing over the household stops the reads.
 
 ### What Enforce would refuse, in Admin
 

@@ -119,7 +119,9 @@ function operationParts(row) {
 }
 // A list of things to open, followed by the operations that go straight to a page.
 // Stable within both groups, including siblings at each path depth.
-export const branchesFirst = nodes => [...nodes.filter(node => !node.leaf), ...nodes.filter(node => node.leaf)];
+export const branchesFirst = (nodes, isLeaf = node => node.leaf) => [
+  ...nodes.filter(node => !isLeaf(node)), ...nodes.filter(isLeaf),
+];
 const leavesOf = node => (node.leaf ? [node] : node.children.flatMap(leavesOf));
 
 /**

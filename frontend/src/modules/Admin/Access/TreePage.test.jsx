@@ -244,8 +244,10 @@ it('shows one address with separate current and reachable methods in the tree', 
   const post = nav.getByRole('link', { name: 'POST /api/v1/media/queue' });
   const row = get.closest('.access-tree__row--leaf');
   expect(post.closest('.access-tree__row--leaf')).toBe(row);
-  expect(row.querySelectorAll('.access-request__path')).toHaveLength(1);
-  expect(row.querySelector('.access-request__path').textContent).toBe('/media/queue');
+  const branch = row.parentElement.closest('li');
+  const labels = [...branch.querySelectorAll('.access-tree__branch-name, .access-request__path')].map(item => item.textContent);
+  expect(labels).toEqual(['/media/queue', '/media/queue/:id']);
+  expect(row.querySelector('[role="group"]').getAttribute('aria-label')).toBe('/api/v1/media/queue');
   expect(row.textContent).not.toContain('/api/v1');
   expect(get.querySelector('.access-request__method').textContent).toBe('GET');
   expect(get.getAttribute('aria-current')).toBe('page');
@@ -307,4 +309,31 @@ it('lets a phone reach all the methods with only the disclosures, leaving the ad
   fireEvent.click(tree.getByRole('button', { name: '/media/queue' }));
   expect(tree.getByRole('link', { name: 'POST /api/v1/media/queue' })).toBeTruthy();
   expect(address()).toBe('/admin/access/apis');
+});
+
+it('shares the address in the coverage summary as well and links every method', () => {
+  open('/admin/access/apis');
+  const list = section('Not covered');
+  const paths = [...document.querySelectorAll('.access-tree-about__few .access-request__path')].map(item => item.textContent);
+  expect(paths.filter(path => path === '/hardware/sessions')).toHaveLength(1);
+  expect(paths.filter(path => path === '/hardware/sessions/:id')).toHaveLength(1);
+  const get = list.getByRole('link', { name: 'GET /api/v1/hardware/sessions' });
+  const remove = list.getByRole('link', { name: 'DELETE /api/v1/hardware/sessions' });
+  expect(get.closest('li')).toBe(remove.closest('li'));
+  expect(get.getAttribute('href')).not.toBe(remove.getAttribute('href'));
+  expect(list.getAllByRole('link')).toHaveLength(7);
+});
+
+it('presents services with branches first in both the tree and group detail', () => {
+  const path = 'api/v1/admin/access/operation-tree?channel=http';
+  const outline = structuredClone(answer(path).body);
+  const group = outline.groups.find(entry => entry.id === 'media');
+  const service = group.services[0];
+  group.services.unshift({ id: 'basic', operations: 1, item: { id: 'basic.get', channel: 'http', operation: 'GET /api/v1/basic', area: 'basic' } });
+  open(branchTo('operation', 'media'), { ['=' + path]: outline });
+  const nav = pane('APIs');
+  const simple = nav.getByRole('link', { name: 'GET /api/v1/basic' });
+  const branch = nav.getByRole('button', { name: service.id });
+  expect(Boolean(branch.compareDocumentPosition(simple) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(section('Contains').getAllByRole('link').map(link => link.textContent)).toEqual([service.id, 'basic']);
 });

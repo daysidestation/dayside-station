@@ -120,40 +120,46 @@ const COLUMNS = {
 // What a row's page lets somebody change: a person's access, a paired screen's areas, a role that was made here.
 const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn };
 
-/**
- * The saved policy beside the summary, and only while both are of one revision: one that is older or newer
- * would put a role on a row whose count no longer has it. Read again whenever the summary was. When the
- * policy is the newer one, somebody saved between the two reads, and the summary is read once more.
- */
+// Cold loads, saves and Retry read both sources together. A save between
+// those reads can make either answer older. Correct just that answer once.
+// Never put a name beside a count from a different revision.
 function usePolicyOf(wanted, model) {
-  // Start the two cold reads together. Refresh existing rows only after the
-  // new summary arrives. If the first summary is still pending there is
-  // no previous revision to compare, so let a save refresh both together.
-  const { data, error, reload } = useAccessRead(wanted ? ACCESS_API : null, LOG_NAME.policy, { follows: !model, reopens: false });
-  const { reloadModel } = useAccessShell();
-  const beside = useRef(model);
-  const corrected = useRef(null);
-  const revision = model?.policyRevision ?? null;
+  const { summary, lock } = useAccessShell();
+  const read = useAccessRead(wanted ? ACCESS_API : null, LOG_NAME.policy);
+  const { data } = read;
+  const pending = read.loading || summary?.loading;
+  const failed = read.error || summary?.error;
+  const mismatch = Boolean(wanted && model && data && data.revision !== model.policyRevision);
+  const correction = useRef(null);
+  const [checked, setChecked] = useState(false);
+  const check = (...sources) => {
+    // Keep a retry in flight until *both* of its answers have settled. The
+    // previous mismatch must not trigger a third read before loading starts.
+    const token = {};
+    correction.current = token;
+    setChecked(false);
+    const reads = sources.map(source => source.refresh ? source.refresh({ followSuperseding: true }) : source.reload());
+    Promise.allSettled(reads).then(() => {
+      // Errors and refusals come from the resources themselves.
+      if (correction.current === token) setChecked(true);
+    });
+  };
   useEffect(() => {
-    if (wanted && model && beside.current && beside.current !== model) reload();
-    beside.current = wanted ? model : null;
-  }, [model, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
-  const newer = data && revision !== null && data.revision > revision ? data.revision : null;
-  useEffect(() => {
-    if (newer === null || corrected.current === newer) return;
-    corrected.current = newer;
-    reloadModel();
-  }, [newer]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Group names and links must describe the same revision as the people.
-  const policy = data && data.revision === revision ? data : null;
-  return { policy, unread: Boolean(error || (data && !policy)) };
+    if (pending) return;
+    if (!mismatch) { correction.current = null; setChecked(false); return; }
+    if (!failed && !lock && !correction.current) check(data.revision > model.policyRevision ? summary : read);
+  }, [mismatch, pending, failed, lock, data, model, read, summary]);
+  const retry = () => check(summary, read);
+  const policy = wanted && data && data.revision === model?.policyRevision ? data : null;
+  const state = failed ? 'error' : pending || (mismatch && !checked) ? 'waiting' : mismatch ? 'changed' : 'ready';
+  return { policy, groups: { policy: state === 'ready' ? policy : null, state, retry: lock ? null : retry } };
 }
 
 function useIndex(kind, model) {
   // The saved policy fills in what an older summary does not say, and names the roles a person has.
   const { summary, lock } = useAccessShell();
   const reading = !lock?.handover && (Boolean(model) || !summary?.error);
-  const { policy, unread } = usePolicyOf(reading && (kind === 'person' || kind === 'role'), model);
+  const { policy, groups } = usePolicyOf(reading && (kind === 'person' || kind === 'role'), model);
   // A service's call list is in the answer about what runs without a person.
   const system = useAccessRead(reading && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
   const nameOf = useNameOf();
@@ -163,7 +169,7 @@ function useIndex(kind, model) {
     return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), given(row.id), row.label].find(name => name && name !== row.id) ?? null,
       facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy) }));
   }, [kind, model, policy, system.data, nameOf]);
-  return { rows, policy, unread };
+  return { rows, groups };
 }
 const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
 const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
@@ -306,7 +312,7 @@ function AreasOf({ rows }) {
 export function IndexPane({ kind, current, group }) {
   const { model, lock } = useAccessShell();
   const [text, setText] = useState('');
-  const { rows, policy } = useIndex(kind, model);
+  const { rows, groups } = useIndex(kind, model);
   const word = KIND[kind].many;
   const now = Date.now();
   const found = matching(kind, rows, wordsOf(text), now);
@@ -326,7 +332,7 @@ export function IndexPane({ kind, current, group }) {
           <span className={row.name ? 'access-pane__name' : 'access-pane__name access__id'}>{shownName(row)}</span>
           {column?.text(row.facts, now) && <span className={`access-pane__fact${needs(row) ? ' access-pane__fact--needs' : ''}`}>{column.text(row.facts, now)}</span>}
         </Link></li>)}</ul>}
-    {kind === 'person' && <GroupsInPane policy={policy} current={group} />}
+    {kind === 'person' && <GroupsInPane {...groups} current={group} />}
   </nav>;
 }
 
@@ -336,7 +342,7 @@ export function IndexPage({ kind }) {
   const { data: model, loading, error, reload } = useAccessModel();
   const filter = useFilter();
   const word = KIND[kind].many;
-  const { rows, policy, unread } = useIndex(kind, model);
+  const { rows, groups } = useIndex(kind, model);
   const unknown = model && model.counts?.[COUNT[kind]] == null;
   const listed = Boolean(model) && !unknown;
   return <div className="access access--list access--index">
@@ -352,7 +358,7 @@ export function IndexPage({ kind }) {
     {Boolean(model) && !error && !unknown && <div className="access-index__frame">
             <div className="access-index__table"><IndexRows kind={kind} rows={rows} words={wordsOf(filter.query)} />
               {kind === 'screen' && <AreasOf rows={rows} />}
-              {kind === 'person' && <GroupsPart policy={policy} unread={unread} />}</div>
+              {kind === 'person' && <GroupsPart {...groups} />}</div>
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
   </div>;

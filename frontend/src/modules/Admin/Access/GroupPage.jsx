@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, Select, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
@@ -291,21 +291,55 @@ function GroupTable({ policy, groups }) {
   </table>;
 }
 
+function GroupNotice({ state, retry }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (state !== 'waiting') { setSlow(false); return; }
+    const timer = setTimeout(() => setSlow(true), 200);
+    return () => clearTimeout(timer);
+  }, [state]);
+  if (state === 'waiting') return slow ? <p className="access__none" role="status">{GROUP.loading}</p> : null;
+  return <div className="access-groups__notice" role={state === 'changed' ? 'status' : 'alert'}>
+    <span>{state === 'changed' ? GROUP.changed : GROUP.unread}</span>
+    {retry && <Button size="xs" variant="default" onClick={retry}>{COMMON.retry}</Button>}
+  </div>;
+}
+
+// Keep the page from jumping while the rows refresh. A removed link should
+// leave the keyboard at this heading, without pulling the list up again.
+function useGroupPosition(state, policy) {
+  const ref = useRef(null), heading = useRef(null), focused = useRef(null), height = useRef(0);
+  const waiting = state === 'waiting';
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    if (!waiting) height.current = ref.current.offsetHeight;
+    if (focused.current && !focused.current.isConnected && document.activeElement === document.body) {
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [waiting, policy, state]);
+  const props = { ref, 'aria-busy': waiting, style: waiting ? { minHeight: height.current } : undefined,
+    onFocusCapture: event => { focused.current = event.target; } };
+  return { props, heading };
+}
+
 /** The household's groups, under the table of people. Those not made on these pages stand apart, by id. */
-export function GroupsPart({ policy, unread }) {
+export function GroupsPart({ policy, state, retry }) {
   const { lock } = useAccessShell();
-  const part = useRef(null);
-  const { hash } = useLocation();
-  const read = Boolean(policy);
-  useEffect(() => { if (read && hash === GROUPS_PATH.slice(GROUPS_PATH.indexOf('#'))) part.current?.scrollIntoView?.({ block: 'start' }); }, [read, hash]);
-  if (!policy && !unread) return null;
+  const { props, heading } = useGroupPosition(state, policy);
+  const { hash, key } = useLocation();
+  const scrolled = useRef(null);
+  useEffect(() => {
+    if (state === 'waiting' || scrolled.current === key || hash !== GROUPS_PATH.slice(GROUPS_PATH.indexOf('#'))) return;
+    props.ref.current?.scrollIntoView?.({ block: 'start' });
+    scrolled.current = key;
+  }, [state, hash, key, props.ref]);
   const groups = policy?.groups ?? [];
   const own = groups.filter(group => madeHere(group.id)), others = groups.filter(group => !madeHere(group.id));
-  return <section ref={part} className="access-index__areas access-groups" aria-label={GROUP.many}>
-    <div className="access-groups__head"><h2>{GROUP.many}{policy && <span className="access__count">{groups.length}</span>}</h2>
+  return <section {...props} className="access-index__areas access-groups" aria-label={GROUP.many}>
+    <div className="access-groups__head"><h2 ref={heading} tabIndex={-1}>{GROUP.many}{policy && <span className="access__count">{groups.length}</span>}</h2>
       {policy?.canChange && !lock && <Link className="access-list__new" to={NEW_GROUP_PATH}>{GROUP.new}</Link>}</div>
     <p className="access__job">{GROUP.job}</p>
-    {!own.length && <p className="access__none">{policy ? GROUP.none : GROUP.unread}</p>}
+    {!policy ? <GroupNotice state={state} retry={retry} /> : !own.length && <p className="access__none">{GROUP.none}</p>}
     {own.length > 0 && <GroupTable policy={policy} groups={own} />}
     {others.length > 0 && <div role="group" aria-label={GROUP.others} className="access-groups__others">
       <h3>{GROUP.others}</h3><p className="access__job">{GROUP.othersJob}</p>
@@ -315,15 +349,17 @@ export function GroupsPart({ policy, unread }) {
 }
 
 /** The groups in the list beside an open person or group: the names, the open one marked, and the way to a new one. */
-export function GroupsInPane({ policy, current }) {
+export function GroupsInPane({ policy, state, retry, current }) {
   const { lock } = useAccessShell();
+  const { props, heading } = useGroupPosition(state, policy);
   const groups = policy?.groups ?? [];
-  if (!policy || (!groups.length && !policy.canChange)) return null;
-  return <div className="access-pane__more" role="group" aria-label={GROUP.many}>
+  if (state === 'ready' && (!policy || (!groups.length && !policy.canChange))) return null;
+  return <div {...props} className="access-pane__more" role="group" aria-label={GROUP.many}>
     <div className="access-pane__head">
-      <Link className="access-pane__title" to={GROUPS_PATH}>{GROUP.many}</Link><span className="access__count">{groups.length}</span>
-      {policy.canChange && !lock && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
+      <Link ref={heading} className="access-pane__title" to={GROUPS_PATH}>{GROUP.many}</Link>{policy && <span className="access__count">{groups.length}</span>}
+      {policy?.canChange && !lock && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
     </div>
+    {!policy && <GroupNotice state={state} retry={retry} />}
     <ul className="access-pane__rows">{groups.map(group => <li key={group.id}>
       <Link to={linkTo({ kind: 'group', id: group.id })} aria-current={group.id === current ? 'page' : undefined}>
         <span className={groupName(group.id) ? 'access-pane__name' : 'access-pane__name access__id'}>{groupName(group.id) ?? group.id}</span>

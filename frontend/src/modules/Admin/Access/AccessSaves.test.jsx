@@ -264,7 +264,7 @@ function slowly() {
   let go;
   const held = new Promise(resolve => { go = resolve; });
   respond.mockImplementation(async (path, init) => { if (path.endsWith('/activate')) await held; return real(path, init); });
-  return async () => { await act(async () => { go(); }); await settle(LONG); };
+  return async (wait = LONG) => { await act(async () => { go(); }); await settle(wait); };
 }
 const bar = name => within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name });
 const removeHelper = async () => { await click(button('Edit')); await click(button('Remove role helper')); };
@@ -1070,4 +1070,118 @@ it.each([
   expect(at()).toContain('?at=');
   expect(asked(POLICY + path)).toBe(1);
   expect(screen.getByRole('navigation', { name: title })).toBe(tree);
+  for (const role of ['owner', 'admin', 'member']) {
+    expect(asked(POLICY + '/roles/' + role)).toBe(list === 'permissions' ? 1 : 0);
+  }
+}));
+
+it.each(['summary', 'policy'])('waits without a false group error with the %s arriving first', async first => {
+  seedGroups();
+  let finish;
+  const second = first === 'summary' ? POLICY : MODEL;
+  forced[second] = () => new Promise(resolve => { finish = () => resolve(structuredClone(second === MODEL ? currentModel() : policyNow())); });
+  await open('/admin/access/people');
+  const region = () => screen.queryByRole('region', { name: 'Groups' });
+  const waiting = () => region()?.querySelector('[role="status"]');
+  await settle(120);
+  expect(waiting()).toBeFalsy();
+  expect(screen.queryByText(/the groups could not be read/i)).toBeNull();
+  await settle(120);
+  if (first === 'summary') {
+    expect(region().getAttribute('aria-busy')).toBe('true');
+    expect(waiting()).toBeTruthy();
+  }
+  expect(screen.queryByRole('link', { name: 'Weekend helpers' })).toBeNull();
+  await act(async () => { finish(); });
+  await settle();
+  expect(within(region()).getByRole('link', { name: 'Weekend helpers' })).toBeTruthy();
+  expect(asked(POLICY)).toBe(1);
+  expect(asked(MODEL)).toBe(1);
+});
+
+it('gives the groups a retry for an actual failed read', async () => {
+  seedGroups();
+  forced[POLICY] = () => { throw refusal(503); };
+  await open('/admin/access/people');
+  await settle(LONG);
+  const part = () => within(screen.getByRole('region', { name: 'Groups' }));
+  expect(part().getByRole('alert').textContent).toMatch(/the groups could not be read/i);
+  expect(part().queryByRole('link', { name: 'New group' })).toBeNull();
+  delete forced[POLICY];
+  await click(part().getByRole('button', { name: 'Retry' }));
+  expect(part().getByRole('link', { name: 'Weekend helpers' })).toBeTruthy();
+});
+
+it.each(['summary', 'policy'])('corrects an older %s once before offering Retry, which rereads both', async older => {
+  seedGroups();
+  const old = older === 'summary' ? MODEL : POLICY;
+  const snapshot = old === MODEL ? currentModel() : policyNow();
+  const stale = old === MODEL ? { ...snapshot, policyRevision: snapshot.policyRevision - 1 } : { ...snapshot, revision: snapshot.revision - 1 };
+  let finish;
+  forced[old] = () => asked(old) === 1 ? structuredClone(stale) : new Promise(resolve => { finish = () => resolve(structuredClone(stale)); });
+  await open('/admin/access/people');
+  const groups = () => within(screen.getByRole('region', { name: 'Groups' }));
+  await settle(300);
+  expect(asked(old)).toBe(2);
+  expect(groups().queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByText(/the groups could not be read/i)).toBeNull();
+  expect(groups().queryByRole('link', { name: 'Weekend helpers' })).toBeNull();
+  await act(async () => { finish(); });
+  await settle(LONG);
+  expect(asked(old)).toBe(2);
+  expect(groups().getByRole('status').textContent).toMatch(/changed while/i);
+  expect(groups().queryByRole('link', { name: 'New group' })).toBeNull();
+  delete forced[old];
+  const counts = [asked(MODEL), asked(POLICY)];
+  await click(groups().getByRole('button', { name: 'Retry' }));
+  await settle(LONG);
+  expect([asked(MODEL), asked(POLICY)]).toEqual(counts.map(value => value + 1));
+  expect(groups().getByRole('link', { name: 'Weekend helpers' })).toBeTruthy();
+});
+
+it.each(['page', 'side list'])('keeps focus and position in the %s after a group save and never announces failure while waiting', where => wideCatalog(async () => {
+  seedGroups();
+  const page = where === 'page';
+  const jumps = [];
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+    if (this.classList.contains('access-groups')) jumps.push(this);
+  });
+  try {
+    await open('/admin/access/groups/new');
+    await typeName('Garden crew');
+    await tick('adult-three');
+    await click(button('Review'));
+    const release = slowly();
+    await click(button('Publish'));
+    const people = screen.getByRole('navigation', { name: 'People' });
+    if (page) await click(within(people).getByRole('link', { name: 'Groups', exact: true }));
+    else await click(people.querySelector('a[href="/admin/access/person/adult-three"]'));
+    const list = screen.getByRole(page ? 'region' : 'group', { name: 'Groups' });
+    const title = within(list).getByRole(page ? 'heading' : 'link', { name: /^Groups/ });
+    const area = page ? document.scrollingElement ?? document.documentElement : list.closest('nav');
+    const entry = within(list).getByRole('link', { name: /^Weekend helpers\b/ });
+    entry.focus();
+    area.scrollTop = 193;
+    expect(document.activeElement).toBe(entry);
+    const before = jumps.length;
+    expect(before).toBe(page ? 1 : 0);
+    let finish;
+    const held = new Promise(resolve => { finish = resolve; });
+    forced[POLICY] = async () => { await held; return structuredClone(policyNow()); };
+    await release(0);
+    await settle(160);
+    expect(list.isConnected).toBe(true);
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    expect(list.textContent).not.toMatch(/could not be read|changed while|Reading groups/i);
+    expect(within(list).queryByRole('link', { name: /^Weekend helpers\b/ })).toBeNull();
+    expect(document.activeElement).toBe(title);
+    await settle(80);
+    expect(within(list).getByRole('status').textContent).toContain('Reading groups');
+    await act(async () => { finish(); });
+    await settle(250);
+    expect(within(list).getByRole('link', { name: /^Garden crew\b/ })).toBeTruthy();
+    expect(document.activeElement).toBe(title);
+    expect(jumps).toHaveLength(before);
+    expect(area.scrollTop).toBe(193);
+  } finally { scroll.mockRestore(); }
 }));

@@ -6,7 +6,8 @@ import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
-import { TreeOutline, useAccessEntity, useAccessRead, useSummaryRead, useTreeOutline } from './useAccessModel.js';
+import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
+import { TreeOutline, useTreeOutline } from './treeReads.js';
 import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
 import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
@@ -210,7 +211,7 @@ export default function AccessLayout() {
   const model = useSummaryRead();
   const [nameOf, names] = useNames(model.data);
   useCrumbs();
-  const { data, loading, error, reload } = model;
+  const { data, loading, error, reload, refresh } = model;
   const [saves, setSaves] = useState(0);
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
@@ -229,8 +230,8 @@ export default function AccessLayout() {
     held.moved();
     if (!lock && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, saves, saved, ...held, fresh }),
-    [data, loading, error, reload, nameOf, saves, saved, held, fresh]);
+  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload, refresh }, saves, saved, ...held, fresh }),
+    [data, loading, error, reload, refresh, nameOf, saves, saved, held, fresh]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;

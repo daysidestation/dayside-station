@@ -18,6 +18,28 @@ Admin checks your sign-in when you move to another page. With ordinary browser s
 | A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
 | An API, UI view, permission or service | Read-only. A background service's call list is in code. |
 
+### Finding a decision
+
+**Needs attention** lists up to five issues in priority order. Choose a row to
+open the underlying list. The **Count** column shows a dash when an issue
+has no numeric count. In Warn, requests the policy **would refuse** still
+go through the existing route checks. The **Warnings** page lists requests those checks
+actually refused separately. The time window appears under the issue.
+
+**Permissions**, **APIs** and **Views** start with Station core and Shared
+services. Use the arrow to open or close a branch in place. Choose the name
+to see its details. On a keyboard, use Up and Down to move, Right to open,
+Left to close or move up, and Enter to follow a name. On a phone, use Back
+to return to the filtered list.
+
+Under **APIs**, a path can have several methods. Choose the method to see
+its full request address, the permission it needs and who can use it.
+For example, reading a collection and adding an item can require different
+permissions even if the path is the same. Searching accepts the full path
+including `/api/v1`. This prefix is shortened in the list.
+
+### Reviewing a change
+
 Review the proposed change and who gains or loses each permission before choosing **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
 
 Editing follows the mode:

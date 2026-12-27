@@ -92,6 +92,22 @@ export function OperationLink({ row, className = 'access__id', current = false, 
   </Link>;
 }
 
+// One exact address from endpoints(). A matching branch directly above
+// already names it. Every method still announces the complete request.
+export function OperationLinks({ items, under = '', selected, className }) {
+  const first = items[0];
+  const request = httpRequest(first);
+  const named = Boolean(under && request?.path === '/' + under);
+  if (items.length === 1) return <OperationLink className={className} row={first} current={first.id === selected} methodOnly={named} />;
+  return <div className="access-request-set access__id" role="group" aria-label={request.address}>
+    {!named && <span className="access-request__path">{soft(request.path)}</span>}
+    <div className="access-request-set__methods">{items.map(row =>
+      <OperationLink key={row.id} row={row} current={row.id === selected} methodOnly
+        repeated={items.some(other => other !== row && other.operation === row.operation)} />)}
+    </div>
+  </div>;
+}
+
 /** A permission's id with a place to break after each dot, under the same rule. */
 export const softId = id => id.split(/(?<=\.)/).flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 
