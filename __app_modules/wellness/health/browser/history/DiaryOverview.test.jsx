@@ -55,7 +55,7 @@ it.each([['lb', '180.0 lb', '−2.0 lb'], ['kg', '81.6 kg', '−0.9 kg']])(
     expect(weight).toHaveTextContent(change);
     expect(weight).toHaveTextContent(unit === 'lb' ? '30d trend+2.0 lb' : '30d trend+0.9 kg');
     expect(weight).toHaveTextContent('Est. deficit+350 kcal/day');
-    expect(await screen.findByTestId('measurement')).toHaveTextContent('1 of 84');
+    expect(await screen.findByTestId('measurement')).toHaveTextContent('1 of 90');
   },
 );
 

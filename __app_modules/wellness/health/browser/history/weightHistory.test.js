@@ -1,0 +1,34 @@
+import { it, expect } from 'vitest';
+import { weightHistoryOptions } from './weightHistory.js';
+import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
+
+const rows = Array.from({ length: 90 }, (_, i) => ({
+  date: addCalendarDays('2026-09-28', i), measurement: i % 2 ? 170 : null, avg: 171,
+}));
+const archive = [
+  { unit: 'year', days: 10, low: 152, high: 180, mean: 165, from: '2004-01-01', to: '2004-12-31' },
+  { unit: 'year', days: 0, from: '2005-01-01', to: '2005-12-31' },
+  { unit: 'year', days: 1, low: 158, high: 158, mean: 158, from: '2006-01-01', to: '2006-12-31' },
+];
+
+it('reserves exactly half for 90 days, keeps gaps and draws a single reading as only a dot', () => {
+  const { series, xAxis, yAxis } = weightHistoryOptions(rows, archive, 'lb', {});
+  expect(xAxis.max).toBe(180);
+  expect(series[0].data).toHaveLength(90);
+  expect(series[0].data[0][0]).toBe(90.5);
+  expect(series[0].data.at(-1)[0]).toBe(179.5);
+  expect(series[3].data).toEqual([[15, 152], [15, 180], [15, null]]);
+  expect(series[4].data.map(p => p.x)).toEqual([15, 75]);
+  expect(series[5]).toMatchObject({
+    type: 'area', connectNulls: false, fillOpacity: 0.22,
+    data: [[0, 165], [15, 165], [30, 165], [45, null], [60, 158], [75, 158], [90, 158]],
+  });
+  expect(yAxis.min).toBeLessThan(152);
+  expect(yAxis.max).toBeGreaterThan(180);
+});
+
+it('uses the whole plot for short histories and converts archive values once', () => {
+  expect(weightHistoryOptions(rows, [], 'lb', {}).xAxis.max).toBe(90);
+  const options = weightHistoryOptions(rows, archive, 'kg', {});
+  expect(options.series[4].data[0].y).toBeCloseTo(74.84, 2);
+});
