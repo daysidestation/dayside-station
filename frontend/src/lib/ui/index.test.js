@@ -6,7 +6,7 @@ import * as ui from './index.js';
 const PUBLIC_EXPORTS = [
   'useViewScroll', 'COMPACT_VIEWPORT_QUERY', 'useCompactViewport',
   'AppFrame', 'AppView', 'PlaybackFrame', 'useAppMainRef',
-  'AppThemeProvider', 'AppChrome', 'Sheet', 'ActionMenu', 'ConfirmModal', 'FormDialog',
+  'AppThemeProvider', 'AppChrome', 'DaysideWordmark', 'Sheet', 'ActionMenu', 'ConfirmModal', 'FormDialog',
   'useOverlayScrollLock', 'useSheetSubmission', 'useKeyedSubmission', 'usePressHoldOffer',
   'useFocusAfterRemoval', 'useFocusRegion', 'useRetryRegion',
   'DismissStackProvider', 'useDismissLayer',

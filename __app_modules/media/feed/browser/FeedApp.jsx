@@ -1,3 +1,4 @@
+import { DaysideWordmark } from '@/lib/ui/AppChrome.jsx';
 import { subscribeToken } from '@/lib/auth.js';
 import { feedQueueOwner } from './offline/feedOfflineStore.js';
 import { Select } from '@/lib/ui/Select.jsx';
@@ -247,6 +248,7 @@ function FeedLayout() {
       {/* Persistent nav on every mode so Reader/Headlines stay discoverable
           from Scroll; compact modifier keeps it unobtrusive while scrolling. (F-12) */}
       <nav ref={tabsRef} className={isScroll ? 'feed-tabs feed-tabs--compact' : 'feed-tabs'} aria-label="Feed modes">
+        <DaysideWordmark app="Feed" />
         {/* The mode links scroll sideways as one rail on a phone, so the
             controls to the right keep their row instead of wrapping. */}
         <div ref={modesRef} className="feed-tabs__modes">

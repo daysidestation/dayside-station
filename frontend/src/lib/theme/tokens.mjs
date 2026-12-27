@@ -164,6 +164,8 @@ export function dsCssVars(pack = null) {
   for (const role of ['success', 'warning', 'danger', 'info', 'line']) {
     vars['--ds-chart-' + role] ??= vars['--ds-' + (role === 'line' ? 'accent' : role)];
   }
+  vars['--ds-header-inset'] = 'calc((100% - 1360px) / 2)';
+  vars['--ds-wordmark'] = pack?.light ? vars['--ds-info'] : DAYSIDE.sky;
   vars['--ds-font-heading'] = pack?.headings?.fontFamily || DS_TOKENS.fontHeading;
   vars['--ds-font-mono'] = pack?.fontFamilyMonospace || DS_TOKENS.fontMono;
   vars['--ds-font-family'] = pack?.fontFamily || DS_TOKENS.fontBody;
