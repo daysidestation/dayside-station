@@ -875,9 +875,33 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
 
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
-      <DiaryOverview recent={history.recent} weights={history.weights} onInspect={dispatchHistory && inspect}
-        active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
-        onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+      <div className="health-today-overview">
+        <DiaryOverview recent={history.recent} weights={history.weights} onInspect={dispatchHistory && inspect}
+          active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
+          onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+        <div className="health-day-summary">
+          <div className="health-daily-budget">
+            <div className="health-date-row">
+              <DateStepper date={date} onChange={setDate} max={todayISO()}
+                label={viewportEnd !== weekEnd(date) ? date : null} />
+              {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
+                busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
+                onSet={status => setDayStatus(date, status, day.reload)} /> : null}
+            </div>
+            <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
+              macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
+              onSetupGoals={onSetupGoals} />
+            {/* Watch-micro bars sit directly under the summary (F4.1); the macros
+                moved into the summary itself. They read the SAME day sums the budget
+                does — BudgetService computes both over one fold — so the bars and the
+                kcal number can never disagree. */}
+            <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
+              macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
+              showIntake={false} showMacros={false} />
+          </div>
+          {!phone && exercise}
+        </div>
+      </div>
       {active && historyState.expanded && <>
         <Button variant="light" ref={closeButton} onClick={closeHistory}>Close history</Button>
         <HistoryPanel history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
@@ -886,28 +910,6 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
             if (action.type === 'reset') dispatchHistory({ type: 'expand', expanded: true });
           }} onOpenDay={openDay} />
       </>}
-      <div className="health-date-row">
-        <DateStepper date={date} onChange={setDate} max={todayISO()}
-          label={viewportEnd !== weekEnd(date) ? date : null} />
-        {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
-          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
-          onSet={status => setDayStatus(date, status, day.reload)} /> : null}
-      </div>
-      <div className="health-day-summary">
-        <div>
-          <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
-            macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
-            onSetupGoals={onSetupGoals} />
-          {/* Watch-micro bars sit directly under the summary (F4.1); the macros
-              moved into the summary itself. They read the SAME day sums the budget
-              does — BudgetService computes both over one fold — so the bars and the
-              kcal number can never disagree. */}
-          <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
-            macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
-            showIntake={false} showMacros={false} />
-        </div>
-        {!phone && exercise}
-      </div>
       {/* Follow-ups arrive on their own schedule (a 15 s poll, a scale), so they
           take no room on the page: a bell in the header (followUpTarget). */}
       <FollowUpTray active={active} target={followUpTarget} observations={unmatched}

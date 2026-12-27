@@ -46,7 +46,7 @@ describe('WeekStrip', () => {
   it('nets all completed outcomes including the surplus', async () => {
     strip();
     expect(await screen.findByText('4,400 kcal deficit')).toBeVisible();
-    expect(screen.getByText(/−1100 kcal.*4 usable days/)).toBeVisible();
+    expect(screen.getByText(/\+1100 kcal.*4 usable days/)).toBeVisible();
     expect(apiMock).toHaveBeenCalledTimes(1);
   });
 
@@ -66,12 +66,12 @@ describe('WeekStrip', () => {
 
   it('shows signed outcomes and counts only usable days', async () => {
     strip();
-    expect(await screen.findByRole('button', { name: /August 31, 2026.*850 kcal deficit/ })).toHaveTextContent('−850');
-    expect(screen.getByRole('button', { name: /September 1, 2026.*150 kcal surplus/ })).toHaveTextContent('+150');
-    expect(screen.getByText(/− deficit.*\+ surplus/)).toBeVisible();
-    expect(screen.getByText(/−1100 kcal.*4 usable days/)).toBeVisible();
-    expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('−2300');
-    expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('−1400');
+    expect(await screen.findByRole('button', { name: /August 31, 2026.*850 kcal deficit/ })).toHaveTextContent('+850');
+    expect(screen.getByRole('button', { name: /September 1, 2026.*150 kcal surplus/ })).toHaveTextContent('−150');
+    expect(screen.getByText(/\+ deficit.*− surplus/)).toBeVisible();
+    expect(screen.getByText(/\+1100 kcal.*4 usable days/)).toBeVisible();
+    expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('+2300');
+    expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('+1400');
     expect(screen.getByText('In progress')).toBeVisible();
     expect(screen.getByRole('button', { current: 'date' })).toHaveTextContent('Open');
     expect(screen.getByText('Unlogged')).toBeVisible();
@@ -115,7 +115,7 @@ describe('WeekStrip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     expect(page).toHaveBeenCalledWith('2027-01-03');
     expect(pick).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Jump to date')).toHaveAttribute('max', '2027-01-04');
+    expect(screen.getByLabelText('Jump to date')).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /January 5, 2027/ })).toBeDisabled();
   });
 
@@ -153,7 +153,7 @@ describe('WeekStrip', () => {
       return <WeekStrip date={date} today="2026-09-06" onDateChange={setDate} />;
     }
     r(<Harness />);
-    await screen.findByText('−850');
+    await screen.findByText('+850');
     const before = [...document.querySelectorAll('.health-weekstrip__cell')].map((cell) => cell.getAttribute('aria-label'));
     fireEvent.click(document.querySelectorAll('.health-weekstrip__cell')[2]);
     await waitFor(() => expect(document.querySelector('.health-weekstrip__cell--active')).toBe(document.querySelectorAll('.health-weekstrip__cell')[2]));

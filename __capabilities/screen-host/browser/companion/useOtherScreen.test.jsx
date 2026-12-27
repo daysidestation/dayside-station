@@ -9,7 +9,7 @@ import { listAround, useOtherScreen } from './useOtherScreen.js';
 
 const ok = body => ({ ok: true, status: 200, json: async () => body });
 const song = n => ({ id: 'm', schema: 'media.playback', version: 1, primary: true, payload: { state: 'playing', position: 5, currentItem: { contentId: `x:${n}`, queueItemId: `q${n}`, title: `T${n}`, library: 'Songs' } } });
-const snapshot = (revision, activities, more) => ({ deviceId: 'tv', revision, observedAt: `at-${revision}`, activities, ...more });
+const snapshot = (revision, activities, more) => ({ deviceId: 'tv', version: 1, revision, observedAt: `at-${revision}`, activities, ...more });
 const queue = [1, 2, 3].map(n => ({ activityId: 'm', queueItemId: `q${n}`, contentId: `x:${n}`, title: `T${n}` }));
 const list = path => path.includes('view=extended');
 const run = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -28,7 +28,7 @@ describe('useOtherScreen', () => {
   it('reads what is on with its whole list, over pages', async () => {
     api.read.mockImplementation(async path => {
       if (!list(path)) return path.includes('since') ? new Promise(() => {}) : ok(snapshot(4, [song(1)]));
-      return path.includes('cursor=2') ? ok({ revision: 4, items: queue.slice(2), cursor: null }) : ok({ revision: 4, items: queue.slice(0, 2), cursor: 2 });
+      return path.includes('cursor=2') ? ok({ deviceId: 'tv', version: 1, revision: 4, items: queue.slice(2), cursor: null }) : ok({ deviceId: 'tv', version: 1, revision: 4, items: queue.slice(0, 2), cursor: 2 });
     });
     const { result } = renderHook(() => useOtherScreen('tv', true));
     await run(200);

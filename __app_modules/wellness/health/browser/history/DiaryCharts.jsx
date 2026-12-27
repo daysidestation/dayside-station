@@ -7,7 +7,7 @@ import { at, buildWeightChartOptions, monthBoundaries } from '../progress/weight
 
 const tones = { green: 'success', yellow: 'warning', blue: 'info', red: 'danger', neutral: 'text-mid' };
 
-function balanceOptions(rows, tokens) {
+function deficitOptions(rows, tokens) {
   return {
     chart: { backgroundColor: 'transparent' },
     title: { text: null }, credits: { enabled: false },
@@ -19,13 +19,17 @@ function balanceOptions(rows, tokens) {
     },
     tooltip: {
       backgroundColor: tokens.surface, borderColor: tokens.border, style: { color: tokens.textHigh },
-      xDateFormat: '%b %e', valueSuffix: ' kcal',
+      xDateFormat: '%b %e',
+      pointFormatter() {
+        if (this.y === 0) return 'Break-even · 0 kcal';
+        return this.y > 0 ? `Deficit · +${this.y} kcal` : `Surplus · −${Math.abs(this.y)} kcal`;
+      },
     },
     series: [{
-      type: 'column', name: 'Balance', borderWidth: 0, borderRadius: 1,
+      type: 'column', name: 'Deficit', borderWidth: 0, borderRadius: 1,
       groupPadding: .09, pointPadding: .06, minPointLength: 2, pointRange: 86400000,
       data: rows.map(row => ({
-        x: at(row.date), y: row.signed, color: 'var(--ds-' + tones[row.tone] + ')',
+        x: at(row.date), y: row.deficit, color: 'var(--ds-' + tones[row.tone] + ')',
       })),
     }],
   };
@@ -36,7 +40,7 @@ export default function DiaryChart({ rows, unit }) {
   const tokens = useChartThemeTokens(host);
   const options = useMemo(() => {
     if (!tokens) return null;
-    const base = unit ? buildWeightChartOptions({ entries: rows, unit, tokens }) : balanceOptions(rows, tokens);
+    const base = unit ? buildWeightChartOptions({ entries: rows, unit, tokens }) : deficitOptions(rows, tokens);
     if (!base) return null;
     const first = at(rows[0].date);
     const last = at(rows.at(-1).date);

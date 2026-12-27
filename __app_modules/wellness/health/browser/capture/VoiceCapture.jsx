@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDismissLayer } from '@/lib/ui';
+import { IconTrash } from '@tabler/icons-react';
 import { ActionIcon, Button } from '@mantine/core';
 import { useCaptureTask } from "./useCaptureTask.js";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -83,6 +85,22 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
     if (!active && recRef.current?.state === 'recording') recRef.current.stop();
   }, [active]);
 
+  const mic = useRef(null);
+  const discard = () => {
+    const rec = recRef.current;
+    if (!rec || rec.state === 'inactive') return;
+    // Normal stop delivers the recording, including during navigation.
+    rec.onstop = null;
+    rec.ondataavailable = null;
+    rec.onerror = null;
+    recRef.current = null;
+    rec.stop();
+    rec.stream.getTracks().forEach(track => track.stop());
+    setRecording(false);
+    mic.current?.focus();
+  };
+  useDismissLayer(recording, discard, { isActive: event => !event.isComposing && !event.repeat });
+
   const toggle = async () => {
     if (recording) { if (recRef.current?.state !== 'inactive') recRef.current?.stop(); return; }
     if (!active || acquiring.current || pending || task.pending) return;
@@ -133,11 +151,16 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
   const activeLabel = mealLabel ? `Stop recording — ${mealLabel}` : 'Stop recording';
 
   return (
-    <><ActionIcon aria-label={recording ? activeLabel : idleLabel} loading={pending || task.pending}
+    <><ActionIcon ref={mic} type="button" aria-label={recording ? activeLabel : idleLabel} loading={pending || task.pending}
       className={className || (mealLabel ? 'health-meal__capture-btn' : undefined)}
       color={recording ? 'red' : undefined} onClick={toggle}>
       <MicIcon active={recording} />
-    </ActionIcon>{problem && !onError ? <span role="alert" className="health-capture-error">{problem}</span> : null}
+    </ActionIcon>
+      {recording && <ActionIcon type="button" aria-label="Discard recording" aria-keyshortcuts="Escape"
+        title="Discard recording (Esc)" color="red" variant="subtle" onClick={discard}>
+        <IconTrash size={17} aria-hidden="true" />
+      </ActionIcon>}
+      {problem && !onError ? <span role="alert" className="health-capture-error">{problem}</span> : null}
       {task.retry ? <Button size="compact-xs" disabled={task.pending} onClick={task.retry}>Retry recording</Button> : null}</>
   );
 }

@@ -7,8 +7,8 @@ import { useHistory } from './useHistory.js';
 import { DiaryOverview } from './DiaryOverview.jsx';
 
 vi.mock('./DiaryCharts.jsx', () => ({
-  default: ({ rows, unit }) => <span data-testid={unit ? 'measurement' : 'balance'}>
-    {rows.filter(row => (unit ? row.measurement : row.signed) != null).length} of {rows.length}
+  default: ({ rows, unit }) => <span data-deficits={unit ? undefined : JSON.stringify(rows.map(row => row.deficit))} data-testid={unit ? 'measurement' : 'balance'}>
+    {rows.filter(row => (unit ? row.measurement : row.deficit) != null).length} of {rows.length}
   </span>,
 }));
 
@@ -43,29 +43,41 @@ function overview(weights, massUnit = 'lb') {
 it.each([['lb', '180.0 lb', '−2.0 lb'], ['kg', '81.6 kg', '−0.9 kg']])(
   'uses the latest measurement and seven-day adjusted trend in %s', async (unit, value, change) => {
     overview({
+      '2026-08-07': { lbs_adjusted_average: 179 },
       '2026-08-30': { lbs_adjusted_average: 183 },
       '2026-09-04': { measurement: 180 },
-      '2026-09-06': { lbs: 190, lbs_adjusted_average: 181 },
+      '2026-09-06': { lbs: 190, lbs_adjusted_average: 181, calorie_balance: -350 },
       '2026-09-07': { measurement: 200 },
     }, unit);
     expect(await screen.findByText(value)).toBeVisible();
     const weight = screen.getByRole('button', { name: 'Inspect weight' });
     expect(weight).toHaveTextContent('Sep 4');
     expect(weight).toHaveTextContent(change);
-    expect(weight).toHaveTextContent('7d');
+    expect(weight).toHaveTextContent(unit === 'lb' ? '30d trend+2.0 lb' : '30d trend+0.9 kg');
+    expect(weight).toHaveTextContent('Est. deficit+350 kcal/day');
     expect(await screen.findByTestId('measurement')).toHaveTextContent('1 of 84');
   },
 );
 
 it('includes fasting and even days, excludes open days and keeps missing weight separate', async () => {
   const inspect = overview({ '2026-09-06': { lbs: 180 } });
-  expect(await screen.findByText('−600 kcal/day')).toBeVisible();
-  const balance = screen.getByRole('button', { name: 'Inspect balance' });
+  expect(await screen.findByText('+600 kcal/day')).toBeVisible();
+  const balance = screen.getByRole('button', { name: 'Inspect deficit' });
   expect(balance).toHaveTextContent('3/30 usable days');
   expect(await screen.findByTestId('balance')).toHaveTextContent('3 of 30');
+  const values = JSON.parse(screen.getByTestId('balance').dataset.deficits);
+  expect(values[0]).toBe(2000);
+  expect(values.slice(-4)).toEqual([null, -200, 0, null]);
   const weight = screen.getByRole('button', { name: 'Inspect weight' });
   expect(weight).toHaveTextContent('No weigh-ins');
   fireEvent.click(weight);
   fireEvent.click(balance);
   expect(inspect.mock.calls).toEqual([['weight', weight], ['balance', balance]]);
+});
+
+it('shows a negative surplus from the selected day slope independently of the logged month', async () => {
+  overview({ '2026-09-06': { measurement: 180, calorie_balance: 210 } });
+  expect(await screen.findByText('−210 kcal/day')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Inspect weight' })).toHaveTextContent('Est. surplus');
+  expect(await screen.findByText('+600 kcal/day')).toBeVisible();
 });
