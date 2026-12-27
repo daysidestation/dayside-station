@@ -73,7 +73,7 @@ public class DeviceActivitiesTest {
         java.util.List<Runnable> aside = new java.util.ArrayList<>();
         java.util.List<String> asked = new java.util.ArrayList<>();
         long[] now = {0}, revision = {3};
-        boolean[] refused = {false}, closed = {false};
+        boolean[] refused = {false};
         JSONObject song = entry("media.playback").put("id","music").put("primary",false).put("contexts",new JSONArray()
                 .put(new JSONObject().put("schema","controlTarget").put("version",1).put("payload",new JSONObject()
                         .put("activityId","music").put("actions",new JSONArray().put("skipNext")))));
@@ -86,14 +86,14 @@ public class DeviceActivitiesTest {
                         .put("activityId","doc").put("actions",new JSONArray().put("turn")))));
         Wire wire = new Wire() {
             @Override public Reply get(String path) {
-                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\"" + (closed[0] ? "" : ",\"reading\":{\"page\":9}") + "}");
+                if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"music\",\"reading\":{\"page\":9}}");
                 asked.add(path.substring(path.indexOf("version=1")));
                 return refused[0] ? new Reply(502,"") : new Reply(200,"{\"deviceId\":\"tv\",\"version\":1,\"revision\":" + revision[0]
                         + ",\"activities\":" + new JSONArray().put(doc).put(song) + "}");
             }
         };
         ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id",() -> now[0]).withAside(aside::add);
-        assertEquals("the session does not wait: its own word until then",9,remote.session("tv").getJSONObject("snapshot").getJSONObject("reading").getInt("page"));
+        assertFalse("the session does not wait, and its own word is not taken",remote.session("tv").getJSONObject("snapshot").has("reading"));
         remote.session("tv");
         assertEquals("one read at a time",1,aside.size());
         aside.remove(0).run();
@@ -117,11 +117,9 @@ public class DeviceActivitiesTest {
         remote.session("tv");
         aside.remove(0).run();
         seen = remote.session("tv").getJSONObject("snapshot");
-        assertEquals("after a lost read the session's page is the newer one",9,seen.getJSONObject("reading").getInt("page"));
+        assertEquals("after a lost read the last page stands a while",5,seen.getJSONObject("reading").getInt("page"));
         assertEquals("what may be done to what plays stands","[\"skipNext\"]",seen.getJSONArray("actions").toString());
         assertTrue("and is not asked again at once",aside.isEmpty());
-        closed[0] = true;
-        assertFalse("nor does a closed document stay up",remote.session("tv").getJSONObject("snapshot").has("reading"));
         now[0] = ScreenRemote.KEPT_MS;
         assertFalse("but not for long",remote.session("tv").getJSONObject("snapshot").has("actions"));
         asked.clear();
@@ -129,7 +127,6 @@ public class DeviceActivitiesTest {
         assertEquals("nothing known: read at once","version=1",asked.get(0));
     }
 
-    /** A screen whose session no longer says the document itself: only the activity does. */
     @Test public void aDocumentOutlivesALostReadButNotARefusal() throws Exception {
         long[] now = {0};
         int[] status = {200};
