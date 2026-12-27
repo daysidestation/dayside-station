@@ -1321,6 +1321,21 @@ describe('ScreenActionHandler', () => {
     spy.mockRestore();
   });
 
+  it.each([['media:play', 'play'], ['media:queue', 'queue']])('gives a document\'s place to %s, and the document does not come back afterwards', async (event, prop) => {
+    const { getAllByTestId, queryByTestId } = render(
+      <ScreenOverlayProvider>
+        <ScreenActionHandler />
+      </ScreenOverlayProvider>
+    );
+    act(() => { getActionBus().emit('display:content', { id: 'komga:book', page: 5, commandId: 'd1' }); });
+    act(() => { getActionBus().emit(event, { contentId: 'plex:12345' }); });
+    const players = getAllByTestId('player');
+    expect(players).toHaveLength(1);
+    expect(JSON.parse(players[0].dataset[prop]).contentId).toBe('plex:12345');
+    act(() => { getActionBus().emit('escape', {}); });
+    expect(queryByTestId('player')).toBeNull();
+  });
+
   it('refuses a staying display of something that is not a picture, and a display that names nothing', async () => {
     const failed = vi.fn();
     const off = getActionBus().subscribe('command-handler-error', failed);
