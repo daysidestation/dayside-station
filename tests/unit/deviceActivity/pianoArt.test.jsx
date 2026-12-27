@@ -84,7 +84,7 @@ it('pianoArt contract',async()=>{
   expect(studio.parentId).toBe(activity(trace.frames[0],'app.running').id);
   expect(studio.primary).toBe(true);
   expect(record.payload.recording).toBe(true);
-  expect(elapsed.payload.elapsedSeconds).toBeGreaterThan(0);
+  expect(elapsed.progress[0].current).toBeGreaterThan(0);
   expect(stopped.payload).toEqual({recording:false});
   expect(end).toBeUndefined();
   expect(trace.compact[2]).toContain('Recording');

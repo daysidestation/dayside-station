@@ -4137,6 +4137,11 @@ public class NowPlayingActivity extends Activity {
         rightEdgeBox.setVisibility(jumps ? View.VISIBLE : View.INVISIBLE);
         enable(leftEdgeBox, jumps && can(Player.COMMAND_SEEK_BACK));
         enable(rightEdgeBox, jumps && can(Player.COMMAND_SEEK_FORWARD));
+        // A screen that says nothing may be done to what it plays: no transport at all, not a row of dead buttons.
+        boolean pressable = !(hasItem && remote() && locks(remoteLocked, "transport"));
+        playPause.setVisibility(pressable ? View.VISIBLE : View.INVISIBLE);
+        prev.setVisibility(pressable ? View.VISIBLE : View.INVISIBLE);
+        if (!pressable) for (View v : new View[] { next, leftEdgeBox, rightEdgeBox }) v.setVisibility(View.INVISIBLE);
 
         boolean shuffled = c != null && c.getShuffleModeEnabled();
         int mode = c == null ? Player.REPEAT_MODE_OFF : c.getRepeatMode();
@@ -6928,7 +6933,8 @@ public class NowPlayingActivity extends Activity {
      * the context block while the pad is up, and which faces the control zone holds.
      */
     private void renderDevice(DeviceSurface.Kind kind) {
-        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target), mixAdvertOf(target), remote() ? capabilitiesOf(target) : null);
+        DeviceSurface.Controls controls = DeviceSurface.controls(kind, powerOf(target), homeVolume(target), mixAdvertOf(target), remote() ? capabilitiesOf(target) : null)
+                .forDocument(remote() ? remoteReading : null);
         paintPadKeys();
         boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
         if (!controls.pad && padShown) showPad(false);

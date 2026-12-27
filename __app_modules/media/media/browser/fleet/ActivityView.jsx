@@ -60,7 +60,7 @@ function Details({ entry, readAt }) {
   return <>
     {picture && <img className="fleet-card-thumb" src={normalizeImageUrl(picture)} alt="" loading="lazy" />}
     <Moving progress={progress} readAt={readAt}>{at => <>
-      <div>{join([title(entry), playback ? p.state : null, progressText(progress, at) ?? measure(p.elapsedSeconds, 's'),
+      <div>{join([title(entry), playback ? p.state : null, progressText(progress, at),
         progress?.label, entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
       {entry.primary && progress?.total > 0 && at !== null && <div className="fleet-activity-bar" role="progressbar"
         aria-label={`Progress of ${title(entry)}`} aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={Math.floor(progress.to ?? at)}>

@@ -490,11 +490,31 @@ final class ScreenRemote {
 
     /** Everything one device says it is doing, all its pages at one revision; null when it could not be read. */
     private DeviceActivities activities(String device) throws Exception {
+        Read read = read(device, null);
+        return read == null ? null : read.doing;
+    }
+
+    /** One device's activities and the revision they are of. */
+    private static final class Read {
+        final long revision;
+        final DeviceActivities doing;
+        Read(long revision, DeviceActivities doing) {
+            this.revision = revision;
+            this.doing = doing;
+        }
+    }
+
+    /**
+     * The same after {@code last}: home answers when its revision changes, or after five seconds with the same one,
+     * which is {@code last} again. Null when it could not be read.
+     */
+    private Read read(String device, Read last) throws Exception {
         String path = "/" + checked(device) + "/activities?version=1";
         for (int attempt = 0; attempt < 2; attempt++) {
-            Http.Reply summary = activityRead(path);
+            Http.Reply summary = activityRead(path + (last == null || attempt > 0 ? "" : "&since=" + last.revision));
             if (!summary.ok()) break;
             long revision = new JSONObject(summary.body).getLong("revision");
+            if (last != null && revision == last.revision) return last;
             JSONArray rows = new JSONArray();
             String cursor = "";
             java.util.Set<String> seen = new java.util.HashSet<>();
@@ -509,36 +529,33 @@ final class ScreenRemote {
                 JSONArray next = page.getJSONArray("activities");
                 for (int i = 0; i < next.length(); i++) rows.put(next.opt(i));
                 cursor = page.optString("cursor","");
-                if (cursor.isEmpty()) return DeviceActivities.read(page.put("activities",rows));
+                if (cursor.isEmpty()) return new Read(revision, DeviceActivities.read(page.put("activities",rows)));
             }
         }
         return null;
     }
 
     /**
-     * How long what an activity says can be done to it is kept while the same thing is on: the remote reads its screen
-     * every second. After a read that failed or was refused, the next waits longer.
+     * What a screen's remote knows of its activities beside its session: which document is open, and what may be done.
+     * An answer stands this long after the last good read, so one lost read does not take the remote's face away;
+     * after a failed or refused one the next waits {@link #UNREAD_MS}.
      */
-    static final long ACTIONS_MS = 10_000, ACTIONS_REFUSED_MS = 60_000;
+    static final long KEPT_MS = 15_000, UNREAD_MS = 10_000;
 
-    private static final class Actions {
-        /** What was playing or open, and the item of it. */
-        final String on, item;
-        final JSONArray playback, document;
-        final long until;
-        Actions(String on, String item, JSONArray playback, JSONArray document, long until) {
-            this.on = on;
-            this.item = item;
-            this.playback = playback;
-            this.document = document;
-            this.until = until;
+    private static final class Followed {
+        final Read read;
+        final long readAt, nextAt;
+        Followed(Read read, long readAt, long nextAt) {
+            this.read = read;
+            this.readAt = readAt;
+            this.nextAt = nextAt;
         }
     }
 
-    private final java.util.Map<String, Actions> knownActions = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Set<String> askingActions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Map<String, Followed> followed = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> following = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private java.util.concurrent.Executor aside = task -> {
-        Thread t = new Thread(task, "activity-actions");
+        Thread t = new Thread(task, "activity-follow");
         t.setDaemon(true);
         t.start();
     };
@@ -549,36 +566,35 @@ final class ScreenRemote {
     }
 
     /**
-     * The {@code actions} of what plays (on the snapshot) and of the open document (on its {@code reading}), when they
-     * said them. They are read beside the session, never before it answers, so a slow or refused read costs the remote
-     * nothing: until they are known the controls are the screen's own list.
+     * Puts the open document (its {@code reading}) and the {@code actions} of what plays on the snapshot. The remote
+     * reads its session every second, and each read keeps one wait for the next change going beside it, so a page
+     * turned on the screen shows here at once. The session never waits for it.
      */
-    private void addActions(String device, JSONObject snapshot) throws Exception {
-        JSONObject document = snapshot.optJSONObject("reading"), item = snapshot.optJSONObject("currentItem");
-        if (document == null && item == null) return;
-        String session = snapshot.optString("sessionId", "");
-        String on = session + "\n" + (document != null);
-        String playing = item == null ? "" : item.optString("queueItemId", item.optString("contentId", ""));
-        Actions known = knownActions.get(device);
-        boolean current = known != null && known.on.equals(on);
-        // The next item can be controlled differently (a title card between photos), so it is asked about at once. Until
-        // the answer the last list stands, or a slideshow's buttons would come and go with every photo.
-        if ((!current || !known.item.equals(playing) || clock.getAsLong() >= known.until) && askingActions.add(device)) {
+    private void addActivities(String device, JSONObject snapshot) throws Exception {
+        Followed known = followed.get(device);
+        long now = clock.getAsLong();
+        boolean fresh = known != null && known.read != null && now - known.readAt < KEPT_MS;
+        if ((known == null || now >= known.nextAt) && following.add(device)) {
+            // After a pause (the remote was closed) nothing is waited for: what is on now is read at once.
+            Read last = fresh ? known.read : null;
             aside.execute(() -> {
                 try {
-                    DeviceActivities doing = null;
-                    try { doing = activities(device); }
-                    catch (Exception unread) { /* the screen's own list of controls stands */ }
-                    knownActions.put(device, doing == null ? new Actions(on, playing, null, null, clock.getAsLong() + ACTIONS_REFUSED_MS)
-                            : new Actions(on, playing, doing.playbackActions(session), doing.documentActions(), clock.getAsLong() + ACTIONS_MS));
+                    Read read = null;
+                    try { read = read(device, last); }
+                    catch (Exception unread) { /* asked again below; the screen's own list of controls stands */ }
+                    long at = clock.getAsLong();
+                    followed.put(device, read != null ? new Followed(read, at, at)
+                            : new Followed(last, known == null ? 0 : known.readAt, at + UNREAD_MS));
                 } finally {
-                    askingActions.remove(device);
+                    following.remove(device);
                 }
             });
         }
-        if (!current) return;
-        if (known.playback != null) snapshot.put("actions", known.playback);
-        if (document != null && known.document != null) document.put("actions", known.document);
+        if (!fresh) return;
+        JSONObject document = known.read.doing.document();
+        if (document != null) snapshot.put("reading", document);
+        JSONArray playback = known.read.doing.playbackActions(snapshot.optString("sessionId", ""));
+        if (playback != null) snapshot.put("actions", playback);
     }
 
     /**
@@ -591,7 +607,7 @@ final class ScreenRemote {
         JSONObject reply = Replies.ok().put("status", r.status);
         if (r.status == 200) {
             JSONObject snapshot = forShell(new JSONObject(r.body));
-            addActions(device, snapshot);
+            addActivities(device, snapshot);
             reply.put("snapshot", snapshot);
         } else if (r.status == 503 && parse(r.body).optBoolean("offline", false)) {
             JSONObject off = parse(r.body);
@@ -1017,35 +1033,9 @@ final class ScreenRemote {
             absolute(songs.optJSONObject(i));
             media(songs.optJSONObject(i), true);
         }
-        JSONObject document = document(snapshot.optJSONObject("reading"));
+        // The open document is its activity's to tell (addActivities).
         snapshot.remove("reading");
-        if (document != null) snapshot.put("reading", document);
         return snapshot;
-    }
-
-    /**
-     * The document open on the screen (shared/contracts/media/shapes.mjs, {@code reading}), only the fields the
-     * contract names and only with values it allows. Null when there is none, or it does not say its page.
-     */
-    private static JSONObject document(JSONObject said) throws Exception {
-        int page = said == null ? 0 : pageNumber(said.opt("page"));
-        if (page < 1) return null;
-        JSONObject out = new JSONObject().put("page", page);
-        int count = pageNumber(said.opt("pageCount"));
-        if (count > 0) out.put("pageCount", count);
-        for (String key : new String[] { "pages", "range" }) {
-            JSONArray list = said.optJSONArray(key), kept = new JSONArray();
-            for (int i = 0; list != null && i < list.length(); i++) {
-                int n = pageNumber(list.opt(i));
-                if (n > 0) kept.put(n);
-            }
-            if (kept.length() > 0) out.put(key, kept);
-        }
-        double zoom = said.opt("zoom") instanceof Number ? said.optDouble("zoom") : 1;
-        out.put("zoom", zoom > 0 && !Double.isInfinite(zoom) ? zoom : 1);
-        if (PAGE_FIT.matcher(said.optString("fit", "")).matches()) out.put("fit", said.getString("fit"));
-        if (PAGE_LAYOUT.matcher(said.optString("layout", "")).matches()) out.put("layout", said.getString("layout"));
-        return out;
     }
 
     /** A page number as JSON carries it: a positive whole number; 0 for anything else. */

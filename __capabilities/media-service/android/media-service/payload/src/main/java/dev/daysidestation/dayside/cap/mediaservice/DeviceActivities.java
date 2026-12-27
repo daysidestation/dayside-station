@@ -139,25 +139,44 @@ final class DeviceActivities {
     }
 
     /**
-     * What the document open on the screen says can be done to it now (its own {@code controlTarget}); null when no
-     * document is open or it does not say, as an older page does not.
+     * The document open on the screen as its remote works it: {page, pageCount?, zoom, fit, layout, actions?}, from the
+     * reading row's one progress, its {@code view} and its own {@code controlTarget}. Null when none is open, or the
+     * row gives no pages or no view (a read-along, which a remote cannot turn). No {@code actions}: it did not say.
      */
-    JSONArray documentActions() {
+    JSONObject document() throws Exception {
         JSONObject open = null;
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
-            if (row.optInt("version") != 1 || !"reading.session".equals(row.optString("schema"))) continue;
+            if (row.optInt("version") != 1 || !"reading.session".equals(row.optString("schema")) || context(row, "view") == null) continue;
             if (open == null || row == primary) open = row;
         }
-        return actions(open);
+        if (open == null) return null;
+        JSONObject step = ActivityProgress.of(open), view = context(open, "view");
+        int page = step == null || !"pages".equals(step.optString("unit")) ? 0 : step.optInt("current", 0);
+        if (page < 1) return null;
+        JSONObject out = new JSONObject().put("page", page).put("zoom", view.getDouble("zoom"))
+                .put("fit", view.getString("fit")).put("layout", view.getString("layout"));
+        if (step.has("total")) out.put("pageCount", step.getInt("total"));
+        JSONArray actions = actions(open);
+        if (actions != null) out.put("actions", actions);
+        return out;
     }
 
-    /** The same for what plays in this session: a film, a song, the pictures of a slideshow. */
+    /** What can be done now to what plays in this session (a film, a song, a slideshow's pictures); null when it does not say. */
     JSONArray playbackActions(String sessionId) {
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
             if (row.optInt("version") == 1 && "media.playback".equals(row.optString("schema"))
                     && row.optJSONObject("payload").optString("sessionId").equals(sessionId)) return actions(row);
+        }
+        return null;
+    }
+
+    private static JSONObject context(JSONObject row, String schema) {
+        JSONArray contexts = row == null ? null : row.optJSONArray("contexts");
+        for (int i = 0; contexts != null && i < contexts.length(); i++) {
+            JSONObject c = contexts.optJSONObject(i);
+            if (schema.equals(c.optString("schema"))) return c.optJSONObject("payload");
         }
         return null;
     }
