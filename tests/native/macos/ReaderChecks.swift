@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import DesktopCore
 import DesktopShell
 import Foundation
@@ -14,6 +15,8 @@ enum ReaderChecks {
         checkPage()
         checkCommands()
         try await checkAnnounce()
+        try await checkPairing()
+        checkBecome()
         checkPresence()
         checkDelivery()
         checkHandover()
@@ -120,6 +123,15 @@ enum ReaderChecks {
         let script = ReaderPage.script(identity)
         precondition(script.contains(#""a1b2c3d4e5f60718""#) && script.contains(#""Study Mac""#))
         precondition(script.contains("messageHandlers.reader") && !script.contains(session.token))
+        precondition(script.contains("__DAYSIDE_NEAR = true") && !script.contains("__DAYSIDE_DEVICE_ID"))
+        // A paired Mac: the page is the household screen, signed in as the screen and not as the owner.
+        let paired = identity.paired(as: "study-mac")
+        precondition(paired.id == "study-mac" && paired.listedID == "fleet:study-mac" && identity.listedID == identity.id)
+        precondition(paired.paired(as: nil) == identity)
+        precondition(ReaderPage.script(paired).contains(#"__DAYSIDE_DEVICE_ID = "study-mac""#))
+        let own = ReaderPage.cookie(server: session.server, station: "dss1~fixture")!
+        precondition(own.name == "__Host-dayside_station" && own.value == "dss1~fixture" && own.path == "/")
+        precondition(own.isSecure && own.isHTTPOnly && own.sameSitePolicy == .sameSiteStrict)
         precondition(ReaderPage.allows(URL(string: "https://test.example/screen")!, server: session.server))
         precondition(!ReaderPage.allows(URL(string: "https://other.example/screen")!, server: session.server))
     }
@@ -178,6 +190,144 @@ enum ReaderChecks {
             client?.urlProtocolDidFinishLoading(self)
         }
         override func stopLoading() {}
+    }
+
+    /// The pairing half of a station: gives a code, then the pairing, then sessions against a signature.
+    final class PairingStation: URLProtocol {
+        static var approved = false
+        static var removed = false
+        static var foreign = false
+        static var key = ""
+        static var seen: [String] = []
+        static func reset() { approved = false; removed = false; foreign = false; key = ""; seen = [] }
+        static let challenge = "dayside.station.session.v1~fixture~screen.study-mac~1~99~nonce"
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            precondition(request.httpMethod == "POST" && request.value(forHTTPHeaderField: "Authorization") == nil)
+            var data = Data()
+            let stream = request.httpBodyStream!
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { data.append(buffer, count: count) }
+            stream.close()
+            let body = try! JSONDecoder().decode([String: String].self, from: data)
+            let action = request.url!.path.replacingOccurrences(of: "/api/v1/device/station/", with: "")
+            Self.seen.append(action)
+            switch action {
+            case "pair":
+                Self.key = body["publicKey"]!
+                answer(200, Self.approved
+                    ? #"{"paired":{"id":"study-mac","householdId":"fixture","credentialId":"screen.study-mac"}}"#
+                    : #"{"code":"ABCD2345","expiresAt":1}"#)
+            case "challenge":
+                precondition(body == ["credentialId": "screen.study-mac"])
+                if Self.removed { return answer(401, "Unauthorized") }
+                answer(200, #"{"challenge":"\#(Self.foreign ? "something else" : Self.challenge)","expiresAt":1}"#)
+            default:
+                let key = try! P256.Signing.PublicKey(derRepresentation: Data(base64Encoded: Self.key)!)
+                let proof = try! P256.Signing.ECDSASignature(derRepresentation: Data(base64Encoded: body["signature"]!)!)
+                precondition(body["challenge"] == Self.challenge && key.isValidSignature(proof, for: Data(Self.challenge.utf8)))
+                answer(200, #"{"credential":"dss1~fixture","expiresAt":1}"#)
+            }
+        }
+        private func answer(_ status: Int, _ body: String) {
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
+                                           headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    /// Stands in for the Secure Enclave, which a build machine may not have.
+    struct LooseKey: ReaderKey {
+        let key: P256.Signing.PrivateKey
+        var saved: Data { key.rawRepresentation }
+        var publicKey: Data { key.publicKey.derRepresentation }
+        func sign(_ message: Data) throws -> Data { try key.signature(for: message).derRepresentation }
+    }
+
+    @MainActor static func checkPairing() async throws {
+        PairingStation.reset()
+        let suite = "reader-checks-pairing-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PairingStation.self]
+        let client = SessionClient(configuration: config)
+        let server = session.server
+        var changes = 0
+        func pairing() -> ReaderPairing {
+            let pairing = ReaderPairing(client: client, defaults: defaults, profile: "companion", keys: .init(
+                make: { LooseKey(key: .init()) }, restore: { LooseKey(key: try .init(rawRepresentation: $0)) }))
+            pairing.changed = { changes += 1 }
+            pairing.use(server)
+            return pairing
+        }
+
+        let first = pairing()
+        let none = try await first.signIn()
+        precondition(first.state == .unpaired && none == nil && PairingStation.seen.isEmpty)
+        var more = await first.askOnce(server)
+        let offered = PairingStation.key
+        precondition(more && first.state == .asking(code: "ABCD2345") && changes == 0)
+        // The app started again while the code was waiting: the same key, so the same code.
+        let again = pairing()
+        more = await again.askOnce(server)
+        precondition(more && PairingStation.key == offered)
+        PairingStation.approved = true
+        more = await again.askOnce(server)
+        precondition(!more && again.state == .paired("study-mac") && again.screen == "study-mac" && changes == 1)
+
+        // Kept over a start, and signed in with the saved key.
+        let later = pairing()
+        precondition(later.screen == "study-mac")
+        var credential = try await later.signIn()
+        precondition(credential == "dss1~fixture")
+        // Another station does not get this pairing.
+        later.use(URL(string: "https://other.example")!)
+        precondition(later.state == .unpaired)
+        later.use(server)
+
+        // It signs nothing but a challenge made for this screen.
+        PairingStation.foreign = true
+        PairingStation.seen = []
+        credential = try? await later.signIn()
+        precondition(credential == nil && PairingStation.seen == ["challenge"] && later.screen == "study-mac")
+        PairingStation.foreign = false
+
+        // Removed in Admin: the Mac is a browser screen again, and comes back if the station accepts it.
+        PairingStation.removed = true
+        credential = try? await later.signIn()
+        precondition(credential == nil && later.state == .refused("study-mac") && later.screen == nil && changes == 2)
+        PairingStation.removed = false
+        credential = try await later.signIn()
+        precondition(credential != nil && later.screen == "study-mac" && changes == 3)
+        // Pairing again uses a new key.
+        PairingStation.removed = true
+        _ = try? await later.signIn()
+        PairingStation.approved = false
+        more = await later.askOnce(server)
+        precondition(more && PairingStation.key != offered)
+    }
+
+    /// Paired while the app runs: the browser screen says it is gone, and the household screen appears.
+    @MainActor static func checkBecome() {
+        let bench = Bench().connected()
+        let before = bench.socket
+        bench.receiver.become(identity.paired(as: "study-mac"))
+        precondition(before.closed && before.frames("command-handler-presence:" + identity.id).last?["online"] as? Bool == false)
+        precondition(bench.sockets.count == 2)
+        bench.receiver.connectionOpened(bench.socket)
+        precondition(bench.socket.sent[0]["topics"] as? [String] == ["screen:study-mac"])
+        precondition(bench.socket.frames("device-state").first?["deviceId"] as? String == "study-mac")
+        precondition(bench.socket.frames("command-handler-presence:study-mac").first?["online"] as? Bool == true)
+        bench.receiver.become(bench.receiver.identity)
+        precondition(bench.sockets.count == 2)
+        bench.receiver.stop()
     }
 
     static func checkAnnounce() async throws {

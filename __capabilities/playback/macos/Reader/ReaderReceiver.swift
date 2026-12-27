@@ -36,7 +36,7 @@ import Foundation
     static let patience: TimeInterval = 20
     static let reloads = 2
 
-    let identity: ReaderIdentity
+    private(set) var identity: ReaderIdentity
     private let environment: Environment
     /// Shows the document. False when there is nowhere to show it.
     var open: (ReaderDocument) -> Bool = { _ in false }
@@ -71,6 +71,15 @@ import Foundation
         self.session = session
         schedule.reset()
         connect()
+    }
+
+    /// This Mac is another screen from now on. The old one says it is gone first.
+    func become(_ identity: ReaderIdentity) {
+        guard identity != self.identity else { return }
+        let session = self.session
+        stop()
+        self.identity = identity
+        if let session { start(session: session) }
     }
 
     /// Sign-out: says the screen is gone, closes the reader and leaves nothing running.

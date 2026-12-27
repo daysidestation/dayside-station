@@ -6,8 +6,14 @@ struct ReaderIdentity: Equatable {
     /// The part a station page keeps as its own browser identity.
     let token: String
     let name: String
+    /// The device ID this Mac was paired under, once an administrator has made it a household screen.
+    var station: String?
     /// The screen ID the station knows this Mac by.
-    var id: String { "browser:" + token }
+    var id: String { station ?? "browser:" + token }
+    /// The same screen in the household's list, where a device's ID carries a prefix.
+    var listedID: String { station.map { "fleet:" + $0 } ?? id }
+
+    func paired(as station: String?) -> ReaderIdentity { ReaderIdentity(token: token, name: name, station: station) }
 
     /// Reads the saved identity for this build profile, or makes and saves one.
     static func load(defaults: UserDefaults, profile: String, computerName: String,

@@ -100,6 +100,19 @@ describe('wake-and-load: a document opened at a place', () => {
     expect(device.prepareForContent).not.toHaveBeenCalled();
   });
 
+  it('a computer that only listens: opened with no power step, and not connected when its app is not running', async () => {
+    const on = build({ capabilities: caps({ load: ['display'], reading: ['turn'] }) });
+    on.device.powerOn = vi.fn();
+    const sent = await run(on.svc);
+    expect(sent).toMatchObject({ ok: true, steps: { power: { skipped: 'no_device_control' }, load: { method: 'websocket' } } });
+    expect(on.gateway.publishScreenCommand).toHaveBeenCalledTimes(1);
+    expect(on.device.powerOn).not.toHaveBeenCalled();
+    expect(on.device.loadContent).not.toHaveBeenCalled();
+    const off = build({ subscribers: 0, loadContent: { ok: false, error: 'Screen not connected (no receiver subscribed)' } });
+    expect(await run(off.svc)).toMatchObject({ ok: false, failedStep: 'load', error: 'Screen not connected' });
+    expect(off.gateway.publishScreenCommand).not.toHaveBeenCalled();
+  });
+
   it('sends the display command when the page address cannot be loaded', async () => {
     const { svc, gateway } = build({ subscribers: 0, loadContent: { ok: false, error: 'No content control configured' } });
     gateway.screenSubscriberCount = vi.fn().mockReturnValueOnce(0).mockReturnValue(1);

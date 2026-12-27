@@ -60,12 +60,35 @@ How it stays in step with the station:
 - The app holds the connection itself, so nothing depends on a hidden page. It reports to the screen list every minute, says what it takes every ten seconds and sends its state every five. It takes documents and reading commands, and refuses video, music and everything else. With no document open it refuses reading commands too.
 - When a document arrives, the window loads the station's screen page (`/screen?display=<id>&page=125&range=125-128`) under the Mac's own screen identity. That page is the screen until the window closes, so page turns and other reading commands go to the page. The app answers again as soon as the window closes.
 - If the page has not shown the document after 20 seconds, for example because the station was restarting, the app loads it again. After two more tries it closes the window.
-- The page is signed in with the app's session, placed in the web view's cookie store before the page loads. The store is in memory only. The session is never part of an address or a log line.
+- The page is signed in with the app's session, or as the screen itself when the Mac is [paired](#pair-the-mac-as-a-household-screen), placed in the web view's cookie store before the page loads. The store is in memory only. The session is never part of an address or a log line.
 - Quit the app or let the Mac sleep and it tells the station that it is gone. A send then fails at once on the sender's side. Nothing is kept to open later, and a command more than a minute old is dropped on arrival.
 - After a wake or a network change the app reconnects at once. After a lost connection it retries after 1, 2 and 5 seconds, then every 15.
 - Signing out closes the reader window, tells the station the screen is gone and stops the connection.
 
 The Mac's screen identity is saved per build profile, so a rebuild or relaunch brings back the same screen.
+
+### Pair the Mac as a household screen
+
+Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be sent documents, but it cannot report what is open on it as other household screens do. Pairing gives it a device ID of its own.
+
+1. Add the Mac to the household's devices, and restart the station:
+
+   ```yaml
+   study-mac:
+     type: browser
+     name: Study Mac
+     icon: "💻"
+     content_control: { provider: websocket, topic: 'screen:study-mac' }
+   ```
+
+   The ID has no colon. There is no `device_control`, as there is nothing to switch on. With the app not running, a send fails at once with "Screen not connected".
+2. In the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
+3. As an administrator open Admin, then Household, then Screens. Choose the Mac, type the code and give it the **Media** area with "People can use", which also saves the place in a document.
+4. To let it report what is open, add its ID to `publishers` in the [device activity list](../../__docs/reference/devices/device-snapshot.md).
+
+The private key is made in the Mac's Secure Enclave and cannot leave it. The app signs in with it for five minutes at a time and renews every two minutes while a document is open. The reader page then runs as the screen, with nobody signed in, so it opens only what the Media area opens. The menu, the row on Home and the app's own connection keep your sign-in.
+
+Remove the pairing in Admin and the Mac is a browser screen again, under its old ID. The app checks once a minute whether the station accepts the pairing again, and offers **Pair This Mac Again**. Merge the old entry into the new one in the Media app's screen list only when you mean to keep the pairing.
 
 ### Control a document on any screen
 

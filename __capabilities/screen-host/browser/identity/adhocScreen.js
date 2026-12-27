@@ -21,20 +21,23 @@ export const MAX_NAME = 48;
 export const ANNOUNCE_EVERY_MS = 60_000;
 /** The shape a browser screen id must have to be addressed at all. */
 export const BROWSER_SCREEN_ID = /^browser:[A-Za-z0-9_-]{4,64}$/;
+const PAIRED_SCREEN_ID = /^fleet:([A-Za-z0-9][A-Za-z0-9_.-]{0,127})$/;
 
 /**
- * The config with `$browser` replaced by this browser's id.
+ * The config with `$browser` replaced by this browser's id. A computer paired as a household screen has a
+ * device ID of its own (`fleet:<id>`): it is that device here, and not a browser that names itself.
  * @returns {{ config: Object, browserScreen: boolean }} browserScreen: the device is this browser
  */
 export function resolveScreenDevice(config, browserId) {
   const device = config?.websocket?.guardrails?.device;
   if (device !== BROWSER_DEVICE) return { config, browserScreen: false };
-  const id = typeof browserId === 'string' && BROWSER_SCREEN_ID.test(browserId) ? browserId : null;
+  const paired = typeof browserId === 'string' ? PAIRED_SCREEN_ID.exec(browserId)?.[1] : null;
+  const id = paired ?? (typeof browserId === 'string' && BROWSER_SCREEN_ID.test(browserId) ? browserId : null);
   // No persistent identity (private mode): the page still renders, but takes no commands.
   const guardrails = { ...config.websocket.guardrails, device: id };
   return {
     config: { ...config, websocket: { ...config.websocket, guardrails, commands: id ? config.websocket.commands : false } },
-    browserScreen: Boolean(id),
+    browserScreen: Boolean(id) && !paired,
   };
 }
 

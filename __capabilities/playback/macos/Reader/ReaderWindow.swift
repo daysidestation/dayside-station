@@ -7,7 +7,10 @@ import WebKit
 @MainActor final class ReaderWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     static let fallbackNotice = "Reading monitor not connected. Showing here."
 
-    private let identity: ReaderIdentity
+    /// Another identity needs another page: this one was given the old ID and its sign-in.
+    var identity: ReaderIdentity { didSet { if identity != oldValue { forget() } } }
+    /// This Mac's session as a paired screen. Nil when it is not paired.
+    var signIn: () async throws -> String? = { nil }
     private let settings: ReaderSettings
     /// Called after the window has closed, however it closed.
     var closed: () -> Void = {}
@@ -27,6 +30,10 @@ import WebKit
     private var pageTakesEscape = false
     private var webView: WKWebView?
     private var server: URL?
+    /// The document's address, and the owner's sign-in for a Mac that is not paired.
+    private var page: (url: URL, cookie: HTTPCookie)?
+    private var loading: Task<Void, Never>?
+    private var renewal: Timer?
     private var notice: NSTextField?
     private var noticeTimer: Timer?
     private var previousApp: NSRunningApplication?
@@ -66,18 +73,50 @@ import WebKit
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
         watch()
-        // The sign-in goes into the cookie store before the page is asked for.
-        webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { [weak webView] in
-            webView?.load(URLRequest(url: url))
+        page = (url, cookie)
+        load()
+        renewal?.invalidate()
+        let renewal = Timer(timeInterval: ReaderPairing.renew, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.renew() }
         }
+        RunLoop.main.add(renewal, forMode: .common)
+        self.renewal = renewal
         return true
+    }
+
+    /// The sign-in goes into the cookie store before the page is asked for. A station that cannot be reached
+    /// leaves the page empty, and the receiver asks again.
+    private func load() {
+        loading?.cancel()
+        guard let page, let server, let webView else { return }
+        loading = Task { [signIn] in
+            do {
+                let station = try await signIn()
+                guard !Task.isCancelled,
+                      let cookie = station.map({ ReaderPage.cookie(server: server, station: $0) }) ?? page.cookie else { return }
+                await webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+                guard !Task.isCancelled else { return }
+                webView.load(URLRequest(url: page.url, cachePolicy: .reloadIgnoringLocalCacheData))
+            } catch {
+                Diagnostics.app.error("reader.sign_in_failed", ["reason": Diagnostics.failure(error)])
+            }
+        }
+    }
+
+    /// The screen's session is short, so it is made new while the page is open.
+    private func renew() {
+        guard wanted, let server, let webView else { return }
+        Task { [signIn] in
+            guard let station = try? await signIn(), let cookie = ReaderPage.cookie(server: server, station: station) else { return }
+            await webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+        }
     }
 
     /// Asks the station for the page again, after a load that never showed a document.
     func reload() {
         guard wanted else { return }
         pageTakesEscape = false
-        webView?.reloadFromOrigin()
+        load()
     }
 
     /// Empties the page, removes the window with its Space and gives focus back to the app that had
@@ -89,6 +128,9 @@ import WebKit
         returnFocus = NSApp.isActive
         unwatch()
         hideNotice()
+        loading?.cancel(); loading = nil
+        renewal?.invalidate(); renewal = nil
+        page = nil
         if let blank = URL(string: "about:blank") { webView?.load(URLRequest(url: blank)) }
         shownOn = nil
         settle()

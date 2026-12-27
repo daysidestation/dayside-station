@@ -107,8 +107,9 @@ straight in the URL: `/screen?queue=<list>`, `/screen?play=<content id>`,
   `frontend/src/lib/deviceIdentity.js`) in place of `$browser` before anything subscribes,
   publishes or acks (`resolveScreenDevice`, screen-host `identity/adhocScreen.js`). Commands
   addressed to that id reach this page alone; its presence, session and acks are reported
-  under it. It does not take a `fleet:` name. Without a persistent id (private mode) the
-  page renders but takes no commands.
+  under it. Without a persistent id (private mode) the page renders but takes no commands.
+  A computer paired as a household screen already has a name (`fleet:<id>`). It is that
+  device here, takes commands under that ID, and does not announce itself as a browser.
 - **Name and presence.** `?name=MacBook` names it (remembered by the browser; "Browser"
   until named). While open it announces itself to the household screen list
   (`POST /api/v1/media/screens/announce`) on mount and every 60 s.

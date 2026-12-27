@@ -156,7 +156,7 @@ struct ReadingPlace: Equatable {
     private let pause: (TimeInterval) async throws -> Void
     private let now: () -> Date
     private var session: Session?
-    private var ownScreen: String?
+    var ownScreen: String?
     private var shown: Screen?
     private var checked: Date?
     /// Screens that turned out not to be connected. Not asked again until the popover next opens.

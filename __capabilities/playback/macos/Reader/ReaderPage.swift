@@ -28,6 +28,16 @@ enum ReaderPage {
         ])
     }
 
+    /// The session of this Mac as a paired screen. The page then runs as the screen, with no person signed in.
+    static func cookie(server: URL, station credential: String) -> HTTPCookie? {
+        guard let host = server.host else { return nil }
+        return HTTPCookie(properties: [
+            .name: "__Host-dayside_station", .value: credential, .domain: host, .path: "/",
+            .secure: "TRUE", HTTPCookiePropertyKey("HttpOnly"): "TRUE",
+            .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict,
+        ])
+    }
+
     /// Only the station's own pages load in the reader.
     static func allows(_ url: URL, server: URL) -> Bool {
         url.absoluteString == "about:blank" ||
@@ -35,7 +45,7 @@ enum ReaderPage {
     }
 
     /// Runs before the page's own code. It gives the page this Mac's screen identity, so the
-    /// station sees one screen and not two, and tells the app when something opens or closes.
+    /// station sees one screen and not two, says that somebody sits at this screen, and tells the app when something opens or closes.
     /// A document that replaces another leaves the page empty for a moment, so an empty page
     /// counts as closed only when it stays empty.
     static func script(_ identity: ReaderIdentity) -> String {
@@ -43,8 +53,11 @@ enum ReaderPage {
             let data = (try? JSONSerialization.data(withJSONObject: [value])) ?? Data("[\"\"]".utf8)
             return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
         }
+        let device = identity.station.map { "window.__DAYSIDE_DEVICE_ID = \(literal($0));" } ?? ""
         return """
         (function () {
+          window.__DAYSIDE_NEAR = true;
+          \(device)
           try {
             localStorage.setItem('ds_device_id', \(literal(identity.token)));
             localStorage.setItem('ds_screen_name', \(literal(identity.name)));

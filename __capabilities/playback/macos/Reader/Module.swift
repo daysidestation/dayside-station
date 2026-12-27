@@ -18,12 +18,15 @@ public enum Registration {
             ReaderFeature.sessionChanged(session)
             control.sessionChanged(session, ownScreen: ReaderFeature.shared?.screenID)
         }
+        ReaderFeature.screenChanged = { control.ownScreen = $0 }
     }
 }
 
 /// The reader as the running app has it: the receiver, the window and what wakes them.
 @MainActor final class ReaderFeature {
     private(set) static var shared: ReaderFeature?
+    /// This Mac became another screen of the household.
+    static var screenChanged: (String) -> Void = { _ in }
 
     /// Starts the receiver once a session exists and stops it on sign-out.
     static func sessionChanged(_ session: Session?) {
@@ -48,13 +51,14 @@ public enum Registration {
     private let receiver: ReaderReceiver
     private let window: ReaderWindow
     private let settings: ReaderSettings
+    private let pairing: ReaderPairing
     private let network = NWPathMonitor()
     private var route = NetworkRoute()
     private var session: Session?
     private var activity: NSObjectProtocol?
     private var settingsPanel: NSPanel?
 
-    var screenID: String { receiver.identity.id }
+    var screenID: String { receiver.identity.listedID }
 
     private init?() {
         guard let bundleID = Bundle.main.bundleIdentifier, let profile = try? Profile.load() else { return nil }
@@ -63,10 +67,12 @@ public enum Registration {
                                            computerName: Host.current().localizedName ?? "")
         let client = SessionClient()
         settings = ReaderSettings(defaults: defaults)
+        pairing = ReaderPairing(client: client, defaults: defaults, profile: profile.id)
         window = ReaderWindow(identity: identity, settings: settings)
         receiver = ReaderReceiver(identity: identity, environment: .init(
             connect: { session, receiver in StationSocket(session: session, receiver: receiver) },
-            announce: { session, identity in
+            announce: { [pairing] session, identity in
+                if case .refused = pairing.state { Task { _ = try? await pairing.signIn() } }
                 Task { try? await ReaderStation.announce(client: client, session: session, identity: identity) }
             },
             after: { delay, action in
@@ -87,6 +93,9 @@ public enum Registration {
         receiver.reload = { [unowned self] in self.window.reload() }
         window.closed = { [unowned self] in self.receiver.pageReleased() }
         window.message = { [unowned self] body in self.receiver.pageMessage(body) }
+        // While the pairing is refused the page opens as before, with the owner's own sign-in.
+        window.signIn = { [unowned self] in self.pairing.screen == nil ? nil : try await self.pairing.signIn() }
+        pairing.changed = { [unowned self] in self.identify() }
         settings.changed = { [unowned self] in self.window.displaysChanged() }
         _ = Self.observeSleep(NSWorkspace.shared.notificationCenter, receiver: receiver)
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
@@ -116,11 +125,29 @@ public enum Registration {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Listening for documents to read")
         }
+        pairing.use(session.server)
+        identify()
         receiver.start(session: session)
+        checkPairing()
+    }
+
+    /// The paired screen when there is one, else the browser screen this Mac always was.
+    private func identify() {
+        let identity = receiver.identity.paired(as: pairing.screen)
+        guard identity != receiver.identity else { return }
+        receiver.become(identity)
+        window.identity = identity
+        Self.screenChanged(screenID)
+    }
+
+    /// Finds out at once whether the pairing still holds, and not when a document is sent.
+    private func checkPairing() {
+        Task { [pairing] in _ = try? await pairing.signIn() }
     }
 
     private func signedOut() {
         session = nil
+        pairing.use(nil)
         receiver.stop()
         window.forget()
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
@@ -137,7 +164,7 @@ public enum Registration {
 
     func showSettings() {
         if settingsPanel == nil {
-            let panel = NSPanel(contentViewController: ReaderSettingsView.controller(settings))
+            let panel = NSPanel(contentViewController: ReaderSettingsView.controller(settings, pairing))
             panel.title = "Reading Monitor"
             panel.styleMask = [.titled, .closable]
             panel.isReleasedWhenClosed = false

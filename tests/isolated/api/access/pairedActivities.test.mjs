@@ -81,6 +81,18 @@ it('refuses every other writer', async () => {
   await say('den', page('den', { Cookie: screens.den.cookie + '; ' + screens.attic.cookie })).expect(403);
 });
 
+it('refuses a browser tab, signed in or not, under its own ID or a listed one', async () => {
+  const tab = { ...secure, Origin: 'https://station.example', 'X-Dayside-Device': 'browser:a1b2c3d4e5f60718' };
+  for (const person of [undefined, { sub: 'pat', sid: 'one', roles: ['sysadmin'] }]) {
+    user = person;
+    await say('browser:a1b2c3d4e5f60718', tab).expect(403);
+    await say('den', tab).expect(403);
+  }
+  user = undefined;
+  // The key belongs to one device: a paired screen's page that says it is a browser is not believed.
+  await say('den', page('den', { 'X-Dayside-Device': 'browser:a1b2c3d4e5f60718' })).expect(403);
+});
+
 it('refuses every other reader, and a list of all devices', async () => {
   await read('den/activities', page('den')).expect(403);
   await read('den/activities', page('attic')).expect(403);

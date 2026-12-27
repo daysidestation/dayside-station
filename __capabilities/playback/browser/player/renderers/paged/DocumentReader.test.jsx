@@ -400,6 +400,15 @@ describe('what is drawn around the page', () => {
     expect(buttons().map((node) => node.getAttribute('aria-label'))).toContain('Next page');
   });
 
+  it('keeps its buttons on a paired computer that somebody sits at', async () => {
+    box = { width: 1440, height: 810 };
+    vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'study-mac');
+    vi.stubGlobal('__DAYSIDE_NEAR', true);
+    touch(0);
+    await mount({ page: 2 });
+    expect(buttons().map((node) => node.getAttribute('aria-label'))).toContain('Next page');
+  });
+
   it('uses the bars beside the page, else the bands above and below, else makes room', async () => {
     for (const [width, height, room, titled] of [[1440, 810, 'side', true], [1200, 810, 'side', false], [1080, 1920, 'band', true], [1090, 810, 'none', false]]) {
       box = { width, height };

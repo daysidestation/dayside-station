@@ -26,9 +26,10 @@ import SwiftUI
 
 struct ReaderSettingsView: View {
     @ObservedObject var settings: ReaderSettings
+    @ObservedObject var pairing: ReaderPairing
 
-    @MainActor static func controller(_ settings: ReaderSettings) -> NSViewController {
-        NSHostingController(rootView: ReaderSettingsView(settings: settings))
+    @MainActor static func controller(_ settings: ReaderSettings, _ pairing: ReaderPairing) -> NSViewController {
+        NSHostingController(rootView: ReaderSettingsView(settings: settings, pairing: pairing))
     }
 
     var body: some View {
@@ -41,9 +42,31 @@ struct ReaderSettingsView: View {
                 Text("The chosen monitor is not connected. Documents open on the automatic choice until it returns.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
             }
+            Divider().padding(.vertical, 8)
+            household
         }
         .padding(16)
+        .onDisappear { pairing.stopAsking() }
         .frame(width: 340, alignment: .leading)
+    }
+
+    @ViewBuilder private var household: some View {
+        switch pairing.state {
+        case .paired(let id):
+            Text("This Mac is the household screen \(id).").font(.callout)
+        case .asking(let code):
+            Text(code).font(.system(.title, design: .monospaced)).textSelection(.enabled)
+            Text("In Admin, open Household, then Screens. Choose this Mac and type the code.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .unpaired:
+            Button("Pair This Mac") { pairing.startAsking() }
+            Text("Makes it a household screen, so other devices see what is open on it.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .refused(let id):
+            Button("Pair This Mac Again") { pairing.startAsking() }
+            Text("The station no longer accepts it as \(id).").font(.caption).foregroundStyle(.secondary)
+        }
+        if let problem = pairing.problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
     }
 
     private func row(_ title: String, id: String?) -> some View {

@@ -21,12 +21,20 @@ describe('resolveScreenDevice', () => {
     expect(resolveScreenDevice(office, 'browser:abcd1234')).toEqual({ config: office, browserScreen: false });
   });
   it('takes no commands without a persistent browser id', () => {
-    for (const id of ['ephemeral:abcd1234', 'fleet:office-tv', 'browser:x', null]) {
+    for (const id of ['ephemeral:abcd1234', 'fleet:', 'fleet:a:b', 'browser:x', null]) {
       const { config, browserScreen } = resolveScreenDevice(adhoc, id);
       expect(browserScreen).toBe(false);
       expect(config.websocket.guardrails.device).toBeNull();
       expect(config.websocket.commands).toBe(false);
     }
+  });
+});
+
+describe('a computer paired as a household screen', () => {
+  it('is that device: it takes commands under its own ID and does not name itself', () => {
+    const { config, browserScreen } = resolveScreenDevice(adhoc, 'fleet:study-mac');
+    expect(browserScreen).toBe(false);
+    expect(config.websocket).toMatchObject({ commands: true, guardrails: { device: 'study-mac' } });
   });
 });
 

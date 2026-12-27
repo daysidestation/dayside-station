@@ -15,7 +15,7 @@ const grant = (action, id) => ({ action, scope: 'resource', effect: 'allow', res
 const ran = vi.fn();
 let app, current, atHandler, person;
 
-const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
+const routes = ['GET /display/:source/*splat', 'GET /info/:source/*splat', 'GET /content/manifest/:source{/*splat}', 'GET /proxy/komga/page/:bookId/:page', 'POST /content/progress/:source{/*splat}', 'GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
   'GET /device/:deviceId', 'GET /device/:deviceId/pair', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
@@ -154,6 +154,19 @@ it('lets a screen control itself, whatever its areas, and no other screen', asyn
   await call('post', '/system/reload', own).expect(403);
   await call('get', '/proxy/media/private/file.mp4').expect(403);
   expect(ran).not.toHaveBeenCalled();
+});
+
+it('opens to a Media screen all that a document reader asks for, and nothing of it to another area', async () => {
+  const reads = ['/info/komga/b1', '/display/komga/b1', '/content/manifest/komga/b1', '/proxy/komga/page/b1/3?w=800'];
+  current.grants = sharedScreenGrants('den', [{ id: 'media', act: true }]);
+  for (const path of reads) await call('get', path).expect(200);
+  await call('post', '/content/progress/komga/b1', own).send({ seconds: 3, duration: 128 }).expect(200);
+  // Looking only: the pages open and no place is saved.
+  current.grants = sharedScreenGrants('den', [{ id: 'media', act: false }]);
+  for (const path of reads) await call('get', path).expect(200);
+  await call('post', '/content/progress/komga/b1', own).send({ seconds: 3, duration: 128 }).expect(403);
+  current.grants = sharedScreenGrants('den', [{ id: 'home', act: true }]);
+  for (const path of reads) await call('get', path).expect(403);
 });
 
 it('lets the piano manage its own picture like any paired screen', async () => {
