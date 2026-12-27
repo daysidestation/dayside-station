@@ -1,0 +1,168 @@
+import { createElement, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { ACCESS_API } from './accessLinks.js';
+import { isRefusal } from './accessLock.js';
+import { useAccessShell, useRefusedRead } from './accessShell.js';
+import { buildActionCatalog, projectCoverage } from './actionCatalog.js';
+import { treePath } from './treeReads.js';
+import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { ACTIONS, LOG_NAME, capital } from './words.js';
+
+const CHANNELS = ['spa', 'ws', 'cli', 'job'];
+const MAX_ROWS = 1000;
+const named = value => typeof value === 'string' && value.trim() && value.length <= 512;
+const distinct = rows => Array.isArray(rows) && rows.every(row => named(row?.id))
+  && new Set(rows.map(row => row.id)).size === rows.length;
+const total = (rows, field) => rows.reduce((sum, row) => sum + row[field], 0);
+
+function partitions(outline) {
+  if (!distinct(outline.groups) || total(outline.groups, 'operations') !== outline.total) return null;
+  const parts = [];
+  for (const group of outline.groups) {
+    if (!distinct(group.services) || total(group.services, 'operations') !== group.operations) return null;
+    const add = (count, service) => parts.push({
+      group: group.id, service, count, path: treePath({ channel: 'http', rows: 1, group: group.id, service }),
+    });
+    if (group.operations <= MAX_ROWS) add(group.operations);
+    else for (const service of group.services) add(service.operations, service.id);
+  }
+  return parts;
+}
+
+function validRows(data, channel, part) {
+  return distinct(data?.items) && data.items.length === data.total && data.total <= MAX_ROWS
+    && (!part || part.count === data.total)
+    && data.items.every(row => row.channel === channel && named(row.group) && named(row.area)
+      && (!part || (part.group === row.group && (!part.service || row.area === part.service))));
+}
+
+function withPageName(row) {
+  if (row.channel !== 'spa' || row.name || row.label) return row;
+  const address = row.operation;
+  const readable = word => capital(word.replaceAll('-', ' ').replaceAll('_', ' '));
+  const bits = address.split('/').filter(Boolean);
+  const last = bits.filter(part => !part.startsWith(':') && part !== '*').at(-1);
+  const name = ACTIONS.pageNames[address] ?? (address.startsWith('screen-app:') ? ACTIONS.onScreen(readable(address.slice(11)))
+    : last ? ACTIONS.pageName(readable(last), bits.at(-1)) : address);
+  return { ...row, name };
+}
+
+function join(model, tree, outline, batches, parts) {
+  const rows = tree.permissions;
+  if (!distinct(rows) || !distinct(tree.groups) || rows.length !== model.counts?.permissions
+    || total(tree.groups, 'permissions') !== rows.length
+    || tree.groups.some(group => rows.filter(row => row.group === group.id).length !== group.permissions)) return null;
+  if (!parts || !batches.every((data, i) => validRows(data, CHANNELS[i]))) return null;
+  if (!parts.every(part => validRows(part.data, 'http', part))) return null;
+  const operations = [...parts, ...batches].flatMap(batch => batch.data?.items ?? batch.items);
+  const valid = operations.filter(row => !row.invalid);
+  const pages = valid.filter(row => row.channel === 'spa').length;
+  if (!distinct(operations) || pages !== model.counts.views || valid.length - pages !== model.counts.apis
+    || operations.length - valid.length !== model.invalid) return null;
+  const groups = new Map([...tree.groups, ...outline.groups].map(group => [group.id, group]));
+  for (const row of operations) {
+    if (!groups.has(row.group)) groups.set(row.group, { id: row.group });
+  }
+  return buildActionCatalog({ groups: [...groups.values()], permissions: rows, operations: operations.map(withPageName) });
+}
+
+function coveragePath({ kind, id, target, invalidTarget }) {
+  if (!['person', 'screen', 'service'].includes(kind) || !named(id) || invalidTarget) return null;
+  const path = [ACCESS_API, 'coverage', kind, encodeURIComponent(id)].join('/');
+  if (target == null) return path;
+  if (!named(target.type) || !named(target.id)) return null;
+  const query = new URLSearchParams({ targetType: target.type, targetId: target.id });
+  return path + '?' + query;
+}
+
+function completeAnswer(answer, catalog, selection, revision) {
+  if (!answer || !catalog || !distinct(answer.permissions) || answer.permissions.length !== catalog.permissions.length
+    || !answer.permissions.every(row => catalog.byPermission.has(row.id))) return null;
+  const coverage = projectCoverage(answer, selection, revision);
+  if (answer.permissions.some(row => coverage.permission(row.id) !== row)) return null;
+  return answer;
+}
+
+// One mounted reader per partition. Its answer belongs to this outline and
+// visit. No hook runs in a loop and no group click asks for another batch.
+function Partition({ part, generation, paused, receive }) {
+  const { data, error, loading } = useAccessRead(part.path, LOG_NAME.list, {
+    generation, paused, follows: false, reopens: false,
+  });
+  useLayoutEffect(() => {
+    receive(current => new Map(current).set(part.path, { generation, data, error, loading }));
+  }, [part.path, receive, generation, data, error, loading]);
+  return null;
+}
+
+const usable = read => read.loading || read.error ? null : read.data;
+const revisionOf = model => model?.policyRevision;
+const hasRevision = model => revisionOf(model) === null || (Number.isSafeInteger(revisionOf(model)) && revisionOf(model) >= 0);
+
+/** The caller renders readers beside the map. They have no visible output. */
+export function useActionCatalog(selection = {}) {
+  const { lock, saves, openings, summary: shared } = useAccessShell();
+  const blocked = Boolean(lock?.kept || lock?.handover);
+  const summary = useAccessModel(!blocked);
+  useRefusedRead(shared ? null : summary.error);
+  const model = usable(summary);
+  const [attempt, setAttempt] = useState(0);
+  const [drift, setDrift] = useState({});
+  const [received, receive] = useState(new Map());
+  const round = [saves, openings, attempt].join('/');
+  const batchKey = [openings, attempt].join('/');
+  const treeKey = [round, drift.tree === round].join('/');
+  const options = { paused: blocked, reopens: false, follows: false };
+  const treeRead = useAccessRead(ACCESS_API + '/permission-tree', LOG_NAME.permissions, { ...options, generation: treeKey });
+  const tree = usable(treeRead);
+  const batch = { ...options, generation: batchKey };
+  const outlineRead = useAccessRead(treePath({ channel: 'http' }), LOG_NAME.list, batch);
+  const spa = useAccessRead(treePath({ channel: 'spa', rows: 1 }), LOG_NAME.list, batch);
+  const ws = useAccessRead(treePath({ channel: 'ws', rows: 1 }), LOG_NAME.list, batch);
+  const cli = useAccessRead(treePath({ channel: 'cli', rows: 1 }), LOG_NAME.list, batch);
+  const job = useAccessRead(treePath({ channel: 'job', rows: 1 }), LOG_NAME.list, batch);
+  const outline = usable(outlineRead);
+  const parts = useMemo(() => outline && partitions(outline), [outline]);
+  const readers = parts?.map(part => createElement(Partition, {
+    key: part.path, part, generation: batchKey, paused: blocked, receive,
+  }));
+  const partitionReads = parts?.map(part => received.get(part.path)).filter(read => read?.generation === batchKey) ?? [];
+  const reads = [summary, treeRead, outlineRead, spa, ws, cli, job, ...partitionReads];
+  const loading = reads.some(read => read.loading) || Boolean(parts && parts.length !== partitionReads.length);
+  const current = hasRevision(model) && hasRevision(tree) && revisionOf(model) === revisionOf(tree);
+  const catalog = useMemo(() => {
+    if (blocked || !current || !outline || !parts || !usable(spa) || !usable(ws) || !usable(cli) || !usable(job)) return null;
+    const batches = [spa.data, ws.data, cli.data, job.data];
+    const http = parts.map(part => ({ ...part, data: received.get(part.path)?.data }));
+    return join(model, tree, outline, batches, http);
+  }, [blocked, current, model, tree, outline, parts, received, spa.data, ws.data, cli.data, job.data]);
+  const principal = ['person', 'screen', 'service'].includes(selection.kind);
+  const path = coveragePath(selection);
+  const revision = revisionOf(tree);
+  const scope = JSON.stringify([round, path]);
+  const canAsk = current || (summary.loading && tree && revisionOf(summary.data) === revision);
+  const ask = useAccessRead(canAsk && path && revision !== null ? path : null, LOG_NAME.list, {
+    ...options, generation: JSON.stringify([scope, drift.coverage === scope]),
+  });
+  const raw = usable(ask);
+  const treeDrift = hasRevision(model) && hasRevision(tree) && !current;
+  const coverageDrift = current && raw && hasRevision(raw) && revisionOf(raw) !== revision;
+  const rereadTree = treeDrift && drift.tree !== round;
+  const rereadCoverage = coverageDrift && drift.coverage !== scope;
+  useEffect(() => {
+    if (blocked || (!rereadTree && !rereadCoverage)) return;
+    setDrift(previous => ({ ...previous, ...(rereadTree ? { tree: round } : { coverage: scope }) }));
+    summary.reload();
+  }, [blocked, rereadTree, rereadCoverage, round, scope, summary.reload]);
+
+  const refused = [...reads, ask].some(read => isRefusal(read.error?.status));
+  const answer = !blocked && !refused && completeAnswer(raw, catalog, selection, revision);
+  const coverage = projectCoverage(answer, selection, revision);
+  const pending = Boolean(loading || ask.loading || rereadTree || rereadCoverage);
+  const incomplete = !blocked && !pending && (!catalog || (principal && !answer));
+  const retry = () => {
+    if (blocked) return;
+    setAttempt(value => value + 1);
+    summary.reload();
+  };
+  return { catalog: refused ? null : catalog, model, coverage, answer, readers, retry, pending, incomplete, blocked };
+}

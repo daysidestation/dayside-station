@@ -1,0 +1,207 @@
+import React, { useState } from 'react';
+import { UnstyledButton } from '@mantine/core';
+import { Link } from 'react-router-dom';
+import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
+import { ActionRules, Outcome, RuleDetails, titleOf } from './ActionRules.jsx';
+import { endpoints, httpRequest } from './endpoints.js';
+import { PermissionRecords } from './PermissionPage.jsx';
+import { OperationRecords, TryIt } from './OperationPage.jsx';
+import { useAccessEntity } from './useAccessModel.js';
+import { useAccessShell } from './accessShell.js';
+import { AccessProblem } from './EntityPage.jsx';
+import { ACTIONS, API_PAGE, HEADING, KIND, capital } from './words.js';
+
+const channels = ['http', 'cli', 'job', 'ws'];
+const variantOf = row => row.id.includes('~') ? row.id.slice(row.id.indexOf('~') + 1) : '';
+const permissionFor = (entry, catalog) => entry.access === 'protected' && !entry.invalid ? catalog.byPermission.get(entry.action) : null;
+const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
+
+function Records({ item, kind, model }) {
+  const { saves, openings } = useAccessShell();
+  const { data, error, reload } = useAccessEntity(kind, item.id, {
+    generation: [saves, openings, model.policyRevision].join('/'), follows: false, reopens: false,
+  });
+  if (error) return <AccessProblem error={error} what={KIND[kind].one} onRetry={reload} />;
+  if (!data) return <p role="status">{ACTIONS.loading}</p>;
+  if (data.id !== item.id) return <p role="alert">{ACTIONS.unknown}</p>;
+  return kind === 'permission' ? <PermissionRecords data={data} model={model} /> : <OperationRecords data={data} model={model} />;
+}
+
+function Disclosure({ item, kind, model }) {
+  const [open, setOpen] = useState(false);
+  return <div className="access-map__records">
+    <UnstyledButton unstyled type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <IconChevronRight aria-hidden size={16} />{ACTIONS.details}
+    </UnstyledButton>
+    {open && <Records item={item} kind={kind} model={model} />}
+  </div>;
+}
+
+function Requirements({ entry, catalog, navigation, primary = false }) {
+  const ids = primary ? [entry.action] : entry.alsoNeeds;
+  if (!ids?.length || entry.access !== 'protected' || entry.invalid) return null;
+  return <div className="access-map__needed">
+    <h4>{primary ? ACTIONS.primary : ACTIONS.also}</h4>
+    {ids.map(id => <Link key={id} to={navigation.permission(id)} data-focus={id}>
+      <span>{related(id, catalog)}<code>{id}</code></span>
+      <IconArrowRight size={17} aria-hidden />
+    </Link>)}
+  </div>;
+}
+
+function EntryLink({ entry, navigation, method }) {
+  const variant = variantOf(entry);
+  const name = method ? ACTIONS.variant(method, variant, entry.id) : ACTIONS.actionName(entry.operation, entry.id);
+  return <Link to={navigation.operation(entry.id)} data-focus={entry.id} aria-label={name} title={entry.id}>
+    {method ? <><span className="access-map__method">{method}</span>{variant && <b>{variant}</b>}</>
+      : <code>{entry.operation}</code>}
+  </Link>;
+}
+
+function Address({ entries, navigation }) {
+  const first = httpRequest(entries[0]);
+  if (!first) return <EntryLink entry={entries[0]} navigation={navigation} />;
+  return <div className="access-map__address">
+    <div className="access-map__methods">{entries.map(entry => <EntryLink key={entry.id}
+      entry={entry} navigation={navigation} method={httpRequest(entry).method} />)}</div>
+    <code title={first.address}>{first.path}</code>
+  </div>;
+}
+
+function UseList({ entries, navigation, map, heading, secondary }) {
+  const { catalog, coverage, selection } = map;
+  const principal = ['person', 'screen', 'service'].includes(selection.kind);
+  const [all, setAll] = useState(false);
+  const grouped = endpoints(entries);
+  const shown = all ? grouped : grouped.slice(0, 8);
+  return <section>
+    <h3>{heading}<span className="access__count">{entries.length}</span></h3>
+    {shown.map(variants => <div key={variants[0].id} className="access-map__use">
+      <Address entries={variants} navigation={navigation} />
+      {principal && variants.map(entry => <div className="access-map__decision" key={entry.id}>
+        {variants.length > 1 && <b>{variantOf(entry) || entry.id}</b>}
+        <Outcome result={coverage.operation(entry)} row={permissionFor(entry, catalog)} catalog={catalog} />
+      </div>)}
+      {variants.filter((entry, index) => !variants.slice(0, index).some(prior =>
+        prior.action === entry.action && prior.unchecked === entry.unchecked && JSON.stringify(prior.alsoNeeds) === JSON.stringify(entry.alsoNeeds)
+      )).map(entry => <React.Fragment key={entry.id}>
+        {secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} primary />}
+        {!secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} />}
+        {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
+      </React.Fragment>)}
+    </div>)}
+    {!all && grouped.length > shown.length && <UnstyledButton unstyled type="button" onClick={() => setAll(true)}>{ACTIONS.more(entries.length)}</UnstyledButton>}
+  </section>;
+}
+
+function Uses({ row, map, navigation }) {
+  const { catalog } = map;
+  const uses = catalog.uses.get(row.id);
+  const reverse = catalog.alsoNeededFor.get(row.id);
+  const pages = uses.filter(entry => entry.channel === 'spa');
+  return <div>
+    {channels.map(channel => {
+      const entries = uses.filter(entry => entry.channel === channel);
+      return entries.length ? <UseList key={channel} entries={entries} navigation={navigation} map={map} heading={ACTIONS.channel[channel]} /> : null;
+    })}
+    {pages.length > 0 && <Link className="access-map__pages" to={navigation.pages(row.id)} data-focus={row.id + '/pages'}>
+      {ACTIONS.opens(pages.length)}<IconArrowRight size={17} aria-hidden />
+    </Link>}
+    {reverse.length > 0 && <UseList entries={reverse} navigation={navigation} map={map} heading={HEADING.alsoNeededFor} secondary />}
+  </div>;
+}
+
+export function EntryDetail({ entry, map, navigation }) {
+  const { catalog, model } = map;
+  const row = permissionFor(entry, catalog);
+  const http = httpRequest(entry);
+  return <article className="access-map__entry">
+    <Link to={navigation.list()}>{ACTIONS.back}</Link>
+    <h2>{entry.name || row?.label || ACTIONS.channel[entry.channel]}</h2>
+    <div className="access-map__entry-title">
+      {http && <span className="access-map__method">{http.method}</span>}
+      <code>{http?.address ?? entry.operation}</code>
+      {variantOf(entry) && <strong>{variantOf(entry)}</strong>}
+    </div>
+    <code>{entry.id}</code>
+    <div className="access-map__details">
+      <div>
+        <ActionRules {...map} row={row} entry={entry} />
+        {entry.channel === 'spa' && <p>{ACTIONS.pageNote}</p>}
+        {row && <RuleDetails row={row} toRole={navigation.role} nameOf={map.nameOf} />}
+      </div>
+      <div>
+        <Requirements entry={entry} catalog={catalog} navigation={navigation} primary />
+        <Requirements entry={entry} catalog={catalog} navigation={navigation} />
+        {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
+        {http && <ul><TryIt row={entry} /></ul>}
+      </div>
+      <Disclosure item={entry} kind="operation" model={model} />
+    </div>
+  </article>;
+}
+
+function ActionDetail({ row, map, navigation }) {
+  return <div className="access-map__details">
+    <RuleDetails row={row} toRole={navigation.role} nameOf={map.nameOf} />
+    <Uses row={row} map={map} navigation={navigation} />
+    <Disclosure item={row} kind="permission" model={map.model} />
+  </div>;
+}
+
+function ActionRow({ item, detail, map, navigation, renderMark }) {
+  const entry = item.channel ? item : null;
+  const row = entry ? permissionFor(entry, map.catalog) : item;
+  const open = !entry && detail === item.id;
+  const name = entry ? entry.name || entry.operation : titleOf(row);
+  const code = entry ? entry.operation : row.id;
+  const muted = map.selection.kind === 'role' && row?.roles && !row.roles.some(role => role.id === map.selection.id);
+  return <div className="access-map__item" data-open={open} data-muted={Boolean(muted)}>
+    {renderMark && !entry && renderMark({ permission: row, state: map.state })}
+    <UnstyledButton unstyled type="button" className="access-map__row" data-focus={item.id} aria-expanded={entry ? undefined : open}
+      onClick={() => navigation.go(entry ? navigation.operation(entry.id) : navigation.permission(open ? '' : item.id))}>
+      <span className="access-map__name">
+        <IconChevronRight size={16} aria-hidden />
+        <span><strong>{name}</strong>{code !== name && <code>{code}</code>}</span>
+      </span>
+      <ActionRules {...map} row={row} entry={entry} />
+    </UnstyledButton>
+    {open && <ActionDetail row={row} map={map} navigation={navigation} />}
+  </div>;
+}
+
+function ApiRow({ entries, map, navigation }) {
+  return <div className="access-map__row access-map__api">
+    <Address entries={entries} navigation={navigation} />
+    <div>{entries.map(entry => <ActionRules key={entry.id} {...map}
+      row={permissionFor(entry, map.catalog)} entry={entry} />)}</div>
+  </div>;
+}
+
+function sectionsOf(rows) {
+  const sections = new Map();
+  for (const item of rows) {
+    const id = item.area || item.serviceId;
+    if (!sections.has(id)) sections.set(id, []);
+    sections.get(id).push(item);
+  }
+  return [...sections].sort(([a], [b]) => {
+    const weight = id => id === 'nfc' ? 0 : id === 'iam' ? 1 : 2;
+    return weight(a) - weight(b) || a.localeCompare(b);
+  });
+}
+
+export function ActionRows({ group, rows, detail, map, navigation, renderMark }) {
+  return <section className="access-map__rows" aria-label={group.label}>
+    <div className="access-map__columns"><span>{ACTIONS.action}</span><span>{ACTIONS.rules}</span></div>
+    {sectionsOf(rows).map(([id, items]) => <section key={id}>
+      <h3 className="access-map__section">{ACTIONS.section[id] ?? capital(id.replaceAll('-', ' '))}
+        <span>{items[0].channel === 'spa' ? ACTIONS.pageCount(items.length)
+          : items[0].channel ? ACTIONS.apiCount(items.length) : ACTIONS.actionCount(items.length)}</span>
+      </h3>
+      {endpoints(items).map(entries => entries[0].channel === 'http' && httpRequest(entries[0])
+        ? <ApiRow key={entries[0].id} entries={entries} map={map} navigation={navigation} />
+        : <ActionRow key={entries[0].id} item={entries[0]} detail={detail} map={map} navigation={navigation} renderMark={renderMark} />)}
+    </section>)}
+  </section>;
+}

@@ -1,0 +1,286 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { actionFixture } from './accessFixtures.js';
+import AccessLayout from './AccessLayout.jsx';
+import ActionsPage from './ActionsPage.jsx';
+import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
+
+const read = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: vi.fn() }));
+vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: {} }) }));
+
+let fixture;
+beforeEach(() => {
+  fixture = actionFixture();
+  read.mockImplementation(fixture.read);
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  read.mockReset();
+  sessionStorage.clear();
+});
+
+function Address() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return <><output data-testid="location">{location.search}</output><button onClick={() => navigate(-1)}>Back</button></>;
+}
+const address = () => readMapLocation({ search: screen.getByTestId('location').textContent });
+const button = name => screen.getByRole('button', { name });
+const pick = (name, value) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } });
+const search = value => fireEvent.change(screen.getByRole('searchbox', { name: /find an action/i }), { target: { value } });
+const row = name => screen.getByRole('button', { name: new RegExp('^' + name) });
+async function open(state = {}) {
+  render(<MemoryRouter initialEntries={[mapTo(state)]}><MantineProvider>
+    <Address />
+    <Routes>
+      <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<ActionsPage />} /></Route>
+    </Routes>
+  </MantineProvider></MemoryRouter>);
+  await screen.findByRole('combobox', { name: 'Looking at' }, { timeout: 1500 });
+}
+
+it('opens the shared group on a wide screen, with NFC first and a separate page count', async () => {
+  await open();
+  expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
+  expect(row('Open pages').textContent).toContain('3');
+  expect(screen.getByText('NFC tags')).toBeTruthy();
+  expect(screen.getByText(/Owner 3 of 3/)).toBeTruthy();
+  expect(row('Map a tag').textContent).toContain('See what a tag does');
+  expect(row('Remove a tag').textContent).toMatch(/denial/i);
+  expect(screen.getByText(/Warn logs what the policy would refuse/)).toBeTruthy();
+  fireEvent.keyDown(row('Map a tag'), { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(row('See what a tag does'));
+});
+
+it('starts folded on a phone and opens a single full-width group with the same figures', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+  await open();
+  expect(row('Shared services').getAttribute('aria-expanded')).toBe('false');
+  expect(row('Shared services').textContent).toContain('Owner 3 of 3');
+  expect(screen.queryByText('Map a tag on a phone')).toBeNull();
+  fireEvent.click(row('Shared services'));
+  expect(row('Map a tag')).toBeTruthy();
+  fireEvent.click(row('Station core'));
+  expect(screen.queryByText('Map a tag on a phone')).toBeNull();
+  expect(row('Read private notes')).toBeTruthy();
+});
+
+it('explains a subject restriction, additional authority, and a separate personal rule for services', async () => {
+  await open({ group: 'core' });
+  expect(row('Read private notes').textContent).toContain('The person themselves, or who they asked to help');
+  expect(row('Read private notes').textContent).toMatch(/administrator/i);
+  expect(row('Receive a note').textContent).toMatch(/a service/i);
+  expect(row('Receive a note').textContent).not.toMatch(/themselves|own records/i);
+  expect(row('See a secret').textContent).toMatch(/unknown|unavailable/i);
+  expect(row('See a secret').textContent).not.toMatch(/no role/i);
+});
+
+it('opens the links, inherited pattern, alternatives, and page list from the permission', async () => {
+  await open();
+  fireEvent.click(row('Map a tag'));
+  expect(screen.getByText('nfc.*').closest('dd').textContent).toMatch(/reader.*nfc\.\*.*new/i);
+  expect(screen.getByText(/phone proof or a valid session/i)).toBeTruthy();
+  expect(screen.getByText(/also needs/i, { selector: 'h4' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: /Required to open 1 page/ }));
+  expect(address()).toMatchObject({ mode: 'pages', scope: 'nfc.tags.map' });
+  expect(row('Tags').textContent).toContain('/tags');
+  expect(screen.queryByText('Welcome')).toBeNull();
+  fireEvent.click(button('Back'));
+  expect(row('Map a tag').getAttribute('aria-expanded')).toBe('true');
+});
+
+it('uses declared public and refused page access even with an action in the record', async () => {
+  await open({ mode: 'pages' });
+  expect(row('Welcome').textContent).toMatch(/open to anyone/i);
+  expect(row('Closed').textContent).toMatch(/refused for everyone/i);
+  expect(row('Tags').textContent).toContain('Map a tag on a phone');
+  fireEvent.click(row('Welcome'));
+  expect(screen.getByText(/Opening a page and using/i)).toBeTruthy();
+});
+
+it('groups methods by path, preserves both variants, and restores the search and focus on Back', async () => {
+  await open({ mode: 'apis', q: '/tags/:id' });
+  expect(screen.getAllByText('/tags/:id')).toHaveLength(1);
+  const variant = screen.getByRole('link', { name: /wide/ });
+  expect(screen.getByRole('link', { name: /small/ })).toBeTruthy();
+  variant.focus();
+  fireEvent.click(variant);
+  expect(address().operation).toBe(fixture.variant);
+  const explorer = await screen.findByRole('link', { name: /explorer/i });
+  expect(explorer.getAttribute('href')).toBe('/admin/developer/api-explorer?operation=tags%2Fone%252F~wide');
+  expect(screen.getByText('POST')).toBeTruthy();
+  fireEvent.click(button('Back'));
+  expect(address().q).toBe('/tags/:id');
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: /wide/ }));
+});
+
+it('searches the catalog locally by name, address and ID, excluding role names', async () => {
+  await open();
+  search('notes.mine');
+  expect(row('Read private notes')).toBeTruthy();
+  search('/free');
+  expect(row('Welcome')).toBeTruthy();
+  search('mentor');
+  expect(screen.queryByText('Map a tag on a phone')).toBeNull();
+  expect(screen.getByText(/No matches/)).toBeTruthy();
+  expect(read.mock.calls.filter(([path]) => path.includes('/operation-tree'))).toHaveLength(6);
+});
+
+it('offers empty and built-in roles, role management, and all three kinds of principal', async () => {
+  await open();
+  const picker = within(screen.getByRole('combobox', { name: 'Looking at' }));
+  for (const value of ['everyone', 'roles', 'new', 'role:owner', 'role:empty', 'person:lee', 'screen:hall', 'service:mail']) {
+    expect(picker.getAllByRole('option').map(item => item.value)).toContain(value);
+  }
+  expect(picker.getByRole('option', { name: 'Lee' })).toBeTruthy();
+  pick('Looking at', 'role:empty');
+  expect(row('Map a tag').textContent).toMatch(/not in this role/i);
+  expect(read.mock.calls.some(([path]) => path.includes('/coverage/'))).toBe(false);
+});
+
+it('keeps four outcomes distinct and displays the server’s reason for a personal denial', async () => {
+  await open({ who: 'person:lee' });
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Depends'));
+  expect(row('Map a tag').textContent).toContain('Phone A');
+  expect(row('See what a tag does').textContent).toContain('Covered by the policy');
+  expect(row('Remove a tag').textContent).toContain('Not covered by the policy');
+  expect(row('Remove a tag').textContent).toMatch(/personal denial/i);
+  fireEvent.click(row('Station core'));
+  expect(row('See a secret').textContent).toContain('Unknown');
+});
+
+it('uses the named target, then checks a different target only after both fields are complete', async () => {
+  await open({ who: 'person:lee' });
+  const target = await screen.findByRole('option', { name: 'Phone A' });
+  pick('Target', target.value);
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Covered by the policy'));
+  pick('Target', 'custom');
+  const before = read.mock.calls.length;
+  fireEvent.change(screen.getByLabelText('Target type'), { target: { value: 'device' } });
+  fireEvent.change(screen.getByLabelText('Target ID'), { target: { value: 'b' } });
+  expect(read.mock.calls).toHaveLength(before);
+  fireEvent.click(button('Check target'));
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Not covered by the policy'));
+  expect(address()).toMatchObject({ targetType: 'device', targetId: 'b' });
+  pick('Looking at', 'screen:hall');
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Depends'));
+  expect(address().targetId).toBe('');
+  pick('Looking at', 'service:mail');
+  await waitFor(() => expect(read.mock.calls.some(([path]) => path.endsWith('/coverage/service/mail'))).toBe(true));
+});
+
+it('recovers a previous group, keeps explicit branch filters, and starts at the first available group if needed', async () => {
+  await open({ at: 'core/notes' });
+  expect(row('Station core').getAttribute('aria-expanded')).toBe('true');
+  expect(row('Read private notes')).toBeTruthy();
+  cleanup();
+  await open({ group: 'core' });
+  expect(row('Read private notes')).toBeTruthy();
+  cleanup();
+  await open();
+  expect(row('Station core').getAttribute('aria-expanded')).toBe('true');
+  cleanup();
+  await open({ group: 'missing' });
+  expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
+});
+
+it('keeps secondary requirements separate and links back to exact entries', async () => {
+  await open({ permission: 'nfc.tags.read' });
+  expect(screen.getByText('Also needed for')).toBeTruthy();
+  const reverse = screen.getByRole('link', { name: /wide/ });
+  fireEvent.click(reverse);
+  expect(address().operation).toBe(fixture.variant);
+  expect(screen.getByText(/Main permission/)).toBeTruthy();
+});
+
+it('keeps the self-check and each non-HTTP channel available', async () => {
+  await open();
+  expect(screen.getByText('/self').closest('.access-map__api').textContent).toMatch(/checks for itself/i);
+  fireEvent.click(row('See what a tag does'));
+  for (const entry of ['tags list', 'tags.sync', 'tags:updated']) {
+    expect(screen.getByRole('link', { name: new RegExp(entry) })).toBeTruthy();
+  }
+});
+
+it('does not show a broad result for an incomplete target in a saved address', async () => {
+  await open({ who: 'person:lee', targetType: 'device' });
+  expect(row('Map a tag').textContent).toContain('Unknown');
+  expect(read.mock.calls.some(([path]) => path.includes('/coverage/'))).toBe(false);
+  expect(screen.getByLabelText('Target ID')).toBeTruthy();
+});
+
+it('keeps the existing permission details behind a disclosure', async () => {
+  await open({ permission: 'nfc.tags.map' });
+  const details = button('Who has it, warnings and changes');
+  expect(details.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(details);
+  expect(await screen.findByRole('heading', { name: /Who can use it/ })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /Changes/ })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /Warnings/ })).toBeTruthy();
+});
+
+it('shows a second requirement for the exact variant and preserves unrelated coverage', async () => {
+  await open({ who: 'person:lee', mode: 'apis', q: '/tags/:id' });
+  const variant = screen.getByRole('link', { name: /wide/ });
+  fireEvent.click(variant);
+  await screen.findByText(/Missing.*See what a tag does/);
+  expect(screen.getByText(/Not covered by the policy/)).toBeTruthy();
+  expect(screen.getByText('See what a tag does')).toBeTruthy();
+});
+
+it('keeps supplementary controls separate from the rule and follows all four API channels', async () => {
+  await open({ mode: 'apis', type: 'live' });
+  expect(row('tags:updated')).toBeTruthy();
+  pick('Type of API', 'job');
+  expect(row('tags.sync')).toBeTruthy();
+  pick('Type of API', 'command');
+  expect(row('tags list')).toBeTruthy();
+  pick('Type of API', 'http');
+  expect(screen.getByRole('link', { name: /wide/ })).toBeTruthy();
+  expect(read.mock.calls.filter(([path]) => path.includes('/operation-tree'))).toHaveLength(6);
+});
+
+it('finds a browser entry by its friendly name even when the server sends just an address', async () => {
+  fixture.entries.find(row => row.id === 'tags.page').operation = '/admin/developer/api-explorer';
+  delete fixture.entries.find(row => row.id === 'tags.page').name;
+  await open();
+  search('API Explorer');
+  expect(row('API Explorer').textContent).toContain('/admin/developer/api-explorer');
+});
+
+it('reaches the main and additional actions from a filtered exact API and restores the filter', async () => {
+  await open({ operation: fixture.variant, mode: 'apis', q: '/tags/:id' });
+  fireEvent.click(screen.getByRole('link', { name: /See what a tag does/ }));
+  expect(row('See what a tag does').getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Also needed for')).toBeTruthy();
+  fireEvent.click(button('Back'));
+  expect(address()).toMatchObject({ operation: fixture.variant, mode: 'apis', q: '/tags/:id' });
+});
+
+it('distinguishes the exact API answer from the action when the primary permission is covered', async () => {
+  await open({ permission: 'nfc.tags.map', who: 'person:lee', targetType: 'device', targetId: 'a' });
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Covered by the policy'));
+  expect(screen.getByText(/Missing.*See what a tag does/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /wide/ }).closest('.access-map__use').textContent).toContain('Not covered by the policy');
+});
+
+it('does not keep showing a decision while a custom target is being entered', async () => {
+  await open({ who: 'person:lee' });
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Depends'));
+  pick('Target', 'custom');
+  expect(row('Map a tag').textContent).toContain('Unknown');
+  expect(row('Map a tag').textContent).not.toContain('Depends');
+  expect(read.mock.calls.filter(([path]) => path.includes('/coverage/'))).toHaveLength(1);
+});
+
+it('uses plain language for the full set of ways into an action', async () => {
+  fixture.tree.permissions[0].conditions.surfaces = ['kiosk', 'room'];
+  await open({ permission: 'nfc.tags.map' });
+  expect(screen.getByText(/Through a kiosk or a room screen/)).toBeTruthy();
+});

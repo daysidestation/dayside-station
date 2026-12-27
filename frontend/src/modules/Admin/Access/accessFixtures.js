@@ -809,3 +809,75 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   if (parts[0] === 'system') return found(systemFixture());
   return found(entity(parts[0], parts.slice(1).join('/')));
 }
+
+/** A small, fixed set of projections for the map. Coverage answers are examples
+ * supplied by the fixture, independent of the roles and of the other reads. */
+export function actionFixture() {
+  const revision = 7;
+  const shared = { id: 'services', label: 'Shared services', kind: 'shared' };
+  const core = { id: 'core', label: 'Station core', kind: 'shared' };
+  const nfc = { serviceId: 'nfc', group: shared.id };
+  const owner = { id: 'owner', how: 'default', pattern: '*' };
+  const personal = { serviceId: 'notes', group: core.id, scope: 'person', roles: [] };
+  const permissions = [
+    { ...nfc, id: 'nfc.tags.map', label: 'Map a tag on a phone', limited: 1, extra: 2,
+      roles: [owner, { id: 'mentor', how: 'inherited', from: 'reader', pattern: 'nfc.*' }],
+      conditions: { callerKinds: ['device', 'account'], proof: ['device', 'session'], relationship: 'device-owner' } },
+    { ...nfc, id: 'nfc.tags.read', label: 'See what a tag does', roles: [owner] },
+    { ...nfc, id: 'nfc.tags.remove', label: 'Remove a tag', roles: [owner], exceptions: { allow: 0, deny: 1 } },
+    { ...personal, id: 'notes.mine', label: 'Read private notes',
+      conditions: { callerKinds: ['account'], relationship: 'subject', authority: 'admin', proof: ['session'] } },
+    { ...personal, id: 'notes.receive', label: 'Receive a note',
+      conditions: { callerKinds: ['service'], proof: ['service'] } },
+    { ...personal, id: 'notes.secret', label: 'See a secret', roles: null, limited: null, exceptions: null },
+  ].map(row => ({ scope: 'household', extra: 0, limited: 0, exceptions: { allow: 0, deny: 0 },
+    conditions: { callerKinds: ['account'], proof: ['session'] }, ...row }));
+  const variant = 'tags/one%2F~wide';
+  const entries = [
+    { id: variant, operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: 'tags~small', operation: 'POST /api/v1/tags/:id', action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] },
+    { id: 'tags.read', operation: 'GET /api/v1/tags/:id', action: 'nfc.tags.read' },
+    { id: 'tags.cli', operation: 'tags list', channel: 'cli', action: 'nfc.tags.read' },
+    { id: 'tags.job', operation: 'tags.sync', channel: 'job', action: 'nfc.tags.read' },
+    { id: 'tags.ws', operation: 'tags:updated', channel: 'ws', action: 'nfc.tags.read' },
+    { id: 'tags.page', operation: '/tags', name: 'Tags', channel: 'spa', action: 'nfc.tags.map' },
+    { id: 'tags.open', operation: '/free', name: 'Welcome', channel: 'spa', access: 'public', action: 'nfc.tags.map' },
+    { id: 'tags.closed', operation: '/closed', name: 'Closed', channel: 'spa', access: 'refused', action: 'nfc.tags.map' },
+    { id: 'tags.self', operation: 'GET /api/v1/self', unchecked: true, action: null },
+  ].map(row => ({ ...nfc, area: nfc.serviceId, channel: 'http', access: 'protected', ...row }));
+  const tree = { policyRevision: revision, groups: [{ ...core, permissions: 3 }, { ...shared, permissions: 3 }], permissions };
+  const model = { ...fixtureModel, policyRevision: revision, policySaved: true,
+    counts: { permissions: 6, apis: 7, views: 3, roles: 4, people: 1, screens: 1, services: 1 }, invalid: 0,
+    index: { roles: ['owner', 'mentor', 'reader', 'empty'].map(id => ({ id })),
+      people: [{ id: 'lee' }], screens: [{ id: 'hall', label: 'Hall' }], services: [{ id: 'mail', label: 'Mail' }] } };
+  const coverage = ({ kind = 'person', id = 'lee', target = null } = {}) => {
+    const statuses = [
+      target ? { status: target.id === 'a' ? 'covered' : 'not_covered' }
+        : { status: 'depends', limits: [{ kind: 'target', type: 'device', only: [{ id: 'a', label: 'Phone A' }] }] },
+      { status: 'covered' }, { status: 'not_covered', reason: 'explicit_denial' }, { status: 'not_covered' },
+      { status: 'depends', limits: [{ kind: 'proof', anyOf: ['service', 'session'] }] },
+      { status: 'unknown', reason: 'policy_unavailable' },
+    ];
+    return { kind, id, target: target && { ...target, verified: true }, policyRevision: revision,
+      permissions: permissions.map((row, index) => ({ id: row.id, ...statuses[index] })),
+      operations: [{ id: variant, status: 'not_covered', missing: ['nfc.tags.read'] }] };
+  };
+  const read = path => {
+    const url = new URL(path, 'http://station.invalid');
+    const params = Object.fromEntries(url.searchParams);
+    const [resource, kind, id] = url.pathname.split('/').slice(5).map(decodeURIComponent);
+    if (resource === 'model') return model;
+    if (resource === 'permission-tree') return tree;
+    if (resource === 'operation-tree') {
+      const items = entries.filter(row => row.channel === params.channel && (!params.group || row.group === params.group));
+      if (params.rows) return { total: items.length, items };
+      return { total: items.length, groups: [{ ...shared, operations: items.length, services: [{ id: 'nfc', operations: items.length }] }] };
+    }
+    if (resource === 'coverage') return coverage({ kind, id, target: params.targetId ? { type: params.targetType, id: params.targetId } : null });
+    if (resource === 'permissions') return { ...permissions.find(row => row.id === kind), holders: { people: [], screens: [], services: [] } };
+    if (resource === 'operations') return { ...entries.find(row => row.id === kind), callers: { people: [], screens: [], services: [] } };
+    if (url.pathname === '/api/v1/admin/household') return { members: [{ username: 'lee', display_name: 'Lee' }] };
+    return answer(path).body;
+  };
+  return { tree, model, entries, coverage, variant, read };
+}

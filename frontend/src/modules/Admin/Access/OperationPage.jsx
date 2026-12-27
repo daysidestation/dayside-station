@@ -24,7 +24,7 @@ export function operationHead(data) {
 }
 
 /** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
-function TryIt({ row }) {
+export function TryIt({ row }) {
   const { catalog } = useExplorerCatalog();
   if (row.channel !== 'http' || !catalog) return null;
   return <li className="access-through__row">
@@ -63,6 +63,12 @@ export function OperationView({ data, model }) {
         <TryIt row={data} />
       </ul>
     </Section>
+    <OperationRecords data={data} model={model} />
+  </>;
+}
+
+export function OperationRecords({ data, model }) {
+  return <>
     {data.access === 'protected' && <Section title={HEADING.whoCanUse}>
       <CallersList callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
     </Section>}

@@ -1,0 +1,380 @@
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
+import { useHotkeys } from '@mantine/hooks';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
+import { useAdminNavigationType } from '../shared/heldRoute.js';
+import { API_TYPES, LIST_PATH, NEW_ROLE_PATH } from './accessLinks.js';
+import { useAccessShell } from './accessShell.js';
+import { mapTo, readMapLocation } from './actionMapLinks.js';
+import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
+import { DomainIcon } from './catalogGroups.js';
+import { ActionRows, EntryDetail } from './ActionRows.jsx';
+import { roleOrder } from './ActionRules.jsx';
+import { useActionCatalog } from './useActionCatalog.js';
+import { ACTIONS, COMMON, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
+import './ActionMap.scss';
+
+const principals = ['person', 'screen', 'service'];
+const kinds = [...principals, 'role'];
+const noTarget = { targetId: '', targetType: '', invalidTarget: false };
+const noDetail = { permission: '', operation: '' };
+const noFilters = { ...noDetail, scope: '', at: '', q: '', show: '', extra: false };
+const pages = { id: 'pages', label: ACTIONS.openPages };
+const memory = 'access.actions.group';
+
+function selectionOf(state) {
+  const colon = state.who.indexOf(':');
+  const kind = colon < 0 ? state.who : state.who.slice(0, colon);
+  const id = colon < 0 ? '' : state.who.slice(colon + 1);
+  const target = state.targetId || state.targetType ? { type: state.targetType, id: state.targetId } : null;
+  return { kind, id, target, invalidTarget: state.invalidTarget };
+}
+
+function useDesktop() {
+  const query = useMemo(() => window.matchMedia?.('(min-width:900px)'), []);
+  const [wide, setWide] = useState(query?.matches ?? true);
+  useLayoutEffect(() => {
+    const measure = () => setWide(query.matches);
+    query?.addEventListener?.('change', measure);
+    return () => query?.removeEventListener?.('change', measure);
+  }, [query]);
+  return wide;
+}
+
+// The frame's own sticky bar comes first. Measure the two lines below it so
+// long labels and a wrapping target don't cover the next active row.
+function useStickyHeader(ref, ready) {
+  useLayoutEffect(() => {
+    if (!ready || !ref.current) return;
+    const root = ref.current;
+    const mode = root.querySelector('.access-map__mode');
+    const controls = root.querySelector('.access-map__controls');
+    const size = () => {
+      root.style.setProperty('--mode-height', (mode?.offsetHeight ?? 0) + 'px');
+      root.style.setProperty('--filters-height', (controls?.offsetHeight ?? 0) + 'px');
+    };
+    size();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(size);
+    if (mode) watch.observe(mode);
+    if (controls) watch.observe(controls);
+    return () => watch.disconnect();
+  }, [ref, ready]);
+}
+
+function movement(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,select')) return;
+  const current = event.target.closest('[data-focus]');
+  if (!current) return;
+  const items = [...event.currentTarget.querySelectorAll('[data-focus]')];
+  const at = items.indexOf(current);
+  const index = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (items[index]) {
+    event.preventDefault();
+    items[index].focus();
+  } else if ((event.key === 'ArrowRight' && current.getAttribute('aria-expanded') === 'false')
+    || (event.key === 'ArrowLeft' && current.getAttribute('aria-expanded') === 'true')) {
+    event.preventDefault();
+    current.click();
+  }
+}
+
+// The router's history key distinguishes two visits to the same filtered list.
+function useRestoration(ref, location, ready) {
+  const pop = useAdminNavigationType() === 'POP';
+  const history = useRef(new Map());
+  const restored = useRef(null);
+  useLayoutEffect(() => {
+    if (!ready || restored.current === location.key) return;
+    restored.current = location.key;
+    const root = ref.current;
+    const scroller = root.closest('.ds-chrome__main') ?? document.scrollingElement;
+    const previous = pop && history.current.get(location.key);
+    if (previous) {
+      const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
+      control?.focus({ preventScroll: true });
+      if (scroller) scroller.scrollTop = previous.top;
+    }
+    const remember = event => {
+      const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
+      const old = history.current.get(location.key);
+      history.current.set(location.key, { focus: focus ?? old?.focus, top: scroller?.scrollTop });
+    };
+    root.addEventListener('click', remember, true);
+    root.addEventListener('focusin', remember);
+    scroller?.addEventListener('scroll', remember);
+    return () => {
+      root.removeEventListener('click', remember, true);
+      root.removeEventListener('focusin', remember);
+      scroller?.removeEventListener('scroll', remember);
+      restored.current = null;
+    };
+  }, [ready, location.key, pop, ref]);
+}
+
+function Picker({ map, switchTo }) {
+  const { state, model, selection, nameOf } = map;
+  const index = model.index ?? {};
+  const labels = { person: index.people, screen: index.screens, service: index.services, role: index.roles?.slice().sort(roleOrder) };
+  const missing = kinds.includes(selection.kind) && !labels[selection.kind]?.some(row => row.id === selection.id);
+  return <NativeSelect unstyled label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
+      <option value="everyone">{ACTIONS.everyone}</option>
+      <option value="roles">{ACTIONS.allRoles}</option>
+      <option value="new">{ROLE_EDIT.newRole}</option>
+      {missing && <option value={state.who}>{selection.id}</option>}
+      {kinds.map(kind => <optgroup key={kind} label={KIND[kind].many}>
+        {labels[kind]?.map(row => <option key={row.id} value={kind + ':' + row.id}>
+          {nameOf(kind, row.id) || row.name || row.label || row.id}
+        </option>)}
+      </optgroup>)}
+  </NativeSelect>;
+}
+
+function targetChoices(answer) {
+  const targets = new Map();
+  const add = (type, item) => {
+    if (!type || !item?.id) return;
+    const key = JSON.stringify([type, item.id]);
+    targets.set(key, { key, type, id: item.id, name: item.label || item.id });
+  };
+  for (const row of [...answer.permissions, ...answer.operations]) {
+    for (const limit of row.limits ?? []) {
+      if (limit.kind === 'target') for (const item of limit.only ?? limit.except ?? []) add(limit.type, item);
+    }
+  }
+  if (answer.target) add(answer.target.type, answer.target);
+  return [...targets.values()];
+}
+
+function Target({ map, change }) {
+  const { selection, answer } = map;
+  const { target, invalidTarget } = selection;
+  const [choices, setChoices] = useState([]);
+  const { custom, setCustom } = map;
+  const [type, setType] = useState(target?.type ?? '');
+  const [id, setId] = useState(target?.id ?? '');
+  useLayoutEffect(() => {
+    if (answer) setChoices(old => {
+      const known = new Map(old.map(item => [item.key, item]));
+      for (const item of targetChoices(answer)) known.set(item.key, item);
+      return [...known.values()];
+    });
+  }, [answer]);
+  const key = target ? JSON.stringify([target.type, target.id]) : '';
+  const selected = choices.find(item => item.key === key);
+  const update = (targetType, targetId) => {
+    setCustom(false);
+    change({ ...noTarget, targetType, targetId });
+  };
+  const choose = event => {
+    const key = event.target.value;
+    if (key === 'custom') {
+      setCustom(true);
+      setType(target?.type ?? '');
+      setId(target?.id ?? '');
+    } else {
+      const item = choices.find(choice => choice.key === key);
+      update(item?.type ?? '', item?.id ?? '');
+    }
+  };
+  return <div className="access-map__target">
+    <NativeSelect unstyled label={ACTIONS.target} value={custom ? 'custom' : key} onChange={choose}>
+        <option value="">{ACTIONS.anyTarget}</option>
+        {choices.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
+        {target && !selected && <option value={key}>{target.id}</option>}
+        <option value="custom">{ACTIONS.custom}</option>
+    </NativeSelect>
+    {custom && <form onSubmit={event => {
+      event.preventDefault();
+      if (type.trim() && id.trim()) update(type, id);
+    }}>
+      <TextInput unstyled label={ACTIONS.targetType} required withAsterisk={false} maxLength={512} value={type} onChange={event => setType(event.target.value)} />
+      <TextInput unstyled label={ACTIONS.targetId} required withAsterisk={false} maxLength={512} value={id} onChange={event => setId(event.target.value)} />
+      <UnstyledButton unstyled type="submit" disabled={!type.trim() || !id.trim()}>{ACTIONS.verify}</UnstyledButton>
+    </form>}
+    {invalidTarget && <span role="alert">{ACTIONS.malformed}</span>}
+    {answer?.target?.verified === false && <span>{ACTIONS.unverified}</span>}
+  </div>;
+}
+
+function Controls({ map, change, switchTo, wide, count }) {
+  const { state, selection } = map;
+  const modes = { all: ACTIONS.all, pages: ACTIONS.pages, apis: KIND.operation.many };
+  const setMode = mode => change({ ...noDetail, mode, scope: '', at: '', group: '' });
+  const search = useRef(null);
+  useHotkeys([['/', () => search.current?.focus()]]);
+  return <div className="access-map__controls">
+    <div className="access-map__heading"><h1 className="access__title">{ACTIONS.title}</h1><span>{count}</span></div>
+    <TextInput unstyled className="access-map__search" label={ACTIONS.search}
+      leftSection={<IconSearch size={18} aria-hidden />} ref={search} type="search" value={state.q}
+      placeholder={ACTIONS.prompt} onChange={event => change({ ...noDetail, q: event.target.value }, true)} />
+    {wide ? <div className="access-map__modes" role="group" aria-label={ACTIONS.show}>
+      <span>{ACTIONS.show}</span>
+      <div>{Object.entries(modes).map(([mode, label]) => <UnstyledButton unstyled type="button" key={mode}
+        aria-pressed={state.mode === mode} onClick={() => setMode(mode)}>{label}</UnstyledButton>)}</div>
+    </div> : <NativeSelect unstyled label={ACTIONS.show} value={state.mode} onChange={event => setMode(event.target.value)}>
+      {Object.entries(modes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+    </NativeSelect>}
+    <Picker map={map} switchTo={switchTo} />
+    {principals.includes(selection.kind) && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change} />}
+    {state.mode === 'apis' && <NativeSelect unstyled label={TREE.typeOfApi} value={state.type}
+      onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
+      {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{ACTIONS.channel[channel]}</option>)}
+    </NativeSelect>}
+    {(state.mode !== 'all' || state.show) && <NativeSelect unstyled label={ACTIONS.rules} value={state.show}
+      onChange={event => change({ ...noDetail, show: event.target.value })}>
+      <option value="">{ACTIONS.all}</option>
+      {Object.entries(ACTIONS.filter).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+    </NativeSelect>}
+    {(state.at || state.scope || state.show || state.q || state.extra) && <UnstyledButton unstyled type="button" onClick={() => change(noFilters)}>{ACTIONS.clear}</UnstyledButton>}
+  </div>;
+}
+
+function outlineOf(map) {
+  const { catalog, state } = map;
+  const filtered = selectActionRows(catalog, state);
+  const rows = [...filtered.actions, ...filtered.pages, ...filtered.operations];
+  const groups = catalog.groups.map(group => ({ ...group, label: group.label ?? capital(group.id), rows: rows.filter(row => row.group === group.id) }))
+    .filter(group => group.rows.length);
+  if (state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show) {
+    groups.unshift({ ...pages, rows: catalog.operations.filter(row => row.channel === 'spa') });
+  }
+  return groups;
+}
+
+function figures(group, map) {
+  const { catalog, selection, coverage } = map;
+  const principal = principals.includes(selection.kind);
+  const rules = item => item.channel ? (item.access === 'protected' ? catalog.byPermission.get(item.action) : null) : item;
+  const rows = group.rows.filter(rules);
+  const counts = summarizeGroup(rows, {
+    rolesOf: item => rules(item).roles,
+    statusOf: item => (item.channel ? coverage.operation(item) : coverage.permission(item.id)).status,
+    extraOf: item => item.channel ? Boolean(item.alsoNeeds?.length) : item.extra > 0,
+  });
+  const { total, roles, covered, notCovered, depends, unknown, extra } = counts;
+  const outcomes = { covered, not_covered: notCovered, depends, unknown };
+  const { nameOf } = map;
+  let summary;
+  if (principal) summary = Object.entries(outcomes).filter(([, count]) => count).map(([key, count]) => ACTIONS.filterFor(ACTIONS.totals[key], count));
+  else summary = roles ? roles.slice().sort(roleOrder).map(role => ACTIONS.filterFor(nameOf('role', role.id) || role.id, TREE.some(role.count, total))) : [ACTIONS.roleUnknown];
+  if (extra) summary.push(ACTIONS.second(extra));
+  const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
+  const count = principal ? (unknown ? ACTIONS.statuses.unknown : TREE.some(covered, total))
+    : selection.kind === 'role' ? (roles ? TREE.some(role?.count ?? 0, total) : ACTIONS.statuses.unknown) : group.rows.length;
+  return { summary: group.id === pages.id ? [] : summary, count: group.id === pages.id ? group.rows.length : count };
+}
+
+function GroupList({ map, groups, navigation, active, wide, change, renderMark }) {
+  const { state } = map;
+  const list = group => <ActionRows group={group} rows={group.rows} detail={state.permission}
+    map={map} navigation={navigation} renderMark={renderMark} />;
+  return <div className="access-map__body" onKeyDown={movement}>
+    <nav aria-label={ACTIONS.groups}>
+      <div className="access-map__filter">
+        <strong>{ACTIONS.groups}</strong>
+        <UnstyledButton unstyled aria-pressed={state.extra} onClick={() => change({ ...noDetail, extra: !state.extra })}>
+          <IconFilter size={16} aria-hidden />{ACTIONS.extra}
+        </UnstyledButton>
+      </div>
+      {groups.map(group => {
+        const selected = active?.id === group.id;
+        const { summary, count } = figures(group, map);
+        return <div key={group.id}>
+          <UnstyledButton unstyled className="access-map__group" data-focus={group.id} aria-expanded={selected}
+            onClick={() => group.id === pages.id ? change({ ...noDetail, mode: 'pages', group: '' })
+              : change({ ...noDetail, group: !wide && selected ? '' : group.id })}>
+            {!wide && <IconChevronRight size={16} aria-hidden />}
+            {group.id === pages.id ? <IconLayoutDashboard size={18} aria-hidden /> : <DomainIcon id={group.id} />}
+            <span>{group.label}</span><span>{count}</span>
+            {!wide && summary.length > 0 && <small>{summary.join(' · ')}</small>}
+          </UnstyledButton>
+          {!wide && selected && list(group)}
+        </div>;
+      })}
+    </nav>
+    {wide && active && <div>
+      <div className="access-map__lead">
+        <h2>{active.label}</h2>{figures(active, map).summary.map(text => <span key={text}>{text}</span>)}
+      </div>
+      {list(active)}
+    </div>}
+  </div>;
+}
+
+function preferred(groups, state, catalog, wide) {
+  const match = id => groups.find(group => group.id === id && id !== pages.id);
+  const target = catalog.byPermission.get(state.permission)?.group || state.at.split('/')[0] || state.group;
+  if (match(target)) return match(target);
+  if (!wide && !state.q && !state.scope) return null;
+  let saved;
+  try { saved = sessionStorage.getItem(memory); } catch { saved = null; }
+  return (!target && match(saved)) || match('services') || groups.find(group => group.id !== pages.id);
+}
+
+export default function ActionsPage({ renderRole, renderMark, roleName }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const root = useRef(null);
+  const wide = useDesktop();
+  const shell = useAccessShell();
+  const state = readMapLocation(location);
+  const selection = selectionOf(state);
+  const [draft, setDraft] = useState(null);
+  const targetKey = JSON.stringify([state.who, state.targetType, state.targetId]);
+  const custom = draft === targetKey || Boolean(state.invalidTarget);
+  const setCustom = on => setDraft(on ? targetKey : null);
+  const nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roleName?.(id) : null);
+  const map = { ...useActionCatalog(selection), state, selection, nameOf, custom, setCustom };
+  if (custom) map.coverage = projectCoverage(null);
+  const { catalog, blocked, model } = map;
+  useStickyHeader(root, Boolean(catalog));
+  useRestoration(root, location, Boolean(catalog));
+  const groups = catalog ? outlineOf(map) : [];
+  const active = catalog && preferred(groups, state, catalog, wide);
+  useLayoutEffect(() => {
+    if (!active || state.q || state.at || state.scope || state.mode !== 'all' || state.extra || state.show) return;
+    try { sessionStorage.setItem(memory, active.id); } catch { /* Storage is optional. */ }
+  }, [active?.id, state.q, state.at, state.scope, state.mode, state.extra, state.show]);
+  const entry = catalog?.byOperation.get(state.operation);
+  const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
+  const change = (patch, replace = false) => {
+    navigate(mapTo({ ...state, ...patch }), { replace });
+  };
+  const switchTo = who => {
+    setDraft(null);
+    if (!renderRole && who === 'roles') return navigate(LIST_PATH.role);
+    if (!renderRole && who === 'new') return navigate(NEW_ROLE_PATH);
+    change({ ...noTarget, who, edit: false, give: '', roleQuery: '' });
+  };
+  const navigation = {
+    go: navigate,
+    permission: id => mapTo({ ...state, ...(state.operation ? { ...noFilters, mode: 'all' } : {}),
+      operation: '', permission: id, group: catalog.byPermission.get(id)?.group ?? active?.id }),
+    operation: id => mapTo({ ...state, operation: id }),
+    list: () => mapTo({ ...state, operation: '' }),
+    role: id => mapTo({ ...state, ...noTarget, who: 'role:' + id, edit: false, give: '' }),
+    pages: id => mapTo({ ...state, ...noFilters, group: '', mode: 'pages', scope: id }),
+  };
+  const count = state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show
+    ? ACTIONS.count(catalog?.permissions.length ?? 0, groups.length - 1)
+    : ACTIONS.results(groups.reduce((sum, group) => sum + group.rows.length, 0));
+  return <div className="access access-map" ref={root}>
+    {map.readers}
+    {model && !blocked && <div className="access-map__mode" data-mode={model.mode}>{MODE.means[model.mode] ?? MODE.unread}</div>}
+    {map.incomplete && <div className="access-map__problem" role="alert">
+      {catalog ? ACTIONS.unknown : ACTIONS.incomplete}<UnstyledButton unstyled onClick={map.retry}>{COMMON.retry}</UnstyledButton>
+    </div>}
+    {!blocked && !catalog && map.pending && <p role="status">{ACTIONS.loading}</p>}
+    {catalog && <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count} />}
+    {renderRole?.({ state, catalog, model: blocked ? null : model, navigate, blocked })}
+    {catalog && <>
+      {missing && <p role="alert">{ACTIONS.missing} <UnstyledButton unstyled type="button" onClick={() => change(noDetail)}>{ACTIONS.back}</UnstyledButton></p>}
+      {!missing && entry && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
+      {!missing && !entry && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}
+        navigation={navigation} renderMark={renderMark} />}
+      {!missing && !entry && !groups.length && <p role="status">{ACTIONS.noMatches}</p>}
+    </>}
+  </div>;
+}

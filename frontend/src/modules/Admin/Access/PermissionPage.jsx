@@ -41,6 +41,12 @@ export function PermissionView({ data, model }) {
             {defaults.has(row.id) && row.how !== 'default' && <span className="access__row-extra">{PERMISSION_PAGE.alsoDefault}</span>}</span>
         </li>} />
     </Section>
+    <PermissionRecords data={data} model={model} />
+  </>;
+}
+
+export function PermissionRecords({ data, model }) {
+  return <>
     <Section title={HEADING.whoCanUse}>
       <CallersList callers={data.holders} />
     </Section>

@@ -1,0 +1,123 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { IconCircleCheck, IconCircleMinus, IconHelpCircle, IconQuestionMark } from '@tabler/icons-react';
+import { ACTIONS, HEADING, PERMISSION_PAGE, TREE, andList, capital, counted, orList, quoted } from './words.js';
+import { reasonText } from './useAccessModel.js';
+
+const marks = { covered: IconCircleCheck, not_covered: IconCircleMinus, depends: IconHelpCircle, unknown: IconQuestionMark };
+const rank = ['owner', 'admin', 'member'];
+const weight = id => rank.includes(id) ? rank.indexOf(id) : rank.length;
+export const roleOrder = (a, b) => weight(a.id) - weight(b.id) || a.id.localeCompare(b.id);
+export const titleOf = row => row.label || row.name || row.id;
+const phone = row => row?.serviceId === 'nfc' || row?.serviceId === 'otp';
+const caller = (kind, row) => kind === 'device' ? (phone(row) ? ACTIONS.phone : ACTIONS.equipment) : ACTIONS[kind] ?? kind;
+const proof = (key, row) => key === 'device' && phone(row) ? ACTIONS.phoneProof : ACTIONS.proofs[key] ?? key;
+const join = parts => parts.filter(Boolean).join(' · ');
+
+function requirements(row) {
+  const { callerKinds, proof: proofs, relationship, authority, surfaces } = row.conditions ?? {};
+  const who = callerKinds?.length && capital(orList(callerKinds.map(kind => caller(kind, row))));
+  const evidence = proofs?.length && ACTIONS.proof + ' ' + orList(proofs.map(key => proof(key, row)));
+  const way = surfaces?.length && ACTIONS.by + ' ' + orList(surfaces.map(key => ACTIONS.surfaces[key] ?? key));
+  const relation = relationship === 'subject' ? ACTIONS.subject
+    : relationship === 'device-owner' ? (phone(row) ? ACTIONS.phoneOwner : ACTIONS.relationship) : null;
+  const authorityLine = authority === 'owner' ? ACTIONS.owner : authority === 'admin' ? ACTIONS.admin : null;
+  return { who, evidence, way, relation, authorityLine };
+}
+
+function settings(row) {
+  if (!row.exceptions) return ACTIONS.personalUnknown;
+  return join(Object.entries(row.exceptions).map(([kind, count]) => count && counted(count, ACTIONS.settings[kind])));
+}
+
+const label = (catalog, id) => catalog.byPermission.get(id)?.label || id;
+
+function extras(row, entry, catalog) {
+  const uses = entry ? [entry] : catalog.uses.get(row.id) ?? [];
+  const required = [...new Set(uses.flatMap(use => use.alsoNeeds ?? []))];
+  if (!required.length) return null;
+  const each = required.every(id => uses.every(use => use.alsoNeeds?.includes(id)));
+  return [each ? ACTIONS.also : ACTIONS.someAlso, andList(required.map(id => quoted(label(catalog, id))))].join(' ');
+}
+
+function limitText(limit, row) {
+  if (limit.kind === 'target') {
+    const names = (limit.only ?? limit.except ?? []).map(item => join([item.label || item.id, item.verified === false && ACTIONS.verifyUnknown]));
+    return names.length ? [limit.except ? ACTIONS.except : ACTIONS.only, andList(names)].join(' ') : ACTIONS.moreCheck;
+  }
+  if (limit.kind === 'owner') return limit.of === 'own' ? ACTIONS.own : ACTIONS.others;
+  if (limit.kind === 'proof') return [ACTIONS.proof, orList((limit.anyOf ?? []).map(key => proof(key, row)))].join(' ');
+  if (limit.kind === 'operations') return ACTIONS.limitedCalls(TREE.some(limit.reached, limit.of));
+  if (limit.kind === 'call') return limit.entry || ACTIONS.moreCheck;
+  return limit.checks?.length ? orList(limit.checks) : ACTIONS.moreCheck;
+}
+
+function outcomeNote(answer, row, catalog) {
+  if (answer.reason) return ACTIONS.policyReason[answer.reason] ?? capital(reasonText(answer.reason));
+  if (answer.missing?.length) return ACTIONS.missingAction + ' ' + andList(answer.missing.map(id => quoted(label(catalog, id))));
+  return join((answer.limits ?? []).map(limit => limitText(limit, row)));
+}
+
+export function Outcome({ result, row, catalog }) {
+  const Mark = marks[result.status];
+  return <>
+    <span className="access-map__outcome" data-status={result.status}>
+      <Mark size={16} stroke={1.8} aria-hidden />{ACTIONS.statuses[result.status]}
+    </span>
+    <span className="access-map__note">{outcomeNote(result, row, catalog)}</span>
+  </>;
+}
+
+export function ActionRules({ row, entry, catalog, selection, coverage, nameOf }) {
+  const principal = ['person', 'screen', 'service'].includes(selection.kind);
+  const category = entry && (ACTIONS.entry[entry.access] ?? (!row && (entry.unchecked ? ACTIONS.self : ACTIONS.missingRule)));
+  if (category) return <span className="access-map__rule">{category}</span>;
+  const roles = row.roles?.slice().sort(roleOrder);
+  const { who, evidence, relation, authorityLine } = requirements(row);
+  const personal = row.scope === 'person' && !roles?.length;
+  const names = roles?.map(role => nameOf('role', role.id) || role.id).join(', ');
+  const selectedRole = selection.kind === 'role' && (roles == null ? ACTIONS.roleUnknown
+    : roles.some(role => role.id === selection.id) ? ACTIONS.inRole : ACTIONS.outside);
+  const result = principal && (entry ? coverage.operation(entry) : coverage.permission(row.id));
+  const main = roles == null ? ACTIONS.roleUnknown : personal ? join([relation ?? who, authorityLine]) : names || ACTIONS.noRole;
+  const notes = join([
+    personal && relation && who, personal && evidence, extras(row, entry, catalog),
+    settings(row), row.limited > 0 && ACTIONS.limited, entry?.unchecked && ACTIONS.self,
+  ]);
+  return <span className="access-map__rule">
+    {entry && <span>{titleOf(row)}</span>}
+    {result ? <Outcome result={result} row={row} catalog={catalog} /> : <>
+      <span>{selectedRole || main}</span>
+      {selectedRole && <span className="access-map__note">{main}</span>}
+    </>}
+    {notes && <span className="access-map__note">{notes}</span>}
+  </span>;
+}
+
+function source(role, nameOf) {
+  const parent = role.from && (nameOf('role', role.from) || role.from);
+  const via = parent && ACTIONS.inherited(parent);
+  if (role.pattern) return <>{via || ACTIONS.pattern} <code>{role.pattern}</code> {ACTIONS.future}</>;
+  return via || (role.how === 'direct' ? ACTIONS.direct : PERMISSION_PAGE.how[role.how]);
+}
+
+export function RuleDetails({ row, toRole, nameOf }) {
+  const { who, evidence, way, relation, authorityLine } = requirements(row);
+  const scope = row.scope === 'person' ? ACTIONS.personal : row.scope === 'system' ? ACTIONS.system : ACTIONS.household;
+  return <div>
+    <h3>{HEADING.rolesGive}</h3>
+    {row.roles == null ? <p>{ACTIONS.roleUnknown}</p> : row.roles.length === 0 ? <p>{ACTIONS.noRole}</p>
+      : <dl className="access-map__sources">{row.roles.slice().sort(roleOrder).map(role => <div key={role.id}>
+        <dt><Link to={toRole(role.id)}>{nameOf('role', role.id) || role.id}</Link></dt>
+        <dd>{source(role, nameOf)}</dd>
+      </div>)}</dl>}
+    <p className="access-map__note">{ACTIONS.roleOnly}</p>
+    {settings(row) && <p>{settings(row)} {row.exceptions?.deny > 0 && ACTIONS.denial}</p>}
+    {row.limited == null ? <p>{ACTIONS.assignmentUnknown}</p> : row.limited > 0 && <p>{counted(row.limited, ACTIONS.limited.toLowerCase())}</p>}
+    <h3>{ACTIONS.conditions}</h3>
+    <p>{join([scope, who, evidence, way])}</p>
+    {(relation || authorityLine) && <p>{join([relation, authorityLine])}</p>}
+    <p>{ACTIONS.grant}</p>
+    {row.sensitive && <p className="access-map__note">{capital(TREE.sensitiveWord)}</p>}
+  </div>;
+}
