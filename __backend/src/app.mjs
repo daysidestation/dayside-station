@@ -6107,8 +6107,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The judge and the live decisions have copies of their own and are not told.
   const showSavedAccess = () => { accessModelSources.forget(); unscopedPolicy?.forget(); };
   adminConfigStore.onPeopleSaved(showSavedAccess);
+  let scopedPolicy = null;
   v1Routers.admin.use('/access', createAccessModelRouter({
-    model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
+    model: accessModelSources.model,
+    coverage: (req, question) => unscopedPolicy ? unscopedPolicy.coverage(req, question)
+      : scopedPolicy?.coverage(req.authIdentity, question) ?? { status: 503 },
+    logger: rootLogger.child({ module: 'access-model' }),
     refusals: createRefusalsReader({ baseUrl: logStoreBase({ configService }), clock: installationClock.epoch,
       operationIdOf: installedOperationIds, logger: rootLogger.child({ module: 'access-model' }) }),
     authorize: signedInAdmin,
@@ -6121,6 +6125,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   }
   if (scopedAuthRuntime) {
     const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, configService, browserCutover });
+    scopedPolicy = administration;
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog, onSaved: showSavedAccess });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));

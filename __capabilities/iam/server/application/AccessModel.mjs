@@ -5,6 +5,7 @@ import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable, r
 import { administratorLevel, parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
 import { harnessRoleList } from '../domain/harnessRoles.mjs';
 import { createGrouping } from './accessGroups.mjs';
+import { covered, notCovered, unknown } from './AccessCoverage.mjs';
 
 /**
  * A read-only picture of who can use what: operations and views, the permission
@@ -237,7 +238,7 @@ export function createAccessModel({
   }
   const pathOf = memo(id => permissionPath(permissions.get(id) ?? { id }));
   /** What a role covers today, counted by the app and the service that declare it, with what its patterns leave out. */
-  function coverage(row) {
+  function roleCoverage(row) {
     const ids = [...new Set([...row.direct, ...row.selected, ...row.inherited.map(entry => entry.id)])].filter(id => permissions.has(id));
     const held = new Set(ids);
     const groups = new Map();
@@ -287,7 +288,7 @@ export function createAccessModel({
       denied: [...new Set(granted.filter(row => row.effect === 'deny').map(row => row.action))].sort(),
       holders: roleHolders(id),
     };
-    return { ...row, patterns: heldPatterns(id), covers: coverage(row) };
+    return { ...row, patterns: heldPatterns(id), covers: roleCoverage(row) };
   });
   const rolesGranting = memo(action => roleIds.flatMap(id => {
     const row = role(id);
@@ -296,6 +297,18 @@ export function createAccessModel({
     const through = how && how !== 'direct' ? patternFor(id, action) : null;
     return how ? [{ id, how, ...(through ? { pattern: through.pattern, ...(through.from !== id ? { from: through.from } : {}) } : {}) }] : [];
   }));
+
+  // Personal allows and denials, and assignments bound to one target, by the permission they touch.
+  const exceptionCounts = new Map();
+  for (const { action, effect, grantee } of policy?.grants ?? []) {
+    if (!['person', 'account'].includes(grantee?.kind)) continue;
+    const count = exceptionCounts.get(action) ?? { allow: 0, deny: 0 };
+    count[effect === 'allow' ? 'allow' : 'deny'] += 1;
+    exceptionCounts.set(action, count);
+  }
+  const boundAssignments = (policy?.assignments ?? []).filter(row => row.resource);
+  const limitedTo = (permission, granting) => boundAssignments.filter(row => row.resource.type === permission.resourceType
+    && granting.some(entry => entry.id === row.roleId) && (!row.workloadActions || row.workloadActions.includes(permission.id))).length;
 
   const byService = list => {
     const groups = new Map();
@@ -499,20 +512,26 @@ export function createAccessModel({
 
   /**
    * Every permission once, with the group it is browsed under and the facts a
-   * row shows. A holder count that cannot be known is null, with the reason.
+   * row shows: the roles that give it, and what is unusual about it. A count
+   * that cannot be known is null, with the reason.
    */
   function permissionTree() {
     const why = {};
     if (!roster) why.people = reasons.people ?? 'member_list_unavailable';
     else if (!policy) why.people = reasons.roles ?? 'policy_unavailable';
+    // An unreadable policy is not a permission no role gives.
+    if (!described.size) why.roles = reasons.roles ?? 'policy_unavailable';
     if (!screens?.paired) why.screens = reasons.screens ?? 'pairings_unavailable';
     const distinct = lists => new Set(lists.flat().map(entry => entry.id)).size;
     const list = [...permissions.values()].map(row => {
       const needing = operationsOf(row.id);
       const reached = needing.filter(called);
+      const granting = rolesGranting(row.id);
       return {
-        id: row.id, group: grouping.groupOf(row.owner, row.serviceId), serviceId: row.serviceId, effects: row.effects ?? [],
+        id: row.id, label: row.label ?? null, path: pathOf(row.id), group: grouping.groupOf(row.owner, row.serviceId), serviceId: row.serviceId, effects: row.effects ?? [],
         scope: row.scope, sensitive: row.sensitive === true, defaultRoles: row.defaultRoles ?? [], operations: needing.length,
+        roles: why.roles ? null : granting, exceptions: policy ? { allow: 0, deny: 0, ...exceptionCounts.get(row.id) } : null,
+        extra: needing.filter(entry => prerequisites.has(entry.id)).length, limited: why.roles ? null : limitedTo(row, granting),
         holders: {
           people: why.people ? null : peopleHolding(row.id).length,
           screens: why.screens ? null : distinct(reached.map(entry => screensOpening(entry.operation))),
@@ -532,7 +551,8 @@ export function createAccessModel({
    * The operations of one channel as an outline: each group, its services and
    * how many operations each has (a service with one carries it as `item`). With `rows`, the operations themselves, for
    * one group, one service or the words asked for, at most a thousand, each
-   * with its `group` and its `area` (the service it is listed under).
+   * with its `group`, its `area` (the service it is listed under) and what it
+   * `alsoNeeds`, if anything.
    */
   function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false } = {}) {
     const words = tokens(query);
@@ -541,7 +561,7 @@ export function createAccessModel({
       && matches(words, row.id, row.operation, row.action, placed.get(row.id).area));
     if (wanted) {
       const items = found.filter(row => (!group || placed.get(row.id).group === group) && (!service || placed.get(row.id).area === service));
-      return { total: items.length, items: items.slice(0, 1000).map(row => ({ ...row, ...placed.get(row.id) })) };
+      return { total: items.length, items: items.slice(0, 1000).map(row => ({ ...withNeeds(row), ...placed.get(row.id) })) };
     }
     const counts = new Map();
     const last = new Map();
@@ -556,14 +576,87 @@ export function createAccessModel({
       groups: grouping.groups().filter(entry => counts.has(entry.id)).map(entry => {
         // A service with one operation carries it, so the outline can show it without a row to open.
         const list = [...counts.get(entry.id)].map(([id, count]) => ({ id, operations: count,
-          ...(count === 1 ? { item: { ...last.get(entry.id + ' ' + id), ...placed.get(last.get(entry.id + ' ' + id).id) } } : {}) })).sort(byId);
+          ...(count === 1 ? { item: { ...withNeeds(last.get(entry.id + ' ' + id)), ...placed.get(last.get(entry.id + ' ' + id).id) } } : {}) })).sort(byId);
         return { ...entry, operations: list.reduce((sum, row) => sum + row.operations, 0), services: list };
+      }),
+    };
+  }
+
+  // The operations with several requirements, each with all of them.
+  const requirements = [...prerequisites].map(([id, extra]) => ({ id, needs: [operations.get(id).action, ...extra].filter(Boolean) }));
+  const withNeeds = row => prerequisites.has(row.id) ? { ...row, alsoNeeds: prerequisites.get(row.id) } : row;
+  /** What a screen's areas or a service's list open: by operation, or the reason that cannot be known. */
+  function listFor(kind, id) {
+    if (kind === 'person') return { opens: new Map() };
+    if (kind === 'screen' && !screens?.paired) return { reason: reasons.screens ?? 'pairings_unavailable' };
+    const known = (kind === 'screen' ? screens.paired : services).find(row => row.id === id);
+    if (!known) return { missing: true, opens: new Map() };
+    const list = kind === 'service' ? known.calls : known.paired === false ? [] : known.opens ?? [];
+    return { opens: new Map(list.map(row => [row.operation, row])), ...(known.paired === false ? { note: 'not_paired' } : {}) };
+  }
+  /** Who to ask the policy about, or the reason it cannot be asked. Null when there is nobody by that id. */
+  function coverageSubject(kind, id) {
+    if (!['person', 'screen', 'service'].includes(kind)) return null;
+    if (!policy) return { reason: reasons.roles ?? 'policy_unavailable' };
+    if (!roster) return { reason: reasons.people ?? 'member_list_unavailable' };
+    if (kind === 'person' && !members.some(row => row.personId === id)) return null;
+    return { subject: { kind: kind === 'screen' ? 'device' : kind, id }, requirements };
+  }
+  /**
+   * One caller against every permission, in one answer. `review` is what the
+   * policy's evaluator said of the caller (Administration.coverage), or
+   * `{ status }` when it could not be asked. Nothing unread counts as "not".
+   */
+  function coverage(kind, id, { target = null, review }) {
+    const list = listFor(kind, id);
+    const failed = !review?.status ? null : review.reason ?? { 403: 'review_not_allowed', 404: 'member_not_verified', 409: 'changed_while_reading' }[review.status]
+      ?? 'policy_unavailable';
+    if (list.missing && !failed && !review.enrolled) return null;
+    const given = new Map((failed ? [] : review.permissions).map(({ id: key, ...row }) => [key, row]));
+    const joint = new Map((failed ? [] : review.operations).map(({ id: key, ...row }) => [key, row]));
+    const byPolicy = action => failed ? unknown(failed) : !review.enrolled ? notCovered() : given.get(action) ?? unknown('not_reviewable');
+    // Neither list says anything about what is not an HTTP request.
+    const unread = list.reason ?? (list.missing && failed);
+    const openedBy = row => called(row) ? list.opens?.get(row.operation) : undefined;
+    const operationAnswer = row => {
+      const entry = openedBy(row);
+      if (entry && !entry.conditional) return covered();
+      const answer = joint.get(row.id) ?? byPolicy(row.action);
+      if (answer.status === 'covered') return answer;
+      if (entry) return { status: 'depends', limits: [{ kind: 'call', entry: entry.entry }] };
+      return unread && called(row) ? unknown(unread) : answer;
+    };
+    const permissionAnswer = memo(action => {
+      const answer = byPolicy(action);
+      const needing = operationsOf(action);
+      if (answer.status === 'covered') return answer;
+      if (unread && needing.some(called)) return unknown(unread);
+      const opened = needing.map(openedBy).filter(Boolean);
+      if (!opened.length) return answer;
+      if (opened.length === needing.length && !opened.some(entry => entry.conditional)) return covered();
+      return answer.status === 'unknown' ? answer
+        : { status: 'depends', limits: [{ kind: 'operations', reached: opened.length, of: needing.length }, ...answer.limits ?? []] };
+    });
+    const answers = [...permissions.keys()].sort((a, b) => a.localeCompare(b)).map(action => ({ id: action, ...permissionAnswer(action) }));
+    const counts = { covered: 0, not_covered: 0, depends: 0, unknown: 0 };
+    for (const { status } of answers) counts[status] += 1;
+    return {
+      kind, id, target: target && (review?.target ?? { ...target, verified: false }), policyRevision: review?.revision ?? policy?.revision ?? null,
+      reason: failed ?? list.reason ?? list.note ?? (kind === 'person' && !review.enrolled ? 'no_account' : null), counts, permissions: answers,
+      // Only where one operation's answer is not its main permission's.
+      operations: valid.filter(row => row.access === 'protected' && (row.action || prerequisites.has(row.id))).flatMap(row => {
+        const answer = operationAnswer(row);
+        const main = permissions.has(row.action) ? permissionAnswer(row.action) : null;
+        const same = answer.status === main?.status && (answer.status === 'not_covered' || JSON.stringify(answer) === JSON.stringify(main));
+        return same ? [] : [{ id: row.id, ...answer }];
       }),
     };
   }
 
   return {
     summary,
+    coverageSubject,
+    coverage,
     permissionTree,
     operationTree,
     operations({ query = '', channel = null, limit = 100, offset = 0 } = {}) {
@@ -589,10 +682,11 @@ export function createAccessModel({
       const row = permissions.get(id);
       if (!row) return null;
       const needing = operationsOf(id);
-      const { serviceId, effects, scope, sensitive, defaultRoles } = row;
+      const { serviceId, effects, scope, sensitive, defaultRoles, callerKinds, surfaces, proof, relationship, authority } = row;
       return {
-        id, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles,
-        operations: needing, alsoNeededFor: secondaryUses.get(id) ?? [], roles: rolesGranting(id),
+        id, label: row.label ?? null, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles,
+        conditions: { callerKinds, surfaces, proof, relationship: relationship ?? null, authority: authority ?? null },
+        operations: needing.map(withNeeds), alsoNeededFor: secondaryUses.get(id) ?? [], roles: rolesGranting(id),
         holders: {
           people: peopleHolding(id),
           screens: union(needing.map(entry => callers(entry).screens)),

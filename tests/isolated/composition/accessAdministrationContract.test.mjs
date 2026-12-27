@@ -70,9 +70,10 @@ it('keeps household policy and installation credentials behind their separate ad
       app.use(workloads, workloadManagementRouter(registry, { sharedScreen: sharedScreenPolicy,
         screensFor: () => [{ id: 'den', name: 'Den screen' }, { id: 'hall' }] }));
       // The read-only model, over a small invented catalog and this household's own policy and members.
-      const thing = { id: 'thing.read', serviceId: 'thing', resourceType: 'router', scope: 'household', defaultRoles: [], sensitive: false, effects: ['read'] };
+      const thing = { id: 'thing.read', label: 'Read things', serviceId: 'thing', resourceType: 'router', scope: 'household', defaultRoles: [], sensitive: false, effects: ['read'] };
       app.use(path, createAccessModelRouter({
         authorize: accessModelAuthority({ scopedAuth: runtime, householdId: 'home', checkAuthority: async () => ({ allowed: false }) }),
+        coverage: (req, question) => administration.coverage(req.authIdentity, question),
         model: async () => createAccessModel({
           mode: 'enforce', live: 'on', liveState: 'enforced', policySaved: true, rosterSaved: true, policy: runtime.policies.read('home'), roster: runtime.memberships.read('home'),
           manifests: [{ owner: '__app_modules/thing', permissions: [thing], operations: [
@@ -101,8 +102,8 @@ it('keeps household policy and installation credentials behind their separate ad
     'iam.membership.activate', 'iam.membership.check', 'iam.membership.preview', 'iam.membership.read',
   ]);
   for (const manifest of manifests) manifest.operations = manifest.operations.filter(row => !unscoped.includes(row));
-  // Seventeen policy, history, mode and credential operations and eleven model routes with HEAD forms.
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(39);
+  // Seventeen policy, history, mode and credential operations and twelve model routes with HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(41);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -132,7 +133,8 @@ it('keeps household policy and installation credentials behind their separate ad
   // The read-only model sits behind the same permission, and each answer fits its declaration.
   const model = { '/model': '/model', '/operations': '/operations?query=thing', '/operations/{id}': '/operations/thing.list',
     '/history': '/history?kind=role&id=admin',
-    '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada',
+    '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada', '/coverage/{kind}/{id}': '/coverage/person/ada',
+    '/permission-tree': '/permission-tree', '/operation-tree': '/operation-tree?channel=http&rows=1',
     '/search': '/search?query=thing', '/refusals': '/refusals?since=1d', '/system': '/system' };
   for (const [declared, route] of Object.entries(model)) {
     await as(null, 'get', path + route).expect(401);
@@ -141,6 +143,9 @@ it('keeps household policy and installation credentials behind their separate ad
     expect(response.headers['cache-control']).toMatch(/no-store/);
     valid('get', path + declared, response);
     await as('ada', 'head', path + route).expect(200);
+  }
+  for (const route of ['/coverage/screen/den', '/coverage/service/agent', '/coverage/person/ada?targetType=device&targetId=phone']) {
+    valid('get', path + '/coverage/{kind}/{id}', await as('ada', 'get', path + route).expect(200));
   }
   for (const route of ['/principals/screen/den', '/principals/service/agent']) valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + route).expect(200));
   valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + '/principals/person/ada?sources=branch').expect(200));

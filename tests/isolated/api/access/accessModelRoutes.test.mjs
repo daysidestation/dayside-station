@@ -29,7 +29,7 @@ const profiles = {
   'adult-b': { household_id: 'home', birthyear: 1982, roles: ['member'], type: 'family_member' },
 };
 const roles = { sysadmin: { apps: ['*'] }, admin: { apps: ['admin'] }, member: { apps: ['fitness'] } };
-const permission = { id: 'thing.read', serviceId: 'thing', resourceType: 'router', scope: 'household', defaultRoles: ['admin', 'owner'],
+const permission = { id: 'thing.read', label: 'Read things', serviceId: 'thing', resourceType: 'router', scope: 'household', defaultRoles: ['admin', 'owner'],
   sensitive: false, resolver: 'registered.dispatch', effects: ['read'] };
 const inputs = {
   manifests: [{ owner: '__app_modules/thing', permissions: [permission], operations: [
@@ -91,6 +91,7 @@ function fixture(config, { networkRoles = [], modelInputs = inputs } = {}) {
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
   '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing',
+  '/coverage/person/adult-a', '/coverage/screen/screen-a', '/coverage/service/thing-worker?targetType=device&targetId=a',
   '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b', '/refusals?role=admin',
   '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
@@ -200,7 +201,7 @@ describe('the access model routes', () => {
       },
     });
     expect(Object.keys(await get('/permissions/thing.read')).sort())
-      .toEqual(['alsoNeededFor', 'defaultRoles', 'effects', 'holders', 'id', 'operations', 'path', 'roles', 'scope', 'sensitive', 'serviceId']);
+      .toEqual(['alsoNeededFor', 'conditions', 'defaultRoles', 'effects', 'holders', 'id', 'label', 'operations', 'path', 'roles', 'scope', 'sensitive', 'serviceId']);
     expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }],
       patterns: [{ pattern: '*', without: 'owner-only', label: '* (without owner-only actions)', from: 'admin', inherited: false }],
       covers: { total: 1, apps: [{ serviceId: 'thing', count: 1, of: 1 }] } });
@@ -412,7 +413,7 @@ describe('the access model routes', () => {
 
   it('answer 404 for an id nobody has, and leave the older routes on the parent alone', async () => {
     const { client, administrator, member } = fixture(on);
-    for (const route of ['/operations/none', '/permissions/none', '/roles/none', '/principals/person/none', '/principals/role/admin']) {
+    for (const route of ['/coverage/person/none', '/coverage/role/admin', '/operations/none', '/permissions/none', '/roles/none', '/principals/person/none', '/principals/role/admin']) {
       const response = await client.get('/admin/access' + route).set('Cookie', administrator);
       expect([route, response.status, response.body]).toEqual([route, 404, { code: 'not_found' }]);
     }
