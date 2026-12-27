@@ -104,13 +104,14 @@ export class PairedPractice {
       const { checkpoint, completed } = state;
       const { attemptId, coachEvent, sequence } = result ?? {};
       if (!checkpoint || !this.isLearner(checkpoint.learnerId)) refuse(403, 'Unknown piano learner');
+      if (checkpoint.studyDay !== this.studyDay()) refuse(409, 'Stale assessment');
       const signature = this.store.signature(result);
       if (completed && completed.attemptId === attemptId) {
         if (completed.signature !== signature || completed.sequence !== state.sequence) refuse(409, 'Conflicting assessment');
         return checkpoint;
       }
       const { learnerId, drill } = checkpoint;
-      if (!drill || sequence !== state.sequence || checkpoint.studyDay !== this.studyDay()) refuse(409, 'Stale assessment');
+      if (!drill || sequence !== state.sequence) refuse(409, 'Stale assessment');
       const evidence = pairedEvidence(learnerId, result);
       const task = coachEvent.event.task;
       if (!task || task.scoreId !== drill.scoreId || task.fingerprint !== drill.revision

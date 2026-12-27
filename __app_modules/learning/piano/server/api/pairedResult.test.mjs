@@ -166,3 +166,24 @@ it('replays the immutable attempt when interrupted before coaching persistence',
   expect(coinLog.note).toHaveBeenCalledTimes(1);
   expect(attempts.list('learner4')).toHaveLength(1);
 });
+it('requires learner confirmation before a replacement can resume on a new study day', async () => {
+  const initial = await practice.read(authority);
+  const saved = await api.post(path).set(headers).send(result).expect(200);
+  generation = 'replacement';
+  const replacement = { ...headers, 'X-Piano-Generation': generation, 'X-Piano-Instance': 'new-page' };
+  const studyDay = '2026-10-27';
+  practice.studyDay = () => studyDay;
+  await api.post(path).set(replacement).send(result).expect(409);
+  const snapshot = await api.get('/paired-practice').set(replacement).expect(200);
+  expect(snapshot.body).toMatchObject({ studyDay, checkpoint: saved.body });
+  expect(coinLog.note).toHaveBeenCalledTimes(1);
+
+  const sequence = saved.body.sequence + 1;
+  await api.put('/paired-practice').set(replacement).send({ ...initial, sequence, studyDay }).expect(204);
+  await api.post(path).set(replacement).send(result).expect(409);
+  const fresh = structuredClone(result);
+  fresh.sequence = sequence;
+  fresh.attemptId = fresh.attempt.attempt_id = fresh.coachEvent.event.id = 'fresh-attempt';
+  await api.post(path).set(replacement).send(fresh).expect(200);
+  expect(attempts.list('learner4')).toHaveLength(2);
+});
