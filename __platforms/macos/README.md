@@ -82,7 +82,7 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
    ```
 
    The ID has no colon. There is no `device_control`, as there is nothing to switch on. With the app not running, a send fails at once with "Screen not connected".
-   **With no code.** Add a `mac` row to your private [fleet file](../../__docs/reference/core/prepared-builds.md#two-ways-to-prepare-one) and build on the Mac that will run the app. The profile needs `serverURL`:
+   **With no code.** Add a `mac` row to your private [fleet file](../../__docs/reference/core/prepared-builds.md#how-to-prepare-one) and build on the Mac that will run the app. The profile needs `serverURL`:
 
    ```sh
    node tools/device/macosApp.mjs companion --profiles DIR --out "$OUT" --pair fleet.yml --screen study-mac

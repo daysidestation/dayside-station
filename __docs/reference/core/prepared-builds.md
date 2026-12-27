@@ -22,11 +22,11 @@ A device's own pairing screen stays in every build. Preparing a build only saves
 5. **An update keeps the pairing.** A new pairing takes over once the station accepts it. Until then the old one works.
 6. **A device marked lost gets nothing**, however it was prepared.
 
-## Two ways to prepare one
+## How to prepare one
 
-**The builder can reach the device** by ADB, by SSH or because it is the same computer. The device offers the public
+The computer that builds must reach the device: by ADB, by SSH or because it is the same computer. The device offers the public
 half of its key, the builder registers it on the server, and the device accepts the answer. Nothing secret travels, and
-the build holds nothing. Use this whenever you can. `tools/cli/pair-screens.cli.mjs` does it from one private file:
+the build holds nothing. `tools/cli/pair-screens.cli.mjs` does it from one private file:
 
 ```yaml
 server: [ssh, server.example, docker, exec, -u, node, dayside-station]
@@ -44,25 +44,15 @@ A platform joins by answering three commands from its installer:
 | `offer` | The public key. The same one until it is accepted, so an interrupted run can start again |
 | `accept` | Signs in with the offered key first, and saves the pairing only when that worked |
 
-**The builder cannot reach the device**, for example because the app is sent to someone. The build carries a one-time
-ticket. *Planned, not built yet.* What it must do:
-
-- A ticket is for one named device, with the areas written when it was issued. It is worth nothing once used.
-- It has no end date unless one is given. It ends when it is used, replaced or cancelled. Open tickets are listed in
-  **Admin → Household → Screens** with **Cancel**.
-- The station keeps only its hash, and logs issue, use and refusal without the value.
-- Of two copies of one build, the first wins. The other says the ticket was used and offers the ordinary pairing.
-- The same key may ask again with the same ticket and gets the same answer, so a lost reply does not waste it. The device
-  asks again until the station answers, as its first start may be away from home.
-- Clearing the app's data ends the pairing. The device then needs a new ticket or the ordinary pairing.
-- A build with a ticket is private, like a key: never a release file, a package store or a build cache.
+A device that nobody's builder can reach is given an unpaired build and paired with the code. No household device needs
+more than that today, so there is no other way to prepare one.
 
 ## Each platform today
 
 | Platform | Unpaired, then paired in its own settings | Paired by the builder | With a person |
 | --- | --- | --- | --- |
 | Android screen | `/pair` page | `adb` row | Not for shared screens |
-| Android phone | Credential entered on the phone | `phone.builtInCredential` puts its token in the APK. Older than rule 1, to be replaced by a ticket | Yes, by `owner:` |
+| Android phone | Credential entered on the phone | `phone.builtInCredential` puts its token in the APK. Older than rule 1, which it does not meet | Yes, by `owner:` |
 | Linux terminal | `/pair` page | `ssh` row | Not for shared screens |
 | Mac app | [Pair This Mac](../../../__platforms/macos/README.md#pair-the-mac-as-a-household-screen) | `mac` row, or `--pair` when building | Not yet: its person signs in once in the app |
 | Any browser | [`/pair` page](../iam/shared-screens.md#pair-a-screen-with-a-code) | No | No |
