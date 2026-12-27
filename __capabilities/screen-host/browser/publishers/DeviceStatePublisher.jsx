@@ -23,8 +23,8 @@ import { useActivityPublisher } from "./activityStore.js";
 
 // Only mount after a route has passed its access and loading boundaries.
 // Embedded apps contribute to their surrounding screen's transport.
-export function RouteActivity({ appId, embedded = false, children, local, deviceId }) {
-  useDeviceActivity({schema:'app.running',foreground:true,label:appId,payload:{appId}});
+export function RouteActivity({ appId, label, embedded = false, children, local, deviceId }) {
+  useDeviceActivity({schema:'app.running',foreground:true,label:label || appId,payload:{appId}});
   useActivityPublisher(embedded ? null : deviceId ?? getDeviceId(),null,local);
   return children ?? null;
 }
