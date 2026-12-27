@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -16,7 +16,13 @@ let checks; let sessions; let mounts; let go;
 function Page({ name }) {
   const { pathname } = useLocation();
   useEffect(() => { mounts.push(name); }, [name]);
-  return <main><p>{name} at {pathname}</p></main>;
+  return <main key={pathname}><p>{name} at {pathname}</p></main>;
+}
+/** An app that shows a loading line before its heading. */
+function Late() {
+  const [here, setHere] = useState(false);
+  useEffect(() => { Late.ready?.(setHere); }, []);
+  return here ? <h1>Budget</h1> : <div>Loading</div>;
 }
 function Move() { go = useNavigate(); return null; }
 
@@ -34,6 +40,7 @@ const open = url => render(<MantineProvider><MemoryRouter initialEntries={[url]}
     <Route path="/admin/*" element={<AuthGate app="admin"><Page name="Admin" /></AuthGate>} />
     <Route path="/budget" element={<AuthGate app="finance"><Page name="Finance" /></AuthGate>} />
     <Route path="/auto/*" element={<AuthGate app="auto"><Page name="Auto" /></AuthGate>} />
+    <Route path="/late" element={<AuthGate app="finance"><Late /></AuthGate>} />
     <Route path="/invite/:token" element={<p>Invite</p>} />
     <Route path="/setup" element={<p>Setup</p>} />
   </Routes></SetupCheck></MemoryRouter></MantineProvider>);
@@ -155,6 +162,95 @@ describe('the keyboard after Retry', () => {
     expect(document.activeElement).toBe(document.body);
     await act(async () => { sessions.at(-1)(me); });
     expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('is not moved by a later gate when the retried check was left behind', async () => {
+    open('/admin/one');
+    await answer({}, 500);
+    press();
+    await move('/invite/fixture');
+    shows('Invite');
+    await move('/budget');
+    await answer(signedIn('finance'));
+    shows('Finance at /budget');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('is not moved on the next address of the same app', async () => {
+    open('/admin/one');
+    await answer({}, 500);
+    press();
+    await move('/admin/two');
+    await answer(signedIn('admin'));
+    shows('Admin at /admin/two');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('stays on the main content when the app redirects inside itself', async () => {
+    vi.useFakeTimers();
+    open('/admin/one');
+    await answer({}, 500);
+    press();
+    await answer(signedIn('admin'));
+    const first = screen.getByRole('main');
+    await act(async () => { go('/admin/two', { replace: true }); });
+    await answer(signedIn('admin'));
+    await act(async () => { vi.advanceTimersByTime(200); });
+    expect(screen.getByRole('main')).not.toBe(first);
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('stands on the heading of a refusal', async () => {
+    await admitted();
+    await move('/admin/two');
+    await answer({}, 500);
+    press();
+    await answer(signedIn('finance'));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Access denied' }));
+  });
+
+  describe('with a page that is still loading', () => {
+    let arrive;
+    const later = async (first = 200) => {
+      vi.useFakeTimers();
+      open('/late');
+      await answer({}, 500);
+      press();
+      await answer(signedIn('finance'));
+      shows('Loading');
+      await act(async () => { vi.advanceTimersByTime(first); });
+      expect(document.activeElement).toBe(document.body);
+    };
+    const arrives = async ms => { await act(async () => { arrive(true); }); await act(async () => { vi.advanceTimersByTime(ms); }); };
+    beforeEach(() => { Late.ready = set => { arrive = set; }; });
+
+    it('stands on its heading when that comes', async () => {
+      await later();
+      await arrives(200);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Budget' }));
+    });
+
+    it('is left alone after a few seconds', async () => {
+      await later(6000);
+      await arrives(1000);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it.each([['a key', () => fireEvent.keyDown(document.body, { key: 'Tab' })], ['the pointer', () => fireEvent.pointerDown(document.body)]])('is left alone once somebody used %s', async (_what, use) => {
+      await later();
+      use();
+      await arrives(200);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('is left alone once somebody went to another address', async () => {
+      await later();
+      await move('/invite/fixture');
+      await move('/budget');
+      await answer(signedIn('finance'));
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      expect(document.activeElement).toBe(document.body);
+    });
   });
 
   it('is left where it is when nobody pressed Retry, or when it was moved meanwhile', async () => {

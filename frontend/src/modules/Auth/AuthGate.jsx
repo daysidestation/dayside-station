@@ -19,7 +19,7 @@ function LegacyGate({ children }) {
 }
 
 function AccessDenied({ app }) {
-  return <AuthFrame page><StateMessage role="alert" state="error" title="Access denied" detail="This account does not have access to this application.">
+  return <AuthFrame page><StateMessage role="alert" state="error" title="Access denied" titleAs="h1" detail="This account does not have access to this application.">
     {app && <a href="/">Available apps</a>}
   </StateMessage></AuthFrame>;
 }
@@ -32,7 +32,7 @@ function VerifiedSignInGate({ session, methods }) {
     <DeviceUnlock householdId={session.householdId} onVerified={session.refresh} onCancel={leave}
       onOther={methods?.length ? () => setOnDevice(false) : null} />
   </AuthFrame>;
-  if (!methods?.length) return <AuthFrame page><StateMessage role="alert" state="error" title="Verification unavailable">
+  if (!methods?.length) return <AuthFrame page><StateMessage role="alert" state="error" title="Verification unavailable" titleAs="h1">
     <a href="/">Available apps</a>
   </StateMessage></AuthFrame>;
   return <AuthFrame page>
@@ -44,10 +44,10 @@ function VerifiedSignInGate({ session, methods }) {
   </AuthFrame>;
 }
 
-function ScopedGate({ app, householdId, children, renderOffline, methods }) {
+function ScopedGate({ app, householdId, children, renderOffline, methods, asked }) {
   const session = useAccessSession(householdId);
   const { state, refresh } = session;
-  const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh);
+  const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh, asked);
   if (state === 'loading') return <LoadingState label="session" rows={2} />;
   if (state === 'unavailable') {
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
@@ -79,11 +79,11 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
   const waiting = !context?.data || (context.pending && !held);
   // In scoped mode a second check follows this one, and ScopedGate says how it ends.
   const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;
-  const [region, retry] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
+  const [region, retry, asked] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
   if (context?.error) return <AuthFrame page ref={region}><ErrorState error={context.error} onRetry={retry} label="Session check" /></AuthFrame>;
   if (waiting) return <LoadingState label="session" rows={2} />;
   if (context.data.station) {
-    return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" /></AuthFrame>;
+    return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" titleAs="h1" /></AuthFrame>;
   }
   if (context.data.sessionMode === 'scoped') {
     const { householdId } = context.data;
@@ -92,7 +92,7 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
       if (app && admitted.stepUpApps?.includes(app)) return <VerifiedSignInGate key={admitted.sessionId} session={admitted} methods={methods} />;
       return !app || admitted.apps.includes(app) ? children : <AccessDenied app={app} />;
     }
-    return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods}>{children}</ScopedGate>;
+    return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods} asked={asked}>{children}</ScopedGate>;
   }
   if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail="Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.">
     <a href="/">Available apps</a>
