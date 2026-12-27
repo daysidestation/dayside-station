@@ -7,11 +7,18 @@ import {
 } from './lib/queueOpRegistry.js';
 
 let transport;
+let mediaAccess = null;
 vi.mock('./components/SinglePlayer.jsx', () => ({
-  SinglePlayer: ({ contentId, onController, volume, shader }) => {
+  SinglePlayer: ({ contentId, onController, onRegisterMediaAccess, volume, shader }) => {
     React.useEffect(() => {
       onController?.(transport);
     }, [onController]);
+    // A renderer opens once its item's info has arrived, after the Player has settled on the item.
+    React.useEffect(() => {
+      if (!mediaAccess) return undefined;
+      const opened = setTimeout(() => onRegisterMediaAccess?.(mediaAccess));
+      return () => clearTimeout(opened);
+    }, [contentId, onRegisterMediaAccess]);
     return <div data-testid="single-player" data-content-id={contentId} data-volume={volume} data-shader={shader} />;
   },
 }));
@@ -342,6 +349,21 @@ describe('Player queue-op ownership integration', () => {
 
     await act(async () => held.resolve(playDescriptor('plex:pending')));
     expect(ref.current.getNowPlaying().item.contentId).toBe('plex:current');
+  });
+
+  it('closes an open document on Stop, which has no stopped state to wait in, and not when something else opens', async () => {
+    const closeDocument = vi.fn(() => true);
+    mediaAccess = { getReading: () => null, closeDocument };
+    try {
+      render(<Player play={[{ contentId: 'plex:magazine' }]} />);
+      await screen.findByTestId('single-player');
+      await dispatchQueueOp({ op: 'play-now', contentId: 'plex:next', clearRest: true });
+      await waitFor(() => expect(screen.getByTestId('single-player').dataset.contentId).toBe('plex:next'));
+      expect(closeDocument).not.toHaveBeenCalled();
+      await act(() => new Promise(resolve => { setTimeout(resolve, 20); }));
+      await dispatchQueueOp({ op: 'stop', commandId: 'stop-doc' });
+      expect(closeDocument).toHaveBeenCalledTimes(1);
+    } finally { mediaAccess = null; }
   });
 
   it('stops the foreground owner while retaining its queue', async () => {

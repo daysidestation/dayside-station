@@ -160,7 +160,8 @@ function ReaderPlaceholder({ contentId }) {
  *
  * Its place is saved as its pages turn. While it is open it takes the screen receiver's `reading:command`
  * from the ActionBus and answers `reading:handled` with what the reader did. It hands the Player its place
- * (`getReading`), which the session bridge publishes as the snapshot's `reading`.
+ * (`getReading`), which the session bridge publishes as the snapshot's `reading`, and its way out
+ * (`closeDocument`): a Stop closes a document.
  */
 function SavedDocument({ onRegisterMediaAccess, ...props }) {
   const savePlace = useSavedPlace(props.contentId);
@@ -182,7 +183,7 @@ function SavedDocument({ onRegisterMediaAccess, ...props }) {
 
   useEffect(() => {
     if (typeof onRegisterMediaAccess !== 'function') return undefined;
-    onRegisterMediaAccess({ getReading: () => place.current });
+    onRegisterMediaAccess({ getReading: () => place.current, closeDocument: () => control.current?.({ action: 'close' }) === true });
     return () => onRegisterMediaAccess({});
   }, [onRegisterMediaAccess]);
 
