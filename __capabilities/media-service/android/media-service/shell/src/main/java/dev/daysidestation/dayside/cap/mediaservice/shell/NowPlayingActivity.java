@@ -7893,7 +7893,7 @@ public class NowPlayingActivity extends Activity {
         if (controlZone == null) return;
         boolean here = remote() && zoneOnPage();
         DeviceSurface.Controls controls = zoneControls();
-        int[] vis = DeviceSurface.faces(here && controls.pad, padShown, here && controls.reading.any(), readingUp());
+        int[] vis = DeviceSurface.faces(here && controls.pad, padShown, here && (controls.reading.any() || readingUp()), readingUp());
         boolean document = readingWant != -1 && (readingWant == View.VISIBLE) != (vis[2] == View.VISIBLE);
         playerWant = fade(playerFace, playerWant, vis[0], animate || document);
         padWant = fade(pad, padWant, vis[1], animate || document);

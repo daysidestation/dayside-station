@@ -503,7 +503,7 @@ public class DeviceSurfaceTest {
         assertFalse("never a key the screen does not take", screen("{\"reading\":[\"turn\"]}").forDocument(open).reading.zoom);
         assertTrue("a document that does not say keeps the screen's own", screen(null).forDocument(reading(READING_SNAP)).reading.close);
         DeviceSurface.Reading fixed = reading("{\"reading\":{\"page\":4,\"actions\":[\"move\"]}}");
-        assertEquals("nothing to press: no reading face", DeviceSurface.Face.PLAYER, DeviceSurface.face(screen(null).forDocument(fixed), false, fixed));
+        assertEquals("nothing to press: the page is still shown", DeviceSurface.Face.READING, DeviceSurface.face(screen(null).forDocument(fixed), false, fixed));
     }
 
     @Test public void theFitKeyNamesTheFitItGoesTo() throws Exception {
