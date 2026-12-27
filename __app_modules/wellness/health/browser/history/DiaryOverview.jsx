@@ -18,7 +18,7 @@ const DiaryChart = lazy(() => import('./DiaryCharts.jsx'));
 function Trend({ metric, onInspect, title, value, detail, note, busy, footer, children }) {
   const id = useId();
   return (
-    <UnstyledButton className="health-diary-overview__trend" aria-label={`Inspect ${metric === 'balance' ? 'deficit' : metric}`}
+    <UnstyledButton className="health-diary-overview__trend" data-metric={metric} aria-label={`Inspect ${metric === 'balance' ? 'deficit' : metric}`}
       aria-describedby={id} aria-busy={busy} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
       <span id={id}>
         <span className="health-trend-heading"><span>{title}</span><strong>{value}</strong></span>

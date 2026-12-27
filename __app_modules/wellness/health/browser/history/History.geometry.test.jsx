@@ -20,8 +20,16 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     const workouts = await page.locator('.health-workouts').boundingBox();
     expect(await page.locator('.health-exercise-trend__bars span').count()).toBe(30);
     if (width >= 960) {
-      expect(Math.abs(budget.width - 2 * workouts.width)).toBeLessThan(1);
-      expect(workouts.y).toBe(budget.y);
+      const box = selector => page.locator(selector).boundingBox();
+      const weight = await box('[data-metric="weight"]');
+      const deficit = await box('[data-metric="balance"]');
+      const dates = await box('.health-weekstrip');
+      expect(deficit.x).toBeLessThan(dates.x);
+      expect(dates.x).toBeLessThan(budget.x);
+      expect(weight.x).toBe(deficit.x);
+      expect(Math.abs((weight.x + weight.width) - (dates.x + dates.width))).toBeLessThan(1);
+      expect(Math.abs(weight.y - workouts.y)).toBeLessThan(1);
+      expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
     } else {
       expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
     }
@@ -31,7 +39,7 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     expect(await page.getByRole('group', { name: 'Daily allowances' }).isVisible()).toBe(true);
     expect(await page.getByRole('button', { name: /inspect weight/i }).count()).toBe(1);
     const plots = await page.locator('.health-trend-plot').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
-    expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
+    if (width < 960) expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
     const surplus = week.getByText('−2300', { exact: true });
     await surplus.waitFor();
     expect(await surplus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
