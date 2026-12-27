@@ -237,6 +237,7 @@ export class WakeAndLoadService {
    * @param {Object} [options]
    * @param {string} [options.dispatchId] - Correlator surfaced on every wake-progress event.
    *   If omitted, a UUID is generated and shared across all events for this run.
+   * @param {boolean} [options.keepVolume] - Leave the device's volume where it is: no default level is set.
    * @param {Object} [options.adoptSnapshot] - If present, run the wake steps but replace
    *   the final `load` step with an `adopt-snapshot` command dispatched via
    *   SessionControlService (Hand Off / §4.7). Skips transcode prewarm.
@@ -582,7 +583,7 @@ export class WakeAndLoadService {
     if (stopIfCancelled('verify')) return result;
 
     // --- Step 3: Set Volume ---
-    const volumeLevel = query.volume != null ? Number(query.volume) : device.defaultVolume;
+    const volumeLevel = options.keepVolume ? null : query.volume != null ? Number(query.volume) : device.defaultVolume;
 
     if (volumeLevel != null && device.hasCapability('volume')) {
       this.#emitProgress(deviceId, dispatchId, 'volume', 'running');
@@ -606,7 +607,7 @@ export class WakeAndLoadService {
       this.#logger.debug?.('wake-and-load.volume.skipped', {
         deviceId,
         dispatchId,
-        reason: volumeLevel == null ? 'no_volume_param' : 'no_volume_capability'
+        reason: options.keepVolume ? 'kept' : volumeLevel == null ? 'no_volume_param' : 'no_volume_capability'
       });
     }
 

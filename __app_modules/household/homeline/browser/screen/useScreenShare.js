@@ -16,7 +16,8 @@ import { inChargeNow } from './inCharge.mjs';
 export const OPEN_TIMEOUT_MS = 75_000;
 /** A home network carries this easily; Chrome's own limit blurs moving pictures. */
 const MAX_BITRATE = 12_000_000;
-const CAPTURE = { video: { frameRate: { ideal: 30 } }, audio: true };
+/** No household screen shows more than this, and a larger picture is too much for the computer to send. */
+const CAPTURE = { video: { frameRate: { ideal: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: true };
 
 const problemOf = error => ({
   409: 'That screen is already in use. Stop what is being shared or the call on it, then try again.',
@@ -124,6 +125,8 @@ export function useScreenShare() {
         const parameters = sender.getParameters();
         if (!parameters.encodings?.length) continue;
         parameters.encodings[0].maxBitrate = MAX_BITRATE;
+        // Text must stay readable: a busy computer sends fewer pictures, never smaller ones.
+        parameters.degradationPreference = 'maintain-resolution';
         sender.setParameters(parameters).catch(error => logger.warn('screen-share.bitrate', { reason: error.message }));
       }
       rebuilt.current = null;
