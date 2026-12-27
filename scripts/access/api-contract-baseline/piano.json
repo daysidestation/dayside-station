@@ -37,6 +37,8 @@
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/effect-audit/:runId/clip/:label","variant":"","operationId":"piano.piano.effect.audit.runId.clip.label.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/effect-audit/:runId/manifest","variant":"","operationId":"piano.piano.effect.audit.runId.manifest.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/mash-notify","variant":"","operationId":"piano.piano.mash.notify.post"},
+      {"surfaceId":"http.piano","channel":"http","operation":"DELETE /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.delete"},
+      {"surfaceId":"http.piano","channel":"http","operation":"PUT /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.put"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/pieces/:number","variant":"","operationId":"piano.piano.room.recordings.id.pieces.number.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/finish","variant":"","operationId":"piano.piano.room.recordings.id.finish.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"PATCH /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.room.recordings.id.patch"}
@@ -193,6 +195,8 @@
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/lessons/:collection/:id","variant":"","operationId":"piano.piano.lessons.collection.id.head"},
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/loop-manifest","variant":"","operationId":"piano.piano.loop.manifest.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/loop-manifest","variant":"","operationId":"piano.piano.loop.manifest.head"},
+      {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.get"},
+      {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/paired-practice","variant":"","operationId":"piano.piano.paired.practice.head"},
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/programs","variant":"","operationId":"piano.piano.programs.get"},
       {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/programs","variant":"","operationId":"piano.piano.programs.head"},
       {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/programs/:programId","variant":"","operationId":"piano.piano.programs.programId.get"},

@@ -1,3 +1,5 @@
+import { PairedPractice } from './application/PairedPractice.mjs';
+import { PairedPracticeStore } from './adapters/PairedPracticeStore.mjs';
 import {YamlComposerSongStore as ComposerSongStore} from './adapters/persistence/yaml/YamlComposerSongStore.mjs';
 import {YamlPianoGameBudgetStore} from './adapters/persistence/YamlPianoGameBudgetStore.mjs';
 import {getCurriculumIndex,mergeSeason,configureCurriculumDir,curriculumDirFor} from './adapters/plex-curriculum/CurriculumIndex.mjs';
@@ -31,7 +33,7 @@ import { NodeCommandRunner } from '#adapters/process/NodeCommandRunner.mjs';
 import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
 /** Installed Piano assembly; callers supply cross-product contracts explicitly. */
-export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, moodDecisionGateway = null, onEvidenceChanged = null, sendMashNotice = null, installedLibrary = null}) {
+export async function createPianoModule({practiceAuthority, pianoStation, configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, moodDecisionGateway = null, onEvidenceChanged = null, sendMashNotice = null, installedLibrary = null}) {
   const pianoStudioDatastore = new YamlPianoStudioDatastore({
     configService,
     userService,
@@ -242,7 +244,15 @@ export async function createPianoModule({configService, userService, rootLogger,
     logger: roomRecordingsLogger,
   }) : null;
   roomRecordings?.resume().catch((error) => roomRecordingsLogger.error?.('piano.room-recording.resume-failed', { error: error.message }));
+  const pairedPractice = practiceAuthority && new PairedPractice({
+    current: practiceAuthority.current,
+    contactFor: practiceAuthority.contactFor,
+    store: new PairedPracticeStore({ root: configService.getHouseholdPath('piano/paired-practice', householdId) }),
+    isLearner: learnerId => pianoStudioDatastore.getRoster().some(user => user.id === learnerId),
+    studyDay: () => schoolPianoChallengeCompletionService.studyDay(),
+  });
   const router = createPianoRouter({
+    pairedPractice, pianoStation, pairFor: practiceAuthority?.pairFor,
     roomRecordings,
     displayConfig: id => pianoConfigProjection.display(id),
     pianoContainer,

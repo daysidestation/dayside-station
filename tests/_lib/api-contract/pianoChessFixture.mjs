@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { expect, onTestFinished } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { ActivitySeats, HouseholdDelegation, PeopleDirectory } from '../../../__capabilities/household-identity/server/public.mjs';
 import { ActivityReceipts } from '../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
@@ -39,7 +39,7 @@ export const pianoPrefix = '/api/v1/piano';
 export const gamesPrefix = '/api/v1/piano-games';
 export const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-export async function pianoChessFixture() {
+export async function pianoChessFixture({ pairedPractice } = {}) {
   const catalog = new ActionCatalog([]);
   const member = { householdId: 'home', personId: 'player', storageKey: 'player', accountId: 'account',
     ageClass: 'adult', roles: ['member'], active: true };
@@ -170,7 +170,7 @@ export async function pianoChessFixture() {
       });
       chess.use('/live', createLiveChessRouter({ liveChess, logger }));
       app.use('/api/v1/admin/sheet-music', createAdminSheetMusicRouter({ logger, service: sheetMusic }));
-      app.use(pianoPrefix, createPianoRouter({ roomRecordings, pianoContainer: { studioDatastore, composerSongStore: {} },
+      app.use(pianoPrefix, createPianoRouter({ pairedPractice, pianoStation: pianoStationResolver(), roomRecordings, pianoContainer: { studioDatastore, composerSongStore: {} },
         producerRecords, idFactory: () => 'loop-1', logger, pianoLearnCoachService: coach, pianoAttemptStore,
         pianoSpeakerRepair: { start: device => { repairCalls.push(device); return { ok: true, episode: { phase: 'recovering' } }; },
           state: () => ({ ok: true, phase: 'recovering' }) } }));
@@ -180,7 +180,7 @@ export async function pianoChessFixture() {
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(155);
+  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(159);
   expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(24);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });

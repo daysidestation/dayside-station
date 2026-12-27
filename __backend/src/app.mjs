@@ -429,7 +429,7 @@ import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
 import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
@@ -3243,6 +3243,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog } = await createPianoModule({
+    pianoStation: pianoStationResolver(pairAhead?.pagesScreen),
+    practiceAuthority: {
+      current: authority => screenGrants.current(authority),
+      contactFor: deviceId => screenGrants.contactFor(deviceId),
+      pairFor: screenPairs.answer,
+    },
     configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, PianoConfigProjection,
     legitDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'lesson-legit-notes' }),
     segmentDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'sheetmusic-segments' }),

@@ -120,11 +120,45 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
+export function createPianoRouter({ pairedPractice, pianoStation, pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
   const router = express.Router();
+  const pairedAuthority = async req => {
+    const station = await pianoStation?.(req);
+    if (!station || station.householdId !== req.householdId ||
+        (req.body?.deviceId != null && req.body.deviceId !== station.id) ||
+        (req.body?.householdId != null && req.body.householdId !== station.householdId)) return null;
+    const instanceId = req.get('X-Piano-Instance');
+    const generation = req.get('X-Piano-Generation');
+    const sessionId = req.get('X-Piano-Session');
+    return instanceId && generation && sessionId
+      ? { householdId: station.householdId, deviceId: station.id, instanceId, generation, sessionId } : null;
+  };
+  const pairedRoute = handler => asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const authority = await pairedAuthority(req);
+    if (!authority || !pairedPractice) return res.sendStatus(403);
+    try {
+      return await handler(req, res, authority);
+    } catch (error) {
+      if (![400, 403, 409].includes(error.status)) throw error;
+      logger.warn?.('piano.paired-practice.rejected', { generation: authority.generation,
+        sessionId: authority.sessionId, deviceId: authority.deviceId, reason: error.message });
+      return res.status(error.status).json({ error: error.message });
+    }
+  });
+  router.get('/paired-practice', pairedRoute(async (_req, res, a) => res.json(await pairedPractice.snapshot(a))));
+  router.put('/paired-practice', pairedRoute(async (req, res, a) => {
+    await pairedPractice.save(a, req.body);
+    return res.sendStatus(204);
+  }));
+  router.delete('/paired-practice', pairedRoute(async (req, res, a) => {
+    if (!Number.isSafeInteger(req.body?.sequence)) return res.sendStatus(400);
+    await pairedPractice.clear(a, req.body.sequence);
+    return res.sendStatus(204);
+  }));
   router.post('/activity', (req, res) => req.recordRoomActivity
     ? req.recordRoomActivity('piano') : res.sendStatus(403));
   router.get('/display-config', (req, res) => {

@@ -7,7 +7,9 @@ import express from 'express';
 import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
-import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
+import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
+import { PairedPractice } from '../../../../__app_modules/learning/piano/server/application/PairedPractice.mjs';
+import { stationIngress, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { createDeviceRouter, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
@@ -209,5 +211,18 @@ it('binds the piano grant to a current station cookie before enforcement', async
   await post('desk').expect(403);
   await post('den', { Origin: 'https://elsewhere.example' }).expect(403);
   await post('den', { Cookie: '__Host-dayside_station=invalid' }).expect(403);
-  await post('den').expect(200);
+  const { body: grant } = await post('den').expect(200);
+  const pairedPractice = new PairedPractice({
+    current: authority => screenGrants.current(authority), contactFor: id => screenGrants.contactFor(id),
+    store: { load: () => ({ sequence: 0, checkpoint: null }) }, studyDay: () => '2026-12-27',
+  });
+  app.use('/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: () => 'id',
+    pairedPractice, pianoStation: pianoStationResolver(ahead.pagesScreen) }));
+  const get = more => request(app).get('/piano/paired-practice').set({ ...headers, 'X-Piano-Instance': 'page',
+    'X-Piano-Generation': grant.generation, 'X-Piano-Session': grant.sessionId, ...more });
+  expect((await get().expect(200)).body).toMatchObject({ checkpoint: null, sequence: 0 });
+  await get({ Cookie: '', 'X-Dayside-Device': 'fleet:den' }).expect(403);
+  await get({ Origin: 'https://elsewhere.example' }).expect(403);
+  now += 6000;
+  await get().expect(409);
 });
