@@ -361,6 +361,18 @@ describe('list-change listeners and degraded reads (batch A review)', () => {
     expect((await service.recent({})).degraded).toBe(true);
   });
 
+  it('keeps the title and picture it last knew when a later lookup fails', async () => {
+    let now = 0;
+    const { deps } = build({ records: [P('plex:film', { playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' })] });
+    const service = new HouseholdMediaMemoryService({ ...deps, clock: { now: () => now } });
+    expect((await service.recent({})).items[0].title).toBe('Film');
+    now = 6 * 60_000;
+    deps.contentCatalog.getItem.mockRejectedValue(new Error('catalog lookup timeout'));
+    const later = await service.recent({});
+    expect(later.items[0]).toMatchObject({ title: 'Film', thumbnail: '/t/film' });
+    expect(later.degraded).toBe(true);
+  });
+
   it('carry on says degraded when only the next-episode lookup ran out of time', async () => {
     const { deps } = build({ records: [
       P('plex:11', { playhead: 1400, duration: 1400, lastPlayed: '2026-10-01 18:00:00', completedAt: '2026-10-01 18:00:00' }),
@@ -669,6 +681,21 @@ describe('carry on keeps only plays someone would resume, ranked (Phase 4)', () 
         contentId: 'query:songs', reason: 'resume-parent', title: 'Songs', lastPlayed: '2026-10-01 21:02:00',
         from: { kind: 'query', contentId: 'plex:film#2' },
       });
+    });
+
+    it.each([
+      ['query:tabernacle-songs', ['Tabernacle songs']],
+      ['plex:380500', []],
+      ['youtube:A5dqJqYgR70', []],
+    ])('while the catalog does not answer, %s is never shown as its own name', async (id, titles) => {
+      const { deps } = build({ records: [clip(1)] });
+      const base = deps.contentCatalog.getItem;
+      deps.contentCatalog.getItem = vi.fn(async (r, asked) => { if (asked === id) throw new Error('catalog lookup timeout'); return base(r, asked); });
+      const context = { initiation: 'queue', launchedFrom: { kind: 'query', id, name: null } };
+      const service = new HouseholdMediaMemoryService({ ...deps, playLedger: { plays: vi.fn(async () => [clipRow(1, { context })]) } });
+      const answer = await service.carryOn({});
+      expect(answer.items.map((i) => i.title)).toEqual(titles);
+      expect(answer.degraded).toBe(true);
     });
 
     it('a household rule leaves a device\'s night plays out', async () => {

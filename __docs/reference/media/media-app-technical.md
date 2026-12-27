@@ -780,7 +780,8 @@ The phone uses it to step back on resuming a kept item at home's place
 
 **Response:** `{ "items": [HouseholdEntry], "degraded": false }` — `degraded: true` when a
 catalog lookup ran out of time or failed, so some display fields are missing (not "not found");
-a client may ask again shortly.
+a client may ask again shortly. A title and picture known from an earlier lookup are kept. In Carry on, a list
+the catalog has not named yet is called by the words of its id ("Tabernacle songs"), or left out if the id has none.
 
 **Listened time** (lookup spec §13). `play/log` folds each report into the
 item's `listenedSec`: between two consecutive reports of one session it adds
