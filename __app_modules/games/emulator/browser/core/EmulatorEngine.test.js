@@ -462,6 +462,82 @@ describe('EmulatorEngine claimGamepads', () => {
     expect(instance.controls[1][3].value2).toBe('RIGHT_STICK');
   });
 
+  // The 4.2.3 poller compacts disconnected slots, but dispatches browser indices.
+  // Only disconnected already searches for that index. The other listeners subscript the list.
+  async function compactPads(initial, version = '4.2.3') {
+    const instance = withPads([...initial], ['', '', '', '']);
+    instance.ejs_version = version;
+    const handler = instance.gamepad;
+    const selection = instance.gamepadSelection;
+    const key = pad => pad.id + '_' + pad.index;
+    const input = vi.fn();
+    handler.listeners = {
+      connected: event => { selection[selection.indexOf('')] = key(handler.gamepads[event.gamepadIndex]); },
+      disconnected: event => {
+        const pad = handler.gamepads.find(item => item.index === event.gamepadIndex);
+        selection[selection.indexOf(key(pad))] = '';
+      },
+    };
+    for (const name of ['buttondown', 'buttonup', 'axischanged']) {
+      handler.listeners[name] = event => input(selection.indexOf(key(handler.gamepads[event.gamepadIndex])), name, event);
+    }
+    handler.dispatchEvent = function (name, event) { this.listeners[name](event); };
+    const original = handler.dispatchEvent;
+    const engine = createEmulatorEngine({ load: async () => instance, win: makeFakeWin() });
+    await engine.boot({ mount: '#m', romUrl: 'r', pathtodata: 'd/' });
+    const dispatch = (name, index) => handler.dispatchEvent(name, { gamepadIndex: index, index: 7, value: 1 });
+    const leave = index => {
+      dispatch('disconnected', index);
+      handler.gamepads.splice(handler.gamepads.findIndex(item => item.index === index), 1);
+    };
+    return { engine, input, handler, selection, dispatch, leave, original };
+  }
+
+  it('keeps the second player after the first leaves, then routes a replacement to its own port', async () => {
+    const { engine, input, handler, selection, dispatch, leave } = await compactPads([{ id: 'twin', index: 0 }, { id: 'twin', index: 1 }]);
+    expect(engine.claimGamepads()).toBe(2);
+    leave(0);
+    dispatch('buttondown', 1);
+    dispatch('buttonup', 1);
+    dispatch('axischanged', 1);
+    expect(input.mock.calls.map(([port, name]) => [port, name])).toEqual([[1, 'buttondown'], [1, 'buttonup'], [1, 'axischanged']]);
+    expect(input.mock.calls[0][2]).toMatchObject({ index: 7, value: 1 });
+    expect(engine.claimGamepads()).toBe(0);
+    handler.gamepads.unshift({ id: 'new', index: 0 });
+    dispatch('connected', 0);
+    expect(selection).toEqual(['new_0', 'twin_1', '', '']);
+    leave(1);
+    dispatch('buttondown', 0);
+    expect(input.mock.calls.at(-1)[0]).toBe(0);
+  });
+
+  it('routes a sparse pair by identity even when the wrong array position exists, and ignores stale input', async () => {
+    const { engine, input, handler, selection, dispatch, leave } = await compactPads([{ id: 'a', index: 1 }, { id: 'b', index: 2 }]);
+    engine.claimGamepads();
+    engine.claimGamepads();
+    dispatch('buttondown', 1);
+    dispatch('buttondown', 2);
+    expect(input.mock.calls.map(([port]) => port)).toEqual([0, 1]);
+    leave(1);
+    dispatch('buttonup', 1);
+    dispatch('axischanged', 2);
+    expect(input.mock.calls.map(([port]) => port)).toEqual([0, 1, 1]);
+    leave(2);
+    handler.gamepads.push({ id: 'new', index: 2 });
+    dispatch('connected', 2);
+    expect(selection).toEqual(['new_2', '', '', '']);
+  });
+
+  it('handles a late sparse connection before the first claim and leaves other engine versions alone', async () => {
+    const { handler, dispatch, selection } = await compactPads([]);
+    handler.gamepads.push({ id: 'late', index: 3 });
+    dispatch('connected', 3);
+    expect(selection[0]).toBe('late_3');
+    const other = await compactPads([], 'future');
+    other.engine.claimGamepads();
+    expect(other.handler.dispatchEvent).toBe(other.original);
+  });
+
   it('returns 0 before boot (no instance yet)', () => {
     const engine = createEmulatorEngine({ load: async () => makeFakeInstance(), win: makeFakeWin() });
     expect(engine.claimGamepads()).toBe(0);

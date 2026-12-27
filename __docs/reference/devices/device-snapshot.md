@@ -115,7 +115,7 @@ Each input row requires text `id`, `schema` and safe `label`, positive integer `
 
 Station preserves `activatedAt` across heartbeats for the same ID, schema and playback session. It caps the initial optional time at observation. Optional booleans `focused` and `foreground` guide selection and disappear on output. After filtering, focused non-app activities and foreground playback rank first, focused or foreground `app.running` second, all others third. Newest activation wins ties, then ascending ID. The input primary flag cannot force a win.
 
-[MediaApp](../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx) can discover devices when configuration is empty, then long-polls summaries and assembles detail. Its [activity view](../../../__app_modules/media/media/browser/fleet/ActivityView.jsx) can show Chess and round progress alongside other rows. [Android](../../../__capabilities/media-service/android/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java) uses fleet labels alongside its separate playing read and fetches detail on demand with one retry on conflict. Its [renderer](../../../__capabilities/media-service/android/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/DeviceActivities.java) can show Chess and its phase, preferred progress in summary and other measures in detail.
+[MediaApp](../../../__app_modules/media/media/browser/fleet/FleetProvider.jsx) can discover devices when configuration is empty, then long-polls summaries and assembles detail. Its [activity view](../../../__app_modules/media/media/browser/fleet/ActivityView.jsx) can show Chess and round progress alongside other rows. [Android](../../../__capabilities/media-service/android/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/ScreenRemote.java) uses fleet labels alongside its separate playing read and fetches detail on demand with one retry on conflict. It reads both as the phone's signed-in owner. While a document is open its remote draws only the controls that the screen takes and the document's own `controlTarget` names. Its [renderer](../../../__capabilities/media-service/android/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/DeviceActivities.java) can show Chess and its phase, preferred progress in summary and other measures in detail.
 
 Use a safe label for unknown activity versions and omit unsupported optional contexts. The shared `readSnapshot` normalizer drops invalid known rows and strips unknown payloads. Retain page metadata such as `lastContactAt` separately. With no activity response, revision zero or `contactOnly: true`, MediaApp can use separately authorized legacy playback. Respect any other empty set, including filtered, expired or cleared results.
 
@@ -225,6 +225,8 @@ Each progress object needs a unique text `key`, `kind`, `unit`, `direction`, non
 | `label`, `next` | The part showing and the one after it, such as an article |
 
 `contentId`, `label` and `next` reach only a reader who may see that document.
+
+Every viewer says it in the same words: `1:42 of 4:10`, `Pages 4–5 of 52`, `Photo 3 of 40`, `Measures 4–7 of 52`, `2 of 5 tasks`, `Round 2 of 5`, and `0:32 left` for time counting down. The `progressWords` in [the shared cases](../../../shared/contracts/device-activity/reader-cases.json) hold them.
 
 | Kinds | Unit | Direction | Measure |
 | --- | --- | --- | --- |

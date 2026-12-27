@@ -110,7 +110,8 @@ final class ActivityRows {
             if (v == null || !text(v,"key","kind","direction","unit") || !keys.add(v.optString("key"))
                     || !number(v,"rate",0,false) || !(v.opt("advancing") instanceof Boolean)
                     || (v.optBoolean("advancing") && v.optDouble("rate") == 0)
-                    || !optional(v,"preferred","boolean") || !optional(v,"label","text")
+                    || !optional(v,"preferred","boolean") || !optional(v,"label next contentId","text")
+                    || (v.has("noun") && !oneOf(v,"noun","photo measure verse"))
                     || !optional(v,"sampledAt","count")) return false;
             if (v.optBoolean("preferred") && ++preferred > 1) return false;
             String direction = "up", unit;
@@ -126,14 +127,15 @@ final class ActivityRows {
                 case "allowance": case "countdown": unit = "seconds"; integer = false; direction = "down"; break;
                 case "indeterminate": case "continuous":
                     if (!"none".equals(v.opt("unit")) || !"none".equals(v.opt("direction"))
-                            || v.has("current") || v.has("total")) return false;
+                            || v.has("current") || v.has("total") || v.has("to")) return false;
                     continue;
                 default: return false;
             }
             if (!unit.equals(v.opt("unit")) || !direction.equals(v.opt("direction"))
                     || !number(v,"current",min,integer)
+                    || (v.has("to") && (!number(v,"to",min,integer) || v.optDouble("current") > v.optDouble("to")))
                     || (v.has("total") && (!number(v,"total",min,integer)
-                        || v.optDouble("current") > v.optDouble("total")))) return false;
+                        || v.optDouble(v.has("to") ? "to" : "current") > v.optDouble("total")))) return false;
         }
         return true;
     }
@@ -187,6 +189,8 @@ final class ActivityRows {
             case "outputs": return text(p,"deviceId") && oneOf(p,"kind","audio display") && optional(p,"available","boolean");
             case "controlTarget": return text(p,"activityId") && strings(p.optJSONArray("actions")) && optional(p,"deviceId","text");
             case "origin": return oneOf(p,"kind","local remote scheduled inherited") && optional(p,"dispatchId moveId handoffId","text");
+            case "view": return number(p,"zoom",0,false) && p.optDouble("zoom") > 0
+                    && oneOf(p,"fit","page width") && oneOf(p,"layout","single double");
             case "observation": return oneOf(p,"method","direct inferred unknown") && optional(p,"sampledAt","count");
             case "attention": return text(p,"activityId","reason") && optional(p,"deadline","count") && optional(p,"response","text");
             case "completion": return oneOf(p,"kind","natural loop live indefinite dismissal goal budget");
@@ -212,7 +216,7 @@ final class ActivityRows {
         for (int i=0; i<values.length(); i++) {
             JSONObject c = values.optJSONObject(i);
             if (c == null || !number(c,"version",1,true) || c.optLong("version") != 1
-                    || !oneOf(c,"schema","lifecycle interruption sharedSession producer outputs controlTarget origin observation "
+                    || !oneOf(c,"schema","lifecycle interruption sharedSession producer outputs controlTarget origin view observation "
                             + "attention completion source segment episode audience piano.game emulation party")) continue;
             String schema = c.optString("schema");
             if (!seen.add(schema) && !oneOf(c,"schema","outputs controlTarget attention")) return null;
@@ -258,7 +262,7 @@ final class ActivityRows {
                     && optional(p,"contentId waitingReason","text")
                     && optional(p,"accuracyPercent wordsPerMinute cardsPerMinute","number") && p.optDouble("accuracyPercent",0)<=100; break;
             case "reading.session": valid = text(p,"workId") && optional(p,"chapter verse page","ordinal")
-                    && optional(p,"contentId narrator","text"); break;
+                    && optional(p,"contentId narrator title","text"); break;
             case "supervision.session": valid = oneOf(p,"state","allowed blocked approval-pending checking") && optional(p,"remainingSeconds","number"); break;
             case "navigation.browse": valid = text(p,"collectionId") && optional(p,"depth","ordinal"); break;
             case "call.session": valid = oneOf(p,"phase","ringing negotiating connected degraded reconnecting ended") && optional(p,"audio video","boolean"); break;

@@ -186,8 +186,11 @@ export class WithingsHarvester extends IHarvester {
         return { count: 0, status: 'success' };
       }
 
-      // 3. Save to lifelog
-      await this.#lifelogStore.save(username, 'withings', measurements);
+      // A bounded sync must not erase readings that have aged out of the request.
+      const previous = await this.#lifelogStore.load(username, 'withings');
+      const oldest = measurements.at(-1).time;
+      const older = Array.isArray(previous) ? previous.filter(row => row.time < oldest) : [];
+      await this.#lifelogStore.save(username, 'withings', [...measurements, ...older]);
 
       // 4. Process weight analytics (ALWAYS runs after withings harvest)
       this.#logger.info?.('withings.weight_processor.start', { username });
@@ -368,22 +371,31 @@ export class WithingsHarvester extends IHarvester {
       enddate: enddate.toString(),
     });
 
-    const url = `https://wbsapi.withings.net/measure?action=getmeas&${params.toString()}`;
-    const response = await this.#httpClient.get(url);
-    const data = response.data;
-
-    if (!data?.body?.measuregrps) {
-      return [];
+    // Finish every page before replacing anything on disk. Withings supplies
+    // the next offset, which is not the count of weight records on this page.
+    const groups = [];
+    let offset = 0;
+    while (true) {
+      const url = `https://wbsapi.withings.net/measure?action=getmeas&${params.toString()}`;
+      const { data } = await this.#httpClient.get(url);
+      const body = data?.body;
+      if (!Array.isArray(body?.measuregrps) || Number(data.status || 0) !== 0) {
+        throw new Error('Withings measurement page unavailable');
+      }
+      groups.push(...body.measuregrps);
+      if (!Number(body.more)) break;
+      const next = Number(body.offset);
+      if (!Number.isSafeInteger(next) || next <= offset) throw new Error('Invalid Withings page offset');
+      offset = next;
+      params.set('offset', String(offset));
     }
 
-    // Process measurements by timestamp
     const measurementsByTime = {};
-
-    for (const group of data.body.measuregrps) {
+    for (const group of groups) {
       const timestamp = group.date;
       const date = moment.unix(timestamp).tz(this.#timezone).format('YYYY-MM-DD');
 
-      measurementsByTime[timestamp] = {
+      measurementsByTime[timestamp] ??= {
         time: timestamp,
         date,
       };

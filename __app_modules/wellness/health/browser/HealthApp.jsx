@@ -129,7 +129,7 @@ const HealthShell = ({ userId }) => {
     <AppThemeProvider pack="health" className="health-theme">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
-          <AppChrome title={<span className="health-wordmark">Dayside <strong>Health</strong></span>} mainRef={mainRef}
+          <AppChrome title={<span className="health-wordmark"><img src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>Health</strong></span>} mainRef={mainRef}
             tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,

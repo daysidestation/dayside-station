@@ -125,3 +125,29 @@ it('keeps dated weight and longitudinal data on their original endpoints', async
   await request(app).get('/api/v1/health/weight').expect(200, weight);
   await request(app).get('/api/v1/health/longitudinal').expect(200, longitudinal);
 });
+
+it('routes the weight timeline to the member and rejects impossible dates', async () => {
+  const readWeightTimeline = vi.fn(async () => ({ archive: [], recent: {} }));
+  const app = express();
+  app.use('/api/v1/health', createHealthRouter({
+    healthOperations: { defaultUsername: () => 'member', currentDate: () => '2026-12-26', readWeightTimeline },
+  }));
+  const url = '/api/v1/health/weight?view=timeline';
+  await request(app).get(url + '&through=2024-03-01&from=2002-12-31').expect(200);
+  expect(readWeightTimeline).toHaveBeenCalledWith('member', { through: '2024-03-01', from: '2002-12-31' });
+  await request(app).get(url + '&through=2024-02-31').expect(400);
+  expect(readWeightTimeline).toHaveBeenCalledTimes(1);
+});
+
+it('scopes compressed exercise to the member and rejects future dates', async () => {
+  const readExerciseTimeline = vi.fn(async () => ({ archive: [], recent: [] }));
+  const app = express();
+  app.use('/api/v1/health', createHealthRouter({
+    healthOperations: { defaultUsername: () => 'member', currentDate: () => '2026-12-26', readExerciseTimeline },
+  }));
+  const url = '/api/v1/health/workouts?view=timeline';
+  await request(app).get(url).expect(200);
+  expect(readExerciseTimeline).toHaveBeenCalledWith('member', '2026-12-26');
+  await request(app).get(url + '&through=2026-12-27').expect(400);
+  expect(readExerciseTimeline).toHaveBeenCalledTimes(1);
+});

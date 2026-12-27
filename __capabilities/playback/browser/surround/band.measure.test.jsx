@@ -685,7 +685,9 @@ async function layout(page, css, { width, height, data = EROICA, position = POSI
   // THE FONTS ARE THE MEASUREMENT. If they have not loaded, every number below
   // is the fallback serif's and the spec would pass or fail for the wrong
   // reason — so this is an assertion, not a wait.
-  await page.evaluate(() => document.fonts.ready);
+  // `fonts.ready` alone is settled before the first layout has asked for a face, so ask for both by name.
+  await page.evaluate(() => Promise.all(['600 28px "Cormorant Garamond"', '500 16px "EB Garamond"']
+    .map(face => document.fonts.load(face))).then(() => document.fonts.ready));
   const facesReady = await page.evaluate(() => ({
     display: document.fonts.check('600 28px "Cormorant Garamond"'),
     body: document.fonts.check('500 16px "EB Garamond"'),

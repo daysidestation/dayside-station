@@ -3,7 +3,8 @@ import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
 import { massLabel } from '../../portable/contracts/health/mass.mjs';
-import { at, buildWeightChartOptions, monthBoundaries } from '../progress/weightChart.js';
+import { weightHistoryOptions } from './weightHistory.js';
+import { at, monthBoundaries } from '../progress/weightChart.js';
 
 const tones = { green: 'success', yellow: 'warning', blue: 'info', red: 'danger', neutral: 'text-mid' };
 
@@ -35,12 +36,12 @@ function deficitOptions(rows, tokens) {
   };
 }
 
-export default function DiaryChart({ rows, unit }) {
+export default function DiaryChart({ rows, unit, archive, projection }) {
   const host = useRef(null);
   const tokens = useChartThemeTokens(host);
   const options = useMemo(() => {
     if (!tokens) return null;
-    const base = unit ? buildWeightChartOptions({ entries: rows, unit, tokens }) : deficitOptions(rows, tokens);
+    const base = unit ? weightHistoryOptions(rows, archive, unit, tokens, projection) : deficitOptions(rows, tokens);
     if (!base) return null;
     const first = at(rows[0].date);
     const last = at(rows.at(-1).date);
@@ -49,10 +50,10 @@ export default function DiaryChart({ rows, unit }) {
     for (let t = last - 2 * 86400000; t > first + week * .6; t -= week) ticks.unshift(t);
     return {
       ...base, accessibility: { enabled: false },
-      chart: { ...base.chart, height: null, animation: false, spacing: [6, 1, 1, 4], style: { fontFamily: 'inherit' } },
+      chart: { ...base.chart, height: null, animation: false, spacing: [unit && (archive.length || projection) ? 22 : 6, 1, 1, 4], style: { fontFamily: 'inherit' } },
       legend: { enabled: false },
       plotOptions: { ...base.plotOptions, series: { animation: false } },
-      xAxis: {
+      xAxis: unit ? base.xAxis : {
         ...base.xAxis, min: first, max: last, tickPositions: ticks,
         gridLineWidth: 1, gridLineColor: 'var(--health-rule)', lineColor: tokens.textMid,
         tickLength: 0, crosshair: { color: tokens.textMid },
@@ -66,7 +67,7 @@ export default function DiaryChart({ rows, unit }) {
           ...(unit && { format: '{value}\u00a0' + massLabel(unit, { plural: true }) }),
         },
       },
-      responsive: { rules: [{
+      responsive: unit ? base.responsive : { rules: [{
         condition: { maxWidth: 260 },
         chartOptions: {
           xAxis: { tickPositions: [ticks[1], ticks.at(-1)], labels: { rotation: 0, style: { fontSize: '10px' } } },
@@ -75,7 +76,7 @@ export default function DiaryChart({ rows, unit }) {
         },
       }] },
     };
-  }, [rows, unit, tokens]);
+  }, [rows, unit, tokens, archive, projection]);
   return <span ref={host} className="health-diary-chart" aria-hidden="true">
     {options && <HighchartsReact containerProps={{ style: { width: '100%', height: '100%' } }} highcharts={Highcharts} options={options} />}
   </span>;
