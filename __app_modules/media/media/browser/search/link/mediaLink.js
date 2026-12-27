@@ -44,7 +44,7 @@ export default {
           onStatus('Sending…');
           if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });
           else if (!(await playLinkOn(url, target, ...(Object.keys(besides).length ? [besides] : [])))?.ok)
-            return { ok: false, message: 'This link could not be played. Check the screen and try again.' };
+            return { ok: false, message: `${name} did not start this. Check that screen, then try again.` };
           return { ok: true, message: `${DONE[action]} ${name}` };
         },
       })),

@@ -38,7 +38,7 @@ menu instead. The extension stores the station's address, your menu choices and 
 
 ### Share your screen
 
-**Share your screen instead** opens `/share/screen` in a small window of its own. Pick a household screen, then a tab,
+The screen button beside the page's name, **Share your screen**, opens `/share/screen` in a small window of its own. Pick a household screen, then a tab,
 a window or the whole screen in the browser's own question. The picture goes straight from the computer to that screen
 over the home network, for as long as the window is open. Closing it, **Stop sharing**, the browser's own stop bar and
 Back on the screen all end it. It uses a [Home Line lease](../call/README.md#a-shared-screen). The extension needs no
