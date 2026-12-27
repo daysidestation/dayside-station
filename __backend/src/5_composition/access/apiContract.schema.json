@@ -32,6 +32,7 @@
       "required": ["id", "serviceId", "resourceType", "scope", "defaultRoles", "sensitive", "resolver", "effects"],
       "properties": {
         "id": {"$ref": "#/definitions/id"},
+        "label": {"type": "string", "minLength": 3, "maxLength": 60},
         "serviceId": {"$ref": "#/definitions/id"},
         "browserEntryOwners": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},
         "sharedWith": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/ownerPath"}},

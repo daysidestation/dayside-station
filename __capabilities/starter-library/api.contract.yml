@@ -3,9 +3,9 @@
 version: 1
 owner: __capabilities/starter-library
 permissions:
-- {"id": "starter-library.read", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
-- {"id": "admin.starter-library.read", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
-- {"id": "admin.starter-library.write", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "starter-library.read", "label": "Open the installed starter library", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
+- {"id": "admin.starter-library.read", "label": "See starter library packs to install", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.starter-library.write", "label": "Install, turn off or roll back starter packs", "serviceId": "starter-library", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations: []
 operationGroups:
 - defaults:

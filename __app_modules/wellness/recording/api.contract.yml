@@ -9,8 +9,8 @@ components:
     RecordingUnavailable: {"type":"object","properties":{"code":{"const":"recording_unavailable"}},"required":["code"]}
     RecordingInputUnavailable: {"type":"object","properties":{"code":{"const":"recording_handback_input_unavailable"},"receivers":{"type":"array","items":{"type":"string"}}},"required":["code","receivers"]}
 permissions:
-- {"id": "admin.recording.read", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
-- {"id": "admin.recording.write", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.recording.read", "label": "See what can be filmed and the current take", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.recording.write", "label": "Film a take, borrowing sensors and a screen", "serviceId": "recording", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations:
 - surfaceId: http.recording
   channel: http
