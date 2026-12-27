@@ -7,17 +7,16 @@ import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
-import { nowPlaying } from './deviceRegistry.mjs';
 
 /** `android` is only asked for when a command is sent, so it may be built later than this. */
-export function createDeviceCommands({ reports, configService, readScreen, android, logger }) {
+export function createDeviceCommands({ reports, configService, readNow, android, logger }) {
   const sink = configService.get?.('logging.remoteSink');
   const base = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const unread = async () => { throw new Error('The log store is not set up'); };
   return new DeviceCommandService({ reports, logger,
     isRemote: id => configService.getDeviceConfig?.(id)?.content_control?.provider === 'dayside-android',
     remote: { performAction: (...args) => android().performAction(...args), getScreenshot: id => android().getScreenshot(id) },
-    nowPlaying: id => nowPlaying(readScreen(id)),
+    nowPlaying: readNow,
     lastUse: base ? createDeviceUseLog(createLogStoreQuery({ baseUrl: base, timeoutMs: 5_000 })) : unread });
 }
 

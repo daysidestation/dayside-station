@@ -12,7 +12,7 @@ const at = new Date().toISOString();
 const device = (id, name, more = {}) => ({ id, name, type: 'shield-tv', place: null, icon: null, via: null, now: null, usedAt: [], bootedAt: null,
   vitals: {}, sources: [id], connection: { state: 'connected', lastSeenAt: at, detail: '' }, software: { state: 'none', build: null }, ...more });
 const devices = [
-  device('red', 'Red headset', { type: 'speaker', now: { state: 'playing', title: 'Guitar Medley', image: null, position: 145, duration: 406 } }),
+  device('red', 'Red headset', { type: 'speaker', now: { state: 'playing', title: 'Guitar Medley', image: null, progress: { kind: 'elapsed', unit: 'seconds', current: 145, total: 406 } } }),
   device('panel', 'Kitchen panel', { type: 'display', connection: { state: 'not-heard', lastSeenAt: '2026-08-23T12:00:00Z', detail: 'wakes every 15 min' } }),
   device('tablet', 'Game tablet', { type: 'android-tablet' }),
 ];

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createDeviceRegistry } from './deviceRegistry.mjs';
+import { createDeviceRegistry, nowOn } from './deviceRegistry.mjs';
 
 const bus = { onClientMessage() {}, onClientDisconnection() {} };
 const household = (files) => ({ household: { write: () => {}, read: (a) => { if (a in files) return files[a]; const e = new Error('nope'); e.code = 'ENOENT'; throw e; } } });
@@ -35,8 +35,8 @@ describe('device registry sources', () => {
     const readAndroidStatus = vi.fn(async () => ({ summary: { appVersion: '2026.1.1', batteryLevel: 80, plugged: true, storageFree: 1, storageTotal: 4 } }));
     const fleet = createDeviceRegistry({
       eventBus: bus, readAndroidStatus, isPhonePresent: () => true,
-      readScreen: (id) => (id === 'den-tv' ? { online: true, lastSeenAt: '2026-01-01T00:00:00.000Z',
-        snapshot: { state: 'playing', position: 5, currentItem: { title: 'A film', duration: 60 } } } : null),
+      readScreen: (id) => (id === 'den-tv' ? { online: true, lastSeenAt: '2026-01-01T00:00:00.000Z' } : null),
+      readNow: (id) => (id === 'den-tv' ? { state: 'playing', title: 'A film', image: null, progress: null } : null),
       playbackHubContainer: { broadcaster: { getLastSnapshot: () => ({ fetchedAt: new Date(), devices: [
         { color: 'red', status_code: 'absent', status: 'Speaker off or out of range' }, { color: 'blue', status_code: 'playing', status: 'Playing' }] }) } },
       dataService: household({
@@ -51,7 +51,7 @@ describe('device registry sources', () => {
     });
     const by = Object.fromEntries((await fleet.devices()).devices.map((d) => [d.id, d]));
     expect(by['den-tv']).toMatchObject({ connection: { state: 'connected' }, software: { state: 'none' },
-      now: { state: 'playing', title: 'A film', image: null, position: 5, duration: 60 } });
+      now: { state: 'playing', title: 'A film', image: null, progress: null } });
     expect(by.phone).toMatchObject({ connection: { state: 'connected' }, software: { state: 'unknown' } });
     expect(by['wall-tablet']).toMatchObject({ software: { state: 'behind', build: { version: '2026.1.1' } },
       vitals: { batteryPercent: 80, charging: true, diskPercent: 75 } });
@@ -63,6 +63,20 @@ describe('device registry sources', () => {
     await fleet.devices();
     expect(readAndroidStatus).toHaveBeenCalledTimes(1);
     expect((await fleet.status()).members.map((m) => m.id)).not.toContain('speaker-blue');
+  });
+
+  it('says what is on from the shared activity record, and leaves out what is personal', () => {
+    const asked = [];
+    const service = activities => ({ summary: (id, reader) => { asked.push([id, reader]); return { activities }; } });
+    const pages = { kind: 'pages', unit: 'pages', current: 4, total: 52, to: 5 };
+    expect(nowOn(service([{ schema: 'reading.session', label: 'Reading', payload: { title: 'A magazine' }, progress: [pages] }]), 'den-tv'))
+      .toEqual({ state: 'showing', title: 'A magazine', image: null, progress: pages });
+    const film = state => service([{ schema: 'media.playback', label: 'A film', payload: { state, currentItem: { title: 'A film', thumbnail: '/a.jpg' } } }]);
+    expect(nowOn(film('buffering'), 'den-tv')).toEqual({ state: 'playing', title: 'A film', image: '/a.jpg', progress: null });
+    expect(nowOn(film('ended'), 'den-tv')).toBeNull();
+    expect(nowOn(service([]), 'den-tv')).toBeNull();
+    const [id, reader] = asked[0];
+    expect([id, reader.canView({}, { privacy: 'household' }), reader.canView({}, { privacy: 'personal' })]).toEqual(['den-tv', true, false]);
   });
 
   describe('a board polled over HTTP', () => {
