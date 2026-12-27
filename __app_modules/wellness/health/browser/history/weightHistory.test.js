@@ -85,10 +85,10 @@ it('centers both scales at the same adjusted weight and includes the projection 
   expect(recent.min).toBeLessThan(projection.value);
   expect(series[5].yAxis).toBe(1);
   expect(series[5].data.at(-1)).toEqual([90, 171]);
-  expect(series[0].data[0]).toEqual([90, 171]);
+  expect(series[0].data[0]).toEqual([106, 171]);
   expect(series[4].data.at(-1).y).toBe(158);
   for (const axis of yAxis) expect((171 - axis.min) / (axis.max - axis.min)).toBeCloseTo(.5);
-  expect(xAxis.plotBands.some(band => band.label.text.includes('× scale'))).toBe(true);
+  expect(xAxis.plotBands.some(band => band.label.text.endsWith('×'))).toBe(true);
 });
 
 it('uses a single scale when no reliable join exists or the recent range is wider', () => {
@@ -127,3 +127,34 @@ it('shows a compact trend tooltip and compares consecutive days only', () => {
   expect(tip(0)).not.toMatch(/[↑↓]/)
   expect(tooltip.formatter.call(series[4].data[0])).toContain('152.0–180.0 lb')
 })
+
+it('bridges the blank scale break with the shared trend and two matching range limits', () => {
+  const { chart, yAxis, xAxis, series } = weightHistoryOptions(rows, archive, 'lb', {}, null, true);
+  const left = series[5].data.at(-1)[0];
+  const right = series[0].data[0][0];
+  expect(right).toBeGreaterThan(left);
+  expect(xAxis.lineWidth).toBe(0);
+  for (const x of [...xAxis.tickPositions, ...xAxis.plotLines.map(line => line.value)]) {
+    expect(x <= left || x >= right).toBe(true);
+  }
+  const [recent, history] = yAxis.map(axis => ({
+    ...axis, toPixels: value => 100 * (axis.max - value) / (axis.max - axis.min),
+  }));
+  const paths = {};
+  const zoomGuide = {
+    trend: { attr: ({ d }) => { paths.trend = d; } },
+    bounds: { attr: ({ d }) => { paths.bounds = d; } },
+  };
+  for (const width of [800, 500]) {
+    const start = width * parseFloat(history.width) / 100;
+    const end = width * parseFloat(recent.left) / 100;
+    expect(end - start).toBeCloseTo(width * (right - left) / xAxis.max);
+    chart.events.render.call({ yAxis: [{ ...recent, left: end }, { ...history, left: 0, width: start }],
+      series: [{ color: 'blue' }], zoomGuide });
+    expect(paths.bounds).toEqual([
+      ['M', start, history.toPixels(recent.min)], ['L', end, 100],
+      ['M', start, history.toPixels(recent.max)], ['L', end, 0],
+    ]);
+    expect(paths.trend).toEqual([['M', start, 50], ['L', end, 50]]);
+  }
+});

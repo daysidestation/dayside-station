@@ -18,7 +18,7 @@ export function projectWeight(rows) {
 
 // Preserve the exact shared midpoint. Tick marks belong to each half's
 // own scale and need not coincide with the (usually fractional) midpoint.
-function centeredAxes(base, archiveValues, anchor, unit, tokens, projection, splitPercent) {
+function centeredAxes(base, archiveValues, anchor, unit, tokens, projection) {
   const radius = values => Math.max(1, ...values.filter(Number.isFinite).map(y => Math.abs(y - anchor))) * 1.06;
   const history = radius(archiveValues);
   const recent = radius([...base.series.flatMap(series => series.data.map(([, y]) => y)), projection?.value]);
@@ -33,14 +33,33 @@ function centeredAxes(base, archiveValues, anchor, unit, tokens, projection, spl
     for (let y = Math.ceil(min / step) * step; y <= max; y += step) ticks.push(y);
     return {
       opposite: i === 0, title: { text: null }, offset: 0,
-      left: i === 0 ? splitPercent + '%' : '0%',
-      width: (i === 0 ? 100 - splitPercent : splitPercent) + '%',
       min, max, tickPositions: ticks, startOnTick: false, endOnTick: false, allowDecimals: false,
       gridLineWidth: 1, gridLineColor: 'var(--health-grid)',
       labels: { x: i === 0 ? 5 : -5, format: '{value} ' + massLabel(unit, { plural: true }),
         style: { color: tokens.textMid, fontSize: '11px' } },
     };
   });
+}
+
+// Reserve a strip with no observations or grid lines. Its narrow end
+// spans exactly the weights visible on the magnified axis.
+function drawZoomGuide() {
+  const [recent, history] = this.yAxis;
+  const left = history.left + history.width;
+  const right = recent.left;
+  const center = recent.toPixels((recent.min + recent.max) / 2);
+  if (!this.zoomGuide) {
+    const group = this.renderer.g('weight-zoom').attr({ zIndex: 2, 'aria-hidden': true })
+      .css({ pointerEvents: 'none' }).add();
+    this.zoomGuide = {
+      bounds: this.renderer.path().attr({ stroke: 'var(--health-label)', 'stroke-width': 1, opacity: .7 }).add(group),
+      trend: this.renderer.path().attr({ 'stroke-width': 2 }).add(group),
+    };
+  }
+  this.zoomGuide.bounds.attr({ d: [recent.min, recent.max].flatMap(value => [
+    ['M', left, history.toPixels(value)], ['L', right, recent.toPixels(value)],
+  ]) });
+  this.zoomGuide.trend.attr({ stroke: this.series[0].color, d: [['M', left, center], ['L', right, center]] });
 }
 
 const tooltipDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -69,7 +88,6 @@ function weightTooltip(point, rows, split, suffix) {
 }
 
 export function weightHistoryOptions(rows, archive, unit, tokens, projection = null, zoomRecent = false) {
-  const { xAxis, split, step, dayX, tickPositions } = historyScale(rows, archive, tokens, projection?.date);
   const ranges = [];
   const means = [];
   const area = [];
@@ -87,7 +105,14 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     }
     previous = i;
   });
-  const scale = [];
+  const scale = archive.filter(p => p.days).flatMap(p => [fromPounds(p.low, unit), fromPounds(p.high, unit)]);
+  const base = buildWeightChartOptions({ entries: rows, tokens, unit, windowDays: 90, scale: projection ? [...scale, projection.value] : scale });
+  if (!base) return null;
+  const anchor = rows[0].avg;
+  const axes = zoomRecent && archive.at(-1)?.days && Number.isFinite(anchor)
+    ? centeredAxes(base, scale, anchor, unit, tokens, projection) : null;
+  const gap = axes ? 16 : 0;
+  const { xAxis, split, step, dayX, tickPositions } = historyScale(rows, archive, tokens, projection?.date, gap);
   archive.forEach((period, i) => {
     const x = (i + .5) * step;
     if (!period.days) {
@@ -109,22 +134,23 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     if (!archive[i + 1]?.days && !joined.has(i + 1)) area.push([(i + 1) * step, mean]);
     const low = fromPounds(period.low, unit);
     const high = fromPounds(period.high, unit);
-    scale.push(low, high);
     if (high > low) ranges.push([x, low], [x, high], [x, null]);
     means.push({ x, y: mean, custom: { ...period, low, high } });
   });
-  const base = buildWeightChartOptions({ entries: rows, tokens, unit, windowDays: 90, scale: projection ? [...scale, projection.value] : scale });
-  if (!base) return null;
-  const anchor = rows[0].avg;
-  const axes = zoomRecent && archive.at(-1)?.days && Number.isFinite(anchor)
-    ? centeredAxes(base, scale, anchor, unit, tokens, projection, 100 * split / xAxis.max) : null;
   if (axes) {
-    // Only the fill meets the adjusted line. The last historical dot stays
-    // at its measured mean, with no invented weigh-in at the boundary.
-    area.at(-1)[1] = anchor;
-    const dailyBand = xAxis.plotBands.find(band => band.from === split);
+    // Only the trend crosses the break. Keep data, fills and hit targets
+    // inside the two panes, with no invented measurement at the join.
+    area[area.length - 1] = [split - gap, anchor];
+    const percent = x => 100 * x / xAxis.max + '%';
+    Object.assign(axes[0], { left: percent(split), width: percent(xAxis.max - split) });
+    Object.assign(axes[1], { left: '0%', width: percent(split - gap) });
     const magnification = (axes[1].max - anchor) / (axes[0].max - anchor);
-    if (dailyBand) dailyBand.label.text = 'Last 90 days · ' + Number(magnification.toFixed(1)) + '× scale';
+    xAxis.plotBands.push({ from: split - gap, to: split, color: 'transparent',
+      label: { text: Number(magnification.toFixed(1)) + '×', y: -5,
+        style: { color: tokens.accent, fontSize: '11px', fontWeight: '600' } } });
+    for (const value of [split - gap, split]) {
+      xAxis.plotLines.push({ value, color: tokens.border, width: 1 });
+    }
   }
   const recent = base.series.map(series => ({
     ...series, data: series.data.map(([time, y]) => [dayX(time), y]),
@@ -156,6 +182,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const interval = count => [1, 2, 5, 10, 20, 25, 50, 100].find(n => n * count >= span) ?? Math.ceil(span / count);
   return {
     ...base,
+    chart: axes ? { ...base.chart, events: { render: drawZoomGuide } } : base.chart,
     yAxis: axes ?? { ...base.yAxis, allowDecimals: false, tickInterval: interval(6) },
     series: [...recent, ...older, ...forecast],
     tooltip: { ...base.tooltip, shared: false, useHTML: false, formatter() {

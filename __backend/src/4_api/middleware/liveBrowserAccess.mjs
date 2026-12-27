@@ -1,4 +1,5 @@
 import { canonicalRoutePath, routePathWithin } from '#system/http/routePath.mjs';
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
@@ -10,10 +11,12 @@ export const liveActionAllowed = (req, action) => allowed.get(req) === action;
 // What a household screen may read without a sign-in, when devices.yml grants it
 // to that screen (`screen_reads`). Exact GET routes only: a screen's name is a
 // header any device on the house network can send, so list nothing here that
-// would matter if a guest saw it.
+// would matter if a guest saw it. From outside the name counts for nothing
+// (`fromHome`): there only a sign-in opens the route.
 const SCREEN_READS = { '/finance/data/daytoday': 'finance.daytoday' };
 
-export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () => false, logger }) {
+export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () => false,
+  fromHome = req => arrivesFromHome(req), logger }) {
   const apps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
   function actionFor(req) {
     const path = canonicalRoutePath(req.path);
@@ -50,7 +53,7 @@ export function liveBrowserAccess({ policy, appRoutes = {}, screenMayRead = () =
       }
       const path = canonicalRoutePath(req.path);
       const grant = req.method === 'GET' && Object.hasOwn(SCREEN_READS, path) ? SCREEN_READS[path] : null;
-      if (grant && req.screen && !req.user && screenMayRead(req.screen.id, req.householdId, grant) === true) {
+      if (grant && req.screen && !req.user && fromHome(req) && screenMayRead(req.screen.id, req.householdId, grant) === true) {
         if (req.query.household !== undefined && req.query.household !== req.householdId) {
           return res.status(403).json({ code: 'forbidden' });
         }
