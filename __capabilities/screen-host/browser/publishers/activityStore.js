@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { selectPrimary, validate, validateReport } from '@shared-contracts/device-activity/registry.mjs';
 import { compactPlayback, isOverlay, observeInterruptions } from '@shared-contracts/device-activity/merge.mjs';
 import { playbackContexts } from '@shared-contracts/media/effectiveSession.mjs';
-import { observeSlideshow, observeSoundtracks, createSessionSource, getPlayerSessionRegistry } from '../../../playback/browser/sessions.mjs';
+import { observeSlideshow, observeSoundtracks, photoContexts, createSessionSource, getPlayerSessionRegistry } from '../../../playback/browser/sessions.mjs';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
@@ -27,7 +27,7 @@ function playback(id, raw, foreground, deviceId, player, local=false) {
       value.focused && value.schema !== 'app.running')) foreground = false;
   const payload = compactPlayback(raw);
   const entry = {id,schema:'media.playback',version:1,label:'Playback',primary:false,
-    foreground,payload,contexts:playbackContexts(payload)};
+    foreground,payload,contexts:[...playbackContexts(payload),...photoContexts(id,deviceId,player,foreground)]};
   return validate(entry) ? [entry] : [];
 }
 

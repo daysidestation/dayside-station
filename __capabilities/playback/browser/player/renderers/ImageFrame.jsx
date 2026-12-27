@@ -5,6 +5,7 @@ import './ImageFrame.scss';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { SlideshowMetadataOverlay } from '../components/SlideshowMetadataOverlay.jsx';
 import { computeZoomTarget } from './imageFrameZoomTarget.js';
+import { usePhotoView } from './usePhotoView.js';
 
 const logger = getLogger().child({ component: 'ImageFrame' });
 
@@ -223,6 +224,28 @@ export function ImageFrame({
   const zoomTargetRef = useRef(zoomTarget);
   zoomTargetRef.current = zoomTarget;
 
+  // A look up close holds the show; undoing the zoom lets it go on, unless somebody had paused it.
+  const mediaElRef = useRef(null);
+  const heldByZoomRef = useRef(false);
+  const photoSize = useCallback(() => {
+    const image = activeLayerRef.current === 'a' ? layerARef.current : layerBRef.current;
+    const box = containerRef.current;
+    if (!image?.naturalWidth || !box?.clientWidth || !box.clientHeight) return null;
+    const scale = Math.min(box.clientWidth / image.naturalWidth, box.clientHeight / image.naturalHeight);
+    return { width: (image.naturalWidth * scale) / box.clientWidth, height: (image.naturalHeight * scale) / box.clientHeight };
+  }, []);
+  const onZoomed = useCallback((zoomed) => {
+    if (zoomed) {
+      if (pausedRef.current) return;
+      mediaElRef.current?.pause();
+      heldByZoomRef.current = true;
+    } else if (heldByZoomRef.current) {
+      heldByZoomRef.current = false;
+      mediaElRef.current?.play();
+    }
+  }, []);
+  const { style: viewStyle, read: readView, reset: resetView } = usePhotoView({ photoId: imageId, limits: photoSize, onZoomed });
+
   // Resilience bridge registration — exposes a mock media element so the
   // Player's pause/play imperative calls work for the image slideshow.
   useEffect(() => {
@@ -249,6 +272,8 @@ export function ImageFrame({
         play: () => {
           if (!pausedRef.current) return Promise.resolve();
           pausedRef.current = false;
+          heldByZoomRef.current = false;
+          resetView();
           // Resume Ken Burns
           const activeAnim = animationRefs.current[activeLayerRef.current];
           if (activeAnim) activeAnim.play();
@@ -284,7 +309,9 @@ export function ImageFrame({
         removeEventListener: () => {},
         dispatchEvent: () => true,
       };
+      mediaElRef.current = mockMediaEl;
       resilienceBridge.onRegisterMediaAccess({
+        getPhotoView: readView,
         getMediaEl: () => mockMediaEl,
         getSlideClock: () => {
           if (startTimeRef.current == null) return null;
@@ -303,7 +330,7 @@ export function ImageFrame({
         resilienceBridge.onRegisterMediaAccess({});
       }
     };
-  }, [resilienceBridge, duration]);
+  }, [resilienceBridge, duration, readView, resetView]);
 
   // Preload next image in queue — refs kept alive to prevent GC before load completes
   const preloadRef = useRef({ thumb: null, orig: null, thumbDone: false, origDone: false });
@@ -389,6 +416,7 @@ export function ImageFrame({
 
     expectedIdRef.current = currentId;
     startTimeRef.current = null;
+    remainingRef.current = 0; // Play before this photo has loaded starts no timer for the one before it
 
     // Start perf collection for this slide
     perfStart(currentId, media.title);
@@ -496,10 +524,11 @@ export function ImageFrame({
       }
 
       // Advance timer
-      pausedRef.current = false;
       remainingRef.current = duration;
       startTimeRef.current = Date.now();
-      timerRef.current = setTimeout(() => {
+      // Paused: the next photo waits too, so a paused show can be looked through one photo at a time.
+      if (pausedRef.current) animationRefs.current[incomingKey]?.pause();
+      else timerRef.current = setTimeout(() => {
         logger.debug('image-frame-advance', { imageId: currentId, durationSec: duration / 1000 });
         advanceRef.current?.();
       }, duration);
@@ -513,7 +542,7 @@ export function ImageFrame({
         }
         rafRef.current = requestAnimationFrame(tickMetrics);
       };
-      rafRef.current = requestAnimationFrame(tickMetrics);
+      if (!pausedRef.current) rafRef.current = requestAnimationFrame(tickMetrics);
 
       // Upgrade thumbnail → original
       if (thumbnailUrl !== originalUrl) {
@@ -601,8 +630,10 @@ export function ImageFrame({
 
   return (
     <div ref={containerRef} className="image-frame">
-      <img ref={layerARef} className="image-frame__layer" draggable={false} alt="" />
-      <img ref={layerBRef} className="image-frame__layer" draggable={false} alt="" />
+      <div className="image-frame__view" style={viewStyle}>
+        <img ref={layerARef} className="image-frame__layer" draggable={false} alt="" />
+        <img ref={layerBRef} className="image-frame__layer" draggable={false} alt="" />
+      </div>
       {slideshow.showMetadata && settledImageId === imageId && (
         <SlideshowMetadataOverlay
           mediaId={imageId}

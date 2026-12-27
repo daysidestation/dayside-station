@@ -565,6 +565,11 @@ export function createPlayerSessionBridge({
     return validateReading(reading).valid ? reading : null;
   };
 
+  // How the photo on screen is shown ({ zoom, fit, layout }), or null with none.
+  const readPhotoView = () => {
+    try { return readHandle()?.getPhotoView?.() ?? null; } catch { return null; }
+  };
+
   const readQueueSnapshot = () => {
     const handle = readHandle();
     if (!handle) return null;
@@ -825,6 +830,7 @@ export function createPlayerSessionBridge({
     getDuration,
     getConfig,
     getReading: readReading,
+    getPhotoView: readPhotoView,
     // The bound Player's own media element (Player.getMediaElement), read live on every call: the share
     // upgrade's seamless handoff prepares the file under it and the screen host's swap reads its source.
     // Without it every consumer saw null and the handoff fell back to a remount on every screen.
@@ -1033,7 +1039,7 @@ export function createPlayerSessionBridge({
       // Its words can come after it (the /play answer), and are part of it.
       // The place in a document is part of it too: a page turn, zoom, fit or layout change publishes at once.
       const words = item?.terms ? `${item.terms.unit ?? ''}|${item.terms.ordinal ?? ''}` : '';
-      const itemKey = `${item ? `${item.contentId}|${item.queueItemId ?? ''}|${item.segment?.start ?? ''}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}#${JSON.stringify(readReading())}`;
+      const itemKey = `${item ? `${item.contentId}|${item.queueItemId ?? ''}|${item.segment?.start ?? ''}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}#${JSON.stringify(readReading())}#${JSON.stringify(readPhotoView())}`;
       if (itemKey !== lastItemKey) {
         lastItemKey = itemKey;
         emitQueue();

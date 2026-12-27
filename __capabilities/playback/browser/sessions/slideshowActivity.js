@@ -51,9 +51,18 @@ export function useSoundtrack(ref, owner, hiddenControls, duckGain) {
   },[owner,ref,hiddenControls]);
 }
 
+// The reading command's words that a photo takes. Next and previous are the queue's.
+const PHOTO_ACTIONS = ['zoom','fit','pan'];
 const card = item => item.titlecard || item.format==='titlecard';
 const photo = item => !card(item) && (item.format==='image' || item.mediaType==='image');
 const context = (schema,payload) => ({schema,version:1,payload});
+
+/** For the photo on screen, by the player that shows it: how it is shown and what a remote can do to it. */
+export function photoContexts(activityId,deviceId,player,foreground) {
+  const view = foreground ? player?.getPhotoView?.() : null;
+  return view ? [context('view',view),
+    context('controlTarget',{deviceId,activityId,actions:[...player.getTransportActions?.() ?? [],...PHOTO_ACTIONS,'move']})] : [];
+}
 
 function child(run,raw,role,id) {
   const payload = compactPlayback(raw);
@@ -85,7 +94,8 @@ export function slideshowActivity(run,visual,soundtrack) {
   const entries = [show,child(run,{...visual,currentItem},'visual',run.visualId)];
   const visualEntry = entries[1];
   const actions = phase === 'card' ? run.actions?.filter(a => a.startsWith('skip')) : run.actions;
-  if (actions?.length) visualEntry.contexts.push(context('controlTarget',{
+  if (run.photo.length) visualEntry.contexts.push(...run.photo);
+  else if (actions?.length) visualEntry.contexts.push(context('controlTarget',{
     deviceId:run.deviceId,activityId:visualEntry.id,actions:[...actions,'move'],
   }));
   if (soundtrack) {
@@ -123,7 +133,7 @@ export function observeSlideshow(visualId,raw,foreground,deviceId,player,local=f
   const behind = foreground && !audio.has(owner) && audio.get(local?'local':'screen');
   const read = audio.get(owner) ?? behind;
   const run = {id:visualId+':show:'+(source?.launchId ?? 'mounted'),visualId,deviceId,foreground,queryId,title,
-    behind:Boolean(behind),actions:foreground ? player?.getTransportActions?.() : undefined};
+    photo:photoContexts(visualId,deviceId,player,foreground),behind:Boolean(behind),actions:foreground ? player?.getTransportActions?.() : undefined};
   let music;
   try { if (read) music = read(deviceId); } catch { getLogger().warn('activity-soundtrack-unavailable'); }
   const entries = slideshowActivity(run,raw,music);
