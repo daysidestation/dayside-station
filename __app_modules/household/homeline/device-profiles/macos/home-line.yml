@@ -1,0 +1,6 @@
+schema: 1
+id: home-line
+module: HomeLine
+depends: [capability/desktop/shell, capability/desktop/session]
+constraints: {feature: home-line, microphone: true, camera: true}
+defaults: {}
