@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentReader from './DocumentReader.jsx';
+import { useOwnControls } from '../../../../../../frontend/src/lib/ui/ownControls.js';
 import { useReadingActivity } from '../../useReadingActivity.js';
 
 let box = { width: 1080, height: 1920 };
@@ -372,6 +373,12 @@ describe('from across the room', () => {
   });
 });
 
+/** The reader, with what a touch screen would draw over it. */
+function Shell({ clear }) {
+  const own = useOwnControls();
+  return <><DocumentReader contentId="komga:book" manifestUrl="/api/v1/content/manifest/komga/book" clear={clear} />{!own && <p>the bar</p>}</>;
+}
+
 describe('what is drawn around the page', () => {
   const root = () => document.querySelector('.document-reader');
   const buttons = () => screen.queryAllByRole('button');
@@ -407,6 +414,28 @@ describe('what is drawn around the page', () => {
     touch(0);
     await mount({ page: 2 });
     expect(buttons().map((node) => node.getAttribute('aria-label'))).toContain('Next page');
+  });
+
+  it.each([[1280, 800], [800, 1120]])('on a touch panel of %i by %i it shows Close at once and asks for no bar over the page', async (width, height) => {
+    box = { width, height };
+    vi.stubGlobal('__DAYSIDE_DEVICE_ID', 'den-panel');
+    touch(5);
+    const clear = vi.fn();
+    const view = render(<Shell clear={clear} />);
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(screen.queryByText('the bar')).toBeNull();
+    expect(root().className).toContain('document-reader--handy');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('keeps the bar of the screen while a document does not load', async () => {
+    serve({}, false);
+    touch(5);
+    render(<Shell clear={() => {}} />);
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(screen.getByText('the bar')).toBeTruthy();
   });
 
   it('uses the bars beside the page, else the bands above and below, else makes room', async () => {

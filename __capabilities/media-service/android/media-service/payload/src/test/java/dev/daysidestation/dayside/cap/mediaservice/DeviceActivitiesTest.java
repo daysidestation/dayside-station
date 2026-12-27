@@ -62,6 +62,7 @@ public class DeviceActivitiesTest {
         assertEquals("page",open.getString("fit"));
         assertEquals("double",open.getString("layout"));
         assertEquals("[\"turn\",\"zoom\"]",open.getJSONArray("actions").toString());
+        assertNull("an old page: nobody knows what is open now",DeviceActivities.read(new JSONObject(page.toString()).put("stale",true)).document());
         page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").remove(2);
         assertEquals("a view with no controls: seen, not worked",0,DeviceActivities.read(page).document().getJSONArray("actions").length());
         page.getJSONArray("activities").getJSONObject(0).getJSONArray("contexts").remove(0);
@@ -137,7 +138,7 @@ public class DeviceActivitiesTest {
         JSONObject doc = entry("reading.session").put("id","doc").put("progress",new JSONArray().put(step)).put("contexts",new JSONArray()
                 .put(new JSONObject().put("schema","view").put("version",1).put("payload",new JSONObject()
                         .put("zoom",1).put("fit","page").put("layout","single"))));
-        doc.getJSONObject("payload").put("workId","komga:b").put("contentId","komga:b").put("cover","/api/v1/cover?w=800");
+        doc.getJSONObject("payload").put("workId","komga:b").put("contentId","komga:b").put("title","August 2010").put("cover","/api/v1/cover?w=800");
         String[] item = {"komga:b"};
         for (int refusal : new int[] {401,403,404,0,502}) {
             java.util.List<Runnable> aside = new java.util.ArrayList<>();
@@ -145,6 +146,7 @@ public class DeviceActivitiesTest {
             status[0] = 200;
             Wire wire = new Wire() {
                 @Override public Reply get(String path) {
+                    if (path.contains("/session?") && item[0].isEmpty()) return new Reply(204,"");
                     if (path.contains("/session?")) return new Reply(200,"{\"sessionId\":\"s\",\"currentItem\":{\"contentId\":\"" + item[0]
                             + "\",\"thumbnail\":\"/api/v1/small\"}}");
                     if (status[0] == 0) throw new java.io.UncheckedIOException(new java.io.IOException("no network"));
@@ -160,6 +162,13 @@ public class DeviceActivitiesTest {
             item[0] = "plex:1";
             assertEquals("another item keeps its own picture","https://home/api/v1/small",
                     remote.session("tv").getJSONObject("snapshot").getJSONObject("currentItem").getString("thumbnail"));
+            item[0] = "";
+            assertEquals(200,remote.session("tv").getInt("status"));
+            JSONObject alone = remote.session("tv").getJSONObject("snapshot");
+            assertEquals("no player holds it: the activity's own picture","https://home/api/v1/cover?w=800",
+                    alone.getJSONObject("currentItem").getString("thumbnail"));
+            assertEquals("August 2010",alone.getJSONObject("currentItem").getString("title"));
+            assertEquals("and nothing of a player's to press",0,alone.getJSONArray("actions").length());
             item[0] = "komga:b";
 
             now[0] = 5000;
@@ -174,6 +183,9 @@ public class DeviceActivitiesTest {
             now[0] = 5000 + ScreenRemote.KEPT_MS - 1;
             assertTrue("a second loss does not start the time again, nor end it",remote.session("tv").getJSONObject("snapshot").has("reading"));
             now[0]++;
+            item[0] = "";
+            assertEquals("nothing plays and nothing is open",204,remote.session("tv").getInt("status"));
+            item[0] = "komga:b";
             assertFalse("then it goes",remote.session("tv").getJSONObject("snapshot").has("reading"));
         }
     }

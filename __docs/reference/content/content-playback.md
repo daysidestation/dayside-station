@@ -572,7 +572,7 @@ Words and buttons are not drawn over the page. They go in the empty space around
 | Bands above and below, 80 pixels or more each | Band above, always there | A row in the band below |
 | None, or zoomed in | None | The page shrinks to make room for a row, and grows back |
 
-The buttons are icons. They come when the mouse moves, or at a tap, and go after a few seconds without input. Turning a page does not bring them. A thin line at the foot shows how far through the issue the page is.
+The buttons are icons. They come when the mouse moves, or at a tap, and go after a few seconds without input. Turning a page does not bring them. On a touch screen they show when the document opens, and Close is among them, so the screen draws no media bar over the page (`frontend/src/lib/ui/ownControls.js`). A document that does not load keeps that bar. A thin line at the foot shows how far through the issue the page is.
 
 `paged/PageBrowser.jsx` shows every page as a grid, divided into the articles, with the contents beside it. It opens at the page being read. Arrows move, `[` and `]` go from article to article, Enter opens, and Escape or G goes back.
 

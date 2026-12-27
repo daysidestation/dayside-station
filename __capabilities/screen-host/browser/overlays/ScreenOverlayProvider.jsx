@@ -4,6 +4,7 @@ import TouchChrome from './TouchChrome.jsx';
 import BackdropLayer from './BackdropLayer.jsx';
 import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
 import { BROWSE_NAV_TYPES } from '../screenActivity.js';
+import { useOwnControls } from '../../../../frontend/src/lib/ui/ownControls.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import './ScreenOverlayProvider.css';
 
@@ -99,8 +100,13 @@ function useMediaPlaying(rootRef, enabled) {
 // ScreenActionHandler into a synthetic Enter keydown -- which on a menu
 // activates the highlighted item. An always-armed surface would turn any stray
 // tap on menu whitespace into "launch whatever is selected".
-function TouchShellLayout({ mode, showChrome, children }) {
-  const isMedia = mode === 'media';
+//
+// Content with controls and a way out of its own (`holdOwnControls`, a document
+// reader) gets neither: no rail over it, and its taps are its own.
+function TouchShellLayout({ mode, showChrome: covered, children }) {
+  const ownControls = useOwnControls();
+  const isMedia = mode === 'media' && !ownControls;
+  const showChrome = covered && !ownControls;
   const overlayRail = isMedia && showChrome;
   const shellRef = useRef(null);
   const playing = useMediaPlaying(shellRef, overlayRail);

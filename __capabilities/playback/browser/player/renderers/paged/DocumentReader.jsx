@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  IconArrowsMaximize, IconArrowsHorizontal, IconChevronLeft, IconChevronRight, IconKeyboard, IconLayoutGrid, IconZoomIn, IconZoomOut,
+  IconArrowsMaximize, IconArrowsHorizontal, IconChevronLeft, IconChevronRight, IconKeyboard, IconLayoutGrid, IconX, IconZoomIn, IconZoomOut,
 } from '@tabler/icons-react';
+import { holdOwnControls } from '../../../../../../frontend/src/lib/ui/ownControls.js';
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
 import { getDeviceId } from '../../../../../../frontend/src/lib/deviceIdentity.js';
 import { useReadingActivity } from '../../useReadingActivity.js';
@@ -121,7 +122,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const [broken, setBroken] = useState(() => new Set());
   const [natural, setNatural] = useState({});
   // 'seen': a page was just turned, so say where this is. 'handy': the pointer is in use, so the buttons are out.
-  const [awake, setAwake] = useState('seen');
+  const [awake, setAwake] = useState(() => (window.navigator?.maxTouchPoints > 0 ? 'handy' : 'seen'));
   const [loaded, setLoaded] = useState(() => new Set());
   const [panel, setPanel] = useState(null); // 'pages' | 'keys' | null
   const anchor = useRef(null);
@@ -336,6 +337,10 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   // Escape puts the list of shortcuts away, then closes the document. Taken before the screen hears it, so that
   // one press does one thing; where nothing can be closed from here the screen has it.
   const closable = typeof clear === 'function';
+  // On a touch screen Close is one tap away here, so the screen draws no bar of its own over the page. A document
+  // that does not load, or cannot be closed from here, keeps the screen's bar.
+  const ownControls = Boolean(manifest) && closable && !far;
+  useEffect(() => (ownControls ? holdOwnControls() : undefined), [ownControls]);
   useEffect(() => {
     if (panel === 'pages' || (panel !== 'keys' && !closable)) return undefined;
     const onKey = (event) => {
@@ -468,8 +473,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   }, [settled, manifest]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { started.current = null; }, []);
 
-  if (failed) return <div className="paged-reader paged-reader--placeholder"><p role="status">Document unavailable</p></div>;
-  if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder"><p role="status">Loading…</p></div>;
+  if (failed) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">Document unavailable</p></div>;
+  if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">Loading…</p></div>;
 
   const widthFit = view.fit === 'width';
   const transform = `translate(${-view.x * box.width}px, ${-view.y * box.height}px) scale(${view.zoom})`;
@@ -541,6 +546,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
       {button('Zoom in', IconZoomIn, () => control({ action: 'zoom', to: 'in' }), view.zoom >= 4)}
       {button(widthFit ? 'Fit to page' : 'Fit to width', widthFit ? IconArrowsMaximize : IconArrowsHorizontal, () => control({ action: 'fit', to: widthFit ? 'page' : 'width' }))}
       {button('Shortcuts', IconKeyboard, () => setPanel('keys'))}
+      {closable && button('Close', IconX, () => control({ action: 'close' }))}
     </nav>}
     <div className="document-reader__progress" aria-hidden="true"><i style={{ inlineSize: `${(100 * pagesShown[pagesShown.length - 1]) / pageCount}%` }} /></div>
     {panel === 'pages' && <PageBrowser manifest={manifest} page={firstShown} onOpen={open} onClose={() => setPanel(null)} />}
