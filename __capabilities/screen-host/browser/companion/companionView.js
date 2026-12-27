@@ -1,4 +1,5 @@
 import { progressOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
+import { isScreenItself } from '../../../../shared/contracts/device-activity/registry.mjs';
 
 /**
  * What a household may ask for (`companion:` in its media config): nothing, a copy, or a page of its own. Anything
@@ -37,7 +38,8 @@ const kindOf = schema => (schema === 'media.slideshow' ? 'slideshow' : schema.sp
 export function readActivity(entry) {
   if (!entry) return null;
   const { schema, version, id, label, payload = {} } = entry;
-  if (schema === 'app.running') return payload.appId === 'screen' ? null : { id, schema, version, name: payload.appId, label, payload };
+  if (isScreenItself(entry)) return null;
+  if (schema === 'app.running') return { id, schema, version, name: payload.appId, label, payload };
   const media = schema === 'media.playback';
   if (media && !payload.currentItem) return null;
   return { id, schema, version, name: kindOf(schema), label, payload, progress: progressOf(entry) ?? null,

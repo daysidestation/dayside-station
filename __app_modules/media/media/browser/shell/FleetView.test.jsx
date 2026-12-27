@@ -99,15 +99,19 @@ describe('FleetView Play… affordance', () => {
     expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
   });
 
-  it('explains an activity refusal on just that screen and retries only its activity', () => {
+  it('says nothing about a screen whose activities it may not read, and shows what its session has', () => {
     fleet.activityAccess = { denied: new Set(['office-tv']), retry: vi.fn() };
     renderFleet();
     const office = within(screen.getByTestId('fleet-card-office-tv'));
-    expect(office.getByText(/Activity unavailable for this screen/)).toBeTruthy();
-    expect(within(screen.getByTestId('fleet-card-livingroom-tv')).queryByText(/Activity unavailable/)).toBeNull();
-    fireEvent.click(office.getByRole('button', { name: 'Retry activity for Office TV' }));
-    expect(fleet.activityAccess.retry).toHaveBeenCalledWith('office-tv');
-    expect(refresh).not.toHaveBeenCalled();
+    expect(office.queryByText(/access|unavailable/i)).toBeNull();
+    expect(office.queryByRole('button', { name: /Retry/ })).toBeNull();
+  });
+
+  it('does not name the page a screen rests on', () => {
+    fleet.activities = new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 1, observedAt: Date.now(), lastContactAt: Date.now(),
+      status: {}, activities: [{ id: 'a', schema: 'app.running', version: 1, label: 'office-page', primary: true, foreground: true, payload: { appId: 'screen' } }] }]]);
+    renderFleet();
+    expect(within(screen.getByTestId('fleet-card-office-tv')).queryByText(/office-page/)).toBeNull();
   });
 
   it('offers a roster retry and preserves the technical details after a read failure', () => {

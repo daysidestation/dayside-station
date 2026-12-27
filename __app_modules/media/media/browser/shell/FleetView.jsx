@@ -1,5 +1,6 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityView } from '../fleet/ActivityView.jsx';
+import { isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { activityActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 // frontend/src/modules/Media/shell/FleetView.jsx
 // Every configured playback surface, live. What is on now leads, large: its
@@ -108,7 +109,7 @@ export function houseSummary(devices) {
 function FleetCard({ device, activity, match, startStatus, startedBy, featured = false, lead = false, lastOn = false, inRoom = false, implied = null, dim = false }) {
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
-  const { identity, activityAccess } = useFleetContext();
+  const { identity } = useFleetContext();
   const localId = identity?.deviceId ?? null;
   const { push } = useNav();
   const { getController } = usePeek();
@@ -165,6 +166,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
     try { result = getController(sourceId)?.transport?.[action]?.(opts); } catch (error) { result = Promise.reject(error); }
     result?.catch?.((error) => mediaLog.fleetCommandFailed({ deviceId, action, error: error?.message ?? String(error) }));
   };
+  const somethingOn = activity?.activities.some(row => !isScreenItself(row)) ?? false;
   // What is on says itself what may be done to it. One that says nothing keeps the buttons every player has.
   const actions = activityActions(activity?.activities.find(row => row.primary));
   const takes = (...words) => !actions || words.some(word => actions.includes(word));
@@ -175,7 +177,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
   };
   // The screen that leads a house with nothing on says what it last played
   // (the Remote's own read, shell/PeekLastOn.jsx).
-  const lastPlayed = useLastPlayed(lastOn && !item && !activity?.activities.length ? sourceId : null);
+  const lastPlayed = useLastPlayed(lastOn && !item && !somethingOn ? sourceId : null);
   const off = offline || !isOnNow({ state: devState });
   const stateLabel = deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline });
   // A line under a heading that already says its state ("Off or not heard
@@ -250,14 +252,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
         )}
         <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
         {match && <strong className="fleet-card-match">Shared match</strong>}
-        {activityAccess?.denied.has(deviceId) && (
-          <div className="fleet-activity">
-            Activity unavailable for this screen. You don’t have access.{' '}
-            <PlainButton className="fleet-act" aria-label={`Retry activity for ${name}`}
-              onClick={() => activityAccess.retry(deviceId)}>Retry</PlainButton>
-          </div>
-        )}
-        {activity && !useLegacyItem ? (
+        {activity && !useLegacyItem && (somethingOn || item) ? (
           <div className="fleet-activity"><ActivityView snapshot={activity} /></div>
         ) : item ? (
           <div className="fleet-card-item">

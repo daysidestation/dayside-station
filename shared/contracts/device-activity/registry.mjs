@@ -120,6 +120,9 @@ export function validateReport(report) {
   return report;
 }
 
+/** A screen always says that its own page is open. That is where it rests, and nothing a person has put on. */
+export const isScreenItself = e => e?.schema === 'app.running' && e.payload?.appId === 'screen';
+
 function priority(e) {
   if (e.schema === 'app.running') return e.foreground || e.focused ? 1 : 0;
   return e.focused || (e.schema === 'media.playback' && e.foreground) ? 2 : 0;
