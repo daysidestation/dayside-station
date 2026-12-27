@@ -26,10 +26,3 @@ export function leadOf({ state, since, now, was, held }) {
   if (now - since < SETTLE_MS || (held && wants === 'tv')) return was;
   return wants;
 }
-
-/** Whether one of these activities would be lost by moving: an exercise, a game or a recording. */
-export function cannotMove(activities = []) {
-  return activities.some(({ schema, payload = {} }) => (schema === 'piano.practice' && Boolean(payload.exercise))
-    || (schema === 'piano.studio' && payload.recording === true)
-    || (schema === 'game.session' && payload.phase !== 'ended'));
-}

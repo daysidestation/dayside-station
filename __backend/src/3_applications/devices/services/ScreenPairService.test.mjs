@@ -1,3 +1,4 @@
+import { staysHere } from '#shared-contracts/device-activity/moving.mjs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ScreenPairService } from './ScreenPairService.mjs';
 
@@ -103,7 +104,7 @@ it('stays with the monitor when the TV is off, even if the move there fails', as
 
 it('waits for a lesson on the monitor to end', async () => {
   await after(0);
-  activities['den-desk'] = [{ schema: 'piano.practice', payload: { exercise: 'x' } }];
+  activities['den-desk'] = [{ id: 'p', schema: 'piano.practice', payload: { exercise: 'x' }, contexts: [staysHere('p')] }];
   await settle('on');
   expect(lead()).toBe('den-desk');
   activities = {};

@@ -49,7 +49,7 @@ export function Studio() {
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   usePianoActivity('piano.studio', useMemo(() => (
     recording ? { recording, elapsedSeconds } : { recording }
-  ), [recording, elapsedSeconds]), 'Studio');
+  ), [recording, elapsedSeconds]), 'Studio', undefined, { stays: recording });
   const recStartRef = useRef(0);
   useEffect(() => {
     if (!recording) { setElapsedMs(0); return undefined; }
