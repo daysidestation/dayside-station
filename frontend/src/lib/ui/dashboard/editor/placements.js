@@ -1,5 +1,3 @@
-import { canSwap, validateDashboard } from '../../../portable/contracts/health/dashboard.mjs'
-import { defaultLayout } from '../defaultLayout.js'
 
 export function rowsFor(tab, mode) {
   if (mode === 'rows') return tab.rows
@@ -31,21 +29,24 @@ const reasons = {
   invalid_tabs: 'Keep between 1 and 12 tabs.',
   invalid_tiles: 'Use valid tile IDs and at most 24 tiles per tab.',
   invalid_tile: 'Check the tile settings.',
-  duplicate_tool: 'Day input and Meal log can each appear only once.',
+  duplicate_type: 'This tile is already on that tab.',
   invalid_home: 'Choose another Home tab before removing this one.',
   invalid_row: 'These tiles or widths do not fit this row.',
 }
 
 // Keep validating the entire document when one or more tabs are unfinished.
-function validatePlacement(layout) {
+function validatePlacement(layout, adapter) {
   const tabs = layout.tabs.map(tab => {
     if (Object.keys(tab.tiles).length || tab.rows.length || tab.phone?.length) return tab
-    const filled = { ...tab, tiles: { empty: { type: 'week' } }, rows: [{ tiles: ['empty'] }] }
+    const filled = { ...tab, tiles: { empty: adapter.galleryTile(adapter.initialType) }, rows: [{ tiles: ['empty'] }] }
     delete filled.phone
     return filled
   })
-  const result = validateDashboard({ ...layout, tabs })
-  if (!result.ok) return reasons[result.issues[0].code] ?? 'Invalid dashboard layout.'
+  const result = adapter.validateDashboard({ ...layout, tabs })
+  if (!result.ok) {
+    const { code } = result.issues[0]
+    return adapter.reasons?.[code] ?? reasons[code] ?? 'Invalid dashboard layout.'
+  }
 }
 
 function detach(tab, mode, id) {
@@ -90,7 +91,7 @@ function exchange(source, target, id, destination) {
   }
 }
 
-function place(layout, source, command) {
+function place(layout, source, command, adapter) {
   const { tileId: id, destination: dest, type } = command
   const target = layout.tabs.find(tab => tab.id === dest?.tabId)
   if (!target || !['rows', 'phone'].includes(dest.mode)) return 'Choose a destination tab and layout.'
@@ -126,23 +127,24 @@ function place(layout, source, command) {
     target.tiles[id] = source.tiles[id]
     if (source !== target) delete source.tiles[id]
     detach(source, mode, id)
-    detach(source, mode === 'rows' ? 'phone' : 'rows', id)
+    if (source !== target || !adapter.independentRows) detach(source, mode === 'rows' ? 'phone' : 'rows', id)
   } else {
     target.tiles = { ...target.tiles, [id]: structuredClone(command.tile) }
   }
   gap.tiles.splice(index, 0, id)
   delete gap.widths
   delete gap.swapWidths
-  appendAlternate(target, mode, id)
+  if (type === 'insert' || source !== target || !adapter.independentRows) appendAlternate(target, mode, id)
 }
 
-function apply(layout, command) {
+function apply(layout, command, adapter) {
+  const { canSwap } = adapter
   const { type, tabId, tileId, label, mode, index } = command
   const tabs = layout.tabs
   const position = tabs.findIndex(tab => tab.id === tabId)
   const tab = tabs[position]
   if (type === 'addTab') {
-    tabs.push({ id: tabId, label, tiles: {}, rows: [] })
+    tabs.push({ ...adapter.tabDefaults, id: tabId, label, tiles: {}, rows: [] })
     return
   }
   if (!tab) return 'Choose an existing tab.'
@@ -159,7 +161,7 @@ function apply(layout, command) {
       const used = new Set(tabs.flatMap(item => Object.keys(item.tiles)))
       const ids = new Map()
       for (const id of Object.keys(copy.tiles)) {
-        const next = freshId(used, id)
+        const next = freshId(used, id.toLowerCase())
         ids.set(id, next)
         used.add(next)
       }
@@ -178,6 +180,9 @@ function apply(layout, command) {
       if (layout.home === tabId) layout.home = command.replacementId
       tabs.splice(position, 1)
       break
+    case 'setFit':
+      tab.fit = command.enabled
+      break
     case 'setHome':
       layout.home = tabId
       break
@@ -187,7 +192,7 @@ function apply(layout, command) {
     case 'insert':
     case 'move':
     case 'exchange':
-      return place(layout, tab, command)
+      return place(layout, tab, command, adapter)
     case 'remove':
       delete tab.tiles[tileId]
       detach(tab, 'rows', tileId)
@@ -195,8 +200,7 @@ function apply(layout, command) {
       break
     case 'configure':
       if (!command.options || Object.hasOwn(command.options, 'type')) return 'Choose settings for the current tile type.'
-      tab.tiles[tileId] = { ...tab.tiles[tileId], ...structuredClone(command.options) }
-      if (tab.tiles[tileId].type === 'medicalReadings' && command.options.metrics === null) delete tab.tiles[tileId].metrics
+      tab.tiles[tileId] = adapter.configure(tab.tiles[tileId], structuredClone(command.options))
       break
     case 'resize':
     case 'setSwap': {
@@ -220,10 +224,10 @@ function apply(layout, command) {
 }
 
 /** @param {import('./draft.js').Command} command */
-export function preview(layout, command) {
-  if (command.type === 'reset') return { layout: defaultLayout, reason: null }
+export function preview(layout, command, adapter) {
+  if (command.type === 'reset') return { layout: adapter.defaultLayout, reason: null }
   const next = structuredClone(layout)
-  const reason = apply(next, command) ?? validatePlacement(next)
+  const reason = apply(next, command, adapter) ?? validatePlacement(next, adapter)
   if (reason) return { layout, reason }
   return { layout: sameContent(layout, next) ? layout : next, reason: null }
 }

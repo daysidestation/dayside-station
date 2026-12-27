@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { Button, NativeSelect } from '@mantine/core'
-import { tileTypes } from '../../../portable/contracts/health/dashboard.mjs'
 import { resolveRows } from '../geometry.js'
 import { preview, rowsFor } from './draft.js'
-import { tileLabel } from './MiniBoard.jsx'
-import { galleryTile, placement } from './useBoardDrag.js'
+import { placement } from './useBoardDrag.js'
 
-function positions(tab, mode, exchange) {
+function positions(tab, mode, exchange, tileLabel) {
   const choices = []
   const rows = rowsFor(tab, mode)
   function add(kind, row, index, label) {
@@ -27,15 +25,15 @@ function positions(tab, mode, exchange) {
   return choices
 }
 
-function Destination({ layout, mode, source, dispatch }) {
+function Destination({ adapter, layout, mode, source, dispatch }) {
   const insert = source.kind === 'gallery'
   const [tabId, setTab] = useState(source.tabId)
   const [position, setPosition] = useState(null)
   const tab = layout.tabs.find(item => item.id === tabId) ?? layout.tabs[0]
-  const choices = positions(tab, mode, !insert)
+  const choices = positions(tab, mode, !insert, adapter.tileLabel)
   const selected = choices.find(item => item.value === position) ?? choices.at(-1)
   const command = placement(layout, mode, source, selected.target)
-  const next = preview(layout, command)
+  const next = preview(layout, command, adapter)
   return <div className="layout-editor__placement">
     <NativeSelect label={insert ? 'Insert on tab' : 'Destination tab'} value={tab.id}
       data={layout.tabs.map(item => ({ value: item.id, label: item.label }))}
@@ -65,9 +63,10 @@ function ReorderTab({ layout, tabId, dispatch }) {
 }
 
 export function PlacementControls({ draft, selection, mode, dispatch, gallery = false }) {
-  const [type, setType] = useState('weight')
+  const { catalog: tileTypes, initialType, galleryTile } = draft.adapter
+  const [type, setType] = useState(initialType)
   const layout = draft.present.layout
-  const props = { layout, mode, dispatch }
+  const props = { adapter: draft.adapter, layout, mode, dispatch }
   if (gallery) return <details>
     <summary>Insert at position</summary>
     <NativeSelect label="Tile to insert" value={type} onChange={event => setType(event.currentTarget.value)}
@@ -83,15 +82,15 @@ export function PlacementControls({ draft, selection, mode, dispatch, gallery = 
 
 // Keep the original target rectangles still during a drag. Show the resulting
 // row with the same six-track geometry the dashboard will apply on release.
-export function DropPreview({ previewLayout, announcement, command, mode }) {
+export function DropPreview({ adapter, previewLayout, announcement, command, mode }) {
   const tab = previewLayout.tabs.find(item => item.id === command?.destination?.tabId)
-  const row = tab && resolveRows(tab, mode === 'phone' ? 390 : 1360)
+  const row = tab && resolveRows(tab, mode === 'phone' ? 390 : 1360, adapter)
     .find(item => item.tiles.includes(command.tileId))
   return <div className="layout-editor__preview" role="group" aria-label="Drop preview">
     {announcement}
     {row && <div className="mini-board__row">
       {row.tiles.map((id, index) => <span key={id} data-tile-id={id}
-        style={{ gridColumn: 'span ' + row.widths[index] }}>{tileLabel(tab.tiles[id])}</span>)}
+        style={{ gridColumn: 'span ' + row.widths[index] }}>{adapter.tileLabel(tab.tiles[id])}</span>)}
     </div>}
   </div>
 }

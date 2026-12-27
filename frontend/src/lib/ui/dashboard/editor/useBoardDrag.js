@@ -27,10 +27,6 @@ function collisions(args) {
   return detect({ ...args, droppableContainers })
 }
 
-export function galleryTile(type) {
-  return type === 'medicalTrend' ? { type, metric: 'glucose', unit: 'mg/dL' } : { type }
-}
-
 // The picker and the board address the same gaps in the original layout.
 export function placement(layout, mode, source, target) {
   const tab = layout.tabs.find(item => item.id === target.tabId)
@@ -52,11 +48,11 @@ export function placement(layout, mode, source, target) {
   }
 }
 
-function result(layout, mode, { active, over }) {
+function result(layout, mode, { active, over }, adapter) {
   if (!over) return { layout, reason: 'Choose a drop target.' }
   const command = placement(layout, mode, active.data.current, over.data.current)
   if (!command) return { layout, reason: 'Use a gap or a new row to insert a tile.' }
-  const next = preview(layout, command)
+  const next = preview(layout, command, adapter)
   const reason = next.reason ?? (next.layout === layout ? 'Already in this position.' : null)
   return { ...next, command: reason ? null : command, reason }
 }
@@ -111,10 +107,10 @@ export function useBoardDrag({ draft, mode, dispatch }) {
       setHover({ layout, reason: active.data.current.kind === 'tab'
         ? 'Drop on another tab to reorder.' : 'Drop on a tab, a row boundary or a gap.' })
     },
-    onDragOver(event) { setHover(result(layout, mode, event)) },
+    onDragOver(event) { setHover(result(layout, mode, event, draft.adapter)) },
     onDragCancel(event) { cancel(event) },
     onDragEnd(event) {
-      const { command, reason } = result(layout, mode, event)
+      const { command, reason } = result(layout, mode, event, draft.adapter)
       if (reason) return cancel(event, reason)
       setHover(null)
       dispatch(command)

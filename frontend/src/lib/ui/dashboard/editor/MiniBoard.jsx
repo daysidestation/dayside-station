@@ -2,25 +2,9 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useState } from 'react'
 import { RowDivider } from './RowDivider.jsx'
 import { UnstyledButton } from '@mantine/core'
-import { tileTypes } from '../../../portable/contracts/health/dashboard.mjs'
-import { MEDICAL_METRICS } from '../../../portable/contracts/health/medicalMetrics.mjs'
 import { resolveRows } from '../geometry.js'
 
 const sizes = { 2: '⅓', 3: '½', 4: '⅔', 6: 'Full' }
-
-export function tileLabel(tile) {
-  return tile.type === 'medicalTrend' ? MEDICAL_METRICS[tile.metric].label : tileTypes[tile.type].label
-}
-
-function summary(tile) {
-  const options = { ...tileTypes[tile.type].defaults, ...tile }
-  if (options.collapsed) return 'Collapsed'
-  if (options.days) return [options.unit, options.days + ' days'].filter(Boolean).join(' · ')
-  if (options.columns) return options.columns === 1 ? '1 column' : '2 columns'
-  if (options.history) return options.history === 'all' ? 'All history' : options.recentDays + ' days'
-  if (options.details) return options.details.map(id => id === 'protein' ? 'Protein' : 'Exercise').join(' · ')
-  if (tile.type === 'medicalReadings') return options.metrics?.map(key => MEDICAL_METRICS[key].label).join(', ') ?? 'All metrics'
-}
 
 export function DragHandle({ id, data, label }) {
   const { setNodeRef, attributes, listeners } = useDraggable({ id, data })
@@ -37,9 +21,10 @@ function Target({ kind, tabId, row, index, edge }) {
 
 // Resolve at the target viewport, then scale the six tracks to the available space.
 export function MiniBoard({ draft, selection, mode, onSelect, flipped, dispatch }) {
+  const { catalog: tileTypes, tileLabel, summary } = draft.adapter
   const [preview, setPreview] = useState(null)
   const tab = draft.present.layout.tabs.find(item => item.id === selection.tabId)
-  const rows = resolveRows(tab, mode === 'phone' ? 390 : 1360)
+  const rows = resolveRows(tab, mode === 'phone' ? 390 : 1360, draft.adapter)
   return <div className="mini-board" role="group" aria-label="Layout preview" data-mode={mode}>
     {!rows.length && <p>Add a tile from the gallery to start this tab.
       <Target kind="row" tabId={tab.id} row={0} edge="empty" />
@@ -70,7 +55,7 @@ export function MiniBoard({ draft, selection, mode, onSelect, flipped, dispatch 
           </div>
         })}
         {tiles.length === 2 && mode === 'rows' && <RowDivider
-          key={JSON.stringify([tab.id, tiles, reversed])} {...{ tab, row, mode, dispatch }}
+          key={JSON.stringify([tab.id, tiles, reversed])} {...{ tab, row, mode, dispatch, tileTypes }}
           flipped={reversed} onPreview={ratio => setPreview(ratio ? {
             tab, row, spans: ratio.map(value => value * (ratio[0] === ratio[1] ? 3 : 2)),
           } : null)} />}
