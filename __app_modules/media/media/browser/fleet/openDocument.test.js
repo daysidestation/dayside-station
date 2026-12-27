@@ -29,39 +29,22 @@ it('takes the focused one of two', () => {
   expect(of(behind, readingActivity()).contentId).toBe('komga:1');
 });
 
-const PLACE = { page: 90, pages: [90, 91], pageCount: 128, range: null, zoom: 1.5, fit: 'page', layout: 'double' };
-const session = (reading) => ({ deviceId: 'mac', ts: '2026-12-26T12:00:00.000Z',
-  snapshot: { sessionId: 's', state: 'paused', position: 0, currentItem: { contentId: 'komga:1', title: 'Magazine' }, ...(reading && { reading }) } });
-
-it('a screen that reports no activities is read from its session, and its end is known', () => {
+it('keeps one object while nothing in the document changed, and a session says nothing of its pages', () => {
   const store = createFleetStore();
-  const heard = [];
-  store.subscribeDocument('mac', (document) => heard.push(document && document.pages.first));
-  store.receive(session());
+  const read = () => documentOf({ activities: [readingActivity()] });
+  store.receive({ deviceId: 'mac', ts: '2026-12-26T12:00:00.000Z', snapshot: { sessionId: 's', state: 'paused', position: 0,
+    currentItem: { contentId: 'komga:1', title: 'Magazine', format: 'readable_paged' } } });
   expect(store.getDocument('mac')).toBeUndefined();
-  store.receive(session(PLACE));
+  store.receiveDocument('mac', read());
   const open = store.getDocument('mac');
-  expect(open).toMatchObject({ title: 'Magazine', pages: { first: 90, last: 91 }, pageCount: 128, zoom: 1.5, layout: 'double' });
-  expect(open.actions).toContain('turn');
-  store.receive(session(PLACE));
+  store.receiveDocument('mac', read());
   expect(store.getDocument('mac')).toBe(open);
-  store.receiveDocument('mac', undefined);
-  expect(store.getDocument('mac')).toBe(open);
-  store.receive(session());
+  store.receiveDocument('mac', null);
   expect(store.getDocument('mac')).toBeNull();
-  expect(heard).toEqual([90, 90, null]);
   store.reset();
 });
 
-it('the activity is preferred to the session where both have the document', () => {
-  const store = createFleetStore();
-  store.receive(session(PLACE));
-  store.receiveDocument('mac', documentOf({ activities: [readingActivity({ pages: [92, 93], actions: ['turn'] })] }));
-  expect(store.getDocument('mac')).toMatchObject({ pages: { first: 92, last: 93 }, actions: ['turn', 'move'] });
-  store.reset();
-});
-
-it('stands for a while after a lost read, not after a refusal, and gives way to a session that says it too', () => {
+it('stands for a while after a lost read, not after a refusal', () => {
   vi.useFakeTimers();
   try {
     const store = createFleetStore();
@@ -81,13 +64,6 @@ it('stands for a while after a lost read, not after a refusal, and gives way to 
     expect(store.getDocument('mac')).toBe(open);
     store.receiveDocument('mac', undefined);
     expect(store.getDocument('mac')).toBeUndefined();
-
-    store.receive(session({ ...PLACE, page: 94, pages: [94, 95] }));
-    store.receiveDocument('mac', open);
-    store.loseDocument('mac');
-    expect(store.getDocument('mac').pages.first).toBe(94);
-    store.receive(session());
-    expect(store.getDocument('mac')).toBeNull();
     store.reset();
   } finally {
     vi.useRealTimers();

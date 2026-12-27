@@ -24,8 +24,7 @@ export function legacySession(snapshot,selectedId) {
 
 export function nativeLegacySession(session,selectedId) {
   const projected = playback(legacySnapshot(session),false);
-  return {...projected,sessionId:selectedId ?? projected.sessionId,
-    ...(session.reading && {reading:session.reading})};
+  return {...projected,sessionId:selectedId ?? projected.sessionId};
 }
 
 function playback(p,detail,principal) {
