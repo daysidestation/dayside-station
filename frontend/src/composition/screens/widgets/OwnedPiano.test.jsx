@@ -211,3 +211,25 @@ it.each([false, true])('waits for the checkpoint and opens one office game (layo
   expect(Boolean(screen.getByText('coach').closest('[data-testid="layout"]'))).toBe(layout);
   expect(mounts).toBe(1);
 });
+
+it.each(['socket first', 'renewal first'])('keeps the original deadline across a display report (%s)', async order => {
+  render(<Host />);
+  await tick(0);
+  const original = owner;
+  let finish;
+  api.mockImplementationOnce((_, body) => new Promise(resolve => {
+    finish = () => resolve({ ...reply(body), revision: order === 'socket first' ? 1 : 2 });
+  }));
+  await tick(2000);
+  if (order === 'socket first') tell({ ...lead, revision: 2 });
+  await act(async () => { finish(); });
+  if (order === 'renewal first') tell({ ...lead, revision: 2 });
+  api.mockRejectedValueOnce(new Error('offline'));
+  await tick(2999);
+  expect(owner).toBe(original);
+  expect(original.isCurrent()).toBe(true);
+  expect(mounts).toBe(1);
+  await tick(1);
+  expect(original.isCurrent()).toBe(false);
+  expect(screen.queryByText('coach')).toBeNull();
+});

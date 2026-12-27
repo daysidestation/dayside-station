@@ -87,16 +87,16 @@ export function usePianoGrant(deviceId, pair) {
         return;
       }
       if (!live || mine !== turn) return;
-      // Ignore a reply overtaken by a display report. Keep the original
-      // expiry until a response for the current revision arrives.
-      if (answer?.epoch === epoch && answer.revision < latestRevision.current) return;
       if (remaining() <= 0 || (prior && !prior.isCurrent()) ||
-          answer?.epoch !== epoch || answer?.revision !== latestRevision.current || answer.instanceId !== instance() ||
+          answer?.epoch !== epoch || !Number.isInteger(answer.revision) || answer.instanceId !== instance() ||
           !answer.generation || !answer.sessionId || answer.ttlMs !== 6000 ||
           (prior && (prior.grant.generation !== answer.generation || prior.grant.sessionId !== answer.sessionId))) {
         stop();
         return;
       }
+      // A display report and a renewal can arrive in either order. Only
+      // extend the lease (or mount a new one) on a matching revision.
+      if (answer.revision !== latestRevision.current) return;
       timeLeft = remaining;
       if (!prior) {
         const { instanceId, sessionId, generation, ttlMs } = answer;

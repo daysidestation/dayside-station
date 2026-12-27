@@ -117,14 +117,17 @@ function note(note, velocity = 80) {
   practice.observeInput(message);
   act(() => wsService._dispatch(message));
 }
-function mount(id) {
+function mount(id, onRender) {
   h.configs[id] = { screen: id, websocket: { guardrails: { device: id } }, layout: { direction: 'row', children: [] },
     subscriptions: {
       notice: { on: { event: 'show' }, response: { overlay: 'test-notice' }, dismiss: { event: 'hide' } },
       midi: { on: { event: 'session_start' }, response: { overlay: 'piano', mode: 'pip' } } } };
-  pages[id] = render(<MemoryRouter><ScreenRenderer screenId={id} /></MemoryRouter>);
+  const host = <ScreenRenderer screenId={id} />;
+  pages[id] = render(<MemoryRouter>
+    {onRender ? <React.Profiler id={id} onRender={onRender}>{host}</React.Profiler> : host}
+  </MemoryRouter>);
 }
-async function setup(initial = 'off', { empty = false } = {}) {
+async function setup(initial = 'off', { empty = false, onRender } = {}) {
   power = initial;
   connected = true;
   boot();
@@ -136,8 +139,8 @@ async function setup(initial = 'off', { empty = false } = {}) {
     drill: { scoreId: 'one', task, retry: { count: 1 } } } };
   if (empty) state = { sequence: 0, checkpoint: null };
   note(60, 0);
-  mount('desk');
-  mount('tv');
+  mount('desk', onRender);
+  mount('tv', onRender);
   if (notice) act(() => wsService._dispatch({ topic: 'notice', data: { event: 'show' } }));
   await tick(0);
   await act(async () => { await vi.dynamicImportSettled(); });
@@ -186,7 +189,10 @@ async function menu() {
   expect(document.querySelectorAll('.office-menu')).toHaveLength(1);
 }
 it('rapidToggle', async () => {
-  await setup();
+  // Count both hosts on every React commit, including intermediate reconnect states.
+  let maximum = 0;
+  const track = () => { maximum = Math.max(maximum, document.querySelectorAll('.piano-visualizer').length); };
+  await setup('off', { onRender: track });
   await start();
   const original = run();
   for (power of ['on', 'off', 'on', 'off']) {
@@ -203,6 +209,7 @@ it('rapidToggle', async () => {
   expect(events('piano.teardown')).toHaveLength(1);
   expect(document.querySelectorAll('.piano-learn-coach')).toHaveLength(1);
   await start();
+  expect(maximum).toBe(1);
 });
 
 it('monitorToTv', async () => {
