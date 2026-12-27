@@ -1,6 +1,7 @@
 import DesktopCore
 import DesktopShell
 import Foundation
+@testable import HomeLine
 @testable import Remote
 @testable import ThisMac
 
@@ -8,8 +9,26 @@ import Foundation
 enum PanelChecks {
     @MainActor static func run() async throws {
         try await checkRemote()
+        try await checkHomeLine()
         checkMonitorLayout()
         checkSections()
+    }
+
+    @MainActor static func checkHomeLine() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HouseStation.self]
+        let line = HouseholdLine(client: SessionClient(configuration: config))
+        line.sessionChanged(ReaderChecks.session)
+        HouseStation.answers["/api/v1/device"] =
+            #"{"devices":[{"id":"den","name":"Den TV","capabilities":{"videoCall":true}},{"id":"lamp","capabilities":{"videoCall":false}},{"id":"old"}]}"#
+        await line.load()
+        precondition(line.callable.map(\.id) == ["den"])
+        line.sessionChanged(nil)
+        precondition(line.devices == nil)
+        // Only the station's own pages load, and only they get the camera.
+        let server = ReaderChecks.session.server
+        precondition(CallWindow.isStation(server.appending(path: "call"), server))
+        precondition(!CallWindow.isStation(URL(string: "https://elsewhere.example/call")!, server))
     }
 
     @MainActor static func checkRemote() async throws {
@@ -74,7 +93,8 @@ enum PanelChecks {
     @MainActor static func checkSections() {
         ThisMac.Registration.install()
         Remote.Registration.install()
-        precondition(AppSection.items.map(\.id) == ["now", "this-mac", "devices"], "Menu order, not install order")
+        HomeLine.Registration.install()
+        precondition(AppSection.items.map(\.id) == ["now", "calls", "this-mac", "devices"], "Menu order, not install order")
         precondition(HomeSection.items.contains { $0.id == "playing" })
     }
 
