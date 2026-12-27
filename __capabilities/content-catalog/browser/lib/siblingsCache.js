@@ -44,6 +44,7 @@ export function toBrowseItem(item) {
     itemIndex: item.itemIndex ?? null,
     number: item.number ?? null,
     isContainer: item.isContainer || item.itemType === 'container',
+    ...(item.metadata?.recording && { metadata: { recording: item.metadata.recording } }),
   };
 }
 

@@ -56,3 +56,16 @@ describe('RegistryContentCatalogGateway.qualityOptions', () => {
     await expect(catalog.qualityOptions({ id: 'plex:1' }, { source: 'plex', localId: '1' })).resolves.toEqual([{ id: 'auto' }]);
   });
 });
+
+describe('RegistryContentCatalogGateway siblings', () => {
+  it('says which recording a songbook song plays, and nothing for what has none', async () => {
+    const recording = { choice: 'preferred', folder: '_a', label: 'Conference' };
+    const source = { source: 'singalong', resolveSiblings: async () => ({ parent: null, items: [
+      { id: 'singalong:hymn/1', title: 'One', metadata: { recording, number: 1 } }, { id: 'singalong:hymn/2', title: 'Two', metadata: {} },
+    ] }) };
+    const registry = { get: () => source, list: () => ['singalong'], getByProvider: () => [], getByCategory: () => [] };
+    const catalog = new RegistryContentCatalogGateway({ registry });
+    const { items } = await catalog.resolveSiblings({ source: 'singalong', localId: 'hymn/1' }, 'singalong:hymn/1');
+    expect(items.map(({ metadata }) => metadata)).toEqual([{ recording }, undefined]);
+  });
+});
