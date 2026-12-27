@@ -82,7 +82,7 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
             Projected {shortDate(projection.date)}<strong>{projection.value.toFixed(1)} {unit}</strong>
           </span>}
         </span>}>
-        <DiaryChart rows={weightRows} unit={unit} archive={compact ? [] : archive} projection={compact ? null : projection} />
+        <DiaryChart zoomRecent={!!workouts && !compact} rows={weightRows} unit={unit} archive={compact ? [] : archive} projection={compact ? null : projection} />
       </Trend>
   );
   return (

@@ -8,6 +8,8 @@ Request `GET /api/v1/health/weight?view=timeline&through=YYYY-MM-DD` with an opt
 
 The right half covers 90 calendar days ending on the selected date. Show measured diamonds and the available adjusted and water-adjusted curves. With no earlier readings this uses the full width. The left half assigns equal space per calendar period, weekly back to one year, monthly to three, quarterly to ten and yearly beyond. Clip partial periods at each boundary. A dot shows the mean of measured days and a line spans their minimum and maximum. A dashed line and lighter fill bridge gaps of up to 90 calendar days between recorded means. Longer gaps and gaps without observations on both sides stay blank. Compare levels across the divider, since the horizontal time scale changes.
 
+When the first daily adjusted weight and final historical period are available, the wide view centers both vertical scales at that adjusted weight. Historical marks read against the left axis. Recent days and projections read against the right axis. The daily heading gives the vertical magnification. Use one scale when the recent series would gain no detail. Horizontal gridlines represent different weights on each side except at the center.
+
 The wide chart appends a 30-day projection at the daily scale. The dashed line starts at the selected day's adjusted average and repeats its change since 30 days earlier. Both averages must exist, with a weigh-in in the last seven days and another 15–30 days back. Projected points never enter the history or the budget.
 
 ## Exercise history on Today
