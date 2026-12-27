@@ -103,7 +103,9 @@ final class DeviceActivities {
                 append(out,p.optString("state"));
                 if (detail) {
                     append(out,p.optString("sessionId"));
-                    metric(out,p,"position","s");
+                    if (ActivityProgress.words(ActivityProgress.of(row)).isEmpty() && p.opt("position") instanceof Number) {
+                        append(out,ActivityProgress.clock(p.optDouble("position")));
+                    }
                 }
                 break;
             case "fitness.workout":
@@ -113,21 +115,48 @@ final class DeviceActivities {
             case "app.running": append(out,p.optString("appId")); break;
             case "piano.studio": if (p.optBoolean("recording")) append(out,"Recording"); break;
             case "agenda.session": append(out,p.optString("step")); break;
+            case "piano.practice": append(out,p.optString("exercise")); break;
+            case "reading.session": append(out,p.optString("title")); break;
             case "game.session":
             case "media.slideshow":
             case "art.display":
                 append(out,p.optString("title"));
                 append(out,p.optString("phase"));
                 break;
-            default: return label;
+            default: break;
         }
-        JSONArray progress = row.optJSONArray("progress");
-        for (int i = 0; progress != null && i < progress.length(); i++) {
-            JSONObject step = progress.optJSONObject(i);
-            if (step == null || !(step.opt("current") instanceof Number) || (!detail && !step.optBoolean("preferred"))) continue;
-            append(out,step.optString("current") + (step.has("total") ? "/" + step.optString("total") : "") + " " + step.optString("unit"));
+        // Everything sends one progress; a workout still sends several, and its detail lists them.
+        JSONArray all = detail && "fitness.workout".equals(row.optString("schema")) ? row.optJSONArray("progress") : null;
+        if (all == null) all = new JSONArray().put(ActivityProgress.of(row));
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject step = all.optJSONObject(i);
+            if (step == null) continue;
+            append(out,ActivityProgress.words(step));
+            append(out,step.optString("label"));
+            if (detail && step.has("next")) append(out,"Next: " + step.optString("next"));
         }
         return out.toString();
+    }
+
+    /**
+     * What the document open on the screen says can be done to it now (its own {@code controlTarget}); null when no
+     * document is open or it does not say, as an older page does not.
+     */
+    JSONArray documentActions() {
+        JSONObject open = null;
+        for (int i = 0; i < activities.length(); i++) {
+            JSONObject row = activities.optJSONObject(i);
+            if (row.optInt("version") != 1 || !"reading.session".equals(row.optString("schema"))) continue;
+            if (open == null || row == primary) open = row;
+        }
+        JSONArray contexts = open == null ? null : open.optJSONArray("contexts");
+        for (int i = 0; contexts != null && i < contexts.length(); i++) {
+            JSONObject c = contexts.optJSONObject(i), p = c.optJSONObject("payload");
+            if ("controlTarget".equals(c.optString("schema")) && open.optString("id").equals(p.optString("activityId"))) {
+                return p.optJSONArray("actions");
+            }
+        }
+        return null;
     }
 
     private static void participants(StringBuilder out, JSONObject row, JSONArray riders, long now) {

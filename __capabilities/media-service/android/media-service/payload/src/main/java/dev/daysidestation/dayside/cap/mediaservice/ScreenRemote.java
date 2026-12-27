@@ -468,21 +468,28 @@ final class ScreenRemote {
         return reply;
     }
 
-    private Supplier<String> activityDevice = () -> null, activityToken = () -> null;
+    /** This phone as home's fleet names it, left out of what the other devices are doing. */
+    private Supplier<String> activityDevice = () -> null;
 
-    ScreenRemote withActivities(Supplier<String> device, Supplier<String> token) {
+    ScreenRemote withActivities(Supplier<String> device) {
         activityDevice = device;
-        activityToken = token;
         return this;
     }
 
+    /** Read as the phone's owner: a request with no Authorization of its own carries their session (BackendHttp). */
     private Http.Reply activityRead(String path) throws Exception {
-        java.util.Map<String,String> headers = BackendMediaApi.activityHeaders(activityDevice.get(),activityToken.get());
-        if (headers.isEmpty()) return new Http.Reply(403,"");
-        return http.get(url.apply("/api/v1/device" + path),headers);
+        return http.get(url.apply("/api/v1/device" + path));
     }
 
     JSONObject detail(String device) throws Exception {
+        DeviceActivities result = activities(device);
+        if (result == null) return Replies.ok();
+        long now = clock.getAsLong();
+        return Replies.ok().put("lines",result.lines(now)).put("expiresAt",result.measurementsExpireAt(now));
+    }
+
+    /** Everything one device says it is doing, all its pages at one revision; null when it could not be read. */
+    private DeviceActivities activities(String device) throws Exception {
         String path = "/" + checked(device) + "/activities?version=1";
         for (int attempt = 0; attempt < 2; attempt++) {
             Http.Reply summary = activityRead(path);
@@ -495,21 +502,64 @@ final class ScreenRemote {
                 Http.Reply answer = activityRead(path + "&view=detail&revision=" + revision
                         + (cursor.isEmpty() ? "" : "&cursor=" + ContentPath.encode(cursor)));
                 if (answer.status == 409) break;
-                if (!answer.ok()) return Replies.ok();
+                if (!answer.ok()) return null;
                 JSONObject page = new JSONObject(answer.body);
                 if (page.getLong("revision") != revision || !device.equals(page.getString("deviceId"))
-                        || page.getInt("version") != 1) return Replies.ok();
+                        || page.getInt("version") != 1) return null;
                 JSONArray next = page.getJSONArray("activities");
                 for (int i = 0; i < next.length(); i++) rows.put(next.opt(i));
                 cursor = page.optString("cursor","");
-                if (cursor.isEmpty()) {
-                    DeviceActivities result = DeviceActivities.read(page.put("activities",rows));
-                    long now = clock.getAsLong();
-                    return Replies.ok().put("lines",result.lines(now)).put("expiresAt",result.measurementsExpireAt(now));
-                }
+                if (cursor.isEmpty()) return DeviceActivities.read(page.put("activities",rows));
             }
         }
-        return Replies.ok();
+        return null;
+    }
+
+    /** How long what a document says can be done to it is kept: the remote reads its screen every second. */
+    static final long ACTIONS_MS = 10_000;
+
+    private static final class Actions {
+        final JSONArray words;
+        final long at;
+        Actions(JSONArray words, long at) { this.words = words; this.at = at; }
+    }
+
+    private final java.util.Map<String, Actions> documentActions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> askingActions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private java.util.concurrent.Executor aside = task -> {
+        Thread t = new Thread(task, "document-actions");
+        t.setDaemon(true);
+        t.start();
+    };
+
+    ScreenRemote withAside(java.util.concurrent.Executor runner) {
+        aside = runner;
+        return this;
+    }
+
+    /**
+     * The document's {@code actions}, when it said them. They are read beside the session, never before it answers, so
+     * a slow or refused read costs the remote nothing: until they are known the controls are the screen's own list.
+     */
+    private void addActions(String device, JSONObject document) throws Exception {
+        if (document == null) {
+            documentActions.remove(device);
+            return;
+        }
+        Actions known = documentActions.get(device);
+        if ((known == null || clock.getAsLong() - known.at >= ACTIONS_MS) && askingActions.add(device)) {
+            aside.execute(() -> {
+                JSONArray words = null;
+                try {
+                    DeviceActivities doing = activities(device);
+                    words = doing == null ? null : doing.documentActions();
+                } catch (Exception unread) { /* the screen's own list of controls stands */ }
+                documentActions.put(device, new Actions(words, clock.getAsLong()));
+                askingActions.remove(device);
+            });
+            known = documentActions.get(device);
+        }
+        if (known != null && known.words != null) document.put("actions", known.words);
     }
 
     /**
@@ -521,7 +571,9 @@ final class ScreenRemote {
         Http.Reply r = http.get(url.apply(base(device) + "?view=remote"));
         JSONObject reply = Replies.ok().put("status", r.status);
         if (r.status == 200) {
-            reply.put("snapshot", forShell(new JSONObject(r.body)));
+            JSONObject snapshot = forShell(new JSONObject(r.body));
+            addActions(device, snapshot.optJSONObject("reading"));
+            reply.put("snapshot", snapshot);
         } else if (r.status == 503 && parse(r.body).optBoolean("offline", false)) {
             JSONObject off = parse(r.body);
             if (off.optJSONObject("lastKnown") != null) reply.put("snapshot", forShell(off.getJSONObject("lastKnown")));

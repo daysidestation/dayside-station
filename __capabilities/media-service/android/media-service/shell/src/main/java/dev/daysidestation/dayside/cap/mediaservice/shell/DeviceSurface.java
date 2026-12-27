@@ -57,6 +57,12 @@ final class DeviceSurface {
             this.volumeKeys = volumeKeys;
             this.rail = power || volume;
         }
+
+        /** The reading keys the open document also says can be done to it now; all of them when it does not say. */
+        Controls forDocument(Reading open) {
+            return open == null || open.actions == null ? this
+                    : new Controls(pad, power, volumePath, volumeKeys, reading.only(open.actions));
+        }
     }
 
     /**
@@ -351,19 +357,27 @@ final class DeviceSurface {
                     caps.has(READING, "pan"), caps.has(READING, "close"));
         }
 
+        private ReadingKeys only(List<String> words) {
+            return new ReadingKeys(turn && words.contains("turn"), zoom && words.contains("zoom"), fit && words.contains("fit"),
+                    pan && words.contains("pan"), close && words.contains("close"));
+        }
+
         boolean any() { return turn || zoom || fit || pan || close; }
     }
 
     /**
      * The document open on a screen (its session's {@code reading}; shared/contracts/media/shapes.mjs): the page it
      * shows, how many there are (0 when not said), its zoom (1 is the whole fit) and its fit ("page", "width", "").
+     * {@code actions}: what it says can be done to it now (READING_ACTIONS); null when it does not say.
      */
     static final class Reading {
         final int page, pageCount;
         final float zoom;
         final String fit;
+        final List<String> actions;
 
-        private Reading(int page, int pageCount, float zoom, String fit) {
+        private Reading(int page, int pageCount, float zoom, String fit, List<String> actions) {
+            this.actions = actions;
             this.page = page;
             this.pageCount = pageCount;
             this.zoom = zoom;
@@ -382,14 +396,22 @@ final class DeviceSurface {
             String fit = o.optString("fit", "");
             return new Reading(page, Math.max(0, o.optInt("pageCount", 0)),
                     zoom > 0 && !Double.isInfinite(zoom) ? (float) zoom : 1f,
-                    fit.equals("page") || fit.equals("width") ? fit : "");
+                    fit.equals("page") || fit.equals("width") ? fit : "", words(o.optJSONArray("actions")));
+        }
+
+        private static List<String> words(org.json.JSONArray list) {
+            if (list == null) return null;
+            List<String> out = new java.util.ArrayList<>();
+            for (int i = 0; i < list.length(); i++) out.add(list.optString(i, ""));
+            return Collections.unmodifiableList(out);
         }
 
         /** The document as one session extra, "" for none ({@link #decode} reads it back). */
         static String encode(Reading reading) { return reading == null ? "" : reading.encode(); }
 
         String encode() {
-            return "{\"page\":" + page + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\"}";
+            return "{\"page\":" + page + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\""
+                    + (actions == null ? "" : ",\"actions\":" + new org.json.JSONArray(actions)) + "}";
         }
 
         static Reading decode(String words) {
