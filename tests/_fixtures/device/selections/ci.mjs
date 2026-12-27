@@ -62,6 +62,11 @@ function fixtures(mac) {
 // Files outside every selection that still shape a Mac build: the build tooling itself.
 const sharedBuildInput = /^(tools\/device\/|tests\/_fixtures\/device\/|\.github\/workflows\/device-builds\.yml$|package(-lock)?\.json$|\.nvmrc$)/
 
+// The public Mac samples use synthetic profiles. Real Swift modules, their
+// profiles and native tests can belong to owners outside that sample graph.
+const macInput = /(?:^|\/)macos\/|^tests\/unit\/device\/macos[^/]*\.test\.mjs$/
+const browserSource = /^(?:__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\/browser\//
+
 function matrix(graph, file) {
   let selected = graph
   let needsMac = true
@@ -78,14 +83,20 @@ function matrix(graph, file) {
     // the build tooling. A manual run has no history and still builds every Mac.
     const macs = [...before, ...graph].filter(m => m.target.platform === 'macos')
     if (before.length && paths.length) {
-      needsMac = paths.some(path => sharedBuildInput.test(path) || macs.some(m => matches(path, m)))
+      // The owner match includes shared code. Only its browser subtree is
+      // known to be outside a Mac build. Keep other platforms' selection intact.
+      needsMac = paths.some(path => sharedBuildInput.test(path) || macInput.test(path)
+        || (!browserSource.test(path) && macs.some(m => matches(path, m))))
     }
   } catch {
     // First run, missing history or incompatible snapshot. Build everything.
   }
   if (!needsMac) {
     selected = selected.filter(m => m.target.platform !== 'macos')
-    console.error('No Mac build: this change touches no Mac selection and no build tooling.')
+    console.error('No Mac build: no Mac inputs changed.')
+  } else if (!selected.some(m => m.target.platform === 'macos')) {
+    // A native module can share its owner with a non-Mac selection.
+    selected = [...selected, ...graph.filter(m => m.target.platform === 'macos')]
   }
   // Share scarce Mac runners and avoid four simultaneous cold Gradle downloads.
   // Each target still gets its own staging directory and artifact inspection.

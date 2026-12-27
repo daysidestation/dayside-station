@@ -70,6 +70,39 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(matrix('__backend/index.mjs\0')).toEqual(full.filter(row => row.platform !== 'macos'))
   expect(matrix('__platforms/macos/Package.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
+  // The rescue-key push (97a51a8466..ab12ad5a2d) also changed the Android
+  // phone. Keep the paths here so a shallow checkout exercises the same push.
+  const rescue = [
+    '__capabilities/media-service/android/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java',
+    '__capabilities/screen-host/browser/input.mjs',
+    '__capabilities/screen-host/browser/input/rescueKey.js',
+    '__capabilities/screen-host/browser/input/rescueKey.test.js',
+    '__capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/DeviceState.java',
+    '__capabilities/widgets/android/widgets/shell/src/test/java/dev/daysidestation/dayside/cap/widgets/shell/DeviceStateTest.java',
+    '__docs/reference/core/device-targets.yml',
+    '__platforms/android/shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/DeviceTileModel.java',
+    '__platforms/android/shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/ScreenSnapshot.java',
+    '__platforms/android/shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/TargetPicker.java',
+    '__platforms/android/shell-kit/src/test/java/dev/daysidestation/dayside/shellkit/DeviceTileModelTest.java',
+    'frontend/src/composition/screens/ScreenRenderer.jsx',
+  ]
+  const planned = (...paths) => matrix(paths.join('\0') + '\0')
+  const mac = rows => rows.filter(row => row.platform === 'macos')
+  expect(planned(...rescue)).toEqual(full.filter(row => row.platform !== 'macos'))
+  expect(mac(planned('__capabilities/screen-host/browser/input.mjs'))).toEqual([])
+  // A Mac file can share its owner with a non-Mac sample in the real tree.
+  expect(mac(planned('__app_modules/wellness/health/macos/FoodCapture/Module.swift'))).toEqual(mac(full))
+  expect(mac(planned('__capabilities/screen-host/browser/input.mjs',
+    '__capabilities/screen-host/portable/appDefinitions.mjs'))).toEqual(mac(full))
+  for (const path of [
+    '__capabilities/desktop/device-profiles/macos/shell.yml',
+    'tests/native/macos/Checks.swift',
+    'tests/unit/device/macosApp.test.mjs',
+    'tests/_fixtures/device/macos/Module.swift',
+    'tools/device/build.mjs',
+  ]) {
+    expect(mac(planned(path)), path).toEqual(mac(full))
+  }
   expect(run(['build', 'share']).digest).toMatch(/^[a-f0-9]{64}$/)
 }, 60000)
 
