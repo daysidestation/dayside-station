@@ -41,10 +41,10 @@ function fixture({ stations = null } = {}) {
   admin.use('/access', createAccessModelRouter({ model: sources.model, authorize: allowed }));
   createHouseholdMembershipRoutes({ configStore, configService, dataService, householdId: 'home', authorize: allowed, endSessions() {}, clock }).mount(admin, { path: '/access/membership' });
   policy.mount(admin, { path: '/access', onSaved: forget });
-  const app = express().use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.user = { sub: 'adult-a', sid: 'session-a' }; next(); }).use('/admin', admin);
+  const app = express().use(express.json(), (req, _res, next) => { req.householdId = 'home'; const sub = req.get('x-as') ?? 'adult-a'; req.user = { sub, sid: 'session-of-' + sub }; next(); }).use('/admin', admin);
   const client = request(app);
   const get = async path => (await client.get('/admin/access' + path)).body;
-  const post = (path, body) => client.post('/admin/access' + path).send(body);
+  const post = (path, body, as = 'adult-a') => client.post('/admin/access' + path).set('x-as', as).send(body);
   return {
     sources, judge, configStore, dataService, get, post,
     async publish(candidate) {
@@ -162,6 +162,20 @@ it('leaves what the live judge has read alone: it takes a save up by its own tim
   expect((await get('/model')).policyRevision).toBe(2);
   expect(judge.policies.readForDecision('home')).toBe(policy);
   expect(judge.directory.member('home', 'adult-b').roles).toEqual(members.members.find(row => row.personId === 'adult-b').roles);
+});
+
+it('refuses an administrator at once who has just been made a member, for a change already reviewed and for a new one', async () => {
+  const { get, post, place } = fixture();
+  expect((await place('adult-b', 'admin')).status).toBe(200);
+  const change = { revision: 1, candidate: { householdId: 'home', ...helper } };
+  const reviewed = await post('/preview', change, 'adult-b');
+  expect(reviewed.status).toBe(200);
+  // What the policy page keeps of the member list was read while adult-b was an administrator.
+  expect((await place('adult-b', 'member')).status).toBe(200);
+  expect((await post('/activate', { revision: 1, digest: reviewed.body.digest }, 'adult-b')).status).toBe(403);
+  expect((await post('/preview', change, 'adult-b')).status).toBe(403);
+  expect((await get('/model')).policyRevision).toBe(1);
+  expect((await post('/preview', change)).status).toBe(200);
 });
 
 it('tells of a save on the policy routes once, before the answer, and of nothing else', async () => {

@@ -149,9 +149,8 @@ export default function PrincipalPage({ kind }) {
   const nameOf = useNameOf();
   const [edit, setEdit] = useState(false);
   useEffect(() => { setEdit(false); }, [id]);
-  const policyEditing = usePolicyEditing({ enabled: person, onPublished: resource.reload });
-  // The policy read shows a change of place too, in who is an administrator.
-  const places = useMembership({ enabled: person, onChanged() { resource.reload(); policyEditing.reload(); } });
+  const policyEditing = usePolicyEditing({ enabled: person });
+  const places = useMembership({ enabled: person });
   // One review at a time on the page: while a change of place is open nothing in the policy starts, and the other way about.
   // Starting either puts the other away, so two reviews are never on screen together.
   const editing = { ...policyEditing, held: policyEditing.held || places.held, review(...args) { places.cancel(); return policyEditing.review(...args); } };

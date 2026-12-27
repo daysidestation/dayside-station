@@ -126,7 +126,8 @@ const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: fact
  * policy is the newer one, somebody saved between the two reads, and the summary is read once more.
  */
 function usePolicyOf(wanted, model) {
-  const { data, reload } = useAccessRead(model && wanted ? ACCESS_API : null, LOG_NAME.policy);
+  // It follows the summary, not the save: read before the summary was, it would be the newer one and have that read twice.
+  const { data, reload } = useAccessRead(model && wanted ? ACCESS_API : null, LOG_NAME.policy, { follows: false });
   const { reloadModel } = useAccessShell();
   const beside = useRef(model);
   const corrected = useRef(null);

@@ -23,7 +23,7 @@ function failureOf(status, code) {
  * `available` is false where the server has no such route (scoped sign-in),
  * and the page then shows the place without a control.
  */
-export function useMembership({ enabled = true, onChanged = null } = {}) {
+export function useMembership({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
   const { saved } = useAccessShell();
   const [preview, setPreview] = useState(null);
@@ -32,8 +32,6 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
   const [failure, setFailure] = useState(null);
   const [done, setDone] = useState(null);
   const turn = useRef(0);
-  const notify = useRef(onChanged);
-  notify.current = onChanged;
   useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
@@ -83,10 +81,6 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
       setPreview(null);
       setConfirming(false);
       setDone(result.summary);
-      // After a handover this sign-in has ended: there is nothing left to read with it.
-      if (result.summary?.kind === 'handover') return;
-      reload();
-      notify.current?.();
     },
     cancel() {
       turn.current += 1;

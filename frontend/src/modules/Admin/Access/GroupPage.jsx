@@ -312,11 +312,7 @@ export function GroupsPart() {
 
 /** The groups in the list beside an open person or group: the names, the open one marked, and the way to a new one. */
 export function GroupsInPane({ current }) {
-  const { data: policy, reload } = useAccessRead(ACCESS_API, LOG_NAME.policy);
-  // A change saved on the page beside it makes the frame read its summary again: the groups are read again with it.
-  const { model } = useAccessShell();
-  const seen = useRef(model);
-  useEffect(() => { if (seen.current && seen.current !== model) reload(); seen.current = model; }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: policy } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const groups = policy?.groups ?? [];
   if (!policy || (!groups.length && !policy.canChange)) return null;
   return <div className="access-pane__more" role="group" aria-label={GROUP.many}>

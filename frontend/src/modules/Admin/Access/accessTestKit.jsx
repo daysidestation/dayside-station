@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AccessHome from './AccessHome.jsx';
@@ -14,6 +14,7 @@ import RolePage from './RolePage.jsx';
 import { NewRolePage } from './RoleEditing.jsx';
 import GroupPage, { NewGroupPage } from './GroupPage.jsx';
 import WarningsPage from './WarningsPage.jsx';
+import { Shell } from './accessShell.js';
 import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
@@ -31,9 +32,16 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
   };
 }
 
+/** What the frame tells of a save, for a page that a spec shows without the frame. */
+function Saves({ children }) {
+  const [saves, setSaves] = useState(0);
+  const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1) }), [saves]);
+  return <Shell.Provider value={shell}>{children}</Shell.Provider>;
+}
+
 export function inAdmin(element, { at = '/admin/access', path = '/admin/access' } = {}) {
   return <MemoryRouter initialEntries={[at]}><MantineProvider>
-    <Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
+    <Saves><Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes></Saves>
   </MantineProvider></MemoryRouter>;
 }
 

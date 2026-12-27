@@ -96,7 +96,7 @@ export function useNewGroup(editing) {
   async function once(work) {
     if (sending.current) return;
     sending.current = true;
-    try { await work(); } finally { sending.current = false; editing.reload(); tell(); }
+    try { await work(); } finally { sending.current = false; tell(); }
   }
 
   const publish = () => state.at === 'review' && once(async () => {

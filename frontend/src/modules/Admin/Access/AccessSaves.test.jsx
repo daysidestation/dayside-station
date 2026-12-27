@@ -8,6 +8,7 @@ vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), Daysid
 import { answer, currentModel, membershipServer, policyNow, publishFixture, resetFixtures } from './accessFixtures.js';
 import { inAccess, policyServer } from './accessTestKit.jsx';
 import { useAccessRead } from './useAccessModel.js';
+import { PROBLEM } from './words.js';
 
 const POLICY = 'api/v1/admin/access';
 const MODEL = `${POLICY}/model`;
@@ -212,4 +213,166 @@ it('hands on nothing of a refused read until it is allowed again, and keeps it t
   expect(result.current.data).toEqual({ round: 2 });
   await again(() => { throw refusal(401); });
   expect(result.current.data).toBeNull();
+});
+
+const changes = () => screen.getByRole('region', { name: 'Changes' });
+const historyOf = (kind, id) => `${POLICY}/history?kind=${kind}&id=${id}`;
+
+it.each([[401, PROBLEM.signIn.title], [403, PROBLEM.notAdmin.title]])('shows none of a person’s changes once their history answers %i', async (status, title) => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  expect(changes().querySelectorAll('li').length).toBeGreaterThan(0);
+  forced[historyOf('person', 'adult-three')] = () => { throw refusal(status); };
+  await click(button('Undo'));
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(changes().querySelectorAll('li')).toHaveLength(0);
+  expect(within(changes()).getByText(title)).toBeTruthy();
+});
+
+it('keeps a person’s changes on screen when their history could not be read again', async () => {
+  await open('/admin/access/person/adult-three');
+  await makeAdmin();
+  const rows = changes().querySelectorAll('li').length;
+  forced[historyOf('person', 'adult-three')] = () => { throw refusal(503); };
+  await click(button('Undo'));
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(changes().querySelectorAll('li')).toHaveLength(rows);
+});
+
+it('asks for the whole policy in place of a role’s history only on a server without that address', async () => {
+  const reads = async status => {
+    cleanup();
+    api.mockClear();
+    if (status) forced[historyOf('role', 'helper')] = () => { throw refusal(status); };
+    await open('/admin/access/role/helper');
+    await settle(LONG);
+    return asked(POLICY);
+  };
+  const usual = await reads(null);
+  for (const status of [401, 403, 503]) expect(await reads(status), String(status)).toBe(usual);
+  expect(await reads(404)).toBe(usual + 1);
+});
+
+/** Holds the next publish before the server has it: what is read meanwhile is the state before the save. */
+function slowly() {
+  const real = respond.getMockImplementation();
+  let go;
+  const held = new Promise(resolve => { go = resolve; });
+  respond.mockImplementation(async (path, init) => { if (path.endsWith('/activate')) await held; return real(path, init); });
+  return async () => { await act(async () => { go(); }); await settle(LONG); };
+}
+const bar = name => within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name });
+const removeHelper = async () => { await click(button('Edit')); await click(button('Remove role helper')); };
+
+it.each([
+  ['a role', removeHelper],
+  ['a place (which has no revision)', async () => { await click(button('Edit')); await click(button('Make an administrator')); }],
+])('shows %s changed in the history opened before it was saved', async (_, prepare) => {
+  await open('/admin/access/person/adult-three');
+  await prepare();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('History'));
+  const lines = () => document.querySelectorAll('.access-history__day li').length;
+  const before = lines(), reads = asked(POLICY);
+  expect(before).toBeGreaterThan(0);
+  await release();
+  expect(lines()).toBe(before + 1);
+  expect(asked(POLICY)).toBe(reads + 1);
+});
+
+it('shows it in the overview opened before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('Overview'));
+  const first = () => document.querySelector('.access--overview').textContent;
+  const before = first();
+  await release();
+  expect(first()).not.toBe(before);
+  expect(first()).toContain(policyNow().history.at(-1).sentence);
+});
+
+it('lists a new group on the page of people opened before it was saved', async () => {
+  await open('/admin/access/groups/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } });
+  await click(screen.getByRole('checkbox', { name: 'adult-three' }));
+  await click(button('Review'));
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('People'));
+  const groups = () => screen.getByRole('region', { name: 'Groups' }).textContent;
+  expect(groups()).not.toContain('Garden crew');
+  await release();
+  expect(groups()).toContain('Garden crew');
+});
+
+it('follows it on the page of a role opened before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('Roles'));
+  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  const holders = () => screen.getByRole('region', { name: 'Who has it' }).textContent;
+  expect(holders()).toContain('adult-three');
+  await release();
+  expect(holders()).not.toContain('adult-three');
+});
+
+it('shows a new place on the same person’s page, opened again before it was saved', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  await click(button('Make an administrator'));
+  const release = slowly();
+  await click(button('Publish'));
+  await click(bar('People'));
+  await click(document.querySelector('.access-index a[href="/admin/access/person/adult-three"]'));
+  await settle(LONG);
+  const place = () => document.querySelector('.access-through__row--place .access-through__name').textContent;
+  expect(place()).toBe('Member');
+  const reads = asked(`${POLICY}/membership`);
+  await release();
+  expect(place()).toBe('Administrator');
+  expect(asked(`${POLICY}/membership`)).toBe(reads + 1);
+});
+
+it('reads again after a save what it changes, and only that', async () => {
+  await open('/admin/access/person/adult-three');
+  await removeHelper();
+  await settle(LONG);
+  api.mockClear();
+  await click(button('Publish'));
+  await settle(LONG);
+  const again = api.mock.calls.map(([path]) => path).filter(path => !path.includes('/refusals'));
+  expect([...new Set(again)].sort()).toEqual([POLICY, historyOf('person', 'adult-three'), `${POLICY}/membership`, MODEL, `${POLICY}/principals/person/adult-three?sources=branch`].sort());
+  // The policy twice: for the page, and for the groups in the pane beside it.
+  expect(again.length).toBeLessThanOrEqual(7);
+});
+
+it.each([
+  ['answered 503', () => { throw refusal(503); }],
+  ['has not been answered', () => new Promise(() => {})],
+])('lists a new group beside the page when the first summary %s', async (_, first) => {
+  forced[MODEL] = first;
+  await open('/admin/access/groups/new');
+  fireEvent.change(screen.getByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } });
+  await click(screen.getByRole('checkbox', { name: 'adult-three' }));
+  await click(button('Review'));
+  delete forced[MODEL];
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(inPane('People', 'policy.garden-crew')).toContain('Garden crew');
+});
+
+it('reads the policy once after a change published on the history page itself', async () => {
+  await open('/admin/access/history?rev=receipt-3');
+  await click(button('Restore'));
+  const reads = asked(POLICY);
+  await click(button('Publish'));
+  await settle(LONG);
+  expect(asked(POLICY)).toBe(reads + 1);
 });

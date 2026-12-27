@@ -48,10 +48,10 @@ export async function askPolicy(route, body) {
  * The household access policy as the editors read it, and one change at a time
  * through preview and publish. The policy is read once for the page.
  *
- * When a change is published the frame reads its summary again, once, and
- * `onPublished()` is called for what the page around the editor read besides.
+ * When a change is published the frame is told, once: it reads its summary
+ * again, and each part of the page what it had read (useAccessModel.js).
  */
-export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
+export function usePolicyEditing({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
   const { saved } = useAccessShell();
   const [preview, setPreview] = useState(null);
@@ -62,8 +62,6 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
   const live = useRef(stamp);
   live.current = stamp;
   const turn = useRef(0);
-  const notify = useRef(onPublished);
-  notify.current = onPublished;
   useEffect(() => () => { turn.current += 1; }, []);
 
   async function send(route, body) {
@@ -110,8 +108,6 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
       setPreview(null);
       // `from` is the revision the change was made on: what Undo restores.
       setPublished({ revision: result.revision, candidate: current.candidate, from: current.revision });
-      reload();
-      notify.current?.();
     },
     cancel() {
       turn.current += 1;

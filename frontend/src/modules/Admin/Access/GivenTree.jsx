@@ -44,7 +44,8 @@ export function tickState(ids, ticked) {
  * `plain` counts the permissions alone, for the page of a household group: there "groups" are people.
  */
 export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
+  // Only what a permission is called and where it stands is shown of it, which no save changes.
+  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions, { follows: false });
   const [query, setQuery] = useState('');
   const words = useMemo(() => wordsOf(query), [query]);
   const shown = useMemo(() => new Set(pick ? pick.shown : ids), [ids, pick?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
