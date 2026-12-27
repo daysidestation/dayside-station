@@ -144,9 +144,8 @@
   }
   > summary::-webkit-details-marker { display: none; }
   > .access-kinds, > .access__none, > .access__row-note { margin: 4px 0 14px; }
-  // It opens: the same arrow as a group of permissions.
-  .access-classes__name { display: list-item; margin-left: 18px; list-style: disclosure-closed; }
-  &[open] .access-classes__name { list-style: disclosure-open; }
+  // Room for the arrow every part that opens has (Access.scss).
+  .access-classes__name { margin-left: 18px; }
 }
 // Who a closed class is mostly about, under its name. Opened, the class lists every warning itself.
 .access-classes__top {

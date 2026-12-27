@@ -101,3 +101,8 @@ it('keeps no word in the glossary that nothing uses', () => {
   }
   expect(unused).toEqual([]);
 });
+
+it('draws one arrow for what opens, the thin chevron, and never the browser’s triangle', () => {
+  const files = readdirSync(HERE).filter(name => /\.(scss|jsx)$/.test(name) && !/\.test\./.test(name));
+  expect(files.filter(name => /disclosure-|[▸▾▶▼►]/.test(readFileSync(join(HERE, name), 'utf8')))).toEqual([]);
+});

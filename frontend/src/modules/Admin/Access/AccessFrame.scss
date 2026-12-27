@@ -336,7 +336,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 // A short choice is as wide as its longest value, not as the pane.
 .access-pane--tree .access-pane__type { max-width: 200px; }
 
-.access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding: 4px 0; } &[open] > summary { margin-bottom: 6px; } }
+.access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding-block: 4px; } &[open] > summary { margin-bottom: 6px; } }
 
 // Said only when no group listed any: the line is hidden as soon as one does.
 .access-selfcheck__none { color: var(--ds-text-low); }

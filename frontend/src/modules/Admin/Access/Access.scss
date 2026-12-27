@@ -172,16 +172,31 @@
   > summary {
     display: flex; align-items: baseline; gap: 16px; padding: 8px 0; cursor: pointer;
     color: var(--ds-text-high);
-    &::marker { color: var(--ds-text-low); }
   }
-  .access__group-name { display: list-item; margin-left: 18px; font-weight: 600; }
+  .access__group-name { margin-left: 18px; font-weight: 600; }
   .access__group-count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
   > .access__paged, > .access-kinds { padding: 0 0 12px 18px; }
   > summary .access__group-count { white-space: nowrap; }
   > summary { list-style: none; }
   > summary::-webkit-details-marker { display: none; }
-  .access__group-name { list-style: disclosure-closed; }
-  &[open] .access__group-name { list-style: disclosure-open; }
+}
+
+// ---- One arrow for everything that opens in place -------------------------------
+// The thin chevron of the permission tree, 18px before the words it belongs to, turned down when open.
+.access__group > summary .access__group-name, .access-classes__class > summary .access-classes__name,
+.access-warning > summary, .access-review__move > summary, .access-system__all > summary {
+  position: relative;
+  &::before {
+    content: ''; position: absolute; left: -18px; top: calc(0.75em - 7px); width: 14px; height: 14px; background: var(--ds-text-low);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6l-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform var(--ds-motion-fast) ease;
+  }
+}
+.access__group[open] > summary .access__group-name::before, .access-classes__class[open] > summary .access-classes__name::before,
+.access-warning[open] > summary::before, .access-review__move[open] > summary::before, .access-system__all[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .access summary, .access summary * { &::before { transition: none; } } }
+.access-review__move, .access-system__all {
+  > summary { padding-left: 18px; list-style: none; &::-webkit-details-marker { display: none; } &::before { left: 0; } }
 }
 
 // Services as an index: read down each column, each closed until asked for, no
@@ -434,11 +449,9 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 // A warning on a phone: three lines that open to the rest of it.
 .access__rows.access__rows--lines > li { display: block; padding: 0; }
 .access-warning {
-  > summary { position: relative; display: grid; gap: 2px; min-height: 44px; align-content: center; padding: 8px 0 8px 18px; cursor: pointer; list-style: none;
+  > summary { display: grid; gap: 2px; min-height: 44px; align-content: center; padding: 8px 0 8px 18px; cursor: pointer; list-style: none;
     &::-webkit-details-marker { display: none; }
-    // The same arrow as everything else here that opens.
-    &::before { content: '▸'; position: absolute; left: 0; top: 8px; color: var(--ds-text-low); } }
-  &[open] > summary::before { content: '▾'; }
+    &::before { left: 0; top: calc(8px + 0.75em - 7px); } }
 }
 .access-warning__first { display: flex; align-items: baseline; justify-content: space-between; gap: 0 14px; }
 .access-warning__name { min-width: 0; font-weight: 600; color: var(--ds-text-high); overflow-wrap: anywhere; .access__id { font-weight: 400; } }
