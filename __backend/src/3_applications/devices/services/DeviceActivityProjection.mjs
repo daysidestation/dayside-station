@@ -1,5 +1,5 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
-import { PLACE_KEYS, contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
 import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
 
@@ -87,7 +87,6 @@ function present(e,principal,detail,ids,deviceId,visible) {
   const def = definitionFor(e);
   const payload = media(e) ? playback(e.payload,detail,principal)
     : scalar(e.payload,[...def.required,...def.optional].filter(k => !['ringsTotal','turn'].includes(k)));
-  if (e.payload.place) payload.place = scalar(e.payload.place,PLACE_KEYS);
   if (e.schema === 'game.session' && detail) {
     const {turn,scores} = e.payload;
     if (typeof turn === 'string' && /^(White|Black|(?:Team|Turn) [1-9][0-9]*)$/.test(turn)) payload.turn = turn;

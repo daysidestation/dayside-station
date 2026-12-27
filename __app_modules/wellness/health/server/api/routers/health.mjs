@@ -590,6 +590,12 @@ export function createHealthRouter(config) {
    */
   router.get('/workouts', asyncHandler(async (req, res) => {
     const username = getDefaultUsername(req);
+    if (req.query.view === 'timeline') {
+      const today = getToday();
+      const { through = today } = req.query;
+      if (!isISODate(through) || through > today) return res.status(400).json({ error: 'Invalid exercise date' });
+      return res.json(await healthOperations.readExerciseTimeline(username, through));
+    }
     const activityData = await healthOperations.readActivity(username);
 
     res.json({

@@ -28,7 +28,19 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
       expect(dates.x).toBeLessThan(budget.x);
       expect(weight.x).toBe(deficit.x);
       expect(Math.abs((weight.x + weight.width) - (dates.x + dates.width))).toBeLessThan(1);
-      expect(Math.abs(weight.y - workouts.y)).toBeLessThan(1);
+      expect(Math.abs((await box('.health-trend-main')).y - workouts.y)).toBeLessThan(1);
+      const divider = page.getByRole('button', { name: 'Expand exercise' });
+      await divider.click();
+      await page.locator('.health-activity-history .highcharts-point').first().waitFor({ state: 'attached' });
+      const compact = await box('[data-metric="weight"]');
+      const expanded = await box('.health-workouts');
+      expect(compact.x).toBe(weight.x);
+      expect(expanded.width).toBeGreaterThan(compact.width * 1.9);
+      expect(expanded.x).toBeLessThan(workouts.x);
+      expect(expanded.x).toBeGreaterThan(compact.x + compact.width);
+      expect((await box('.health-workouts')).y).toBe(workouts.y);
+      await page.getByRole('button', { name: 'Expand weight' }).press('Enter');
+      expect((await box('[data-metric="weight"]')).width).toBe(weight.width);
       expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
     } else {
       expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
@@ -107,6 +119,9 @@ async function buildHealthFixture() {
       const data = {
         context: { userId: 'fixture' }, day: { items, budget, dayStatus: { today, minCalories: 1200 } },
         range: { through: today, days: [{ ...budget, date: '2026-12-24', declared: 'done', food: 4600 }, budget] },
+        workouts: { through: today, first: today, archive: [], recent: Array.from({ length: 90 }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 11, i - 63)).toISOString().slice(0, 10), minutes: 35,
+        })) },
         weight: Array.from({ length: 3 }, (_, i) => ({
           date: new Date(Date.UTC(2026, 11, 26 - i)).toISOString().slice(0, 10),
           measurement: i % 2 ? null : 180 + i / 20, lbs_adjusted_average: 180 + i / 20, water_weight: 2,

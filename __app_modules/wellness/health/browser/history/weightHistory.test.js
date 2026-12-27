@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { weightHistoryOptions } from './weightHistory.js';
+import { projectWeight, weightHistoryOptions } from './weightHistory.js';
 import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
 
 const rows = Array.from({ length: 90 }, (_, i) => ({
@@ -31,4 +31,28 @@ it('uses the whole plot for short histories and converts archive values once', (
   expect(weightHistoryOptions(rows, [], 'lb', {}).xAxis.max).toBe(90);
   const options = weightHistoryOptions(rows, archive, 'kg', {});
   expect(options.series[4].data[0].y).toBeCloseTo(74.84, 2);
+});
+
+it('extends the adjusted 30-day change into the next year without changing real readings', () => {
+  const falling = rows.map((r, i) => ({ ...r, avg: 180 - i / 10 }));
+  const projection = projectWeight(falling);
+  expect(projection).toEqual({ date: '2027-01-25', value: 168.1 });
+  const options = weightHistoryOptions(falling, archive, 'lb', {}, projection);
+  expect(options.xAxis.max).toBe(210);
+  expect(options.series.at(-1)).toMatchObject({ dashStyle: 'ShortDash', data: [
+    [179.5, 171.1], { x: 209.5, y: 168.1 },
+  ] });
+  expect(options.series[0].data).toHaveLength(90);
+  expect(options.tooltip.formatter.call(options.series.at(-1).data[1])).toContain('Projected');
+});
+
+it('includes rising projections in the scale and skips missing or stale trends', () => {
+  const rising = rows.map((r, i) => ({ ...r, avg: 60 + i / 10 }));
+  const projection = projectWeight(rising);
+  const chart = weightHistoryOptions(rising, [], 'kg', {}, projection);
+  expect(chart.yAxis.max).toBeGreaterThan(projection.value);
+  expect(chart.xAxis.max).toBe(120);
+  expect(projectWeight(rows.slice(-30))).toBeNull();
+  expect(projectWeight(rows.map((r, i) => i >= 83 ? { ...r, measurement: null } : r))).toBeNull();
+  expect(projectWeight(rows.map((r, i) => i === 59 ? { ...r, avg: null } : r))).toBeNull();
 });

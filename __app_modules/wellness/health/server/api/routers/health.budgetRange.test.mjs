@@ -138,3 +138,16 @@ it('routes the weight timeline to the member and rejects impossible dates', asyn
   await request(app).get(url + '&through=2024-02-31').expect(400);
   expect(readWeightTimeline).toHaveBeenCalledTimes(1);
 });
+
+it('scopes compressed exercise to the member and rejects future dates', async () => {
+  const readExerciseTimeline = vi.fn(async () => ({ archive: [], recent: [] }));
+  const app = express();
+  app.use('/api/v1/health', createHealthRouter({
+    healthOperations: { defaultUsername: () => 'member', currentDate: () => '2026-12-26', readExerciseTimeline },
+  }));
+  const url = '/api/v1/health/workouts?view=timeline';
+  await request(app).get(url).expect(200);
+  expect(readExerciseTimeline).toHaveBeenCalledWith('member', '2026-12-26');
+  await request(app).get(url + '&through=2026-12-27').expect(400);
+  expect(readExerciseTimeline).toHaveBeenCalledTimes(1);
+});

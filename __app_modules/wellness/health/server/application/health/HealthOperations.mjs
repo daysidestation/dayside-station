@@ -1,3 +1,4 @@
+import { exerciseTimeline } from './exerciseTimeline.mjs';
 import { weightTimeline } from './weightTimeline.mjs';
 import { MealFoodCommands } from "./MealFoodCommands.mjs";
 import { numericFoodPatches } from '../../../portable/contracts/health/foodNumericEdit.mjs';
@@ -123,6 +124,10 @@ export class HealthOperations {
       this.healthData.loadWeightReadings(username),
     ]);
     return weightTimeline({ through, from, processed, readings });
+  }
+
+  async readExerciseTimeline(username, through) {
+    return exerciseTimeline(await this.readActivity(username), through);
   }
 
   readActivity(username) { return this.healthData.loadActivityData(username); }
