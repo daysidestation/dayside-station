@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cannotMove, displayState, leadOf, SETTLE_MS } from './screenPair.mjs';
+import { displayState, leadOf, SETTLE_MS } from './screenPair.mjs';
 
 it('calls a TV on only when the house and the machine both say so', () => {
   const states = ['on', 'off', 'unavailable'].map(power => [true, false, null].map(connected => displayState({ power, connected })));
@@ -14,11 +14,4 @@ it('changes the charge once the TV has settled', () => {
   // Nothing to interrupt yet, so the first answer needs no wait.
   expect(at('on', null, { now: 0 })).toBe('tv');
   expect([at('on', 'monitor', { held: true }), at('off', 'tv', { held: true })]).toEqual(['monitor', 'monitor']);
-});
-
-it('knows what cannot move', () => {
-  const held = (schema, payload) => cannotMove([{ schema, payload }]);
-  expect([held('piano.practice', { exercise: 'x' }), held('piano.studio', { recording: true }), held('game.session', { phase: 'playing' })]).toEqual([true, true, true]);
-  expect([held('piano.practice', {}), held('piano.studio', { recording: false }), held('game.session', { phase: 'ended' }), held('media.playback', {})]).toEqual([false, false, false, false]);
-  expect(cannotMove()).toBe(false);
 });

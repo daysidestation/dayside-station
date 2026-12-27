@@ -15,7 +15,7 @@ function GameEntry({ gameId, phase, title }) {
   const turn = game?.state === 'playing' && ({w:'White',b:'Black'})[game.turn];
   usePianoActivity('game.session', useMemo(() => ({
     gameId, phase, title, platform: 'Piano', ...(turn && {turn}),
-  }), [gameId, phase, title, turn]), title, game?.id);
+  }), [gameId, phase, title, turn]), title, game?.id, { stays: phase !== 'result' });
   return null;
 }
 

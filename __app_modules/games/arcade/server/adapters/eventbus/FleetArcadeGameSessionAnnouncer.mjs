@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { IArcadeGameSessionAnnouncer } from "../../application/ports/IArcadeGameSessionAnnouncer.mjs";
 import { createEmptyQueueSnapshot } from '#shared/contracts/media/shapes.mjs';
+import { staysHere } from '#shared/contracts/device-activity/moving.mjs';
 import { buildDeviceStateBroadcast } from '#shared/contracts/media/envelopes.mjs';
 
 /**
@@ -109,6 +110,7 @@ export class FleetArcadeGameSessionAnnouncer extends IArcadeGameSessionAnnouncer
       contexts:[
         {schema:'emulation',version:1,payload:emulation},
         {schema:'observation',version:1,payload:{method:browser ? 'direct' : 'inferred'}},
+        staysHere(id),
       ],
     }]);
   }

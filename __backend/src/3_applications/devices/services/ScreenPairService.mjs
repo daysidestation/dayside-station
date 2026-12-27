@@ -6,7 +6,8 @@
  * the household's files no state is read.
  */
 import { uuid } from '#system/utils/id.mjs';
-import { cannotMove, displayState, leadOf } from '#domains/devices/screenPair.mjs';
+import { displayState, leadOf } from '#domains/devices/screenPair.mjs';
+import { keepsScreen } from '#shared-contracts/device-activity/moving.mjs';
 
 const READ_MS = 3000;
 /** This many failed reads in a row before the TV's state counts as not known. */
@@ -70,7 +71,7 @@ export class ScreenPairService {
       Object.assign(pair, { state, since: now, refused: null });
       this.#tell(pair);
     }
-    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: cannotMove(activitiesOf(pair.monitor)) });
+    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(activitiesOf(pair.monitor)) });
     if (lead !== pair.lead && lead !== pair.refused) await this.#hand(pair, lead);
   }
 

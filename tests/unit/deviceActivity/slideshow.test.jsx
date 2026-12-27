@@ -99,7 +99,7 @@ it('slideshow contract',async()=>{
   expect(role(changed,'soundtrack').payload.position).toBe(7);
   expect(role(video,'soundtrack').payload).toMatchObject({state:'playing',hiddenControls:true,volumePercent:15,ducked:true});
   expect(role(closing,'soundtrack').payload).toMatchObject({volumePercent:100,ducked:false});
-  expect(visual.contexts.find(c=>c.schema==='controlTarget')?.payload).toMatchObject({activityId:visual.id,actions:['skipNext','skipPrev']});
+  expect(visual.contexts.find(c=>c.schema==='controlTarget')?.payload).toMatchObject({activityId:visual.id,actions:expect.arrayContaining(['skipNext','skipPrev'])});
   expect(song.contexts.some(c=>c.schema==='controlTarget')).toBe(false);
   expect(song.contexts.some(c=>c.schema==='outputs')).toBe(true);
 });

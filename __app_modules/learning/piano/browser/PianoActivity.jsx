@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { mountId, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/activity.mjs';
+import { staysHere } from '../../../../shared/contracts/device-activity/moving.mjs';
 
 // A Learn drill runs inside an open score and updates that same activity.
 export const ScoreRunContext = createContext(null);
@@ -23,14 +24,18 @@ export function PianoActivity({ mode, profile, voice, children }) {
   return <PianoContext.Provider value={value}>{children}</PianoContext.Provider>;
 }
 
-export function usePianoActivity(schema, payload, label, sharedSession) {
+/** @param {{stays?: boolean}} [options] `stays`: it would be lost on another screen, so nothing moves it */
+export function usePianoActivity(schema, payload, label, sharedSession, { stays = false } = {}) {
   const [id] = useState(mountId);
   const { parentId, audience } = useContext(PianoContext);
   useDeviceActivity(useMemo(() => payload && ({
     id, schema, focused: true, payload, label,
-    ...(sharedSession && {contexts:[{schema:'sharedSession',version:1,payload:{activityId:id,sessionId:sharedSession,role:'host'}}]}),
+    ...((sharedSession || stays) && {contexts:[
+      ...(sharedSession ? [{schema:'sharedSession',version:1,payload:{activityId:id,sessionId:sharedSession,role:'host'}}] : []),
+      ...(stays ? [staysHere(id)] : []),
+    ]}),
     ...(parentId && { parentId }), ...(audience && { audience }),
-  }), [id, schema, payload, label, parentId, audience, sharedSession]));
+  }), [id, schema, payload, label, parentId, audience, sharedSession, stays]));
 }
 
 /** While mounted, tell the open score the part of its place this screen knows (`{ from, to }` or `{ label, next }`). */
@@ -52,5 +57,5 @@ export function usePianoPractice(exercise, performing, at = null) {
     ? { contentId, from, to, ...(label && { label }), ...(next && { next }) } : null), [contentId, from, to, label, next]);
   usePianoActivity('piano.practice', useMemo(() => exercise ? {
     instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(place && { place }),
-  } : null, [exercise, voice, performing, place]), 'Piano practice');
+  } : null, [exercise, voice, performing, place]), 'Piano practice', undefined, { stays: true });
 }
