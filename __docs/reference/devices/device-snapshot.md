@@ -244,7 +244,7 @@ Links point outward from the row. Supply `kind`, text `deviceId` and exactly one
 ## Worked cases
 
 - **Studio, music and a game.** Keep a mounted `piano.studio` reporting recording time alongside an independent `media.playback`. A focused Chess run can become primary while music continues. Attach `piano.game` for a piano game. For native or browser emulation use the same game schema and an `emulation` context with runtime RetroArch or EmulatorJS respectively. End the run independently.
-- **Birthday.** A `media.slideshow` titled Birthday might have item 4 of 12 and photo 3 of 10. Keep ordinals within counts and photo count within item count. The soundtrack owns elapsed seconds. The following optional fields belong on its playback row. Slideshow counts, cover and playback sequence progress require full queue visibility.
+- **Birthday.** A `media.slideshow` titled Birthday might have item 4 of 12 and photo 3 of 10. Keep ordinals within counts and photo count within item count. Its progress counts the photos (`noun` photo) and turns at one photo per slide; a card or a clip keeps the place of the photo before it. The soundtrack owns elapsed seconds. The following optional fields belong on its playback row. Slideshow counts, cover and playback sequence progress require full queue visibility.
 
 ```json
 {

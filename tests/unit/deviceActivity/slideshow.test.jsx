@@ -10,6 +10,7 @@ import {MusicBehindHost} from '../../../__app_modules/media/media/browser/sessio
 import {getLocalPlayerFeatures} from '../../../__app_modules/media/media/browser/session/localPlayerFeatures.js';
 import {LocalSessionContext} from '../../../__app_modules/media/media/browser/session/LocalSessionContext.js';
 import {createLocalSessionController} from '../../../__app_modules/media/media/browser/session/LocalSessionController.js';
+import {keepsScreen} from '../../../shared/contracts/device-activity/moving.mjs';
 import {render,act} from '@testing-library/react';
 import {ImageFrame} from '../../../__capabilities/playback/browser/player/renderers/ImageFrame.jsx';
 import {TitleCardRenderer} from '../../../__capabilities/playback/browser/player/renderers/TitleCardRenderer.jsx';
@@ -86,6 +87,13 @@ it('slideshow contract',async()=>{
   expect(card.activities[0].payload.phase).toBe('card');
   expect(photo.activities[0].payload).toMatchObject({queryId:'query:birthday',ordinal:2,count:5,photoCount:2,photoOrdinal:1});
   expect(closing.activities[0].payload.etaSeconds).toBeUndefined();
+  // One progress: which photo, and how fast they turn. A card or a clip between them keeps the place.
+  const at=f=>f.activities[0].progress;
+  expect(at(photo)).toEqual([{key:'photos',kind:'sequence',unit:'items',direction:'up',noun:'photo',current:1,total:2,rate:0.2,advancing:true,contentId:'query:birthday'}]);
+  expect(at(second)[0]).toMatchObject({current:2,total:2});
+  expect(at(video)[0]).toMatchObject({current:2,total:2,advancing:false});
+  expect(card.activities[0].progress).toBeUndefined();
+  expect(keepsScreen(photo.activities)).toBe(false);
   expect(JSON.stringify(photo)).not.toContain('Secret');
   expect(role(photo,'visual').payload).toMatchObject({currentItem:{capturedAt:'2020-01-01',thumbnail:'beach.jpg',queueItemId:'q1'},upNext:{title:'Waves'}});
   expect(role(video,'visual').payload.position).toBe(3);
@@ -142,6 +150,7 @@ it('removes sequence counts and actions for restricted readers',async()=>{
   const trace=await runShow('query',{canView:()=>true,canViewItem:item=>item.contentId!=='slide:2'});
   const photo=trace.frames[3];
   expect(photo.activities[0].payload.count).toBeUndefined();
+  expect(photo.activities[0].progress ?? []).toEqual([]);
   expect(role(photo,'visual').payload.upNext).toBeUndefined();
   expect(JSON.stringify(photo)).not.toContain('controlTarget');
 });

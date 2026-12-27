@@ -97,7 +97,7 @@ function present(e,principal,detail,ids,deviceId,visible) {
   }
   const result = {...pick(e,['schema','id','version','label','primary','activatedAt']),payload};
   if (ids.has(e.parentId)) result.parentId = e.parentId;
-  if (e.progress && def.privacy !== 'personal') {
+  if (e.progress && def.privacy !== 'personal' && (e.schema !== 'media.slideshow' || principal.fullQueue === true)) {
     // A per-item policy cannot establish complete queue visibility without
     // walking every item on each heartbeat. Require an explicit full read.
     result.progress = [progressOf({progress:e.progress.filter(p => !media(e) || p.kind !== 'sequence' || p.noun || principal.fullQueue === true)})].filter(Boolean)
