@@ -12,7 +12,7 @@ import PolicyHistory from './PolicyHistory.jsx';
 import AccessNotFound from './AccessNotFound.jsx';
 import { NewRolePage, useRoleDraft } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
-import { lockOf } from './usePolicyEditing.js';
+import { lockOf } from './accessLock.js';
 import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures, setOlderServer } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess, inAdmin, policyServer } from './accessTestKit.jsx';
 
@@ -188,7 +188,7 @@ it.each([
 
 it('says so when the policy cannot be read for editing, and keeps the page', () => {
   person('adult-three', { [POLICY]: 403 });
-  expect(how().getByText('Only an administrator can change the access policy. This sign-in cannot.')).toBeTruthy();
+  expect(screen.getByText('Only an administrator can change the access policy. This sign-in cannot.')).toBeTruthy();
   expect(how().queryByRole('button', { name: /Remove role/ })).toBeNull();
   expect(screen.getByRole('region', { name: 'Can use' })).toBeTruthy();
   cleanup();

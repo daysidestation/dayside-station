@@ -61,7 +61,7 @@ export function LimitsField({ draft, onChange, roles, mode, disabled }) {
       value={sameRating[content?.maxRating] ?? content?.maxRating ?? null} disabled={disabled || lifted}
       onChange={value => set('maxRating', value)} comboboxProps={{ withinPortal: true }} />
     {lists.map(([key, label, description]) => <TagsInput key={key} size="sm" label={label} description={description}
-      value={content?.[key] ?? []} disabled={disabled || (lifted && key !== 'blockLabels')}
+      value={content?.[key] ?? []} disabled={disabled || (lifted && key !== 'blockLabels')} readOnly={disabled || (lifted && key !== 'blockLabels')}
       onChange={value => set(key, clean(value))} />)}
   </div>;
 }

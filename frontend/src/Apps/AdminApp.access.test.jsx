@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AuthGate from '../modules/Auth/AuthGate.jsx';
 import { SetupCheck } from '../modules/Auth/PublicAuthContext.jsx';
-import { answer, currentModel, membershipServer, resetFixtures } from '../modules/Admin/Access/accessFixtures.js';
+import { answer, currentModel, membershipServer, resetFixtures, seedGroups } from '../modules/Admin/Access/accessFixtures.js';
 import { policyServer } from '../modules/Admin/Access/accessTestKit.jsx';
 import AdminApp from './AdminApp.jsx';
 
 // The real Admin with its own layout, gate and Access pages. Only the server is made up.
 const allowed = { needsSetup: false, householdId: 'home', user: { sub: 'first', hid: 'home' }, browserAccess: { signedIn: true, apps: ['admin'] } };
 const POLICY = '/api/v1/admin/access';
+const ACCESS = '/admin/access';
 let asked; let go; let hold;
 function Move() { go = useNavigate(); return <output data-testid="address">{useLocation().pathname}</output>; }
 
@@ -110,4 +113,95 @@ it('reads the summary again on a move once it is a minute old', async () => {
   await click(within(bar()).getByRole('link', { name: 'History' }));
   await heading('History');
   await waitFor(() => expect(summaries()).toBe(2));
+});
+
+/** A handover to adult-two, sent and not yet answered. Gives the way to let it through. */
+async function handingOver() {
+  await open(`${ACCESS}/person/adult-two`);
+  for (const step of ['Edit', 'Hand over ownership', 'Hand over']) await press(step);
+  let release;
+  hold = new Promise(resolve => { release = resolve; });
+  await press('Hand over');
+  return async () => { await act(async () => { release(); }); await screen.findByText(/The ownership was handed over\./); };
+}
+const area = () => document.querySelector('.access-shell');
+const move = url => act(async () => { go(url); });
+/** No place read before, nothing to change, and the way to sign in. */
+function nothingOld() {
+  expect(area().textContent).toContain('Sign in again to see the places.');
+  expect(within(area()).getByRole('link', { name: 'Sign in again' })).toBeTruthy();
+  expect(area().textContent).not.toMatch(/\b(Owner|Administrator|Member)\b/);
+  expect(within(area()).queryAllByRole('link', { name: /^(Edit|New role|New group)\b/ })).toEqual([]);
+  expect(within(area()).queryAllByRole('button')).toEqual([]);
+  expect(within(area()).queryByRole('searchbox')).toBeNull();
+}
+
+it('shows no old owner on the list of people opened before a handover was answered', async () => {
+  const release = await handingOver();
+  await click(within(bar()).getByRole('link', { name: 'People' }));
+  await waitFor(() => expect(document.querySelector('.access-index a[href="/admin/access/person/adult-one"]')?.closest('tr').textContent).toContain('Owner'));
+  await release();
+  nothingOld();
+});
+
+// One address for each route the Admin app has under Access. A route without one here fails the first of these.
+const EXAMPLES = {
+  '': '', people: '/people', screens: '/screens', services: '/services', roles: '/roles', 'roles/new': '/roles/new', groups: '/groups', 'groups/new': '/groups/new',
+  permissions: '/permissions', apis: '/apis', views: '/views', warnings: '/warnings', history: '/history', system: '/system',
+  'operation/:id': '/operation/browser.admin.access', 'permission/:id': '/permission/finance.reports.read', 'role/:id': '/role/helper', 'group/:id': '/group/policy.weekend-helpers',
+  'person/:id': '/person/adult-one', 'screen/:id': '/screen/screen-a', 'service/:id': '/service/relay-one',
+  operation: '/operation', permission: '/permission', role: '/role', person: '/person', screen: '/screen', service: '/service', group: '/group',
+  'new-role': '/new-role', '*': '/no-such-page',
+};
+it('has an example of every route under Access', () => {
+  const routes = [...readFileSync(fileURLToPath(import.meta.url).replace(/access\.test\.jsx$/, 'jsx'), 'utf8').matchAll(/path="access(?:\/([^"]*))?"/g)].map(([, rest]) => rest ?? '');
+  expect(routes.length).toBeGreaterThan(20);
+  expect(Object.keys(EXAMPLES).sort()).toEqual(routes.sort());
+});
+it.each(Object.values(EXAMPLES))('shows no old place and offers no change after a handover: %s, open before it and opened after it', async url => {
+  const release = await handingOver();
+  await move(ACCESS + url);
+  await waitFor(() => expect(document.querySelector('.access h1')).toBeTruthy());
+  await release();
+  nothingOld();
+  await move(`${ACCESS}/warnings?again`);
+  const reads = asked.filter(call => call.includes(POLICY)).length;
+  await move(ACCESS + url);
+  await waitFor(() => expect(screen.getByTestId('address').textContent).toContain(ACCESS));
+  nothingOld();
+  expect(asked.filter(call => call.includes(POLICY))).toHaveLength(reads);
+});
+
+it('takes away the results of a search that were open', async () => {
+  const release = await handingOver();
+  await move(`${ACCESS}/history`);
+  fireEvent.change(await screen.findByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
+  await screen.findByRole('region', { name: /result/i });
+  await release();
+  nothingOld();
+  expect(screen.queryByRole('region', { name: /result/i })).toBeNull();
+});
+
+it.each([
+  ['a new role', '/roles/new', async () => { fireEvent.change(await screen.findByRole('textbox', { name: /^Name/ }), { target: { value: 'Gardener' } }); }, () => screen.getByRole('textbox', { name: /^Name/ }), field => field.value === 'Gardener'],
+  ['a role', '/role/helper', async () => { await press('Edit'); fireEvent.change(await screen.findByRole('textbox', { name: /^Name/ }), { target: { value: 'Gardener' } }); }, () => screen.getByRole('textbox', { name: /^Name/ }), field => field.value === 'Gardener'],
+  ['a new group', '/groups/new', async () => { fireEvent.change(await screen.findByRole('textbox', { name: /^Name/ }), { target: { value: 'Garden crew' } }); }, () => screen.getByRole('textbox', { name: /^Name/ }), field => field.value === 'Garden crew'],
+  ['the people of a group', '/group/policy.weekend-helpers', async () => { await press('Edit'); await click(await screen.findByRole('checkbox', { name: /adult-two/ })); }, () => screen.getByRole('checkbox', { name: /adult-two/ }), field => field.checked],
+  ['the areas of a screen', '/screen/screen-a', async () => { await press('Edit'); await click(await screen.findByRole('checkbox', { name: 'Fitness' })); }, () => screen.getByRole('checkbox', { name: 'Fitness' }), field => field.checked],
+])('locks %s being edited, keeps what was typed, and opens it again after a new sign-in', async (_, url, type, field, holds) => {
+  seedGroups();
+  const release = await handingOver();
+  await move(ACCESS + url);
+  await type();
+  await release();
+  expect(area().textContent).toContain('Sign in again to see the places.');
+  expect(area().textContent).not.toMatch(/\b(Owner|Administrator)\b/);
+  expect(holds(field())).toBe(true);
+  expect(field().disabled).toBe(true);
+  expect(within(area()).queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
+  await press('Retry');
+  await waitFor(() => expect(field().disabled).toBe(false));
+  expect(holds(field())).toBe(true);
+  expect(screen.queryByText(/The ownership was handed over\./)).toBeNull();
 });

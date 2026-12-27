@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { ConfirmModal } from '@/lib/ui';
-import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
+import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { COMMON, LOG_NAME, MODE } from './words.js';
 
@@ -18,6 +18,8 @@ const CONFIRM = { off: { ...MODE.confirm.off, color: 'yellow' }, warn: { ...MODE
  */
 export default function ModeControl({ fallbackMode, onChanged }) {
   const { data, error, reload } = useAccessRead(MODE_PATH, LOG_NAME.mode);
+  useRefusedRead(error);
+  const { lock, write } = useAccessShell();
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -25,28 +27,22 @@ export default function ModeControl({ fallbackMode, onChanged }) {
   const later = useRef(null);
   useEffect(() => () => clearTimeout(later.current), []);
   const mode = data?.mode ?? fallbackMode ?? null;
-  const readOnly = !data || mode === 'enforce';
+  const readOnly = !data || mode === 'enforce' || Boolean(lock);
 
   async function change() {
     const target = asking;
     setBusy(true);
     setNotice(null);
-    try {
-      const response = await daysideApiResponse(MODE_PATH, { method: 'POST', data: { mode: target } });
-      const body = await response.json().catch(() => null);
-      if (response.ok) setNotice({ tone: 'done', text: MODE.switched(target === 'off' ? 'off' : 'warn') });
-      else setNotice({ tone: 'problem', text: MODE.refusals[body?.code]
-        ?? (response.status === 401 || response.status === 403 ? MODE.onlyAdminChanges : MODE.notChanged) });
-    } catch {
-      setNotice({ tone: 'problem', text: COMMON.unreachableUnchanged });
-    } finally {
-      setBusy(false);
-      setAsking(null);
-      reload();
-      onChanged?.();
-      clearTimeout(later.current);
-      later.current = setTimeout(() => onChanged?.(), 5500);
-    }
+    const { status, ok, body, locked } = await write(MODE_PATH, { mode: target });
+    setNotice(ok ? { tone: 'done', text: MODE.switched(target === 'off' ? 'off' : 'warn') }
+      : { tone: 'problem', text: MODE.refusals[body?.code] ?? (status === 401 || status === 403 ? MODE.onlyAdminChanges : status ? MODE.notChanged : COMMON.unreachableUnchanged) });
+    setBusy(false);
+    setAsking(null);
+    if (locked) return;
+    reload();
+    onChanged?.();
+    clearTimeout(later.current);
+    later.current = setTimeout(() => onChanged?.(), 5500);
   }
 
   const part = (name, label) => {
@@ -68,7 +64,7 @@ export default function ModeControl({ fallbackMode, onChanged }) {
     {error && <p className="access-mode__notice access-mode__notice--problem" role="alert">
       {error.status === 401 || error.status === 403 ? MODE.onlyAdminReads : MODE.switchUnread}</p>}
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
-    <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
+    <ConfirmModal opened={Boolean(asking) && !lock} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? MODE.switchMode} message={CONFIRM[asking]?.message}
       impact={CONFIRM[asking]?.impact} confirmColor={CONFIRM[asking]?.color ?? null}
       confirmLabel={CONFIRM[asking]?.title ?? MODE.switchWord} />

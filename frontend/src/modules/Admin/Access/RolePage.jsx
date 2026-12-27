@@ -10,7 +10,7 @@ import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from '
 import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useNameOf } from './accessShell.js';
+import { useNameOf, useTyped } from './accessShell.js';
 import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -169,6 +169,7 @@ export default function RolePage() {
   const resource = useAccessEntity('role', id);
   const editing = usePolicyEditing();
   const state = useRoleDraft(editing, id);
+  useTyped(state.count > 0);
   const [edit, setEdit] = useState(false);
   // A publish ends the edit, unless changes not yet reviewed are still in the draft: those stay on screen, in Edit.
   const shownId = useRef(id);

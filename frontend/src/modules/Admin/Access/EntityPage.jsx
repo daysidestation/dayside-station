@@ -4,8 +4,8 @@ import { Button, TextInput } from '@mantine/core';
 import { IconChevronDown } from '@tabler/icons-react';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
-import { ACCESS_STATE, COMMON, HEADING, PROBLEM, REFUSAL, TREE, VERB, WORD, quoted } from './words.js';
-import { WarningsTold, useNameOf } from './accessShell.js';
+import { ACCESS_STATE, COMMON, HEADING, PROBLEM, REFUSAL, REVIEW, TREE, VERB, WORD, quoted } from './words.js';
+import { WarningsTold, useAccessShell, useNameOf } from './accessShell.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import './Access.scss';
@@ -156,10 +156,12 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
  * without publishing); otherwise `reason` is said in two or three words.
  * `done` is what the last publish did, with the way to undo it.
  */
-export function EditSlot({ can = false, on = false, onEdit, onCancel, reason = null, done = null, busy = false }) {
+export function EditSlot({ can: may = false, on = false, onEdit, onCancel, reason: why = null, done = null, busy = false }) {
+  const { lock } = useAccessShell();
+  const can = may && !lock, reason = lock ? REVIEW.lockWord[lock.reason] : why;
   return <div className="access-head__edit">
     {done && <span className="access-head__done" role="status">{done.text}
-      {done.onUndo && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={done.onUndo}>{COMMON.undo}</Button>}{done.extra}</span>}
+      {done.onUndo && !lock && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={done.onUndo}>{COMMON.undo}</Button>}{done.extra}</span>}
     {can ? <Button size="xs" variant={on ? 'subtle' : 'default'} onClick={on ? onCancel : onEdit}>{on ? VERB.cancel : VERB.edit}</Button>
       : reason && <span className="access-head__fixed">{reason}</span>}
   </div>;

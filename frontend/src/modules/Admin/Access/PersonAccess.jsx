@@ -114,8 +114,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
   const unset = mine.filter(row => row.editable && !row.exceptions?.length);
   const blocked = Boolean(editing?.lock) || Boolean(editing?.held);
   return <Section title={HEADING.arrives} id={PART.getsAccess}>
-    {/* After a handover the header has said it. */}
-    {editing && membership?.done?.kind !== 'handover' && <EditingLock editing={editing} />}
+    {editing && <EditingLock editing={editing} />}
     {/* What is in force says so on its row. What Edit changes, against what answers today, is said once, here. */}
     {edit && <p className="access__edit-note">{PERSON.editNote(data.decidedBy)}{data.decidedBy !== 'policy' && <> <Link to={MODE_PATH}>{PERSON.modeLink}</Link></>}</p>}
     <ul className={`access-through${edit ? ' access-through--edit' : ''}`}>

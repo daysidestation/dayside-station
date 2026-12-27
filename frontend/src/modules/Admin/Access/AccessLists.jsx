@@ -3,13 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { TextInput, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, ACCESS_HOME, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
+import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
 import { GroupsInPane, GroupsPart } from './GroupPage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, PLACE_EDIT, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
+import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
@@ -297,15 +297,13 @@ function AreasOf({ rows }) {
  * is room for both; on a narrower screen the list is its own page.
  */
 export function IndexPane({ kind, current, group }) {
-  const { model, left } = useAccessShell();
+  const { model } = useAccessShell();
   const [text, setText] = useState('');
   const rows = useIndex(kind, model);
   const word = KIND[kind].many;
   const now = Date.now();
   const found = matching(kind, rows, wordsOf(text), now);
-  // After a handover the places read before are no longer true, and this sign-in cannot read the new ones.
-  const old = left && kind === 'person';
-  const column = old ? null : COLUMNS[kind].find(entry => entry.pane);
+  const column = COLUMNS[kind].find(entry => entry.pane);
   const needs = row => COLUMNS[kind].some(entry => entry.needs?.(row.facts) && entry.text(row.facts, now) != null);
   return <nav className="access-pane" aria-label={word}>
     <div className="access-pane__head">
@@ -315,7 +313,6 @@ export function IndexPane({ kind, current, group }) {
     </div>
     {rows.length > 12 && <TextInput className="access-pane__filter" size="xs" type="search" aria-label={INDEX.filter(kind)} placeholder={INDEX.filter(kind)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />}
-    {old && <p className="access__none"><a href={ACCESS_HOME}>{PLACE_EDIT.signInAgain}</a> {PLACE_EDIT.toSeePlaces}</p>}
     {!found.length ? <p className="access__none">{rows.length ? INDEX.nothingMatches : model ? COMMON.none : ''}</p>
       : <ul className="access-pane__rows">{found.map(row => <li key={row.id}>
         <Link to={linkTo({ kind, id: row.id })} aria-current={row.id === current ? 'page' : undefined}>

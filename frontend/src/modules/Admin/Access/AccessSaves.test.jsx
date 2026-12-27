@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: api, daysideApiResponse: respond }));
-import { answer, currentModel, membershipServer, policyNow, publishFixture, resetFixtures } from './accessFixtures.js';
+import { answer, currentModel, membershipServer, policyNow, publishFixture, resetFixtures, seedGroups } from './accessFixtures.js';
 import { inAccess, policyServer } from './accessTestKit.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { PROBLEM } from './words.js';
@@ -408,15 +409,16 @@ it('after a handover offers no Edit, shows no old places beside the page, and sa
   await click(button('Hand over'));
   expect(placeNow()).toBe('Owner');
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-  expect(pane('People').queryByText(/^(Owner|Administrator|Member)$/)).toBeNull();
-  expect(pane('People').getByRole('link', { name: 'Sign in again' })).toBeTruthy();
+  expect(screen.queryByRole('navigation', { name: 'People' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Sign in again' })).toBeTruthy();
 });
 
-/** Refuses what the editors send. `reads` is what the policy's own read answers after that. */
+/** Refuses what the editors send. `reads` is what the policy's own read answers after that: a status, or a function that answers. */
 function refuse(status, reads = status) {
   const real = respond.getMockImplementation();
   respond.mockImplementation(async (path, init) => {
     if (/\/(preview|activate)$/.test(path)) return new Response(JSON.stringify({ code: 'forbidden' }), { status });
+    if (path === POLICY && typeof reads === 'function') return reads();
     return path === POLICY && reads !== 200 ? new Response('{}', { status: reads }) : real(path, init);
   });
   return () => respond.mockImplementation(real);
@@ -487,4 +489,184 @@ it('carries nothing published on one person’s page to the next, and empties th
   expect(screen.queryByText(/is now an administrator/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   expect(search().value).toBe('');
+});
+
+const EDITORS = [
+  ['a new role', '/admin/access/roles/new', async () => {}],
+  ['a new group', '/admin/access/groups/new', async () => {}],
+  ['an existing role', '/admin/access/role/helper', async () => { await click(button('Edit')); }],
+];
+const down = () => { throw new TypeError('Failed to fetch'); };
+const readOnly = () => new Response(JSON.stringify({ ...policyNow(), canChange: false }), { status: 200 });
+const isLocked = () => { expect([nameField().value, nameField().disabled]).toEqual(['Garden crew', true]); };
+const isOpen = () => { expect([nameField().value, nameField().disabled, button('Review').disabled]).toEqual(['Garden crew', false, false]); };
+
+it.each(EDITORS.flatMap(([what, url, begin]) => [
+  ['the policy cannot be read (503)', 503, /could not be read just now/],
+  ['nothing answers', down, /could not be read just now/],
+  ['the policy is read and may not be changed', readOnly, /cannot change it/],
+].map(([when, reads, said]) => [what, when, url, begin, reads, said])))('keeps %s locked after a 403 when %s', async (_what, _when, url, begin, reads, said) => {
+  await open(url);
+  await begin();
+  await typeName('Garden crew');
+  refuse(403, reads);
+  await click(button('Review'));
+  isLocked();
+  expect(document.querySelector('.access__lock').textContent).toMatch(said);
+  await click(button('Close'));
+  expect(button('Review').disabled).toBe(true);
+  await click(button('Retry'));
+  isLocked();
+});
+
+it.each(EDITORS)('opens %s after a 401 only when the read that Retry asked for says so', async (_what, url, begin) => {
+  await open(url);
+  await begin();
+  await typeName('Garden crew');
+  const answers = [];
+  const works = respond.getMockImplementation();
+  refuse(401, () => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+  await click(button('Review'));
+  await click(button('Close'));
+  isLocked();
+  const retry = () => within(document.querySelector('.access__lock')).getByRole('button');
+  const good = () => new Response(JSON.stringify(policyNow()), { status: 200 });
+  // Held: locked, and a second press asks nothing more.
+  await click(retry());
+  await click(retry());
+  expect(answers).toHaveLength(1);
+  isLocked();
+  await act(async () => { answers[0].resolve(new Response('{}', { status: 503 })); });
+  await settle();
+  isLocked();
+  // No answer in time: locked, asked again, and the late good answer of the first opens nothing.
+  await click(retry());
+  await settle(LONG);
+  isLocked();
+  await click(retry());
+  expect(answers).toHaveLength(3);
+  await act(async () => { answers[1].resolve(good()); });
+  await settle();
+  isLocked();
+  respond.mockImplementation(works);
+  await act(async () => { answers[2].resolve(good()); });
+  await settle();
+  isOpen();
+});
+
+it('stays locked, with what was typed, when an older read of the policy arrives', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Garden crew');
+  const real = respond.getMockImplementation();
+  let late;
+  forced[POLICY] = () => new Promise(resolve => { const old = structuredClone(policyNow()); late = () => resolve(old); });
+  respond.mockImplementation(async path => new Response('{}', { status: path.endsWith('/preview') ? 409 : 200 }));
+  await click(button('Review'));
+  await click(button('Close'));
+  respond.mockImplementation(real);
+  refuse(401);
+  await click(button('Review'));
+  isLocked();
+  await act(async () => { late(); });
+  await settle();
+  isLocked();
+});
+
+it.each([[401, 401], [403, 403], [403, 503]])('closes the place too when a role change answers %i and the policy’s own read %i', async (status, reads) => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  expect(button('Hand over ownership')).toBeTruthy();
+  refuse(status, reads);
+  await click(button('Remove role helper'));
+  expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hand over ownership' })).toBeNull();
+  // And on the next page opened, until a fresh read allows it.
+  await click(bar('Roles'));
+  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+});
+
+const tick = async name => { await click(screen.getByRole('checkbox', { name })); };
+// Every page that sends a change, and how one is sent there. A page that writes and is missing here is found by the spec after this one.
+const WRITERS = [
+  ['a person', '/person/adult-three', async () => { await click(button('Edit')); }, async () => { await click(button('Remove role helper')); }],
+  ['a person’s place', '/person/adult-three', async () => { await click(button('Edit')); }, async () => { await click(button('Make an administrator')); }],
+  ['a role', '/role/helper', async () => { await click(button('Edit')); await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a role with content limits', '/role/reader', async () => { await click(button('Edit')); await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a new role', '/roles/new', async () => { await typeName('Gardener'); }, async () => { await click(button('Review')); }],
+  ['a group', '/group/policy.weekend-helpers', async () => { await click(button('Edit')); await tick(/adult-two/); }, async () => { await click(button('Review')); }],
+  ['a new group', '/groups/new', async () => { await typeName('Garden crew'); await tick('adult-three'); }, async () => { await click(button('Review')); }],
+  ['a screen', '/screen/screen-a', async () => { await click(button('Edit')); await tick('Fitness'); await click(button('Review')); }, async () => { await click(button('Publish')); }],
+  ['the history', '/history?rev=receipt-3', async () => {}, async () => { await click(button('Restore')); }],
+  ['the mode', '', async () => { await click(button('Off')); }, async () => { await click(within(screen.getByRole('dialog')).getByRole('button', { name: /Off/ })); }],
+];
+// What may still be used while Access is locked: it changes only what is shown. Anything else that is open fails the spec.
+const LOOKING = /^(Retry|Close|Cancel|Expand all|Collapse all|24 hours|3 days|7 days|Everything|People|Roles|Screens|Groups|Filter .*|Search .*|Show .*|Next.*|Previous.*)$/i;
+const nameOfControl = node => node.getAttribute('aria-label') || node.labels?.[0]?.textContent || node.textContent || node.outerHTML.slice(0, 200);
+const openControls = () => [...document.querySelectorAll('.access-shell__page :is(button, input, select, textarea), .access-bar__mode, [role="dialog"] button')]
+  .filter(node => !node.disabled && node.type !== 'hidden' && !node.matches('[aria-expanded]:not([aria-haspopup])')).map(nameOfControl).filter(name => !LOOKING.test(name.trim()));
+
+it.each(WRITERS)('leaves nothing that changes anything open on %s once this sign-in has ended', async (_what, url, prepare, sends) => {
+  seedGroups();
+  await open('/admin/access' + url);
+  await settle();
+  await prepare();
+  const real = respond.getMockImplementation();
+  respond.mockImplementation(async (path, init) => (path.endsWith('/screens') ? real(path, init) : new Response('{}', { status: 401 })));
+  await sends();
+  await settle();
+  expect(document.querySelector('.access__lock').textContent).toMatch(/This sign-in has ended/);
+  const close = screen.queryByRole('button', { name: 'Close' });
+  if (close) await click(close);
+  // A dialog that closed is gone after its transition.
+  await settle(1000);
+  expect(openControls()).toEqual([]);
+  // And nothing is sent, whatever is pressed.
+  const sent = respond.mock.calls.length;
+  for (const node of document.querySelectorAll('.access-shell__page button')) if (!LOOKING.test(nameOfControl(node).trim())) await click(node);
+  expect(respond.mock.calls.slice(sent).filter(([, init]) => init?.method === 'POST')).toEqual([]);
+});
+
+it('sends every change of Access through the one function that goes by the lock', () => {
+  const here = new URL('.', import.meta.url);
+  const files = readdirSync(here).filter(name => /\.jsx?$/.test(name) && !/test|fixture|Fixtures/i.test(name));
+  const raw = files.filter(name => /daysideApiResponse|DaysideAPI|\bfetch\(|sendAccess/.test(readFileSync(new URL(name, here), 'utf8')));
+  // ScreenAreas reads its pairing records with a POST, useNewGroup reads the policy; accessShell hands the function on.
+  expect(raw.sort()).toEqual(['ScreenAreas.jsx', 'accessLock.js', 'accessShell.js', 'useNewGroup.js']);
+  expect(readFileSync(new URL('ScreenAreas.jsx', here), 'utf8').match(/daysideApiResponse\(/g)).toHaveLength(1);
+  expect(readFileSync(new URL('useNewGroup.js', here), 'utf8')).not.toMatch(/method:/);
+  const writers = files.filter(name => /\bwrite\(/.test(readFileSync(new URL(name, here), 'utf8')));
+  expect(writers.sort()).toEqual(['ModeControl.jsx', 'ScreenAreas.jsx', 'accessLock.js', 'useMembership.js', 'usePolicyEditing.js'].sort());
+});
+
+it('does not lock Access for a 403 about one change of place, and says that refusal', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, 200);
+  await click(button('Make an administrator'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Nothing was changed/);
+  await click(button('Close'));
+  expect(document.querySelector('.access-shell__page > .access .access__lock')).toBeNull();
+  expect(button('Make an administrator')).toBeTruthy();
+  expect(button('Remove role helper').disabled).toBe(false);
+});
+
+it.each([['the policy', POLICY], ['the places', `${POLICY}/membership`]])('closes roles and place together when the read of %s is answered 401', async (_what, path) => {
+  forced[path] = () => { throw refusal(401); };
+  await open('/admin/access/person/adult-three');
+  for (const name of ['Edit', 'Make an administrator', 'Hand over ownership']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(document.querySelectorAll('.access__lock')).toHaveLength(1);
+  delete forced[path];
+  await click(button('Retry'));
+  await click(button('Edit'));
+  expect(button('Remove role helper').disabled).toBe(false);
+  expect(button('Hand over ownership')).toBeTruthy();
+});
+
+it('leaves Off its own words, and locks nothing for it', async () => {
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, () => new Response(JSON.stringify({ ...policyNow(), mode: 'off', canChange: false }), { status: 200 }));
+  await click(button('Remove role helper'));
+  expect(screen.queryByText(/Retry asks again/)).toBeNull();
 });

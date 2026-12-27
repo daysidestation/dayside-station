@@ -8,8 +8,10 @@ import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
 import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
 import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
-import { Shell, useNameOf, useWide } from './accessShell.js';
+import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
+import { AccessLock } from './ChangeReview.jsx';
+import { useAccessLock } from './accessLock.js';
 import { TreePane } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
@@ -139,6 +141,7 @@ function ModeMenu({ model }) {
 
 /** The bar inside the Access view: the ten places, the search, the mode. */
 export function AccessBar({ model }) {
+  const { lock } = useAccessShell();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const current = destinationOf(pathname);
@@ -154,8 +157,8 @@ export function AccessBar({ model }) {
     <NativeSelect className="access-bar__picker" size="xs" aria-label={BAR.picker} value={current?.to ?? ''}
       data={[...(current ? [] : [{ value: '', label: OVERVIEW.title }]), ...FLAT.map(entry => ({ value: entry.to, label: entry.label }))]}
       onChange={event => { if (event.currentTarget.value) navigate(event.currentTarget.value); }} />
-    <SearchBox key={pathname} />
-    <ModeMenu model={model} />
+    {!lock?.handover && <SearchBox key={pathname} />}
+    {!lock && <ModeMenu model={model} />}
   </div>;
 }
 
@@ -207,8 +210,10 @@ export default function AccessLayout() {
   useCrumbs();
   const { data, loading, error, reload } = model;
   const [saves, setSaves] = useState(0);
-  const [left, setLeft] = useState(false);
-  const leave = useCallback(() => setLeft(true), []);
+  const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
+  const [fresh, setFresh] = useState(null);
+  const held = useAccessLock({ here: location.pathname, opened: body => { setFresh(body); saved(); } });
+  const { lock } = held;
   // Pages opened one after another share the read. One that failed, or is older than a minute, is asked again on the next move.
   const readAt = useRef(Date.now());
   useEffect(() => { readAt.current = Date.now(); }, [data]);
@@ -216,16 +221,19 @@ export default function AccessLayout() {
   useEffect(() => {
     if (at.current === location.pathname) return;
     at.current = location.pathname;
-    if (!left && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
+    held.moved();
+    if (!lock && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
-  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, saves, saved, left, leave }),
-    [data, loading, error, reload, nameOf, saves, saved, left, leave]);
+  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload }, saves, saved, ...held, fresh }),
+    [data, loading, error, reload, nameOf, saves, saved, held, fresh]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
-  const beside = besideOf(location.pathname);
-  const treed = wide ? treeBesideOf(location.pathname) : null;
+  // After a handover the places read before are no longer true: only the page that did it stays, or one that holds something typed.
+  const left = Boolean(lock?.handover);
+  const stays = !left || lock.at === location.pathname;
+  const beside = left ? null : besideOf(location.pathname);
+  const treed = wide && !left ? treeBesideOf(location.pathname) : null;
   return <Shell.Provider value={shell}>
     <div className="access-shell">
       <AccessBar model={model.data} />
@@ -234,7 +242,10 @@ export default function AccessLayout() {
         {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
         {treed && <TreePaneFor treed={treed} />}
         {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
-        <div key={location.pathname} className="access-shell__page"><Outlet /></div>
+        <div key={location.pathname} className="access-shell__page">
+          <AccessLock lock={lock} onRetry={held.retry} alone={!stays} />
+          {stays && <Outlet />}
+        </div>
       </div>
     </div>
   </Shell.Provider>;

@@ -626,7 +626,7 @@ export const REVIEW = {
   after: { warn: 'Warnings use it within a few seconds. Nothing is refused until Enforce is on.', enforce: 'The access rules use it at once.' },
   publishedAs: number => `Published as revision ${number}`,
   // Why a page has no Edit, in two or three words, and in a line.
-  lockWord: { off: 'Read only in Off', unsaved: 'No saved policy yet', not_allowed: 'Administrators only', refused: 'Administrators only', signedOut: 'Signed out', unavailable: 'Policy not read', other: 'Read only here' },
+  lockWord: { off: 'Read only in Off', unsaved: 'No saved policy yet', not_allowed: 'Administrators only', refused: 'Administrators only', signedOut: 'Signed out', checking: 'Checking the sign-in', unavailable: 'Policy not read', other: 'Read only here' },
   lock: {
     signIn: COMMON.signInTo('the access policy'),
     notAdmin: `${COMMON.onlyAdmin('change the access policy')} This sign-in cannot.`,
@@ -634,7 +634,8 @@ export const REVIEW = {
     off: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Overview to edit it.',
     unsaved: 'Warn has not saved the policy yet. It does so within 15 seconds of being switched on, and nothing can be published until then.',
     readOnly: 'This sign-in can read the access policy and cannot change it.',
-    left: 'The ownership was handed over, and this sign-in has ended. Sign in again to change the access policy.',
+    stays: 'What is entered here stays, and Retry asks again.',
+    unsure: 'This change was refused, and it could not be read just now whether this sign-in may still change the access policy. What is entered here stays, and Retry asks again.',
     ended: 'This sign-in has ended. What is entered here stays: sign in again in another tab, then press Retry.',
     noLonger: `${COMMON.onlyAdmin('change the access policy')} This sign-in cannot any more. What is entered here stays, and Retry asks again.`,
   },
@@ -694,7 +695,7 @@ export const PLACE_EDIT = {
   confirmWhen: 'At once. Both are signed out everywhere.',
   // What the last change did.
   handedOver: person => `Published. ${person} is now the owner, and you are an administrator. You have been signed out.`,
-  signInAgain: 'Sign in again', toSeePlaces: 'to see the places.',
+  wasHandedOver: 'The ownership was handed over.', signInAgain: 'Sign in again', toSeePlaces: 'to see the places.',
   done: (person, place) => `Published. ${person} is now ${A_PLACE[place]}, and signs in again for it to apply.`,
   // Why the server would not change it, by the code it answers with.
   refused: {

@@ -8,7 +8,7 @@ import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.
 import GivenTree from './GivenTree.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import RefusalsFor from './Refusals.jsx';
-import { useAccessShell, useNameOf } from './accessShell.js';
+import { useAccessShell, useNameOf, useTyped } from './accessShell.js';
 import { cannotGiveGroup, choosable, coveredBy, groupIdOf, groupName, madeHere, nameTaken, roleChoices, roleName, rolesOfGroup } from './groups.js';
 import { useAccessRead } from './useAccessModel.js';
 import { newAssignmentId, usePolicyEditing } from './usePolicyEditing.js';
@@ -141,6 +141,7 @@ function OneGroup({ id }) {
   const { model } = useAccessShell();
   const group = policy?.groups?.find(row => row.id === id) ?? null;
   const members = useMembersDraft(group);
+  useTyped(members.count > 0);
   const [edit, setEdit] = useState(false);
   const status = policy?.groups ? 404 : lock?.reason === 'refused' ? 403 : 503;
   const resource = { data: group, loading: editing.loading, error: group ? null : { status, why: GROUP.unknown }, reload: editing.reload };
@@ -167,7 +168,7 @@ function OneGroup({ id }) {
   }, [wanted, settled]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = policyChange(editing, { nameFor: nameOf });
   const pending = !change.dock && members.count > 0;
-  const dock = pending ? { state: 'pending', count: members.count, blocked: lockWord(lock), onCancel: members.clear,
+  const dock = pending ? { state: 'pending', count: members.count, onCancel: members.clear,
     onReview: () => editing.review({ kind: 'saveGroup', group: { id, personIds: members.chosen } }) }
     : editing.failure?.kind === 'stale' && members.count > 0 ? { ...change.dock, text: GROUP.kept } : change.dock;
   return <EntityPage kind="group" id={id} resource={resource} dock={<ReviewDock change={dock} />}
@@ -220,6 +221,7 @@ export function NewGroupPage() {
   const id = groupIdOf(draft.name);
   // Once it is made the id is taken by the group itself.
   const made = flow.at === 'done';
+  useTyped(draft !== EMPTY && !made);
   const over = made || Boolean(flow.outcome);
   const taken = over || flow.at === 'publishing' ? null : nameTaken(id, policy);
   const put = part => setDraft(now => ({ ...now, ...part }));
@@ -228,7 +230,7 @@ export function NewGroupPage() {
   const change = policyChange(undoing ? editing : flow, { nameFor: nameOf });
   const reviewing = flow.preview && !undoing ? { ...change.dock, when: <>{change.dock.when}{flow.roleId && <p className="access__review-detail">{GROUP.twoSteps}</p>}</> } : change.dock;
   const dock = reviewing ? (flow.failure?.kind === 'stale' && !undoing ? { ...reviewing, text: GROUP.kept } : reviewing)
-    : over || undoing ? null : { state: 'pending', label: GROUP.aNew, blocked: lockWord(editing.lock) || (!id ? GROUP.needsName : taken && GROUP.needsAnother),
+    : over || undoing ? null : { state: 'pending', label: GROUP.aNew, blocked: !id ? GROUP.needsName : taken && GROUP.needsAnother,
       onReview: () => flow.create({ id, personIds: draft.personIds, roleId: draft.roleId }), onCancel: () => navigate(LIST_PATH.person) };
   const blocked = flow.held || Boolean(editing.lock);
   const undone = Boolean(editing.published);

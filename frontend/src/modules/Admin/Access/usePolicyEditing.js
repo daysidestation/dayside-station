@@ -1,26 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { lockOf } from './accessLock.js';
+import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, REVIEW } from './words.js';
-
-/**
- * Why the policy cannot be changed from here, or null when it can.
- * `{ reason, text, retry? }`. The server refuses the same things; this says so before anybody tries.
- */
-export function lockOf({ data, error }) {
-  if (error) {
-    if (error.status === 401) return { reason: 'refused', text: REVIEW.lock.signIn };
-    if (error.status === 403) return { reason: 'refused', text: REVIEW.lock.notAdmin };
-    return { reason: 'unavailable', retry: true, text: REVIEW.lock.unread };
-  }
-  if (!data) return null;
-  if (data.mode === 'off') return { reason: 'off', text: REVIEW.lock.off };
-  if (data.mode === 'warn' && data.policySaved === false) return { reason: 'unsaved', text: REVIEW.lock.unsaved };
-  if (data.canChange !== true) return { reason: 'not_allowed', text: REVIEW.lock.readOnly };
-  return null;
-}
 
 function failureOf(status, code) {
   const kind = status === 409 ? (code === 'read_only_in_off' ? 'off' : 'stale')
@@ -30,23 +13,13 @@ function failureOf(status, code) {
   return { kind, text: REVIEW.failed[kind] };
 }
 
-/** Whether this sign-in may still read the policy, asked without touching what is on screen: 401, 403, or null when it may or nobody can say. */
-async function refusedNow() {
-  try { const { status } = await daysideApiResponse(ACCESS_API); return status === 401 || status === 403 ? status : null; } catch { return null; }
-}
-
 /** A new assignment's id. The server keeps it, and Remove names it. */
 export const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
 
 /** One question to `preview` or `activate`: `{ result }`, or `{ failure }` in the words of the review. */
-export async function askPolicy(route, body) {
-  try {
-    const response = await daysideApiResponse(`${ACCESS_API}/${route}`, { method: 'POST', data: body });
-    const result = await response.json().catch(() => null);
-    return response.ok ? { result: result ?? {} } : { failure: failureOf(response.status, result?.code) };
-  } catch {
-    return { failure: failureOf(0) };
-  }
+export async function askPolicy(write, route, body) {
+  const { status, ok, body: result } = await write(`${ACCESS_API}/${route}`, body);
+  return ok ? { result: result ?? {} } : { failure: failureOf(status, result?.code) };
 }
 
 /**
@@ -57,27 +30,27 @@ export async function askPolicy(route, body) {
  * again, and each part of the page what it had read (useAccessModel.js).
  */
 export function usePolicyEditing({ enabled = true } = {}) {
-  const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
-  const { saved, left } = useAccessShell();
+  const { data: read, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
+  const { saved, write, lock: shared, retry, fresh } = useAccessShell();
+  useRefusedRead(error, read ? 'again' : 'first');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [published, setPublished] = useState(null);
-  const [refused, setRefused] = useState(null);
+  // The policy that opened a locked Access again stands here until this editor's own read is as new. An error from before it is over.
+  const came = useRef({ fresh, error: null, mine: false });
+  if (came.current.fresh !== fresh) came.current = { fresh, error, mine: true };
+  const opened = Boolean(came.current.mine && fresh && (!error || error === came.current.error) && (!read || fresh.revision > read.revision || error));
+  const newest = opened ? fresh : read;
+  const last = useRef(null);
+  if (newest) last.current = newest;
+  // What was typed stands on the policy it was typed against, so that stays for as long as Access is locked.
+  const data = newest ?? (shared ? last.current : null);
   const stamp = data ? `${data.householdId}:${data.revision}` : null;
   const live = useRef(stamp);
   live.current = stamp;
   const turn = useRef(0);
   useEffect(() => () => { turn.current += 1; }, []);
-
-  /**
-   * Locks the editor when a refused change means that this sign-in may change nothing any more. The server
-   * answers 403 for one change it does not allow too, so the policy's own read tells the two apart.
-   */
-  async function lockIfRefused(failed) {
-    if (failed?.kind === 'signedOut') setRefused(401);
-    else if (failed?.kind === 'refused') setRefused(await refusedNow());
-  }
 
   async function send(route, body) {
     const mine = ++turn.current;
@@ -85,11 +58,9 @@ export function usePolicyEditing({ enabled = true } = {}) {
     setBusy(true);
     setFailure(null);
     setPublished(null);
-    const { result, failure: failed } = await askPolicy(route, body);
+    const { result, failure: failed } = await askPolicy(write, route, body);
     // Saved is saved, though this page was left meanwhile: the frame is still there.
     if (route === 'activate' && result) saved();
-    if (mine !== turn.current) return null;
-    if (failed) await lockIfRefused(failed);
     if (mine !== turn.current) return null;
     setBusy(false);
     // A preview of a policy that has since been read again describes nothing on screen. A publish is reported whatever else moved.
@@ -105,21 +76,9 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const current = preview && data && preview.revision === data.revision && preview.householdId === data.householdId ? preview : null;
   // After a publish the policy on screen is one revision behind until it has been read again. A change started from it would be refused as stale.
   const settling = Boolean(published && data && data.revision < published.revision);
-  const lock = lockOf({ data, error }) ?? (left ? { reason: 'signedOut', text: REVIEW.lock.left }
-    // `kept`: what was typed stays on screen, and Retry opens it again once this sign-in may change it.
-    : refused ? { reason: refused === 401 ? 'signedOut' : 'refused', kept: true, retry: true, text: refused === 401 ? REVIEW.lock.ended : REVIEW.lock.noLonger } : null);
-  /** Reads the policy again. While refused it asks first, so a second refusal does not take what was typed off the screen. */
-  async function again() {
-    if (refused) {
-      const status = await refusedNow();
-      setRefused(status);
-      if (status) return;
-      setFailure(null);
-    }
-    reload();
-  }
+  const lock = shared ?? lockOf({ data, error: opened ? null : error });
   return {
-    policy: data ?? null, loading: loading && !data, lock, reload: again, lockIfRefused,
+    policy: data ?? null, loading: loading && !data, lock, reload: shared ? retry : reload,
     preview: current, busy, failure, published,
     /** True when a control should not start another change. */
     held: busy || Boolean(current) || settling,

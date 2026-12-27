@@ -1,13 +1,32 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { sendAccess } from './accessLock.js';
 
 /**
  * `summary` is the frame's read of the model: `useAccessModel` shares it.
  * `saved()` is called once by whoever saved something: the summary is read again, and `saves` counts it for the parts that follow.
- * `leave()` is called once the ownership was handed over: `left` is true from then on, and this sign-in reads and changes nothing more.
+ * `lock` says why this sign-in may change nothing any more, or null. Every change is sent with `write`, which goes by it, and
+ * `fresh` is the policy that last opened it again (accessLock.js).
  */
-export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null, summary: null, saves: 0, saved() {}, left: false, leave() {} });
+export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null, summary: null, saves: 0, saved() {},
+  lock: null, write: sendAccess, refused() {}, leave() {}, moved() {}, retry() {}, typed: { current: new Set() }, fresh: null });
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
 export const useAccessShell = () => useContext(Shell);
+/** Told by every editor: true while it holds something entered and not yet saved, which a page must not lose when the sign-in ends. */
+export function useTyped(holds) {
+  const { typed } = useContext(Shell);
+  const own = useRef({});
+  useLayoutEffect(() => {
+    if (!holds) return undefined;
+    const all = typed.current, me = own.current;
+    all.add(me);
+    return () => { all.delete(me); };
+  }, [holds, typed]);
+}
+/** A read that is answered 401 or 403 closes every editor under Access, not only the one that asked. */
+export function useRefusedRead(error, policy = null) {
+  const { refused } = useContext(Shell);
+  useEffect(() => { if (error?.status) void refused(error.status, policy); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 /** The display name of a person, screen or service, or null when there is none and the id is what there is to show. */
 export const useNameOf = () => useContext(Shell).nameOf;
 

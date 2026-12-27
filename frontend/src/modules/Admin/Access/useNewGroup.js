@@ -28,18 +28,15 @@ const agree = (a, b) => { const [x, y] = [movesOf(a), movesOf(b)]; return x.leng
  */
 export function useNewGroup(editing) {
   const { policy } = editing;
-  const { saved: tell } = useAccessShell();
+  const { saved: tell, write } = useAccessShell();
   const [state, setState] = useState({ at: 'idle' });
   const turn = useRef(0);
   const sending = useRef(false);
   useEffect(() => () => { turn.current += 1; }, []);
-  const ask = (candidate, revision, householdId) => askPolicy('preview', { revision, candidate: { ...candidate, householdId } });
+  const ask = (candidate, revision, householdId) => askPolicy(write, 'preview', { revision, candidate: { ...candidate, householdId } });
   const give = (roleId, subject) => ({ kind: 'assign', assignment: { id: newAssignmentId(), roleId, subject, resource: null } });
 
-  async function failed(failure) {
-    const mine = turn.current;
-    await editing.lockIfRefused(failure);
-    if (mine !== turn.current) return;
+  function failed(failure) {
     setState({ at: 'failed', failure });
     if (failure.kind === 'stale' || failure.kind === 'off') editing.reload();
   }
@@ -51,12 +48,12 @@ export function useNewGroup(editing) {
     setState({ at: 'asking' });
     const group = await ask({ kind: 'saveGroup', group: { id, personIds } }, revision, householdId);
     if (mine !== turn.current) return;
-    if (group.failure) { await failed(group.failure); return; }
+    if (group.failure) { failed(group.failure); return; }
     const changes = [];
     for (const personId of roleId ? personIds : []) {
       const given = await ask(give(roleId, { kind: 'person', id: personId }), revision, householdId);
       if (mine !== turn.current) return;
-      if (given.failure) { await failed(given.failure); return; }
+      if (given.failure) { failed(given.failure); return; }
       changes.push(...given.result.changes ?? []);
     }
     setState({ at: 'review', id, roleId, digest: group.result.digest, preview: {
@@ -78,7 +75,7 @@ export function useNewGroup(editing) {
     const again = await ask(give(roleId, { kind: 'group', id }), revision, preview.householdId);
     if (again.failure) { half(again.failure.kind); return; }
     if (!agree(again.result.changes, preview.changes)) { half('differs'); return; }
-    const given = await askPolicy('activate', { revision, digest: again.result.digest });
+    const given = await askPolicy(write, 'activate', { revision, digest: again.result.digest });
     if (given.result) { finished({ id, preview, roleId }, given.result.revision); return; }
     if (given.failure.kind !== 'unreachable') { half(given.failure.kind); return; }
     const now = await readNow();
@@ -105,9 +102,9 @@ export function useNewGroup(editing) {
   const publish = () => state.at === 'review' && once(async () => {
     const { id, roleId, digest, preview } = state;
     setState({ ...state, at: 'publishing' });
-    const saved = await askPolicy('activate', { revision: preview.revision, digest });
+    const saved = await askPolicy(write, 'activate', { revision: preview.revision, digest });
     if (saved.failure?.kind === 'unreachable') await settle(state);
-    else if (saved.failure) await failed(saved.failure);
+    else if (saved.failure) failed(saved.failure);
     else if (roleId) await giveRole(state, saved.result.revision);
     else finished({ id, preview, roleId }, saved.result.revision);
   });

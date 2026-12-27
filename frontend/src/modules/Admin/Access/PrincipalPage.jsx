@@ -9,10 +9,10 @@ import { ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useAccessShell, useNameOf } from './accessShell.js';
+import { useAccessShell, useNameOf, useTyped } from './accessShell.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { apiPathFor } from './accessLinks.js';
-import { lockOf, usePolicyEditing } from './usePolicyEditing.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
 import { useMembership } from './useMembership.js';
 import { CHANNEL_MANY, COMMON, HEADING, INDEX, KIND, PERSON, PLACE, PRINCIPAL, REVIEW, WORD, capital, counted } from './words.js';
 
@@ -153,21 +153,20 @@ export default function PrincipalPage({ kind }) {
   const places = useMembership({ enabled: person });
   // One review at a time on the page: while a change of place is open nothing in the policy starts, and the other way about.
   // Starting either puts the other away, so two reviews are never on screen together.
-  const { left, reloadModel } = useAccessShell();
-  // Whoever may not read the places any more may not change the policy either: one answer locks both.
-  const lock = policyEditing.lock ?? ([401, 403].includes(places.error?.status) ? lockOf({ error: places.error }) : null);
-  const editing = { ...policyEditing, lock, held: policyEditing.held || places.held, review(...args) { places.cancel(); return policyEditing.review(...args); } };
+  const { reloadModel } = useAccessShell();
+  const editing = { ...policyEditing, held: policyEditing.held || places.held, review(...args) { places.cancel(); return policyEditing.review(...args); } };
   const membership = { ...places, held: places.held || policyEditing.held, review(...args) { policyEditing.cancel(); return places.review(...args); } };
   // The mode decides whether a screen's pairing record is read at all.
   const mode = useAccessModel().data?.mode ?? null;
   const areas = useScreenAreas({ data: screen ? resource.data : null, mode, onChanged: () => { resource.reload(); reloadModel(); }, enabled: screen });
+  useTyped(Boolean(areas?.changes.length));
   const policy = person ? policyChange(editing) : { dock: null, done: null };
   const place = person ? placeChange(membership) : { dock: null, done: null };
   const shown = screen ? areasChange(areas) : { dock: place.dock ?? policy.dock, done: place.done ?? policy.done };
   // What can be edited here at all: the policy, when this sign-in may change it; the place, when it is the owner's; a paired screen's areas.
-  const can = left ? false : person ? Boolean(editing.policy && !editing.lock) || Boolean(membership.membership?.canChange) : screen ? Boolean(areas?.can) : false;
-  // A publish ends the edit: the page shows what is now so, with the way to undo it.
-  const finished = person ? `${editing.published?.revision ?? ''}:${membership.done ? 'place' : ''}` : areas?.notice ? (areas.notice.done ? 'areas' : `failed:${areas.notice.text}`) : '';
+  const can = person ? Boolean(editing.policy && !editing.lock) || Boolean(membership.membership?.canChange) : screen ? Boolean(areas?.can) : false;
+  // A publish ends the edit: the page shows what is now so, with the way to undo it. A refusal that kept what was chosen does not.
+  const finished = person ? `${editing.published?.revision ?? ''}:${membership.done ? 'place' : ''}` : areas?.notice ? (areas.notice.done ? 'areas' : areas.draft ? '' : `failed:${areas.notice.text}`) : '';
   useEffect(() => { if (finished && finished !== ':') setEdit(false); }, [finished]);
   // Sent here to change something (`?edit=1`, from a list's Edit): the page opens in Edit as soon as it may be edited.
   const [params, setParams] = useSearchParams();
@@ -182,7 +181,7 @@ export default function PrincipalPage({ kind }) {
   const leave = () => { setEdit(false); if (person) { editing.cancel(); membership.cancel(); } else areas?.cancel(); };
   const slot = (data) => <EditSlot can={can} on={edit} done={shown.done} busy={Boolean(shown.dock)}
     onEdit={() => { setEdit(true); if (screen) areas.start(); }} onCancel={leave}
-    reason={left ? null : kind === 'service' ? WORD.setInCode : person ? lockWord(editing.lock) : !data.paired ? capital(INDEX.notPaired) : areas?.lock ? REVIEW.lockWord.other : null} />;
+    reason={kind === 'service' ? WORD.setInCode : person ? lockWord(editing.lock) : !data.paired ? capital(INDEX.notPaired) : areas?.lock ? REVIEW.lockWord.other : null} />;
   return <EntityPage kind={kind} id={id} resource={resource}
     dock={<ReviewDock change={shown.dock} />}
     head={data => ({ ...(person ? personHead(data, { membership, policy: editing.policy, nameOf, mode })

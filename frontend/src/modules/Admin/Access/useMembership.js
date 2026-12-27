@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, PLACE_EDIT } from './words.js';
 
@@ -32,7 +31,8 @@ function withChange(membership, { kind, personId, to, outgoing }) {
  */
 export function useMembership({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
-  const { saved, leave } = useAccessShell();
+  useRefusedRead(error);
+  const { saved, leave, write } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,25 +48,18 @@ export function useMembership({ enabled = true } = {}) {
     setBusy(true);
     setFailure(null);
     setDone(null);
-    try {
-      const response = await daysideApiResponse(`${MEMBERSHIP_API}/${route}`, { method: 'POST', data: body });
-      const result = await response.json().catch(() => null);
-      // Saved is saved, though this page was left meanwhile. After a handover this sign-in has ended, and nothing is read with it.
-      if (route === 'activate' && response.ok) { if (result?.summary?.kind === 'handover') leave(); else saved(); }
-      if (mine !== turn.current) return null;
-      if (response.ok) return result ?? {};
-      setFailure(failureOf(response.status, result?.code));
-      setPreview(null);
-      setConfirming(false);
-      // The list says what is true now, and whether this sign-in may still read it.
-      if ([401, 403, 409].includes(response.status)) reload();
-      return null;
-    } catch {
-      if (mine === turn.current) { setFailure(failureOf(0)); setPreview(null); setConfirming(false); }
-      return null;
-    } finally {
-      if (mine === turn.current) setBusy(false);
-    }
+    const { status, ok, body: result, locked } = await write(`${MEMBERSHIP_API}/${route}`, body);
+    // Saved is saved, though this page was left meanwhile. After a handover this sign-in has ended, and nothing is read with it.
+    if (route === 'activate' && ok) { if (result?.summary?.kind === 'handover') leave(mine === turn.current); else saved(); }
+    if (mine !== turn.current) return null;
+    setBusy(false);
+    if (ok) return result ?? {};
+    setFailure(failureOf(status, result?.code));
+    setPreview(null);
+    setConfirming(false);
+    // What the list says now: it changed somewhere else, or somebody else is the owner.
+    if (status === 409 || (status === 403 && !locked)) reload();
+    return null;
   }
 
   return {

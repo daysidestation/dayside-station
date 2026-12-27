@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTyped } from './accessShell.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
-import { EditingLock, ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
+import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -91,7 +92,7 @@ export function draftChange(state, editing, { creating = false } = {}) {
   const policy = policyChange(editing);
   if (policy.dock || !state.draft) return policy;
   if (!creating && !state.count) return policy;
-  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: ROLE_EDIT.aNewRole } : { count: state.count }), blocked: lockWord(editing.lock) || state.blocked,
+  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: ROLE_EDIT.aNewRole } : { count: state.count }), blocked: state.blocked,
     onReview: state.review, onCancel: creating ? state.leave : () => state.setDraft(state.stored) } };
 }
 
@@ -102,7 +103,7 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
     <TextInput label={ROLE_EDIT.name} value={draft.name} disabled={disabled} required
       description={creating ? (draft.id ? <>{ROLE_EDIT.idWillBe} <span className="access__id">{draft.id}</span>{ROLE_EDIT.idStays}</> : ROLE_EDIT.idFromName) : null}
       onChange={event => onChange({ ...draft, name: event.currentTarget.value })} />
-    <MultiSelect label={ROLE_EDIT.parents} description={ROLE_EDIT.parentsJob} disabled={disabled}
+    <MultiSelect label={ROLE_EDIT.parents} description={ROLE_EDIT.parentsJob} disabled={disabled} readOnly={disabled}
       data={parents.map(role => ({ value: role.id, label: role.name }))} value={draft.parents} placeholder={draft.parents.length ? undefined : COMMON.none}
       onChange={value => onChange({ ...draft, parents: value })} comboboxProps={{ withinPortal: true }} />
     <ParentsDisagree draft={draft} roles={policy.roles ?? []} />
@@ -194,6 +195,8 @@ export function NewRolePage() {
   const [draft, setDraft] = useState(() => { const empty = draftOf(blank('', '')); const give = params.get('give'); return give ? tickPath(empty, give, true) : empty; });
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;
+  const first = useRef(draft);
+  useTyped(draft !== first.current && !madeId);
   // The server lists the new role as soon as it is saved, so its page opens at once.
   useEffect(() => { if (madeId) navigate(linkTo({ kind: 'role', id: madeId })); }, [madeId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The id is free in the policy on screen. One read again may have taken it, so it is made again.
