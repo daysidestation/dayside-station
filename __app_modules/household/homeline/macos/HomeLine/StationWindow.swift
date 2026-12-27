@@ -1,6 +1,7 @@
 import AppKit
 import DesktopCore
 import DesktopShell
+import ScreenCaptureKit
 import WebKit
 
 /// One of the station's pages in a window of its own. Closing the window hangs up or stops sharing, as closing the
@@ -23,8 +24,9 @@ import WebKit
 
     init(_ page: Page) { self.page = page }
 
-    func open(_ session: Session) {
-        if let window { show(window); return }
+    /// `sharing` is what the page gets when it asks what to share. Without it the person is asked then.
+    func open(_ session: Session, sharing: SCContentFilter? = nil) {
+        if let window { bridge?.chosen = sharing; show(window); return }
         guard let url = ServerOrigin.link(page.path, at: session.server), let host = session.server.host,
               let cookie = HTTPCookie(properties: [
                 .name: "dayside_session", .value: session.token, .domain: host, .path: "/", .secure: "TRUE",
@@ -45,6 +47,7 @@ import WebKit
             configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: CapturePage.handler)
             configuration.userContentController.addUserScript(
                 WKUserScript(source: CapturePage.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            bridge.chosen = sharing
             self.bridge = bridge
         }
         let view = WKWebView(frame: .zero, configuration: configuration)

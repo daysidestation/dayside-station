@@ -8,8 +8,22 @@ struct ShareSource: Identifiable {
     let title: String
     let detail: String?
     let filter: SCContentFilter
+    /// A small picture of it as it is now.
+    let picture: () async -> CGImage?
 
-    @MainActor static func all() async throws -> (displays: [ShareSource], windows: [ShareSource]) {
+    init(id: String, title: String, detail: String?, filter: SCContentFilter, picture: (() async -> CGImage?)? = nil) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.filter = filter
+        self.picture = picture ?? { await Self.thumbnail(filter) }
+    }
+
+    /// Stand-ins for a check that must not look at the real screen.
+    @MainActor static var isAllowed: () -> Bool = { CGPreflightScreenCaptureAccess() }
+    @MainActor static var list: () async throws -> (displays: [ShareSource], windows: [ShareSource]) = all
+
+    @MainActor private static func all() async throws -> (displays: [ShareSource], windows: [ShareSource]) {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let names = Dictionary(NSScreen.screens.compactMap { screen in
             (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { ($0.uint32Value, screen.localizedName) }
@@ -30,7 +44,7 @@ struct ShareSource: Identifiable {
         return (displays, windows)
     }
 
-    func thumbnail() async -> CGImage? {
+    private static func thumbnail(_ filter: SCContentFilter) async -> CGImage? {
         let settings = SCStreamConfiguration()
         let size = ScreenCapture.fitted(filter.contentRect.size, scale: min(1, 340 / max(1, filter.contentRect.width)))
         settings.width = Int(size.width)
@@ -40,14 +54,78 @@ struct ShareSource: Identifiable {
     }
 }
 
-/// Asks what to share, in a sheet over the sharing window. One click picks.
-@MainActor struct SourcePicker: View {
-    let picked: (SCContentFilter?) -> Void
+/// The displays and windows that can be shared, as pictures. One click picks.
+@MainActor struct SourceGrid: View {
+    var columns = 3
+    let picked: (SCContentFilter) -> Void
     @State private var displays: [ShareSource] = []
     @State private var windows: [ShareSource] = []
     @State private var pictures: [String: CGImage] = [:]
     @State private var problem: String?
     @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            group("Whole Screen", displays)
+            group("One Window", windows)
+            if let problem { Text(problem).foregroundStyle(.secondary) }
+            else if !loaded { ProgressView().controlSize(.small) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task { await load() }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ sources: [ShareSource]) -> some View {
+        if !sources.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.callout).foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 12) {
+                    ForEach(sources) { tile($0) }
+                }
+            }
+        }
+    }
+
+    private func tile(_ source: ShareSource) -> some View {
+        Button { picked(source.filter) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear
+                    if let picture = pictures[source.id] {
+                        Image(decorative: picture, scale: 1).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 4))
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+                    } else {
+                        RoundedRectangle(cornerRadius: 4).fill(.quaternary.opacity(0.4))
+                    }
+                }
+                .frame(height: 92)
+                Text(source.title).font(.callout).lineLimit(1)
+                if let detail = source.detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Share \(source.title)")
+        .accessibilityLabel("Share \(source.title)")
+    }
+
+    private func load() async {
+        do {
+            (displays, windows) = try await ShareSource.list()
+            loaded = true
+            for source in displays + windows {
+                guard !Task.isCancelled else { return }
+                if let picture = await source.picture() { pictures[source.id] = picture }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            problem = "macOS did not list the screens and windows. Try again in a moment."
+        }
+    }
+}
+
+/// Asks what to share, in a sheet over the sharing window.
+@MainActor struct SourcePicker: View {
+    let picked: (SCContentFilter?) -> Void
 
     static func choose(over window: NSWindow) async -> SCContentFilter? {
         await withCheckedContinuation { done in
@@ -65,59 +143,12 @@ struct ShareSource: Identifiable {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What do you want to share?").font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    group("Whole Screen", displays)
-                    group("One Window", windows)
-                    if let problem { Text(problem).foregroundStyle(.secondary) }
-                    else if !loaded { ProgressView().controlSize(.small) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            ScrollView { SourceGrid(picked: picked) }
             HStack {
                 Spacer()
                 Button("Cancel") { picked(nil) }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(18).frame(width: 560, height: 460)
-        .task { await load() }
-    }
-
-    @ViewBuilder private func group(_ title: String, _ sources: [ShareSource]) -> some View {
-        if !sources.isEmpty {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), alignment: .leading, spacing: 12) {
-                ForEach(sources) { tile($0) }
-            }
-        }
-    }
-
-    private func tile(_ source: ShareSource) -> some View {
-        Button { picked(source.filter) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                ZStack {
-                    Rectangle().fill(.quaternary.opacity(0.4))
-                    if let picture = pictures[source.id] { Image(decorative: picture, scale: 1).resizable().scaledToFit() }
-                }
-                .frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 5))
-                Text(source.title).font(.callout).lineLimit(1)
-                if let detail = source.detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help(source.title)
-    }
-
-    private func load() async {
-        do {
-            (displays, windows) = try await ShareSource.all()
-            loaded = true
-            for source in displays + windows {
-                guard !Task.isCancelled else { return }
-                if let picture = await source.thumbnail() { pictures[source.id] = picture }
-            }
-        } catch {
-            problem = "macOS did not list the screens and windows. Cancel, then try again."
-        }
     }
 }

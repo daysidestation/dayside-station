@@ -1,6 +1,7 @@
 import AppKit
 import DesktopCore
 import DesktopShell
+import ScreenCaptureKit
 import SwiftUI
 
 /// Calls to a household screen, and this Mac's screen on one. Both are the station's own pages in windows of this app.
@@ -61,45 +62,51 @@ struct LineDevice: Decodable, Identifiable, Equatable {
     }
 
     func call() { open(calling) }
-    func share() { open(sharing) }
+    func share(_ source: SCContentFilter? = nil) { open(sharing, sharing: source) }
 
-    private func open(_ window: StationWindow) {
+    private func open(_ window: StationWindow, sharing: SCContentFilter? = nil) {
         guard let session else { return }
         Panel.close()
-        window.open(session)
+        window.open(session, sharing: sharing)
     }
 }
 
 struct HomeLinePage: View {
     @ObservedObject var line: HouseholdLine
+    @State private var isAllowed = ShareSource.isAllowed()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            row("rectangle.on.rectangle", "Share this Mac’s screen", "Show a window or the whole screen on a TV or tablet",
-                line.isSharing ? "Show" : "Share…") { line.share() }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Call home").font(.headline)
+                    Text(callDetail).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(line.isCalling ? "Show Call" : "Call…") { line.call() }.disabled(line.callable.isEmpty)
+            }
             Divider()
-            row("video", "Call home", callDetail, line.isCalling ? "Show" : "Call…", enabled: !line.callable.isEmpty) { line.call() }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Share on a TV or tablet").font(.headline)
+                    Text(shareDetail).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if line.isSharing || !isAllowed { Button(line.isSharing ? "Show Sharing" : "Share…") { line.share() } }
+            }
+            if isAllowed, !line.isSharing { SourceGrid(columns: 4) { line.share($0) } }
         }
-        .frame(maxWidth: 560, alignment: .leading)
-        .task { await line.load() }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task { isAllowed = ShareSource.isAllowed(); await line.load() }
+    }
+
+    private var shareDetail: String {
+        if line.isSharing { return "The sharing window is open" }
+        return isAllowed ? "Pick what to show, then where" : "Show a window or the whole screen"
     }
 
     private var callDetail: String {
         if !line.callable.isEmpty { return line.callable.map { $0.name ?? $0.id }.formatted() }
         return line.devices == nil ? line.problem ?? "Checking which screens can be called" : "No screen in the house is set up for calls"
-    }
-
-    private func row(_ symbol: String, _ title: String, _ detail: String, _ action: String, enabled: Bool = true,
-                     perform: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.secondary).frame(width: 26).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.body.weight(.medium))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(action, action: perform).disabled(!enabled).accessibilityLabel("\(title). \(action)")
-        }
-        .padding(.vertical, 10)
     }
 }

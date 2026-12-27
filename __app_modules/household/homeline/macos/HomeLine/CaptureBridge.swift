@@ -7,6 +7,8 @@ import WebKit
 /// pictures over. Nothing is filmed without a pick.
 @MainActor final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: WKWebView?
+    /// Picked before the page asked. Used once.
+    var chosen: SCContentFilter?
     private weak var window: NSWindow?
     private let allows: (URL) -> Bool
     private var capture: ScreenCapture?
@@ -65,6 +67,7 @@ import WebKit
 
     private func pick() async -> SCContentFilter? {
         guard let window else { return nil }
+        if let chosen { self.chosen = nil; return chosen }
         // The first time, macOS asks. A yes counts from the app's next start.
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             Diagnostics.app.notice("screen_capture.not_allowed")
