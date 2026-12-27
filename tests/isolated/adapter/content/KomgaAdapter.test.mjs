@@ -1,6 +1,7 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { KomgaAdapter } from "../../../../__capabilities/content-catalog/server/adapters/providers/readable/komga/KomgaAdapter.mjs";
 
+import { describeMedia } from "../../../../__capabilities/content-catalog/server/domain/media/describeMedia.mjs";
 import { validatePageManifest } from '#shared/contracts/reading/pageManifest.mjs';
 
 describe('KomgaAdapter', () => {
@@ -12,6 +13,23 @@ describe('KomgaAdapter', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  test('a magazine is an issue with a tall cover, not a track with a square one', async () => {
+    const adapter = new KomgaAdapter({ host: 'http://localhost:25600', apiKey: 'test-key' }, { httpClient: mockHttpClient });
+    const book = { id: 'book-1', name: 'August 2010', seriesId: 'series-1', media: { pagesCount: 128, mediaProfile: 'PDF' }, metadata: { number: '17' } };
+    mockHttpClient.get.mockResolvedValue({ data: book });
+    const open = describeMedia(await adapter.getItem('komga:book-1'));
+    expect(open.terms).toMatchObject({ unit: 'issue', ordinal: 'Issue 17', next: 'Next issue' });
+    expect(open.art.shape).toBe('tall');
+
+    mockHttpClient.get.mockResolvedValue({ data: { content: [book] } });
+    const [listed] = await adapter.getList('komga:series:series-1');
+    expect(describeMedia(listed, { context: { index: 2, count: 12 } })).toMatchObject({ terms: { ordinal: 'Issue 2 of 12' }, art: { shape: 'tall' } });
+
+    mockHttpClient.get.mockResolvedValue({ data: { content: [{ id: 'series-1', name: 'Sample Monthly', booksCount: 12 }] } });
+    const [series] = await adapter.getList('komga:lib:lib-1');
+    expect(describeMedia(series)).toMatchObject({ terms: { collection: 'series', units: 'issues' }, art: { shape: 'tall' } });
   });
 
   describe('constructor', () => {

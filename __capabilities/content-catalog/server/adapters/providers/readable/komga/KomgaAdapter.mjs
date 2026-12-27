@@ -12,6 +12,12 @@ const MANIFEST_PATH = '/api/v1/content/manifest/komga';
 /** The narrowest width the page proxy keeps. */
 const THUMBNAIL_WIDTH = 300;
 
+/** What a book and its series are called, and the shape of their covers (domain/media/describeMedia.mjs). */
+const PRINTED = Object.freeze({
+  mediaTerms: Object.freeze({ collection: 'series', collections: 'series', unit: 'issue', units: 'issues', parent: 'series', next: 'Next issue' }),
+  artShape: 'tall',
+});
+
 const isSize = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 const unusable = (message, bookId) => new InfrastructureError(message, {
@@ -354,6 +360,7 @@ export class KomgaAdapter {
       thumbnail: this.#thumbnailUrl(book.id),
       description: metadata.summary || null,
       metadata: {
+        ...PRINTED,
         seriesId: book.seriesId,
         number: metadata.number,
         releaseDate: metadata.releaseDate,
@@ -398,6 +405,7 @@ export class KomgaAdapter {
       childCount: series.booksCount || 0,
       thumbnail: this.#seriesThumbnailUrl(series.id),
       metadata: {
+        ...PRINTED,
         type: 'series',
         libraryId: series.libraryId
       }
@@ -420,6 +428,7 @@ export class KomgaAdapter {
       itemType: 'leaf',
       thumbnail: this.#thumbnailUrl(book.id),
       metadata: {
+        ...PRINTED,
         type: 'book',
         format: this.#normalizeFormat(media.mediaProfile),
         pageCount: media.pagesCount,
