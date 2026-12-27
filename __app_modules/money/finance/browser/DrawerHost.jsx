@@ -47,7 +47,10 @@ export default function DrawerHost({ descriptor, budget, mortgage }) {
       return <TransactionsDrawer transactions={transactions} />;
     }
     case 'mortgage':
-      return <MortgageDrawer mortgage={mortgage} defaultTab={descriptor.tab} />;
+      return mortgage ? (
+        <MortgageDrawer key={JSON.stringify([budget?.budgetStart ?? budget?.startDate, descriptor.planId])}
+          mortgage={mortgage} defaultTab={descriptor.tab} planId={descriptor.planId} />
+      ) : null;
     case 'payroll':
       return <PayrollSyncContent />;
     default:
