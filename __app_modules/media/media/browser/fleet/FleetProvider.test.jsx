@@ -1,6 +1,6 @@
 import { useFleetSummary } from './useFleetSummary.js';
 import React, { useContext } from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const defaultRoster = [{ id: 'tv-1', name: 'Living Room TV' }];
@@ -43,9 +43,13 @@ vi.mock("../net/ws.js", () => ({
     return vi.fn();
   }),
 }));
-vi.mock("../logging/mediaLog.js", () => ({ default: new Proxy({}, { get: () => vi.fn() }) }));
+const stopped = vi.hoisted(() => vi.fn());
+vi.mock("../logging/mediaLog.js", () => ({
+  default: new Proxy({}, { get: (_, name) => name === 'fleetActivityStopped' ? stopped : vi.fn() }),
+}));
 
-import { FleetContext, FleetProvider } from "./FleetProvider.jsx";
+import { FleetContext, FleetProvider, useFleetActivities } from "./FleetProvider.jsx";
+import { notifySessionChange } from '../../../../../frontend/src/lib/auth.js';
 import { adoptBrowserDeviceId, getDeviceId, _resetDeviceIdForTests } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { houseApi } from "../house/houseApi.js";
 import { bareScreenId } from "../household/householdModel.js";
@@ -400,7 +404,7 @@ describe('trusted browser aliases', () => {
     expect(summary).toMatchObject({total:1,active:1,playing:1});
     await act(async () => vi.advanceTimersByTimeAsync(120000));
     expect(summary.playing).toBe(0);
-    expect(new Set(subscribedIds)).toEqual(new Set(['browser:old']));
+    expect(subscribedIds).toEqual(['browser:old']);
     act(() => play());
     expect(summary.playing).toBe(1);
     act(() => play('playing', false));
@@ -409,5 +413,142 @@ describe('trusted browser aliases', () => {
     act(() => play('stopped'));
     expect(summary.active).toBe(0);
     view.unmount();
+  });
+});
+
+describe('per-screen activity reads', () => {
+  const tv = { id: 'screen-a' }, peer = { id: 'screen-b' };
+  const snapshot = (id, revision = 7) => ({
+    ok: true, json: async () => ({ deviceId: id, version: 1, revision, activities: [] }),
+  });
+  const refuse = { ok: false, status: 403 };
+  const flush = (ms = 0) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  function run(get, devices = [tv]) {
+    vi.useFakeTimers();
+    const reads = [];
+    vi.stubGlobal('fetch', url => {
+      const { pathname, searchParams } = new URL(url);
+      const id = decodeURIComponent(pathname.split('/').at(-2));
+      const detail = searchParams.get('view') === 'detail';
+      reads.push([id, detail, searchParams.get('since')]);
+      return get(id, detail, searchParams);
+    });
+    const view = renderHook(({ devices, connected, clientId }) => {
+      const [access, onAccess] = React.useState(null);
+      const frames = useFleetActivities(devices, connected, { clientId, onAccess });
+      return { frames, access };
+    }, { initialProps: { devices, connected: true, clientId: 'viewer' } });
+    return { ...view, reads };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    stopped.mockClear();
+  });
+
+  it('reports the stopped poll once without including a link or device identifier', async () => {
+    const initial = window.location.href;
+    window.history.replaceState(null, '', '/share/private-link');
+    stopped.mockClear();
+    const { unmount } = run(async () => refuse);
+    try {
+      await flush(125_000);
+      expect(stopped.mock.calls).toEqual([[{ surface: 'share', status: 403, denied: 1 }]]);
+    } finally {
+      unmount();
+      window.history.replaceState(null, '', initial);
+    }
+  });
+
+  it.each(['summary', 'detail'])('clears an old frame and stops on a forbidden %s until Retry', async stage => {
+    let denied = false;
+    const { result, reads, rerender, unmount } = run(async (id, detail) =>
+      id === tv.id && denied && detail === (stage === 'detail') ? refuse : snapshot(id), [tv, peer]);
+    await flush();
+    expect(result.current.frames.get(tv.id)?.revision).toBe(7);
+    denied = true;
+    await flush(100);
+    expect(result.current.frames.has(tv.id)).toBe(false);
+    expect(result.current.frames.has(peer.id)).toBe(true);
+    expect(result.current.access.denied.has(tv.id)).toBe(true);
+    reads.length = 0;
+    rerender({ devices: [tv], connected: false, clientId: 'viewer' });
+    await flush(125_000);
+    rerender({ devices: [], connected: true, clientId: 'viewer' });
+    rerender({ devices: [tv, peer], connected: true, clientId: 'viewer' });
+    await flush();
+    expect(reads.map(([id]) => id)).toEqual([peer.id, peer.id]);
+    expect(result.current.frames.has(peer.id)).toBe(true);
+    denied = false;
+    reads.length = 0;
+    await act(async () => result.current.access.retry(tv.id));
+    expect(reads).toEqual([[tv.id, false, null], [tv.id, true, null]]);
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    expect(result.current.access.denied.has(tv.id)).toBe(false);
+    unmount();
+  });
+
+  it('starts fresh after a session change or a different viewing screen', async () => {
+    let response = refuse;
+    const { result, rerender, reads, unmount } = run(async () => response);
+    await flush();
+    expect(result.current.access.denied.has(tv.id)).toBe(true);
+    const previous = result.current.access;
+    await flush(125_000);
+    expect(reads).toHaveLength(1);
+    await act(async () => notifySessionChange());
+    await act(async () => previous.retry(tv.id));
+    expect(reads).toHaveLength(2);
+    response = snapshot(tv.id);
+    rerender({ devices: [tv], connected: true, clientId: 'next-viewer' });
+    await flush();
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    expect(result.current.access.denied.size).toBe(0);
+    response = new Promise(() => {});
+    await act(async () => notifySessionChange());
+    expect(result.current.frames.size).toBe(0);
+    unmount();
+  });
+
+  it('keeps a pending read when the access listener changes', async () => {
+    let finish;
+    const get = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    vi.stubGlobal('fetch', get);
+    const next = vi.fn();
+    const view = renderHook(onAccess => useFleetActivities([tv], true, { onAccess }),
+      { initialProps: vi.fn() });
+    view.rerender(next);
+    await act(async () => finish(refuse));
+    expect(get).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledOnce();
+    expect(next.mock.calls[0][0].denied.has(tv.id)).toBe(true);
+    view.unmount();
+  });
+
+  it('starts at most three reads, and releases a slot when access is refused', async () => {
+    const releases = [];
+    const { reads, unmount } = run(() => new Promise(resolve => releases.push(resolve)),
+      [tv, peer, { id: 'screen-c' }, { id: 'screen-d' }, { id: 'screen-e' }]);
+    expect(reads).toHaveLength(3);
+    await act(async () => releases[0](refuse));
+    expect(reads).toHaveLength(4);
+    unmount();
+    await act(async () => releases.slice(1).forEach(resolve => resolve(refuse)));
+    expect(reads).toHaveLength(4);
+  });
+
+  it('retries revision conflicts from summary, and backs off after a temporary failure', async () => {
+    const responses = [snapshot(tv.id), { ok: false, status: 409 }, { ok: false, status: 503 }];
+    const { result, reads, unmount } = run(async () => responses.shift() ?? snapshot(tv.id));
+    await flush(99);
+    expect(reads).toHaveLength(2);
+    await flush(1);
+    expect(reads[2]).toEqual([tv.id, false, null]);
+    await flush(4999);
+    expect(reads).toHaveLength(3);
+    await flush(1);
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    expect(result.current.access.denied.size).toBe(0);
+    unmount();
   });
 });

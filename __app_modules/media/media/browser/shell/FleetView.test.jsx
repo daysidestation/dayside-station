@@ -14,7 +14,7 @@ const moveHere = vi.fn(async () => ({ ok: true }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => moveHere }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, loading: false, error: fleet.error, store: {}, connected: fleet.connected, refresh }),
+  useFleetContext: () => ({ devices: fleet.devices, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connected: fleet.connected, refresh }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({
@@ -64,6 +64,7 @@ beforeEach(() => {
     { id: 'office-tv', name: 'Office TV', type: 'linux-pc' },
   ];
   fleet.entries = {};
+  fleet.activityAccess = null;
   lastPlayed.byId = {};
   fleet.error = null;
   fleet.connected = true;
@@ -73,6 +74,17 @@ beforeEach(() => {
 });
 
 describe('FleetView Play… affordance', () => {
+  it('explains an activity refusal on just that screen and retries only its activity', () => {
+    fleet.activityAccess = { denied: new Set(['office-tv']), retry: vi.fn() };
+    renderFleet();
+    const office = within(screen.getByTestId('fleet-card-office-tv'));
+    expect(office.getByText(/Activity unavailable for this screen/)).toBeTruthy();
+    expect(within(screen.getByTestId('fleet-card-livingroom-tv')).queryByText(/Activity unavailable/)).toBeNull();
+    fireEvent.click(office.getByRole('button', { name: 'Retry activity for Office TV' }));
+    expect(fleet.activityAccess.retry).toHaveBeenCalledWith('office-tv');
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('offers a roster retry and preserves the technical details after a read failure', () => {
     fleet.error = new Error('Device service unavailable');
     renderFleet();

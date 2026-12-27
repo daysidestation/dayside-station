@@ -1,5 +1,6 @@
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { subscribeToken } from '../../../../../frontend/src/lib/auth.js';
 // frontend/src/modules/Media/fleet/FleetProvider.jsx
 // Wires the fleet store to the world: device roster from the Device API
 // (refreshed when the tab regains focus), live state from each device's
@@ -244,10 +245,12 @@ export function FleetProvider({ children }) {
 
   // Playback can arrive before the registry. Don't start a poll under
   // an alias while its canonical activity grant is still being resolved.
-  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected);
+  const [activityAccess, setActivityAccess] = useState(null);
+  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connected,
+    { clientId, onAccess: setActivityAccess });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connected, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connected, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
@@ -307,14 +310,30 @@ export function useActivityDirectory(enabled) {
   return enabled ? devices : [];
 }
 
-export function useFleetActivities(devices, connected) {
+export function useFleetActivities(devices, connected, { clientId, onAccess } = {}) {
   const key = JSON.stringify([...new Set(devices.map(d => d.id))].sort());
-  const [activities, setActivities] = useState(new Map());
+  // A 403 belongs to the viewer and target. Reconnecting or rediscovering
+  // an alias does not change the viewer's access. Signing in or pairing can.
+  const [session, changeSession] = useReducer(n => n + 1, 0);
+  useEffect(() => subscribeToken(changeSession), []);
+  const viewer = useMemo(() => ({ denied: new Set(), empty: new Map() }), [clientId, session]);
+  const [frames, setFrames] = useState(null);
+  const accessListener = useRef(onAccess);
+  useEffect(() => { accessListener.current = onAccess; }, [onAccess]);
   useEffect(() => {
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
-    setActivities(new Map());
+    const { denied } = viewer;
+    setFrames({ viewer, activities: viewer.empty });
+    function publishAccess() {
+      accessListener.current?.({ denied: new Set(denied), retry });
+    }
+    function retry(id) {
+      if (controller.signal.aborted || !ids.includes(id) || !denied.delete(id)) return;
+      publishAccess();
+      subscribe(id);
+    }
     // Limit open long polls so media and transport can use the same HTTP origin.
     const pending = [];
     let running = 0;
@@ -339,23 +358,34 @@ export function useFleetActivities(devices, connected) {
         frame = await readActivities(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
-        delay = error.cause === 409 ? 100 : [403,404,401].includes(error.cause) ? 60000 : 5000;
+        if (error.cause === 403) delay = null;
+        else if (error.cause !== 409) delay = [404, 401].includes(error.cause) ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
-      setActivities(previous => {
-        if (!frame && !previous.has(id)) return previous;
-        const next = new Map(previous);
-        if (frame) next.set(id, frame);
-        else next.delete(id);
-        return next;
+      setFrames(previous => {
+        if (!frame && !previous.activities.has(id)) return previous;
+        const activities = new Map(previous.activities);
+        if (frame) activities.set(id, frame);
+        else activities.delete(id);
+        return { viewer, activities };
       });
+      if (delay === null) {
+        denied.add(id);
+        publishAccess();
+        const page = globalThis.location?.pathname?.split('/')[1];
+        const surface = ['media', 'feed', 'share', 'dispatch'].includes(page) ? page : 'other';
+        mediaLog.fleetActivityStopped({ surface, status: 403, denied: denied.size });
+        return;
+      }
       timers.set(id, setTimeout(() => subscribe(id, frame?.revision), delay));
     }
-    for (const id of ids) poll(id);
+    publishAccess();
+    for (const id of ids) if (!denied.has(id)) subscribe(id);
     return () => {
       controller.abort();
       timers.forEach(timer => clearTimeout(timer));
     };
-  }, [key, connected]);
-  return activities;
+  }, [key, connected, viewer]);
+  // Never show the previous viewer's activity while the new effect starts.
+  return frames?.viewer === viewer ? frames.activities : viewer.empty;
 }

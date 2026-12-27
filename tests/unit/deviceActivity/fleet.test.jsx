@@ -261,8 +261,10 @@ it('clears activity on denial while independent playback remains controllable',a
     const {command} = alias;
     expect(command.action).toBe('pause');
     expect(command.sessionId).toBe(selectedSessionId);
-    await act(async()=>vi.advanceTimersByTimeAsync(60000));
-    expect(reads.map(url=>url.pathname)).toEqual(Array(4).fill('/api/v1/device/tv/activities'));
+    // Summary, detail, then the refused long poll. Playback remains
+    // usable, but neither a command nor the old minute timer retries it.
+    await act(async()=>vi.advanceTimersByTimeAsync(120000));
+    expect(reads.map(url=>url.pathname)).toEqual(Array(3).fill('/api/v1/device/tv/activities'));
   } finally {
     alias.destroy();
   }

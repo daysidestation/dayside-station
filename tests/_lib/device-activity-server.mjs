@@ -61,8 +61,10 @@ export async function stationFixture(stationOrigin, {rollout, viewerGrants} = {}
   const kiosk = await pair('tv',[['device.write','device','tv']]);
   const viewer = await pair('viewer',viewerGrants ?? [['device.read','fleet',primary],['device.read','device','tv']]);
   const catalog = createFoundationActionCatalog();
-  const runtime = {catalog,routes:{enabledFor:()=>true},accessService:new AccessService({catalog,memberships:{},clock:Date.now,
-    policies:{read:()=>({householdId:primary,revision:1,grants})}})};
+  const readPolicy = () => ({ householdId: primary, revision: 1, grants });
+  const policies = { read: readPolicy, readForDecision: readPolicy };
+  const runtime = { catalog, policies, routes: { enabledFor: () => true },
+    accessService: new AccessService({ catalog, memberships: {}, clock: Date.now, policies }) };
   const activityRollout = loadDeviceActivityRollout({
     configService:{getDefaultHouseholdId:()=>primary},
     dataService:{household:{readStrictEntry:()=>({found:rollout!==undefined,value:rollout})}},
@@ -103,8 +105,10 @@ const viewerHtml = `<!doctype html><div id="root"></div>
 </script>`;
 
 export async function startActivityServer(cacheDir, {rollout = {version:1,publishers:['tv'],readers:['viewer']}} = {}) {
-  const key = generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'});
-  const cert = execFileSync('openssl',['req','-new','-x509','-key','/dev/stdin','-subj','/CN=127.0.0.1','-days','1'],{input:key});
+  // Keep the throwaway key and certificate in one in-memory PEM. On Linux
+  // OpenSSL cannot reopen a Node child process's socket as /dev/stdin.
+  const pem = execFileSync('openssl', ['req', '-new', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-keyout', '-', '-subj', '/CN=127.0.0.1', '-days', '1'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const app = express();
   const deps = ['react','react-dom','react-router-dom'];
   const server = await createServer({
@@ -126,7 +130,7 @@ export async function startActivityServer(cacheDir, {rollout = {version:1,publis
       vite.middlewares.use(app);
     }}],
   });
-  const httpServer = httpsServer({key,cert},server.middlewares);
+  const httpServer = httpsServer({ key: pem, cert: pem }, server.middlewares);
   await new Promise(resolve=>httpServer.listen(0,'127.0.0.1',resolve));
   const origin = 'https://127.0.0.1:'+httpServer.address().port;
   const fixture = await stationFixture(origin,{rollout});

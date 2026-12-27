@@ -100,7 +100,8 @@ export function houseSummary(devices) {
 function FleetCard({ device, activity, match, startStatus, startedBy, featured = false, lead = false, lastOn = false, inRoom = false, implied = null, dim = false }) {
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
-  const localId = useFleetContext()?.identity?.deviceId ?? null;
+  const { identity, activityAccess } = useFleetContext();
+  const localId = identity?.deviceId ?? null;
   const { push } = useNav();
   const { getController } = usePeek();
   const moveHere = useMoveHere();
@@ -233,6 +234,13 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
         )}
         <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
         {match && <strong className="fleet-card-match">Shared match</strong>}
+        {activityAccess?.denied.has(deviceId) && (
+          <div className="fleet-activity">
+            Activity unavailable for this screen. You don’t have access.{' '}
+            <PlainButton className="fleet-act" aria-label={`Retry activity for ${name}`}
+              onClick={() => activityAccess.retry(deviceId)}>Retry</PlainButton>
+          </div>
+        )}
         {activity && !useLegacyItem ? (
           <div className="fleet-activity"><ActivityView snapshot={activity} /></div>
         ) : item ? (

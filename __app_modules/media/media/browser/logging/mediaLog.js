@@ -262,6 +262,8 @@ export const mediaLog = {
   playingOnFailed:        warn('playing-on.failed'),
   // A fleet card's Pause / Resume / Stop that failed (its words come from the intent).
   fleetCommandFailed:     warn('fleet.command-failed'),
+  // One transition per denied target. Never log its ID, the link or a snapshot.
+  fleetActivityStopped:   sampled('fleet.activity-stopped', { maxPerMinute: 4, aggregate: true }),
   // Addendum item 8: Space plays / pauses the current session.
   spaceToggle:            info('shortcut.space-toggle'),
   spaceToggleFailed:      warn('shortcut.space-toggle-failed'),

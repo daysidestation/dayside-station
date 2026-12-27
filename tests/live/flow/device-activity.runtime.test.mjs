@@ -59,7 +59,9 @@ test('a standalone launcher replaces its live app on reconnect',async ({page,req
   const path = '/api/v1/device/tv/activities?version=1';
   const headers = {'X-Dayside-Device':viewer?'fleet:viewer':'fleet:tv'};
   if (viewer) {
-    expect((await request.get(origin+path,{headers})).status()).toBe(401);
+    // A device header without a pairing is forbidden. A revoked credential
+    // below is rejected earlier by the station session check.
+    expect((await request.get(origin+path,{headers})).status()).toBe(403);
     expect((await page.request.get(origin+path)).status()).toBe(403);
     expect((await viewer.request.get(origin+path.replace('/tv/','/other/'))).status()).toBe(403);
     expect((await viewer.request.post(origin+path,{headers:{Origin:origin}})).status()).toBe(403);

@@ -73,6 +73,10 @@ All [routes](../../../__backend/src/4_api/v1/routers/device.mjs) below use GET u
 
 Start from summary on connect or reconnect. Pin detail and extended to that device revision. Follow each optional decimal string `cursor` by appending `&cursor=VALUE` with the same view and revision. Stop when absent. Assemble all pages before selecting primary. Reject repeated cursors or mismatched devices or revisions. `since` is exclusive to single-device summary without `revision`. Use unsigned decimal integers without leading zeros. On 409 discard partial pages and restart. Station may drop previews and current thumbnails to fit. A row too large for its page can yield 413. Clear cached activity on failure or lost access.
 
+The Media fleet opens at most three single-device reads at once, including the initial reads. A 403 on a summary or any detail page clears that screen’s activity and stops its poll for the current viewer. Reconnecting or changing the list of screens leaves that decision in place. **Retry** on the card asks again for just that screen. A session change or a different viewing screen starts fresh. Playback controls keep their own access checks.
+
+The sampled `fleet.activity-stopped` event records the page category, status 403 and the number of paused targets for this viewer. It omits screen IDs, links and activity contents.
+
 ## Wire fields
 
 All examples use synthetic IDs. Text means a nonblank string, count a nonnegative safe integer, ordinal a positive count, time a UTC Unix millisecond count. Keep zero and false. Omit unknown optional fields unless a nullable media field allows null.
