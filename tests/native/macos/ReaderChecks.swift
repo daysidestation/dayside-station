@@ -278,6 +278,9 @@ enum ReaderChecks {
         let again = pairing()
         more = await again.askOnce(server)
         precondition(more && PairingStation.key == offered)
+        let page = again.approval(of: "ABCD2345", name: "Kim & Lee’s Mac")
+        precondition(page?.absoluteString == server.absoluteString
+            + "/admin/household/screens#code=ABCD2345&name=Kim%20%26%20Lee%E2%80%99s%20Mac&areas=media")
         PairingStation.approved = true
         more = await again.askOnce(server)
         precondition(!more && again.state == .paired("study-mac") && again.screen == "study-mac" && changes == 1)

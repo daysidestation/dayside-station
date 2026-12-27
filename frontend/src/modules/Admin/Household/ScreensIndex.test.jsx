@@ -12,6 +12,7 @@ let list, status;
 const calls = name => daysideApiResponse.mock.calls.filter(([path]) => path.endsWith('/' + name)).map(([, init]) => init.data);
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/admin/household/screens');
   list = { areas: ['media', 'home', 'fitness'], screens: [den, hall] };
   status = 200;
   daysideApiResponse.mockReset().mockImplementation(async path => {
@@ -35,6 +36,34 @@ it('pairs a screen with the code it shows and the chosen areas', async () => {
   fireEvent.click(submit);
   await screen.findByText('Den TV is paired.');
   expect(calls('pair')).toEqual([{ screenId: 'den', code: 'abcd-efgh', areas: [{ id: 'home', act: true }, { id: 'media', act: false }] }]);
+});
+
+it('opens the screen a link names, with its code and areas filled in, and pairs only when told to', async () => {
+  window.history.replaceState(null, '', '/admin/household/screens#code=ABCD2345&name=den%20tv&areas=media,money');
+  show();
+  const form = await screen.findByRole('form', { name: 'Den TV' });
+  expect(within(form).getByLabelText('Code on the screen').value).toBe('ABCD2345');
+  expect(form.textContent).toContain('Pair only if Den TV shows this same code now.');
+  expect(calls('pair')).toEqual([]);
+  fireEvent.click(within(form).getByRole('button', { name: 'Pair screen' }));
+  await screen.findByText('Den TV is paired.');
+  expect(calls('pair')).toEqual([{ screenId: 'den', code: 'ABCD2345', areas: [{ id: 'media', act: true }] }]);
+  expect(window.location.hash).toBe('');
+  expect(screen.queryByRole('form')).toBeNull();
+});
+
+it('asks which screen shows the code when the link names none it knows, and takes a newer link', async () => {
+  window.history.replaceState(null, '', '/admin/household/screens#code=ABCD2345&name=Other&areas=media');
+  show();
+  await screen.findByText('Choose the screen that shows the code ABCD2345.');
+  fireEvent.click(screen.getByRole('button', { name: 'Pair Den TV' }));
+  expect(screen.getByLabelText('Code on the screen').value).toBe('ABCD2345');
+  window.history.replaceState(null, '', '/admin/household/screens#code=WXYZ6789&name=Den%20TV&areas=media');
+  fireEvent(window, new Event('hashchange'));
+  await waitFor(() => expect(screen.getByLabelText('Code on the screen').value).toBe('WXYZ6789'));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(window.location.hash).toBe('');
+  expect(screen.queryByRole('form')).toBeNull();
 });
 
 it('says what to do about a wrong code or an old sign-in, and keeps the form', async () => {

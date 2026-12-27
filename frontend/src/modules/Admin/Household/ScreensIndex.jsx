@@ -63,6 +63,14 @@ function PairingDetails({ screen, onClose, onRemove }) {
   </Modal>;
 }
 
+/** What a screen's own link to this page fills in: `#code=…&name=…&areas=media`. Nothing is paired by opening it. */
+function readOffer() {
+  const link = new URLSearchParams(window.location.hash.slice(1));
+  const code = (link.get('code') ?? '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  return code.length === 8 ? { code, name: link.get('name') ?? '', areas: (link.get('areas') ?? '').split(',') } : null;
+}
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export function AreaChoice({ areas, value, onChange, disabled }) {
   return <Stack gap="md" component="fieldset" style={{ border: 0, padding: 0, margin: 0 }}>
     <Text component="legend" fw={600} size="sm">What it may show with nobody signed in</Text>
@@ -80,10 +88,11 @@ export function AreaChoice({ areas, value, onChange, disabled }) {
   </Stack>;
 }
 
-function ScreenForm({ screen, areas, busy, onSubmit, onCancel }) {
-  const [chosen, setChosen] = useState(screen.areas);
-  const [code, setCode] = useState('');
-  const [pairing, setPairing] = useState(!screen.paired);
+function ScreenForm({ screen, areas, offer, busy, onSubmit, onCancel }) {
+  const [chosen, setChosen] = useState(() => (screen.areas.length || !offer ? screen.areas
+    : areas.filter(id => offer.areas.includes(id)).map(id => ({ id, act: true }))));
+  const [code, setCode] = useState(offer?.code ?? '');
+  const [pairing, setPairing] = useState(!screen.paired || Boolean(offer));
   const letters = code.replace(/[^a-z0-9]/gi, '');
   const ready = chosen.length > 0 && (!pairing || letters.length === 8);
   return <Stack component="form" gap="md" aria-label={screen.name} onSubmit={event => {
@@ -92,7 +101,8 @@ function ScreenForm({ screen, areas, busy, onSubmit, onCancel }) {
   }}>
     <Title order={4}>{screen.name}</Title>
     {pairing && <>
-      <Text size="sm">On that screen, open the address it normally uses with /pair at the end, such as <Text span ff="monospace" style={{ overflowWrap: 'anywhere' }}>{window.location.origin}/pair</Text></Text>
+      {offer ? <Text size="sm">Pair only if {screen.name} shows this same code now.</Text>
+        : <Text size="sm">On that screen, open the address it normally uses with /pair at the end, such as <Text span ff="monospace" style={{ overflowWrap: 'anywhere' }}>{window.location.origin}/pair</Text></Text>}
       <TextInput label="Code on the screen" placeholder="ABCD-EFGH" value={code} maxLength={12} autoComplete="off" spellCheck={false}
         disabled={busy} w={220} styles={{ input: { textTransform: 'uppercase', fontFamily: 'monospace' } }}
         onChange={event => setCode(event.currentTarget.value)} />
@@ -110,6 +120,7 @@ function ScreenForm({ screen, areas, busy, onSubmit, onCancel }) {
 /** Screens that show the household with nobody signed in: pair, choose areas, remove. */
 export default function ScreensIndex() {
   const [state, setState] = useState({ loading: true });
+  const [offer, setOffer] = useState(readOffer);
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [inspecting, setInspecting] = useState(null);
@@ -126,6 +137,17 @@ export default function ScreensIndex() {
   }, []);
   const { reload } = useRefreshableRead(read, { timeoutMs: 10000, onTimeout: useCallback(() => setState({ status: 503 }), []) });
   useEffect(() => { void reload(); }, [reload]);
+  // A link opened while this page is already showing changes only the part after the #.
+  useEffect(() => {
+    const follow = () => { const next = readOffer(); if (next) { setOffer(next); setEditing(null); setNotice(null); } };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  /** The code is used, or not wanted: a reload does not bring it back. */
+  const dropOffer = () => {
+    setOffer(null);
+    if (readOffer()) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  };
 
   async function change(name, body, done) {
     setBusy(true);
@@ -137,6 +159,7 @@ export default function ScreensIndex() {
     logger[ok ? 'info' : 'warn']('screens.' + name, { status, screen: body.screenId ?? body.credentialId });
     setNotice(ok ? { text: done } : { text: failure(status, state.data?.ahead), failed: true });
     if (ok) { setEditing(null); setRemoving(null); }
+    if (ok && name === 'pair') dropOffer();
     if (ok || status === 409) { if (!ok) setEditing(null); void reload(); }
     else setRemoving(null);
   }
@@ -146,7 +169,8 @@ export default function ScreensIndex() {
     detail="Sign in as the person who set up this station." />;
   if (!state.data) return <ErrorState error={new Error('The screens could not be loaded.')} onRetry={() => { setState({ loading: true }); void reload(); }} label="Screens" />;
   const { screens, areas, ahead } = state.data;
-  const selected = screens.find(row => row.id === editing);
+  const named = offer ? screens.filter(row => sameName(row.name, offer.name)) : [];
+  const selected = screens.find(row => row.id === (editing ?? (named.length === 1 ? named[0].id : null)));
   return <Stack>
     <Title order={2}>Screens</Title>
     <Text>A paired screen shows the household with nobody signed in. Choose what each one may show.</Text>
@@ -154,8 +178,9 @@ export default function ScreensIndex() {
       Every screen works without it until detailed access control is turned on. A screen paired before then keeps working on that day.
     </Alert>}
     {notice && <Alert role={notice.failed ? 'alert' : 'status'} color={notice.failed ? 'red' : 'green'}>{notice.text}</Alert>}
-    {selected && <SectionCard><ScreenForm key={selected.id + selected.version} screen={selected} areas={areas} busy={busy}
-      onCancel={() => setEditing(null)}
+    {offer && !selected && <Alert role="status">Choose the screen that shows the code {offer.code}.</Alert>}
+    {selected && <SectionCard><ScreenForm key={selected.id + selected.version + (offer?.code ?? '')} screen={selected} areas={areas} offer={offer} busy={busy}
+      onCancel={() => { setEditing(null); dropOffer(); }}
       onSubmit={(name, body) => change(name, body, name === 'pair' ? `${selected.name} is paired.`
         : `${selected.name} is updated. The screen follows within a minute.`)} /></SectionCard>}
     <SectionCard>

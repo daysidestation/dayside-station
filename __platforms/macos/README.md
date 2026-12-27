@@ -83,7 +83,7 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
 
    The ID has no colon. There is no `device_control`, as there is nothing to switch on. With the app not running, a send fails at once with "Screen not connected".
 2. In the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
-3. As an administrator open Admin, then Household, then Screens. Choose the Mac, type the code and give it the **Media** area with "People can use", which also saves the place in a document.
+3. Choose **Approve in Browser**. Admin opens on **Household → Screens** with the Mac, the code and the **Media** area filled in, "People can use" included, which also saves the place in a document. As an administrator, check that the code is the same and press **Pair screen**. The Mac is found by its name; if the household calls it something else, the page asks which screen shows the code.
 4. To let it report what is open, add its ID to `publishers` in the [device activity list](../../__docs/reference/devices/device-snapshot.md).
 
 The private key is made in the Mac's Secure Enclave and cannot leave it. The app signs in with it for five minutes at a time and renews every two minutes while a document is open. The reader page then runs as the screen, with nobody signed in, so it opens only what the Media area opens. The menu, the row on Home and the app's own connection keep your sign-in.
