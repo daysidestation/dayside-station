@@ -105,12 +105,12 @@ it('files a service\'s operations by path prefix, and keeps a short list flat', 
   const tree = buildOperationTree(many, 'x');
   expect(tree.map(node => (node.leaf ? node.leaf.operation : [node.label, node.stats.permissions, node.children.map(child => (child.leaf ? 'row' : child.label))])))
     .toEqual([
-      'GET /api/v1/thing',
-      // Two operations under a prefix are listed without a row for the prefix.
-      'GET /api/v1/thing/alone/a', 'GET /api/v1/thing/alone/b',
-      ['/thing/reports', 10, ['row', '/thing/reports/year']],
+      ['/thing/reports', 10, ['/thing/reports/year', 'row']],
       ['/thing/sessions', 9, Array(9).fill('row')],
       ['/thing/zones/deep', 4, ['row', 'row', 'row', 'row']],
+      // Direct operations follow the branches, even if their path sorts first.
+      'GET /api/v1/thing',
+      'GET /api/v1/thing/alone/a', 'GET /api/v1/thing/alone/b',
     ]);
   expect(new Set(openableKeys(tree)).size).toBe(4);
   expect(tree.reduce((sum, node) => sum + (node.leaf ? 1 : node.stats.permissions), 0)).toBe(many.length);
@@ -120,7 +120,7 @@ it('files commands by their words and jobs by their name', () => {
   const commands = Array.from({ length: 10 }, (_, index) => op(`c${index}`, `dscli ${index < 5 ? 'health' : 'fleet'} run${index}`, 'cli'));
   expect(buildOperationTree(commands, 'x').map(node => [node.label, node.stats.permissions])).toEqual([['fleet', 5], ['health', 5]]);
   const jobs = Array.from({ length: 10 }, (_, index) => op(`j${index}`, index < 9 ? `fitness:sweep${index}` : 'ambient', 'job'));
-  expect(buildOperationTree(jobs, 'x').map(node => (node.leaf ? node.leaf.operation : [node.label, node.stats.permissions]))).toEqual(['ambient', ['fitness', 9]]);
+  expect(buildOperationTree(jobs, 'x').map(node => (node.leaf ? node.leaf.operation : [node.label, node.stats.permissions]))).toEqual([['fitness', 9], 'ambient']);
 });
 
 it('gives no figure for a built-in role when what the roles give could not be read', () => {

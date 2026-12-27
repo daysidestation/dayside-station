@@ -1,6 +1,7 @@
 // The shapes the Access view's trees are drawn from. Everything here is
 // computed from the projection's answer. Presentation order is shared by the catalogs.
 
+import { httpRequest } from './endpoints.js';
 import { catalogGroups } from './catalogGroups.js';
 import { pathOf } from './rolePatterns.js';
 
@@ -106,7 +107,7 @@ const JOINER = { http: '/', spa: '/', cli: ' ', job: ':' };
  */
 function operationParts(row) {
   const { channel, operation } = row;
-  const path = channel === 'http' ? operation.split(' ').slice(1).join(' ').replace(/^\/api\/v1(?=\/|$)/, '') : channel === 'spa' ? operation : null;
+  const path = channel === 'spa' ? operation : httpRequest(row)?.path ?? null;
   if (path !== null) {
     const parts = path.split('/').filter(Boolean);
     while (parts.length && /^[:*]/.test(parts.at(-1))) parts.pop();
@@ -116,6 +117,9 @@ function operationParts(row) {
   if (channel === 'job') return operation.split(':');
   return [];
 }
+// A list of things to open, followed by the operations that go straight to a page.
+// Stable within both groups, including siblings at each path depth.
+export const branchesFirst = nodes => [...nodes.filter(node => !node.leaf), ...nodes.filter(node => node.leaf)];
 const leavesOf = node => (node.leaf ? [node] : node.children.flatMap(leavesOf));
 
 /**
@@ -125,7 +129,7 @@ const leavesOf = node => (node.leaf ? [node] : node.children.flatMap(leavesOf));
  */
 export function buildOperationTree(rows, root, { flatUpTo = 8, worthARow = 4 } = {}) {
   const tally = stats => { stats.permissions += 1; };
-  const order = row => row.operation.replace(/^[A-Z]+ /, '');
+  const order = row => httpRequest(row)?.address ?? row.operation;
   const inOrder = (a, b) => order(a).localeCompare(order(b)) || a.operation.localeCompare(b.operation);
   const sorted = [...rows].sort(inOrder);
   const flat = node => leavesOf(node).sort((a, b) => inOrder(a.leaf, b.leaf));
@@ -137,13 +141,13 @@ export function buildOperationTree(rows, root, { flatUpTo = 8, worthARow = 4 } =
   const settle = node => (node.leaf ? [node]
     : node.stats.permissions < worthARow ? flat(node)
       : node.stats.permissions <= flatUpTo ? [{ ...named(node), children: flat(node) }]
-        : [{ ...named(node), children: node.children.flatMap(settle) }]);
+        : [{ ...named(node), children: branchesFirst(node.children.flatMap(settle)) }]);
   const nested = nest(sorted, operationParts, { joiner, root, tally });
   if (sorted.length <= flatUpTo) return nested.flatMap(leavesOf).sort((a, b) => inOrder(a.leaf, b.leaf));
   // What the whole service shares is said once, by the service's own row.
   const branches = nested.filter(node => !node.leaf);
   const start = branches.length === 1 && lead ? [...nested.filter(node => node.leaf), ...branches[0].children] : nested;
-  return start.flatMap(settle);
+  return branchesFirst(start.flatMap(settle));
 }
 
 /** Every key that opens: a group or a branch. */

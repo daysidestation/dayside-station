@@ -770,3 +770,29 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 @container (max-width: 560px) {
   .access .access-index:not(.access-system__table, .access-index--person, .access-index--role, .access-index--screen, .access-branch__table--whole, .access-index__areas *) tbody tr { padding-block: 0; }
 }
+
+// The address can wrap independently from its verb. The full request is the
+// link's name and is written out on the operation page.
+.access-request {
+  display: inline-flex; min-width: 0; max-width: 100%; align-items: baseline; gap: 8px;
+  vertical-align: baseline; text-align: left;
+}
+.access-request__path { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.access-request__method {
+  flex: none; width: 4.375rem; box-sizing: border-box; display: inline-block;
+  font: 600 0.75rem/1.7 var(--mantine-font-family-monospace); text-align: center;
+  color: var(--ds-text-high); background: var(--ds-surface-alt);
+  border: 1px solid var(--ds-border); border-radius: 5px;
+  &[data-method='GET'], &[data-method='HEAD'] {
+    background: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-surface));
+    border-color: color-mix(in srgb, var(--ds-accent) 25%, var(--ds-border));
+  }
+  &[data-method='DELETE'] { color: var(--ds-danger); }
+  a:is(:hover, :focus-visible, [aria-current]) & { color: var(--ds-text-high); border-color: var(--ds-accent); }
+  a[aria-current] & { background: color-mix(in srgb, var(--ds-accent) 22%, var(--ds-surface)); }
+}
+.access-index:has(.access-request) {
+  .access-request-next > * { border-top: 0; }
+  tr:has(+ .access-request-next) > * { border-bottom: 0; }
+  tr:has(.access-request) th[scope='row'] { white-space: normal; }
+}

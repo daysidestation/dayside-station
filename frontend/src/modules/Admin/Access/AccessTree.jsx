@@ -6,10 +6,11 @@ import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { catalogGroups, DomainIcon } from './catalogGroups.js';
 import { LoadingState } from '@/lib/ui';
-import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
-import { ACCESS_WORD, AccessProblem, EntityLink, soft } from './EntityPage.jsx';
+import { ACCESS_API, linkTo } from './accessLinks.js';
+import { endpoints, httpRequest } from './endpoints.js';
+import { ACCESS_WORD, AccessProblem, EntityLink, OperationLink, soft } from './EntityPage.jsx';
 import { useBuiltInGives } from './builtInGives.js';
-import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
+import { branchesFirst, buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
 import { reasonText, useAccessRead } from './useAccessModel.js';
 import { API_PAGE, COMMON, HEADING, LOG_NAME, TREE, WORD, capital } from './words.js';
 
@@ -272,7 +273,7 @@ function OperationLeaf({ node }) {
   const flag = ACCESS_WORD[row.access];
   return <>
     <span className="access-tree__leaf-name">
-      <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link>
+      <OperationLink row={row} />
       {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
       {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}
     </span>
@@ -282,19 +283,42 @@ function OperationLeaf({ node }) {
   </>;
 }
 
+// Group only the pane's labels, after finding the selected id and the branches
+// above it. The contract tree, its counts and each operation remain independent.
+function paneNodes(nodes) {
+  return endpoints(nodes, node => node.leaf).map(batch => {
+    const [first] = batch;
+    if (!first.leaf) return { ...first, children: paneNodes(first.children) };
+    return batch.length === 1 ? first : { ...first, requests: batch.map(node => node.leaf) };
+  });
+}
+
+function PaneRequests({ node, selected }) {
+  if (!node.requests) return <OperationLink className="access-tree__leaf-name access__id" row={node.leaf} current={node.leaf.id === selected} />;
+  const request = httpRequest(node.leaf);
+  return <div className="access-request-set access__id" role="group" aria-label={request.address}>
+    <span className="access-request__path">{soft(request.path)}</span>
+    <div className="access-request-set__methods">{node.requests.map(row =>
+      <OperationLink key={row.id} row={row} current={row.id === selected} methodOnly
+        repeated={node.requests.some(other => other !== row && other.operation === row.operation)} />)}
+    </div>
+  </div>;
+}
+
 /** One service's operations, read when the service is opened and filed by path prefix. */
 function ServiceRows({ node, depth, channel, query, rows, leaf = null }) {
   const path = ACCESS_API + '/operation-tree?' + queryString({ channel, query, group: node.groupId, service: node.service, rows: 1 });
   const { data, error, reload } = useAccessRead(path, 'operations');
   const nested = useMemo(() => (data ? buildOperationTree(data.items, node.key) : []), [data, node.key]);
   // The path rows above the API whose page is open stay open.
+  const visible = useMemo(() => rows.pane ? paneNodes(nested) : nested, [nested, rows.pane]);
   const trail = useMemo(() => new Set(leaf ? trailTo(nested, entry => entry.leaf?.id === leaf) ?? [] : []), [nested, leaf]);
   const shown = useMemo(() => (trail.size ? { ...rows, isOpen: key => trail.has(key) || rows.isOpen(key), held: key => trail.has(key) } : rows), [rows, trail]);
   const indent = { '--depth': depth };
   if (error) return <div className="access-tree__inside" style={indent}><AccessProblem error={error} what={TREE.thisService} onRetry={reload} /></div>;
   if (!data) return <p className="access-tree__inside access__none" style={indent} role="status">{TREE.reading(node.label)}</p>;
   return <>
-    <TreeRows nodes={nested} depth={depth} rows={shown} />
+    <TreeRows nodes={visible} depth={depth} rows={shown} />
     {data.total > data.items.length && <p className="access-tree__inside access__none" style={indent}>
       {TREE.firstListed(data.items.length, data.total)}</p>}
   </>;
@@ -328,8 +352,8 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
   const tree = useMemo(() => catalogGroups(data?.groups).map(group => ({
     key: group.id, label: group.label, group: true, names: group.services.map(service => service.id), stats: { permissions: group.operations },
     // A service with one operation is that operation: there is nothing to open.
-    children: group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }
-      : { key: `${group.id}/${service.id}`, label: service.id, service: service.id, groupId: group.id, children: [], stats: { permissions: service.operations } })),
+    children: branchesFirst(group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }
+      : { key: `${group.id}/${service.id}`, label: service.id, service: service.id, groupId: group.id, children: [], stats: { permissions: service.operations } }))),
   })), [data]);
   if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
   if (!data) return <LoadingState label={NOUN[channel][1]} rows={6} />;
@@ -345,9 +369,9 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)), held: key => trail.has(key),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
     branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
-    leafRow: node => (pane ? <PaneLeaf to={linkTo({ kind: kindOfOperation(node.leaf), id: node.leaf.id })} id={node.leaf.id} current={node.leaf.id === pane.leaf} label={node.leaf.operation}>{soft(node.leaf.operation)}</PaneLeaf>
-      : <OperationLeaf node={node} />),
-    ...(pane ? { current: pane.at, isCurrentLeaf: node => node.leaf.id === pane.leaf,
+    pane: Boolean(pane),
+    leafRow: node => (pane ? <PaneRequests node={node} selected={pane.leaf} /> : <OperationLeaf node={node} />),
+    ...(pane ? { current: pane.at, isCurrentLeaf: node => node.requests ? node.requests.some(row => row.id === pane.leaf) : node.leaf.id === pane.leaf,
       // A group and a service have a page; a path prefix inside a service only opens.
       onPick: node => (node.group || node.service ? pane.onPick(node) : undefined),
       branchCells: node => <TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /> } : {}),

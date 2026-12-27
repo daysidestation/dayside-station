@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { httpRequest } from './endpoints.js';
 import EntityPage, { EditSlot, EntityLink, LinkRun, Section } from './EntityPage.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
@@ -9,7 +10,6 @@ import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 
-const METHOD = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+(\S.*)$/;
 
 const ACCESS_LINE = API_PAGE.access;
 
@@ -34,7 +34,7 @@ function TryIt({ row }) {
 }
 
 export function OperationView({ data, model }) {
-  const http = data.channel === 'http' ? METHOD.exec(data.operation) : null;
+  const http = httpRequest(data);
   return <>
     <Section title={HEADING.needs}>
       <ul className="access-through">
@@ -54,7 +54,7 @@ export function OperationView({ data, model }) {
         </li>}
         {http && <li className="access-through__row">
           <span className="access-through__label">{API_PAGE.request}</span>
-          <span className="access-through__value"><span className="access__id">{http[1]}</span> <span className="access__id">{http[2]}</span></span>
+          <span className="access-through__value"><span className="access__id">{http.method}</span> <span className="access__id">{http.address}</span></span>
         </li>}
         {data.unchecked && <li className="access-through__row">
           <span className="access-through__label">{WORD.notCovered}</span>

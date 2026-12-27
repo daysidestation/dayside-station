@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
 import { IconChevronDown } from '@tabler/icons-react';
 import { LoadingState, StateMessage } from '@/lib/ui';
+import { httpRequest } from './endpoints.js';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_STATE, COMMON, HEADING, PROBLEM, REFUSAL, REVIEW, TREE, VERB, WORD, quoted } from './words.js';
 import { WarningsTold, useAccessShell, useNameOf } from './accessShell.js';
@@ -71,6 +72,25 @@ export function Figures({ rows }) {
 export const soft = text => (typeof text === 'string'
   ? text.split('/').flatMap((part, index, parts) => [/\S$/.test(parts[index - 1] ?? '') ? <wbr key={index} /> : null, parts.length - 1 > index ? `${part}/` : part])
   : text);
+
+export function RequestName({ row, methodOnly = false }) {
+  const request = httpRequest(row);
+  if (!request) return soft(row.operation);
+  return <span className="access-request">
+    <span className="access-request__method" data-method={request.method}>{request.method}</span>
+    {!methodOnly && <span className="access-request__path">{soft(request.path)}</span>}
+  </span>;
+}
+
+/** Even declarations with the same verb and path have their own address and name. */
+export function OperationLink({ row, className = 'access__id', current = false, methodOnly = false, repeated = false }) {
+  const name = repeated ? row.operation + ' · ' + row.id : row.operation;
+  return <Link className={className} to={linkTo({ kind: kindOfOperation(row), id: row.id })}
+    title={name} aria-label={name} aria-current={current ? 'page' : undefined}>
+    <RequestName row={row} methodOnly={methodOnly} />
+    {repeated && <span className="access__row-extra">{row.id}</span>}
+  </Link>;
+}
 
 /** A permission's id with a place to break after each dot, under the same rule. */
 export const softId = id => id.split(/(?<=\.)/).flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
@@ -141,7 +161,7 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
   const flag = ACCESS_WORD[row.access];
   return <li>
     <span className="access__row-main">
-      <EntityLink kind={kindOfOperation(row)} id={row.id} label={row.operation}>{soft(row.operation)}</EntityLink>
+      <OperationLink row={row} />
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
         {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}
@@ -190,6 +210,7 @@ export default function EntityPage({ kind, id, resource, title, head = null, doc
   const parts = data && head ? head(data, model.data) : {};
   const name = parts.name ?? nameOf(linkKind, id) ?? (data?.name && data.name !== id ? data.name : null) ?? (data?.label && data.label !== id ? data.label : null);
   const shown = title && data ? title(data) : id;
+  const request = !name && linkKind === 'operation' && httpRequest(data);
   // The entity's crumb reads as its name; the crumb before it is the list of its kind.
   useBreadcrumbLabel([ACCESS_HOME, linkKind, encodeURIComponent(id)].join('/'), name ?? shown);
   const reading = loading && !data;
@@ -204,7 +225,9 @@ export default function EntityPage({ kind, id, resource, title, head = null, doc
         <header className="access__head access-head">
           <p className="access__kind">{word}</p>
           <div className="access-head__top">
-            <h1 className={name ? 'access__name access__name--words' : 'access__name'}>{name ?? soft(shown)}</h1>
+            <h1 className={name ? 'access__name access__name--words' : 'access__name'} aria-label={request ? shown : undefined}>
+              {request ? <RequestName row={data} /> : name ?? soft(shown)}
+            </h1>
             {parts.edit}
           </div>
           <p className="access-head__state">

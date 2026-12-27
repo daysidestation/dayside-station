@@ -145,7 +145,9 @@ it('outlines the APIs by group and service with counts, and reads no operations 
   expect(figures(rowOf(branch('/finance/reports')))).toEqual(['7 APIs']);
   fireEvent.click(branch('/finance/reports'));
   const leaf = container.querySelector(`a[href="${linkTo({ kind: 'operation', id: 'finance.reports.get.one' })}"]`);
-  expect(leaf.textContent).toBe('GET /api/v1/finance/reports/:id');
+  expect(leaf.getAttribute('aria-label')).toBe('GET /api/v1/finance/reports/:id');
+  expect(leaf.querySelector('.access-request__method').textContent).toBe('GET');
+  expect(leaf.querySelector('.access-request__path').innerHTML).toBe('/finance/<wbr>reports/<wbr>:id');
   expect(hrefs(rowOf(leaf))).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
 });
 

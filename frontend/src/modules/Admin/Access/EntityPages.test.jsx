@@ -49,7 +49,10 @@ it('links every API, role and person of a permission to its own page', () => {
 
 it('shows an API with what it needs, and who can use it in people, screens and services', () => {
   const { container } = open(<OperationPage />, 'operation', 'media.queue.post');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('POST /api/v1/media/queue');
+  const title = screen.getByRole('heading', { level: 1, name: 'POST /api/v1/media/queue' });
+  expect(title.querySelector('.access-request__method').textContent).toBe('POST');
+  expect(title.querySelector('.access-request__path').textContent).toBe('/media/queue');
+  expect(screen.getByText('/api/v1/media/queue')).toBeTruthy();
   expect(screen.getByText('API', { selector: '.access__kind' })).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'Needs' })).getByRole('link', { name: 'media.queue.write' }).getAttribute('href')).toBe(linkTo({ kind: 'permission', id: 'media.queue.write' }));
   expect(screen.getByRole('group', { name: 'People' })).toBeTruthy();

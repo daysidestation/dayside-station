@@ -148,10 +148,11 @@ it('answers which APIs are open to anyone: a choice beside the tree lists them u
   expect(address()).toBe('/admin/access/apis?show=open');
   expect(screen.getByRole('heading', { level: 1, name: 'Open to anyone' })).toBeTruthy();
   const listed = [...document.querySelectorAll('.access-shown tbody tr:not(.access-shown__group) th a')];
-  expect(listed.map(link => link.textContent)).toContain('GET /api/v1/ping');
-  expect(listed.find(link => link.textContent === 'GET /api/v1/ping').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'status.ping' }));
-  // A long path may break after a slash; the first slash stays with the part it opens.
-  expect(listed.find(link => link.textContent === 'GET /api/v1/ping').innerHTML).toBe('GET /api/<wbr>v1/<wbr>ping');
+  const ping = listed.find(link => link.getAttribute('aria-label') === 'GET /api/v1/ping');
+  expect(ping.getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'status.ping' }));
+  expect(ping.querySelector('.access-request__method').textContent).toBe('GET');
+  expect(ping.querySelector('.access-request__path').innerHTML).toBe('/ping');
+  expect(ping.title).toBe('GET /api/v1/ping');
 });
 
 it('lists every permission of a short pattern on its page, with who can use each', () => {
@@ -234,4 +235,39 @@ it('goes to the branch above on Left from a row the page keeps open, instead of 
   fireEvent.keyDown(held, { key: 'ArrowLeft' });
   expect(held.getAttribute('aria-expanded')).toBe('true');
   expect(document.activeElement).toBe(above);
+});
+
+it('shows one address with separate current and reachable methods in the tree', () => {
+  open(linkTo({ kind: 'operation', id: 'media.queue.get' }));
+  const nav = pane('APIs');
+  const get = nav.getByRole('link', { name: 'GET /api/v1/media/queue' });
+  const post = nav.getByRole('link', { name: 'POST /api/v1/media/queue' });
+  const row = get.closest('.access-tree__row--leaf');
+  expect(post.closest('.access-tree__row--leaf')).toBe(row);
+  expect(row.querySelectorAll('.access-request__path')).toHaveLength(1);
+  expect(row.querySelector('.access-request__path').textContent).toBe('/media/queue');
+  expect(row.textContent).not.toContain('/api/v1');
+  expect(get.querySelector('.access-request__method').textContent).toBe('GET');
+  expect(get.getAttribute('aria-current')).toBe('page');
+  expect(post.hasAttribute('aria-current')).toBe(false);
+  expect(post.getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'media.queue.post' }));
+  get.focus();
+  fireEvent.keyDown(get, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(post);
+  fireEvent.click(post);
+  expect(address()).toBe('/admin/access/operation/media.queue.post');
+  expect(post.getAttribute('aria-current')).toBe('page');
+  expect(get.hasAttribute('aria-current')).toBe(false);
+});
+
+it('keeps each permission with its method when several methods have the same address', () => {
+  open(branchTo('operation', 'media/media'));
+  const table = section('Contains');
+  const get = table.getByRole('link', { name: 'GET /api/v1/media/queue' });
+  const post = table.getByRole('link', { name: 'POST /api/v1/media/queue' });
+  expect(get.closest('tr').textContent).toContain('media.queue.read');
+  expect(post.closest('tr').textContent).toContain('media.queue.write');
+  expect(get.closest('tr').textContent).not.toContain('media.queue.write');
+  expect(get.closest('table').textContent).not.toContain('/api/v1/');
+  expect([...get.closest('table').querySelectorAll('.access-request__path')].filter(element => element.textContent === '/media/queue')).toHaveLength(1);
 });
