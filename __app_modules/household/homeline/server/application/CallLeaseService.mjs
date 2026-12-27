@@ -6,11 +6,11 @@ export const HOMELINE_HEARTBEAT_STALE_MS = 20_000;
 /**
  * What a lease puts on the TV. A call opens the call app and holds the TV's
  * volume. A screen share is one way: it needs no camera, and its own sound is
- * wanted, so the volume stays where it is.
+ * wanted, so the volume stays where it is: not held, and no default level set.
  */
 const KINDS = Object.freeze({
-  call: { view: deviceId => ({ open: `videocall/${deviceId}` }), holdsVolume: true, camera: true },
-  screen: { view: deviceId => ({ display: `app:screen-view/${deviceId}` }), holdsVolume: false, camera: false },
+  call: { view: deviceId => ({ open: `videocall/${deviceId}` }), holdsVolume: true, keepsVolume: false, camera: true },
+  screen: { view: deviceId => ({ display: `app:screen-view/${deviceId}` }), holdsVolume: false, keepsVolume: true, camera: false },
 });
 
 const TERMINAL = new Set(['ended', 'expired']);
@@ -141,7 +141,7 @@ export class CallLeaseService {
     const result = await this.#wake.execute(
       lease.deviceId,
       KINDS[lease.kind].view(lease.deviceId),
-      { dispatchId: lease.dispatchId, deferredRetry: false, isCancelled: () => TERMINAL.has(lease.state),
+      { dispatchId: lease.dispatchId, deferredRetry: false, keepVolume: KINDS[lease.kind].keepsVolume, isCancelled: () => TERMINAL.has(lease.state),
         correlation: { callId: lease.callId, attemptId: lease.attemptId, callerId: lease.callerId,
           phonePeerId: lease.phonePeerId, tvPeerId: lease.tvPeerId, state: lease.state } },
     );
