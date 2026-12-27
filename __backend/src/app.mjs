@@ -931,7 +931,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   let pairService = null;
   const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [] };
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
-    answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
+    clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,

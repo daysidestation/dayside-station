@@ -8,11 +8,12 @@ import * as sharedScreen from '#apps/auth/sharedScreen.mjs';
 import { ScreenPairService } from './ScreenPairService.mjs';
 import { ScreenGrantService } from './ScreenGrantService.mjs';
 
-let now, power, pairs, grants, old, notifications;
-const clock = { now: () => now };
+let now, wallOffset, power, pairs, grants, old, notifications;
+const clock = { now: () => now + wallOffset, epoch: () => now + wallOffset, elapsed: () => now };
 const make = () => new ScreenGrantService({ householdId: 'home', clock, answer: id => pairs.answer(id) });
 beforeEach(async () => {
   now = 0;
+  wallOffset = 0;
   power = 'off';
   notifications = [];
   old = null;
@@ -111,4 +112,19 @@ it('counts presence on either display across a transfer and detects a gap over 6
   now += 6001;
   grants.observe('desk');
   expect(grants.contactFor('tv')).toEqual({ since: 18001, lastContact: 18001 });
+});
+
+it('uses elapsed time for boot and replacement even when the wall clock jumps forward', async () => {
+  const restarted = make();
+  restarted.changeOwner('tv', 'desk');
+  wallOffset = 3600000;
+  grants.observe('desk');
+  expect(grants.contactFor('desk').lastContact).toBe(now + wallOffset);
+  expect(grants.current(old)).toBe(true);
+  expect(restarted.claim('desk', 'b')).toBeNull();
+  await transfer();
+  now += 1999;
+  expect(grants.claim('tv', 'b')).toBeNull();
+  now++;
+  expect(grants.claim('tv', 'b')).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import { systemClock } from '#system/clock/index.mjs';
 import { shortIdFromUuid, uuid } from '#system/utils/id.mjs';
 
 const TTL = 6000;
@@ -13,11 +14,11 @@ export class ScreenGrantService {
   #logger;
   #bootUntil;
 
-  constructor({ householdId, answer, clock = Date, logger }) {
+  constructor({ householdId, answer, clock = systemClock, logger }) {
     this.#householdId = householdId;
     this.#answer = answer;
     this.#clock = clock;
-    this.#bootUntil = clock.now() + TTL;
+    this.#bootUntil = clock.elapsed() + TTL;
     this.#logger = logger;
   }
 
@@ -34,7 +35,7 @@ export class ScreenGrantService {
   observe(deviceId) {
     const sessionId = this.sessionFor(deviceId);
     if (!sessionId) return;
-    const now = this.#clock.now();
+    const now = this.#clock.epoch();
     const prior = this.#contacts.get(sessionId);
     const since = prior && now - prior.lastContact <= TTL ? prior.since : now;
     this.#contacts.set(sessionId, { since, lastContact: now });
@@ -57,7 +58,7 @@ export class ScreenGrantService {
   }
 
   claim(deviceId, instanceId, generation) {
-    const now = this.#clock.now();
+    const now = this.#clock.elapsed();
     const pair = this.#answer(deviceId);
     if (now < this.#bootUntil || !pair?.ready || !pair.lead || !instanceId) return null;
     const pairId = this.#owners.get(deviceId) === deviceId ? deviceId : pair.other;
@@ -91,7 +92,7 @@ export class ScreenGrantService {
 
   current(a) {
     const lease = this.#leases.get(this.#matching(a));
-    return !!lease && !lease.revoked && this.#clock.now() < lease.expires
+    return !!lease && !lease.revoked && this.#clock.elapsed() < lease.expires
       && this.#answer(a.deviceId)?.lead === true && a.sessionId === this.sessionFor(a.deviceId);
   }
 

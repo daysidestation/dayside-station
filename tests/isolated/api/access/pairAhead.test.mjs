@@ -196,7 +196,8 @@ it('binds the piano grant to a current station cookie before enforcement', async
   const { credentialId } = (await den.ask()).paired;
   const { body: session } = await den.open(credentialId);
   const screenPairs = { answer: () => ({ ready: true, lead: true, other: 'desk', epoch: 'boot', revision: 1 }) };
-  const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer, clock: { now: () => now } });
+  const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer,
+    clock: { epoch: () => now, elapsed: () => now } });
   screenGrants.changeOwner('den', 'den');
   app.use('/device', createDeviceRouter({ screenPairs, screenGrants, pagesScreen: ahead.pagesScreen }));
   now += 6000;

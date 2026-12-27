@@ -374,7 +374,8 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const stationOrigin = 'https://station.example';
   const screenPairs = { answer: hit('pair', id => id === 'screen-a'
     ? { lead: true, other: 'screen-b', companion: null, displays: [], epoch: 'boot', revision: 1, ready: true } : null) };
-  const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer, clock: { now: () => clockTime - now } });
+  const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer,
+    clock: { epoch: () => clockTime, elapsed: () => clockTime - now } });
   screenGrants.changeOwner('screen-a', 'screen-a');
   const f = await deviceFixture({
     select: row => row.operation === 'POST /api/v1/device/:deviceId/pair/grant' || [
