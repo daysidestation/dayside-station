@@ -884,7 +884,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   // Changes ride `screen-pair:<deviceId>`.
   router.get('/:deviceId/pair', (req, res) => {
     const pair = screenPairs?.answer(req.params.deviceId);
-    return res.json(pair ? { paired: true, lead: pair.lead, other: pair.other, companion: pair.companion } : { paired: false });
+    return res.json(pair ? { paired: true, tv: pair.tv, lead: pair.lead, other: pair.other, companion: pair.companion } : { paired: false });
   });
 
   router.get('/:deviceId/session', asyncHandler(async (req, res) => {

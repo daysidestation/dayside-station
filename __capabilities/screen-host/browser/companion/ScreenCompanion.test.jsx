@@ -38,6 +38,18 @@ describe('ScreenCompanion', () => {
     }
     expect(other.asked.every(([, wanted]) => !wanted)).toBe(true);
   });
+  it('never draws the page beside the other on the TV, whatever is on, and keeps it muted until it is in charge', () => {
+    for (const activity of [{ id: 'p', name: 'piano', payload: {} }, media('Songs'), media('Films'), media('Else')]) {
+      on(activity);
+      const { container, rerender, unmount } = render(<ScreenCompanion pair={{ ...beside, tv: true }} follow={follow} live={live} />);
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect([container.innerHTML, mark(), getMixStore().getFade()]).toEqual(['', undefined, 0]);
+      rerender(<ScreenCompanion pair={{ ...beside, tv: true, lead: true }} follow={follow} live={live} />);
+      expect([container.innerHTML, getMixStore().getFade()]).toEqual(['', 1]);
+      unmount();
+    }
+    expect(other.asked.every(([, wanted]) => !wanted)).toBe(true);
+  });
   it('is off without config, and its own page again when put in charge', () => {
     on(media('Songs'));
     const { rerender } = render(<ScreenCompanion pair={{ ...beside, companion: null }} />);

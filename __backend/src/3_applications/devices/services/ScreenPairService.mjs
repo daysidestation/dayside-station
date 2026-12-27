@@ -71,7 +71,8 @@ export class ScreenPairService {
       Object.assign(pair, { state, since: now, refused: null });
       this.#tell(pair);
     }
-    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(activitiesOf(pair.monitor)) });
+    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(activitiesOf(pair.monitor)),
+      open: Boolean(this.#open(pair.monitor)) });
     if (lead !== pair.lead && lead !== pair.refused) await this.#hand(pair, lead);
   }
 
@@ -115,12 +116,12 @@ export class ScreenPairService {
 
   /**
    * What a screen of a pair may know. `lead` is whether this one is in charge, null while the station does not know
-   * yet: the screen then stays as it was. Null for a screen that is not in a pair.
+   * yet: the screen then stays as it was. `tv` is whether this one is the TV. Null for a screen that is not in a pair.
    */
   answer(deviceId) {
     const pair = this.#of(deviceId);
     if (!pair) return null;
-    return { lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
+    return { tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
       displays: this.displays(pair.tv), companion: this.#deps.companion() };
   }
 

@@ -23,9 +23,9 @@ export function createScreenPairs({ configService, deviceService, activityServic
     activitiesOf: id => activityService.current(id).activities,
     companion: () => configService.getHouseholdAppConfig(null, 'media')?.companion ?? null,
     nameOf: id => configService.getDeviceConfig(id)?.name ?? id,
-    onLead(id, { lead, other }) {
+    onLead(id, { tv, lead, other }) {
       reports.nudge(id);
-      eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { lead, other });
+      eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { tv, lead, other });
     },
     sessions, logger, scheduler: new NodeApplicationScheduler(),
   });
