@@ -158,3 +158,22 @@ it('bridges the blank scale break with the shared trend and two matching range l
     expect(paths.trend).toEqual([['M', start, 50], ['L', end, 50]]);
   }
 });
+
+it('keeps the weight readout clear of the pointer and within the viewport', () => {
+  const { tooltip } = weightHistoryOptions(rows, archive, 'lb', {});
+  expect(tooltip).toMatchObject({ outside: true, followPointer: true, animation: false });
+  const place = (x, y, width = 800) => {
+    const container = {
+      getBoundingClientRect: () => ({ left: 20, top: 25 }),
+      ownerDocument: { documentElement: { clientWidth: width, clientHeight: 600 } },
+    };
+    const pos = tooltip.positioner.call({ chart: { container, plotLeft: 30, plotTop: 15 } },
+      200, 100, { plotX: x - 50, plotY: y - 40 });
+    return { x: pos.x + 20, y: pos.y + 25 };
+  };
+  expect(place(400, 200)).toEqual({ x: 300, y: 80 });
+  expect(place(780, 200)).toEqual({ x: 592, y: 80 });
+  expect(place(100, 50)).toEqual({ x: 120, y: 8 });
+  expect(place(730, 50)).toEqual({ x: 510, y: 8 });
+  expect(place(160, 50, 320)).toEqual({ x: 60, y: 82 });
+});
