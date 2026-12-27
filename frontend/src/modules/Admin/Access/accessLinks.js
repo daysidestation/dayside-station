@@ -48,6 +48,8 @@ export const NEW_GROUP_PATH = `${ACCESS_HOME}/groups/new`;
 export const SYSTEM_PATH = `${ACCESS_HOME}/system`;
 /** The part of the Overview that holds the mode. */
 export const MODE_PATH = `${ACCESS_HOME}#mode`;
+/** What Enforce still needs, a part of the System and test page. */
+export const ENFORCE_PATH = `${SYSTEM_PATH}#enforce`;
 
 /** What the APIs page lists, as its address says it, and the channel the projection knows it by. */
 export const API_TYPES = [

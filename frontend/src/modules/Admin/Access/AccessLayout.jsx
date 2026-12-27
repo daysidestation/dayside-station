@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { NativeSelect, TextInput } from '@mantine/core';
+import { Menu, NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useClickOutside, useHotkeys } from '@mantine/hooks';
 import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_API, ACCESS_HOME, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
+import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
 import { useAccessEntity, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, TREE } from './words.js';
+import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
 import { Shell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
 import { TreePane } from './TreePage.jsx';
@@ -120,13 +120,21 @@ export function SearchBox() {
   </div>;
 }
 
-/** The mode, said once and in the same place on every page. It is changed on the Overview. */
-function ModeLink({ model }) {
+/** The mode, said once and in the same place on every page, with the ways to where it is changed and to what Enforce still needs. */
+function ModeMenu({ model }) {
   const mode = model?.mode ?? null;
   if (!mode) return null;
-  return <Link className={`access-bar__mode access-bar__mode--${mode}`} to={MODE_PATH} aria-label={BAR.mode(MODE_WORD[mode] ?? mode)}>
-    <span className="access-bar__mode-dot" aria-hidden="true" />{MODE_WORD[mode] ?? mode}<IconChevronDown size={12} stroke={2} aria-hidden="true" />
-  </Link>;
+  return <Menu position="bottom-end" transitionProps={{ duration: 0 }} classNames={{ item: 'access-bar__mode-item' }}>
+    <Menu.Target>
+      <UnstyledButton className={`access-bar__mode access-bar__mode--${mode}`} aria-label={BAR.mode(MODE_WORD[mode] ?? mode)}>
+        <span className="access-bar__mode-dot" aria-hidden="true" />{MODE_WORD[mode] ?? mode}<IconChevronDown size={12} stroke={2} aria-hidden="true" />
+      </UnstyledButton>
+    </Menu.Target>
+    <Menu.Dropdown>
+      <Menu.Item component={Link} to={MODE_PATH}>{BAR.changeMode}</Menu.Item>
+      {mode !== 'enforce' && <Menu.Item component={Link} to={ENFORCE_PATH}>{SYSTEM.enforce}</Menu.Item>}
+    </Menu.Dropdown>
+  </Menu>;
 }
 
 /** The bar inside the Access view: the ten places, the search, the mode. */
@@ -147,7 +155,7 @@ export function AccessBar({ model }) {
       data={[...(current ? [] : [{ value: '', label: OVERVIEW.title }]), ...FLAT.map(entry => ({ value: entry.to, label: entry.label }))]}
       onChange={event => { if (event.currentTarget.value) navigate(event.currentTarget.value); }} />
     <SearchBox />
-    <ModeLink model={model} />
+    <ModeMenu model={model} />
   </div>;
 }
 

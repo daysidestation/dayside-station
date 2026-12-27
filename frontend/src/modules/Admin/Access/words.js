@@ -255,6 +255,7 @@ export const SYSTEM = {
   allRunAs: 'They all run as', and: 'and', allNeed: 'They all need', allNeedAfter: 'need',
   conditional: 'when its condition holds',
   what: 'What runs without a person',
+  enforce: 'What Enforce still needs',
 };
 
 /** A person's page. */
@@ -395,7 +396,6 @@ export const OVERVIEW = {
   attention: 'Needs attention', nothing: 'Nothing needs attention.',
   recent: 'Recent changes', unpublished: 'Nothing has been published yet.',
   kinds: 'In this household',
-  stepsLeft: count => (count === 1 ? '1 step left' : `${count} steps left`),
   title: 'Access',
   // What needs somebody next: each a line that opens the page behind it, some with a note.
   need: {
@@ -572,7 +572,7 @@ export const MODE = {
   switched: mode => `Switched to ${MODE.name[mode]}. The running server follows within 15 seconds.`,
   notChanged: `The mode could not be changed. ${UNCHANGED}`,
   runbook: 'Enforce is turned on by the activation procedure in the rollout runbook, not from here.',
-  ready: 'Ready.',
+  ready: 'Nothing is missing.',
   // Why the server would not switch, by the code it answers with.
   refusals: {
     administrator_required: `This station lets the house network into Admin, and that is not enough. ${COMMON.signInTo('the mode')}`,
@@ -1014,5 +1014,5 @@ export const BAR = {
   search: 'Search access', results: 'Search results', searching: 'Searching…',
   searchUnread: COMMON.unreadNow('The search'),
   allMatching: (kind, query) => `${TREE.back(kind)} matching ${quoted(query)}`,
-  mode: word => `Mode: ${word}. Change it on the Overview.`,
+  mode: word => `Mode: ${word}`, changeMode: 'Change the mode',
 };

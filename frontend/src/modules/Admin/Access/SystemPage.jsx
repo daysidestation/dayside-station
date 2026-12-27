@@ -3,10 +3,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, LIST_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
-import { AccessProblem, EntityLink } from './EntityPage.jsx';
+import { AccessProblem, EntityLink, Section } from './EntityPage.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { COMMON, LOG_NAME, SYSTEM } from './words.js';
+import { COMMON, LOG_NAME, MODE, SYSTEM } from './words.js';
 import './Access.scss';
 
 const Part = ({ title, count, job, children }) => <section className="access-system__part">
@@ -26,10 +26,22 @@ function JobNames({ jobs }) {
   return <details className="access-system__all"><summary>{SYSTEM.showJobs(jobs.length)}</summary>{names}</details>;
 }
 
+/** The steps before Enforce, as the server words them. Nothing is said while it cannot be read, or once Enforce is on. */
+function EnforceSteps() {
+  const { data } = useAccessRead(`${ACCESS_API}/mode`, LOG_NAME.mode);
+  if (!data || data.mode === 'enforce') return null;
+  // Without the config key each ends in: those are in the runbook.
+  const steps = (data.enforce?.missing ?? []).map(item => item.replace(/\s*\([^)]*\)(?=\.?$)/, ''));
+  return <Section title={SYSTEM.enforce} id="enforce">
+    {steps.length > 0 ? <ol className="access-system__steps">{steps.map(item => <li key={item}>{item}</li>)}</ol> : <p>{MODE.ready}</p>}
+    <p className="access-system__job">{MODE.runbook}</p>
+  </Section>;
+}
+
 /**
  * `/admin/access/system`: what runs without a person and is never given by a
  * role. The background services with their call lists, the scheduled jobs,
- * and the roles of a test installation. Nothing here is edited.
+ * the roles of a test installation, and the steps before Enforce. Nothing here is edited.
  */
 export default function SystemPage() {
   useBreadcrumbLabel(SYSTEM_PATH, SYSTEM.title);
@@ -71,5 +83,6 @@ export default function SystemPage() {
         </table>
       </Part>
     </div>}
+    {!error && data && <EnforceSteps />}
   </div>;
 }

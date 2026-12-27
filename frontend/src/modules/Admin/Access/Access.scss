@@ -206,7 +206,6 @@
 }
 
 // ---- Overview ---------------------------------------------------------------
-// The mode and how far Enforce is: two rows under one label column.
 .access--overview { max-width: 1160px; }
 // One composed screen: what state access is in and what wants somebody, with how many there are of each kind beside it.
 .access-over { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 64px; align-items: start; }
@@ -237,9 +236,6 @@
 .access-mode__row > .access-mode__track { justify-self: start; }
 .access-mode__row {
   display: grid; grid-template-columns: 72px fit-content(40%) minmax(0, 60ch); gap: 0 20px; align-items: center;
-  & + .access-mode__row, .access-mode__notice + & { margin-top: 12px; }
-  > .access-mode__enforce { grid-column: 2 / -1; }
-  &:has(> div.access-mode__enforce) { align-items: baseline; }
 }
 .access-mode__label { color: var(--ds-text-mid); font-size: 0.875rem; }
 // What needs somebody: one line each, the sentence is the way in.
@@ -251,7 +247,7 @@
 .access-over__note { color: var(--ds-text-low); font-size: 0.875rem; }
 .access-over__last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; max-width: 760px; }
 @container (max-width: 760px) {
-  .access-mode__row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 16px; > .access-mode__means { grid-column: 1 / -1; } > .access-mode__enforce { grid-column: 2; } }
+  .access-mode__row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 16px; > .access-mode__means { grid-column: 1 / -1; } }
   .access__rows:not(.access__rows--tally) > li { grid-template-columns: minmax(0, 1fr); }
   .access__facts:not(.access__facts--figures) { grid-template-columns: minmax(0, 1fr); > div { display: block; } }
 }
@@ -278,13 +274,6 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access-mode__notice { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--ds-border); max-width: 60ch; }
 .access-mode__notice--problem { border-left-color: var(--ds-danger); color: var(--ds-text-high); }
 .access-mode__notice--done { border-left-color: var(--ds-success, var(--ds-accent)); color: var(--ds-text-high); }
-.access-mode__enforce {
-  margin: 0; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 60ch;
-  // The steps are few and short, so they are on the page, numbered because each is a thing to do.
-  ol { margin: 2px 0 6px; padding-left: 20px; list-style: decimal; color: var(--ds-text-high); }
-  .access-mode__left { color: var(--ds-text-high); font-weight: 600; }
-  .access-mode__runbook { color: var(--ds-text-low); }
-}
 
 .access__search { margin-top: 4px; }
 // The box is as wide as what it asks for, not as the page.

@@ -19,7 +19,7 @@ const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, ...c
 
 const attn = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 
-it('says the mode, how far Enforce is, what needs attention, the last few changes and how many there are of each kind, and nothing else', () => {
+it('says the mode, what needs attention, the last few changes and how many there are of each kind, and nothing else', () => {
   const { container } = open(model({ policySaved: true, policyRevision: 4 }));
   expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Recent changes', 'In this household']);
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
@@ -102,15 +102,13 @@ it('says that no policy is saved yet as the first thing that needs attention', (
   expect(screen.queryByRole('region', { name: 'What Enforce would refuse' })).toBeNull();
 });
 
-it('shows how far Enforce is as the steps left, on the page, never as a button or a part of the switch', () => {
-  open();
+it('keeps the steps before Enforce off the page: the mode is Off or Warn, then what needs attention', () => {
+  const { container } = open();
+  expect(container.textContent).not.toMatch(/steps? left|runbook|No release is pinned/);
   expect(screen.queryByRole('button', { name: /Enforce/ })).toBeNull();
-  expect(screen.getByText('2 steps left')).toBeTruthy();
-  expect(document.querySelector('details')).toBeNull();
-  // The steps are said in words; the config key each one names is in the runbook.
-  expect(screen.getByText('No release is pinned.')).toBeTruthy();
-  expect(screen.getByText('Household home does not use scoped sessions.')).toBeTruthy();
-  expect(screen.getByText(/turned on by the activation procedure in the rollout runbook, not from here/)).toBeTruthy();
+  const main = container.querySelector('.access-over__main');
+  expect([...main.children].slice(0, 2).map(part => part.getAttribute('aria-label'))).toEqual(['Mode', 'Needs attention']);
+  expect(container.querySelectorAll('.access-mode__row')).toHaveLength(1);
 });
 
 it('switches Warn to Off only after a confirmation, and says when it takes effect', async () => {

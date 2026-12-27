@@ -37,7 +37,7 @@ it.each(EVERY_PAGE)('shows the bar, the search, the mode and the way to History 
   expect(bar().getAllByRole('link')).toHaveLength(10);
   expect(bar().getByRole('link', { name: 'History' })).toBeTruthy();
   expect(screen.getByRole('searchbox', { name: 'Search access' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Mode: Warn. Change it on the Overview.' }).getAttribute('href')).toBe('/admin/access#mode');
+  expect(screen.getByRole('button', { name: 'Mode: Warn' }).textContent).toBe('Warn');
   // One control holds the same ten places where the words do not fit.
   expect(within(screen.getByRole('combobox', { name: 'Access page' })).getAllByRole('option').filter(option => option.value).map(option => option.textContent.replace('Access: ', ''))).toEqual(TEN);
 });
@@ -60,7 +60,18 @@ it('marks no place on an address that has no page', () => {
 
 it('says the mode the station is in, wherever you are', () => {
   open('/admin/access/roles', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off' } });
-  expect(screen.getByRole('link', { name: 'Mode: Off. Change it on the Overview.' }).textContent).toBe('Off');
+  expect(screen.getByRole('button', { name: 'Mode: Off' }).textContent).toBe('Off');
+});
+
+it('opens from the mode to where it is changed and to what Enforce still needs, each one line', async () => {
+  open('/admin/access/people');
+  fireEvent.click(screen.getByRole('button', { name: 'Mode: Warn' }));
+  const items = await screen.findAllByRole('menuitem');
+  expect(items.map(item => [item.textContent, item.getAttribute('href')])).toEqual([
+    ['Change the mode', '/admin/access#mode'], ['What Enforce still needs', '/admin/access/system#enforce']]);
+  fireEvent.click(items[1]);
+  expect(address()).toBe('/admin/access/system#enforce');
+  expect(within(screen.getByRole('region', { name: 'What Enforce still needs' })).getAllByRole('listitem').length).toBeGreaterThan(0);
 });
 
 it.each([

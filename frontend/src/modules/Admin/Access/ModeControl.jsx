@@ -4,7 +4,7 @@ import { ConfirmModal } from '@/lib/ui';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
-import { COMMON, LOG_NAME, MODE, OVERVIEW } from './words.js';
+import { COMMON, LOG_NAME, MODE } from './words.js';
 
 const MODE_PATH = `${ACCESS_API}/mode`;
 
@@ -13,7 +13,7 @@ const CONFIRM = { off: { ...MODE.confirm.off, color: 'yellow' }, warn: { ...MODE
 
 /**
  * The access mode: Off and Warn are switches, each behind a confirmation.
- * Enforce is a state with its checklist, never a switch.
+ * Enforce is a state, never a switch: what it still needs is on System and test.
  * `fallbackMode` is the mode the model reported, shown when the mode route cannot be read.
  */
 export default function ModeControl({ fallbackMode, onChanged }) {
@@ -26,7 +26,6 @@ export default function ModeControl({ fallbackMode, onChanged }) {
   useEffect(() => () => clearTimeout(later.current), []);
   const mode = data?.mode ?? fallbackMode ?? null;
   const readOnly = !data || mode === 'enforce';
-  const missing = data?.enforce?.missing ?? [];
 
   async function change() {
     const target = asking;
@@ -56,9 +55,6 @@ export default function ModeControl({ fallbackMode, onChanged }) {
       aria-pressed={current} disabled={readOnly || current || busy} onClick={() => setAsking(name)}>{label}</UnstyledButton>;
   };
 
-  // The steps as the server words them, without the config key each ends in: those are in the runbook.
-  const steps = missing.map(item => item.replace(/\s*\([^)]*\)(?=\.?$)/, ''));
-
   return <div className="access-mode" role="group" aria-label={MODE.group}>
     <div className="access-mode__row">
       <span className="access-mode__label">{MODE.label}</span>
@@ -72,14 +68,6 @@ export default function ModeControl({ fallbackMode, onChanged }) {
     {error && <p className="access-mode__notice access-mode__notice--problem" role="alert">
       {error.status === 401 || error.status === 403 ? MODE.onlyAdminReads : MODE.switchUnread}</p>}
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
-    {data && mode !== 'enforce' && <div className="access-mode__row">
-      <span className="access-mode__label">{MODE.name.enforce}</span>
-      {steps.length > 0 ? <div className="access-mode__enforce">
-        <p className="access-mode__left">{OVERVIEW.stepsLeft(steps.length)}</p>
-        <ol>{steps.map(item => <li key={item}>{item}</li>)}</ol>
-        <p className="access-mode__runbook">{MODE.runbook}</p>
-      </div> : <p className="access-mode__enforce">{MODE.ready} {MODE.runbook}</p>}
-    </div>}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? MODE.switchMode} message={CONFIRM[asking]?.message}
       impact={CONFIRM[asking]?.impact} confirmColor={CONFIRM[asking]?.color ?? null}

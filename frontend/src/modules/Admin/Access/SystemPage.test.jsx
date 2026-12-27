@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
-import { systemFixture } from './accessFixtures.js';
+import { fixtureMode, systemFixture } from './accessFixtures.js';
 import { fixtureResource, inAccess } from './accessTestKit.jsx';
 import { SYSTEM_PATH, linkTo } from './accessLinks.js';
 
@@ -34,4 +34,15 @@ it('says so when the server cannot say, and when a part is empty', () => {
   cleanup();
   open({ 'api/v1/admin/access/system': 500 });
   expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+it('says what Enforce still needs in words, without the config keys, and nothing once Enforce is on or the mode is unread', () => {
+  open();
+  const steps = () => screen.queryByRole('region', { name: 'What Enforce still needs' });
+  expect(within(steps()).getAllByRole('listitem').map(step => step.textContent)).toEqual(['No release is pinned.', 'Household home does not use scoped sessions.']);
+  expect(within(steps()).getByText(/turned on by the activation procedure in the rollout runbook, not from here/)).toBeTruthy();
+  cleanup();
+  open({ 'api/v1/admin/access/mode': { ...fixtureMode, enforce: { missing: [] } } });
+  expect(within(steps()).getByText('Nothing is missing.')).toBeTruthy();
+  for (const mode of [{ ...fixtureMode, mode: 'enforce' }, 503]) { cleanup(); open({ 'api/v1/admin/access/mode': mode }); expect(steps()).toBeNull(); }
 });

@@ -61,7 +61,7 @@ export function kindCounts(model) {
 }
 
 /**
- * The Access overview, one composed screen: the mode and how far Enforce is,
+ * The Access overview, one composed screen: the mode,
  * what needs somebody next and the last few changes, with how many there are
  * of each kind beside them. Each line opens the page behind it.
  */

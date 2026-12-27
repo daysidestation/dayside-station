@@ -62,9 +62,11 @@
 
 .access-bar__mode {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: 44px; font-size: inherit;
   color: var(--ds-text-high); font-weight: 600; white-space: nowrap;
   svg { color: var(--ds-text-low); }
 }
+.access-bar__mode-item { min-height: 44px; }
 .access-bar__mode-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ds-text-low); }
 .access-bar__mode--warn .access-bar__mode-dot { background: var(--mantine-color-yellow-5); }
 .access-bar__mode--enforce .access-bar__mode-dot { background: var(--mantine-color-green-5); }
@@ -450,3 +452,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-people__id { margin-left: 10px; color: var(--ds-text-low); }
 .access-people__note { margin-left: 10px; color: var(--ds-text-mid); }
 .access-people__cannot { h3 { margin-top: 0; font-size: 0.875rem; font-weight: 600; color: var(--ds-text-high); } li { padding: 3px 0; color: var(--ds-text-mid); } }
+
+// ---- What Enforce still needs: a short numbered list under the parts of System and test ----
+.access-system__steps { margin: 4px 0 8px; padding-left: 20px; list-style: decimal; color: var(--ds-text-high); max-width: 60ch; }
