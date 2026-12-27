@@ -1,5 +1,6 @@
 import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { deviceActivityReader } from '../../../../../frontend/src/lib/deviceActivity/readDeviceActivity.js';
 import { subscribeToken } from '../../../../../frontend/src/lib/auth.js';
 // frontend/src/modules/Media/fleet/FleetProvider.jsx
 // Wires the fleet store to the world: device roster from the Device API
@@ -261,25 +262,9 @@ export default FleetProvider;
 // Fetch every page before validation so parent references and the primary
 // survive page boundaries. Never keep a partial or previously authorized set.
 async function readActivities(deviceId, since, signal) {
-  const path = '/api/v1/device/' + encodeURIComponent(deviceId) + '/activities?version=1';
-  const get = async query => {
-    const response = await daysideApiResponse(path + query, { signal, withContentType: false });
-    if (!response.ok) throw new Error('Activity read failed', { cause: response.status });
-    const data = await response.json();
-    if (data.deviceId !== deviceId || data.version !== 1) throw new Error('Unexpected device snapshot');
-    return data;
-  };
-  const summary = await get(since == null ? '' : '&since=' + since);
-  const { revision } = readSnapshot(summary);
-  const activities = [];
-  let page;
-  do {
-    const cursor = page ? '&cursor=' + encodeURIComponent(page.cursor) : '';
-    page = await get('&view=detail&revision=' + revision + cursor);
-    if (page.revision !== revision) throw new Error('Activity revision changed', { cause: 409 });
-    activities.push(...page.activities);
-    if (page.cursor != null && (!page.activities.length || Number(page.cursor) !== activities.length)) throw new Error('Invalid cursor');
-  } while (page.cursor != null);
+  const reader = deviceActivityReader(deviceId, { signal });
+  const { revision } = await reader.summary(since);
+  const { rows: activities, last: page } = await reader.rows('detail', revision);
   const snapshot = readSnapshot({ ...page, activities });
   if (Number.isSafeInteger(page.lastContactAt)) snapshot.lastContactAt = page.lastContactAt;
   return snapshot;
@@ -358,8 +343,8 @@ export function useFleetActivities(devices, connected, { clientId, onAccess } = 
         frame = await readActivities(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
-        if (error.cause === 403) delay = null;
-        else if (error.cause !== 409) delay = [404, 401].includes(error.cause) ? 60000 : 5000;
+        if (error.status === 403) delay = null;
+        else if (error.status !== 409) delay = [404, 401].includes(error.status) ? 60000 : 5000;
       }
       if (controller.signal.aborted) return;
       setFrames(previous => {

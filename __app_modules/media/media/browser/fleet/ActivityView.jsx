@@ -1,30 +1,7 @@
 import React, { useEffect, useReducer } from 'react';
+import { activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 
-const join = parts => parts.filter(value => value != null && value !== '').join(' · ');
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
-const renderers = {
-  'call.session@1': (p,label) => join([label,p.phase,p.audio && 'Audio' || null,p.video && 'Video' || null]),
-  'navigation.browse@1': (p,label) => join([label,p.collectionId]),
-  'scene.display@1': (p,label) => join([label,p.sceneId,p.paused ? 'Paused' : p.rotation]),
-  'camera.live@1': (p,label) => join([label,p.feedId]),
-  'app.running@1': (p, label) => label === 'App' ? p.appId : label,
-  'fitness.workout@1': p => {
-    const n = p.riderCount ?? p.participants?.length;
-    return join(['Workout', n == null ? null : n + (n === 1 ? ' rider' : ' riders')]);
-  },
-  'media.playback@1': (p, label) => p.currentItem?.title || p.currentItem?.contentId || label,
-  'piano.practice@1': p => join([p.instrument, p.voice, p.exercise, p.performing ? 'Performing' : null]),
-  'piano.studio@1': p => join(['Studio', p.recording ? 'Recording' : null]),
-  'game.session@1': p => p.title,
-  'agenda.session@1': (p, label) => join([label, p.step]),
-  'art.display@1': (p, label) => join([p.title ?? label, p.artist]),
-  'media.slideshow@1': (p, label) => join([p.title ?? label, p.ordinal && p.count ? p.ordinal + '/' + p.count : null]),
-};
-
-function title(entry) {
-  const render = renderers[entry.schema + '@' + entry.version];
-  return render ? render(entry.payload, entry.label) : entry.label;
-}
 
 // One deadline per view, independent of the device's next long poll.
 function useFreshActivities({ activities, observedAt, lastContactAt, status }) {

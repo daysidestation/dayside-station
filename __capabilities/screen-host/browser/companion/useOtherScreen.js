@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
-import { readSnapshot } from '../../../../shared/contracts/device-activity/registry.mjs';
+import { deviceActivityReader } from '../../../../frontend/src/lib/deviceActivity/readDeviceActivity.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { readActivity } from './companionView.js';
 
@@ -29,27 +28,11 @@ export function useOtherScreen(deviceId, enabled) {
     if (!enabled || !deviceId) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
-    const path = `/api/v1/device/${encodeURIComponent(deviceId)}/activities?version=1`;
+    const reader = deviceActivityReader(deviceId, { signal });
     let timer = null;
     let failing = false;
     let last = null; // { revision, observedAt, seenAt }
     let list = { key: null, readAt: 0, items: [] };
-    const get = async query => {
-      const response = await daysideApiResponse(path + query, { signal, withContentType: false });
-      if (!response.ok) throw Object.assign(new Error('Snapshot read failed'), { status: response.status });
-      return response.json();
-    };
-    const readList = async revision => {
-      const items = [];
-      let cursor = null;
-      do {
-        const page = await get(`&view=extended&revision=${revision}${cursor == null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`);
-        if (page.revision !== revision || !Array.isArray(page.items) || (page.cursor != null && !page.items.length)) throw new Error('Unexpected list');
-        items.push(...page.items);
-        cursor = page.cursor ?? null;
-      } while (cursor != null);
-      return items;
-    };
     const take = async snapshot => {
       const now = Date.now();
       const restarted = last && snapshot.revision < last.revision;
@@ -63,16 +46,14 @@ export function useOtherScreen(deviceId, enabled) {
       put();
       if (!key || (key === list.key && now - list.readAt < QUEUE_MS)) return;
       try {
-        list = { key, readAt: now, items: await readList(snapshot.revision) };
+        list = { key, readAt: now, items: (await reader.rows('extended', snapshot.revision)).rows };
         if (!signal.aborted) put();
       } catch { /* The page is right without its list. A list that moved on meanwhile is read with the next report. */ }
     };
     const turn = async () => {
       let wait = AGAIN_MS;
       try {
-        const snapshot = readSnapshot(await get(last ? `&since=${last.revision}` : ''));
-        if (snapshot.deviceId !== deviceId) throw new Error('Unexpected device');
-        await take(snapshot);
+        await take(await reader.summary(last?.revision));
         failing = false;
       } catch (error) {
         if (signal.aborted) return;

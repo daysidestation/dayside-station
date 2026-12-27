@@ -29,11 +29,11 @@ export function companionView({ lead, activity, config = {}, hasDocument = false
  */
 export function readActivity(entry) {
   if (!entry) return null;
-  const { schema, id, label, payload = {} } = entry;
-  if (schema === 'app.running') return payload.appId === 'screen' ? null : { id, name: payload.appId, label, payload };
+  const { schema, version, id, label, payload = {} } = entry;
+  if (schema === 'app.running') return payload.appId === 'screen' ? null : { id, schema, version, name: payload.appId, label, payload };
   const media = schema === 'media.playback';
   if (media && !payload.currentItem) return null;
-  return { id, name: definitionFor(entry)?.owner ?? schema, label, payload, ...(payload.place && { place: payload.place }),
+  return { id, schema, version, name: definitionFor(entry)?.owner ?? schema, label, payload, ...(payload.place && { place: payload.place }),
     ...(media && { state: payload.state, item: payload.currentItem, ...(payload.currentItem.library && { library: payload.currentItem.library }) }) };
 }
 
