@@ -10,7 +10,8 @@ const COOKIE = '__Host-dayside_station=';
  * Pairing screens before the access rules are enforced, so none is locked out on
  * the day they are. A pairing opens one thing: a screen named in `hardware/device-activity`
  * may say what is happening on it, or read what another named one says. A signed-in
- * administrator reads the same screens, one or all of them, and never reports. For the rest
+ * administrator reads the same screens, one or all of them, and never reports. Whoever may read a screen's session
+ * (`GET /device/:id/session`) reads the same facts as activities, and no others. For the rest
  * today's checks still decide, and warning mode reads it to say what the screen would lose.
  * __docs/reference/iam/shared-screens.md
  */
@@ -53,6 +54,12 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
   const reader = req => ({ policyRevision: 0, fullQueue: true, canControl: () => usesDevices(req),
     canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true });
 
+  /** What a screen's session says to anybody today's device gate lets through: what plays, and the open document. */
+  const IN_SESSION = new Set(['media.playback', 'reading.session']);
+  const sessionReader = req => (req.householdId === householdId && !req.screen && usesDevices(req)
+    && !['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))
+    ? { policyRevision: 0, fullQueue: false, canControl: () => true, canView: entry => IN_SESSION.has(entry.schema), canViewItem: () => true } : null);
+
   return {
     registry,
     /**
@@ -65,12 +72,14 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
           return deviceId === undefined || req.activityRollout?.canPublish(householdId, deviceId) ? reader(req) : null;
         }
         const screen = await pagesScreen(req);
+        if (req.method === 'GET' && !(screen && req.activityRollout?.canRead(householdId, screen.id))) {
+          return deviceId === undefined || req.activityRollout?.canPublish(householdId, deviceId) ? sessionReader(req) : null;
+        }
         if (!screen || !req.activityRollout?.canPublish(householdId, deviceId)) return null;
         if (req.method === 'POST') {
           return screen.id === deviceId ? { deviceId, connectionId: JSON.stringify([householdId, deviceId, screen.credentialId, screen.version, screen.bindingRevision]) } : null;
         }
-        if (req.method !== 'GET' || !req.activityRollout.canRead(householdId, screen.id)) return null;
-        return reader(req);
+        return req.method === 'GET' ? reader(req) : null;
       };
       next();
     }),
