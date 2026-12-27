@@ -14,6 +14,8 @@ import './ScreenView.scss';
 const JOIN_RETRY_MS = 2_000;
 /** Nobody is sharing to this screen, or the picture is gone and has not come back. */
 const GIVE_UP_MS = 45_000;
+/** The computer closed the connection. One that is only rebuilding it sends a new offer well within this. */
+const CLOSED_MS = 4_000;
 
 export default function ScreenView({ device, clear }) {
   if (!device) return <div className="screen-view"><p role="status">A shared screen opens on a household screen.</p></div>;
@@ -31,6 +33,8 @@ function JoinedScreen({ deviceId, clear }) {
   // Closed at the screen: the computer stops too. Declared before the signalling, whose own cleanup ends the session.
   const signalingRef = useRef(null);
   const hungUp = useRef(false);
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   useEffect(() => () => { if (!hungUp.current) signalingRef.current?.send('hangup', { reason: 'closed_on_screen' }); }, []);
 
   const onEvent = useCallback(event => {
@@ -79,6 +83,26 @@ function JoinedScreen({ deviceId, clear }) {
       clearRef.current?.();
     }, GIVE_UP_MS);
     return () => clearTimeout(timer);
+  }, [live, logger]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The computer's hangup comes through the station, which may have restarted since. Its closing the connection
+  // is heard here directly.
+  useEffect(() => {
+    if (!live) return undefined;
+    const connection = peer.pcRef.current;
+    const transport = connection?.getReceivers().find(receiver => receiver.transport)?.transport;
+    if (!transport) return undefined;
+    const onState = () => {
+      if (transport.state !== 'closed') return;
+      setTimeout(() => {
+        if (gone.current || hungUp.current || peer.pcRef.current !== connection) return;
+        hungUp.current = true;
+        logger.info('screen-view.closed-by-computer', {});
+        clearRef.current?.();
+      }, CLOSED_MS);
+    };
+    transport.addEventListener('statechange', onState);
+    return () => transport.removeEventListener('statechange', onState);
   }, [live, logger]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
