@@ -15,9 +15,7 @@ const BUTTON_NAMES = ['BUTTON_1', 'BUTTON_2', 'BUTTON_3', 'BUTTON_4', 'LEFT_TOP_
 const isButton = name => BUTTON_NAMES.includes(name);
 
 function overrides(controllers) {
-  return gamepadControllers(controllers).flatMap(entry => {
-    // A row left empty in the file is null.
-    const { match, gamepad } = entry ?? {};
+  return gamepadControllers(controllers).flatMap(({ match, gamepad }) => {
     if (!match || !gamepad) return [];
     let pattern;
     try { pattern = new RegExp(match, 'i'); } catch { return []; }
@@ -65,7 +63,8 @@ export function padBinder(controllers) {
       if (!port[control]) continue;
       const now = port[control].value2;
       const ours = control in last ? now === last[control] : now === undefined || now === usual || known.some(entry => entry.names[control] === now);
-      if (!ours) continue;
+      // Once somebody has chosen, the control is theirs on this port for the rest of the game.
+      if (!ours) { last[control] = null; continue; }
       const own = names[control];
       last[control] = port[control].value2 = own && !(pad.mapping === 'standard' && isButton(own)) ? own : usual;
     }

@@ -201,4 +201,12 @@ describe('remote entries in the inventory', () => {
     ];
     expect(mergeKnown(cfg, [], null).map((r) => r.id)).toEqual(['sfc30']);
   });
+
+  it('passes over a row left empty in the file, beside a real controller', () => {
+    const cfg = [null, controllers[0], undefined];
+    const { connected, known } = computeStatus([pad({ id: '8BitDo SN30 Pro' })], cfg);
+    expect(connected[0].matchedId).toBe('8bitdo_sn30');
+    expect(known.map((r) => [r.id, r.connected])).toEqual([['8bitdo_sn30', true]]);
+    expect(computeStatus([], [null]).known).toEqual([]);
+  });
 });

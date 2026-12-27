@@ -133,6 +133,21 @@ it('keeps a choice made during a game, though input.yml gives the same button to
   expect([port[SEMANTIC_INDEX.start].value2, port[SEMANTIC_INDEX.x].value2]).toEqual(['RIGHT_STICK', GAMEPAD_DEFAULT[SEMANTIC_INDEX.x]]);
 });
 
+it('keeps every later choice for a control somebody had already set in an earlier game', () => {
+  const port = buildEjsControls({})[0];
+  const bind = padBinder(CONTROLLERS);
+  port[SEMANTIC_INDEX.start].value2 = 'BUTTON_3';
+  bind(sameMaker('start'), port);
+  // Chosen now: what input.yml has for another pad, and then the usual one.
+  for (const chosen of ['RIGHT_STICK', 'START']) {
+    port[SEMANTIC_INDEX.start].value2 = chosen;
+    for (const connects of [sameMaker, withGaps, sameMaker]) {
+      bind(connects('start'), port);
+      expect(port[SEMANTIC_INDEX.start].value2).toBe(chosen);
+    }
+  }
+});
+
 it('takes a binding left by an earlier game for its own when it is one of input.yml', () => {
   const port = buildEjsControls({})[0];
   port[SEMANTIC_INDEX.start].value2 = 'RIGHT_STICK';
