@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import HouseholdName from './HouseholdName.jsx';
+import './MembersIndex.scss';
 import { MEMBER_TYPES, MEMBER_GROUPS, typeBadgeColor, groupBadgeColor } from '../utils/constants.js';
 
 function MembersIndex() {
@@ -101,7 +102,7 @@ function MembersIndex() {
   };
 
   return (
-    <Stack gap="lg">
+    <Stack gap="lg" className="household-members">
       {/* Household settings panel */}
       {household && (
         <Paper p="md" withBorder>
@@ -160,7 +161,7 @@ function MembersIndex() {
 
         {/* Members table */}
         {members.length > 0 && (
-          <Table highlightOnHover withTableBorder withColumnBorders={false}>
+          <Table className="members-roster" highlightOnHover withTableBorder withColumnBorders={false}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Display Name</Table.Th>
@@ -175,7 +176,7 @@ function MembersIndex() {
                 <Table.Tr
                   key={member.username}
                 >
-                  <Table.Td>
+                  <Table.Td className="member-name">
                     <Anchor component={Link} to={`/admin/household/members/${encodeURIComponent(member.username)}`} c="inherit" size="sm" fw={500}>
                       {member.display_name || member.username}
                     </Anchor>
@@ -183,10 +184,10 @@ function MembersIndex() {
                       <Text size="xs" c="dimmed">Born {member.birthyear}</Text>
                     )}
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td className="member-username">
                     <Text size="sm" c="dimmed">{member.username}</Text>
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td className="member-type">
                     <Badge
                       color={typeBadgeColor(member.type)}
                       variant="light"
@@ -195,7 +196,7 @@ function MembersIndex() {
                       {member.type === 'family_member' ? 'Family Member' : member.type || 'unknown'}
                     </Badge>
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td className="member-group">
                     <Badge
                       color={groupBadgeColor(member.group)}
                       variant="light"
@@ -204,7 +205,7 @@ function MembersIndex() {
                       {member.group_label || member.group || 'unknown'}
                     </Badge>
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td className="member-remove">
                     <Button
                       size="xs"
                       variant="light"

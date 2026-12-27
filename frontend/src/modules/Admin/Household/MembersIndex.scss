@@ -1,0 +1,62 @@
+@use '../../../styles/breakpoints' as bp;
+
+@include bp.mobile-only {
+  .household-members {
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    .ds-page-header { gap: var(--mantine-spacing-xs); }
+
+    .mantine-Button-root, .members-roster a {
+      min-height: max(44px, var(--ds-control-touch-target, 44px));
+      min-width: max(44px, var(--ds-control-touch-target, 44px));
+    }
+  }
+
+  .members-roster {
+    &, tbody { display: block; }
+
+    // Keep the column headings available to screen readers.
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: fit-content(50%) minmax(0, 1fr) auto;
+      grid-template-areas:
+        "name name remove"
+        "username username remove"
+        "type membership membership";
+      gap: 0 var(--mantine-spacing-xs);
+      padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm) var(--mantine-spacing-sm);
+    }
+
+    td { min-width: 0; padding: 0; }
+    .member-name { grid-area: name; }
+    .member-username { grid-area: username; }
+    .member-type { grid-area: type; }
+    .member-group { grid-area: membership; }
+    .member-remove { grid-area: remove; }
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+    }
+
+    .mantine-Badge-root {
+      margin-top: var(--mantine-spacing-xs);
+      height: auto;
+      min-height: var(--badge-height);
+      white-space: normal;
+    }
+
+    .mantine-Badge-label { white-space: normal; }
+  }
+}
