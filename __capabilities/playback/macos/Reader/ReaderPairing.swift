@@ -129,6 +129,7 @@ struct EnclaveKey: ReaderKey {
     func askOnce(_ server: URL) async -> Bool {
         struct Answer: Decodable { let code: String?; let paired: Paired? }
         do {
+            if adoptInstalled() { return false }
             // A key that was refused is not used again. One that is still waiting keeps its code.
             var offer: Saved
             if let saved, saved.paired == nil { offer = saved } else {
@@ -137,6 +138,7 @@ struct EnclaveKey: ReaderKey {
             let key = try keys.restore(offer.key)
             let answer: Answer = try await post("pair", ["publicKey": key.publicKey.base64EncodedString()], server)
             guard !Task.isCancelled, self.server == server else { return false }
+            if adoptInstalled() { return false }
             problem = nil
             if let paired = answer.paired {
                 offer.paired = paired
@@ -158,6 +160,16 @@ struct EnclaveKey: ReaderKey {
         }
     }
 
+    /// An installer paired this Mac while a code was showing. Its pairing is taken, never written over.
+    private func adoptInstalled() -> Bool {
+        if case .refused = state { return false }
+        guard let paired = saved?.paired else { return false }
+        problem = nil
+        state = .paired(paired.id)
+        changed()
+        return true
+    }
+
     // MARK: Pairing by an installer
 
     struct InstallerError: LocalizedError {
@@ -170,8 +182,7 @@ struct EnclaveKey: ReaderKey {
         guard let server = profile.serverURL else {
             throw InstallerError(errorDescription: "Set serverURL in the app profile and build again.")
         }
-        let pairing = ReaderPairing(client: SessionClient(), defaults: UserDefaults(suiteName: bundleID) ?? .standard,
-                                    profile: profile.id)
+        let pairing = ReaderPairing(client: SessionClient(), defaults: .standard, profile: profile.id)
         pairing.use(server)
         let answer = try await pairing.install(arguments)
         return String(decoding: try JSONEncoder().encode(answer), as: UTF8.self)

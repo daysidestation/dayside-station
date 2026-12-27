@@ -340,6 +340,17 @@ enum ReaderChecks {
         precondition(answer.paired == false)
         let next = try await pairing().install(["offer"]).publicKey
         precondition(next != key && pairing().screen == "study-mac")
+        // The app was showing a code meanwhile: it takes the pairing and does not write over it.
+        defaults.removePersistentDomain(forName: suite)
+        PairingStation.reset()
+        let showing = pairing()
+        more = await showing.askOnce(server)
+        precondition(more && showing.screen == nil)
+        PairingStation.key = try await pairing().install(["offer"]).publicKey!
+        _ = try await pairing().install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        PairingStation.seen = []
+        more = await showing.askOnce(server)
+        precondition(!more && showing.screen == "study-mac" && PairingStation.seen.isEmpty && pairing().screen == "study-mac")
         precondition(ReaderPairing.names("screen.study-mac.2", "study-mac") && !ReaderPairing.names("screen.study-mac.x", "study-mac"))
     }
 
