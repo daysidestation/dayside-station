@@ -127,3 +127,28 @@ it('shows a compact trend tooltip and compares consecutive days only', () => {
   expect(tip(0)).not.toMatch(/[↑↓]/)
   expect(tooltip.formatter.call(series[4].data[0])).toContain('152.0–180.0 lb')
 })
+
+it('opens only the two limits of the recent range and interrupts intermediate grid lines', () => {
+  const { chart, yAxis, xAxis } = weightHistoryOptions(rows, archive, 'lb', {}, null, true);
+  expect(yAxis.map(axis => axis.gridLineWidth)).toEqual([0, 1]);
+  expect(xAxis.plotLines.some(line => line.value === 90)).toBe(false);
+  const [recent, history] = yAxis.map(axis => ({
+    ...axis, toPixels: value => 100 * (axis.max - value) / (axis.max - axis.min),
+  }));
+  const paths = {};
+  const zoomGuide = {
+    grid: { attr: ({ d }) => { paths.grid = d; } },
+    bounds: { attr: ({ d }) => { paths.bounds = d; } },
+  };
+  for (const width of [400, 150]) {
+    const start = width + Math.min(30, width * .12);
+    chart.events.render.call({ yAxis: [{ ...recent, left: width, width }, history],
+      series: [{ color: 'blue' }], zoomGuide });
+    expect(paths.bounds).toEqual([
+      ['M', width - 7, history.toPixels(recent.min)], ['L', width, history.toPixels(recent.min)], ['L', start, 100],
+      ['M', width - 7, history.toPixels(recent.max)], ['L', width, history.toPixels(recent.max)], ['L', start, 0],
+    ]);
+    expect(paths.grid.filter(([op]) => op === 'M').every(([, x]) => x === start)).toBe(true);
+    expect(paths.grid).toHaveLength(recent.tickPositions.length * 2);
+  }
+});

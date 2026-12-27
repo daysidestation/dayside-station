@@ -36,11 +36,40 @@ function centeredAxes(base, archiveValues, anchor, unit, tokens, projection, spl
       left: i === 0 ? splitPercent + '%' : '0%',
       width: (i === 0 ? 100 - splitPercent : splitPercent) + '%',
       min, max, tickPositions: ticks, startOnTick: false, endOnTick: false, allowDecimals: false,
-      gridLineWidth: 1, gridLineColor: 'var(--health-grid)',
+      gridLineWidth: i === 0 ? 0 : 1, gridLineColor: 'var(--health-grid)',
       labels: { x: i === 0 ? 5 : -5, format: '{value} ' + massLabel(unit, { plural: true }),
         style: { color: tokens.textMid, fontSize: '11px' } },
     };
   });
+}
+
+// The two end marks bracket the recent range in historical units. Leave
+// the interior clear so unrelated ticks never read as one continuous grid.
+function drawZoomGuide() {
+  const [recent, history] = this.yAxis;
+  const seam = recent.left;
+  const end = seam + recent.width;
+  const width = Math.min(30, recent.width * .12);
+  const grid = [];
+  const bounds = [];
+  for (const value of recent.tickPositions) {
+    const y = Math.round(recent.toPixels(value)) + .5;
+    grid.push(['M', seam + width, y], ['L', end, y]);
+  }
+  for (const value of [recent.min, recent.max]) {
+    const y = history.toPixels(value);
+    bounds.push(['M', seam - 7, y], ['L', seam, y], ['L', seam + width, recent.toPixels(value)]);
+  }
+  if (!this.zoomGuide) {
+    const group = this.renderer.g('weight-zoom').attr({ zIndex: 1, 'aria-hidden': true })
+      .css({ pointerEvents: 'none' }).add();
+    this.zoomGuide = {
+      grid: this.renderer.path().attr({ stroke: 'var(--health-grid)', 'stroke-width': 1 }).add(group),
+      bounds: this.renderer.path().attr({ 'stroke-width': 1.5, opacity: .8 }).add(group),
+    };
+  }
+  this.zoomGuide.grid.attr({ d: grid });
+  this.zoomGuide.bounds.attr({ d: bounds, stroke: this.series[0].color });
 }
 
 const tooltipDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -122,6 +151,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     // Only the fill meets the adjusted line. The last historical dot stays
     // at its measured mean, with no invented weigh-in at the boundary.
     area.at(-1)[1] = anchor;
+    xAxis.plotLines = xAxis.plotLines.filter(line => line.value !== split);
     const dailyBand = xAxis.plotBands.find(band => band.from === split);
     const magnification = (axes[1].max - anchor) / (axes[0].max - anchor);
     if (dailyBand) dailyBand.label.text = 'Last 90 days · ' + Number(magnification.toFixed(1)) + '× scale';
@@ -156,6 +186,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const interval = count => [1, 2, 5, 10, 20, 25, 50, 100].find(n => n * count >= span) ?? Math.ceil(span / count);
   return {
     ...base,
+    chart: axes ? { ...base.chart, events: { render: drawZoomGuide } } : base.chart,
     yAxis: axes ?? { ...base.yAxis, allowDecimals: false, tickInterval: interval(6) },
     series: [...recent, ...older, ...forecast],
     tooltip: { ...base.tooltip, shared: false, useHTML: false, formatter() {
