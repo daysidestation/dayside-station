@@ -12,7 +12,7 @@ import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 
-let server, origin, browser, lease, opened, refuseWake
+let server, origin, browser, lease, opened, refuseWake, inCharge
 const sockets = new Map()
 
 test.beforeAll(async () => {
@@ -43,7 +43,11 @@ test.beforeAll(async () => {
   app.get('/icon.svg', (_req, res) => res.type('svg').send(readFileSync('frontend/public/icon.svg')))
   app.get('/api/v1/device', (_req, res) => res.json({ ok: true, devices: [
     { id: 'den-tv', name: 'Den TV', capabilities: { screen: true } },
+    { id: 'den-monitor', name: 'Den Monitor', capabilities: { screen: true } },
     { id: 'hall-speaker', name: 'Hall Speaker', capabilities: { screen: false } }] }))
+  // The TV and the monitor share the den.
+  app.get('/api/v1/device/:id/pair', (req, res) => res.json({ paired: true, lead: req.params.id === inCharge,
+    other: req.params.id === 'den-tv' ? 'den-monitor' : 'den-tv', companion: null }))
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   app.use('/api', (_req, res) => res.json({}))
   app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><div id=app></div><script src=/app.js></script>'))
@@ -74,6 +78,7 @@ test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(
 let context
 test.beforeEach(async () => {
   refuseWake = false
+  inCharge = 'den-tv'
   opened = []
   context = await browser.newContext({ viewport: { width: 460, height: 620 } })
   // The two ends find each other in the house: no outside server is ever named to the browser.
@@ -107,6 +112,7 @@ async function share() {
   const page = await context.newPage()
   await page.goto(origin + '/share/screen')
   await expect(page.getByRole('button', { name: 'Hall Speaker' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Den Monitor' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Den TV' }).click()
   return page
 }
@@ -144,5 +150,35 @@ test('a screen that cannot be opened says so, and can be tried again', async ({}
   await page.screenshot({ path: info.outputPath('failed.png') })
   refuseWake = false
   await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+})
+
+/** The station's word that the other screen now has charge. */
+const handOver = to => {
+  inCharge = to
+  for (const id of ['den-tv', 'den-monitor']) for (const socket of sockets.values()) {
+    socket.send(JSON.stringify({ topic: `screen-pair:${id}`, paired: true, lead: id === to, other: id === 'den-tv' ? 'den-monitor' : 'den-tv' }))
+  }
+}
+
+test('a TV switched off mid-share ends it, says why, and the other screen is offered', async () => {
+  const page = await share()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  handOver('den-monitor')
+  await expect(opened[0].getByText('Home page')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('the other screen in the room took over')
+  await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('button', { name: 'Den Monitor' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toHaveCount(0)
+})
+
+test('a TV switched on while the person was choosing gets the share', async () => {
+  inCharge = 'den-monitor'
+  const page = await context.newPage()
+  await page.goto(origin + '/share/screen')
+  await expect(page.getByRole('button', { name: 'Den Monitor' })).toBeVisible()
+  inCharge = 'den-tv'
+  await page.getByRole('button', { name: 'Den Monitor' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
 })

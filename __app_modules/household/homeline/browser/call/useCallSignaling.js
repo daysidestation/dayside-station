@@ -94,7 +94,7 @@ export function useCallSignaling({ role, session, peer, onEvent }) {
           answeredRevisionRef.current = message.revision;
           onEventRef.current?.({ type: 'answered' });
         } else if (message.type === 'candidate') await peerRef.current.addIceCandidate(payload.candidate, message.revision);
-        else if (message.type === 'hangup') onEventRef.current?.({ type: 'hangup' });
+        else if (message.type === 'hangup') onEventRef.current?.({ type: 'hangup', reason: payload?.reason });
         else if (message.type === 'mute-state') onEventRef.current?.({ type: 'mute-state', ...payload });
       } catch (error) {
         if (!subscribed) return;

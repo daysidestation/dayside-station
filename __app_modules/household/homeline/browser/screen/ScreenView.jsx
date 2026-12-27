@@ -8,6 +8,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
 import { useCallSignaling } from '../call/useCallSignaling.js';
+import { useScreenPair } from '../../../../../__capabilities/screen-host/browser/companion.mjs';
 import './ScreenView.scss';
 
 const JOIN_RETRY_MS = 2_000;
@@ -39,6 +40,17 @@ function JoinedScreen({ deviceId, clear }) {
   }, []);
   const signaling = useCallSignaling({ role: 'tv', session, peer, onEvent });
   signalingRef.current = signaling;
+
+  // The TV was switched on or off and the other screen in the room has charge. This one is muted and
+  // perhaps dark, so the share ends here and the computer says why. It waits for the line, to be heard.
+  const { lead } = useScreenPair(deviceId);
+  useEffect(() => {
+    if (lead || !live) return;
+    hungUp.current = true;
+    logger.info('screen-view.not-in-charge', {});
+    signalingRef.current?.send('hangup', { reason: 'other_screen' });
+    clearRef.current?.();
+  }, [lead, live, logger]);
 
   useEffect(() => {
     let cancelled = false, timer;

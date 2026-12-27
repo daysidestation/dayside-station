@@ -44,6 +44,9 @@ over the home network, for as long as the window is open. Closing it, **Stop sha
 Back on the screen all end it. It uses a [Home Line lease](../call/README.md#a-shared-screen). The extension needs no
 extra permission for it, and the page also works without the extension.
 
+Of [two screens in one room](../devices/screen-pairs.md) only the one in charge is offered, because the other is muted.
+If the TV goes on or off while a share runs on that pair, the share ends and the window says to share again.
+
 ### Handoff contract
 
 - Prefer `/share#url=<encoded URL>` or `/share#text=<encoded text>`. Build the

@@ -1,10 +1,11 @@
 /** `/share/screen`: a small window that shows this computer's screen on a household screen for as long as it is open. */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Stack, Text, Title } from '@mantine/core';
 import { AppThemeProvider } from '@/lib/ui';
 import useDocumentTitle from '../../../../../frontend/src/hooks/useDocumentTitle.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { deviceLabel } from '../call/deviceLabel.js';
+import { screensInCharge } from './inCharge.mjs';
 import { useScreenShare } from './useScreenShare.js';
 import './ScreenShare.scss';
 
@@ -14,11 +15,30 @@ function Preview({ stream }) {
   return <video ref={video} className="screen-share__preview" autoPlay muted playsInline aria-label="What you are sharing" />;
 }
 
+/** The screens to offer, null until known. Asked again when the person comes back to this window. */
+function useScreens(devices) {
+  const [screens, setScreens] = useState(null);
+  useEffect(() => {
+    if (!devices) return undefined;
+    let turn = 0;
+    const able = devices.filter(device => device.capabilities?.screen);
+    const ask = async () => {
+      const mine = ++turn;
+      const found = await screensInCharge(able);
+      if (mine === turn) setScreens(found);
+    };
+    void ask();
+    window.addEventListener('focus', ask);
+    return () => { turn = -1; window.removeEventListener('focus', ask); };
+  }, [devices]);
+  return screens;
+}
+
 export default function ScreenShare() {
   useDocumentTitle('Share your screen');
-  const { data, loading, error, refetch } = useApiResource('api/v1/device');
+  const { data, error, refetch } = useApiResource('api/v1/device');
   const share = useScreenShare();
-  const screens = (data?.devices ?? []).filter(device => device.capabilities?.screen);
+  const screens = useScreens(data?.devices);
   const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
   const busy = share.phase === 'choosing' || share.phase === 'opening';
   const sharing = share.phase === 'opening' || share.phase === 'live';
@@ -36,15 +56,15 @@ export default function ScreenShare() {
         {share.problem && <Alert color="red" role="alert">{share.problem}</Alert>}
         {!canCapture && <Text role="alert">This browser cannot share its screen. Use Chrome on a computer.</Text>}
         {error && !data && <Alert color="red" role="alert">The list of screens did not load. <Button variant="subtle" size="compact-sm" onClick={() => refetch()}>Try again</Button></Alert>}
-        {canCapture && screens.length > 0 && <>
+        {canCapture && screens?.length > 0 && <>
           <Text>Which screen?</Text>
           <div className="screen-share__screens">
-            {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device)}>{deviceLabel(device)}</Button>)}
+            {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
           </div>
           <Text size="sm" c="dimmed">Chrome then asks which tab, window or screen. Protected video, such as Netflix, shows as black.</Text>
         </>}
-        {canCapture && data && screens.length === 0 && <Text>No household screen can show this yet.</Text>}
-        {loading && !data && <Text c="dimmed">Loading your screens…</Text>}
+        {canCapture && screens?.length === 0 && <Text>No household screen can show this yet.</Text>}
+        {canCapture && !screens && !error && <Text c="dimmed">Loading your screens…</Text>}
       </>}
     </Stack>
   </main></AppThemeProvider>;
