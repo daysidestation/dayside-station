@@ -252,9 +252,9 @@ struct ReadingPlace: Equatable {
         return nil
     }
 
-    /// The document on a screen: from its activities, else from its session.
+    /// The document on a screen: from its activities, else from its session. Only the full form says what may be done.
     private func reading(_ screen: Screen, _ session: Session) async throws -> Document? {
-        if !refused.contains(screen.id), let path = Self.path(screen.device, "activities?version=1") {
+        if !refused.contains(screen.id), let path = Self.path(screen.device, "activities?version=1&view=detail") {
             do {
                 let snapshot: Snapshot? = try await client.request(session.server, path, token: session.token)
                 if let document = snapshot?.document { return document }
