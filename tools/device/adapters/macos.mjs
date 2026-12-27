@@ -35,7 +35,7 @@ function validate(m) {
 function generate(m, dir, root, configuration) {
   const diagnostics = validate(m)
   if (diagnostics.length) throw new Error(diagnostics[0])
-  const { bundleID, profile } = configuration(m)
+  const { bundleID, profile, build } = configuration(m)
   if (!/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(bundleID)) throw new Error('Invalid bundle identifier')
   for (const { module, entry, id } of m.modules) {
     const owner = id.slice(0, id.lastIndexOf('/')).replace(/^app\//, '__app_modules/').replace(/^capability\//, '__capabilities/')
@@ -65,6 +65,7 @@ function generate(m, dir, root, configuration) {
     CFBundleIdentifier: bundleID, CFBundleExecutable: 'StationMenu', CFBundleName: profile.label ?? 'StationMenu',
     CFBundlePackageType: 'APPL', CFBundleVersion: '1', LSMinimumSystemVersion: '14.0', LSUIElement: true,
     ...(audio && { NSMicrophoneUsageDescription: 'Record a voice note when requested.' }),
+    ...(build && { DaysideBuild: build.id, DaysideCommit: build.commit, DaysideBuiltAt: build.builtAt }),
   })
   plist(join(dir, 'permissions.plist'), audio ? { 'com.apple.security.device.audio-input': true } : {})
 }

@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path'
 import { JSDOM } from 'jsdom'
 import { normalizeCapabilities } from '../../../shared/contracts/media/capabilities.mjs'
 import { validateCommandAck, validateDeviceStateBroadcast } from '../../../shared/contracts/media/envelopes.mjs'
+import { parseDeviceReport } from '../../../shared/contracts/devices/deviceReport.mjs'
 import { READING_ACTIONS } from '../../../shared/contracts/media/reading.mjs'
-import { appProfile, buildApp, selectApp } from '../../../tools/device/macosApp.mjs'
+import { appProfile, buildApp, buildStamp, selectApp } from '../../../tools/device/macosApp.mjs'
 
 const examples = '__platforms/macos/examples'
 const record = { version: 1, id: 'sample', label: 'Sample', capabilities: ['links'] }
@@ -40,6 +41,15 @@ it('gives each example only the owners it selects', () => {
   expect(names('companion')).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'FoodCapture', 'JournalCapture', 'Reader'])
   expect(selectApp('companion', examples).profile.capabilities.sort())
     .toEqual(['food-reminders', 'journal-capture', 'links', 'meal-capture', 'reader', 'tracker-status'])
+})
+
+it('says which commit it was built from, and marks uncommitted changes', () => {
+  const commit = '0123456789'.repeat(4)
+  const at = new Date('2030-01-01T00:00:00Z')
+  const git = changes => (...args) => args[0] === 'rev-parse' ? commit : changes
+  expect(buildStamp('.', at, git(''))).toEqual({ id: '0123456789', commit, builtAt: '2030-01-01T00:00:00.000Z' })
+  expect(buildStamp('.', at, git(' M a.swift')).id).toBe('0123456789+changes')
+  expect(buildStamp('.', at, () => { throw new Error('not a checkout') })).toBeNull()
 })
 
 it('adds the reader only to a profile that lists it', ctx => {
@@ -86,6 +96,7 @@ it.runIf(mac)('builds a links app with no capture code and a companion with both
     const info = JSON.parse(run('plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents/Info.plist')]))
     expect(info.CFBundleIdentifier).toBe('dev.daysidestation.desktop.' + id)
     expect(Boolean(info.NSMicrophoneUsageDescription)).toBe(capture)
+    expect(info.DaysideBuild.slice(0, 10)).toBe(info.DaysideCommit.slice(0, 10))
     expect(JSON.parse(readFileSync(join(app, 'Contents/Resources/profile.json'), 'utf8')).id).toBe(id)
     run('codesign', ['--verify', '--strict', app])
     const text = run('strings', [join(app, 'Contents/MacOS/StationMenu')])
@@ -156,7 +167,11 @@ it.runIf(mac)('passes the Swift checks for sign-in, capture, retry, reminders an
   expect(run('nm', [checks])).not.toMatch(/ U _SecItem(Update|Add)$/m)
   const record = join(dir, 'reader.json')
   expect(run(checks, [], { cwd: dir, env: { ...env, READER_FRAMES: record } })).toContain('Desktop core checks passed')
-  const { frames, script } = JSON.parse(readFileSync(record, 'utf8'))
+  const { frames, script, report } = JSON.parse(readFileSync(record, 'utf8'))
   checkFrames(frames)
+  const read = parseDeviceReport(report)
+  expect(read).toMatchObject({ ok: true, report: { deviceId: 'study-mac', nextReportWithin: 90,
+    build: { form: 'macos', id: '0123456789', builtAt: '2030-01-01T00:00:00.000Z' } } })
+  expect(read.report.bootedAt < read.report.startedAt).toBe(true)
   await checkPageScript(script)
 }, 600000)

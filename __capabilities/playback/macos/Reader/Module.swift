@@ -69,12 +69,14 @@ public enum Registration {
         let client = SessionClient()
         settings = ReaderSettings(defaults: defaults)
         pairing = ReaderPairing(client: client, defaults: defaults, profile: profile.id)
+        let report = StationReport(client: client, pairing: pairing)
         window = ReaderWindow(identity: identity, settings: settings)
         receiver = ReaderReceiver(identity: identity, environment: .init(
             connect: { session, receiver in StationSocket(session: session, receiver: receiver) },
             announce: { [pairing] session, identity in
                 if case .refused = pairing.state { Task { _ = try? await pairing.signIn() } }
                 Task { try? await ReaderStation.announce(client: client, session: session, identity: identity) }
+                Task { await report.send(to: session.server) }
             },
             after: { delay, action in
                 let timer = Timer(timeInterval: delay, repeats: false) { _ in

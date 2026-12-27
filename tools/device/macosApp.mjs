@@ -5,7 +5,7 @@
 //
 // Add `--pair FLEET --screen ID` to have the app paired with the station as that screen before it is installed.
 // The key is made on this Mac and stays here: build on the Mac that will run the app.
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve as absolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,12 +49,22 @@ export function appProfile(record, capabilities) {
     links: links.map(({ label: name, path }) => ({ label: name, path })), reminders: { lunch, evening } }
 }
 
+/** What the app says it was built from. Uncommitted changes are marked, as the commit does not hold them. */
+export function buildStamp(root, now = new Date(),
+  git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) {
+  try {
+    const commit = git('rev-parse', 'HEAD')
+    const changed = git('status', '--porcelain', '--untracked-files=no')
+    return { id: commit.slice(0, 10) + (changed ? '+changes' : ''), commit, builtAt: now.toISOString() }
+  } catch { return null }
+}
+
 export function selectApp(id, profilesDir, root = project) {
   const profiles = discover(root, 'macos')
   const device = readDevice(id, { macosDir: profilesDir, aliases: { macos: features(profiles) } })
   const selection = resolve(device, profiles, new Map(), [])
   const profile = appProfile(device.record, selection.profiles.map(p => p.constraints.feature).filter(Boolean))
-  const adapter = macAdapter(root, () => ({ bundleID: 'dev.daysidestation.desktop.' + profile.id, profile }))
+  const adapter = macAdapter(root, () => ({ bundleID: 'dev.daysidestation.desktop.' + profile.id, profile, build: buildStamp(root) }))
   return { selection, profile, adapter }
 }
 
