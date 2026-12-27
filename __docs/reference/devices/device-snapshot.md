@@ -148,7 +148,7 @@ Playback input follows [SessionSnapshot](../../../shared/contracts/media/shapes.
 | Optional playback field | Publisher shape | Reader projection |
 | --- | --- | --- |
 | `audience` | Non-null object with `activity` of workout, story, lesson, game, video or music and a `people` array. Each person requires text `id` and `role`. Omit guest names. | Only permitted people can appear in detail under the activity row's `audience`. Current HTTP readers receive none. |
-| `controls` | Non-null [session controls](../../../shared/contracts/media/sessionControls.mjs) object. Start with `createDefaultSessionControls()` to include required nullable fields and the notes array. | Only with control permission, detail can return booleans `addOnly` and `stopAfterCurrent` and text `endOfQueue`. Current HTTP readers receive none. |
+| `controls` | Non-null [session controls](../../../shared/contracts/media/sessionControls.mjs) object. Start with `createDefaultSessionControls()` to include required nullable fields and the notes array. | Never returned: a reader takes them from the player's session. |
 | `filter` | Null or object requiring text `contentId`, boolean `on` and `level` of none, machine or parent. Optional `profile` and `part` are strings or null. | Omitted from all activity views. |
 
 A compact heartbeat carries at most the current queue occurrence and two previews limited to 2048 bytes each. Avoid duplicate authoritative playback session IDs. A matching authoritative session takes precedence over legacy activity.

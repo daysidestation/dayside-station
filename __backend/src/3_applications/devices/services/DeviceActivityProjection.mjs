@@ -41,9 +41,6 @@ function playback(p,detail,principal) {
     for (const key of ['upNext','nextFeatured']) {
       if (p[key] && principal.canViewItem?.(p[key]) === true) result[key] = item(p[key]);
     }
-    if (p.controls && principal.canControl?.(p.sessionId) === true) {
-      result.controls = scalar(p.controls,['endOfQueue','stopAfterCurrent','addOnly']);
-    }
     if (p.currentItem?.source) result.currentItem.source = scalar(p.currentItem.source,
       ['contentId','title','artist','album','description','art','durationSeconds','positionSeconds']);
     if (p.currentItem?.segment) result.currentItem.segment = scalar(p.currentItem.segment,['start','end','title','description']);
