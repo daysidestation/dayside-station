@@ -87,7 +87,8 @@ export function validatePlaybackOwnerSessionSnapshot(snapshot) {
  * owner/order fields; their deterministic forward order is derived from the
  * current queue cursor. Scalar playback config follows the same bounded
  * normalization used by the concrete owners. The current entry takes the current
- * item's relations and picture, which a published queue row leaves out.
+ * item's relations and picture, which a published queue row leaves out, and the
+ * page a document was on.
  */
 export function preparePlaybackOwnerAdoption(snapshot) {
   const errors = [];
@@ -161,6 +162,8 @@ export function preparePlaybackOwnerAdoption(snapshot) {
   if (errors.length > 0) return { valid: false, errors, snapshot: null };
 
   if (current) items[queue.currentIndex] = withItemRelations(current, detached.currentItem);
+  // A document goes on from the page it was on. Its queue row only has the page it was first opened at.
+  if (current && Number.isSafeInteger(detached.reading?.page)) items[queue.currentIndex].page = detached.reading.page;
 
   const position = Number(detached.position);
   detached.position = Number.isFinite(position) ? Math.max(0, position) : 0;

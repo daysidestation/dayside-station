@@ -13,12 +13,12 @@ const rule = (selector) => css.match(
 )?.[1] ?? '';
 
 describe('Today layout stylesheet', () => {
-  it('keeps Health tabs below the log until the header can fit all four', () => {
+  it('keeps Health tabs below the log until the header can fit navigation', () => {
     expect(rule('.health-shell')).toContain('display: contents');
     expect(rule('.health-shell .ds-chrome')).toContain('"footer" "nav"');
     expect(css).toContain('@media (min-width: 900px) { .health-shell .ds-chrome {');
     expect(css).toContain('"title nav actions" "notices notices notices" "main main main"');
-    expect(rule('.health-shell .ds-chrome__nav')).toContain('flex-direction: row');
+    expect(css).toContain('.health-shell .ds-chrome__nav { flex-direction: row;');
     expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: var(--ds-control-touch-target)');
     expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: var(--ds-control-touch-target)');
   });
@@ -92,7 +92,7 @@ describe('Today layout stylesheet', () => {
   });
 
   it('gives populated meals two equal desktop columns', () => {
-    const wide = css.match(/@media \(min-width: 1200px\) \{ \.health-log \{([^}]*)\}/)?.[1] ?? '';
+    const wide = css.match(/@media \(min-width: 1200px\) \{ \.health-log:not\(\[data-columns="1"\]\) \{([^}]*)\}/)?.[1] ?? '';
     expect(rule('.health-log')).toMatch(/display: grid/);
     expect(wide).toMatch(/grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   });

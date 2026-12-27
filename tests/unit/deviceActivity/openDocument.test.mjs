@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { readSnapshot, validate } from '../../../shared/contracts/device-activity/registry.mjs';
+import { compactPlayback } from '../../../shared/contracts/device-activity/merge.mjs';
 import { DeviceActivityService } from '../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs';
 
 const pages = { key: 'page', kind: 'pages', direction: 'up', unit: 'pages', current: 90, to: 91, total: 128, rate: 0, advancing: false,
@@ -79,5 +80,40 @@ it('after the station restarts, a document still stands before the player that h
     service.replace(lease, 1, { mode: 'full', observedAt: Date.now(), activities: [player(id), { ...open(), primary: false }] });
     const [main] = service.summary('den', reader()).activities;
     expect([id, main.schema, main.progress]).toEqual([id, 'reading.session', [pages]]);
+  }
+});
+
+it('a document shows its own cover, else the one its player has, and none that may not be seen', () => {
+  const read = (cover, over) => {
+    const service = new DeviceActivityService({ acceptsPublisher: () => true });
+    const lease = service.open({ deviceId: 'den', connectionId: 'one', slot: 'browser', instanceId: 'page', generation: 1 });
+    const document = open();
+    if (cover) document.payload.cover = cover;
+    service.replace(lease, 1, { mode: 'full', observedAt: Date.now(), activities: [document, { id: 'p', schema: 'media.playback', version: 1, label: 'Book', primary: false,
+      payload: { sessionId: 's', state: 'paused', currentItem: { contentId: 'komga:book', format: 'readable_paged', title: 'Book', thumbnail: '/api/small' }, position: 0,
+        queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 },
+        meta: { ownerId: 'den', updatedAt: new Date().toISOString() } } }] });
+    return service.summary('den', reader(over)).activities[0];
+  };
+  expect(read('/api/first-page').payload.cover).toBe('/api/first-page');
+  expect(read().payload.cover).toBe('/api/small');
+  expect(readSnapshot({ version: 1, deviceId: 'den', revision: 1, observedAt: 1, activities: [read()] }).activities[0].payload.cover).toBe('/api/small');
+  expect(read(null, { canView: entry => entry.schema !== 'media.playback' }).payload.cover).toBeUndefined();
+});
+
+it('what the station says about a real player passes the check of who reads it, in both views', () => {
+  const own = { ownerInstanceId: 'page', playbackRevision: 4, queueRevision: 1 };
+  const item = { contentId: 'x:1', queueItemId: 'q', format: 'video', title: 'Film', duration: 5185, source: 'x', priority: 'queue' };
+  const film = compactPlayback({ sessionId: 's', state: 'playing', currentItem: item, position: 18, queue: { items: [item], currentIndex: 0, upNextCount: 0 },
+    config: { shuffle: false, repeat: 'off', shader: null, volume: 30, playbackRate: 1, fit: 'fit' }, muted: false, ducked: false, volumePercent: 30,
+    controls: { addOnly: false, endOfQueue: 'stop', endOfQueueModes: ['stop', 'repeat'], stopAfterCurrent: false, sleepTimer: null, sleepResume: null,
+      countdown: null, endOfQueueStatus: null, notes: [], tracks: null, brief: null, musicBehind: null },
+    meta: { ownerId: 'den', updatedAt: new Date().toISOString(), playbackOwner: { ...own, sessionId: 's', contentId: 'x:1', queueItemId: 'q' }, queueOwner: own } });
+  const read = station({ id: 'p', schema: 'media.playback', version: 1, label: 'Playback', primary: true, foreground: true, payload: film });
+  for (const detail of [false, true]) {
+    const entry = read(reader(), detail);
+    expect(validate(entry), `detail: ${detail}`).toBe(true);
+    const page = readSnapshot({ version: 1, deviceId: 'den', revision: 1, observedAt: 1, activities: [entry] });
+    expect(page.activities[0].payload.currentItem.title).toBe('Film');
   }
 });

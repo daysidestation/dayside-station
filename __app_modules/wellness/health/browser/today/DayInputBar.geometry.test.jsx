@@ -10,7 +10,7 @@ import { DayInputBar } from './DayInputBar.jsx';
 
 // Real layout, which jsdom cannot see: the bar's height, its fit on a phone, and
 // that what it has to say opens over the meals instead of pushing them down.
-const require = createRequire(import.meta.url);
+const require = createRequire(new URL('../../../../../frontend/package.json', import.meta.url));
 const mantine = readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8');
 const css = sass.compile(fileURLToPath(new URL('./mealWorkflow.scss', import.meta.url).href)).css;
 const date = '2026-11-18';

@@ -8,6 +8,7 @@ import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapt
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { createMembershipRuntime } from '#composition/access/memberships.mjs';
+import { atHome } from '../../../tests/_lib/atHome.mjs';
 
 const householdId = 'default';
 const stationId = 'den';
@@ -20,7 +21,7 @@ function call(agent, path, body, credential) {
     const req = request({
       agent, host: '127.0.0.1', port: 23114, path: '/api/v1/' + path,
       signal: AbortSignal.timeout(10000), method: body ? 'POST' : 'GET',
-      headers: { host: 'station.test', origin, 'x-forwarded-proto': 'https', 'content-type': 'application/json',
+      headers: { host: 'station.test', origin, ...atHome, 'content-type': 'application/json',
         ...(credential && { cookie: '__Host-dayside_station=' + credential }) },
     }, response => {
       const socket = response.socket;

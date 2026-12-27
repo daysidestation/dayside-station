@@ -1,0 +1,43 @@
+.health-shell {
+  .ds-chrome__main {
+    padding-bottom: calc(var(--ds-space-lg) + 4rem);
+    scroll-padding-block-end: 5rem;
+  }
+  .ds-chrome__nav {
+    min-width: 0;
+    .ds-chrome__tab {
+      min-width: 44px;
+      min-height: 44px;
+      &:focus-visible { outline-offset: -2px; }
+    }
+    .ds-chrome__tab-label {
+      overflow-wrap: anywhere;
+      min-width: 0;
+      max-width: 100%;
+      line-height: 1.2;
+    }
+  }
+  .health-more-tab {
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    .mantine-Button-label { white-space: normal; }
+  }
+
+  .health-coach-launcher {
+    position: fixed;
+    right: calc(var(--browser-safe-area-right, 0px) + 1rem);
+    bottom: calc(var(--browser-safe-area-bottom, 0px) + var(--health-nav-height, 4rem) + 1rem);
+    z-index: 30;
+    color: var(--ds-background);
+    background: var(--ds-accent);
+    box-shadow: var(--mantine-shadow-md);
+
+    @media (min-width: 900px) { bottom: calc(var(--browser-safe-area-bottom, 0px) + 1rem); }
+    &:hover { background: var(--ds-text-high); }
+    &[hidden] { display: none; }
+  }
+  &:has([aria-modal="true"], :is(input, textarea, select, [contenteditable="true"]):focus)
+    .health-coach-launcher { display: none; }
+}

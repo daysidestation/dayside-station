@@ -88,7 +88,7 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
       {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
     </Suspense>}
     {offering && offer.screens.length > 0 && <>
-      {offer.actions?.length > 1 && <SegmentedControl fullWidth aria-label="What to do" value={action} onChange={setAction} data={offer.actions} />}
+      {offer.actions?.length > 1 && <SegmentedControl size="sm" className="share-page__modes" aria-label="What to do" value={action} onChange={setAction} data={offer.actions} />}
       <Group gap="xs" className="share-page__screens">
         {others.map(screen => <Button key={screen.id} variant="light" size="md" disabled={Boolean(sending) || final}
           leftSection={<IconDeviceTv size={18} />} onClick={() => send(screen)}>{screen.label}</Button>)}

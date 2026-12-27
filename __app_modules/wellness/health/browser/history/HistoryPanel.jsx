@@ -43,7 +43,7 @@ function Panel({ history, today, state, dispatch, onOpenDay, returnTo, children,
   }, [returnTo, loading, regionProps.ref]);
 
   return <section aria-label={weightArchive ? 'Weight history' : 'Daily calorie balance'} {...regionProps}>
-    {setup ? <EmptyState title="No daily budget yet" hint="Set your goals in Progress to see balances." />
+    {setup ? <EmptyState title="No daily budget yet" hint="Edit your goals to see balances." />
       : failure && <>
         <ErrorState error={failure} onRetry={retry} label="Budget history" />
         {days.length > 0 && <p>Recent balances only · {days[0].date} – {days.at(-1).date}</p>}
@@ -55,7 +55,7 @@ function Panel({ history, today, state, dispatch, onOpenDay, returnTo, children,
       </div>
     )
       : weightArchive && unavailableError(weights) ? null : <HistoryExplorer weightOnly={!!weightArchive} days={days} weights={entries} today={today} state={state} dispatch={dispatch} onOpenDay={onOpenDay}>
-        {children && (period => children({ period, days, entries }))}
+        {!weightArchive && children ? period => children({ period, days, entries }) : null}
       </HistoryExplorer>}
   </section>;
 }

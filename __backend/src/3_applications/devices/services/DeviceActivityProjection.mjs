@@ -41,9 +41,6 @@ function playback(p,detail,principal) {
     for (const key of ['upNext','nextFeatured']) {
       if (p[key] && principal.canViewItem?.(p[key]) === true) result[key] = item(p[key]);
     }
-    if (p.controls && principal.canControl?.(p.sessionId) === true) {
-      result.controls = scalar(p.controls,['endOfQueue','stopAfterCurrent','addOnly']);
-    }
     if (p.currentItem?.source) result.currentItem.source = scalar(p.currentItem.source,
       ['contentId','title','artist','album','description','art','durationSeconds','positionSeconds']);
     if (p.currentItem?.segment) result.currentItem.segment = scalar(p.currentItem.segment,['start','end','title','description']);
@@ -95,6 +92,11 @@ function present(e,principal,detail,ids,deviceId,visible) {
   }
   if (e.schema === 'media.slideshow' && principal.fullQueue !== true) {
     for (const key of ['ordinal','count','photoOrdinal','photoCount','cover']) delete payload[key];
+  }
+  // The player that holds a document knows its cover; the document says it, so every reader finds it in one place.
+  if (e.schema === 'reading.session' && !payload.cover) {
+    const held = visible.find(row => media(row) && [payload.workId,payload.contentId].includes(row.payload.currentItem?.contentId));
+    if (held?.payload.currentItem.thumbnail) payload.cover = held.payload.currentItem.thumbnail;
   }
   const result = {...pick(e,['schema','id','version','label','primary','activatedAt']),payload};
   if (ids.has(e.parentId)) result.parentId = e.parentId;

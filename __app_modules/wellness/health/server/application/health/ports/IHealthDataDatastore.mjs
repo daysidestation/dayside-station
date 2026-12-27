@@ -10,6 +10,16 @@
  * @interface IHealthDataDatastore
  */
 export class IHealthDataDatastore {
+  /** @returns {{found: boolean, value: unknown}} The stored personal dashboard entry. */
+  loadDashboard(userId) {
+    throw new Error('Not implemented');
+  }
+
+  /** Compare and replace the personal dashboard synchronously. */
+  replaceDashboard(userId, expectedRevision, doc, resolveDashboard) {
+    throw new Error('Not implemented');
+  }
+
   /**
    * Load weight data for a user
    * @param {string} userId

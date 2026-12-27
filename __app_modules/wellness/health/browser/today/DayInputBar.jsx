@@ -167,7 +167,13 @@ function MoveDaySheet({ date, today, entries, onMove, onClose, onClaimMove, onMo
  * below it, so nothing here moves the meals. A recording waits while anything is
  * unsettled, so it never replaces a question or a failure.
  */
-export function DayInputBar({ date, today, entries, active = true, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
+export function DayInputBar(props) {
+  return useDayInputBar(props);
+}
+
+// TodayView owns this hook so replies, queued recordings and typed drafts
+// survive navigation even when this tab has no slot for the input.
+export function useDayInputBar({ date, today, entries, active = true, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
   const foodAPI = useFoodMutation(entries);
   const [drafts, setDrafts] = useState({});
   const text = drafts[date] ?? '';
@@ -213,10 +219,11 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
     return !focused || focused === document.body || Boolean(container.current?.contains(focused));
   };
   useEffect(() => {
+    if (!active) return;
     const onPress = event => { if (!root.current?.contains(event.target)) pressedElsewhere.current = true; };
     document.addEventListener('pointerdown', onPress, true);
     return () => document.removeEventListener('pointerdown', onPress, true);
-  }, []);
+  }, [active]);
   // Focus the available choices before the question can be dismissed.
   useLayoutEffect(() => {
     if (question && !busy && focusIsOurs(root)) questionPanel.current?.querySelector('button:not(:disabled), input:not(:disabled)')?.focus();

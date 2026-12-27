@@ -14,24 +14,28 @@ import { DayInputBar } from '../today/DayInputBar.jsx';
 import { WeekStrip } from '../today/WeekStrip.jsx';
 import { initialHistory } from './historyState.js';
 import { HistoryExplorer } from './HistoryExplorer.jsx';
+import { DashboardGrid } from '../dashboard/DashboardGrid.jsx';
+import { defaultLayout } from '../dashboard/defaultLayout.js';
 
 vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })) }));
 
-const require = createRequire(import.meta.url);
+const require = createRequire(new URL('../../../../../frontend/package.json', import.meta.url));
 const css = readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8') +
   [
     '../../../../../__capabilities/agent-runtime/browser/chat/AgentChatSurface.scss',
     '../../../../../frontend/src/lib/ui/ds.scss', '../health.scss', '../today/mealWorkflow.scss', './history.scss',
+    '../dashboard/dashboard.scss',
   ]
     .map(path => sass.compile(fileURLToPath(new URL(path, import.meta.url))).css).join('');
 const today = '2026-12-26';
 let browser;
 beforeAll(async () => { browser = await chromium.launch(); });
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await browser?.close(); }, 60000);
 
 for (const scheme of ['light', 'dark']) {
   it.each([390, 1280])('matches ' + scheme + ' controls at %ipx', async width => {
     const { container, unmount } = render(<AppThemeProvider pack="health" className="health-theme" forceColorScheme={scheme}>
+      <DashboardGrid owner="alice" tab={defaultLayout.tabs[0]} renderTile={() => null} />
       <WeekStrip date="2026-12-21" today={today} enabled={false} />
       <div className="health-date-row"><DateStepper date={today} max={today} /><DayClosePill date={today} dayStatus={{ today }} /></div>
       <MealAddRow bucket="morning" label="Breakfast" date={today} onVoiceCapture={() => {}} />
@@ -51,6 +55,11 @@ for (const scheme of ['light', 'dark']) {
     try {
       await page.setContent(`<html data-mantine-color-scheme="${scheme}"><style>${css}</style>${markup}</html>`);
       await page.locator('details').evaluateAll(list => list.forEach(el => { el.open = true; }));
+      const summary = page.getByRole('button', { name: 'Expand goals' });
+      expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press('Tab');
+      expect(await summary.evaluate(node => node.matches(':focus-visible') &&
+        getComputedStyle(node).outlineStyle !== 'none')).toBe(true);
       for (const row of [
         '.health-suggest__field', '.coach-chat__composer', '.health-date-row', '.health-day-input__row',
         '.health-weekstrip__nav', '.history-explorer form', 'form.ds-control-row',

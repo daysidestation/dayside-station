@@ -9,6 +9,7 @@
 import { request } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { atHome } from '../../../tests/_lib/atHome.mjs';
 
 export const ORIGIN = 'https://default.test';
 
@@ -18,13 +19,13 @@ export function readState(file) {
   return state;
 }
 
-/** One request to the installation, as the proxy would pass it on. `body` is a Buffer, a string or a value to send as JSON. */
+/** One request to the installation, as the proxy would pass it on for somebody at home. `body` is a Buffer, a string or a value to send as JSON. */
 export function send(state, { method = 'GET', path, headers = {}, body }) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined || body === null ? null : Buffer.isBuffer(body) || typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(body));
     const json = payload && !Buffer.isBuffer(body) && typeof body !== 'string';
     const req = request({ host: '127.0.0.1', port: state.port, path, method, signal: AbortSignal.timeout(60000),
-      headers: { ...headers, host: state.host, 'x-forwarded-proto': 'https',
+      headers: { ...headers, host: state.host, ...atHome,
         ...(json && { 'content-type': 'application/json' }), ...(payload && { 'content-length': payload.length }) },
     }, res => {
       const parts = [];

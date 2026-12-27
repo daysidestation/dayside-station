@@ -24,6 +24,7 @@
   :where(h1, p, ol) { margin: 0; padding: 0; }
 
   &__now { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  &__about { min-width: 0; }
   &__art { max-width: 100%; max-height: 520px; object-fit: contain; object-position: left center; align-self: flex-start; border-radius: 8px; margin-bottom: 44px; }
   h1 {
     margin: 0;
@@ -84,6 +85,9 @@
   // With nothing to list, what is on has the page.
   &--alone { grid-template-columns: minmax(0, 1fr); }
   &--alone h1 { font-size: 84px; max-width: 1300px; }
-  &--alone .companion-next__art { max-height: 460px; }
+  // Its picture stands beside the words, as tall as the page lets it be.
+  &--alone .companion-next__now { flex-direction: row; align-items: center; justify-content: flex-start; gap: 96px; }
+  &--alone .companion-next__art { flex: none; align-self: center; width: auto; height: 900px; max-width: 720px; max-height: 100%; margin: 0; }
+  &--alone .companion-next__about { flex: 0 1 auto; min-width: 0; }
   &--alone .companion-next__bar, &--alone .companion-next__times { width: 1000px; max-width: 100%; }
 }

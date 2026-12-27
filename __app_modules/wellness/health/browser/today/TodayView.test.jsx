@@ -1,7 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
+import { defaultLayout } from '../dashboard/defaultLayout.js';
+
+let RealVoice;
 const apiMock = vi.fn();
 const departureState = vi.hoisted(()=>({departed:false}));
 const customFoodProps = vi.hoisted(() => ({ current: null }));
@@ -34,7 +37,9 @@ vi.mock("../capture/PhotoCapture.jsx", () => ({
   ),
 }));
 vi.mock("../capture/VoiceCapture.jsx", () => ({
-  VoiceCapture: ({ onCapture, bucket }) => (
+  VoiceCapture: props => RealVoice ? <RealVoice {...props} /> : <MockVoice {...props} />,
+}));
+const MockVoice = ({ onCapture, bucket }) => (
     <><button onClick={() => onCapture('data:audio/webm;base64,zzz', bucket)}>
       {bucket ? `MockVoiceCapture-${bucket}` : 'MockVoiceCapture'}
     </button><button onClick={() => onCapture('data:audio/webm;base64,zzz', bucket, { departed:true }).catch(()=>{})}>
@@ -42,8 +47,7 @@ vi.mock("../capture/VoiceCapture.jsx", () => ({
     </button><button onClick={() => onCapture('data:audio/webm;base64,zzz', bucket, { isDeparted:()=>departureState.departed }).catch(()=>{})}>
       MockPendingVoiceCapture-{bucket}
     </button></>
-  ),
-}));
+  );
 vi.mock("../capture/BarcodeCapture.jsx", () => ({ BarcodeCapture: () => null }));
 vi.mock("../capture/CustomFoodSheet.jsx", () => ({ CustomFoodSheet: (props) => { customFoodProps.current = props; return null; } }));
 // Pin the capture-pending bucket target so the "which bucket does the
@@ -1608,4 +1612,144 @@ it('keeps an inline inspection and breakfast draft on Back and restores its trig
   expect(screen.getByRole('slider')).toHaveFocus();
   fireEvent.click(screen.getByText('Close history'));
   expect(inspect).toHaveFocus();
+});
+
+describe('custom dashboard diary', () => {
+  const [today, medical] = defaultLayout.tabs;
+  const view = (tab, owner = 'alice') => <MemoryRouter initialEntries={['/?date=2026-12-09']}>
+    <MantineProvider><TodayView tab={tab} owner={owner}
+      renderExtra={(id, tile, frame, session) => <output>{tile.type} {session.date}</output>} /></MantineProvider>
+  </MemoryRouter>;
+  const paths = fragment => apiMock.mock.calls.filter(([path]) => path.includes(fragment));
+  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-12-26T12:00:00'));
+    sessionStorage.clear();
+    resetApiResourceCache();
+    apiMock.mockReset().mockImplementation(baseApi());
+  });
+
+  it('does no diary work for medical readings and shares the selected date and range', async () => {
+    const ui = render(view(medical));
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(screen.getByText('medicalReadings 2026-12-09')).toBeVisible();
+    const tab = { id: 'recent', tiles: { a: { type: 'deficit' }, b: { type: 'deficit', days: 7 },
+      week: { type: 'week', details: ['protein'] } }, rows: [{ tiles: ['a', 'b', 'week'] }] };
+    ui.rerender(view(tab));
+    expect(screen.queryByText('Exercise · min')).toBeNull();
+    fireEvent.click(ui.container.querySelector('[data-date="2026-12-10"]'));
+    expect(ui.container.querySelector('[aria-pressed="true"]').dataset.date).toBe('2026-12-10');
+    expect(paths('/budget/range')).toHaveLength(1);
+    expect(paths('view=history')).toHaveLength(0);
+    expect(paths('health/day?')).toHaveLength(0);
+    ui.rerender(view(medical));
+    expect(screen.getByText('medicalReadings 2026-12-10')).toBeVisible();
+  });
+
+  it('returns to the selected balance period and its trigger across tabs', async () => {
+    const trends = { id: 'trends', tiles: { energy: { type: 'deficit' } }, rows: [{ tiles: ['energy'] }] };
+    function Dashboard() {
+      const navigate = useNavigate();
+      const inspecting = useLocation().pathname === '/';
+      return <main>
+        <TodayView tab={inspecting ? trends : today} owner="alice" detail={inspecting ? 'balance' : null}
+          onOpenDay={date => navigate('/food?date=' + date)}
+          renderBalanceDetail={({ period }) => <output>Breakdown {period.to}</output>} />
+        <button onClick={() => navigate(-1)}>Back</button>
+      </main>;
+    }
+    apiMock.mockImplementation(async path => path.includes('budget/range')
+      ? { days: [{ date: '2026-12-21', budget: 2000, food: 1800 }] } : baseApi()(path));
+    r(<Dashboard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Previous' }));
+    expect(screen.getByText('Breakdown 2026-12-25')).toBeVisible();
+    fireEvent.click(screen.getByText('Open day'));
+    expect(screen.getByLabelText('Add to Breakfast')).toBeVisible();
+    fireEvent.click(screen.getByText('Back'));
+    expect(await screen.findByText('Breakdown 2026-12-25')).toBeVisible();
+    expect(screen.getByRole('slider')).toHaveFocus();
+    fireEvent.click(screen.getByText('Close history'));
+    expect(screen.getByLabelText('Inspect deficit')).toHaveFocus();
+  });
+
+  it('shares one stepper on chart-only tabs and suspends hidden charts', async () => {
+    const tab = { id: 'charts', tiles: { one: { type: 'deficit' }, two: { type: 'exercise', history: 'recent' },
+      trend: { type: 'weight', collapsible: true, collapsed: true } },
+      rows: [{ tiles: ['one', 'two'] }, { tiles: ['trend'] }], phone: [{ tiles: ['one', 'two'] }, { tiles: ['trend'] }] };
+    const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 390 });
+    try {
+      render(view(tab));
+      expect(screen.getAllByLabelText('Next day')).toHaveLength(1);
+      expect(screen.queryByText('No exercise logged')).toBeNull();
+      expect(screen.getByText('Minutes · 30 days')).toBeVisible();
+      expect(paths('/workouts?')).toHaveLength(0);
+      expect(paths('health/day?')).toHaveLength(0);
+      expect(paths('/weight?')).toHaveLength(0);
+      fireEvent.click(screen.getByLabelText('Expand weight'));
+      expect(paths('/weight?')).toHaveLength(1);
+      fireEvent.click(screen.getByLabelText('Collapse weight'));
+      fireEvent.click(screen.getByLabelText('Next day'));
+      expect(paths('/weight?')).toHaveLength(1);
+    } finally { measure.mockRestore(); }
+  });
+
+  it('keeps one recorder and typed drafts through a flip and phone reflow, then restores drafts per owner', async () => {
+    const tab = { ...today, tiles: { ...today.tiles, deficit: { type: 'deficit', days: 7 },
+      meals: { type: 'mealLog', columns: 1, collapsible: true } } };
+    const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    const track = { stop: vi.fn() };
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }));
+    let resize;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    RealVoice = (await vi.importActual('../capture/VoiceCapture.jsx')).VoiceCapture;
+    vi.stubGlobal('MediaRecorder', class {
+      constructor(stream) { this.stream = stream; }
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; }
+    });
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { this.callback = callback; }
+      observe(el) {
+        if (!el.classList.contains('health-dashboard-grid')) return;
+        resize = width => this.callback([{ contentRect: { width } }]);
+        resize(1200);
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    try {
+      const ui = render(view(tab));
+      expect(screen.getByText('Deficit · 7d avg')).toBeVisible();
+      expect(ui.container.querySelector('.health-log').dataset.columns).toBe('1');
+      const breakfast = screen.getByLabelText('Add to Breakfast');
+      const dayInput = screen.getByLabelText('Log food or change this day');
+      fireEvent.change(breakfast, { target: { value: 'two eggs' } });
+      fireEvent.change(dayInput, { target: { value: 'soup' } });
+      await act(async () => fireEvent.click(screen.getByLabelText('Speak foods to Breakfast')));
+      expect(screen.getByLabelText('Collapse meal log')).toBeDisabled();
+      fireEvent.click(screen.getByLabelText('Speak foods or changes'));
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(paths('/workouts?')).toHaveLength(0);
+      fireEvent.click(screen.getByLabelText('Expand exercise'));
+      expect(paths('/workouts?')).toHaveLength(1);
+      act(() => resize(390));
+      expect(screen.getByLabelText('Add to Breakfast')).toBe(breakfast);
+      expect(screen.getByLabelText('Stop recording — Breakfast')).toBeVisible();
+      expect(track.stop).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByLabelText('Discard recording'));
+      expect(track.stop).toHaveBeenCalledOnce();
+      ui.rerender(view(medical));
+      ui.rerender(view(tab));
+      expect(screen.getByLabelText('Add to Breakfast')).toHaveValue('two eggs');
+      expect(screen.getByLabelText('Log food or change this day')).toHaveValue('soup');
+      ui.rerender(view(tab, 'bob'));
+      expect(screen.getByLabelText('Log food or change this day')).toHaveValue('');
+      expect(screen.getByLabelText('Add to Breakfast')).toHaveValue('');
+    } finally {
+      RealVoice = null;
+      vi.unstubAllGlobals();
+      if (original) Object.defineProperty(navigator, 'mediaDevices', original);
+      else delete navigator.mediaDevices;
+    }
+  });
 });

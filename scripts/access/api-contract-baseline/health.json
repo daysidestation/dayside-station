@@ -201,6 +201,7 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.health","channel":"http","operation":"POST /api/v1/health/coaching/:date","variant":"","operationId":"health.coaching.date.post"},
+      {"surfaceId":"http.health","channel":"http","operation":"PUT /api/v1/health/dashboard-layout","variant":"","operationId":"health.dashboard-layout.put"},
       {"surfaceId":"http.health","channel":"http","operation":"POST /api/v1/health/medical","variant":"","operationId":"health.medical.post"},
       {"surfaceId":"http.health","channel":"http","operation":"DELETE /api/v1/health/medical/:id","variant":"","operationId":"health.medical.id.delete"},
       {"surfaceId":"http.health","channel":"http","operation":"DELETE /api/v1/health-dashboard/:userId/:date","variant":"","operationId":"health-dashboard.userId.date.delete"}

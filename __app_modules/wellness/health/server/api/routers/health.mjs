@@ -216,9 +216,8 @@ export function createHealthRouter(config) {
    * With one adult and no session the answer is unchanged, which is what makes
    * this safe to land ahead of anyone actually logging in.
    */
-  const getDefaultUsername = (req = null) => (
-    req?.personal?.storageKey || req?.user?.sub || healthOperations.defaultUsername()
-  );
+  const signedIn = (req = null) => req?.personal?.storageKey || req?.user?.sub || null;
+  const getDefaultUsername = (req = null) => signedIn(req) || healthOperations.defaultUsername();
 
   /**
    * Get today's date in YYYY-MM-DD format
@@ -229,7 +228,14 @@ export function createHealthRouter(config) {
   const runNutritionOperation = (userId, id, payload, action) => healthOperations.runNutritionOperation
     ? healthOperations.runNutritionOperation(userId, id, payload, action) : action();
 
-  router.get('/context', (req, res) => res.json(healthOperations.context(getDefaultUsername(req))));
+  router.put('/dashboard-layout', (req, res) => {
+    // A layout belongs to one person, so nobody stands in for a caller who is not signed in.
+    const username = signedIn(req);
+    if (!username) return res.status(401).json({ error: 'Authentication required' });
+    return res.json(healthOperations.saveDashboardRequest(username, req.body));
+  });
+
+  router.get('/context', (req, res) => res.json(healthOperations.dashboardContext(signedIn(req))));
 
   router.post('/nutrition/receipts/reconcile', asyncHandler(async (req, res) => {
     const publisher = config.receiptPublisherProvider?.();
@@ -657,7 +663,7 @@ export function createHealthRouter(config) {
    * the UI shows an empty-state message.
    */
   router.get('/coaching/schema', asyncHandler(async (req, res) => {
-    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username ?? req.user?.sub);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }
@@ -688,7 +694,7 @@ export function createHealthRouter(config) {
    * SetDailyCoachingUseCase, which handles validation.
    */
   router.post('/coaching/:date', asyncHandler(async (req, res) => {
-    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username);
+    const username = req.personal?.storageKey ?? healthOperations.coachingUsername(req.query.username ?? req.user?.sub);
     if (!username) {
       return res.status(400).json({ error: 'username required' });
     }
@@ -2009,7 +2015,7 @@ export function createHealthRouter(config) {
   router.use((err, req, res, next) => {
     if ([400, 404, 409, 422, 503].includes(err.status)) {
       logger.warn?.('health.command.rejected', { code: err.code, status: err.status, url: req.url });
-      return res.status(err.status).json({ error: err.message, code: err.code });
+      return res.status(err.status).json({ error: err.message, code: err.code, issues: err.issues });
     }
     logger.error?.('health.router.error', {
       error: err.message,

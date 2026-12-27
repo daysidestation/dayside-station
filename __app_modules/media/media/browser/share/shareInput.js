@@ -1,6 +1,7 @@
 import { findLink } from '../search/link/screenSender.js';
 
 const invalid = { kind: 'invalid' };
+const tooLong = { kind: 'invalid', problem: 'This is too long to share. Paste a shorter link or note.' };
 
 // Every entry point yields an inert proposal. No destination or command from
 // the caller is trusted. The whole text is read before any preview.
@@ -18,13 +19,16 @@ function mapped({ play = [], name = '', cover = '', author = '', length = '', mi
 export function shareProposal({ url = '', text = '', title = '', ...rest }) {
   const words = [...new Set([title, text, url].map(s => s.trim()).filter(Boolean))].join('\n');
   if (!words) return { kind: 'empty' };
-  if (words.length > 16384) return invalid;
+  if (words.length > 16384) return tooLong;
   const found = findLink({ url, text, words });
   if (!found) return { kind: 'text', text: words };
   if (found.problem) return { kind: 'unsupported', problem: found.problem };
   try {
     const parsed = new URL(found.url);
-    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || found.url.length > 2048) return invalid;
+    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return invalid;
+    if (found.url.length > 2048) return tooLong;
+    // Sharing a share means what it shares: a tab that shows Dispatch must not be wrapped in another one.
+    if (parsed.origin === globalThis.location?.origin && parsed.pathname === '/share' && parsed.hash) return readShare(parsed.href);
     const sent = mapped(rest);
     return { kind: 'link', url: parsed.href, text: words, ...(title.trim() && { title: title.trim() }), ...(sent && { sent }) };
   } catch { return invalid; }

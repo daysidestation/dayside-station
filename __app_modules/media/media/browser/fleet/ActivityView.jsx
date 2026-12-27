@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
-import { isScreenItself } from '../../../../../shared/contracts/device-activity/registry.mjs';
+import { isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { currentAt, progressText } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
 import { activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 
@@ -57,7 +57,7 @@ function Details({ entry, readAt }) {
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
   const progress = progressOf(entry);
   const playback = entry.schema === 'media.playback' && entry.version === 1;
-  const picture = entry.primary ? p.currentItem?.thumbnail : null;
+  const picture = entry.primary ? pictureOf(entry) : null;
   return <>
     {picture && <img className="fleet-card-thumb" src={normalizeImageUrl(picture)} alt="" loading="lazy" />}
     <Moving progress={progress} readAt={readAt}>{at => <>

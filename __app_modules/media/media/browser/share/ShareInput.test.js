@@ -1,5 +1,7 @@
 import { shareHref } from './shareLocation.js';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+afterEach(() => vi.unstubAllGlobals());
 import { readShare } from './shareInput.js';
 
 const read = suffix => readShare('https://house.test/share' + suffix);
@@ -24,4 +26,14 @@ it('a mapped share survives a reload: what it writes in the address reads back t
   const read = readShare(href);
   expect(read.sent).toEqual({ play: ['immich:1', 'url:https://p.example/f.mp4'], details: { title: 'Beach & sea', length: '1:02' } });
   expect(readShare('https://dayside.example' + shareHref(read))).toEqual(read);
+});
+
+it('sharing the share page shares what it shows, however often', () => {
+  vi.stubGlobal('location', new URL('https://house.test/share'));
+  let address = location.origin + '/share#url=' + encodeURIComponent(video) + '&title=Song';
+  for (let i = 0; i < 20; i++) {
+    const again = readShare(location.origin + '/share#url=' + encodeURIComponent(address) + '&title=Dayside%20Dispatch');
+    expect(again).toMatchObject({ kind: 'link', url: video, title: 'Song' });
+    address = location.origin + shareHref(again);
+  }
 });

@@ -12,6 +12,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { hashPassword } from '#system/auth/password.mjs';
 import yaml from 'js-yaml';
+import { atHome } from '../../../_lib/atHome.mjs';
 import { install, withServer } from '../../../../scripts/access/preflight/install.mjs';
 import { setBrowserPolicy, setWarningMode } from '../../../../tools/cli/iam-rollout.mjs';
 
@@ -67,7 +68,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   };
   const key = await issue('content-filter-worker');
   const operator = await issue('device-operator');
-  const atStation = { origin: 'https://' + host, 'x-forwarded-proto': 'https' };
+  const atStation = { origin: 'https://' + host, ...atHome };
   writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n'
     + '  pocket: {type: phone, fleet: true, content_control: {provider: phone-inbox}}\n');
   const token = 'pocket-token-' + 'q'.repeat(24);
@@ -138,6 +139,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect(JSON.parse(permitted.raw).state).toBe('unsupported');
     }
     for (const path of ['/home/weather', '/health/day']) expect((await call(path, screen)).status, path).toBeLessThan(400);
+    // A proxy that does not say for whom it asks: the visitor counts as outside, a screen's own proof is no sign-in.
+    const { 'x-forwarded-for': _chain, 'x-real-ip': _visitor, ...unnamed } = page;
+    expect((await call('/health/day', { ...screen, headers: unnamed })).status).toBe(401);
     // Its owner, signed in on it, is judged as themselves.
     expect((await call('/home/events', { headers: page, cookie: screen.cookie + '; ' + cookie })).status).toBeLessThan(400);
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });

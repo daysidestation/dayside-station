@@ -1,3 +1,4 @@
+import { useMealDrafts, useMealField } from "./useMealDrafts.js";
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
 import { FoodOperationStatus } from "../operations/FoodOperationStatus.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ const kcal = (rows) => Math.round(sumCounted(rows, 'calories'));
 function Section({
   label, rows, active, renderAddRow = null, onRowTap, onConfirm, onRequestDelete, headerAction, coldLoading, pending,
   measuredByUuid, addedIds = null, kcalScale = null, date, bucket, onVoiceCapture, onTextCapture, onChanged, captureTasks = [], externalClarification, onClearClarification,
-  fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
+  mealDrafts, fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
 }) {
   const [localClarification, setClarification] = useState(null);
   const clarification = externalClarification === undefined ? localClarification : externalClarification;
@@ -124,12 +125,13 @@ function Section({
     });
   };
 
-  return (
-    <section className={['health-meal', drop.dragging && 'health-meal--drop-candidate', drop.over && 'health-meal--drop-over'].filter(Boolean).join(' ')}
-      ref={node => { sectionRef.current = node; drop.ref(node); }}>
+  const renderHeader = tools => (
       <header ref={mealDrag.ref} {...mealDrag.handlers}
         className={['health-meal__header', mealDrag.draggable && 'health-meal__header--draggable', mealDrag.dragging && 'health-meal__header--dragging'].filter(Boolean).join(' ')}>
-        <h4 className="health-meal__label">{label}</h4>
+        <div className="health-meal__heading">
+          <h4 className="health-meal__label">{label}</h4>
+          {tools}
+        </div>
         {rows.length ? <MacroBadges rows={rows} className="health-meal__macros" showLabels /> : null}
         <span className="health-meal__header-right">
           {awaitingEntries
@@ -143,10 +145,16 @@ function Section({
             ? <MealFastToggle date={date} bucket={bucket} label={label} fasted={fasted} onChanged={onFastChanged} /> : null}
         </span>
       </header>
-      {bucket && rows.length && onChanged ? <MealFoodControls date={date} bucket={bucket} rows={rows} selectedIds={selectedIds} selecting={selecting}
-        extraActions={headerAction}
+  );
+
+  return (
+    <section className={['health-meal', drop.dragging && 'health-meal--drop-candidate', drop.over && 'health-meal--drop-over'].filter(Boolean).join(' ')}
+      ref={node => { sectionRef.current = node; drop.ref(node); }}>
+
+      {bucket && rows.length && onChanged ? <MealFoodControls mealDrafts={mealDrafts} date={date} bucket={bucket} rows={rows} selectedIds={selectedIds} selecting={selecting}
+        renderHeader={renderHeader} extraActions={headerAction}
         onSelectionMode={on => onSelectionMode(on, sectionRef.current)}
-        onChanged={result=>{onMealCommandDone(selectedIds);onChanged(result);}}/> : null}
+        onChanged={result=>{onMealCommandDone(selectedIds);onChanged(result);}}/> : renderHeader(null)}
       {clarification ? <div className="health-meal-command-panel"><span>{clarification.question}</span>
         <div className="health-meal-command-actions">{clarification.choices.map(choice=><Button key={choice.id} size="compact-xs" disabled={clarifying} onClick={async()=>{
           setClarifying(true);setClarifyError(null);
@@ -281,31 +289,24 @@ function DaySelectionBar({ barRef, byBucket, date, selection, moving, setMoving,
 }
 
 export function LogTable({
-  byBucket, date, active = true, onRowTap, onConfirm, onRequestDelete,
+  mealDrafts: sharedDrafts, byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
   bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
   renderAddRow = null, addedIds = null, onMoveEntry = null, onMoveMeal = null, onMoveToDay = null,
   fastedMeals = [], onMealFastChanged = null, onNotice = null, hiddenIds = NO_IDS,
 }) {
   // "Select foods" spans the viewed day's meals and ends with that day.
-  const [selecting, setSelecting] = useState(false);
+  const localDrafts = useMealDrafts(date);
+  const mealDrafts = sharedDrafts ?? localDrafts;
+  const [selecting, setSelecting] = useMealField(mealDrafts, 'selecting', false);
   const mainRef = useAppMainRef();
-  const [selection, setSelectionState] = useState([]);
+  const [selection, setSelection] = useMealField(mealDrafts, 'selection', []);
   const [moving, setMoving] = useState(false);
   const logRef = useRef(null);
   const frameRef = useRef(null);
   const barRef = useRef(null);
   const viewedDate = useRef(date);
   viewedDate.current = date;
-  // The ref is the current selection, so a command finishing can read what was
-  // ticked while it ran.
-  const latestSelection = useRef(selection);
-  const setSelection = change => {
-    const next = typeof change === 'function' ? change(latestSelection.current) : change;
-    latestSelection.current = next;
-    setSelectionState(next);
-    return next;
-  };
   // The bar sits above the log, so opening it takes height and closing gives it
   // back. The scroller absorbs the difference and the foods stay put. This code is
   // the only thing correcting the position: the browser's scroll anchoring would
@@ -392,7 +393,7 @@ export function LogTable({
     if (target === log) log.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
   }, [selecting]);
-  useEffect(() => { closing.current = null; setSelecting(false); setSelection([]); }, [date]);
+  useEffect(() => { closing.current = null; }, [date]);
   // Ticks follow the day's foods. A move hides its rows until it settles, and they
   // return if it fails, so nothing is forgotten while one is running, whichever
   // control started it (`hiddenIds` covers moves from outside the selection bar).
@@ -446,7 +447,7 @@ export function LogTable({
     const rows = byBucket.get(b.id) || [];
     return (
       <div key={`${date}:${b.id}`}>
-        <Section label={b.label} rows={rows} date={date} bucket={b.id} active={active}
+        <Section mealDrafts={mealDrafts} label={b.label} rows={rows} date={date} bucket={b.id} active={active}
           onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture} onChanged={onMealChanged}
           externalClarification={clarifications === undefined ? undefined : clarifications.get(`${date}:${b.id}`) || null}
           onClearClarification={()=>onClearClarification?.(`${date}:${b.id}`)}
@@ -465,7 +466,7 @@ export function LogTable({
   const log = <div className="health-log-frame" ref={frameRef}>
     {selecting ? <DaySelectionBar barRef={barRef} byBucket={byBucket} date={date} selection={selection} moving={moving} setMoving={setMoving}
       onMoveToDay={onMoveToDay} onMoveMeal={onMoveMeal} onDone={selectionMoved} onNotice={onNotice} /> : null}
-    <div className="health-log" ref={logRef}>
+    <div className="health-log" data-columns={columns} ref={logRef}>
       {[EARLY_COLUMN, LATE_COLUMN].map((ids, index) => (
         <div key={index} className="health-log__column">
           {ids.map(id => BUCKETS.find(b => b.id === id)).map(renderBucket)}

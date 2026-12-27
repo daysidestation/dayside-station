@@ -1,3 +1,4 @@
+@use "sass:meta";
 @use "./healthDesign" as health;
 @use "../../../../frontend/src/styles/breakpoints" as bp;
 @use "./progress/DailyBalanceChart";
@@ -593,7 +594,7 @@
 }
 .health-log { display: grid; gap: 0.5rem 1rem; align-items: start; }
 @media (min-width: bp.$bp-lg) {
-  .health-log { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .health-log:not([data-columns="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 // Lunch heads the early column and Dinner the late one on every day, so the
 // two meals keep their places whether or not either has food yet.
@@ -698,123 +699,8 @@
   &__manual-input { flex: 1; min-width: 0; }
 }
 
-// The quick scanner (QuickScanSession): one row of dark pills over the camera,
-// a bracketed scan box, one card per scan, and Done as the only filled color.
-// Green is the scanner's one color, for actions and active states; text is white.
-// The app's blue accent and Mantine's blue primary are swapped for green here, so
-// focus rings, loaders and menus inside the scanner follow.
-.health-quickscan, .health-quickscan__bar, .health-quickscan__bottom, .health-quickscan__close {
-  --ds-accent: var(--ds-success);
-  --mantine-primary-color-filled: var(--ds-success);
-  --mantine-primary-color-filled-hover: var(--ds-success);
-  --mantine-primary-color-light-color: var(--ds-success);
-}
-.health-quickscan {
-  position: absolute; inset: 0; overflow: hidden;
-  background: #12211b; /* data-color: camera stage */
-
-  &__box {
-    position: absolute; left: 8%; right: 8%; top: 50%; transform: translateY(-50%);
-    height: min(22vw, 22dvh); border-radius: 10px; pointer-events: none;
-    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.4); /* data-color: dim outside the box */
-  }
-  // Corner brackets, not a full border: the camera shows through the edges.
-  &__corner {
-    position: absolute; width: 1.5rem; height: 1.5rem;
-    border: 0 solid white; /* data-color: on camera */
-    &--tl { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 10px; }
-    &--tr { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 10px; }
-    &--bl { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 10px; }
-    &--br { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 10px; }
-  }
-  // Inside the corners, never past them.
-  &__line { position: absolute; left: 1rem; right: 1rem; top: 50%; height: 2px; border-radius: 1px; background: var(--ds-success); }
-  &__hint {
-    position: absolute; left: 50%; transform: translateX(-50%);
-    top: calc(50% + min(11vw, 11dvh) + 1rem);
-    max-width: calc(100% - 2rem); box-sizing: border-box; padding: 0.4rem 0.9rem; border-radius: 999px;
-    background: rgba(0, 0, 0, 0.67); color: white; /* data-color: scrim chip on camera */
-    font-size: 0.85rem; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-
-  // The top row: meal on the left; Light, Lens and Close on the right.
-  &__bar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  &__bar-end { display: flex; gap: 0.5rem; }
-  &__pill, &__bar &__meal-input, .ds-sheet__header &__close {
-    min-width: 44px; min-height: 44px; height: 44px; box-sizing: border-box;
-    padding: 0 0.9rem; border: 0; border-radius: 999px;
-    background: rgba(0, 0, 0, 0.67); color: white; /* data-color: scrim chip on camera */
-    font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
-    &:focus-visible { outline: 2px solid var(--ds-success); outline-offset: 2px; }
-  }
-  &__pill[aria-pressed='true'] { color: var(--ds-success); box-shadow: inset 0 0 0 2px var(--ds-success); }
-  .ds-sheet__header &__close { width: 44px; padding: 0; }
-  &__bar &__meal-input { padding-right: 2rem; }
-  &__bar &__meal-chevron { color: white; pointer-events: none; } /* data-color: on camera */
-
-  // The cards and Done, at the bottom.
-  &__bottom {
-    position: absolute; left: 0; right: 0; bottom: max(1rem, env(safe-area-inset-bottom));
-    display: grid; gap: 0.5rem; padding: 0 1rem; color: white; /* data-color: on camera */
-  }
-  &__card {
-    display: flex; align-items: center; gap: 0.75rem; min-height: 44px; box-sizing: border-box;
-    padding: 0.5rem 0.5rem 0.5rem 1rem; border-radius: 16px;
-    background: rgba(0, 0, 0, 0.8); /* data-color: scrim card on camera */
-  }
-  &__card--logged { border-left: 3px solid var(--ds-success); }
-  &__card-text { flex: 1; min-width: 0; display: grid; gap: 0.1rem; }
-  &__card-name, &__card-line { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &__card-detail { font-size: 0.85rem; }
-  &__card-note { font-size: 0.8rem; opacity: 0.8; }
-  &__place {
-    color: inherit; font: inherit; min-height: 32px;
-    text-decoration: underline dotted; text-underline-offset: 3px;
-    &::after { content: ' ▾'; }
-    &:focus-visible { outline: 2px solid var(--ds-success); outline-offset: 2px; border-radius: 4px; }
-  }
-  &__undo {
-    --button-color: var(--ds-success);
-    --button-hover: rgba(255, 255, 255, 0.1); /* data-color: hover on camera */
-    min-height: 44px; font-weight: 700;
-  }
-  &__denied { text-align: center; text-shadow: 0 1px 6px black; } /* data-color: legibility shade */
-  &__done { --button-bg: var(--ds-success); --button-hover: var(--ds-success); --button-color: var(--ds-surface); font-weight: 700; } /* data-color: on accent */
-  &__outline { --button-bd: 1px solid white; --button-bg: transparent; --button-color: white; } /* data-color: on camera */
-}
-
-.health-meal {
-  // Track 8 holds BOTH row controls (confirm ✓ and delete ✕). It was 44px for
-  // one; two real tap targets need the room. The meal header reads the same
-  // variable, so widening here keeps its add button aligned with the column
-  // rather than drifting off it — which is the whole reason these three grids
-  // share one track list (see layout.contract.test.js).
-  --health-meal-tracks: 20px minmax(0, 1fr) 2rem 2rem 2rem 4.5rem 3.8rem 62px;
-  margin-top: 0.4rem;
-  &__header { display: grid; grid-template-columns: var(--health-meal-tracks); gap: 0.2rem; align-items: center; border-bottom: 1px solid var(--health-rule, var(--ds-border)); min-height: 28px; }
-  &__header &__add { width: 44px; text-align: center; font-size: 1.25rem; }
-  // Keep the subtotal and secondary actions aligned without overflowing.
-  &__header-right { grid-column: 6 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.15rem 0.3rem; }
-  &__label { grid-column: 1 / 3; margin: 0; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ds-text-mid); }
-  // Must never wrap mid-value ("230" / "kcal" landing on separate lines) —
-  // that's the narrow-width regression this rule guards against. The
-  // header-right cluster wraps around it instead; see that rule above.
-  &__kcal { font-size: 0.78rem; color: var(--ds-text-mid); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  // A meal declared skipped (coach information): quiet, never a warning.
-  &__fasted-note { font-size: 0.68rem; color: var(--ds-text-low); white-space: nowrap; }
-  &__fast-error { font-size: 0.7rem; color: var(--ds-danger); }
-  // The ⊘ skip toggle: faint until used; accent once the meal is marked skipped.
-  &__skip { color: var(--ds-text-low); &:hover { color: var(--ds-text-mid); } }
-  &__skip--on { color: var(--ds-accent); }
-  &__macros { grid-column: 3 / 6; }
-  &__add { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0.28rem 0.2rem; color: var(--ds-text-mid); font-size: 0.8rem; border-radius: 6px;
-    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; } }
-
-  // Per-meal mic/camera/barcode trio (Task 4.2) — the prime-directive
-  // affordance: capture directly on the meal it targets, no scrolling to
-  // a footer and no relying on the clock to guess which bucket it lands in.
-  &__capture { display: flex; align-items: center; gap: 0.15rem; }
-}
+// The quick scanner, loaded here so its rules keep their place in the cascade.
+@include meta.load-css("./capture/QuickScan");
 
 // Shared by VoiceCapture/PhotoCapture (only when rendered with a
 // `mealLabel`, i.e. from a meal-row header — the footer's global instances
@@ -1057,6 +943,62 @@
   .health-today-overview { background: var(--health-panel); border-radius: var(--ds-control-compact-radius); }
 }
 
+// A grid tile owns its coordinates. Its instrument only sizes its contents.
+.health-dashboard-grid {
+  container-name: health-dashboard;
+  .health-diary-overview__trend {
+    width: 100%;
+    border-inline-start: 0;
+  }
+  .health-weekstrip { min-width: 0; padding-inline: .5rem; }
+  .health-date-row .ds-datestepper__label { inline-size: auto; }
+  .health-workouts, .health-daily-budget { padding-inline: .75rem; }
+  .health-daily-budget { padding-block: .35rem; }
+  .health-equation { border-bottom: 0; }
+  [data-compact="true"] .health-exercise-trend {
+    padding-inline: .35rem;
+    &__bars { height: health.$compact-chart-height; gap: 1px; }
+    &__caption { display: grid; }
+    &__dates { flex-wrap: wrap; gap: .25rem; }
+  }
+  @container health-dashboard (min-width: 960px) {
+    .health-diary-overview__trend { padding: .55rem .85rem; }
+    [data-metric="balance"] .health-trend-plot { height: 12.45rem; }
+    .health-weekstrip { padding: .5rem .65rem; }
+    .health-weekstrip__key { display: none; }
+    .health-weekstrip__cell { padding-inline: 1px; }
+    .health-daily-budget { min-height: 15.75rem; }
+    .health-exercise-trend__bars { height: 3.25rem; }
+  }
+  @container health-dashboard (max-width: 1199px) {
+    .health-log { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+.health-dashboard-grid, .health-today-overview {
+  .health-activity-history { padding-top: .35rem; font-size: .8rem; color: var(--health-label);
+    strong { font-size: 1.05rem; color: var(--health-figure); }
+    .health-trend-heading, .health-trend-note { display: flex; justify-content: space-between; }
+    .health-trend-note { color: var(--health-meta); font-size: .75rem; }
+    .health-trend-plot, .health-diary-chart { height: health.$chart-height; }
+  }
+}
+
+@media (min-width: 960px) {
+  .health-dashboard-grid, .health-today-overview {
+    .health-weekstrip__stats {
+      display: grid; gap: .25rem; font-size: .72rem; color: var(--health-label);
+      font-variant-numeric: tabular-nums;
+      > div > div:first-child {
+        display: flex; justify-content: space-between; border-top: 1px solid var(--health-rule);
+        padding-top: .15rem; color: var(--health-meta);
+      }
+      > div > div:last-child { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+      [data-selected=true] { color: var(--ds-accent); font-weight: 600; }
+    }
+  }
+}
+
 // The two history columns share their row boundaries with the selected day.
 @media (min-width: 960px) {
   .health-today-overview {
@@ -1083,16 +1025,6 @@
     }
     .health-weekstrip__key { display: none; }
     .health-weekstrip__cell { padding-inline: 1px; }
-    .health-weekstrip__stats {
-      display: grid; gap: .25rem; font-size: .72rem; color: var(--health-label);
-      font-variant-numeric: tabular-nums;
-      > div > div:first-child {
-        display: flex; justify-content: space-between; border-top: 1px solid var(--health-rule);
-        padding-top: .15rem; color: var(--health-meta);
-      }
-      > div > div:last-child { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
-      [data-selected=true] { color: var(--ds-accent); font-weight: 600; }
-    }
     .health-trend-rail {
       grid-area: rail; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       border-top: 1px solid var(--health-seam);
@@ -1113,12 +1045,6 @@
       &:hover, &:focus-visible { border-color: var(--ds-accent); background: var(--ds-surface-alt); }
     }
     [data-metric="weight"] { width: 100%; }
-    .health-activity-history { padding-top: .35rem; font-size: .8rem; color: var(--health-label);
-      strong { font-size: 1.05rem; color: var(--health-figure); }
-      .health-trend-heading, .health-trend-note { display: flex; justify-content: space-between; }
-      .health-trend-note { color: var(--health-meta); font-size: .75rem; }
-      .health-trend-plot, .health-diary-chart { height: health.$chart-height; }
-    }
     .health-daily-budget, .health-workouts {
       padding-inline: 1rem .85rem;
       border-inline-start: 1px solid var(--health-seam);

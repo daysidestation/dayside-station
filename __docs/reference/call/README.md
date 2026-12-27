@@ -122,10 +122,14 @@ the same lease, credentials and signalling as a call, one way, reserved with `ki
   shows the picture in the `screen-view` app (`browser/screen/ScreenView.jsx`).
 - The screen is opened with `display=app:screen-view/<deviceId>`, which any page of the screen framework answers.
   `GET /api/v1/device` marks those devices with `capabilities.screen`, and only they are offered.
-- The TV's volume is not held.
+- The TV's volume is left alone: not held, and opening the view sets no default level (`keepVolume` in the load).
+- The picture is sent at up to 1920×1080. A busy computer sends fewer pictures a second, never smaller ones, so text stays
+  readable.
 - The screen reports `media-verified` at its first picture, because a page that sits still sends almost nothing after it.
 - One lease per screen still holds: a call and a shared screen cannot be on the same one. At the end the screen gets back
   what the lease recorded, by the rules above.
+- A station restart does not interrupt the picture. The screen also hears the computer close the connection, without the
+  station, and goes back to its page a few seconds later.
 - The connection is rebuilt once when it fails, then the share ends and says so.
 
 There is no relay, so both ends must be on the home network. Follow one share with

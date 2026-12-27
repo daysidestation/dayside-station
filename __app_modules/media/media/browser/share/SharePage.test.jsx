@@ -68,7 +68,7 @@ it('says when a link was refused, and records nothing', async () => {
   playLinkOn.mockResolvedValue({ ok: false });
   mount({ url });
   fireEvent.click(await screen.findByText('Living Room TV'));
-  await screen.findByText(/could not be played/);
+  await screen.findByText(/did not start this/);
   expect(onSent).not.toHaveBeenCalled();
 });
 
@@ -261,11 +261,23 @@ it('keeps a link share in the address, follows back/forward, and lists recent sh
   const href = 'http://localhost/share#url=' + encodeURIComponent(url);
   render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} destinations={destinations} /></MemoryRouter></MantineProvider>);
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
+  // History waits where a share starts; beside one it would only compete with it.
+  expect(screen.queryByLabelText('Share again: Old one')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Share something else' }));
   fireEvent.click(await screen.findByLabelText('Share again: Old one'));
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://video.example/old')));
-  fireEvent.click(screen.getByText('Clear'));
+  fireEvent.click(screen.getByRole('button', { name: 'Share something else' }));
   await waitFor(() => expect(location.hash).toBe(''));
   expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
+});
+
+it('says what is wrong with a link, and the right one can be pasted there', async () => {
+  const href = 'http://localhost/share#url=' + encodeURIComponent('https://video.example/' + 'a'.repeat(2100));
+  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} destinations={destinations} /></MemoryRouter></MantineProvider>);
+  expect(screen.getByRole('alert').textContent).toBe('This is too long to share. Paste a shorter link or note.');
+  fireEvent.paste(screen.getByLabelText('Link or text'), { clipboardData: { getData: () => url } });
+  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('looks a link up once while the household\'s screens are still arriving', async () => {
@@ -323,4 +335,23 @@ it('offers the screens before a slow cover, then shows it', async () => {
     await vi.advanceTimersByTimeAsync(4100);
     await waitFor(() => expect(container.querySelector('img')?.src).toBe('https://a.example/c.jpg'));
   } finally { vi.useRealTimers(); }
+});
+
+it('puts removed history back', async () => {
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old', title: 'Old one', at: Date.now() }]));
+  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => 'http://localhost/share'} destinations={destinations} /></MemoryRouter></MantineProvider>);
+  for (const press of [() => screen.getByText('Clear all'), () => screen.getByLabelText('Remove Old one from history')]) {
+    fireEvent.click(press());
+    expect(screen.queryByLabelText('Share again: Old one')).toBeNull();
+    fireEvent.click(screen.getByText('Undo'));
+    expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('dayside.share.history'))).toHaveLength(1);
+  }
+});
+
+it('says why a link that plays nowhere opens as a note', async () => {
+  describeShare.mockResolvedValueOnce(null);
+  mount({ url });
+  await screen.findByText('Nothing at this link plays on a screen. You can keep it here instead.');
+  expect(await screen.findByLabelText('Note text')).toBeTruthy();
 });

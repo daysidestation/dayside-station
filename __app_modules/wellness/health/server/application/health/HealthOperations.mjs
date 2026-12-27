@@ -1,3 +1,5 @@
+import { validateDashboard } from '../../../portable/contracts/health/dashboard.mjs';
+import { resolveDashboard } from './dashboardConfig.mjs';
 import { exerciseTimeline } from './exerciseTimeline.mjs';
 import { weightTimeline } from './weightTimeline.mjs';
 import { MealFoodCommands } from "./MealFoodCommands.mjs";
@@ -110,6 +112,42 @@ export class HealthOperations {
       // The unit the household reads body mass in. Stored values stay in pounds.
       units: { mass: massUnit(this.massUnit()) },
     };
+  }
+
+  saveDashboardRequest(userId, body) {
+    if (!body || Object.keys(body).length !== 2 || !Object.hasOwn(body, 'expectedRevision') ||
+        !Object.hasOwn(body, 'layout')) {
+      throw Object.assign(new Error('Invalid dashboard request'), { status: 400 });
+    }
+    return this.saveDashboard(userId, body.expectedRevision, body.layout);
+  }
+
+  saveDashboard(userId, expectedRevision, layout) {
+    if (typeof expectedRevision !== 'string' || !/^(absent|[a-f0-9]{64})$/.test(expectedRevision) ||
+        layout === undefined) {
+      throw Object.assign(new Error('Invalid dashboard request'), { status: 400 });
+    }
+    if (layout !== null) {
+      const result = validateDashboard(layout);
+      if (!result.ok) {
+        throw Object.assign(new Error('Invalid dashboard layout'), { status: 422, issues: result.issues });
+      }
+    }
+    const doc = layout ?? { version: 1, useDefault: true };
+    return this.healthData.replaceDashboard(userId, expectedRevision, doc, resolveDashboard);
+  }
+
+  /** @param {string|null} userId the signed-in person; absent, the layout is the default, never the head's own */
+  dashboardContext(userId) {
+    const context = this.context(userId);
+    if (!userId) return { ...context, dashboard: { layout: null, revision: 'absent', status: 'default' } };
+    let entry;
+    try {
+      entry = this.healthData.loadDashboard(context.userId);
+    } catch {
+      return { ...context, dashboard: { layout: null, revision: null, status: 'unavailable' } };
+    }
+    return { ...context, dashboard: resolveDashboard(entry) };
   }
 
   coachingUsername(requestedUsername) {

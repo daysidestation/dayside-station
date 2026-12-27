@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { atHome } from '../../../tests/_lib/atHome.mjs';
 import { sessionWorkload } from './parity.mjs';
 import { once } from 'node:events';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ function call(path, cookie, body, host = 'default.test') {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port: 23114, path: '/api/v1/' + path,
       method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(5000),
-      headers: { host, origin: 'https://' + host, 'x-forwarded-proto': 'https',
+      headers: { host, origin: 'https://' + host, ...atHome,
         'content-type': 'application/json', ...(cookie && { cookie }) },
     }, res => {
       let text = '';

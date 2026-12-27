@@ -1,3 +1,4 @@
+import { useMealDrafts } from "./useMealDrafts.js";
 import { render,screen,fireEvent,waitFor,cleanup,act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { afterEach,describe,it,expect,vi } from 'vitest';
@@ -464,4 +465,40 @@ it('foods being picked open no preview card',()=>{
  expect(document.querySelector('.health-row-preview__card')).toBeNull();
  fireEvent.pointerEnter(container.querySelector('.health-row-name'),{pointerType:'mouse',clientX:5,clientY:5});
  expect(document.querySelector('.health-row-preview__card')).toBeNull();
+});
+
+it('places labeled meal action icons beside the heading and keeps workflows out of the header', () => {
+  renderLog({ byBucket: new Map([['evening', [...rows, {kind:'group',uuid:'dish',name:'Soup',mealTime:'evening'}]]]) });
+  const header = screen.getByText('Dinner', {selector:'h4'}).closest('header');
+  for (const name of ['Select foods', 'Suggest groups', 'Edit groups']) {
+    const action = screen.getByRole('button', {name});
+    expect(header.contains(action)).toBe(true);
+    expect(action.querySelector('svg')).toBeTruthy();
+  }
+  fireEvent.click(screen.getByRole('button', {name:'Edit groups'}));
+  expect(header.parentElement.querySelector('.health-meal-command-panel')).toBeTruthy();
+  expect(header.querySelector('.health-meal-command-panel')).toBeNull();
+});
+
+it('keeps a dish draft and ticks while the meal tile is unmounted, then clears both on date change', () => {
+  function Diary({ visible, date }) {
+    const drafts = useMealDrafts(date);
+    return visible && <LogTable date={date} mealDrafts={drafts} byBucket={buckets} onMealChanged={() => {}} />;
+  }
+  const view = (visible, date = '2026-09-06') => <MantineProvider><Diary visible={visible} date={date} /></MantineProvider>;
+  const { rerender } = render(view(true));
+  startSelecting();
+  tick('Beef broth');
+  tick('Tomatoes');
+  fireEvent.click(screen.getByRole('button', { name: 'Group selected foods' }));
+  fireEvent.change(screen.getByLabelText('Dish name'), { target: { value: 'Tomato soup' } });
+  rerender(view(false));
+  rerender(view(true));
+  expect(screen.getByLabelText('Dish name').value).toBe('Tomato soup');
+  expect(box('Beef broth').checked).toBe(true);
+  expect(box('Tomatoes').checked).toBe(true);
+  rerender(view(false, '2026-09-07'));
+  rerender(view(true));
+  expect(screen.queryByLabelText('Dish name')).toBeNull();
+  expect(box('Tomatoes')).toBeNull();
 });

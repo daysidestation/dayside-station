@@ -26,6 +26,12 @@ export function forgetShare(url) {
   return next;
 }
 
+/** Puts back what was just removed. */
+export function restoreHistory(list) {
+  try { storage()?.setItem(KEY, JSON.stringify(list)); } catch { /* ignore */ }
+  return list;
+}
+
 export function clearHistory() {
   try { storage()?.removeItem(KEY); } catch { /* ignore */ }
   return [];

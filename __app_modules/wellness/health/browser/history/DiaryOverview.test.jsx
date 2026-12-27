@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { HealthDisplayPreferencesProvider } from '../display/HealthDisplayPreferences.jsx';
 import { useHistory } from './useHistory.js';
-import { DiaryOverview } from './DiaryOverview.jsx';
+import { DeficitTrend, DiaryOverview, WeightTrend } from './DiaryOverview.jsx';
 
 vi.mock('./DiaryCharts.jsx', () => ({
   default: ({ rows, unit }) => <span data-deficits={unit ? undefined : JSON.stringify(rows.map(row => row.deficit))} data-testid={unit ? 'measurement' : 'balance'}>
@@ -80,4 +80,28 @@ it('shows a negative surplus from the selected day slope independently of the lo
   expect(await screen.findByText('−210 kcal/day')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Inspect weight' })).toHaveTextContent('Est. surplus');
   expect(await screen.findByText('+600 kcal/day')).toBeVisible();
+});
+
+it('shows the configured deficit window independently of weight and week', async () => {
+  const day = { date: '2026-12-25', complete: true, maintenance: 2000, exercise: 0, food: 2200, range: { floor: 1400, top: 1800 } };
+  const recent = { days: [day], byDate: new Map([[day.date, day]]) };
+  render(<MantineProvider><DeficitTrend recent={recent} days={7} date="2026-12-26" today="2026-12-26" /></MantineProvider>);
+  expect(await screen.findByTestId('balance')).toHaveTextContent('1 of 7');
+  expect(screen.getByText('−200 kcal/day')).toBeVisible();
+  expect(screen.queryByLabelText('Inspect weight')).toBeNull();
+});
+
+it('can hide the weight projection and earlier history independently of the 90 day trend', () => {
+  const weights = { data: { first: '2020-01-01', archive: [{}], recent: {
+    '2026-11-26': { measurement: 174, lbs_adjusted_average: 174 },
+    '2026-12-26': { measurement: 171, lbs_adjusted_average: 171 },
+  } } };
+  const trend = options => <MantineProvider><WeightTrend date="2026-12-26" wide weights={weights} {...options} /></MantineProvider>;
+  const ui = render(trend({}));
+  expect(screen.getByText('Weight · 2020–2026')).toBeVisible();
+  expect(screen.getByText('168.0 lb')).toBeVisible();
+  ui.rerender(trend({ history: 'recent', projectionDays: 0 }));
+  expect(screen.getByText('Weight · 90 days')).toBeVisible();
+  expect(screen.getByText('−3.0 lb')).toBeVisible();
+  expect(screen.queryByText('168.0 lb')).toBeNull();
 });

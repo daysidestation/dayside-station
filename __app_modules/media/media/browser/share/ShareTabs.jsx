@@ -100,7 +100,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   }
 
   if (askSignIn) return <LoginScreen onLogin={() => setAskSignIn(false)} />;
-  return <>{link && proposal.sent && <MappingNote sent={proposal.sent} url={link} sender={sender} />}<Tabs value={tab} onChange={pick} keepMounted={false}>
+  return <>{link && !proposal.sent && sender.state === 'none' && <Text size="sm" mb="sm" role="status">Nothing at this link plays on a screen. You can keep it here instead.</Text>}
+    {link && proposal.sent && <MappingNote sent={proposal.sent} url={link} sender={sender} />}<Tabs value={tab} onChange={pick} keepMounted={false}>
     <Tabs.List mb="md">
       {screens && <Tabs.Tab value={SCREEN} disabled={state === 'saving'}>Screen</Tabs.Tab>}
       {Object.entries(destinations).map(([id, { label }]) =>
@@ -123,7 +124,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
           <Group justify="space-between">
             <Text size="sm" c="dimmed" role={deciding ? 'status' : undefined}>
               {deciding ? 'Choosing where this goes…' : 'Enter to save, Shift+Enter for a new line'}</Text>
-            <Button loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
+            <Button autoContrast loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
           </Group>
         </Stack>}
     </Tabs.Panel>

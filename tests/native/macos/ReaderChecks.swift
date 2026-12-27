@@ -498,7 +498,9 @@ enum ReaderChecks {
             } else if path == "/api/v1/media/screens" {
                 answer(200, #"{"screens":\#(Self.screens)}"#)
             } else if let session = Self.sessions[path] {
-                answer(200, session)
+                // Without `view=detail` the station sends a short form that leaves out what may be done.
+                let short = path.hasSuffix("/activities") && request.url!.query?.contains("view=detail") != true
+                answer(200, short ? session.replacingOccurrences(of: #",\{"schema":"controlTarget".*?\]\}\}"#, with: "", options: .regularExpression) : session)
             } else if Self.refused.contains(path) {
                 answer(403, "Forbidden")
             } else if Self.away.contains(path) {

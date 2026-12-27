@@ -114,6 +114,35 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   // IHealthDataStore Implementation
   // ===========================================================================
 
+  // Keep the compare and write in one turn for local callers. External sync can still race.
+  replaceDashboard(userId, expectedRevision, doc, resolveDashboard) {
+    let current;
+    try {
+      current = resolveDashboard(this.loadDashboard(userId));
+    } catch {
+      throw Object.assign(new Error('Cannot read the current dashboard'), { status: 409 });
+    }
+    if (!current.revision || current.revision !== expectedRevision) {
+      throw Object.assign(new Error('Dashboard changed or is invalid'), { status: 409 });
+    }
+
+    const next = resolveDashboard({ found: true, value: doc });
+    let written;
+    try {
+      written = this.#dataService.user.writeAtomic('health/dashboard', doc, userId);
+    } catch {
+      written = false;
+    }
+    if (written !== true) {
+      throw Object.assign(new Error('Dashboard write could not be confirmed'), { status: 503 });
+    }
+    return next;
+  }
+
+  loadDashboard(userId) {
+    return this.#dataService.user.readStrictEntry('health/dashboard', userId);
+  }
+
   /**
    * Load weight data for a user
    * @param {string} userId

@@ -44,7 +44,7 @@ describe('CallLeaseService', () => {
     const reserved = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
     await service.wake(reserved.body.callId, 'u1');
     expect(wake.execute).toHaveBeenCalledWith('tv', { open: 'videocall/tv' },
-      expect.objectContaining({ dispatchId: reserved.body.dispatchId, deferredRetry: false,
+      expect.objectContaining({ dispatchId: reserved.body.dispatchId, deferredRetry: false, keepVolume: false,
         isCancelled: expect.any(Function), correlation: expect.objectContaining({
           callId: reserved.body.callId, attemptId: 'a1', callerId: 'u1', phonePeerId: 'p1',
         }) }));
@@ -59,7 +59,7 @@ describe('CallLeaseService', () => {
       logger: { info() {}, warn() {} }, volumeHold, ...testPorts() });
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1', kind: 'screen' });
     await service.wake(body.callId, 'u1');
-    expect(wake.execute).toHaveBeenCalledWith('tv', { display: 'app:screen-view/tv' }, expect.anything());
+    expect(wake.execute).toHaveBeenCalledWith('tv', { display: 'app:screen-view/tv' }, expect.objectContaining({ keepVolume: true }));
     const joined = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
     service.authorize({ clientId: 'p', topic: body.topic, credential: body.phoneCredential, role: 'phone', peerId: 'p1' });
     service.authorize({ clientId: 't', topic: body.topic, credential: joined.tvCredential, role: 'tv', peerId: joined.tvPeerId });

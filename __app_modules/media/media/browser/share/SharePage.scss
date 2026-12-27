@@ -14,25 +14,27 @@
     padding: 1rem;
     @media (min-width: 40rem) { padding-top: 4rem; }
   }
-  // The text button ends on the page's right edge, not its padding.
-  &__head { min-height: 2.75rem; > .mantine-Button-root { margin-right: calc(var(--button-padding-x) * -1); } }
+  &__head { min-height: 2.75rem; }
+  // What a button shows ends on the page's right edge, not its padding.
+  &__edge { margin-right: -.75rem; &.mantine-Button-root { margin-right: calc(var(--button-padding-x) * -1); } }
+  .mantine-ActionIcon-root { color: var(--mantine-color-dimmed); }
   &__cover {
     width: min(28%, 8rem);
     aspect-ratio: 16 / 10;
     object-fit: cover;
     border-radius: var(--mantine-radius-md);
   }
-  summary { cursor: pointer; font-size: .875rem; }
+  summary { cursor: pointer; font-size: .875rem; color: var(--mantine-color-dimmed); line-height: 2.75rem; }
+  textarea::placeholder { color: var(--mantine-color-dimmed); }
   // Times start and end on the page's edges, like everything above and below them.
   &__remote .np-seek-time { min-width: 2.5rem; text-align: right; &.np-seek-elapsed { text-align: left; } }
-  &__screen.mantine-Button-root { align-self: flex-start; }
-  &__again.mantine-Button-root, &__screen.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
-  &__recent { border-top: 1px solid var(--mantine-color-default-border); padding-top: 1rem; }
+  &__modes { align-self: flex-start; .mantine-SegmentedControl-label { min-height: 2.75rem; display: grid; place-items: center; } }
+  &__again.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
   &__recent-row { min-height: 3rem; }
   &__recent-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding-block: .25rem; text-align: left; }
-  &__recent-cover { flex: none; width: 4.5rem; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
+  &__recent-cover { flex: none; display: grid; place-items: center; color: var(--mantine-color-dimmed); width: 4rem; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
   .mantine-Tabs-tab { min-height: 2.75rem; &:not([data-active]) { color: var(--mantine-color-dimmed); } }
-  .mantine-Button-root[data-variant='subtle'] { color: var(--mantine-color-dimmed); }
+  .mantine-Button-root[data-variant='subtle'] { color: var(--mantine-color-dimmed); font-weight: 400; }
   // Mantine cuts a label at its line: letters that hang below it, as in Living, lost their tails.
   .mantine-Button-label { white-space: normal; overflow: visible; line-height: 1.3; }
   .mantine-Button-root { min-height: 2.75rem; height: auto; padding-block: .5rem; }

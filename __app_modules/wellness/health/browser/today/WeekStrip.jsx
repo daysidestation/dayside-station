@@ -42,7 +42,7 @@ function outcome(value, grouped = false) {
   return `${grouped ? Math.abs(value).toLocaleString('en-US') : Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
-export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onViewportChange, enabled = true }) {
+export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onViewportChange, enabled = true, details = ['protein', 'exerciseMinutes'] }) {
   // Selection and viewport are separate state. The old strip used `date` as
   // its right edge, so selecting Tuesday made the entire week jump left and
   // looked like an accidental scroll. A click inside this window now changes
@@ -56,10 +56,10 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
   const dates = Array.from({ length: 7 }, (_, i) => addDays(end, -6 + i));
   const balances = dates.map(d => dailyBalance(byDate.get(d) ?? { date: d }, today));
   const { count, mean, total } = summarizePeriod({ from, to: end }, days, [], today);
-  const stats = [
-    { title: 'Protein', unit: 'g', value: day => day?.food > 0 ? day.macros?.protein : null },
-    { title: 'Exercise', unit: 'min', value: day => day?.exerciseMinutes },
-  ];
+  const stats = {
+    protein: { title: 'Protein', unit: 'g', value: day => day?.food > 0 ? day.macros?.protein : null },
+    exerciseMinutes: { title: 'Exercise', unit: 'min', value: day => day?.exerciseMinutes },
+  };
   const select = iso => {
     if (!isISODate(iso) || iso > today) return;
     if (!viewportEnd) setEnd(weekEnd(iso));
@@ -135,8 +135,8 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
           );
         })}
       </div>
-      <div className="health-weekstrip__stats">
-        {stats.map(({ title, unit, value }) => {
+      {details.length > 0 && <div className="health-weekstrip__stats">
+        {details.map(key => stats[key]).map(({ title, unit, value }) => {
           const values = dates.map(d => d > today ? null : value(byDate.get(d)));
           const known = values.filter(Number.isFinite);
           const total = known.reduce((a, b) => a + b, 0);
@@ -149,7 +149,7 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
             </span>)}</div>
           </div>;
         })}
-      </div>
+      </div>}
       <div className="health-weekstrip__summary">
         {!loading && !error && <strong>{outcome(total, true) ?? 'Net —'}</strong>}
         <span className="health-weekstrip__key">kcal · + deficit / − surplus</span>

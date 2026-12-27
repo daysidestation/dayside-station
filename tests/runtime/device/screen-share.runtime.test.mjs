@@ -12,7 +12,7 @@ import { WebSocketServer } from 'ws'
 import { CallLeaseService } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs'
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 
-let server, origin, browser, lease, opened, refuseWake, inCharge
+let server, origin, browser, startStation, lease, opened, refuseWake, inCharge
 const sockets = new Map()
 
 test.beforeAll(async () => {
@@ -85,10 +85,13 @@ test.beforeEach(async () => {
   await context.addInitScript(() => {
     const Real = window.RTCPeerConnection
     window.outside = []
-    window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.outside.push(...(config?.iceServers ?? [])) } }
+    window.connections = []
+    const capture = navigator.mediaDevices?.getDisplayMedia?.bind(navigator.mediaDevices)
+    if (capture) navigator.mediaDevices.getDisplayMedia = wanted => { window.asked = wanted; return capture(wanted) }
+    window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.connections.push(this); window.outside.push(...(config?.iceServers ?? [])) } }
   })
   const device = { getState: async () => ({ power: { state: 'on' } }) }
-  lease = new CallLeaseService({
+  startStation = () => { lease = new CallLeaseService({
     deviceService: { get: id => (id === 'den-tv' ? device : null) },
     wakeAndLoadService: { execute: async (id, query) => {
       if (refuseWake) return { ok: false, error: 'Screen not connected' }
@@ -103,7 +106,8 @@ test.beforeEach(async () => {
     clock: { now: () => Date.now() },
     scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: async () => {} },
     identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID },
-  })
+  }) }
+  startStation()
 })
 test.afterEach(() => context.close())
 
@@ -121,6 +125,9 @@ test('the shared picture plays on the screen, and Stop gives the screen back', a
   const page = await share()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   const [tv] = opened
+  // The whole picture goes out, and a busy computer may not shrink it.
+  await expect.poll(() => page.evaluate(() => window.connections.at(-1).getSenders().find(s => s.track?.kind === 'video').getParameters().degradationPreference)).toBe('maintain-resolution')
+  expect(await page.evaluate(() => window.asked)).toMatchObject({ video: { width: { max: 1920 }, height: { max: 1080 } } })
   for (const end of [page, tv]) expect(await end.evaluate(() => window.outside)).toEqual([])
   await expect.poll(async () => (await picture(tv))?.w, { timeout: 15000 }).toBeGreaterThan(0)
   const before = (await picture(tv)).t
@@ -151,6 +158,37 @@ test('a screen that cannot be opened says so, and can be tried again', async ({}
   refuseWake = false
   await page.getByRole('button', { name: 'Den TV' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+})
+
+test('a computer that does not start capturing says so; pressing Cancel says nothing', async () => {
+  const page = await browser.newPage()
+  await page.goto(origin + '/share/screen')
+  const refuse = name => page.evaluate(as => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('Timeout starting video source', as) } }, name)
+  await refuse('NotAllowedError')
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toBeEnabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await refuse('AbortError')
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByRole('alert')).toContainText('did not start capturing')
+  expect(lease.hasActive('den-tv')).toBe(false)
+  await page.close()
+})
+
+test('a station that restarts mid-share leaves the picture up, and Stop still gives the screen back', async () => {
+  const page = await share()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  const [tv] = opened
+  // The new station knows nothing of the share, and every live connection drops.
+  startStation()
+  for (const socket of sockets.values()) socket.terminate()
+  const before = (await picture(tv)).t
+  await expect.poll(async () => (await picture(tv)).t, { timeout: 15000 }).toBeGreaterThan(before + 3)
+  const stopped = Date.now()
+  await page.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toBeVisible()
+  await expect(tv.getByText('Home page')).toBeVisible({ timeout: 60000 })
+  expect(Date.now() - stopped).toBeLessThan(15000)
 })
 
 /** The station's word that the other screen now has charge. */
