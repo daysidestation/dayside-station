@@ -26,6 +26,7 @@ import { DiaryOverview } from '../history/DiaryOverview.jsx';
 import { weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
+import { useMealDrafts } from "./useMealDrafts.js";
 import { LogTable } from "./LogTable.jsx";
 import { MealAddRow } from "./MealAddRow.jsx";
 import { RecordingContext } from '../capture/RecordingContext.js';
@@ -171,7 +172,7 @@ export function TodayView(props) {
 
 function DiarySession({ historyState: suppliedHistory, dispatchHistory: suppliedDispatch, active = true,
   followUpTarget = null, onSetupGoals, onCoachTap, tab, owner, renderExtra, onOpenDay, onRecordingChange,
-  renderBalanceDetail, detail, progressReturn, onVisibilityChange }) {
+  renderBalanceDetail, detail, progressReturn, onVisibilityChange, guardedLocation }) {
   const [localHistory, localDispatch] = useReducer(historyReducer, initialHistory);
   const historyState = suppliedHistory ?? localHistory;
   const dispatchHistory = suppliedDispatch ?? (tab ? localDispatch : null);
@@ -184,7 +185,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   const logActive = active && (!tab || visible('mealLog'));
   const inputActive = active && (!tab || visible('dayInput'));
   const needsStepper = tab && !visible('week') && !visible('budget')
-    && (needs.day || needs.recent || needs.weight || visible('medicalTrend'));
+    && (needs.day || needs.recent || needs.weight || needs.composition || visible('medicalTrend'));
 
   // Claim synchronously, before asking for microphone permission.
   const recorder = useRef(null);
@@ -206,12 +207,17 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   useEffect(() => { onRecordingChange?.(Boolean(recording)); }, [recording, onRecordingChange]);
 
   const pageRef = useRef(null);
-  const [searchParams, setSearchParams] = useSearchParams();
+  // The URL can move before a blocked navigation is undone. Keep the
+  // recording mounted on the accepted day throughout that round trip.
+  const routerLocation = useLocation();
+  const location = guardedLocation ?? routerLocation;
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const [, setSearchParams] = useSearchParams();
   const dateParam = searchParams.get('date');
   const date = isISODate(dateParam) && dateParam <= todayISO() ? dateParam : todayISO();
   const setDate = (value) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('date', value); next.set('week', weekEnd(value)); return next; });
-  const location = useLocation();
   const drafts = useRef(new Map());
+  const mealDrafts = useMealDrafts(date);
   const inspection = useRef(null);
   const inlineReturn = useRef(null);
   const closeButton = useRef(null);
@@ -975,7 +981,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);
       }}
       onBlurCapture={foodLogFocus.onBlurCapture}>
-      <LogTable columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
+      <LogTable mealDrafts={mealDrafts} columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
         fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
         coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
         onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}

@@ -1,3 +1,4 @@
+import { useMealDrafts, useMealField } from "./useMealDrafts.js";
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
 import { FoodOperationStatus } from "../operations/FoodOperationStatus.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ const kcal = (rows) => Math.round(sumCounted(rows, 'calories'));
 function Section({
   label, rows, active, renderAddRow = null, onRowTap, onConfirm, onRequestDelete, headerAction, coldLoading, pending,
   measuredByUuid, addedIds = null, kcalScale = null, date, bucket, onVoiceCapture, onTextCapture, onChanged, captureTasks = [], externalClarification, onClearClarification,
-  fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
+  mealDrafts, fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
 }) {
   const [localClarification, setClarification] = useState(null);
   const clarification = externalClarification === undefined ? localClarification : externalClarification;
@@ -150,7 +151,7 @@ function Section({
     <section className={['health-meal', drop.dragging && 'health-meal--drop-candidate', drop.over && 'health-meal--drop-over'].filter(Boolean).join(' ')}
       ref={node => { sectionRef.current = node; drop.ref(node); }}>
 
-      {bucket && rows.length && onChanged ? <MealFoodControls date={date} bucket={bucket} rows={rows} selectedIds={selectedIds} selecting={selecting}
+      {bucket && rows.length && onChanged ? <MealFoodControls mealDrafts={mealDrafts} date={date} bucket={bucket} rows={rows} selectedIds={selectedIds} selecting={selecting}
         renderHeader={renderHeader} extraActions={headerAction}
         onSelectionMode={on => onSelectionMode(on, sectionRef.current)}
         onChanged={result=>{onMealCommandDone(selectedIds);onChanged(result);}}/> : renderHeader(null)}
@@ -288,31 +289,24 @@ function DaySelectionBar({ barRef, byBucket, date, selection, moving, setMoving,
 }
 
 export function LogTable({
-  byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
+  mealDrafts: sharedDrafts, byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
   bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
   renderAddRow = null, addedIds = null, onMoveEntry = null, onMoveMeal = null, onMoveToDay = null,
   fastedMeals = [], onMealFastChanged = null, onNotice = null, hiddenIds = NO_IDS,
 }) {
   // "Select foods" spans the viewed day's meals and ends with that day.
-  const [selecting, setSelecting] = useState(false);
+  const localDrafts = useMealDrafts(date);
+  const mealDrafts = sharedDrafts ?? localDrafts;
+  const [selecting, setSelecting] = useMealField(mealDrafts, 'selecting', false);
   const mainRef = useAppMainRef();
-  const [selection, setSelectionState] = useState([]);
+  const [selection, setSelection] = useMealField(mealDrafts, 'selection', []);
   const [moving, setMoving] = useState(false);
   const logRef = useRef(null);
   const frameRef = useRef(null);
   const barRef = useRef(null);
   const viewedDate = useRef(date);
   viewedDate.current = date;
-  // The ref is the current selection, so a command finishing can read what was
-  // ticked while it ran.
-  const latestSelection = useRef(selection);
-  const setSelection = change => {
-    const next = typeof change === 'function' ? change(latestSelection.current) : change;
-    latestSelection.current = next;
-    setSelectionState(next);
-    return next;
-  };
   // The bar sits above the log, so opening it takes height and closing gives it
   // back. The scroller absorbs the difference and the foods stay put. This code is
   // the only thing correcting the position: the browser's scroll anchoring would
@@ -399,7 +393,7 @@ export function LogTable({
     if (target === log) log.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
   }, [selecting]);
-  useEffect(() => { closing.current = null; setSelecting(false); setSelection([]); }, [date]);
+  useEffect(() => { closing.current = null; }, [date]);
   // Ticks follow the day's foods. A move hides its rows until it settles, and they
   // return if it fails, so nothing is forgotten while one is running, whichever
   // control started it (`hiddenIds` covers moves from outside the selection bar).
@@ -453,7 +447,7 @@ export function LogTable({
     const rows = byBucket.get(b.id) || [];
     return (
       <div key={`${date}:${b.id}`}>
-        <Section label={b.label} rows={rows} date={date} bucket={b.id} active={active}
+        <Section mealDrafts={mealDrafts} label={b.label} rows={rows} date={date} bucket={b.id} active={active}
           onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture} onChanged={onMealChanged}
           externalClarification={clarifications === undefined ? undefined : clarifications.get(`${date}:${b.id}`) || null}
           onClearClarification={()=>onClearClarification?.(`${date}:${b.id}`)}

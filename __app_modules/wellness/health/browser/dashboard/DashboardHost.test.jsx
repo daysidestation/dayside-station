@@ -76,3 +76,14 @@ it('waits for a collapsed medical tile to expand and restores an input draft fro
   visit('notes');
   expect(await screen.findByRole('textbox', field)).toHaveValue('Rice');
 });
+
+it('keeps the accepted diary date while recording blocks a URL change', async () => {
+  render(<MemoryRouter initialEntries={['/health?date=2026-12-08']}>
+    <MantineProvider><DashboardHost owner="alice" layout={layout} tabId="log"
+      guardedLocation={{ search: '?date=2026-12-09', key: 'recording' }} /></MantineProvider>
+  </MemoryRouter>);
+  await screen.findByLabelText('Jump to date');
+  const days = api.mock.calls.map(([path]) => path).filter(path => path.includes('/day?'));
+  expect(days).toHaveLength(1);
+  expect(days[0]).toContain('2026-12-09');
+});

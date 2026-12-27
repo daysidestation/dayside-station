@@ -142,6 +142,9 @@ it('validates singleton duplication, Home replacement and tab order', () => {
   expect(edit(start, duplicate)).toBe(start)
   const copy = edit(start, { ...duplicate, tabId: 'medical' })
   expect(copy.present.layout.tabs.at(-1).id).toBe('copy')
+  const [duplicateId] = ids(copy.present, 'copy', 'rows')
+  expect(duplicateId).not.toBe('readings')
+  expect(copy.present.layout.tabs.at(-1).tiles[duplicateId]).toEqual(doc.tabs[1].tiles.readings)
   const reordered = edit(copy, { type: 'reorderTab', tabId: 'copy', index: 0 })
   expect(reordered.present.layout.tabs[0].id).toBe('copy')
   const remove = { type: 'removeTab', ...today }

@@ -265,8 +265,10 @@ it('preserves an edited Settings field through Back and Stay, then discards on r
   expect(screen.getByRole('button', { name: 'Personal · Home' })).toBe(field);
   await waitFor(() => expect(field).toHaveFocus());
   fireEvent.click(screen.getByRole('link', { name: 'Medical' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Stay' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
-  expect(await screen.findByText('Medical readings')).toBeVisible();
+  expect(lastPath).toBe('/health');
   expect(screen.queryByRole('button', { name: 'Personal · Home' })).toBeNull();
 });
 

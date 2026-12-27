@@ -154,9 +154,20 @@ function apply(layout, command) {
     case 'renameTab':
       tab.label = label
       break
-    case 'duplicateTab':
-      tabs.splice(position + 1, 0, { ...structuredClone(tab), id: command.newId, label })
+    case 'duplicateTab': {
+      const copy = { ...structuredClone(tab), id: command.newId, label }
+      const used = new Set(tabs.flatMap(item => Object.keys(item.tiles)))
+      const ids = new Map()
+      for (const id of Object.keys(copy.tiles)) {
+        const next = freshId(used, id)
+        ids.set(id, next)
+        used.add(next)
+      }
+      copy.tiles = Object.fromEntries([...ids].map(([id, next]) => [next, copy.tiles[id]]))
+      for (const row of [...copy.rows, ...(copy.phone ?? [])]) row.tiles = row.tiles.map(id => ids.get(id))
+      tabs.splice(position + 1, 0, copy)
       break
+    }
     case 'reorderTab':
       if (!Number.isInteger(index) || index < 0 || index >= tabs.length) return 'Choose a valid tab position.'
       tabs.splice(position, 1)

@@ -4,7 +4,7 @@ import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiReso
 import { budgetTimelinePath } from '../healthResources.js';
 import { useBudgetRange } from '../today/useBudgetRange.js';
 
-export function useHistory({ active, expanded, asOf, today, week, archiveOnly = false, needs }) {
+export function useHistory({ active, expanded = false, asOf, today, week, archiveOnly = false, needs }) {
   // The server supplies the end date. Re-read at rollover, independently of
   // diary paging. Leave SWR off so this archive never enters the disk cache.
   // On reopening, the hook retains the previous response until its fetch
@@ -26,8 +26,9 @@ export function useHistory({ active, expanded, asOf, today, week, archiveOnly = 
   const diaryWeights = useApiResource(week ? `api/v1/health/weight?view=timeline&through=${asOf}` : null, {
     enabled: active && !!week && (!needs || !!needs.weight), swr: true, freshMs: 30000, label: 'weight-timeline',
   });
+  const needsWeights = expanded || !!needs?.composition || (!week && (!needs || !!needs.weight));
   const weights = useApiResource('api/v1/health/weight', {
-    enabled: active && (expanded || (!week && (!needs || !!needs.weight))), swr: true, freshMs: 30000, label: 'weight',
+    enabled: active && needsWeights, swr: true, freshMs: 30000, label: 'weight',
   });
 
   const workouts = useApiResource('api/v1/health/workouts?view=timeline&through=' + asOf, {
@@ -40,7 +41,7 @@ export function useHistory({ active, expanded, asOf, today, week, archiveOnly = 
     if (!active) return;
     if (needsRecent && recent.error) recent.reload();
     if ((!needs || needs.weight) && diaryWeights.error) diaryWeights.reload();
-    if ((expanded || !week) && weights.error) weights.reload();
+    if (needsWeights && weights.error) weights.reload();
     if (expanded && timeline.error) timeline.reload();
   }
 

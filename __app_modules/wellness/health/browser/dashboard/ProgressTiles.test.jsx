@@ -10,6 +10,8 @@ import { historyReducer, initialHistory } from '../history/historyState.js';
 import { useHistory } from '../history/useHistory.js';
 import { BalanceDetail, GoalEditor, ProgressTile } from './ProgressTiles.jsx';
 
+import { diaryNeeds } from './tileNeeds.js';
+
 const api = vi.fn();
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 vi.mock('../cleanup/CleanupQuestions.jsx', () => ({ useCleanup: () => ({ loading: true, reload: vi.fn() }) }));
@@ -21,7 +23,7 @@ beforeEach(() => {
   api.mockReset().mockImplementation(async path => {
     if (path.includes('budget/range')) return { days: [{ date: today, food: 1500, budget: 2000 }] };
     if (path.includes('goals')) return { goals: { targetWeightLbs: 155 } };
-    return { [today]: { date: today, lbs: 170, measurement: 170 } };
+    return { [today]: { date: today, lbs: 170, measurement: 170, fat_percent_adjusted_average: 20 } };
   });
 });
 
@@ -61,11 +63,15 @@ it('can edit goals when the dashboard omits goals', async () => {
 });
 
 it('loads body composition for the selected date without opening the budget archive', async () => {
-  const session = { date: today, today, active: true, history: { diaryWeights: {
-    data: { [today]: { date: today, lbs: 170, fat_percent_adjusted_average: 20 } },
-  } } };
-  render(<MantineProvider><ProgressTile tile={{ type: 'bodyComposition' }} frame={{ visible: true }}
-    session={session} /></MantineProvider>);
+  function Composition() {
+    const tile = { type: 'bodyComposition' };
+    const needs = diaryNeeds({ tiles: { body: tile } }, ['body']);
+    const history = useHistory({ active: true, today, asOf: today, week: today, needs });
+    return <ProgressTile tile={tile} frame={{ visible: true }}
+      session={{ date: today, today, active: true, history }} />;
+  }
+  render(<MantineProvider><Composition /></MantineProvider>);
   expect(await screen.findByText('Weight · as of ' + today)).toBeVisible();
-  expect(api.mock.calls.map(([path]) => path)).toEqual(['api/v1/health/goals']);
+  expect(screen.getByText('20')).toBeVisible();
+  expect(api.mock.calls.map(([path]) => path).sort()).toEqual(['api/v1/health/goals', 'api/v1/health/weight']);
 });

@@ -15,6 +15,8 @@ export function diaryNeeds(tab, visibleIds, frames = {}) {
         needs.recent = true;
         break;
       case 'bodyComposition':
+        needs.composition = true;
+        break;
       case 'weight':
         needs.weight = true;
         break;

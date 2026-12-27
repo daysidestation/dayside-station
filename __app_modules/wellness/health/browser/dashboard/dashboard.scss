@@ -10,10 +10,15 @@
 }
 
 .health-dashboard-tile {
+  --divider-size: 44px;
   position: relative;
   min-width: 0;
   overflow-wrap: anywhere;
   box-shadow: inset 0 -1px var(--health-rule);
+  .health-weekstrip {
+    max-width: health.$week-width;
+    margin-inline: auto;
+  }
   &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
 
   &[data-tile-type="week"],
@@ -62,13 +67,19 @@
     &[aria-expanded="true"] svg { transform: rotate(180deg); }
   }
 
+  // Reserve half the handle on each side without changing the grid tracks.
+  &:has(> .health-trend-divider) {
+    padding-inline-end: calc(var(--divider-size) / 2);
+    + .health-dashboard-tile { padding-inline-start: calc(var(--divider-size) / 2); }
+  }
+
   .health-trend-divider {
     position: absolute;
     z-index: 2;
     inset-block-start: 50%;
     inset-inline-end: 0;
     transform: translate(50%, -50%);
-    width: 44px;
+    width: var(--divider-size);
     display: grid;
     place-items: center;
     color: var(--ds-accent);

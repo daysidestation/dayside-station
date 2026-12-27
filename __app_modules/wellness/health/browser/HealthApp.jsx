@@ -106,7 +106,8 @@ function useGuardedLocation(dirty, recording) {
   const blocked = changed && (recording || dirty);
   const current = blocked ? previous.current : location;
   const stay = () => {
-    if (action === 'POP' && current.state?.originKey === location.key) navigate(1);
+    if (action === 'PUSH') navigate(-1);
+    else if (action === 'POP' && current.state?.originKey === location.key) navigate(1);
     else navigate(current, { replace: true, state: current.state });
   };
   useLayoutEffect(() => {
@@ -226,7 +227,7 @@ const HealthShell = ({ userId, dashboard }) => {
             ]}>
             {fallback && <Button variant="subtle" mih={44} onClick={returnToDashboard}>Return to dashboard</Button>}
             <AppView active={active} suspendOverlays={overlayOpen}>
-              <DashboardHost owner={userId} layout={layout} tabId={active ? destination.tabId : previousTab.id}
+              <DashboardHost guardedLocation={location} owner={userId} layout={layout} tabId={active ? destination.tabId : previousTab.id}
                 active={active} detail={detail} revealTool={revealTool} historyState={historyState}
                 dispatchHistory={dispatchHistory} onOpenDay={openLog} progressReturn={progressReturn}
                 followUpTarget={followUpTarget} onSetupGoals={openGoals} onCoachTap={openCoach}

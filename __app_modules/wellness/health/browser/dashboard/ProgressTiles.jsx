@@ -238,7 +238,7 @@ export function ProgressTile({ tile, frame, session }) {
   if (!visible) return null;
   if (tile.type === 'goals') return <GoalsSummary goalsRes={goalsRes} onEdit={onSetupGoals} />;
   if (tile.type === 'bodyComposition') {
-    const weightRes = history.diaryWeights;
+    const weightRes = history.weights;
     if (unavailableError(weightRes)) return <ErrorState error={weightRes.error} onRetry={weightRes.reload} label="Weight history" />;
     if (weightRes.loading) return <LoadingState label="weight" rows={1} />;
     return <BodyComposition weightRes={weightRes} goalsRes={goalsRes} today={session.date} />;

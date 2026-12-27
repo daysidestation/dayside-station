@@ -1,5 +1,5 @@
+import { useMealDrafts, useMealField } from "./useMealDrafts.js";
 import { useFoodMutation } from "../operations/useFoodMutation.js";
-import { useRef, useState } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { ActionIcon, Button, Menu, NativeSelect, Tooltip, VisuallyHidden } from '@mantine/core';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -17,18 +17,20 @@ const logger = createAppLogger('health').child('meal-food-controls');
 const idOf = row => row.uuid || row.id;
 const nameOf = row => row.name || row.label || row.item;
 
-export function MealFoodControls({ date, bucket, rows, selectedIds, selecting, onSelectionMode, onChanged, extraActions, renderHeader = tools => tools }) {
+export function MealFoodControls({ mealDrafts, date, bucket, rows, selectedIds, selecting, onSelectionMode, onChanged, extraActions, renderHeader = tools => tools }) {
+  const localDrafts = useMealDrafts(date);
+  const drafts = mealDrafts ?? localDrafts;
   const foodAPI = useFoodMutation(rows);
-  const [panel, setPanel] = useState(null);
-  const [name, setName] = useState('');
-  const [groups, setGroups] = useState([]);
-  const [versions, setVersions] = useState({});
-  const [members, setMembers] = useState([]);
-  const [groupId, setGroupId] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const request = useRef(null);
-  const running = useRef(false);
+  const [panel, setPanel] = useMealField(drafts, `${bucket}:panel`, null);
+  const [name, setName] = useMealField(drafts, `${bucket}:name`, '');
+  const [groups, setGroups] = useMealField(drafts, `${bucket}:groups`, []);
+  const [versions, setVersions] = useMealField(drafts, `${bucket}:versions`, {});
+  const [members, setMembers] = useMealField(drafts, `${bucket}:members`, []);
+  const [groupId, setGroupId] = useMealField(drafts, `${bucket}:groupId`, '');
+  const [busy, setBusy] = useMealField(drafts, `${bucket}:busy`, false);
+  const [error, setError] = useMealField(drafts, `${bucket}:error`, null);
+  const [request] = useMealField(drafts, `${bucket}:request`, { current: null });
+  const [running] = useMealField(drafts, `${bucket}:running`, { current: false });
   const foods = rows.filter(row => row.kind !== 'group');
   const selectedFoods = foods.filter(row => selectedIds.includes(idOf(row)));
   const canGroup = selectedFoods.length >= 2;
@@ -84,7 +86,7 @@ export function MealFoodControls({ date, bucket, rows, selectedIds, selecting, o
     {renderHeader(tools)}
     {panel ? <div className="health-meal-command-panel">
       {panel === 'group' ? <><label>Dish name<input type="text" aria-label="Dish name" value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label>
-        <Button size="compact-xs" disabled={!name.trim() || busy} onClick={()=>run(()=>command({action:'group',name:name.trim(),selectedIds:selectedFoods.map(idOf)}))}>Create dish</Button></> : null}
+        <Button size="compact-xs" disabled={!canGroup || !name.trim() || busy} onClick={()=>run(()=>command({action:'group',name:name.trim(),selectedIds:selectedFoods.map(idOf)}))}>Create dish</Button></> : null}
       {panel === 'smart' ? <>
         {groups.length ? groups.map((group,index)=><div key={index}>
           <input type="text" aria-label={`Suggested dish ${index+1}`} value={group.name} disabled={busy} onChange={e=>setGroups(prev=>prev.map((g,i)=>i===index?{...g,name:e.target.value}:g))}/>
