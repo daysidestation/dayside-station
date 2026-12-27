@@ -69,7 +69,7 @@ function useNoKeys(deaf) {
 }
 
 /**
- * The page beside the screen in charge, drawn over this screen's own page. That page stays mounted underneath and
+ * The page beside the screen in charge, on the monitor of a pair and never on its TV, drawn over this screen's own page. That page stays mounted underneath and
  * keeps answering commands, so an item sent here a moment before this screen is put in charge still plays.
  *
  * @param {object} pair from useScreenPair
@@ -80,11 +80,13 @@ function useNoKeys(deaf) {
  */
 export function ScreenCompanion({ pair, follow = null, live = null, onView = null }) {
   const beside = pair.paired && !pair.lead;
-  const frame = useOtherScreen(pair.other, beside);
+  // Only the monitor has a page beside the other. A TV not in charge yet is off or coming on, and keeps its own page.
+  const showsOther = beside && !pair.tv;
+  const frame = useOtherScreen(pair.other, showsOther);
   const [shown, setShown] = useState({ view: 'own', activity: null });
   const [track] = useState(createCompanionTracker);
   const latest = useRef(null);
-  latest.current = { lead: !beside, frame, config: pair.companion ?? NO_CONFIG,
+  latest.current = { lead: !showsOther, frame, config: pair.companion ?? NO_CONFIG,
     hasDocument: activity => Boolean(activity.progress?.contentId && follow?.accepts(activity.progress)),
     hasLive: activity => Boolean(live?.[activity.name]) };
   useSilence(beside);
@@ -96,13 +98,13 @@ export function ScreenCompanion({ pair, follow = null, live = null, onView = nul
       return next.view === was.view && next.activity === was.activity ? was : next;
     });
     look();
-    if (!beside) return undefined;
+    if (!showsOther) return undefined;
     const timer = setInterval(look, LOOK_MS);
     return () => clearInterval(timer);
-  }, [track, beside, frame, pair.companion]);
+  }, [track, showsOther, frame, pair.companion]);
 
   // Put in charge, the page is lit and its own at once, without waiting for the next look.
-  const view = beside ? shown.view : 'own';
+  const view = showsOther ? shown.view : 'own';
   const { activity } = shown;
   useEffect(() => { if (pair.paired) getLogger().child({ component: 'screen-companion' }).info('screen.companion.view', { view }); }, [view, pair.paired]);
   useEffect(() => { onView?.(view); }, [view, onView]);

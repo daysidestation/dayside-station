@@ -8,6 +8,9 @@ function logger() {
   return _logger;
 }
 
+/** How old an event heard while paused may be and still be opened. */
+const MISSED_MS = 15_000;
+
 /**
  * useScreenSubscriptions - Processes YAML subscription config into live WS listeners.
  *
@@ -35,10 +38,11 @@ function logger() {
  * @param {object} widgetRegistry - From getWidgetRegistry()
  * @param {object} options - Optional config
  * @param {boolean} options.paused - Hear nothing, and close what a subscription opened (this screen is not in charge)
+ * @param {boolean} options.catchUp - While paused, still listen, and open what was last asked for as soon as the pause ends
  * @param {Function|null} options.fullscreenComponent - What the fullscreen slot holds, so only a subscription's own is closed
  * @param {boolean} options.hasOverlay - Whether an overlay is currently active (for guard checks)
  */
-export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null } = {}) {
+export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, catchUp = false, fullscreenComponent = null } = {}) {
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
@@ -203,10 +207,29 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     openedRef.current = null;
   }, [paused, dismissOverlay]);
 
+  const missed = useRef(null); // { data, at }: the last event heard while paused that would have opened something
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const hear = useCallback((data) => {
+    if (!pausedRef.current) { handleMessage(data); return; }
+    const event = data?.event ?? data?.data?.event ?? data?.type ?? null;
+    for (const entry of entriesRef.current) {
+      if (entry.topic !== data?.topic) continue;
+      if (entry.dismissEvent && event === entry.dismissEvent) missed.current = null;
+      else if (!entry.onEvent || event === entry.onEvent || (entry.alsoOnEvent && event === entry.alsoOnEvent)) missed.current = { data, at: Date.now() };
+    }
+  }, [handleMessage]);
+  useEffect(() => {
+    if (paused) return;
+    const last = missed.current;
+    missed.current = null;
+    if (last && Date.now() - last.at < MISSED_MS) handleMessage(last.data);
+  }, [paused, handleMessage]);
+
   // Subscribe to all relevant topics (single subscription)
   useWebSocketSubscription(
-    topics.length > 0 && !paused ? topics : null,
-    handleMessage,
-    [handleMessage]
+    topics.length > 0 && (!paused || catchUp) ? topics : null,
+    hear,
+    [hear]
   );
 }

@@ -5,7 +5,7 @@ import { SCREEN_PAIR_TOPIC } from '../../../../shared/contracts/media/topics.mjs
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
 /** A screen on its own: everything as it always was. */
-export const ALONE = Object.freeze({ paired: false, lead: true, other: null, companion: null });
+export const ALONE = Object.freeze({ paired: false, tv: false, lead: true, other: null, companion: null });
 const RETRY_MS = 60_000;
 
 /**
@@ -14,7 +14,7 @@ const RETRY_MS = 60_000;
  */
 export function readPair(was, answer) {
   if (!answer || typeof answer !== 'object' || answer.paired === false || typeof answer.other !== 'string' || !answer.other) return ALONE;
-  return { paired: true, lead: typeof answer.lead === 'boolean' ? answer.lead : was.lead, other: answer.other,
+  return { paired: true, tv: typeof answer.tv === 'boolean' ? answer.tv : was.other === answer.other && was.tv, lead: typeof answer.lead === 'boolean' ? answer.lead : was.lead, other: answer.other,
     companion: answer.companion ?? (was.other === answer.other ? was.companion : null) };
 }
 
@@ -33,7 +33,7 @@ export function useScreenPair(deviceId) {
     let now = ALONE;
     const put = (next, how) => {
       if (JSON.stringify(next) === JSON.stringify(now)) return;
-      log.info('screen.pair', { how, lead: next.lead, other: next.other });
+      log.info('screen.pair', { how, tv: next.tv, lead: next.lead, other: next.other });
       now = next;
       setPair(next);
     };

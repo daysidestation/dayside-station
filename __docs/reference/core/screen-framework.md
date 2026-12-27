@@ -478,11 +478,15 @@ Two screens can be a [pair](../devices/screen-pairs.md), one of them in charge. 
 `GET /api/v1/device/:id/pair` and then `screen-pair:<id>`. With no pair, no answer, or `lead: null` before any other word,
 a screen behaves as one on its own. The screen that is not in charge:
 
-- hears no `subscriptions` topic, and closes the overlay one of them opened;
+- opens nothing for a `subscriptions` topic, and closes the overlay one of them opened;
 - ignores its keys and gamepad, and does not take the window focus back;
 - makes no sound (the mix's fade is held at 0; the volume the station keeps is not touched);
 - still answers every command, so an item handed to it plays whether the new `lead` comes before or after it;
-- shows a companion view over its own page, which stays mounted.
+- shows a companion view over its own page, which stays mounted (the monitor only).
+
+The TV of a pair (`tv: true`) never shows a companion view. Not in charge, it is off or coming on and keeps its own page. It
+remembers the last event that would have opened something, for 15 seconds, and opens it the moment it is in charge, so the
+piano that turned it on does not wait for the next note.
 
 The household's [`companion:` rules](../content/content-configuration.md#companion-views) say for which libraries and
 activities the screen shows something. What it then shows, the primary activity of the other screen's
