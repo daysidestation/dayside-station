@@ -2875,8 +2875,8 @@ shows while the zoom is above 1 or the fit is `width`. The place reads
 "126 / 128", with the article's name above it.
 
 The pages come from the activity's progress, through `useOpenDocument(deviceId)`.
-A screen that reports no activities, or whose activities may not be read here, has
-no page buttons. The session says only that a document is open; its queue row keeps
+A screen that reports no activities, has no page
+number, zoom, fit or layout buttons; nor has one whose activities may not be read here. The session says only that a document is open; its queue row keeps
 the page it is at, for a move.
 The fleet store keeps them apart from the session, and a failed read counts as
 not known. While a surface uses the hook, that screen's activity read does not
@@ -2885,8 +2885,9 @@ wait behind the other screens' reads, so a page turn arrives at once.
 While the session's item is a document (`format: readable_paged`) and its pages
 are not known, the controls say why in place of the seek bar and the transport
 row: nobody is signed in (with Sign in), the account may not read that screen's
-activities (with a Retry), or the screen has not said yet. "Close document" stays:
-the station decides who may close it, and that needs no right to read the pages.
+activities (with a Retry), or the screen has not said yet. The page buttons and
+"Close document" stay, without a page number: the station decides who may turn or
+close it, and that needs no right to read the pages.
 There the close counts as done when the session no longer shows a document.
 
 `RemoteSessionController.reading` (`turn`, `zoom`, `fit`, `layout`, `pan`,

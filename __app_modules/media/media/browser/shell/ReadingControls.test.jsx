@@ -80,19 +80,20 @@ describe('ReadingControls', () => {
       fleetStore.receiveDocument('office', undefined);
     });
 
-    it('says a refused account cannot turn the pages, sends nothing, and can ask again', () => {
+    it('says a refused account cannot see the page, still turns it, and can ask again', () => {
       const access = { denied: new Set(['office']), retry: vi.fn() };
       render(<Mounted hotkeys access={access} />);
-      expect(screen.getByRole('status')).toHaveTextContent("You can't turn pages on Office from this account");
+      expect(screen.getByRole('status')).toHaveTextContent("This account can't see which page Office is on");
       key('ArrowRight');
-      expect(http).not.toHaveBeenCalled();
+      fireEvent.click(button('Previous page'));
+      expect(bodies()).toEqual([{ action: 'turn', to: 'next' }, { action: 'turn', to: 'prev' }]);
       fireEvent.click(button('Retry'));
       expect(access.retry).toHaveBeenCalledExactlyOnceWith('office');
     });
 
     it('asks a signed-out viewer to sign in', () => {
       render(<Mounted access={{ denied: new Set(), signedOut: new Set(['office']), retry: vi.fn() }} />);
-      expect(screen.getByRole('status')).toHaveTextContent('Sign in to turn pages on Office');
+      expect(screen.getByRole('status')).toHaveTextContent('Sign in to see which page Office is on');
       button('Sign in');
       none('Retry');
     });
