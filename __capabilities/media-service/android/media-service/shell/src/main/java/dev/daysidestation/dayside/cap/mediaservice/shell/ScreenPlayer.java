@@ -662,6 +662,9 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return kept;
     }
 
+    /** What is on can be played or paused: false for an open magazine. A lost connection changes nothing here. */
+    boolean takesPlayPause() { return snap.takes("play") || snap.takes("pause"); }
+
     /**
      * Next for a picture's own music (ScreenSnapshot.songs): its songs are not in the queue, and Media3 drops a
      * Next with no next item, so it is never one of {@link #commandsFor}'s; Now playing and the mini player send it

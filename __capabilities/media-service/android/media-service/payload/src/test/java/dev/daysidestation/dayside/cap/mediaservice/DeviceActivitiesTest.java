@@ -159,6 +159,8 @@ public class DeviceActivitiesTest {
             JSONObject seen = remote.session("tv").getJSONObject("snapshot");
             assertEquals(106,seen.getJSONObject("reading").getInt("page"));
             assertEquals("its cover, large","https://home/api/v1/cover?w=800",seen.getJSONObject("currentItem").getString("thumbnail"));
+            assertEquals("a player holds the document itself: still nothing to play",0,
+                    remote.session("tv").getJSONObject("snapshot").getJSONArray("actions").length());
             item[0] = "plex:1";
             assertEquals("another item keeps its own picture","https://home/api/v1/small",
                     remote.session("tv").getJSONObject("snapshot").getJSONObject("currentItem").getString("thumbnail"));

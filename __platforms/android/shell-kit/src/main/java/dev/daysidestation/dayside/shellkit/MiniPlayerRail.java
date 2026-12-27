@@ -224,10 +224,11 @@ final class MiniPlayerRail {
         line.setVisibility(compact ? View.GONE : said.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         play.setImageResource(playing ? R.drawable.dayside_mini_pause : R.drawable.dayside_mini_play);
         play.setContentDescription(playing ? "Pause" : "Play");
+        play.setVisibility(MiniPlayerState.offersPlay(e) ? View.VISIBLE : View.GONE);
         play.setEnabled(e.transport != null);
         play.setAlpha(e.transport != null ? 1f : 0.4f);
         next.setVisibility(!compact && e.canNext && e.transport != null ? View.VISIBLE : View.GONE);
-        bar.setContentDescription((e.starting ? "Starting: " : playing ? "" : "Paused: ") + e.title
+        bar.setContentDescription((e.starting ? "Starting: " : playing || !MiniPlayerState.offersPlay(e) ? "" : "Paused: ") + e.title
                 + (said.isEmpty() || e.starting ? "" : ", " + said) + ". Open Now playing");
         // No cover: a video says so with a video glyph (CoverFace), a text item with the open book, everything else keeps the plain tile.
         CoverFace.Face face = CoverFace.forItem(e.video, !e.artworkUrl.isEmpty(), e.textKind);
@@ -302,7 +303,7 @@ final class MiniPlayerRail {
         final String target = e.target, targetName = e.targetName;
         ItemSheet sheet = ItemSheet.of(activity, screen)
                 .item(e.artworkUrl, CoverFace.glyphKind(e.video, e.textKind, CoverGlyph.Kind.ALBUM), e.title, MiniPlayerState.line(e),
-                        e.starting ? "Starting…" : playing ? "Playing" : "Paused");
+                        e.starting ? "Starting…" : !MiniPlayerState.offersPlay(e) ? "Open" : playing ? "Playing" : "Paused");
         for (String row : MiniPlayerMenu.rows(!e.starting && transport != null, target)) {
             String label = MiniPlayerMenu.label(row, targetName);
             switch (row) {

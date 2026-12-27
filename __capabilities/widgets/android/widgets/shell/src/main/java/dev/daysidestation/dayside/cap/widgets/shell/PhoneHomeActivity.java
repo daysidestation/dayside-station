@@ -2711,14 +2711,14 @@ public class PhoneHomeActivity extends Activity {
     /** The Devices tab's strip and panes; null on any other tab. */
     private dev.daysidestation.dayside.shellkit.SwipeTabs devicesTabs;
     /**
-     * Playing first (owner, 2026-12-16: the badge says two are playing; a tap on Devices shows which, what
-     * each plays, and a tap controls it), then every screen, every speaker, and Other.
+     * Active first (owner, 2026-12-16: the badge says two are playing; a tap on Devices shows which, what
+     * each plays, and a tap controls it; 2026-12-27: "Active", since an open magazine is on it too), then every screen, every speaker, and Other.
      */
-    private static final String[] DEVICE_PANES = { "Playing", "Screens", "Speakers", "Other" };
+    private static final String[] DEVICE_PANES = { "Active", "Screens", "Speakers", "Other" };
     private static final int PANE_PLAYING = 0, PANE_SCREENS = 1;
     private static final int PANE_SPEAKERS = 2;
     private static final int PANE_OTHER = 3;
-    /** The Playing pane's column and its tiles by player id (filled from playingIds and the kept list). */
+    /** The Active pane's column and its tiles by player id (filled from playingIds and the kept list). */
     private LinearLayout playingBox;
     private final java.util.Map<String, PlayerCard> playingTiles = new java.util.HashMap<>();
     /** Visible rows include activity-only devices. The badge still counts legacy playback alone. */
@@ -3190,8 +3190,8 @@ public class PhoneHomeActivity extends Activity {
     }
 
     /**
-     * The Playing pane: the players playing now (playingIds) as the Screens and Speakers tiles draw them, what
-     * each plays on its tile and a tap to control it; "Nothing is playing" when none.
+     * The Active pane: the players with something on now (playingIds: playing, or a document open) as the Screens
+     * and Speakers tiles draw them, what it is on the tile and a tap to control it; "Nothing is active" when none.
      */
     private void fillPlaying() {
         if (playingBox == null) return;
@@ -3212,7 +3212,7 @@ public class PhoneHomeActivity extends Activity {
             if (sc == null) { try { sc = new JSONObject().put("id", id).put("name", id); } catch (org.json.JSONException e) { continue; } }
             now.add(sc);
         }
-        drawPlayers(playingBox, now, devicesRemote, "Nothing is playing on a screen or speaker.", playingTiles);
+        drawPlayers(playingBox, now, devicesRemote, "Nothing is active on a screen or speaker.", playingTiles);
         if (activityLabels.length() > 0) playingBox.addView(label("Touch and hold a device for activity details.",Type.LABEL,t.inkMuted));
         for (String id : playingTiles.keySet()) askLive(id);
     }

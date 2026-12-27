@@ -16,6 +16,9 @@ public final class NowPlayingNote {
         void playPause();
         void next();
 
+        /** False when what is on cannot be played or paused (a magazine open on a screen): no button then. */
+        default boolean canPlayPause() { return true; }
+
         /**
          * Stops this target and clears its queue (the mini player's long-press). Returns an undo
          * token for {@link #restore}, {@link #NO_UNDO} when it stopped but cannot be put back (a

@@ -31,6 +31,9 @@ public final class MiniPlayerState {
         return local == null && savedQueue;
     }
 
+    /** Play/Pause is drawn unless what is on cannot be played (a magazine open on a screen). */
+    public static boolean offersPlay(NowPlayingNote.Entry e) { return e != null && (e.transport == null || e.transport.canPlayPause()); }
+
     /** "Starting…"; the chapter; "On <screen>" for a screen; else the by-line. */
     public static String line(NowPlayingNote.Entry e) {
         if (e == null) return "";
