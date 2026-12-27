@@ -449,7 +449,7 @@ final class ScreenRemote {
         }
         JSONObject reply = Replies.ok().put("devices", ids == null ? new JSONArray() : ids);
         try {
-            Http.Reply fleet = activityRead("/activities?version=1");
+            Http.Reply fleet = activityRead("", "/activities?version=1");
             if (fleet.ok()) {
                 JSONArray pages = new JSONObject(fleet.body).getJSONArray("devices");
                 JSONObject labels = new JSONObject();
@@ -476,9 +476,53 @@ final class ScreenRemote {
         return this;
     }
 
-    /** Read as the phone's owner: a request with no Authorization of its own carries their session (BackendHttp). */
-    private Http.Reply activityRead(String path) throws Exception {
-        return http.get(url.apply("/api/v1/device" + path));
+    /** Which sign-in a read of an address goes out with (OwnerCookie). */
+    private Function<String, Integer> signIn = address -> 0;
+
+    ScreenRemote withSignIn(Function<String, Integer> mark) {
+        signIn = mark;
+        return this;
+    }
+
+    /** Home's own 403: a bare "Forbidden", or a code of its own. A page from something between here and home is not one. */
+    static boolean forbidden(Http.Reply reply) {
+        return reply.status == 403 && ("Forbidden".equals(reply.body == null ? "" : reply.body.trim())
+                || !PlayInbox.reasonOf(reply.body).isEmpty());
+    }
+
+    /** A device nobody asked about for this long was left. Coming back to it asks home once more. */
+    static final long LEFT_MS = 60_000;
+
+    /** Home's no to this person about one device ("" is the whole list), and when it was last wanted. */
+    private static final class Denied {
+        final int as;
+        volatile long wantedAt;
+        Denied(int as, long wantedAt) {
+            this.as = as;
+            this.wantedAt = wantedAt;
+        }
+    }
+
+    private final java.util.Map<String, Denied> denied = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Read as the phone's owner: a request with no Authorization of its own carries their session (BackendHttp).
+     * Home's 403 belongs to that person and that device, so it stands without asking again until the sign-in
+     * changes, or the person comes back after {@link #LEFT_MS}.
+     */
+    private Http.Reply activityRead(String device, String path) throws Exception {
+        String address = url.apply("/api/v1/device" + path);
+        int as = signIn.apply(address);
+        long now = clock.getAsLong();
+        Denied no = denied.get(device);
+        if (no != null && no.as == as && now - no.wantedAt < LEFT_MS) {
+            no.wantedAt = now;
+            return new Http.Reply(403, "Forbidden");
+        }
+        Http.Reply reply = http.get(address);
+        if (forbidden(reply)) denied.put(device, new Denied(as, clock.getAsLong()));
+        else denied.remove(device);
+        return reply;
     }
 
     JSONObject detail(String device) throws Exception {
@@ -515,7 +559,7 @@ final class ScreenRemote {
     private Read read(String device, Read last) throws Exception {
         String path = "/" + checked(device) + "/activities?version=1";
         for (int attempt = 0; attempt < 2; attempt++) {
-            Http.Reply summary = activityRead(path + (last == null || attempt > 0 ? "" : "&since=" + last.revision));
+            Http.Reply summary = activityRead(device, path + (last == null || attempt > 0 ? "" : "&since=" + last.revision));
             refuse(summary.status);
             if (!summary.ok()) break;
             long revision = new JSONObject(summary.body).getLong("revision");
@@ -524,7 +568,7 @@ final class ScreenRemote {
             String cursor = "";
             java.util.Set<String> seen = new java.util.HashSet<>();
             while (seen.add(cursor)) {
-                Http.Reply answer = activityRead(path + "&view=detail&revision=" + revision
+                Http.Reply answer = activityRead(device, path + "&view=detail&revision=" + revision
                         + (cursor.isEmpty() ? "" : "&cursor=" + ContentPath.encode(cursor)));
                 if (answer.status == 409) break;
                 refuse(answer.status);

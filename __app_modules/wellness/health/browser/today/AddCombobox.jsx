@@ -77,7 +77,7 @@ const visibleViewport = () => (typeof window === 'undefined' ? null
  * sentence may instead have changed existing food. It returns true once the
  * person has been told where the food landed.
  */
-export function AddCombobox({ drafts, bucketId, date = null, onDone, onFoodAdded = null, onCancel, onMeals, onTemplate, onManageFoods, onSentencePending = null,
+export function AddCombobox({ drafts, onDraftChange, bucketId, date = null, onDone, onFoodAdded = null, onCancel, onMeals, onTemplate, onManageFoods, onSentencePending = null,
   inline = false, label = null, focusRequest = 0, actions = null }) {
   const operations = useHealthOperations();
   const mainRef = useAppMainRef();
@@ -88,6 +88,7 @@ export function AddCombobox({ drafts, bucketId, date = null, onDone, onFoodAdded
     if (text) drafts?.set(draftKey, text);
     else drafts?.delete(draftKey);
   }, [drafts, draftKey, text]);
+  useLayoutEffect(() => { onDraftChange?.(Boolean(text)); }, [onDraftChange, text]);
   const [highlight, setHighlight] = useState(-1);
   const [phase, setPhase] = useState('typing'); // typing | parsing
   const [error, setError] = useState(null);

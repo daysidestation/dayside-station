@@ -101,22 +101,22 @@ afterEach(() => {
 });
 
 describe('a reply lost after the server committed', () => {
-  it('Dismiss, then Send with the same words, logs the food once', async () => {
+  it('Discard, then Send with the same words, logs the food once', async () => {
     await open(0);
     lose.add('day-input');
     say('eggs');
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(await names(date)).toEqual(['eggs']);
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Log food or change this day' }).value).toBe(''));
+    say('eggs');
+    await waitFor(() => expect(sent.filter(call => call.route.endsWith('/day-input'))).toHaveLength(2));
     expect(await names(date)).toEqual(['eggs']);
     expect(new Set(sent.filter(call => call.route.endsWith('/day-input')).map(call => call.operationId)).size).toBe(1);
   });
-  it('different words after Dismiss are a new request', async () => {
+  it('different words after Discard are a new request', async () => {
     await open(0);
     lose.add('day-input');
     say('eggs');
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     say('toast');
     await waitFor(async () => expect(await names(date)).toEqual(['eggs', 'toast']));
   });

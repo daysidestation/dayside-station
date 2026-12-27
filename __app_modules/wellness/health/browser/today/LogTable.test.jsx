@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { LogTable } from "./LogTable.jsx";
 import { BUCKETS } from "./mealBuckets.js";
@@ -327,4 +327,56 @@ describe('meal headers carry no mic', () => {
     expect(screen.queryByRole('button', { name: /^Log by voice/ })).toBeNull();
     for (const meal of ['Breakfast', 'Lunch', 'Dinner', 'Snacks']) expect(screen.getByRole('button', { name: `Speak to ${meal}` })).toBeTruthy();
   });
+});
+it('opens a hidden meal without changing the filter', async () => {
+  const change = vi.fn()
+  render(<LogTable date="2026-12-27" byBucket={byBucket} hideEmpty ready
+    renderAddRow={addRow} onHideEmptyChange={change} />, { wrapper })
+  expect(screen.queryByText('Lunch')).toBeNull()
+  fireEvent.click(screen.getByRole('button', {name:'Add meal'}))
+  fireEvent.click(await screen.findByRole('menuitem', {name:'Lunch'}))
+  await waitFor(() => expect(screen.getByLabelText('Add to Lunch')).toHaveFocus())
+  expect(change).not.toHaveBeenCalled()
+})
+it('reserves unresolved meals and preserves ungrouped entries', () => {
+  const rows = new Map(emptyByBucket)
+  rows.set(null, byBucket.get('morning'))
+  render(<LogTable date="2026-12-27" byBucket={rows} hideEmpty ready
+    capturePendingBuckets={['morning']} fastedMeals={['night']}
+    clarifications={new Map([['2026-12-27:afternoon',{question:'Which?',choices:[]}]])}
+    protectedBuckets={new Set(['evening'])} />, { wrapper })
+  for (const label of ['Breakfast','Lunch','Dinner','Snacks','Ungrouped'])
+    expect(screen.getByText(label)).toBeVisible()
+})
+
+it('keeps a focused Dinner input mounted while meals change around it', () => {
+  const dinner = new Map([['evening', byBucket.get('morning')]]);
+  const view = rows => <LogTable date="2026-12-27" byBucket={rows} hideEmpty ready renderAddRow={addRow} />;
+  const { rerender } = render(view(dinner), { wrapper });
+  const field = screen.getByLabelText('Add to Dinner');
+  fireEvent.focus(field);
+  rerender(view(new Map([...dinner, ['morning', byBucket.get('morning')]])));
+  expect(screen.getByLabelText('Add to Dinner')).toBe(field);
+  fireEvent.blur(field);
+  expect(document.querySelectorAll('.health-log__column')).toHaveLength(2);
+});
+
+it('only keeps completed sentences that still show a destination notice', async () => {
+  const provider = await import('../operations/HealthOperationsProvider.jsx');
+  const date = '2026-12-27';
+  const operation = { date, phase: 'succeeded', kind: 'sentence', bucket: 'morning' };
+  const operations = new Map([['a', operation]]);
+  const spy = vi.spyOn(provider, 'useHealthOperations').mockReturnValue({ snapshot: { operations } });
+  const log = () => <LogTable date={date} byBucket={emptyByBucket} hideEmpty ready />;
+  try {
+    const { rerender } = render(log(), { wrapper });
+    expect(screen.queryByText('Breakfast')).toBeNull();
+    operation.normalizedResult = { destination: { bucket: 'afternoon' } };
+    rerender(log());
+    expect(screen.getByText('Breakfast')).toBeVisible();
+    expect(screen.getByText(/Added to Lunch/)).toBeVisible();
+    operation.reported = true;
+    rerender(log());
+    expect(screen.queryByText('Breakfast')).toBeNull();
+  } finally { spy.mockRestore(); }
 });

@@ -10,7 +10,7 @@ export const DEFAULT_PACK = Object.freeze({ primaryColor: 'blue', accent: '#4dab
 
 const dangerFill = mixHex(brand.sun, brand.ink, .36);
 const healthFills = Object.freeze({ 'danger-fill': dangerFill, 'success-fill': brand.deep });
-const skyText = '#185577';
+const skyText = '#126491';
 const healthBlue = Object.freeze(['#EAF6FD', '#CDEBFC', '#ACDDF9', brand.sky, '#59B3EA',
   '#3787B7', '#20648C', skyText, '#124561', '#10344A']);
 
@@ -77,11 +77,13 @@ export const PACKS = Object.freeze({
     light: Object.freeze({
       accent: skyText,
       colors: Object.freeze({
-        background: brand.paper, surface: '#FFFFFF', surfaceAlt: '#EEEDE6', border: '#818579',
-        textHigh: brand.ink, textMid: '#485563', textLow: '#5B6874',
+        background: '#F7FAFD', surface: '#FFFFFF', surfaceAlt: '#EAF2F9', border: '#74899C',
+        chartSuccess: brand.field, chartWarning: brand.amber, chartDanger: brand.sun,
+        chartInfo: brand.sky, chartLine: healthBlue[5],
+        textHigh: '#172939', textMid: '#41576A', textLow: '#52687C',
       }),
       status: Object.freeze({
-        ...healthFills, success: brand.deep, info: skyText, warning: '#744600',
+        ...healthFills, success: brand.deep, info: skyText, warning: '#934900',
         danger: dangerFill, live: '#9E2F16', rose: '#853451',
       }),
     }),

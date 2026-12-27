@@ -1,7 +1,7 @@
 import { useDiaryShortcut } from './useDiaryShortcut.js';
 import { IconPencil } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button, TextInput } from '@mantine/core';
+import { Button, Loader, TextInput, VisuallyHidden } from '@mantine/core';
 import { Sheet } from '../../../../../frontend/src/lib/ui/Sheet.jsx';
 import { createAppLogger } from '../../../../../frontend/src/lib/ui/createAppLogger.js';
 import { useFoodMutation } from '../operations/useFoodMutation.js';
@@ -14,9 +14,11 @@ import { entryId, entryLabel } from './entryCommands.js';
 
 const logger = createAppLogger('health').child('day-input');
 const DAY_INPUT_PATH = 'api/v1/health/nutrition/day-input';
-const FALLBACK_ERROR = 'That did not go through. Try again.';
+const FALLBACK_ERROR = 'We could not confirm the result.';
 
 const newOperationId = () => crypto.randomUUID();
+const typedRequest = (words, date) => ({ type: 'text', content: words, said: words, typed: words, date, operationId: newOperationId() });
+const retryKey = (date, words) => `${date}:${words}`;
 /** The server answered and said no, so sending the same thing again cannot help. */
 const isRefusal = err => err?.status >= 400 && err.status < 500 && ![408, 425, 429].includes(err.status);
 const errorText = err => {
@@ -161,6 +163,20 @@ function MoveDaySheet({ date, today, entries, onMove, onClose, onClaimMove, onMo
   </Sheet>;
 }
 
+function DayInputFeedback({ currentRequest, waiting, saved, question, failure, date, today }) {
+  const request = currentRequest || question?.request || failure?.request;
+  const preview = request?.type === 'voice' ? (currentRequest ? 'Processing recording' : 'Recording') : request?.content;
+  return <div role="status" aria-atomic="true" className="health-day-input__status">
+    {currentRequest ? <Loader size={12} aria-hidden="true" /> : null}
+    {currentRequest?.type === 'text' ? <VisuallyHidden>Processing </VisuallyHidden> : null}
+    {question ? <VisuallyHidden>Answer needed. {question.question} </VisuallyHidden> : null}
+    {currentRequest && currentRequest.date !== date ? <span>{dayLabel(currentRequest.date, today)}</span> : null}
+    {request ? <span className="health-day-input__preview" title={preview}>{preview}</span> : null}
+    {waiting.length ? <span>{waiting.length} waiting</span> : null}
+    {!request && !waiting.length && saved ? <span>Saved</span> : null}
+  </div>;
+}
+
 /**
  * One place to log a whole day or correct what is already on it. Each request
  * keeps the day it was made on, whatever the page shows by the time it answers.
@@ -174,25 +190,35 @@ export function DayInputBar(props) {
 
 // TodayView owns this hook so replies, queued recordings and typed drafts
 // survive navigation even when this tab has no slot for the input.
-export function useDayInputBar({ date, today, entries, active = true, shortcuts = true, recording, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
+export function useDayInputBar({ date, today, entries, active = true, shortcuts = true, recording, mealToolbarRef, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
   const foodAPI = useFoodMutation(entries);
   const [drafts, setDrafts] = useState({});
   const text = drafts[date] ?? '';
   const setText = value => setDrafts(current => ({ ...current, [date]: value }));
-  const [busy, setBusy] = useState(null); // 'text' | 'voice' | null
-  const [failure, setFailure] = useState(null); // { message, date, retry }
+  const [currentRequest, setCurrentRequest] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 1500);
+    return () => clearTimeout(timer);
+  }, [saved]);
+  const busy = Boolean(currentRequest);
+  const acceptedDraft = useRef(null);
+  const live = useRef(false);
+  const [failure, setFailure] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [question, setQuestion] = useState(null); // the server's question + the request it is about
-  const [waiting, setWaiting] = useState([]); // recordings not sent yet, oldest first
+  const [waiting, setWaiting] = useState([]); // oldest first
   const [micError, setMicError] = useState(null);
   const [moving, setMoving] = useState(false);
   const flight = useRef(null);
   // Per-day requests with unknown outcomes outlive the visible error, so
-  // sending the same words again resumes it even after Dismiss.
+  // sending the same words again resumes it even after Discard.
   const unknownOutcomes = useRef(new Map());
   const root = useRef(null);
   const form = useRef(null);
   const field = useRef(null);
-  const canStart = active && shortcuts && !busy && !moving && !question;
+  const canStart = active && shortcuts && !busy && !moving && !question && editing === null;
   useDiaryShortcut(e => /^[\p{L}\p{N}]$/u.test(e.key), e => {
     if (!canStart || recording || !field.current || field.current.disabled) return false;
     field.current.focus();
@@ -216,7 +242,14 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   const reportResult = useRef(onResult);
   reportResult.current = onResult;
   const waitingCount = useRef(0);
-  waitingCount.current = waiting.length;
+  waitingCount.current = waiting.filter(item => item.type === 'voice').length;
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
+  const restoreCancelled = request => {
+    if (request.typed) setDrafts(current => current[request.date] ? current : { ...current, [request.date]: request.typed });
+  };
 
   useEffect(() => {
     logger.debug('day-input.mounted');
@@ -241,7 +274,7 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   }, [active]);
   // Focus the available choices before the question can be dismissed.
   useLayoutEffect(() => {
-    if (question && !busy && focusIsOurs(root)) questionPanel.current?.querySelector('button:not(:disabled), input:not(:disabled)')?.focus();
+    if (question && !busy && !pressedElsewhere.current && !text && focusIsOurs(root)) questionPanel.current?.querySelector('button:not(:disabled), input:not(:disabled)')?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question, busy]);
   // A request can take its control with it: an answered question, a replaced Try again,
@@ -262,7 +295,7 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   const deliver = async request => {
     try {
       const result = await foodAPI(DAY_INPUT_PATH, requestBody(request), 'POST');
-      if (unknownOutcomes.current.get(request.date)?.operationId === request.operationId) unknownOutcomes.current.delete(request.date);
+      if (!live.current) return;
       logger.info('day-input.result', { date: request.date, outcome: result?.outcome, kind: result?.kind });
       if (result?.clarification) {
         logger.info('day-input.clarification', { date: request.date, kind: result.clarification.kind, keptFoods: result.clarification.foodIds?.length ?? 0 });
@@ -270,18 +303,13 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
           request: { ...request, said: result.instructionText || request.said || null } });
         return;
       }
-      // Words that did nothing stay, to be edited. Words changed since sending stay too.
-      if (result?.outcome === 'committed' && request.typed) {
-        setDrafts(current => {
-          if (current[request.date]?.trim() !== request.typed) return current;
-          const next = { ...current };
-          delete next[request.date];
-          return next;
-        });
+      if (result?.outcome === 'committed') setSaved(true);
+      else if (request.type === 'text') {
+        setFailure({ request, message: result?.message || 'No changes made.' });
       }
       reportResult.current?.(result, { date: request.date });
-      if (request.typed && focusIsOurs(form)) (document.activeElement === field.current ? field.current : dayBarFallback(root.current))?.focus();
     } catch (err) {
+      if (!live.current) return;
       // Nothing is left to resume, and a saved recording changes the body under this ID.
       if (isRefusal(err) || err?.body?.audioRef) foodAPI.release(request.operationId);
       if (err?.body?.code === 'AUDIO_NOT_FOUND' && request.audioRef && request.recording) {
@@ -291,24 +319,26 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
         return;
       }
       const retry = retryAfter(err, request);
-      const resumable = !isRefusal(err) && request.type === 'text' && !request.resolved;
-      if (resumable) unknownOutcomes.current.set(request.date, request);
-      else if (unknownOutcomes.current.get(request.date)?.operationId === request.operationId) unknownOutcomes.current.delete(request.date);
-      logger.warn('day-input.failed', { type: request.type, date: request.date, status: err?.status, code: err?.body?.code, retryable: Boolean(retry), error: err?.message });
-      setFailure({ message: errorText(err), date: request.date, retry });
+      logger.warn('day-input.failed', { type: request.type, date: request.date, status: err?.status, code: err?.body?.code, retryable: Boolean(retry) });
+      const uncertain = Boolean(retry && !isRefusal(err) && !err?.body?.audioRef);
+      setFailure({ request, message: errorText(err), retry, uncertain });
     }
   };
   const attempt = async request => {
     try { await deliver(request); }
-    finally { flight.current = null; setBusy(null); }
+    finally { flight.current = null; if (live.current) setCurrentRequest(null); }
   };
   const send = request => {
-    setBusy(request.type); setFailure(null); setQuestion(null);
+    setSaved(false);
+    setCurrentRequest(request); setFailure(null); setQuestion(null);
     pressedElsewhere.current = false;
     logger.info('day-input.submit', { type: request.type, date: request.date, answer: Boolean(request.resolved), saved: Boolean(request.audioRef) });
     flight.current = attempt(request);
   };
-  // The next recording goes once nothing is running and nothing awaits an answer.
+  const enqueue = request => {
+    if (live.current) setWaiting(previous => [...previous, request]);
+  };
+  // Answers and retries keep their place ahead of queued commands.
   useEffect(() => {
     if (!waiting.length || busy || flight.current || question || failure) return;
     const [next, ...rest] = waiting;
@@ -318,11 +348,29 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   }, [waiting, busy, question, failure]);
   const submitText = () => {
     const words = text.trim();
-    if (!words || flight.current) return;
-    const prior = unknownOutcomes.current.get(date);
-    if (prior?.content === words) { send(prior); return; }
-    unknownOutcomes.current.delete(date);
-    send({ type: 'text', content: words, said: words, typed: words, date, operationId: newOperationId() });
+    if (!words || acceptedDraft.current === drafts) return;
+    acceptedDraft.current = drafts;
+    setText('');
+    if (focusIsOurs(form) && document.activeElement !== field.current) dayBarFallback(root.current)?.focus();
+    if (failure?.uncertain && failure.request.date === date && failure.request.typed === words) {
+      if (!flight.current) send(failure.retry);
+      return;
+    }
+    const key = retryKey(date, words);
+    const prior = unknownOutcomes.current.get(key);
+    unknownOutcomes.current.delete(key);
+    enqueue(prior || typedRequest(words, date));
+  };
+  const replaceFailedText = value => {
+    const words = value.trim();
+    if (!words || words === failure.request.content || flight.current) return;
+    setEditing(null);
+    send(typedRequest(words, failure.request.date));
+  };
+  const discardCurrent = () => {
+    const { request, retry, uncertain } = failure;
+    if (uncertain && request.typed) unknownOutcomes.current.set(retryKey(request.date, request.typed), retry);
+    backToField(setFailure);
   };
   // The same words again with the answer, or the recording when no words came back.
   const answer = picked => {
@@ -338,51 +386,57 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   const answerDay = value => {
     if (value && value >= EARLIEST_MOVE_DAY && value <= today) answer(dayAnswer(value));
   };
-  const backToField = clear => { clear(null); field.current?.focus(); };
+  const backToField = clear => { clear(null); dayBarFallback(root.current)?.focus(); };
   const elsewhere = day => (day === date ? '' : `${dayLabel(day, today)}: `);
-  const working = busy === 'voice' ? 'Working on your recording…' : 'Working on it…';
-  const waitingText = !waiting.length ? ''
-    : `${waiting.length === 1 ? 'Your recording is waiting' : `${waiting.length} recordings are waiting`} and will send once this is settled.`;
-  const statusText = [busy ? working : question?.question, waitingText].filter(Boolean).join(' ');
-
   return <div ref={root} className="health-day-input">
     <form ref={form} className="health-day-input__row" onSubmit={event => { event.preventDefault(); submitText(); }}>
       <TextInput leftSection={<IconPencil size={17} aria-hidden="true" />} leftSectionPointerEvents="none" ref={field} className="health-day-input__field" aria-label="Log food or change this day" autoComplete="off" enterKeyHint="send"
-        placeholder={busy ? working : 'Log a whole day, or say what to change…'}
-        value={text} onChange={event => setText(event.currentTarget.value)} readOnly={Boolean(busy)} />
+        placeholder="Log a whole day, or say what to change…"
+        onKeyDown={event => {
+          if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
+        }}
+        value={text} onChange={event => setText(event.currentTarget.value)} />
       {entries.length ? <Button ref={moveButton} size="compact-sm" variant="subtle" className="health-day-input__move" aria-label="Move this day's food" title="Move this day's food"
         leftSection={<MoveDayIcon />} onClick={() => { logger.info('day-input.move-day.open', { date, count: entries.length }); setMoving(true); }}>
         <span className="health-day-input__move-text">Move this day's food</span>
       </Button> : null}
-      <VoiceCapture shortcut="Alt+M" active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
-        onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
-      <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
-      <span role="status" className="health-day-input__status">{statusText}</span>
+      {mealToolbarRef ? <div className="meal-toolbar-target" ref={mealToolbarRef} /> : null}
+      <VoiceCapture shortcut="Alt+M" active={active} busy={busy} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
+        onCapture={content => enqueue({ type: 'voice', content, date, operationId: newOperationId() })} />
+      <Button type="submit" size="compact-sm" className="health-day-input__send" disabled={!text.trim()}>Send</Button>
     </form>
-    {question || failure || micError || waiting.length ? <div className="health-day-input__overlay">
+    <DayInputFeedback currentRequest={currentRequest} waiting={waiting} saved={saved} question={question} failure={failure} date={date} today={today} />
+    {question || failure || micError ? <div className="health-day-input__overlay">
       {question ? <div ref={questionPanel} className="health-day-input__panel">
         <span>{elsewhere(question.request.date)}{question.question}</span>
         <div className="health-day-input__actions">
-          {question.choices.map(choice => <Button key={choice.id} size="compact-sm" variant="light" disabled={Boolean(busy)}
+          {question.choices.map(choice => <Button key={choice.id} size="compact-sm" variant="light" disabled={busy}
             onClick={() => answer(question.kind === 'day' ? dayAnswer(choice.id) : { foodId: choice.id })}>{choice.label}</Button>)}
-          {question.kind === 'day' ? <input type="date" aria-label={question.question} max={today} disabled={Boolean(busy)}
+          {question.kind === 'day' ? <input type="date" aria-label={question.question} max={today} disabled={busy}
             onChange={event => answerDay(event.target.value)} /> : null}
-          <Button size="compact-sm" variant="subtle" onClick={() => backToField(setQuestion)}>Cancel</Button>
+          <Button size="compact-sm" variant="subtle" onClick={() => { restoreCancelled(question.request); backToField(setQuestion); }}>Cancel</Button>
         </div>
       </div> : null}
       {failure ? <div ref={failurePanel} className="health-day-input__panel">
-        <span role="alert" className="health-capture-error">{elsewhere(failure.date)}{failure.message}</span>
+        <span role="alert" className="health-capture-error">{elsewhere(failure.request.date)}{failure.message}
+          {failure.uncertain ? ' This entry may have been saved. Discard only clears this notice.' : null}</span>
         <div className="health-day-input__actions">
-          {failure.retry ? <Button size="compact-sm" variant="light" disabled={Boolean(busy)} onClick={() => { if (!flight.current) send(failure.retry); }}>Try again</Button> : null}
-          <Button size="compact-sm" variant="subtle" onClick={() => backToField(setFailure)}>Dismiss</Button>
+          {failure.retry ? <Button size="compact-sm" variant="light" disabled={busy} onClick={() => { if (!flight.current) send(failure.retry); }}>Try again</Button> : null}
+          {!failure.retry && failure.request.type === 'text' ? <Button size="compact-sm" variant="light" onClick={() => setEditing(failure.request.content)}>Edit</Button> : null}
+          <Button size="compact-sm" variant="subtle" onClick={discardCurrent}>Discard</Button>
         </div>
       </div> : null}
-      {waitingText ? <p className="health-day-input__waiting">{waitingText}</p> : null}
       {micError ? <div className="health-day-input__panel">
         <span role="alert" className="health-capture-error">{micError}</span>
         <div className="health-day-input__actions"><Button size="compact-sm" variant="subtle" onClick={() => backToField(setMicError)}>Dismiss</Button></div>
       </div> : null}
     </div> : null}
+    {editing !== null ? <Sheet open onClose={() => setEditing(null)} title="Edit day entry" layer="toast-above">
+      <form className="health-day-input__edit" onSubmit={event => { event.preventDefault(); replaceFailedText(editing); }}>
+        <TextInput label="Edit entry" data-autofocus value={editing} onChange={event => setEditing(event.currentTarget.value)} />
+        <Button type="submit" disabled={!editing.trim() || editing.trim() === failure.request.content}>Resend</Button>
+      </form>
+    </Sheet> : null}
     {moving ? <MoveDaySheet date={date} today={today} entries={entries} onMove={onMoveDay} onClaimMove={onClaimMove} onMoveHandedBack={onMoveHandedBack} onClose={() => setMoving(false)} /> : null}
   </div>;
 }

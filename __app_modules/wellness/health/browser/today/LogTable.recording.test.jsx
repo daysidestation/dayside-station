@@ -17,8 +17,8 @@ function setup() {
 }
 // The meal's mic lives in its add row; mount the real VoiceCapture there.
 const orphaned=vi.fn();
-const addRow=(bucket,label,meal)=><VoiceCapture active bucket={bucket} mealLabel={label} onCapture={meal.onVoiceCapture} onOrphanedRetry={orphaned}/>;
-const ui=(voice,date='2026-09-06')=><MantineProvider><LogTable date={date} byBucket={new Map()} onVoiceCapture={voice} renderAddRow={addRow}/></MantineProvider>;
+const addRow=(bucket,label,meal)=><VoiceCapture active onHoldChange={meal.onHoldChange} bucket={bucket} mealLabel={label} onCapture={meal.onVoiceCapture} onOrphanedRetry={orphaned}/>;
+const ui=(voice,date='2026-09-06', hideEmpty=false)=><MantineProvider><LogTable hideEmpty={hideEmpty} ready date={date} byBucket={new Map()} onVoiceCapture={voice} renderAddRow={addRow}/></MantineProvider>;
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();});
 it('keeps a recording empty meal visible across its automatic retirement',async()=>{
  setup();const voice=vi.fn(async()=>({committed:true}));render(ui(voice));
@@ -82,4 +82,18 @@ it('a recording that sent is not handed on',async()=>{
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Stop recording — Dinner'})));
  await act(async()=>view.rerender(ui(voice,'2026-09-05')));
  expect(orphaned).not.toHaveBeenCalled();
+});
+
+it('keeps Breakfast visible during recording and upload when filtering starts', async () => {
+  setup();
+  const upload = Promise.withResolvers();
+  const voice = vi.fn(() => upload.promise);
+  const view = render(ui(voice));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Log by voice to Breakfast' })));
+  view.rerender(ui(voice, '2026-09-06', true));
+  expect(screen.getByText('Breakfast')).toBeVisible();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop recording — Breakfast' })));
+  expect(screen.getByText('Breakfast')).toBeVisible();
+  await act(async () => upload.resolve({ committed: true }));
+  expect(screen.queryByText('Breakfast')).toBeNull();
 });

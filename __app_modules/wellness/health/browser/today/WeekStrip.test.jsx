@@ -56,7 +56,7 @@ describe('WeekStrip', () => {
   it('nets all completed outcomes including the surplus', async () => {
     strip();
     expect(await screen.findByText('4,400 kcal deficit')).toBeVisible();
-    expect(screen.getByText(/\+1100 kcal.*4 usable days/)).toBeVisible();
+    expect(screen.getByText(/Avg 1,100 kcal.*4 usable days/)).toBeVisible();
     expect(apiMock).toHaveBeenCalledTimes(1);
   });
 
@@ -74,18 +74,18 @@ describe('WeekStrip', () => {
     expect(apiMock).toHaveBeenCalledWith(RANGE_PATH, {}, 'GET', expect.anything());
   });
 
-  it('shows signed outcomes and counts only usable days', async () => {
+  it('shows directions and unsigned amounts and counts only usable days', async () => {
     strip();
-    expect(await screen.findByRole('button', { name: /August 31, 2026.*850 kcal deficit/ })).toHaveTextContent('+850');
-    expect(screen.getByRole('button', { name: /September 1, 2026.*150 kcal surplus/ })).toHaveTextContent('−150');
-    expect(screen.getByText(/\+ deficit.*− surplus/)).toBeVisible();
-    expect(screen.getByText(/\+1100 kcal.*4 usable days/)).toBeVisible();
-    expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('+2300');
-    expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('+1400');
-    expect(screen.getByText('In progress')).toBeVisible();
-    expect(screen.getByRole('button', { current: 'date' })).toHaveTextContent('Open');
+    expect(await screen.findByRole('button', { name: /August 31, 2026.*850 kcal deficit/ })).toHaveTextContent('↓850');
+    expect(screen.getByRole('button', { name: /September 1, 2026.*150 kcal surplus/ })).toHaveTextContent('↑150');
+    expect(screen.getByText('Surplus')).toBeVisible();
+    expect(screen.getByText(/Avg 1,100 kcal.*4 usable days/)).toBeVisible();
+    expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('↓2300');
+    expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('↓1400');
+    expect(screen.getByRole('button', { current: 'date' })).toHaveAccessibleName(/In progress/);
+    expect(screen.getByRole('button', { current: 'date' })).toHaveTextContent('Today');
     expect(screen.getByText('Unlogged')).toBeVisible();
-    expect(screen.getByText('No weight')).toBeVisible();
+    expect(screen.getByRole('button', { name: /No weight/ })).toBeVisible();
   });
 
   it('shows and announces goal standing for completed deficits', async () => {
@@ -93,11 +93,25 @@ describe('WeekStrip', () => {
       dayFor('2026-08-31'), { ...dayFor('2026-09-01'), food: 2100 }, dayFor('2026-09-05'),
     ] });
     strip();
-    for (const [label, compact] of [['Within goal', 'Goal'], ['Over goal', 'Over'], ['Confirmed below floor', 'Low']]) {
+    for (const [label, compact] of [['Within goal', 'Deficit'], ['Over goal', 'Deficit'], ['Confirmed below floor', 'Low']]) {
       const cell = await screen.findByRole('button', { name: new RegExp(label) });
-      expect(cell).toHaveTextContent(label);
+      expect(cell).toHaveAccessibleName(new RegExp(label));
       expect(cell.querySelector('.health-weekstrip__short')).toHaveTextContent(compact);
     }
+  });
+
+  it('distinguishes a small amber deficit from a red surplus and never signs the average', async () => {
+    apiMock.mockResolvedValueOnce({ days: [
+      { ...dayFor('2026-08-31'), food: 2276 }, { ...dayFor('2026-09-01'), food: 2884 },
+    ] });
+    strip();
+    const amber = await screen.findByRole('button', { name: /Over goal.*24 kcal deficit/ });
+    expect(amber.querySelector('.health-weekstrip__kcal--yellow')).toHaveTextContent('↓24');
+    expect(amber.querySelector('.health-weekstrip__short')).toHaveTextContent('Deficit');
+    const red = screen.getByRole('button', { name: /584 kcal surplus/ });
+    expect(red.querySelector('.health-weekstrip__kcal--red')).toHaveTextContent('↑584');
+    expect(screen.getByText('560 kcal surplus')).toBeVisible();
+    expect(screen.getByText(/Avg 280 kcal.*2 usable days/)).toBeVisible();
   });
 
   it('shows partial logs separately and includes break-even days', async () => {
@@ -106,7 +120,7 @@ describe('WeekStrip', () => {
       { ...dayFor('2026-09-01'), food: 2300 },
     ] });
     strip();
-    expect(await screen.findByText('Incomplete')).toBeVisible();
+    expect(await screen.findByText('Partial')).toBeVisible();
     expect(screen.getByRole('button', { name: /break even/i })).toHaveTextContent('0');
     expect(screen.getByText(/0 kcal.*1 usable day/)).toBeVisible();
   });
@@ -163,7 +177,7 @@ describe('WeekStrip', () => {
       return <WeekStrip date={date} today="2026-09-06" onDateChange={setDate} />;
     }
     r(<Harness />);
-    await screen.findByText('+850');
+    await screen.findByText('↓850');
     const before = [...document.querySelectorAll('.health-weekstrip__cell')].map((cell) => cell.getAttribute('aria-label'));
     fireEvent.click(document.querySelectorAll('.health-weekstrip__cell')[2]);
     await waitFor(() => expect(document.querySelector('.health-weekstrip__cell--active')).toBe(document.querySelectorAll('.health-weekstrip__cell')[2]));

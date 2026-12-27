@@ -23,23 +23,27 @@ export function ActivityHistory({ date, query, selected = date }) {
     run = row[metric] == null ? 0 : run + 1;
     longest = Math.max(longest, run);
   }
-  return <section className="health-activity-history" aria-label="Exercise history">
+  const loading = <span role="status">Loading exercise…</span>;
+  return <section className="health-activity-history" aria-label="Exercise history" aria-busy={result.loading}>
     <div className="health-activity-summary">
       {picker}
       <span>{pulse ? '90-day average' : '90-day total'}<strong>{data ? exerciseSummary(values, metric) : '—'}</strong></span>
       <span>Days logged<strong>{data ? values.length + ' / 90' : '—'}</strong></span>
-      {!pulse && <span>Per logged day<strong>{formatExercise(average, metric)}</strong></span>}
+      {pulse ? <span aria-hidden="true" /> : <span>Per logged day<strong>{formatExercise(average, metric)}</strong></span>}
       <span>Best streak<strong>{longest ? longest + (longest === 1 ? ' day' : ' days') : '—'}</strong></span>
     </div>
     <div className="health-trend-plot">
       {result.error ? <UnstyledButton onClick={result.reload}>Exercise history unavailable · Retry</UnstyledButton>
-        : !data?.first ? <span role="status">{result.loading ? 'Loading exercise…' : 'No readings through this day'}</span>
-        : <Suspense fallback={null}><ExerciseHistory data={data} selected={selected} /></Suspense>}
+        : result.loading ? loading
+        : !data?.first ? <span role="status">No readings through this day</span>
+        : <Suspense fallback={loading}><ExerciseHistory data={data} selected={selected} /></Suspense>}
     </div>
-    {data?.first && <div className="health-activity-key">
-      <span>{exerciseUnit(metric)} · {pulse ? 'Mean, ±1 SD and range when recorded' : data.archive.length ? 'Median · middle 50% · ▲ off scale' : 'Daily totals'}</span>
-      {!pulse && <span className="health-activity-key__average">7-day avg on logged days</span>}
-    </div>}
+    <div className="health-activity-key">
+      {data?.first && <>
+        <span>{exerciseUnit(metric)} · {pulse ? 'Mean, ±1 SD and range when recorded' : data.archive.length ? 'Median · middle 50% · ▲ off scale' : 'Daily totals'}</span>
+        {!pulse && <span className="health-activity-key__average">7-day avg on logged days</span>}
+      </>}
+    </div>
   </section>;
 }
 

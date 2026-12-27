@@ -118,6 +118,11 @@ Count repeats for the same client header and target separately from first
 attempts. The HTTP logger records every error but samples successes, so the
 fraction of log entries with status 403 cannot give a refusal rate.
 
+The Android app does the same (`ScreenRemote.java`): it asks again when its sign-in changes,
+or when the person comes back to that screen after a minute away. A phone whose own report is
+refused posts no more until its credential changes or the app restarts (`PlayInbox.java`). Both
+act only on the station's own 403. A page from a proxy in between is tried again.
+
 Check `context.build` on the sampled `fleet.activity-stopped` events. A browser
 can share a client header across tabs with different builds. Report mixed
 versions and unmatched requests separately. If no viewer used the new build,

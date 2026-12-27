@@ -3,6 +3,7 @@ import React, {
     useState,
     useRef,
     useEffect,
+    useLayoutEffect,
     useCallback,
     useMemo
   } from "react";
@@ -192,6 +193,18 @@ import { playContextFields } from '../lib/playContextFields.js';
     // (`contentSeekFill`) over the media duration on the compositor clock. JS only
     // re-anchors it on discontinuities — play/pause/seek/stall — never per tick.
     const [seekFill, setSeekFill] = useState({ offset: 0, running: false, rate: 1, nonce: 0 });
+
+    // The fill always shows the true position, from zero. The elapsed time stands
+    // just right of it until the fill is wide enough to hold it, then inside.
+    const seekBarRef = useRef(null);
+    const timeLabelRef = useRef(null);
+    const [timeFitsInside, setTimeFitsInside] = useState(false);
+    useLayoutEffect(() => {
+      const barWidth = seekBarRef.current?.clientWidth ?? 0;
+      const labelWidth = timeLabelRef.current?.offsetWidth ?? 0;
+      const fillWidth = duration > 0 ? barWidth * Math.min(1, currentTime / duration) : 0;
+      setTimeFitsInside(labelWidth > 0 && fillWidth >= labelWidth);
+    }, [currentTime, duration]);
   
     // Use dynamic dimensions hook for layout measurement
     const {
@@ -360,7 +373,11 @@ import { playContextFields } from '../lib/playContextFields.js';
       const onPlaying = () => anchor(true);
       const onPause = () => anchor(false);
       const onWaiting = () => anchor(false);   // buffering: freeze at the true spot
-      const onSeeked = () => anchor(!el.paused);
+      const onSeeked = () => {
+        // The clock below only runs while playing: a seek made while paused is told here.
+        if (Number.isFinite(el.currentTime)) setCurrentTime(el.currentTime);
+        anchor(!el.paused);
+      };
       const onEnded = () => anchor(false);
       el.addEventListener('playing', onPlaying);
       el.addEventListener('play', onPlaying);
@@ -616,7 +633,7 @@ import { playContextFields } from '../lib/playContextFields.js';
   
         {/* Seek + Controls */}
         <div className="controls">
-          <div className="seek-bar" onClick={handleSeekBarClick}>
+          <div className="seek-bar" ref={seekBarRef} onClick={handleSeekBarClick}>
             <div
               className="seek-progress"
               key={duration > 0 ? seekFill.nonce : 'w'}
@@ -629,7 +646,7 @@ import { playContextFields } from '../lib/playContextFields.js';
                 animationFillMode: 'both',
               } : { width: "0%" }}
             >
-              <div className="current-time">
+              <div className={`current-time${timeFitsInside ? '' : ' outside'}`} ref={timeLabelRef}>
                 {moment.utc(currentTime * 1000).format("mm:ss")}
               </div>
             </div>

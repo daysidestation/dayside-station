@@ -133,6 +133,8 @@ describe('TodayView day input', () => {
     fireEvent.change(field, { target: { value: 'move this and that' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await toasts().findByText('Please make one change at a time.')).toBeTruthy();
+    expect(field).toHaveValue('');
+    expect(within(field.closest('.health-day-input')).getByRole('button', { name: 'Edit' })).toBeVisible();
     expect(dayReads).toBe(before);
   });
   it('a notice leaves a meal recording\'s saved retry in place', async () => {
