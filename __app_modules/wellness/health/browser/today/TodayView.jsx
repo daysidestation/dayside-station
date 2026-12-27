@@ -323,9 +323,10 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   // days and the coach line — waits until the server has
   // answered for the day and the browser has had an idle moment, so a slow
   // request never holds the page or a connection the day is waiting on.
-  const settled = useAfterFirstPaint(logActive && !day.loading && !day.revalidating);
-  // Warm ±7 days and each meal's shortlist once the viewed day is on screen.
-  useHealthDayPrefetch(date, { enabled: logActive, ready: settled && !day.loading });
+  // A refused day is no answer: nothing further is asked until a sign-in.
+  const settled = useAfterFirstPaint(logActive && !day.loading && !day.revalidating && day.error?.status !== 401);
+  // Warm ±7 days and each meal's shortlist once this day has been answered.
+  useHealthDayPrefetch(date, { enabled: logActive, ready: settled && day.ready });
   const [captureToasts, setCaptureToasts] = useState(NO_CAPTURE_TOASTS);
   const mealUndo = captureToasts.undo;
   const clearMealUndo = () => setCaptureToasts(state => ({ ...state, undo: null }));
@@ -1065,7 +1066,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
       {logActive && <FoodReviewRecovery key={date} resource={pendingReview} suppressError={Boolean(day.error)} />}
       {logActive && !day.error && observations.error && !observations.data ? <ErrorState error={observations.error} onRetry={retryMeasurements} label="Measurements unavailable" /> : null}
       {dayActive && refreshFailed ? <Button variant="subtle" size="compact-xs" color="gray" className="health-refresh-failed" onClick={retryDay}>
-        Couldn't refresh · Retry</Button> : null}
+        {day.signInNeeded ? 'Sign-in needed to refresh' : "Couldn't refresh"} · Retry</Button> : null}
       {!tab && dayInput}
       {!tab && phone && exercise()}
       {!tab && foodLog(2, active)}

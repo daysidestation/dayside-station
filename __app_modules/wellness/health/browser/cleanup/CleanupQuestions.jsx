@@ -1,4 +1,4 @@
-import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
+import { useHealthRefresh } from '../useHealthRefresh.js';
 import { useRef, useState } from 'react';
 import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { SectionCard } from "../../../../../frontend/src/lib/ui/index.js";
@@ -10,7 +10,7 @@ import { useHealthSessionGuard } from '../operations/HealthOperationsProvider.js
 export const cleanupPath = 'api/v1/health/nutrition/cleanup';
 export function useCleanup(active = true) {
   const resource = useApiResource(cleanupPath, { enabled: active, swr: true });
-  useVisibleRefresh({ active, intervalMs: 15000, reload: resource.reload, poll: resource.poll });
+  useHealthRefresh({ active, key: cleanupPath, resource, reload: resource.reload, poll: resource.poll });
   return resource;
 }
 
