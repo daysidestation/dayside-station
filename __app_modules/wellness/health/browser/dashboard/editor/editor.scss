@@ -1,0 +1,144 @@
+@use '../../healthDesign' as health;
+
+.layout-editor {
+  @include health.data-view;
+  @include health.roles;
+  --editor-highlight: color-mix(in srgb, var(--ds-accent) 12%, var(--health-header));
+  --editor-control: max(44px, var(--ds-control-height, 44px));
+  min-width: 0;
+  color: var(--health-figure);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+
+  > fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  h3 { margin: 0 0 0.5rem; font-size: 0.94rem; }
+  small { display: block; color: var(--health-label); font-size: 0.8rem; }
+  :is(button, select, .mantine-TextInput-input, summary) { min-height: var(--editor-control); }
+  button { min-width: 44px; }
+  .mantine-Button-root { max-width: 100%; padding-inline: 0.72rem; height: auto; }
+  .mantine-Button-label { white-space: normal; line-height: 1.3; }
+  .mantine-Checkbox-label { display: flex; align-items: center; min-height: var(--editor-control); cursor: pointer; }
+  summary { padding-block: 0.75rem; cursor: pointer; }
+  .mantine-Checkbox-body { align-items: center; }
+  :focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+
+  &__tabs, &__actions { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+  &__tabs {
+    border-bottom: 1px solid var(--health-rule);
+    padding-bottom: 0.5rem;
+    > div { min-width: 0; }
+    > div > button {
+      padding: 0.55rem 0.8rem;
+      border-radius: var(--ds-control-compact-radius);
+      color: var(--health-label);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+      max-width: 100%;
+      &:hover { background: var(--health-margin); }
+      &[aria-pressed='true'] { color: var(--health-figure); background: var(--editor-highlight); box-shadow: inset 0 -3px var(--ds-accent); }
+    }
+  }
+
+  &__workspace {
+    display: grid;
+    grid-template-columns: minmax(9rem, 16%) minmax(0, 1fr) minmax(13rem, 23%);
+    gap: 1rem;
+    padding-block: 1rem;
+    border-block: 1px solid var(--health-rule);
+    > * { min-width: 0; }
+  }
+  &__gallery > div > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--ds-control-compact-radius);
+    font-size: inherit;
+    color: var(--health-figure);
+    &:enabled:hover { background: var(--editor-highlight); }
+    &:disabled { color: var(--health-label); cursor: default; }
+    > span[aria-hidden] { font-size: 1.1rem; color: var(--ds-accent); }
+  }
+  &__canvas {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: var(--health-margin);
+    border-radius: var(--ds-control-compact-radius);
+  }
+  &__footer, &__prompt, .tile-inspector { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
+  &__footer {
+    padding-top: 0.25rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    > small { grid-column: 1 / -1; }
+  }
+
+  @media (max-width: 959px) {
+    &__workspace { gap: 0.5rem; }
+    &__canvas { padding-inline: 0.35rem; }
+    &__footer { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 767px) {
+    &__workspace { grid-template-columns: minmax(0, 1fr); }
+    &__canvas { grid-row: 1; }
+    &__gallery {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      > :is(h3, button, small) { grid-column: 1 / -1; }
+    }
+  }
+}
+
+.mini-board {
+  width: 100%;
+  border: 1px solid var(--health-seam);
+  background: var(--health-panel);
+  &[data-mode='phone'] { max-width: 390px; }
+  > p { text-align: center; margin: 2rem 0.5rem; }
+  &__row { display: grid; position: relative; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  &__cell { min-width: 0; position: relative; }
+  & &__tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.2rem;
+    width: 100%;
+    height: 100%;
+    min-height: 5rem;
+    padding: 0.85rem 0.55rem;
+    font-size: 0.9rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+    color: var(--health-figure);
+    box-shadow: inset 0 0 0 0.5px var(--health-seam);
+    &:hover { background: var(--health-header); }
+    &[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ds-accent); background: var(--editor-highlight); }
+  }
+  &__seam {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--health-header);
+    color: var(--health-label);
+    pointer-events: none;
+  }
+  @media (max-width: 959px) {
+    &__tile { padding-inline: 0.3rem; font-size: 0.82rem; }
+  }
+}

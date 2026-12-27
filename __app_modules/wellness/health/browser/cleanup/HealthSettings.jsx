@@ -39,8 +39,14 @@ export function CleanupSettings() {
   </Stack>;
 }
 
-export function HealthSettings() {
-  return <Stack gap="md"><HealthDisplaySettings /><CleanupSettings /></Stack>;
+export function HealthSettings({ onSetupGoals }) {
+  return <Stack gap="md">
+    {onSetupGoals && <SectionCard title="Goals">
+      <Button mih={44} variant="light" onClick={onSetupGoals}>Edit goals</Button>
+    </SectionCard>}
+    <HealthDisplaySettings />
+    <CleanupSettings />
+  </Stack>;
 }
 
 export default HealthSettings;
