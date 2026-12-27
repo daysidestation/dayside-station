@@ -1,3 +1,5 @@
+import { WebSocketEventBus } from '../../../../../__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs';
+import { EventBusClientIngressAdapter } from '../../../../../__backend/src/1_adapters/eventbus/EventBusClientIngressAdapter.mjs';
 import { beforeEach, afterEach, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +16,7 @@ const first = { sessionId: 'pair', sequence: 1, learnerId: 'kid', studyDay: '202
   selection: { shelf: 'recent', page: 0, piece: 'score' }, drill: null };
 const latest = { ...first, sequence: 2, drill: { scoreId: 'score', revision: 'v1', passage: 'A',
   hands: ['rh'], mode: 'cued', bpm: 80, rung: 'gold', retry: { count: 1 } } };
-let root, practice, api, generation, contact;
+let root, practice, api, generation, contact, ingress;
 const open = () => new PairedPractice({
   store: new PairedPracticeStore({ root }),
   current: authority => ['tv', 'den'].includes(authority.deviceId) && authority.generation === generation && authority.sessionId === 'pair',
@@ -25,10 +27,12 @@ beforeEach(() => {
   generation = 'first';
   contact = { since: 0, lastContact: 100 };
   practice = open();
+  const eventBus = new WebSocketEventBus({ logger: {} });
+  ingress = new EventBusClientIngressAdapter({ eventBus });
   const app = express();
   app.use(express.json(), (req, res, next) => { req.householdId = 'home'; next(); });
   app.use(createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: () => 'id',
-    pairedPractice: practice, pianoStation: async req => req.get('Cookie') === 'proof' ? { id: 'tv', householdId: 'home' } : null }));
+    pairedPractice: practice, eventBus, pianoStation: async req => req.get('Cookie') === 'proof' ? { id: 'tv', householdId: 'home' } : null }));
   api = request(app);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -116,4 +120,28 @@ it('keeps an accepted mutation available to a replacement generation', async () 
     commit({ pending: null, checkpoint: latest, sequence: latest.sequence });
   });
   expect(await open().read({ ...a, generation })).toEqual(latest);
+});
+
+it('allows a fresh learner when a removed learner’s checkpoint is hidden', async () => {
+  await practice.save(a, first);
+  practice.isLearner = id => id === 'other';
+  expect(await practice.snapshot(a)).toMatchObject({ checkpoint: null, sequence: 1 });
+  await call('put').send({ ...latest, learnerId: 'other' }).expect(204);
+});
+
+it('reports only an all-up signal across grants, including all arming pedals', async () => {
+  const send = data => ingress.publishMidi({ source: 'piano', type: data.event === 'control_change' ? 'control' : 'note', data });
+  const released = async () => (await call('get').expect(200)).body.inputReleased;
+  expect(await released()).toBeNull();
+  send({ event: 'note_on', note: 60, velocity: 100 });
+  for (const control of [64, 66, 67]) send({ event: 'control_change', control, value: 127 });
+  send({ event: 'session_start' });
+  generation = 'second';
+  expect(await released()).toBe(false);
+  send({ event: 'note_off', note: 60 });
+  for (const control of [64, 66, 67]) {
+    expect(await released()).toBe(false);
+    send({ event: 'control_change', control, value: 0 });
+  }
+  expect(await released()).toBe(true);
 });

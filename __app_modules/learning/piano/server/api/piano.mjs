@@ -154,6 +154,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
       return rejected(req, res, authority, error.status, error.message);
     }
   });
+  if (pairedPractice) eventBus?.subscribe?.('midi', message => pairedPractice.observeInput(message));
   router.get('/paired-practice', pairedRoute(async (_req, res, a) => res.json(await pairedPractice.snapshot(a))));
   router.put('/paired-practice', pairedRoute(async (req, res, a) => {
     await pairedPractice.save(a, req.body);
@@ -187,7 +188,7 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
     }
     try {
       return await pairedPractice.mutate(a, ({ state, assertCurrent }) => {
-        if (!pairedPractice.isLearner(userId) || (state.checkpoint && state.checkpoint.learnerId !== userId)) {
+        if (!pairedPractice.isLearner(userId) || (state.checkpoint && pairedPractice.isLearner(state.checkpoint.learnerId) && state.checkpoint.learnerId !== userId)) {
           return rejected(req, res, a, 403, 'Wrong practice learner');
         }
         return handler(req, res, assertCurrent);

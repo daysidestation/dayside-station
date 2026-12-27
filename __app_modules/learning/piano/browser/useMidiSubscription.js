@@ -23,7 +23,7 @@ const DEV_KEY_MAP = {
  * Single source of truth: noteHistory array. No refs for index tracking.
  * activeNotes Map is derived state for keyboard highlighting only.
  */
-export function useMidiSubscription(isCurrent = null) {
+export function useMidiSubscription(isCurrent = null, observeInput = null) {
   const logger = useMemo(() => getChildLogger({ app: 'piano-visualizer' }), []);
   const [activeNotes, setActiveNotes] = useState(new Map());
   const [sustainPedal, setSustainPedal] = useState(false);
@@ -63,6 +63,7 @@ export function useMidiSubscription(isCurrent = null) {
   const handleMidiMessage = useCallback((data) => {
     if (data.topic !== 'midi' || (isCurrent && !isCurrent())) return;
 
+    observeInput?.(data);
     const { type, data: eventData } = data;
 
     if (type === 'note') {
@@ -129,7 +130,7 @@ export function useMidiSubscription(isCurrent = null) {
     }
     // emitNote is stable (useCallback with no deps) but declared here so the
     // dependency is honest rather than relying on that staying true.
-  }, [logger, emitNote, emitRaw, isCurrent]);
+  }, [logger, emitNote, emitRaw, isCurrent, observeInput]);
 
   useWebSocketSubscription('midi', handleMidiMessage, [handleMidiMessage]);
 

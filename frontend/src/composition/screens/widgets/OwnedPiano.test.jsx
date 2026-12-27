@@ -6,22 +6,25 @@ import { SCREEN_PAIR_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { wsService } from '../../../services/WebSocketService.js';
 import { ScreenCompanion, useScreenPair, usePianoGrant } from '../../../../../__capabilities/screen-host/browser/companion.mjs';
 import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
-import OwnedPiano from './OwnedPiano.jsx';
+import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
+import { PipManager } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
+import OwnedPiano, { PianoResumeProvider, PianoResumeOverlay } from './OwnedPiano.jsx';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: api }));
 vi.mock('../../../../../__capabilities/screen-host/browser/companion/useOtherScreen.js', () => ({
   useOtherScreen: () => React.useMemo(() => ({ activity: { id: 'p', name: 'piano', payload: {} }, items: [], seenAt: Date.now(), readAt: Date.now() }), []),
 }));
-vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', () => ({
-  PianoVisualizer() {
+vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async () => ({
+  ...await import('../../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/SheetMusic/pairedPracticeClient.js'),
+  PianoVisualizer({ initialGame }) {
     React.useEffect(() => {
       mounts++;
       const menu = () => menus++;
       window.addEventListener('keydown', menu);
       return () => { order.push('unmounted'); window.removeEventListener('keydown', menu); };
     }, []);
-    return <p>coach</p>;
+    return <p data-initial={initialGame}>coach</p>;
   },
 }));
 
@@ -32,8 +35,10 @@ function Host({ duplicate = false }) {
   const pair = useScreenPair('desk');
   owner = usePianoGrant('desk', pair);
   return <PianoOwnership.Provider value={owner}>
-    <OwnedPiano />
-    {duplicate && <OwnedPiano />}
+    <PianoResumeProvider>
+      <OwnedPiano />
+      {duplicate && <OwnedPiano />}
+    </PianoResumeProvider>
     <ScreenCompanion pair={pair} live={{ piano: () => <p>notes</p> }} />
   </PianoOwnership.Provider>;
 }
@@ -45,7 +50,8 @@ beforeEach(() => {
   vi.spyOn(wsService, 'onStatusChange').mockImplementation(fn => { status = fn; return () => {}; });
   mounts = menus = 0;
   order = [];
-  api.mockReset().mockImplementation(async (_, body) => {
+  api.mockReset().mockImplementation(async (url, body) => {
+    if (url.endsWith('paired-practice')) return { checkpoint: null, sequence: 0 };
     if (!body) return lead;
     order.push(body.op);
     return reply(body);
@@ -179,4 +185,29 @@ it('keeps an explicitly unpaired exercise mounted through revalidation', async (
   await act(async () => finish(alone));
   expect(mounts).toBe(1);
   expect(order).toEqual([]);
+});
+
+it.each([false, true])('waits for the checkpoint and opens one office game (layout widget = %s)', async layout => {
+  const grant = reply({ instanceId: 'page' });
+  const owner = { grant, isCurrent: () => true };
+  let finish;
+  api.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<PianoOwnership.Provider value={owner}>
+    <PianoResumeProvider>
+      <ScreenOverlayProvider>
+        <PipManager>
+          <PianoResumeOverlay />
+          {layout && <div data-testid="layout"><OwnedPiano /></div>}
+        </PipManager>
+      </ScreenOverlayProvider>
+    </PianoResumeProvider>
+  </PianoOwnership.Provider>);
+  expect(mounts).toBe(0);
+  expect(api).toHaveBeenCalledWith('api/v1/piano/paired-practice', {}, 'GET', { headers: {
+    'X-Piano-Session': 's', 'X-Piano-Instance': 'page', 'X-Piano-Generation': 'g',
+  } });
+  await act(async () => finish({ sequence: 8, checkpoint: { learnerId: 'kid', selection: {} } }));
+  expect(screen.getByText('coach').dataset.initial).toBe('sheet-music');
+  expect(Boolean(screen.getByText('coach').closest('[data-testid="layout"]'))).toBe(layout);
+  expect(mounts).toBe(1);
 });

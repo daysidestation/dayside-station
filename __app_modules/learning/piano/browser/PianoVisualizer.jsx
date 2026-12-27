@@ -1,3 +1,4 @@
+import { usePairedPractice } from './PianoKiosk/modes/SheetMusic/pairedPracticeClient.js';
 import { usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { configure as configureLogger, getLogger } from '../../../../frontend/src/lib/logging/Logger.js';
@@ -73,7 +74,8 @@ function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
 
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const { isCurrent } = usePianoOwnership();
-  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription(isCurrent);
+  const practice = usePairedPractice();
+  const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription(isCurrent, practice?.observeInput);
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
   const { gamesConfig, deviceConfig, appConfig, timezone } = usePianoConfig();
 
@@ -107,7 +109,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
 
   // Who is playing. The kiosk knows from its roster context; this screen has to
   // be told, so it remembers the last answer and the top key changes it.
-  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser } = useLauncherUser();
+  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser } = useLauncherUser(practice?.checkpoint);
   // `schoolLearner` comes from the roster the server just served, so the gate
   // is skipped for a household member School does not track — and skipped on
   // the SERVER's say-so, not the browser's. Undefined until the roster lands,
@@ -632,7 +634,9 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
             <Suspense fallback={null}>
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}>
-              <MountedGame
+              {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)
+                ? <p role="status">Loading piano profiles and settings…</p>
+                : <MountedGame
                 Component={activeGameEntry.LazyComponent}
                 activeNotes={activeNotes}
                 inputPaused={launcherOpen}
@@ -658,10 +662,10 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 /* Practice saves per player: Sheet Music asks who is playing
                    when the remembered pick is from another day. */
                 users={users}
-                identityStale={identityStale}
+                identityStale={practice?.checkpoint ? !!practice.confirm : identityStale}
                 onPickUser={pickUser}
                 onDeactivate={quitGame}
-              />
+              />}
               </GameBudgetContext.Provider>
               </MatchGateContext.Provider>
             </Suspense>

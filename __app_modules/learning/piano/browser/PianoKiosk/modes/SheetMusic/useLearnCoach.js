@@ -1,3 +1,4 @@
+import { usePairedPractice } from './pairedPracticeClient.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectCoach } from '../../../../../../../shared/music/learnCoach.mjs';
 import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
@@ -22,6 +23,7 @@ function untilMidnight(timezone) {
 }
 
 export default function useLearnCoach({ plan, legacy = {} }) {
+  const practice = usePairedPractice();
   const { currentUser } = usePianoUser();
   const config = usePianoKioskConfigOptional()?.config;
   const timezone = config?.timezone;
@@ -45,8 +47,8 @@ export default function useLearnCoach({ plan, legacy = {} }) {
     globalThis.document?.addEventListener?.('visibilitychange', visible);
     return () => { clearTimeout(timer); globalThis.document?.removeEventListener?.('visibilitychange', visible); };
   }, [timezone]);
-  const [client] = useState(() => createLearnCoachClient({ request, storage: safeStorage(), logger, dayKey,
-    onChange: (changedScope, value) => { if (coachScopeKey(changedScope) === scopeRef.current) setSnapshot({ ...value, key: coachScopeKey(changedScope) }); } }));
+  const [client] = useState(() => createLearnCoachClient({ practice, request: practice?.request ?? request, storage: practice ? null : safeStorage(), logger, dayKey,
+    onChange: (changedScope, value) => { if ((!practice || practice.current()) && coachScopeKey(changedScope) === scopeRef.current) setSnapshot({ ...value, key: coachScopeKey(changedScope) }); } }));
   useEffect(() => { client.load(scope, plan); }, [client, key, plan, scope]);
   // Back into view, the load is asked again: reviews played meanwhile in other pieces (`reviewsToday`) count against today's cap,
   // and the saved state may have moved on another screen.

@@ -1,3 +1,4 @@
+import { useConfirmedDrill, usePairedPractice } from './pairedPracticeClient.js';
 import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { goldGuidePhases } from './goldGuide.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -251,12 +252,13 @@ function OwnedCoach(props) {
 // The coach's listen-first flag is the kiosk's, never saved with a selection or a take.
 const withoutListenFirst = (task) => { if (!task || !('listenFirst' in task)) return task; const { listenFirst: _drop, ...rest } = task; return rest; };
 
-function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIST, skipping = null, assist = null, polish = null, tempo = EMPTY, feedback, player = null, onBack, onPassageChange, onListen, autoListened }) {
+function CoachSession({ resumedDrill, score, title, plan, segment, coach, measures = EMPTY_LIST, skipping = null, assist = null, polish = null, tempo = EMPTY, feedback, player = null, onBack, onPassageChange, onListen, autoListened }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-learn-coach' }), []);
   // The score's measures (printed numbers), for naming a drill on part of the passage. Read through a
   // ref by the take's material, which is keyed on the task and must not rebuild on a re-layout.
   const measuresRef = useRef(measures); measuresRef.current = measures;
-  const [selected, setSelected] = useState(null);
+  const paired = usePairedPractice();
+  const [selected, setSelected] = useState(() => resumedDrill?.task ?? null);
   const [lane, setLane] = useState(null); // 'gold' once the child is working on Gold here
   // A passed take with trouble spots is recorded at once, and its finished staff is held on screen (ExerciseRun); the next
   // take waits until the hold ends (a key, the timer) or the child chooses something else.
@@ -267,7 +269,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // next take of the same step that follows the hold in that case.
   const [holdWords, setHoldWords] = useState(null);
   const afterHold = useRef(null);
-  const endHold = () => { setHolding(false); setHoldWords(null); const go = afterHold.current; afterHold.current = null; go?.(); };
+  const endHold = () => { holdingRef.current = false; setHolding(false); setHoldWords(null); const go = afterHold.current; afterHold.current = null; go?.(); };
   // The key of the Silver step a child is practising again on a unit that already has Silver (2026-12-01:
   // once a piece had Silver the coach offered only Gold, and a child who wanted Silver could not play it).
   const [replayKey, setReplayKey] = useState(null);
@@ -276,11 +278,14 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const [result, setResult] = useState(null); // the last finished take, until the next one begins
   const [moment, setMoment] = useState(null); // the pass being celebrated
   const [runNumber, setRunNumber] = useState(0);
+  const latestRun = useRef(runNumber);
+  latestRun.current = runNumber;
   const [board, setBoard] = useState(null); // null, or { focusId }
   // A tempo the child chose on the header's track for one step ({ key, percent }); any other step plays at its own.
   const [choice, setChoice] = useState(null);
   // Misses in a row by step key for tempo recovery and skip logging.
-  const [misses, setMisses] = useState({});
+  const [misses, setMisses] = useState(() => resumedDrill
+    ? { [resumedDrill.task.key]: resumedDrill.retry?.count ?? 0 } : {});
   // The next-rung offer (Task 17) after a clean pass: { id, key, from, to }, drawn while that step's next take waits.
   const [offer, setOffer] = useState(null);
   const live = useRef(true);
@@ -363,6 +368,8 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const takeAssist = useMemo(() => (lit || showInstead || litForListen ? { ...assist, keyboardHints: 'always' } : regression ? { ...assist, regression } : assist), [assist, regression, lit, showInstead, litForListen]);
   const piece = coach.projection.piece;
   const loaded = coach.loaded !== false;
+  const confirmed = useConfirmedDrill(paired, loaded ? withoutListenFirst(task) : null,
+    plan.tempoMap?.[0]?.bpm, misses[task?.key] ?? 0, runNumber);
 
   // Save acknowledgements change the projection, never the material of a live take.
   const material = useMemo(() => {
@@ -426,7 +433,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     afterHold.current = null;
     coach.selectTask(withoutListenFirst(playing));
   };
-  const finish = (raw, { placementShare = null, tempoPercent: playedTempo = null, held = false } = {}) => {
+  const finish = async (raw, { placementShare = null, tempoPercent: playedTempo = null, held = false } = {}) => {
     // A take is recorded once, even when the drill is closing as it arrives; the screen is only touched while mounted.
     const step = taskRef.current;
     if (!step) return;
@@ -467,7 +474,13 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       completeness: roundScore(raw.criteria?.completeness), cleanliness: roundScore(raw.criteria?.cleanliness), placement: roundScore(raw.criteria?.placement) });
     lastTake.current = { id: raw.assessmentId, task: played, reason: message.reason };
     if (played.reason === 'win') logger.info('piano.learn.coach.win', { userId: coach.profileId, scoreId: score.id, passageId: segment.id, passed: raw.verdict?.passed === true });
-    coach.record(withoutListenFirst(played), raw);
+    if (paired && held) { holdingRef.current = true; setHolding(true); }
+    const recorded = coach.record(withoutListenFirst(played), raw);
+    if (paired) {
+      if ((await recorded)?.saveStatus !== 'saved' || !paired.current() || latestRun.current !== runNumber) return;
+      // The trouble hold may have ended while the verdict was being saved.
+      held = held && holdingRef.current;
+    }
     if (!live.current) return;
     // A check that opens Gold ("Gold is open") puts the child in the Gold lane. A take outside the Gold lane keeps the lane the
     // child chose (begin sets it), so later takes never drop a child who is going for Gold back onto held-day Silver practice.
@@ -982,7 +995,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   const railProps = { railStart: coins, railEnd: ladder };
   if (!task) return <section className="piano-learn-coach"><h2>No playable notes in this passage</h2>{!keyOnly && <button type="button" onClick={onBack}>Back to score</button>}{map}{menuMap}</section>;
   return <div className="piano-learn-coach piano-learn-coach--running" data-save={coach.saveStatus} data-level={certification.gold ? 'gold' : certification.silver ? 'silver' : undefined} data-input={keyOnly ? 'keyboard-only' : undefined}>
-    {loaded && material ? <LearnLab key={`${runNumber}:${task.key}`} score={score} revision={plan.fingerprint} segment={material.segment} rung={material.rung}
+    {loaded && confirmed && material ? <LearnLab key={`${runNumber}:${task.key}`} score={score} revision={plan.fingerprint} segment={material.segment} rung={material.rung}
       guidePhases={guidePhases} onGuideStart={() => autoListened.add(listenKey(task))}
       rhythmControl={!keyOnly && !result && skippable ? <button type="button" className="piano-learn-lab__action" aria-label="Skip rhythm" onClick={skipRhythm}><span>Skip rhythm</span></button> : null}
       coachingTask={task} revealAfterMs={assistedFade(coach.state?.evidence, task, coach.dayKey)} readyHint={readyHint} onReadyHintShown={() => { if (task?.key) hintSaid.current.add(task.key); }} assist={takeAssist} keyCounter={coach.state?.keyAccidentals ?? null} keyReminderMinutes={plan.keyReminder?.minutes ?? null} keyFifths={plan.keyFifths ?? 0} drill={drill} card={card} ceremony={ceremony} onCardDone={momentDone} notice={notice}
@@ -994,9 +1007,12 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       autoListen={listenFirst && !autoListened?.has(listenKey(task))}
       tempo={{ ...tempo, tempoMap: plan.tempoMap, adjustable: false }} feedback={feedback}
       onClose={onBack}
-      onUnavailable={(reason) => logger.warn('piano.learn.coach.unavailable', { scoreId: score.id, passageId: segment.id, skill: task.skill, reason: String(reason) })} />
+      onUnavailable={(reason) => {
+        logger.warn('piano.learn.coach.unavailable', { scoreId: score.id, passageId: segment.id, skill: task.skill, reason: String(reason) });
+        if (paired?.current()) onBack?.('unavailable');
+      }} />
       : <div className="piano-learn-coach__loading" role="status" aria-label="Loading your practice">
-        <span className="piano-learn-coach__loading-status" />
+        <span className="piano-learn-coach__loading-status">{paired && 'Release all keys and pedals to get ready.'}</span>
         <span className="piano-learn-coach__loading-score" />
         <footer className="piano-learn-lab__rail"><div className="piano-learn-lab__rail-start">{coins}</div><div className="piano-learn-lab__rail-middle" /><div className="piano-learn-lab__rail-end">{ladder}</div></footer>
       </div>}

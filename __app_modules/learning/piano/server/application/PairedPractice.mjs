@@ -1,3 +1,4 @@
+import { inputRelease } from '../../portable/music/inputRelease.mjs';
 import { practiceKeyOfScore } from '../../portable/music/practiceKey.mjs';
 import { pairedEvidence } from './PianoApiServices.mjs';
 
@@ -57,6 +58,9 @@ function following(checkpoint, { recommended: task, baseBpm }) {
 
 export class PairedPractice {
   #queues = new Map();
+  // Transient recorder state never enters a checkpoint.
+  #input = inputRelease();
+  observeInput(message) { this.#input.observe(message); }
 
   constructor({ store, current, contactFor, studyDay, isLearner, coach }) {
     Object.assign(this, { store, current, contactFor, studyDay, isLearner, coach });
@@ -140,7 +144,7 @@ export class PairedPractice {
         && contact.lastContact >= lastContact;
       const studyDay = this.studyDay();
       assertCurrent();
-      return { checkpoint: checkpoint && this.isLearner(checkpoint.learnerId) ? checkpoint : null, sequence, continuous, studyDay };
+      return { inputReleased: this.#input.released(), checkpoint: checkpoint && this.isLearner(checkpoint.learnerId) ? checkpoint : null, sequence, continuous, studyDay };
     });
   }
 
@@ -151,7 +155,7 @@ export class PairedPractice {
       if (!next || next.sessionId !== a.sessionId || next.sequence !== state.sequence + 1 ||
           !Number.isSafeInteger(next.sequence) || next.studyDay !== this.studyDay()) refuse(409, 'Stale practice update');
       if (!text(next.learnerId) || !this.isLearner(next.learnerId)) refuse(403, 'Unknown piano learner');
-      if (state.checkpoint && state.checkpoint.learnerId !== next.learnerId) refuse(409, 'Exit before changing learner');
+      if (state.checkpoint && this.isLearner(state.checkpoint.learnerId) && state.checkpoint.learnerId !== next.learnerId) refuse(409, 'Exit before changing learner');
       const { sessionId, sequence, learnerId, studyDay } = next;
       const selection = fields(next.selection, 'shelf page piece');
       const drill = exercise(next.drill);

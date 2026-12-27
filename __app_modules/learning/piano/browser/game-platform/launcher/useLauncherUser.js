@@ -61,9 +61,11 @@ const writeStored = (entry) => {
  *   pickUser: Function,
  * }}
  */
-export function useLauncherUser() {
+export function useLauncherUser(checkpoint = null) {
   const [users, setUsers] = useState([]);
-  const [stored, setStored] = useState(readStored);
+  const [stored, setStored] = useState(() => checkpoint
+    ? { id: checkpoint.learnerId, studyDate: checkpoint.studyDay }
+    : readStored());
   const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {

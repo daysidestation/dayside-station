@@ -22,7 +22,7 @@ import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
 import { PianoOwnership, usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
-import OwnedPiano from './widgets/OwnedPiano.jsx';
+import OwnedPiano, { PianoResumeProvider, PianoResumeOverlay } from './widgets/OwnedPiano.jsx';
 import { ScreenCompanion, useScreenPair, usePianoGrant } from "../../../../__capabilities/screen-host/browser/companion.mjs";
 import { scoreFollow } from './companion/ScoreFollowView.jsx';
 import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
@@ -597,6 +597,7 @@ function ScreenSurface({ screenId, configLoad }) {
 
   return (
     <PianoOwnership.Provider value={piano}>
+    <PianoResumeProvider>
     <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>
       {viewport(
@@ -644,6 +645,7 @@ function ScreenSurface({ screenId, configLoad }) {
                   {sessionControls && sessionSource && (
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
+                  <PianoResumeOverlay />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
@@ -667,6 +669,7 @@ function ScreenSurface({ screenId, configLoad }) {
       )}
     </ScreenDataProvider>
     </RoomContext.Provider>
+    </PianoResumeProvider>
     </PianoOwnership.Provider>
   );
 }

@@ -37,11 +37,12 @@ export function serializeCoachPlan(plan) {
 }
 
 /** Ordered assessment -> coaching writes with durable, profile-scoped retry. */
-export function createLearnCoachClient({ request, storage = null, onChange = () => {}, now = () => new Date(), dayKey, logger } = {}) {
+export function createLearnCoachClient({ request, practice = null, storage = null, onChange = () => {}, now = () => new Date(), dayKey, logger } = {}) {
   if (typeof request !== 'function') throw new Error('Coaching needs a request transport');
   const entries = new Map();let disposed = false;let storageError = null;
   const context = () => { const at = now();const iso = typeof at === 'string' ? at : at.toISOString();return { now: iso, dayKey: dayKey?.() ?? iso.slice(0, 10) }; };
   const read = () => {
+    if (practice) return {};
     try {
       const parsed = JSON.parse(storage?.getItem(OUTBOX) ?? '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Saved progress queue has an unreadable format');
@@ -186,6 +187,23 @@ export function createLearnCoachClient({ request, storage = null, onChange = () 
             context: { surface: 'sheet-music-learn', matcher: captured.task.mode === 'cued' ? 'timed' : 'cursor',
               mode: captured.task.mode, inputContractVersion: 'onsets-v1', learnCoachTask: captured.task,
               program_id: `learn:${captured.task.passageId}:${captured.task.skill}` }, providerVersion: 'exercise-runtime-v5-onsets' });
+        }
+        if (practice) {
+          // Paired writes are serialized with settings changes. There is no
+          // durable browser queue to replay under a successor's grant.
+          if (disposed || !practice.current()) return null;
+          if (item.evidence) {
+            await practice.finish(item);
+            if (disposed || !practice.current()) return null;
+            const query = new URLSearchParams({ scoreId: scope.scoreId, fingerprint: scope.fingerprint });
+            accept(entry, await request(url(scope) + '?' + query));
+          } else {
+            accept(entry, await request(url(scope), { method: 'POST', body: item.body }));
+          }
+          if (disposed || !practice.current()) return null;
+          entry.error = null;
+          emit(entry);
+          return snapshot(entry);
         }
         entry.items.push(item);persist(entry);
       }

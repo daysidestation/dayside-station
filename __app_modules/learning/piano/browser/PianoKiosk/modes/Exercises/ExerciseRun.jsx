@@ -1,3 +1,4 @@
+import { grantHeaders } from '../SheetMusic/pairedPracticeClient.js';
 import { usePianoOwnership } from '../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -639,7 +640,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const demoOnKeyRef = useRef(null);
   demoOnKeyRef.current = demonstration?.onKey ?? null;
   const keyEndedDemoRef = useRef(false);
-  const { isCurrent } = usePianoOwnership();
+  const { isCurrent, grant } = usePianoOwnership();
   const [runtime, setRuntime] = useState(null);
   const [lastWrong, setLastWrong] = useState(null);
   // Keys a correct press just answered: green while they stay down (drawing only).
@@ -1122,14 +1123,15 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
       logger.info('piano.exercise-assessment', { ...who, ...pianoAssessmentTelemetry(body, { outcome: 'skipped-guest' }) });
       return;
     }
-    const response = await pianoAttemptClient.record(currentUser, body, { keepalive });
+    const response = await pianoAttemptClient.record(currentUser, body, { keepalive, ...(grant && !challenge && { headers: grantHeaders(grant) }) });
+    if (!isCurrent()) return;
     const outcome = pianoPersistenceOutcome(response);
     const log = pianoAssessmentTelemetry(body, {
       outcome, status: response.status, error: response.error, durationMs: response.durationMs,
     });
     if (outcome === 'saved') logger.info('piano.exercise-assessment', { ...who, ...log });
     else logger.warn('piano.exercise-assessment', { ...who, ...log });
-  }, [access.persistent, challenge, currentUser, logger, programId, selectedMode, stepId, subject, persistAssessment, isCurrent]);
+  }, [access.persistent, challenge, currentUser, logger, programId, selectedMode, stepId, subject, persistAssessment, isCurrent, grant]);
 
   // THE RESOLVE HOLD. A resolved attempt keeps its staff up for RESOLVE_HOLD_MS
   // before the host hears `onPassed`/`onFailed`; input is ignored meanwhile (a
@@ -1313,7 +1315,10 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const resultHoldBacked = localRetry && !resultPassed && Boolean(onFailed);
   const resultSettled = !resultHoldBacked || resolveFired;
   const [resultArmedRaw, setResultArmed] = useState(false);
-  const resultArmed = !resultHoldBacked || (resolveFired && resultArmedRaw);
+  // An outstanding paired verdict must not let a key install an unconfirmed
+  // local retry while the coach is waiting for the next checkpoint.
+  const resultArmed = (!grant || persistAssessment || Boolean(onResultContinue))
+    && (!resultHoldBacked || (resolveFired && resultArmedRaw));
   useEffect(() => {
     if (!resultHoldBacked || !resolveFired) { setResultArmed(false); return undefined; }
     const timer = globalThis.setTimeout(() => {
@@ -1330,6 +1335,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     if (!isCurrent() || !judgedResult || !resultPassed || !onPassed || passTakenRef.current) return;
     passTakenRef.current = true;
     const firePass = (meta) => {
+      if (!isCurrent()) return;
       logger.info('piano.exercise-pass-taken', { ...traceFieldsRef.current, via: 'automatic', ...(meta ? { held: true } : {}) });
       const passed = { ...judgedResult, assessmentId: assessmentIdRef.current };
       // Hosts that know nothing of the hold are called exactly as before: one argument.
@@ -1357,6 +1363,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // gets the key press for it, so the child never has to reach for the
   // glass to take the help the result card recommends. A pedal does the same.
   const continueFromPiano = (via = 'piano') => {
+    if (!isCurrent()) return;
     const hostAction = onResultContinueRef.current;
     logger.info('piano.exercise-retry', { ...traceFieldsRef.current, via, action: hostAction ? 'host' : 'repeat' });
     if (hostAction) hostAction();
@@ -1625,6 +1632,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   // Every press is logged with what the drill did with it, so a pedal that "does nothing"
   // on the real piano can be told apart from one that never arrived (2026-11-24).
   onPedalRef.current = (controller, value) => {
+    if (!isCurrent()) return;
     const said = (acted, ignored = null) => traceEvent('piano.exercise-pedal', { controller, value, acted, ignored });
     if (demonstratingRef.current) { said(null, 'listening'); return; }
     if (localRetry && resultArmed) { said('continue'); continueFromPiano('pedal'); return; }
