@@ -8,7 +8,8 @@ import request from 'supertest';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
-import { stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
+import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
+import { createDeviceRouter, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
@@ -186,4 +187,26 @@ it('a signed-in administrator reads the named screens, with their controls, and 
     { user: { ...owner, roles: ['viewer'] } }, { user: { ...owner, roles: [] } },
     { roles: ['family'] }, { roles: [] }, { householdId: 'other' }, { screen: { id: 'tv' } }, { headers: { 'Sec-Fetch-Site': 'cross-site' } }];
   for (const more of refused) expect(await ask(more)).toBeNull();
+});
+
+it('binds the piano grant to a current station cookie before enforcement', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'piano', act: true }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const { body: session } = await den.open(credentialId);
+  const screenPairs = { answer: () => ({ ready: true, lead: true, other: 'desk', epoch: 'boot', revision: 1 }) };
+  const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer, clock: { now: () => now } });
+  screenGrants.changeOwner('den', 'den');
+  app.use('/device', createDeviceRouter({ screenPairs, screenGrants, pagesScreen: ahead.pagesScreen }));
+  now += 6000;
+  user = null;
+  const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin,
+    Cookie: '__Host-dayside_station=' + session.credential };
+  const post = (id, more = {}) => request(app).post('/device/' + id + '/pair/grant')
+    .set({ ...headers, ...more }).send({ op: 'claim', instanceId: 'page' });
+  await post('desk').expect(403);
+  await post('den', { Origin: 'https://elsewhere.example' }).expect(403);
+  await post('den', { Cookie: '__Host-dayside_station=invalid' }).expect(403);
+  await post('den').expect(200);
 });

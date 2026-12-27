@@ -111,6 +111,7 @@ const piano = {
     'GET /presentation/catalogs/:packId/assets/:assetId/image', 'GET /entitlements',
   ],
   act: [
+    'POST /device/:self/pair/grant',
     'POST /piano-games/:gameId/dialogue', 'POST /piano-games/:gameId/games', 'POST /piano-games/:gameId/history',
     'POST /piano-games/:gameId/move', 'POST /piano-games/:gameId/progress', 'POST /piano-games/chess/analyze',
     'POST /piano-games/chess/games', 'POST /piano-games/chess/history', 'POST /piano-games/chess/live',

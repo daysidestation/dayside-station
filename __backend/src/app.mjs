@@ -476,6 +476,7 @@ import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -928,7 +929,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
-  const screenPairs = { answer: id => pairService?.answer(id) ?? null, displays: id => pairService?.displays(id) ?? [] };
+  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [] };
+  const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
+    answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -3940,10 +3943,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
-  pairService ??= createScreenPairs({ configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
+  pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
     sessions: sessionControlService, reports: deviceReports, eventBus, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    screenPairs,
+    screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,

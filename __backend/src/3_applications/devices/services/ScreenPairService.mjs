@@ -42,9 +42,9 @@ export class ScreenPairService {
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
    */
-  constructor({ pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -128,6 +128,7 @@ export class ScreenPairService {
 
   #tell(pair) {
     pair.revision = ++this.#revision;
+    this.#deps.grants?.changeOwner(pair.tv, pair.lead && pair[pair.lead]);
     for (const id of [pair.tv, pair.monitor]) this.#deps.onLead(id, this.answer(id));
   }
 

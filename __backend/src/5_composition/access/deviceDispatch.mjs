@@ -62,6 +62,7 @@ export function deviceBinding(path, policy, layer) {
   if (/^\/api\/v1\/device\/:deviceId\/(?:unkeep|keeps?|keep\/cancel)$/.test(path)) return 'storage';
   if (path === '/api/v1/device/:deviceId/audio/:audioDevice') return 'audio';
   if (controls.test(path)) return policy.id === 'device.control.' + action;
+  if (path === '/api/v1/device/:deviceId/pair/grant' && policy.id === 'device.write' && action === 'write') return 'self';
   if (path === '/api/v1/device/:deviceId/pair' && policy.id === 'device.read' && action === 'read') return 'fleet';
   if (!fleet.has(path) || policy.id !== 'device.' + action) return false;
   return /\/(?:activities|presence|excursion|friction-ping)$/.test(path) && action === 'write' ? 'self' : 'fleet';
