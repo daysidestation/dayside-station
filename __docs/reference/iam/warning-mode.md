@@ -1,9 +1,12 @@
 # Warning mode
 
-Warning mode is the `warn` [access mode](access-mode.md). It shows what enforcement
-would refuse, without refusing it. Every request is answered by today's checks.
-Afterwards the full access rules judge the same request, and a request that
-worked but would have been refused is logged, with who asked.
+In the `warn` [access mode](access-mode.md), existing checks still decide access.
+Sign-in and pairing checks can refuse a request. The saved policy only logs
+warnings about requests that passed those checks and would fail under Enforce.
+
+For HTTP requests the warning system observes, responses of 400 or higher
+count as **Already refused by a route**. This includes other errors, such as
+a missing resource. See [live updates](live-updates.md) for connection checks.
 
 ## The switch
 

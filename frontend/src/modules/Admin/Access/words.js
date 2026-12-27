@@ -458,7 +458,11 @@ export const WARN = {
   groupCut: (count, what = 'APIs', group) => `Only the first ${count.toLocaleString()} ${what} in ${group ?? 'this group'} were checked.`,
   job: 'What warnings cannot vouch for. A quiet log does not cover these.',
   inCode: 'In the code and contracts', contractApis: 'APIs with a contract error',
-  live: { enforced: 'Decided by the access rules.', judged: 'Checked by warnings. Nothing is refused.', open: 'Open. Nothing checks them.' },
+  live: {
+    enforced: 'Decided by the access rules.',
+    judged: 'Policy warnings only. Separate checks still apply to some messages.',
+    open: 'This policy is off. Separate checks still apply to some messages.',
+  },
   liveLine: state => `Live connections: ${state}`,
   apisUnread: 'its APIs could not be read', apisListed: count => `${count.toLocaleString()} APIs listed without who can use them`,
   fileUnread: 'The file could not be read.',
@@ -556,13 +560,16 @@ export const GROUP = {
   halfUnsure: (name, role) => `The group ${quoted(name)} is saved. The server did not answer about the role ${quoted(role)}, so it is not known whether it was given. The group’s page shows it.`,
 };
 
+const WARN_MEANING = 'Warn logs what the policy would refuse. Sign-in and pairing checks can still refuse requests.';
+const OFF_MEANING = 'Policy warnings are off. Existing checks still apply.';
+
 /** The mode switch on the Overview. */
 export const MODE = {
   group: 'Access mode', label: 'Mode',
   name: { off: 'Off', warn: 'Warn', enforce: 'Enforce' },
   means: {
-    off: 'Requests are answered by the old checks. Nothing is logged.',
-    warn: 'Requests are answered by the old checks. What the saved policy would refuse is logged as a warning.',
+    off: OFF_MEANING,
+    warn: WARN_MEANING,
     enforce: 'The access rules decide. A request the policy does not allow is refused.',
   },
   unread: 'The mode could not be read.',
@@ -571,7 +578,7 @@ export const MODE = {
   confirm: {
     off: { title: 'Switch to Off', message: 'Warnings will stop being logged.',
       impact: 'While the station is in Off nothing records what the access rules would refuse, and the policy cannot be edited.' },
-    warn: { title: 'Switch to Warn', message: 'Requests are checked against the policy and what it would refuse is logged. Nothing is refused.' },
+    warn: { title: 'Switch to Warn', message: WARN_MEANING },
   },
   switchMode: 'Switch mode', switchWord: 'Switch',
   switched: mode => `Switched to ${MODE.name[mode]}. The running server follows within 15 seconds.`,
@@ -629,7 +636,7 @@ export const REVIEW = {
   nobody: 'Nobody’s access changes with this.', nobodyLimits: 'No permission moves, and nobody has a role whose limits change.',
   // When.
   savedAfter: number => `Saved as a new revision after revision ${number}.`,
-  after: { warn: 'Warnings use it within a few seconds. Nothing is refused until Enforce is on.', enforce: 'The access rules use it at once.' },
+  after: { warn: 'Warnings use this change within a few seconds. Existing checks still decide access.', enforce: 'The access rules use it at once.' },
   publishedAs: number => `Published as revision ${number}`,
   // Why a page has no Edit, in two or three words, and in a line.
   lockWord: { off: 'Read only in Off', unsaved: 'No saved policy yet', not_allowed: 'Administrators only', refused: 'Administrators only', signedOut: 'Signed out', checking: 'Checking the sign-in', unavailable: 'Policy not read', other: 'Read only here' },
@@ -751,7 +758,7 @@ export const SCREEN = {
   closes: count => `${counted(count, 'API')} it can call today will be closed to it.`,
   who: 'This screen, and whoever stands at it. Nobody’s roles change.',
   when: 'At once: publishing changes the screen’s pairing record, and the screen follows within a minute. It does not need to be paired again.',
-  whenWarn: 'The old checks still answer the screen, so nothing is refused; warnings use the new areas.',
+  whenWarn: 'Warnings use the new areas. Existing checks still apply.',
   // What the last change did, and why one was not made, by the status the server answers with.
   lookOnly: area => `${area} (look only)`,
   published: areas => `Published. It may now show ${areas.join(', ')}. The screen follows within a minute.`,
@@ -888,7 +895,7 @@ export const REFUSAL = {
   unread: `${COMMON.unreadNow(WOULD_REFUSE)} The rest of this page does not depend on it.`,
   cannotAsk: why => `The warning log cannot be asked: ${why}. So this page cannot say what Enforce would refuse. Everything else here is read from the access model and does not depend on the log.`,
   askAgain: 'Ask again',
-  off: 'The station is in Off, so warnings are not being produced and nothing is checked.',
+  off: `The station is in Off. ${OFF_MEANING}`,
   switchToWarn: 'Switch to Warn on the Overview', toSee: 'to see what Enforce would refuse.',
   offEarlier: 'The station is in Off, so warnings are not being produced now. What follows was logged earlier in this period, while warnings were on.',
   // What was checked, so that an empty list is not read as "covered".
@@ -896,7 +903,7 @@ export const REFUSAL = {
   nothingChecked: period => `No request was checked in ${period}, so this says nothing about what Enforce would refuse.`,
   checked: (count, from, to) => `${counted(count, 'request')} and live messages were checked across the house, between ${from} and ${to}.`,
   // The whole house.
-  job: 'Requests that worked, and that Enforce would refuse under the saved policy. Read from the warning log; nothing was refused.',
+  job: 'Requests that passed existing checks and that Enforce would refuse under the saved policy.',
   raised: 'raised a warning', wouldRefuse: 'would have been refused', inPeriodIn: period => `in ${period}, in`, from: 'from', whoAskedOn: 'who asked, on',
   nothingRefused: period => `Nothing would have been refused in ${period}.`,
   figuresLow: 'These figures are low.', saysWhy: 'says why.',

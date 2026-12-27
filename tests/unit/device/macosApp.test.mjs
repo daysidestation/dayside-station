@@ -38,9 +38,9 @@ it('keeps the server and account optional', () => {
 it('gives each example only the owners it selects', () => {
   const names = id => selectApp(id, examples).selection.modules.map(m => m.module).sort()
   expect(names('links')).toEqual(['DesktopLinks', 'DesktopShell'])
-  expect(names('companion')).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'FoodCapture', 'JournalCapture', 'Reader'])
+  expect(names('companion')).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'FoodCapture', 'JournalCapture', 'Reader', 'Remote', 'ThisMac'])
   expect(selectApp('companion', examples).profile.capabilities.sort())
-    .toEqual(['food-reminders', 'journal-capture', 'links', 'meal-capture', 'reader', 'tracker-status'])
+    .toEqual(['food-reminders', 'journal-capture', 'links', 'meal-capture', 'reader', 'remote', 'this-mac', 'tracker-status'])
 })
 
 it('says which commit it was built from, and marks uncommitted changes', () => {
@@ -157,7 +157,7 @@ it.runIf(mac)('passes the Swift checks for sign-in, capture, retry, reminders an
   copyFileSync('tests/native/macos/KeychainStandIn.swift', join(dir, 'Sources/DesktopApp/KeychainStandIn.swift'))
   const manifest = join(dir, 'Package.swift')
   writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('\n])', `,
-    .executableTarget(name: "Checks", dependencies: ["DesktopShell", "DesktopCore", "DesktopApp", "JournalCapture", "FoodCapture", "Reader"],
+    .executableTarget(name: "Checks", dependencies: ["DesktopShell", "DesktopCore", "DesktopApp", "JournalCapture", "FoodCapture", "Reader", "Remote", "ThisMac"],
       path: "Tests/DesktopCoreTests", exclude: ["reminders.json"])
 ])`))
   const env = { ...process.env, CLANG_MODULE_CACHE_PATH: join(dir, '.clang') }

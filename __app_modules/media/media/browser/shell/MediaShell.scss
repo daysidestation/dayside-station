@@ -69,7 +69,7 @@
 
   @include tablet-up {
     flex-wrap: nowrap;
-    padding-left: calc(var(--media-rail-w) + var(--media-gutter));
+    padding-inline: max(var(--media-gutter), var(--ds-header-inset));
   }
 
   .media-dock-search {
@@ -338,7 +338,7 @@
     }
   }
 
-  // First row: the house indicator at the left, the gear at the right edge.
+  // Keep the settings button at the right of the brand and playback summary.
   .media-dock > .mantine-ActionIcon-root { margin-left: auto; }
 
   .media-search-launcher-open {

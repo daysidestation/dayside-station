@@ -625,12 +625,6 @@
   display: grid; place-items: center; width: 18px; height: 18px;
   background: var(--health-header); color: var(--ds-accent); border-radius: 50%;
 }
-.health-wordmark {
-  img { vertical-align: middle; margin-inline-end: .4rem; }
-  font-family: var(--ds-font-heading); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em;
-  strong { font-family: var(--ds-font-family); color: var(--ds-info); font-weight: 700; }
-}
-
 .health-coach {
   max-width: 48rem; margin-inline: auto; height: 100%;
   &:has(.coach-chat__input:not(:placeholder-shown)) .coach-chat__starters { display: none; }

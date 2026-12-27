@@ -10,7 +10,7 @@ import { claimHealthCacheOwner, healthCacheHeldByOther, HEALTH_CONTEXT_PATH, hyd
 import '@mantine/core/styles.css';
 import {
   AppThemeProvider, ColorSchemeMenu, AppChrome, AppView, DismissStackProvider, LoadingState, ErrorState, useRetryRegion,
-  UiIcon, Sheet,
+  UiIcon, Sheet, DaysideWordmark,
 } from '@/lib/ui';
 import { useViewScroll } from '@/lib/ui/useViewScroll.js';
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
@@ -216,7 +216,7 @@ const HealthShell = ({ userId, dashboard }) => {
     <AppThemeProvider pack="health" className="health-theme">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
-          <AppChrome title={<span className="health-wordmark"><img src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>Health</strong></span>} mainRef={mainRef}
+          <AppChrome title={<DaysideWordmark app="Health" className="health-wordmark" />} mainRef={mainRef}
             tabs={nav.tabs} activeTab={nav.active} onTabChange={() => setMore(true)}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,

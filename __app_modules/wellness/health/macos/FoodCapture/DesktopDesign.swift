@@ -9,6 +9,7 @@ enum DesktopDesign {
     static let voiceWidth: CGFloat = 280
     static let sectionGap: CGFloat = 14
     static let controlGap: CGFloat = 8
+    static let fullSize = CGSize(width: 880, height: 560)
 }
 
 struct PopoverPalette {

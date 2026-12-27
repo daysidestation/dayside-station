@@ -10,21 +10,24 @@ struct CompanionHome: View {
     @State private var attentionDismissed = false
     @ObservedObject var model: CompanionModel
     let openCapture: (CaptureDraft.Kind, CaptureOrigin) -> Void
+    /// The compact panel, one page of the full view, or everything for a panel with no full view.
+    enum Part { case everything, compact, health, links }
+    var part = Part.everything
+    private func shows(_ parts: Part...) -> Bool { part == .everything || parts.contains(part) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesktopDesign.sectionGap) {
-            if !attentionDismissed, case let .due(food, redTrackerCount) = model.attention {
+            if shows(.compact, .health), !attentionDismissed, case let .due(food, redTrackerCount) = model.attention {
                 attention(food: food, redTrackerCount: redTrackerCount)
             }
+            if shows(.compact) { captureTiles }
             if model.has("food-reminders") {
-                IntakeHistoryView(model: model, openCapture: openCapture)
-                if model.historyDate == nil { today }
+                if shows(.health) { IntakeHistoryView(model: model, openCapture: openCapture) }
+                if shows(.compact, .health), part == .compact || model.historyDate == nil { today }
             }
+            if shows(.health), model.has("tracker-status") { trackerSection }
 
-            captureTiles
-            if model.has("tracker-status") { trackerSection }
-
-            BrowserLinks(model: model, excludesHealth: model.has("food-reminders"))
+            if shows(.links) { BrowserLinks(model: model, excludesHealth: part == .everything && model.has("food-reminders")) }
         }
         .onChange(of: attentionItems) { _, _ in attentionDismissed = false }
     }

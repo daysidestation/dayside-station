@@ -4,8 +4,10 @@ Pages, screens and sensor programs hear live updates over one WebSocket connecti
 table in [`liveTopics.mjs`](../../../__backend/src/3_applications/auth/liveTopics.mjs) says
 who may hear each topic.
 
-**Nothing is refused by this table yet.** [Warning mode](warning-mode.md) uses it to log what
-would be refused. Enforcement for live connections still has its own short list of topics.
+In [Warn](warning-mode.md), this table only records what the policy would refuse.
+The server still checks the origin of a browser connection. Some messages have their
+own checks. For example, Home Line checks who may join a call and send messages
+for it. Enforcement for live connections has its own list of topics.
 
 ## A switch of their own
 
