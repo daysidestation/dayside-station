@@ -111,7 +111,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
   const anchor = rows[0].avg;
   const axes = zoomRecent && archive.at(-1)?.days && Number.isFinite(anchor)
     ? centeredAxes(base, scale, anchor, unit, tokens, projection) : null;
-  const gap = axes ? 16 : 0;
+  const gap = axes ? 8 : 0;
   const { xAxis, split, step, dayX, tickPositions } = historyScale(rows, archive, tokens, projection?.date, gap);
   archive.forEach((period, i) => {
     const x = (i + .5) * step;
@@ -144,10 +144,6 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     const percent = x => 100 * x / xAxis.max + '%';
     Object.assign(axes[0], { left: percent(split), width: percent(xAxis.max - split) });
     Object.assign(axes[1], { left: '0%', width: percent(split - gap) });
-    const magnification = (axes[1].max - anchor) / (axes[0].max - anchor);
-    xAxis.plotBands.push({ from: split - gap, to: split, color: 'transparent',
-      label: { text: Number(magnification.toFixed(1)) + '×', y: -5,
-        style: { color: tokens.accent, fontSize: '11px', fontWeight: '600' } } });
     for (const value of [split - gap, split]) {
       xAxis.plotLines.push({ value, color: tokens.border, width: 1 });
     }
@@ -166,7 +162,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
       fillOpacity: base.plotOptions.areaspline.fillOpacity, lineWidth: 1.25, marker: { enabled: false },
       enableMouseTracking: false, connectNulls: false, zIndex: 1 },
     ...bridges.map(data => ({
-      type: 'area', name: 'Interpolated gap', data, color: tokens.accent, fillOpacity: .14,
+      type: 'area', name: 'Interpolated gap', data, color: tokens.accent, fillOpacity: base.plotOptions.areaspline.fillOpacity,
       lineWidth: 1.5, dashStyle: 'ShortDash', marker: { enabled: false }, enableMouseTracking: false, zIndex: 1,
     })),
   ] : [];
