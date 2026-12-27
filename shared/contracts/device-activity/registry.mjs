@@ -126,7 +126,9 @@ function priority(e) {
 }
 export function selectPrimary(entries) {
   const [winner] = [...entries].sort((a,b) => priority(b) - priority(a)
-    || (b.activatedAt ?? -1) - (a.activatedAt ?? -1) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
+    || (b.activatedAt ?? -1) - (a.activatedAt ?? -1)
+    // Everything on a screen starts at the same moment in its first report after the station restarts.
+    || Number(!!b.focused) - Number(!!a.focused) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
   return entries.map(e => ({...e,primary:e === winner}));
 }
 
