@@ -93,7 +93,7 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
     <PreviewContext.Provider value={Boolean(preview)}>
       <SupervisedActivity activityId={activityId}>
         <Suspense fallback={null}>
-          {!preview && <RouteActivity key={app} appId={app} embedded={!standalone} />}
+          {!preview && <RouteActivity key={app} appId={app} label={entry?.label} embedded={!standalone} />}
           {/* These apps fill the screen that holds them. On a page of its own, the window is that screen. */}
           {standalone ? <div className="app-container-page">{mounted}</div> : mounted}
         </Suspense>
