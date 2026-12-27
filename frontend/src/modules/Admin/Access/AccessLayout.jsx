@@ -44,16 +44,18 @@ export function destinationOf(pathname) {
     ?? (first === 'new-role' || first === 'system' ? FLAT.find(entry => entry.kind === 'role') : null);
 }
 
+/** `nameOf`, and the error of the read it rests on. */
 function useNames(model) {
   // The household's own list carries the names people are called by; the access model knows people by id.
   const household = useApiResource('/api/v1/admin/household', { label: LOG_NAME.names });
-  return useMemo(() => {
+  const nameOf = useMemo(() => {
     const names = new Map(Object.entries(PLACE).map(([id, word]) => [`role:${id}`, word]));
     for (const row of household.data?.members ?? []) if (row.display_name && row.display_name !== row.username) names.set(`person:${row.username}`, row.display_name);
     for (const row of model?.index?.screens ?? []) if (row.label && row.label !== row.id) names.set(`screen:${row.id}`, row.label);
     for (const row of model?.index?.services ?? []) if (row.label && row.label !== row.id) names.set(`service:${row.id}`, row.label);
     return (kind, id) => (kind === 'group' ? groupName(id) : names.get(`${kind}:${id}`) ?? null);
   }, [household.data, model]);
+  return [nameOf, household.error];
 }
 
 function useDebounced(value, ms = 250) {
@@ -206,14 +208,17 @@ const SUMMARY_KEPT_MS = 60_000;
 export default function AccessLayout() {
   const location = useLocation();
   const model = useSummaryRead();
-  const nameOf = useNames(model.data);
+  const [nameOf, namesError] = useNames(model.data);
   useCrumbs();
   const { data, loading, error, reload } = model;
   const [saves, setSaves] = useState(0);
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
   const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (asked) saved(); } });
-  const { lock } = held;
+  const { lock, refused } = held;
+  // Every other read tells the lock itself (useAccessModel.js); these two are read here, outside what holds the lock.
+  useEffect(() => { if (error?.status) void refused(error.status); }, [error, refused]);
+  useEffect(() => { if (namesError?.status) void refused(namesError.status); }, [namesError, refused]);
   // Pages opened one after another share the read. One that failed, or is older than a minute, is asked again on the next move.
   const readAt = useRef(Date.now());
   useEffect(() => { readAt.current = Date.now(); }, [data]);

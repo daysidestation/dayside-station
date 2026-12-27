@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ACCESS_API, apiPathFor } from './accessLinks.js';
-import { useAccessShell } from './accessShell.js';
+import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { LOG_NAME, PROBLEM } from './words.js';
 
 // The projection is read per administrator and is never cached past the visit:
@@ -44,9 +44,13 @@ const changesWithASave = path => !NOT_SAVED_HERE.some(fixed => path === fixed ||
  * Every read of the Access pages but the summary, which `saved()` has read again itself. A change saved
  * anywhere in Access has it read again once, also when it was saved from a page left before the answer
  * came. `follows: false` is for a part that says at its call why it does not need that.
+ * One that is refused tells the lock of the whole of Access (accessLock.js), whichever part asked for it.
  */
 function useProjection(path, label, { follows = true } = {}) {
   const read = useAllowed(useApiResource(path, { ...READ, enabled: Boolean(path), label }));
+  const before = useRef(false);
+  if (read.data) before.current = true;
+  useRefusedRead(read.error, path === ACCESS_API ? (before.current ? 'again' : 'first') : null);
   const { saves } = useAccessShell();
   const seen = useRef(saves);
   useEffect(() => {

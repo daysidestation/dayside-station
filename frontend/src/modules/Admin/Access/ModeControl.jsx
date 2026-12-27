@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { ConfirmModal } from '@/lib/ui';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell, useRefusedRead } from './accessShell.js';
+import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { COMMON, LOG_NAME, MODE } from './words.js';
 
@@ -18,7 +18,6 @@ const CONFIRM = { off: { ...MODE.confirm.off, color: 'yellow' }, warn: { ...MODE
  */
 export default function ModeControl({ fallbackMode, onChanged }) {
   const { data, error, reload } = useAccessRead(MODE_PATH, LOG_NAME.mode);
-  useRefusedRead(error);
   const { lock, write } = useAccessShell();
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);

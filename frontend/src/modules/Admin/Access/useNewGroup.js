@@ -28,7 +28,7 @@ const agree = (a, b) => { const [x, y] = [movesOf(a), movesOf(b)]; return x.leng
  */
 export function useNewGroup(editing) {
   const { policy } = editing;
-  const { saved: tell, write } = useAccessShell();
+  const { saved: tell, write, refused } = useAccessShell();
   const [state, setState] = useState({ at: 'idle' });
   const turn = useRef(0);
   const sending = useRef(false);
@@ -64,7 +64,12 @@ export function useNewGroup(editing) {
 
   /** The policy as the server has it now, or null when it cannot be read. A save that was not answered is settled by this and never sent again. */
   async function readNow() {
-    try { const response = await daysideApiResponse(ACCESS_API); return response.ok ? await response.json() : null; } catch { return null; }
+    try {
+      const response = await daysideApiResponse(ACCESS_API);
+      if (response.ok) return await response.json();
+      void refused(response.status, 'again');
+    } catch { /* Not known: said as that. */ }
+    return null;
   }
   const isSaved = (now, id) => (now.groups ?? []).some(group => group.id === id);
   const isGiven = (now, id, roleId) => (now.assignments ?? []).some(row => row.roleId === roleId && row.subject?.kind === 'group' && row.subject.id === id);

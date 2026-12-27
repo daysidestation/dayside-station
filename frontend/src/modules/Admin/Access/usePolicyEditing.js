@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_API } from './accessLinks.js';
 import { lockOf } from './accessLock.js';
-import { useAccessShell, useRefusedRead } from './accessShell.js';
+import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, REVIEW } from './words.js';
 
@@ -32,7 +32,6 @@ export async function askPolicy(write, route, body) {
 export function usePolicyEditing({ enabled = true } = {}) {
   const { data: read, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
   const { saved, write, lock: shared, retry, fresh } = useAccessShell();
-  useRefusedRead(error, read ? 'again' : 'first');
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);

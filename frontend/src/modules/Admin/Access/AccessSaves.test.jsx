@@ -641,6 +641,67 @@ it('offers no Edit and nothing new on any list once this sign-in has ended', asy
   }
 });
 
+// Every page of Access. What each of them reads is found by opening it, so a read added to one of them is in the spec below by itself.
+const PAGES = ['', '/people', '/screens', '/services', '/roles', '/roles/new', '/groups/new', '/permissions', '/apis', '/views', '/warnings', '/history', '/system',
+  '/person/adult-three', '/screen/screen-a', '/service/relay-one', '/role/helper', '/role/reader', '/group/policy.weekend-helpers', '/permission/school.items.write', '/operation/media.queue.post',
+  '/permissions?at=school', '/apis?at=school', '?q=adult'].map(url => '/admin/access' + url);
+const endpoint = path => path.replace(/\?.*/, '').replace(/^(.*\/(?:person|screen|service|roles|permissions|operations))\/.+$/, '$1/:id');
+const seenReads = new Set();
+it.each(PAGES)('is locked by a 401 on any one read of %s', async url => {
+  seedGroups();
+  await open(url);
+  await settle(1000);
+  const reads = [...new Set(api.mock.calls.map(([path]) => path))];
+  expect(reads).toContain(MODEL);
+  for (const path of reads) {
+    if (seenReads.has(endpoint(path))) continue;
+    cleanup();
+    forced = { [path]: () => { throw refusal(401); } };
+    await open(url);
+    await settle(1000);
+    expect([path, document.querySelector('.access__lock')?.textContent]).toEqual([path, expect.stringMatching(/sign-in has ended|Sign in as/i)]);
+    seenReads.add(endpoint(path));
+  }
+  forced = {};
+}, 60_000);
+
+it('reads nothing of Access past the one function that tells the lock', () => {
+  const here = new URL('.', import.meta.url);
+  const files = readdirSync(here).filter(name => /\.jsx?$/.test(name) && !/test|fixture|Fixtures/i.test(name));
+  expect(files.filter(name => /useApiResource|useCachedResource/.test(readFileSync(new URL(name, here), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')))).toEqual(['AccessLayout.jsx', 'useAccessModel.js']);
+  // The frame reads the names of the household beside the summary, and tells the lock of both.
+  expect(readFileSync(new URL('AccessLayout.jsx', here), 'utf8').match(/useApiResource\(/g)).toHaveLength(1);
+  // The searches, trees, history, warnings and single entries were all met above.
+  for (const name of ['model', 'search', 'history', 'refusals', 'membership', 'mode', 'system', 'catalog', 'permission-tree', 'operation-tree', 'principals/person/:id', 'principals/screen/:id', 'principals/service/:id', 'roles/:id', 'permissions/:id', 'operations/:id'])
+    expect([...seenReads]).toContain(`${POLICY}/${name}`);
+  expect([...seenReads]).toContain(POLICY);
+  expect([...seenReads]).toContain('/api/v1/admin/household');
+});
+
+it('locks a role being made when only the search is answered 401', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Garden crew');
+  expect(button('Review').disabled).toBe(false);
+  const real = api.getMockImplementation();
+  api.mockImplementation(async path => { if (path.startsWith(`${POLICY}/search`)) throw refusal(401); return real(path); });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
+  await settle(1000);
+  isLocked();
+  expect(button('Review').disabled).toBe(true);
+});
+
+it('asks for the policy when only the search is answered 403, and locks nothing when that is fine', async () => {
+  await open('/admin/access/roles/new');
+  await typeName('Garden crew');
+  const real = api.getMockImplementation();
+  api.mockImplementation(async path => { if (path.startsWith(`${POLICY}/search`)) throw refusal(403); return real(path); });
+  const before = respond.mock.calls.length;
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
+  await settle(1000);
+  expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
+  isOpen();
+});
+
 it('sends every change of Access through the one function that goes by the lock', () => {
   const here = new URL('.', import.meta.url);
   const files = readdirSync(here).filter(name => /\.jsx?$/.test(name) && !/test|fixture|Fixtures/i.test(name));

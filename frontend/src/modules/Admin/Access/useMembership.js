@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_API } from './accessLinks.js';
-import { useAccessShell, useRefusedRead } from './accessShell.js';
+import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, PLACE_EDIT } from './words.js';
 
@@ -31,7 +31,6 @@ function withChange(membership, { kind, personId, to, outgoing }) {
  */
 export function useMembership({ enabled = true } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
-  useRefusedRead(error);
   const { saved, leave, write } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
