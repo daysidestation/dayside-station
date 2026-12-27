@@ -472,7 +472,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { createDeviceRegistry } from '#composition/modules/deviceRegistry.mjs';
+import { createDeviceRegistry, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
@@ -5286,12 +5286,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The one device registry: every device, what it runs and whether it can be heard
   // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
-  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService, readScreen,
+  const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
+  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService, readNow,
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-    readScreen, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readCommands: (deviceId) => deviceCommands.commands(deviceId),
+    readScreen, readNow, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readCommands: (deviceId) => deviceCommands.commands(deviceId),
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),

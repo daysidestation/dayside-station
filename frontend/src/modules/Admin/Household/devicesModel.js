@@ -33,18 +33,6 @@ export function when(at, now) {
   return `on ${new Date(then).toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(days > 300 ? { year: 'numeric' } : {}) })}`;
 }
 
-/** 145 as "2:25". */
-export function clock(seconds) {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
-}
-
-export function progress({ position, duration }) {
-  if (position == null) return '';
-  return duration ? `${clock(position)} of ${clock(duration)}` : clock(position);
-}
-
 /** The version it runs, as few characters as tell two builds apart. Empty for gear that runs nothing of ours. */
 export function versionText({ software }) {
   if (software.state === 'none') return '';
@@ -156,7 +144,7 @@ export function sections(devices, { now, tab = 'all', search = '' }) {
     taken.forEach(d => left.delete(d.id));
     return taken;
   };
-  const playing = take(d => d.now);
+  const playing = take(d => d.now && d.now.state !== 'showing');
   looks.forEach(row => row.devices.forEach(d => left.delete(d.id)));
   const used = take(d => useRuns(d.usedAt, now).length).sort((a, b) => Date.parse(b.usedAt.at(-1)) - Date.parse(a.usedAt.at(-1)));
   const boards = take(d => kindOf(d) === 'board');

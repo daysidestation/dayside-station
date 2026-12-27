@@ -483,17 +483,21 @@ a screen behaves as one on its own. The screen that is not in charge:
 - still answers every command, so an item handed to it plays whether the new `lead` comes before or after it;
 - shows a companion view over its own page, which stays mounted.
 
-The view follows what the other screen's [DeviceSnapshot](../devices/device-snapshot.md) has as its primary activity, by the
-household's [`companion:` rules](../content/content-configuration.md#companion-views).
+The household's [`companion:` rules](../content/content-configuration.md#companion-views) say for which libraries and
+activities the screen shows something. What it then shows, the primary activity of the other screen's
+[DeviceSnapshot](../devices/device-snapshot.md) decides by its own fields, whatever app it comes from.
 
-| View | Shows |
+| Choice | Shows |
 |---|---|
 | `off` | Black. `<html data-companion="dark">` tells the terminal to turn the display off |
 | `mirror` | Nothing of its own. `<html data-companion="mirror">` tells the terminal to copy the other screen |
-| `up-next` | What is on, how far it is, its place in the list and what follows |
-| `follow` | The document as two open pages with the part on the other screen marked, under a strip with the title, the step and the next one. A score that cannot be read leaves the strip |
+| `show` | A page made for what is on, see below |
 
-`follow` without a document shows the notes being played, for the piano, and `up-next` for anything else.
+| `show`, when the activity | Page |
+|---|---|
+| counts through a score (progress with `noun: measure` and a `contentId` this screen can draw) | The score as two open pages with the bars on the other screen marked, under a strip with the title, the step and the next one. A score that cannot be read leaves the strip |
+| is the piano's, with no document | The notes being played |
+| is anything else | What it is, how far it is in its own unit, its place in the list and what follows |
 
 The screen shows its own page when it is in charge, when nothing is on, when the last report is over 15 seconds old, and when
 something under `off` has been paused for 30 seconds. An empty report between two items keeps the view for 10 seconds.

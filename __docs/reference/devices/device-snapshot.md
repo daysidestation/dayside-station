@@ -24,9 +24,9 @@ The [dispatcher](../../../__backend/src/5_composition/access/deviceDispatch.mjs)
 | Read one | Enabled reader with `device.read` on the enabled publisher. |
 | Discover | Also require `device.read` on the fleet. Each target still needs its own grant. |
 
-**Before access rules are enforced** ([access mode](../iam/access-mode.md) `off` or `warn`) the lists still work, for paired screens only. The page's own station cookie proves which screen it is. A listed publisher may write to itself, and a listed reader may read any listed publisher, one at a time. Discovery, signed-in people and unpaired browsers are refused. See [pairAhead](../../../__backend/src/5_composition/access/pairAhead.mjs).
+**Before access rules are enforced** ([access mode](../iam/access-mode.md) `off` or `warn`) the lists still work, for paired screens only. The page's own station cookie proves which screen it is. A listed publisher may write to itself, and a listed reader may read any listed publisher, one at a time. A signed-in person who holds the device permission may read any listed publisher, and find them all; the house network alone gives nobody that, and a person never writes. Unpaired browsers are refused. See [pairAhead](../../../__backend/src/5_composition/access/pairAhead.mjs).
 
-**Current HTTP visibility** covers household schemas and their queue items. The dispatcher supplies no personal activity, person, measurement or control permissions. The [projection](../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs) supports narrower item policies and additional grants for other callers. Never infer omitted values from older reports, counts or related activities.
+**Current HTTP visibility** covers household schemas and their queue items. The dispatcher supplies no personal activity, person or measurement permissions. It names what may be done to an activity only to a reader whose command that device would accept. The [projection](../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs) supports narrower item policies and additional grants for other callers. Never infer omitted values from older reports, counts or related activities.
 
 ## Publish
 
@@ -197,7 +197,7 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 | `sharedSession` | activityId, sessionId, role | Visible activity reference |
 | `producer` | instanceId, authority (nonempty text array), method | Input only |
 | `outputs` | deviceId, kind | Repeatable local audio or display, optional available boolean |
-| `controlTarget` | activityId, actions (text array) | Repeatable. What can be done to a target now. Playback may name any visible activity, others only themselves. An optional deviceId must be this device. Requires control permission; unknown words are dropped. `move` says it can go to another screen. |
+| `controlTarget` | activityId, actions (text array) | Repeatable. What may be done to a visible activity on this device now, by the names of the commands: play, pause, skipNext, skipPrev, music-behind, move, and what an open document takes. Station works them out for a `media.playback` that lists none, from its state and queue. An empty list says nothing may be done. Requires control permission. An activity that lists its own actions and leaves out `move` would be lost on another screen, and [keeps the one it is on](screen-pairs.md). |
 | `view` | zoom (1 is the page at its fit), fit (page or width), layout (single or double) | How a document is shown. In the summary too. |
 | `origin` | kind | local, remote, scheduled or inherited |
 | `observation` | method | direct, inferred or unknown, optional sampledAt time |
@@ -213,7 +213,7 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 
 ## Progress and links
 
-An activity sends one progress: seconds for a film, pages for a document, items for a list. Readers get only one, the `preferred` entry or else the first, because older pages can send several; a workout still does.
+An activity has one progress: seconds for a film, pages for a document, items for a list. Station works out the one of a `media.playback` itself, from its position, length and speed, so no player sends it and every reader shows the same. Readers get only one, the `preferred` entry or else the first, because older pages can send several.
 
 Each progress object needs a unique text `key`, `kind`, `unit`, `direction`, nonnegative numeric `rate` in units per second and boolean `advancing`. Advancing requires a positive rate. Optional fields include `sampledAt` (time), `label` and boolean `preferred` (at most one true). Measured kinds require `current` and allow `total` at least as large.
 

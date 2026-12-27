@@ -1,5 +1,6 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
 import { contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { playbackActions, playbackProgress } from '#shared-contracts/device-activity/playbackProgress.mjs';
 import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
 
@@ -76,8 +77,8 @@ function workout(e,principal,detail) {
       && participants.reduce((total,p) => total + p.rings,0) === e.payload.ringsTotal;
     Object.assign(payload,pick(e.payload,['sessionId','exercise']));
     if (complete) payload.ringsTotal = e.payload.ringsTotal;
-    if (e.progress) result.progress = e.progress.filter(p => complete || p.unit !== 'rings').map(p =>
-      pick(p,measures));
+    const progress = progressOf({progress:e.progress?.filter(p => complete || p.unit !== 'rings')});
+    if (progress) result.progress = [pick(progress,measures)];
   }
   return result;
 }
@@ -97,14 +98,13 @@ function present(e,principal,detail,ids,deviceId,visible) {
   }
   const result = {...pick(e,['schema','id','version','label','primary','activatedAt']),payload};
   if (ids.has(e.parentId)) result.parentId = e.parentId;
-  if (e.progress && def.privacy !== 'personal' && (e.schema !== 'media.slideshow' || principal.fullQueue === true)) {
-    // A per-item policy cannot establish complete queue visibility without
-    // walking every item on each heartbeat. Require an explicit full read.
-    result.progress = [progressOf({progress:e.progress.filter(p => !media(e) || p.kind !== 'sequence' || p.noun || principal.fullQueue === true)})].filter(Boolean)
-      .map(p => {
-        const named = p.contentId && principal.canViewItem?.({contentId:p.contentId}) === true;
-        return pick(p,[...measures,...(named ? ['contentId','label','next'] : [])]);
-      });
+  // The place in a queue is no progress. What plays is measured in seconds, unless its player counts the content itself.
+  const progress = media(e) ? e.progress?.find(p => p.noun) ?? playbackProgress(e.payload) : progressOf(e);
+  // Which photo it is on tells the size of the queue, which takes a full read.
+  const counted = e.schema !== 'media.slideshow' || principal.fullQueue === true;
+  if (def.privacy !== 'personal' && counted && (progress || e.progress)) {
+    const named = progress?.contentId && principal.canViewItem?.({contentId:progress.contentId}) === true;
+    result.progress = progress ? [pick(progress,[...measures,...(named ? ['contentId','label','next'] : [])])] : [];
   }
   const contexts = [];
   for (const c of e.contexts ?? []) {
@@ -118,7 +118,8 @@ function present(e,principal,detail,ids,deviceId,visible) {
     if (detail && (media(e) || c.payload?.activityId === e.id) && d && c.schema === 'controlTarget' && (c.payload.deviceId ?? deviceId) === deviceId
       && ids.has(c.payload.activityId) && principal.canControl?.(e.payload.sessionId ?? e.id) === true) {
       const actions = c.payload.actions.filter(a => targetActions.includes(a));
-      if (actions.length) contexts.push({schema:c.schema,version:c.version,
+      // An empty list says that nothing may be done to it. One with only words from a newer page says nothing.
+      if (actions.length || !c.payload.actions.length) contexts.push({schema:c.schema,version:c.version,
         payload:{deviceId,activityId:c.payload.activityId,actions}});
       continue;
     }
@@ -133,6 +134,13 @@ function present(e,principal,detail,ids,deviceId,visible) {
     if (!d || !['lifecycle','completion','observation','origin','source','segment','episode','view','piano.game','emulation'].includes(c.schema)) continue;
     if (!detail && !['lifecycle','view'].includes(c.schema)) continue;
     contexts.push({schema:c.schema,version:c.version,payload:scalar(c.payload,[...d.required,...d.optional])});
+  }
+  // A player's page says nothing about what may be done to what it plays: its session shows that. Sound that belongs
+  // to something else, such as the music of a slideshow, is not controlled by itself.
+  if (detail && media(e) && !e.parentId && principal.canControl?.(e.payload.sessionId ?? e.id) === true
+    && !contexts.some(c => c.schema === 'controlTarget')) {
+    const actions = playbackActions(e.payload);
+    if (actions.length) contexts.push({schema:'controlTarget',version:1,payload:{deviceId,activityId:e.id,actions}});
   }
   if (contexts.length) result.contexts = contexts;
   if (!detail) return result;

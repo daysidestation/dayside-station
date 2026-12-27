@@ -5,6 +5,7 @@
  * sign in to a device or know its address. The device list is the same answer as Admin's Devices page.
  * Keys come from the server's own `screen-key` and `device-keys` tools.
  */
+import { progressText } from '../../../frontend/src/lib/deviceActivity/progress.js';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -161,7 +162,7 @@ const brief = (device, flags) => ({ id: device.id, name: device.name, role: role
 /** How one device is, in a line: what is wrong first. */
 const condition = device => ({ id: device.id, name: device.name, connection: device.connection.state, lastSeenAt: device.connection.lastSeenAt,
   build: device.software.build?.id ?? null, software: device.software.state, startedAt: device.startedAt ?? null,
-  now: device.now && { state: device.now.state, title: device.now.title },
+  now: device.now && { state: device.now.state, title: device.now.title, progress: progressText(device.now.progress) },
   problems: (device.health ?? []).filter(row => row.state !== 'ok'), commands: device.commands ?? [] });
 
 /** The station's own answer about what each device can do, by id. */

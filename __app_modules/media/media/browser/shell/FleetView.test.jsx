@@ -14,7 +14,7 @@ const moveHere = vi.fn(async () => ({ ok: true }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => moveHere }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connected: fleet.connected, refresh }),
+  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connected: fleet.connected, refresh }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({
@@ -65,6 +65,7 @@ beforeEach(() => {
   ];
   fleet.entries = {};
   fleet.activityAccess = null;
+  fleet.activities = undefined;
   lastPlayed.byId = {};
   fleet.error = null;
   fleet.connected = true;
@@ -74,6 +75,30 @@ beforeEach(() => {
 });
 
 describe('FleetView Play… affordance', () => {
+  it('offers what the thing that is on says may be done to it, and no other', () => {
+    const turn = vi.fn();
+    getController.mockReturnValue({ reading: { turn }, transport: {} });
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'paused' }];
+    fleet.entries = { 'office-tv': { snapshot: { state: 'paused', currentItem: { contentId: 'k:1', title: 'A magazine' } } } };
+    const says = actions => new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), activities: [{
+      id: 'r', schema: 'reading.session', version: 1, label: 'A magazine', primary: true, payload: { workId: 'k:1' },
+      progress: [{ key: 'pages', kind: 'pages', unit: 'pages', direction: 'up', current: 4, to: 5, total: 52, rate: 0, advancing: false }],
+      contexts: [{ schema: 'controlTarget', version: 1, payload: { activityId: 'r', actions } }] }] }]]);
+    fleet.activities = says(['turn', 'move']);
+    const view = renderFleet();
+    const card = within(screen.getByTestId('fleet-card-office-tv'));
+    expect(card.getByText(/Pages 4–5 of 52/)).toBeTruthy();
+    fireEvent.click(card.getByRole('button', { name: 'Next page' }));
+    expect(turn).toHaveBeenCalledWith('next');
+    expect(card.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(card.getByTestId('fleet-takeover-office-tv')).toBeTruthy();
+    view.unmount();
+    fleet.activities = says([]);
+    renderFleet();
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+    expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
+  });
+
   it('explains an activity refusal on just that screen and retries only its activity', () => {
     fleet.activityAccess = { denied: new Set(['office-tv']), retry: vi.fn() };
     renderFleet();

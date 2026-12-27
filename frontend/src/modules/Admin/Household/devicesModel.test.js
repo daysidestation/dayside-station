@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardsLine, clock, counts, dayMarks, facts, headline, lastUse, resting, sections, useRuns, when } from './devicesModel.js';
+import { boardsLine, counts, dayMarks, facts, headline, lastUse, resting, sections, useRuns, when } from './devicesModel.js';
 
 const now = new Date(2026, 11, 24, 15, 0).getTime();
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();
@@ -62,7 +62,6 @@ describe('the use bar', () => {
 it('says times and totals the way a person would', () => {
   expect([when(ago(5), now), when(ago(20 * 60), now), when(new Date(2026, 7, 23, 9).toISOString(), now)])
     .toEqual(['at 2:55 PM', 'yesterday at 7:00 PM', 'on August 23']);
-  expect([clock(145), clock(3725)]).toEqual(['2:25', '1:02:05']);
   expect(headline({ playing: [{ now: song }, { now: song }, { now: { ...song, state: 'paused' } }], looks: [1] })).toBe('Two are playing, and one needs a look');
   expect(headline({ playing: [], looks: [] })).toBe('Nothing is playing, and nothing needs a look');
   expect(boardsLine([device('a'), device('b', { connection: { state: 'unknown' } })])).toBe('Two, one not heard from yet');

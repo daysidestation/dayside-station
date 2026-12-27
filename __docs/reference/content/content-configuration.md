@@ -707,21 +707,23 @@ Household-level configuration can override system defaults:
 
 ### Companion views
 
-When [two screens share a room](../core/screen-framework.md#two-screens-in-one-room), the household's media app config says what
-the second one shows, by the library of what is playing on the first. Without this block it is off.
+When [two screens share a room](../core/screen-framework.md#two-screens-in-one-room), the household's media app config says for
+what the second one shows something, by the library of what is playing on the first. Without this block it is off.
 
 ```yaml
 companion:
   default: off
   libraries:          # names as the library has them
-    Concerts: up-next
-    Audiobooks: up-next
+    Concerts: show
+    Audiobooks: show
     Home Videos: mirror
-  activities:         # for what has no library, by the activity's owner
-    piano: follow
+  activities:         # for what has no library, by its kind: piano, reading, slideshow, game, art, camera, learning
+    piano: show
+    reading: show
 ```
 
-The values are `off`, `mirror`, `up-next` and `follow`. Any other word is `off`, and so is the `false` that YAML makes of an
+The values are `off`, `mirror` and `show`. What `show` draws depends on what is on: the score, the notes played, or how
+far it is and what follows. Any other word is `off`, and so is the `false` that YAML makes of an
 unquoted `off`. A library that is not listed takes `default`.
 
 ### Reusable list values and projections

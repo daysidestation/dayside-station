@@ -229,7 +229,7 @@ it('keeps the lane deadline when queue and credits resolve at second 14', async(
 });
 
 const api = vi.hoisted(()=>vi.fn());
-vi.mock('../../../frontend/src/lib/api.mjs',()=>({DaysideAPI:api,DaysideMediaPath:p=>p}));
+vi.mock('../../../frontend/src/lib/api.mjs',async original=>({...await original(),DaysideAPI:api,DaysideMediaPath:p=>p}));
 vi.mock('../../../frontend/src/lib/logging/Logger.js',()=>({default:()=>({child:()=>logger})}));
 vi.mock('../../../frontend/src/services/WebSocketService.js',()=>({wsService:{subscribe:()=>()=>{}}}));
 vi.mock('../../../frontend/src/modules/Auth/LoginScreen.jsx',()=>({default:()=>null}));

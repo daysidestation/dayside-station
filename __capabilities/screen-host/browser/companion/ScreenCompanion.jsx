@@ -73,7 +73,7 @@ function useNoKeys(deaf) {
  * keeps answering commands, so an item sent here a moment before this screen is put in charge still plays.
  *
  * @param {object} pair from useScreenPair
- * @param {{ Component, accepts }} [follow] draws a document's place; `accepts(place)` says whether it can
+ * @param {{ Component, accepts }} [follow] draws the document a progress counts through; `accepts(progress)` says whether it can
  * @param {Record<string, React.ComponentType>} [live] by activity name: shows what is being played, with no document
  * @param {(view: string) => void} [onView] told which view is up
  */
@@ -84,7 +84,7 @@ export function ScreenCompanion({ pair, follow = null, live = null, onView = nul
   const [track] = useState(createCompanionTracker);
   const latest = useRef(null);
   latest.current = { lead: !beside, frame, config: pair.companion ?? NO_CONFIG,
-    hasDocument: activity => Boolean(activity.place && follow?.accepts(activity.place)),
+    hasDocument: activity => Boolean(activity.progress?.contentId && follow?.accepts(activity.progress)),
     hasLive: activity => Boolean(live?.[activity.name]) };
   useSilence(beside);
   useNoKeys(beside);
@@ -119,7 +119,7 @@ export function ScreenCompanion({ pair, follow = null, live = null, onView = nul
   return (
     <div className="screen-companion" data-testid="screen-companion" data-view={view}>
       <Stage>
-        {view === 'follow' ? <follow.Component place={activity.place} />
+        {view === 'follow' ? <follow.Component progress={activity.progress} />
           : view === 'live' ? <Live />
             : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
       </Stage>

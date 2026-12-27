@@ -14,13 +14,13 @@ import { useScreenCommands } from '../commands/useScreenCommands.js';
 import { ScreenCompanion } from './ScreenCompanion.jsx';
 import { useScreenPair } from './useScreenPair.js';
 
-const config = { default: 'off', libraries: { Songs: 'up-next', Films: 'mirror', Books: 'follow' }, activities: { piano: 'follow' } };
+const config = { default: 'off', libraries: { Songs: 'show', Films: 'mirror', Books: 'show' }, activities: { piano: 'show' } };
 const beside = { paired: true, lead: false, other: 'tv', companion: config };
 const media = (library, more) => ({ id: 'm', library, state: 'playing', item: { contentId: 'x:1', title: 'First' }, payload: { state: 'playing', currentItem: { contentId: 'x:1', title: 'First' } }, ...more });
 const on = activity => { other.frame = { activity, seenAt: Date.now(), readAt: Date.now(), items: [] }; };
 const mark = () => document.documentElement.dataset.companion;
 const view = () => screen.queryByTestId('screen-companion')?.dataset.view ?? null;
-const follow = { accepts: place => place.contentId === 'doc', Component: ({ place }) => <p>bars {place.from} to {place.to}</p> };
+const follow = { accepts: progress => progress.contentId === 'doc', Component: ({ progress }) => <p>bars {progress.current} to {progress.to}</p> };
 const live = { piano: () => <p>notes</p> };
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); other.frame = null; other.asked = []; getMixStore().setFade(1); });
@@ -67,15 +67,15 @@ describe('ScreenCompanion', () => {
     expect(mark()).toBe('mirror');
   });
   it('follows a document, shows what is played without one, and says what is next otherwise', () => {
-    on(media('Books', { place: { contentId: 'doc', from: 2, to: 5 } }));
+    on(media('Books', { progress: { contentId: 'doc', current: 2, to: 5 } }));
     const { rerender } = render(<ScreenCompanion pair={beside} follow={follow} live={live} />);
     expect(screen.getByText('bars 2 to 5')).toBeTruthy();
     on({ id: 'p', name: 'piano', payload: {} });
     rerender(<ScreenCompanion pair={{ ...beside }} follow={follow} live={live} />);
     expect(screen.getByText('notes')).toBeTruthy();
-    on(media('Books', { place: { contentId: 'unknown', from: 0, to: 0 } }));
+    on(media('Books', { progress: { contentId: 'unknown', current: 1, total: 3, unit: 'items' } }));
     rerender(<ScreenCompanion pair={{ ...beside }} follow={follow} live={live} />);
-    expect(view()).toBe('up-next');
+    expect(view()).toBe('next');
     expect(screen.getByRole('heading').textContent).toBe('First');
   });
   it('goes back to its own page, lit, when the report grows old', () => {

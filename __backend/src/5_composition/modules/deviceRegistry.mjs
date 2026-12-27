@@ -81,23 +81,31 @@ function reportRead(deviceId, readReport, readDisplays) {
   };
 }
 
-/** What a player's last heartbeat says is on, or null when nothing is. */
-export function nowPlaying(last) {
-  const { state, currentItem: item, position } = last?.online ? last.snapshot ?? {} : {};
-  if (!item || !['playing', 'paused', 'buffering'].includes(state)) return null;
-  const number = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
-  const words = (value) => (typeof value === 'string' && value ? value : null);
-  return { state: state === 'buffering' ? 'playing' : state, title: words(item.title) ?? words(item.contentId),
-    image: words(item.thumbnail), position: number(position), duration: number(item.duration) };
+/** The operator's list shows what a household screen shows; what is personal stays out of it. */
+const OPERATOR = { canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
+
+/**
+ * What is on a device, from the same record every other viewer reads (device-snapshot.md), or null when nothing is.
+ * `showing` is anything that is not playback: a document, a game, a picture.
+ */
+export function nowOn(activityService, deviceId) {
+  const [entry] = activityService?.summary(deviceId, OPERATOR).activities ?? [];
+  if (!entry) return null;
+  const { payload, label, progress } = entry;
+  const playback = entry.schema === 'media.playback';
+  if (playback && !['playing', 'paused', 'buffering'].includes(payload.state)) return null;
+  const item = payload.currentItem;
+  return { state: !playback ? 'showing' : payload.state === 'paused' ? 'paused' : 'playing',
+    title: item?.title || payload.title || item?.contentId || label || null, image: item?.thumbnail ?? null, progress: progress?.[0] ?? null };
 }
 
 /**
  * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
- * device-state heartbeat, or null), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch),
+ * device-state heartbeat, or null), `readNow(deviceId)` (`nowOn`), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch),
  * `readReport(deviceId)` (a terminal's last report) and `readCommands(deviceId)` are asked when the registry is read, so they may be set up later than this.
  */
 export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
-  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock, readReport = null, readDisplays = () => [], readCommands }) {
+  readAndroidStatus = null, readScreen = () => null, readNow = () => null, isPhonePresent = null, readLock, readReport = null, readDisplays = () => [], readCommands }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
@@ -303,7 +311,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
           const lane = (last?.devices || []).find((l) => l.color === color);
           const state = LANE_STATE[lane?.status_code];
           if (!state) return { state: 'unknown' };
-          return { state, lastSeenAt: state === 'online' ? last.fetchedAt : null, detail: lane.status || '', now: nowPlaying(readScreen(id)) };
+          return { state, lastSeenAt: state === 'online' ? last.fetchedAt : null, detail: lane.status || '', now: readNow(id) };
         } });
       continue;
     }
@@ -325,7 +333,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
         read: () => {
           const last = readScreen(id);
-          return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt, now: nowPlaying(last) } : { state: 'unknown' };
+          return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt, now: last.online ? readNow(id) : null } : { state: 'unknown' };
         } });
     }
   }
