@@ -32,6 +32,7 @@ vi.mock("../EmulatorConsole.jsx", () => ({
 }));
 
 import GamePlayer from "./GamePlayer.jsx";
+import { describePads, standardPad } from "../../../../../frontend/src/lib/input/standardPads.js";
 
 function library(saveMode, extra = {}) {
   return {
@@ -204,6 +205,18 @@ describe('GamePlayer calls through the host', () => {
     fireEvent.click(await screen.findByTestId('prompt'));
     expect(host.identity.cancel).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('prompt')).toBeNull();
+  });
+
+  it('forgets the pads of an earlier library once one is read that describes none', async () => {
+    const pad = { id: 'Example Pad', mapping: '', index: 0, connected: true, timestamp: 1, axes: [], buttons: [{ pressed: true }] };
+    describePads([{ match: /Example/, buttons: { 9: 0 } }]);
+    let answer;
+    api.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    render(<GamePlayer host={makeHost()} renderShell={shell} />);
+    // Nothing read yet says nothing about the pads.
+    expect(standardPad(pad)).not.toBe(pad);
+    await act(async () => { answer(library('none')); });
+    expect(standardPad(pad)).toBe(pad);
   });
 
   it('reports play for the host device', async () => {

@@ -106,7 +106,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   const idleRelockMinutes = Number.isFinite(Number(settings.idleRelockMinutes)) ? Number(settings.idleRelockMinutes) : DEFAULT_IDLE_RELOCK_MINUTES;
   const adminGate = settings.adminGate !== false;
 
-  useEffect(() => { if (library?.input?.controllers) describePads(describedPads(library.input.controllers)); }, [library]);
+  useEffect(() => { if (library) describePads(describedPads(library.input?.controllers)); }, [library]);
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
