@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pairs screens this computer already reaches over ADB or SSH. No code, and nobody
+ * Pairs screens this computer already reaches over ADB or SSH, or is itself (a Mac app). No code, and nobody
  * at the screen. Each screen makes its own key, and only the public half travels.
  * __docs/reference/iam/shared-screens.md
  */
@@ -12,7 +12,7 @@ import { parse } from 'yaml';
 
 const usage = `Usage: pair-screens <fleet file> [screen...] [--again]
 --again pairs a screen that already works, for example to change its areas.`;
-const SAFE = { id: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/, key: /^[A-Za-z0-9+/]{80,200}={0,2}$/, areas: /^[a-z-]+(:use)?(,[a-z-]+(:use)?)*$/,
+const SAFE = { id: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/, key: /^[A-Za-z0-9+/]{80,200}={0,2}$/, areas: /^[a-z-]+(:use)?(,[a-z-]+(:use)?)*$/, app: /^\/[^\0\n]+\.app$/,
   package: /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/, host: /^[A-Za-z0-9][A-Za-z0-9_.@:-]*$/ };
 const check = (kind, value, what) => {
   if (typeof value !== 'string' || !SAFE[kind].test(value)) throw new Error(`${what} is missing or not valid`);
@@ -49,6 +49,17 @@ const overSsh = (run, { ssh, socket = '/run/dayside-kiosk/control.sock' }) => {
   };
 };
 
+/** The app on this Mac, run as a command. Its key is made in this Mac's Secure Enclave. */
+const onThisMac = (run, { mac }, id) => {
+  const app = check('app', mac, 'mac app');
+  const send = async (...args) => JSON.parse((await run(app + '/Contents/MacOS/StationMenu', ['--station', ...args])).stdout);
+  return {
+    works: async () => (await send('check', id)).paired,
+    offer: async () => (await send('offer')).publicKey,
+    accept: async ({ householdId, credentialId }) => (await send('accept', id, householdId, credentialId)).paired,
+  };
+};
+
 export async function pairScreens({ fleet, only = [], again = false, run, log = () => {} }) {
   const { server, screens = {} } = fleet ?? {};
   if (!Array.isArray(server) || !server.length || !server.every(part => typeof part === 'string')) throw new Error('The fleet file needs a server command');
@@ -60,7 +71,7 @@ export async function pairScreens({ fleet, only = [], again = false, run, log = 
       const row = screens[id] ?? {};
       check('id', id, 'name');
       const areas = row.areas === undefined ? [] : ['--areas', check('areas', row.areas, 'areas')];
-      const screen = row.adb ? overAdb(run, row) : overSsh(run, row);
+      const screen = row.mac ? onThisMac(run, row, id) : row.adb ? overAdb(run, row) : overSsh(run, row);
       if (!again && await screen.works()) { log(`${id}: already paired`); continue; }
       const key = check('key', await screen.offer(), 'The key from the screen');
       const { stdout } = await run(server[0], [...server.slice(1), 'node', 'tools/cli/screen-key.cli.mjs', 'pair', id, '--key', key, ...areas]);

@@ -43,6 +43,11 @@ async function run(command, args) {
     await main(args.slice(args.indexOf('tools/cli/screen-key.cli.mjs') + 1), { keys, output: { write: text => { stdout += text; } } });
     return { stdout };
   }
+  if (command.endsWith('.app/Contents/MacOS/StationMenu')) {
+    const [, action, id, householdId, credentialId] = args;
+    if (id) expect(id).toBe('den');
+    return { stdout: JSON.stringify(await terminal[action]({ householdId, credentialId })) };
+  }
   if (command === 'ssh') {
     const [, body, action] = /-d '(.*)' http:\/\/terminal\/station\/(\w+)$/.exec(args.at(-1));
     return { stdout: JSON.stringify(await terminal[action](JSON.parse(body))) };
@@ -59,7 +64,8 @@ const fleet = screens => ({ server: ['ssh', 'home', 'docker', 'exec', 'station']
 const pair = (screens, options) => pairScreens({ fleet: fleet(screens), run, log: line => logs.push(line), ...options });
 const shown = async () => (await server.verifyStation(cookies.at(-1).value, 'home'))?.id ?? null;
 
-it.each([['ssh', { ssh: 'den.example' }], ['adb', { adb: '192.0.2.4:5555', package: 'com.example.screen' }]])(
+it.each([['ssh', { ssh: 'den.example' }], ['adb', { adb: '192.0.2.4:5555', package: 'com.example.screen' }],
+  ['this Mac', { mac: '/Users/pat/Applications/Den Mac.app' }]])(
   'pairs a screen over %s with no code, and leaves one that works alone', async (_name, how) => {
     expect(await pair({ den: { ...how, areas: 'media,home:use' } })).toEqual([]);
     expect(await shown()).toBe('den');

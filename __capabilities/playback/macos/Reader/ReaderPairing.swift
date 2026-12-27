@@ -158,27 +158,101 @@ struct EnclaveKey: ReaderKey {
         }
     }
 
+    // MARK: Pairing by an installer
+
+    struct InstallerError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// `--station check|offer|accept`: pairs this Mac with nobody at the screen. The installer takes the public
+    /// key to the station, which it can already run commands on. The same three steps pair a TV or a tablet.
+    static func installer(_ arguments: [String], profile: Profile, bundleID: String) async throws -> String {
+        guard let server = profile.serverURL else {
+            throw InstallerError(errorDescription: "Set serverURL in the app profile and build again.")
+        }
+        let pairing = ReaderPairing(client: SessionClient(), defaults: UserDefaults(suiteName: bundleID) ?? .standard,
+                                    profile: profile.id)
+        pairing.use(server)
+        let answer = try await pairing.install(arguments)
+        return String(decoding: try JSONEncoder().encode(answer), as: UTF8.self)
+    }
+
+    struct Installed: Codable, Equatable {
+        var paired: Bool?
+        var publicKey: String?
+    }
+
+    func install(_ arguments: [String]) async throws -> Installed {
+        guard let server else { throw URLError(.badURL) }
+        switch (arguments.first, arguments.count) {
+        case ("check", 2):
+            // A pairing with another name does not count: the household calls this Mac something else now.
+            guard let paired = saved?.paired, paired.id == arguments[1] else { return Installed(paired: false) }
+            do { return Installed(paired: try await signIn() != nil) }
+            catch let error as APIError where error.status == 401 { return Installed(paired: false) }
+        case ("offer", 1):
+            // Kept beside the pairing in use, which goes on working. An interrupted install offers the same key.
+            let offer: Saved
+            if let waiting = offered, waiting.server == server { offer = waiting } else {
+                offer = Saved(server: server, key: try keys.make().saved, paired: nil)
+                offered = offer
+            }
+            return Installed(publicKey: try keys.restore(offer.key).publicKey.base64EncodedString())
+        case ("accept", 4):
+            let paired = Paired(id: arguments[1], householdId: arguments[2], credentialId: arguments[3])
+            guard var offer = offered, offer.server == server, Self.names(paired.credentialId, paired.id) else {
+                throw InstallerError(errorDescription: "Offer a key first, and accept it for the same screen.")
+            }
+            offer.paired = paired
+            _ = try await credential(offer, paired, server)
+            saved = offer
+            offered = nil
+            state = .paired(paired.id)
+            changed()
+            return Installed(paired: true)
+        default:
+            throw InstallerError(errorDescription: "Usage: --station check ID | offer | accept ID HOUSEHOLD CREDENTIAL")
+        }
+    }
+
+    /// Whether a pairing was made for this screen. One that was removed and paired again has a number after its name.
+    static func names(_ credentialId: String, _ id: String) -> Bool {
+        let name = "screen." + id
+        return credentialId == name || credentialId.hasPrefix(name + ".")
+            && Int(credentialId.dropFirst(name.count + 1)) != nil
+    }
+
+    private var offered: Saved? {
+        get { defaults.data(forKey: place + ".offered").flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: place + ".offered") }
+    }
+
     // MARK: Signing in
 
     /// The station's session for this screen. Nil when this Mac is not paired.
     func signIn() async throws -> String? {
-        struct Challenge: Decodable { let challenge: String }
-        struct Session: Decodable { let credential: String }
         guard let server, let saved, let paired = saved.paired else { return nil }
         do {
-            let question: Challenge = try await post("challenge", ["credentialId": paired.credentialId], server)
-            // Sign only a challenge made for this screen.
-            guard question.challenge.hasPrefix("dayside.station.session.v1~\(paired.householdId)~\(paired.credentialId)~")
-            else { throw URLError(.badServerResponse) }
-            let proof = try keys.restore(saved.key).sign(Data(question.challenge.utf8))
-            let session: Session = try await post("session", ["challenge": question.challenge,
-                                                              "signature": proof.base64EncodedString()], server)
+            let session = try await credential(saved, paired, server)
             accepted(paired, on: server)
-            return session.credential
+            return session
         } catch let error as APIError where error.status == 401 {
             refused(paired, on: server)
             throw error
         }
+    }
+
+    private func credential(_ saved: Saved, _ paired: Paired, _ server: URL) async throws -> String {
+        struct Challenge: Decodable { let challenge: String }
+        struct Session: Decodable { let credential: String }
+        let question: Challenge = try await post("challenge", ["credentialId": paired.credentialId], server)
+        // Sign only a challenge made for this screen.
+        guard question.challenge.hasPrefix("dayside.station.session.v1~\(paired.householdId)~\(paired.credentialId)~")
+        else { throw URLError(.badServerResponse) }
+        let proof = try keys.restore(saved.key).sign(Data(question.challenge.utf8))
+        let session: Session = try await post("session", ["challenge": question.challenge,
+                                                          "signature": proof.base64EncodedString()], server)
+        return session.credential
     }
 
     private func accepted(_ paired: Paired, on server: URL) {

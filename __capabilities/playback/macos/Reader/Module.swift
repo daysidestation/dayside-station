@@ -6,6 +6,7 @@ import SwiftUI
 
 public enum Registration {
     @MainActor public static func install() {
+        InstallerCommand.contribute("--station", run: ReaderPairing.installer)
         HeaderMenu.contribute(id: "reading-monitor", title: "Reading Monitor…") { ReaderFeature.shared?.showSettings() }
         let control = ReadingControl(client: SessionClient())
         // This order is the order in the Keyboard Shortcuts editor.
