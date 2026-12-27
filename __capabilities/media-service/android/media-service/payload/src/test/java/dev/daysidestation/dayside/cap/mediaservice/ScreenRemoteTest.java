@@ -34,7 +34,8 @@ public class ScreenRemoteTest {
         }
     };
 
-    private final ScreenRemote remote = new ScreenRemote(http, path -> "https://home.example" + path, () -> "Phone", () -> "cmd-1");
+    private final ScreenRemote remote = new ScreenRemote(http, path -> "https://home.example" + path, () -> "Phone", () -> "cmd-1")
+            .withAside(followed -> { });
 
     /** The same rule as the web fleet: content control or fleet: true. Only id and name leave. */
     @Test public void screensAreTheDevicesWithContentControlOrAFleetFlag() throws Exception {
@@ -969,30 +970,8 @@ public class ScreenRemoteTest {
         assertEquals("DEVICE_OFFLINE", reply.getString("code"));
     }
 
-    @Test public void theSessionsReadingBlockIsReadAsThePageTheCountAndTheZoom() throws Exception {
-        body = "{\"state\":\"paused\",\"reading\":{\"page\":126,\"pages\":[126,127],\"pageCount\":128,\"range\":[125,128],"
-                + "\"zoom\":1.5,\"fit\":\"width\",\"layout\":\"double\",\"stray\":{\"x\":1}}}";
-        JSONObject reading = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("reading");
-        assertEquals(126, reading.getInt("page"));
-        assertEquals(128, reading.getInt("pageCount"));
-        assertEquals(1.5, reading.getDouble("zoom"), 0.001);
-        assertEquals("width", reading.getString("fit"));
-        assertEquals("double", reading.getString("layout"));
-        assertEquals("[126,127]", reading.getJSONArray("pages").toString());
-        assertEquals("[125,128]", reading.getJSONArray("range").toString());
-        assertFalse("only what the contract names leaves the payload", reading.has("stray"));
-    }
-
-    @Test public void aReadingBlockWithoutAPageIsNoDocument() throws Exception {
-        for (String junk : new String[] { "{\"pageCount\":3}", "{\"page\":0,\"pageCount\":3}", "{\"page\":\"two\"}", "\"open\"", "null" }) {
-            body = "{\"state\":\"paused\",\"reading\":" + junk + "}";
-            assertFalse(junk, remote.session("office-tv").getJSONObject("snapshot").has("reading"));
-        }
-        body = "{\"state\":\"paused\",\"reading\":{\"page\":2,\"zoom\":\"big\",\"fit\":\"stretch\",\"pageCount\":-4}}";
-        JSONObject reading = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("reading");
-        assertEquals(2, reading.getInt("page"));
-        assertEquals("a zoom that is no number reads as 1", 1.0, reading.getDouble("zoom"), 0.001);
-        assertFalse(reading.has("fit"));
-        assertFalse(reading.has("pageCount"));
+    @Test public void theSessionsOwnReadingBlockIsNotRead() throws Exception {
+        body = "{\"state\":\"paused\",\"reading\":{\"page\":126,\"pageCount\":128}}";
+        assertFalse("the open document is its activity's to tell", remote.session("office-tv").getJSONObject("snapshot").has("reading"));
     }
 }

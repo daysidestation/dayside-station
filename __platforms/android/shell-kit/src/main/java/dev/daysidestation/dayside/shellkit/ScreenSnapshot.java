@@ -121,7 +121,7 @@ public final class ScreenSnapshot {
     public java.util.Set<String> locked = Collections.emptySet();
     /**
      * What plays says can be done to it now ({@code actions}: play, pause, skipNext, skipPrev, move); null when it does
-     * not say. Only these words narrow anything: a control with no word of its own (seek, volume) is not theirs to name.
+     * not say, empty when nothing may be done (then {@link #locks} "transport"). Only these words narrow anything: a control with no word of its own (seek, volume) is not theirs to name.
      */
     public java.util.Set<String> actions;
     /**
@@ -286,10 +286,12 @@ public final class ScreenSnapshot {
         java.util.Set<String> moved = open == null ? null : words(open.optJSONArray("actions"));
         if (moved == null) moved = parsed.actions;
         parsed.locked = locked(config);
-        if (moved != null && !moved.contains("move")) {
-            // It would be lost on another screen: the same refusal as a config lock.
+        // Lost on another screen, or nothing may be done to it: the same refusals as a config lock.
+        boolean stays = moved != null && !moved.contains("move"), untouchable = parsed.actions != null && parsed.actions.isEmpty();
+        if (stays || untouchable) {
             java.util.Set<String> held = new java.util.HashSet<>(parsed.locked);
-            held.add("move");
+            if (stays) held.add("move");
+            if (untouchable) held.add("transport");
             parsed.locked = Collections.unmodifiableSet(held);
         }
         String fit = config == null ? "" : config.optString("fit", "");
