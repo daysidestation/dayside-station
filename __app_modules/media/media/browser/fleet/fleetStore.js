@@ -5,7 +5,6 @@
 // heartbeats stop (§7.4 client side); a WS drop marks everything stale at
 // once (C4.4). Offline broadcasts keep the last snapshot visible (C9.6).
 import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
-import { sessionDocumentOf } from "./openDocument.js";
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -17,20 +16,14 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
   const allSubs = new Set();
   const deviceSubs = new Map(); // deviceId -> Set<fn>
   const staleTimers = new Map(); // deviceId -> timer
-  // The document open on each device (openDocument.js): from its activities,
-  // else from its session. No key: not known. Its own subscriptions, so a
-  // page turn is never taken for a session report.
+  // The document open on each device, from its activities (openDocument.js).
+  // No key: not known. Its own subscriptions, so a page turn is never taken
+  // for a session report.
   const documents = new Map();
-  const sessionDocuments = new Map();
   const documentSubs = new Map(); // deviceId -> Set<fn>
   const losing = new Map(); // deviceId -> timer, from the first lost read
   const found = (deviceId) => { clearTimeoutFn(losing.get(deviceId)); losing.delete(deviceId); };
-  const documentOn = (deviceId) => documents.get(deviceId) ?? sessionDocuments.get(deviceId)
-    ?? (documents.has(deviceId) || sessionDocuments.has(deviceId) ? null : undefined);
-  // Keeps the same object while nothing in it changed.
-  const keep = (map, deviceId, document) => {
-    if (!map.has(deviceId) || JSON.stringify(map.get(deviceId)) !== JSON.stringify(document)) map.set(deviceId, document);
-  };
+  const documentOn = (deviceId) => documents.get(deviceId);
   const notifyDocument = (deviceId) => {
     for (const fn of [...documentSubs.get(deviceId) ?? []]) fn(documentOn(deviceId));
   };
@@ -95,18 +88,16 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       found(deviceId);
       if (document === undefined) {
         if (!documents.delete(deviceId)) return;
-      } else {
-        keep(documents, deviceId, document);
+      } else if (!documents.has(deviceId) || JSON.stringify(documents.get(deviceId)) !== JSON.stringify(document)) {
+        // The same object stays while nothing in it changed.
+        documents.set(deviceId, document);
       }
       notifyDocument(deviceId);
     },
 
-    /**
-     * A read was lost (no answer, or a 5xx): the last document stands for a while. A session that says the document
-     * too is the newer word, and takes over at once.
-     */
+    /** A read was lost (no answer, or a 5xx): the last document stands for a while. */
     loseDocument(deviceId) {
-      if (!documents.has(deviceId) || sessionDocuments.has(deviceId)) { this.receiveDocument(deviceId, undefined); return; }
+      if (!documents.has(deviceId)) return;
       if (!losing.has(deviceId)) losing.set(deviceId, setTimeoutFn(() => this.receiveDocument(deviceId, undefined), LOST_DOCUMENT_MS));
     },
 
@@ -165,15 +156,6 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
         isStale: !offline && age >= staleAfter,
         offline,
       });
-      if (snapshot) {
-        // A session with no block says nothing: the activity decides, and an
-        // end is told once to whoever was following the session's document.
-        const had = sessionDocuments.get(deviceId);
-        const document = sessionDocumentOf(snapshot);
-        if (document) keep(sessionDocuments, deviceId, document);
-        else if (had) sessionDocuments.set(deviceId, null);
-        if (document || had) notifyDocument(deviceId);
-      }
       if (offline) {
         const t = staleTimers.get(deviceId);
         if (t) { clearTimeoutFn(t); staleTimers.delete(deviceId); }
@@ -196,7 +178,6 @@ export function createFleetStore({ timing = TIMING, setTimeoutFn = setTimeout, c
       staleTimers.clear();
       for (const deviceId of [...losing.keys()]) found(deviceId);
       documents.clear();
-      sessionDocuments.clear();
       byDevice = new Map();
       for (const fn of allSubs) fn(byDevice);
     },

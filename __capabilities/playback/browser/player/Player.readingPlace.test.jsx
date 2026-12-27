@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A page reader hands the Player its place in the document; the Player's handle gives it to the session
-// bridge, which publishes it as the snapshot's `reading`.
+// bridge, which says the document is open and keeps its row at that page.
 const state = vi.hoisted(() => ({ frame: null }));
 vi.mock('./components/SinglePlayer.jsx', () => ({ SinglePlayer: props => { state.frame = props; return <div />; } }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
@@ -37,12 +37,12 @@ describe('Player: a paged document', () => {
     const bridge = createPlayerSessionBridge({ getPlayerHandle: () => player.current, registry: createPlayerSessionRegistry(), pollMs: 60000 });
     bridge.start();
     const source = createSessionSource({ player: bridge.player, queueController: bridge.queueController, ownerId: 'screen', sessionId: 's-1' });
-    expect(source.getSnapshot()).toMatchObject({ state: 'paused', reading: place });
+    expect(source.getSnapshot()).toMatchObject({ state: 'paused', queue: { items: [{ page: 125 }] } });
     now = { ...place, page: 126, pages: [126] };
-    expect(source.getSnapshot().reading).toMatchObject({ page: 126, pages: [126] });
+    expect(source.getSnapshot().queue.items[0].page).toBe(126);
 
     act(() => state.frame.onRegisterMediaAccess({}));
-    expect(source.getSnapshot()).not.toHaveProperty('reading');
+    expect(source.getSnapshot().state).not.toBe('paused');
     bridge.stop();
   });
 });

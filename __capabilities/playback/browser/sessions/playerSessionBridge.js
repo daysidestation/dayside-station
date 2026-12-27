@@ -33,7 +33,6 @@ import { seriesOf } from '../../../../shared/contracts/media/series.mjs';
 import { presentedCredits } from '../../../../shared/contracts/media/itemCredits.mjs';
 import { libraryOf, presentedMedia, withStartedFrom, withoutMedia } from '../../../../shared/contracts/media/itemMedia.mjs';
 import { withCurrentInitiation } from '../player/lib/playContextFields.js';
-import { validateReading } from '../../../../shared/contracts/media/shapes.mjs';
 
 let _logger;
 function logger() {
@@ -549,20 +548,13 @@ export function createPlayerSessionBridge({
     }
   };
 
-  // The place in the paged document on screen (the reader's `getReading`, through the Player): which pages,
-  // of how many, at what zoom, fit and layout. Null with no reader open, before its document has opened, and
-  // for a place that does not validate. Pan is not part of it.
-  const readReading = () => {
-    const handle = readHandle();
-    if (!handle || typeof handle.getReading !== 'function') return null;
-    let place = null;
-    try { place = handle.getReading() ?? null; } catch { return null; }
-    if (!place || typeof place !== 'object') return null;
-    const reading = {
-      page: place.page, pages: Array.isArray(place.pages) ? [...place.pages] : place.pages, pageCount: place.pageCount,
-      range: Array.isArray(place.range) ? [...place.range] : null, zoom: place.zoom, fit: place.fit, layout: place.layout,
-    };
-    return validateReading(reading).valid ? reading : null;
+  // The page of the paged document on screen (the reader's `getReading`, through the Player). Null with no reader
+  // open, and before its document has opened. What else there is to say of the place is the reading activity's.
+  const readPage = () => {
+    try {
+      const page = readHandle()?.getReading?.()?.page;
+      return Number.isSafeInteger(page) && page > 0 ? page : null;
+    } catch { return null; }
   };
 
   const readQueueSnapshot = () => {
@@ -621,14 +613,16 @@ export function createPlayerSessionBridge({
     try { problem = handle.getProblem?.() ?? null; } catch { /* ignore */ }
     const mounted = readNowPlayingMeta()?.item;
     const sameVisit = matchesQueueVisit(currentEntry, mounted, queue.items);
+    // The row says the page the document is at, not the one it was opened at, so a move goes on from there. Not
+    // while the reader still shows the entry before this one.
+    const page = readPage();
+    if (page && currentEntry && sameVisit) currentEntry.page = page;
     const clock = handle.getSlideClock?.();
     const slide = currentEntry && sameVisit && clock && clock.contentId === currentEntry.contentId && !currentEntry.segment
       && (currentEntry.mediaType === 'image' || ['image','titlecard'].includes(currentEntry.format)) ? clock : null;
-    const reading = readReading();
     return {
       queue,
       problem,
-      ...(reading ? { reading } : {}),
       issuedIdentity: validIssuedIdentity,
       currentItem: getCurrentItem(currentEntry, sameVisit ? mounted : currentEntry),
       config: getConfig(),
@@ -636,8 +630,8 @@ export function createPlayerSessionBridge({
       // A pending B load may still expose A's accessor node. Never attach
       // A's clock to B's queue identity; the native observation port reports
       // the mismatch explicitly until Player resolves the current content.
-      // A document has pages and no clock: its place is `reading`, never a position.
-      position: slide?.position ?? (!reading && resolvedCurrent && sameVisit ? getPosition() : 0),
+      // A document has pages and no clock, so it has no position.
+      position: slide?.position ?? (!page && resolvedCurrent && sameVisit ? getPosition() : 0),
     };
   };
 
@@ -650,8 +644,8 @@ export function createPlayerSessionBridge({
     } catch { /* native state fallback below */ }
     // A held request is a load in progress, whatever node is still exposed.
     if (readRequestHold()) return 'loading';
-    // An open document is showing and not advancing: paused, with its place in `reading` and no clock.
-    if (readReading()) return 'paused';
+    // An open document is showing and not advancing: paused, with no clock. Until it has opened it is loading.
+    if (readPage()) return 'paused';
     const el = readMediaEl();
     // No media element yet (still resolving /play, or a non-AV format like an
     // image slideshow) — report loading rather than lying about playback.
@@ -828,7 +822,6 @@ export function createPlayerSessionBridge({
     getPosition,
     getDuration,
     getConfig,
-    getReading: readReading,
     // The bound Player's own media element (Player.getMediaElement), read live on every call: the share
     // upgrade's seamless handoff prepares the file under it and the screen host's swap reads its source.
     // Without it every consumer saw null and the handoff fell back to a remount on every screen.
@@ -1035,9 +1028,9 @@ export function createPlayerSessionBridge({
       // a remote Speed or volume change otherwise waited for the 5s heartbeat, and
       // a controller reading the stale rate sent the same step again.
       // Its words can come after it (the /play answer), and are part of it.
-      // The place in a document is part of it too: a page turn, zoom, fit or layout change publishes at once.
+      // The page of a document is part of it too: opening and turning publish at once.
       const words = item?.terms ? `${item.terms.unit ?? ''}|${item.terms.ordinal ?? ''}` : '';
-      const itemKey = `${item ? `${item.contentId}|${item.queueItemId ?? ''}|${item.segment?.start ?? ''}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}#${JSON.stringify(readReading())}`;
+      const itemKey = `${item ? `${item.contentId}|${item.queueItemId ?? ''}|${item.segment?.start ?? ''}|${item.title ?? ''}|${words}|${item.share?.jobId ?? ''}|${item.share?.state ?? ''}|${item.share?.upgrade ? 'upgrade' : ''}` : ''}#${JSON.stringify(getConfig())}#${readPage() ?? ''}`;
       if (itemKey !== lastItemKey) {
         lastItemKey = itemKey;
         emitQueue();
