@@ -2,7 +2,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UpNextView, clock, positionNow, startsIn, until } from './UpNextView.jsx';
+import { UpNextView, clock, differs, positionNow, startsIn, until } from './UpNextView.jsx';
 
 const item = { contentId: 'x:2', queueItemId: 'q2', title: 'Second', duration: 200, thumbnail: '/api/art' };
 const on = (more, payload) => ({ id: 'm', state: 'playing', item, payload: { state: 'playing', position: 80, currentItem: item, config: { playbackRate: 1 }, ...payload }, ...more });
@@ -44,6 +44,31 @@ describe('UpNextView', () => {
     rerender(<UpNextView activity={on()} items={[]} readAt={0} />);
     fireEvent.error(container.querySelector('img'));
     expect(container.querySelector('img')).toBeNull();
+  });
+  const covers = container => [...container.querySelectorAll('.companion-next__cover')].map(cell => cell.querySelector('img')?.getAttribute('src') ?? null);
+  const list = (...rows) => ['q1', 'q2', 'q3', 'q4'].map((queueItemId, i) => ({ activityId: 'm', queueItemId, title: `Song ${i + 1}`, duration: 60, ...rows[i] }));
+  it('an album: its cover, artist and name once, and only titles in the list', () => {
+    const same = { thumbnail: '/api/art', artist: 'Band', album: 'Record' };
+    const one = { ...item, ...same };
+    const { container } = render(<UpNextView activity={on({ item: one }, { currentItem: one })} items={list(same, same, same, same)} readAt={1_000_000} />);
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+    expect(screen.getAllByText('Band')).toHaveLength(1);
+    expect(screen.getAllByText('Record')).toHaveLength(1);
+  });
+  it('a mixed list: a cover and an artist on every row, the place kept where a picture is missing or broken', () => {
+    const one = { ...item, artist: 'Band' };
+    const { container } = render(<UpNextView activity={on({ item: one }, { currentItem: one })}
+      items={list({}, {}, { thumbnail: '/api/b', artist: 'Choir' }, { artist: 'Duo' })} readAt={1_000_000} />);
+    expect(covers(container)).toEqual([expect.stringContaining('/api/b'), null]);
+    expect(screen.getByText('Choir')).toBeTruthy();
+    expect(screen.getByText('Duo')).toBeTruthy();
+    fireEvent.error(container.querySelector('.companion-next__cover img'));
+    expect(covers(container)).toEqual([null, null]);
+  });
+  it('looks at the list and the item that is on, and never at a field no row has', () => {
+    expect(differs('thumbnail', { thumbnail: 'a' }, [{ thumbnail: 'a' }])).toBe(false);
+    expect(differs('thumbnail', { thumbnail: 'a' }, [{ thumbnail: 'b' }, { thumbnail: 'b' }])).toBe(true);
+    expect(differs('thumbnail', { thumbnail: 'a' }, [{}, {}])).toBe(false);
   });
   it('names an activity that plays no item', () => {
     render(<UpNextView activity={{ id: 'a', name: 'x', label: 'Agenda', payload: {} }} items={[]} readAt={0} />);

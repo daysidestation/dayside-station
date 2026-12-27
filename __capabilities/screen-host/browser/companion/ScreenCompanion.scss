@@ -36,6 +36,8 @@
     -webkit-line-clamp: 3;
     overflow: hidden;
   }
+  &__now &__credit { font-size: 34px; line-height: 1.3; opacity: 0.85; margin-top: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  &__credit + &__credit { opacity: 0.6; margin-top: 2px; }
   &__now &__place { font-size: 30px; line-height: 1.3; opacity: 0.72; margin-top: 18px; }
   &__bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); margin-top: 36px; overflow: hidden; }
   &__bar i { display: block; height: 100%; background: var(--screen-accent-color, #4fc3f7); transform-origin: left; }
@@ -55,6 +57,28 @@
   &__list li:first-child { font-size: 52px; font-weight: 600; padding: 0 0 34px; }
   &__when { font-size: 28px; font-weight: 400; text-align: right; opacity: 0.6; white-space: nowrap; }
   &__title { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  &__text { min-width: 0; }
+  &__artist { display: block; font-size: 26px; font-weight: 400; line-height: 1.3; opacity: 0.65; margin-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  // A mixed list: each row by its cover. One line of title, so every row is as tall as its picture.
+  &__list--covers {
+    li, li:first-child { grid-template-columns: 130px auto minmax(0, 1fr); align-items: center; padding: 0 0 24px; }
+    li:first-child { padding-bottom: 36px; }
+    .companion-next__title { -webkit-line-clamp: 1; }
+    li:first-child .companion-next__title { -webkit-line-clamp: 2; }
+    li:first-child .companion-next__artist { font-size: 32px; }
+    .companion-next__more { padding-top: 6px; }
+  }
+  &__cover {
+    display: block;
+    width: 96px;
+    height: 96px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    li:first-child & { width: 176px; height: 176px; border-radius: 8px; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  }
   &__list &__more { font-size: 28px; opacity: 0.6; padding: 22px 0 0 158px; }
 
   // With nothing to list, what is on has the page.
