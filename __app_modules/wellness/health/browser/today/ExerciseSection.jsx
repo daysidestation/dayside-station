@@ -147,12 +147,14 @@ export function ExerciseSection({ trend, date, sessions, active = true, recent, 
   const minutes = exerciseMinutes(sessions);
   return <section className="health-workouts" aria-busy={loading}>
     <header>
-      <h4>Exercise</h4>
+      <h4 aria-label="Exercise">Exercise
+        {date && <time dateTime={date}>{shortDate(date)}</time>}
+      </h4>
       {sessions.length > 1 && <span>{minutes != null && minutes + ' min · '}+{Math.round(sumCounted(sessions, 'calories'))} kcal</span>}
+      {!sessions.length && <span className="health-workouts__empty">
+        {loading ? 'Loading exercise…' : unavailable ? 'Exercise unavailable' : 'No exercise logged'}
+      </span>}
     </header>
-    {!sessions.length && <div className="health-workouts__empty">
-      {loading ? 'Loading exercise…' : unavailable ? 'Exercise unavailable' : 'No exercise logged'}
-    </div>}
     <div className="health-workouts__list">
       {sessions.map((workout, index) => <ExerciseRow key={workout.id ?? `${date}-${index}`} workout={workout}
       linked={homeSessions.find(session => workout.homeSessionId && (String(session.sessionId) === String(workout.homeSessionId)

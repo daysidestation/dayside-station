@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 
 // Only update the plot line on selection. Rebuilding the chart options
 // resets the hover state and needlessly updates every historical point.
-export function useDiaryCursor(options, rows, archive, selected) {
+export function useDiaryCursor(options, rows, archive, selected, highlight = false) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const axis = ref.current?.chart.xAxis[0];
@@ -14,8 +14,9 @@ export function useDiaryCursor(options, rows, archive, selected) {
     if (x == null) return;
     const id = 'diary-selection';
     axis.addPlotLine({ id, className: 'health-diary-cursor', value: x, zIndex: 6,
-      width: 2, color: 'var(--health-figure)', dashStyle: 'ShortDot' });
+      width: highlight ? 4 : 2, color: highlight ? 'var(--ds-accent)' : 'var(--health-figure)',
+      dashStyle: highlight ? 'Solid' : 'ShortDot' });
     return () => axis.removePlotLine(id);
-  }, [options, rows, archive, selected]);
+  }, [options, rows, archive, selected, highlight]);
   return ref;
 }

@@ -10,6 +10,8 @@ const metrics = {
 
 export const ExerciseMetric = createContext(null);
 
+export const exerciseUnit = metric => metrics[metric][1];
+
 export function formatExercise(value, metric) {
   if (value == null) return '—';
   return value.toLocaleString('en-US', { maximumFractionDigits: metric === 'miles' ? 2 : 0 }) + ' ' + metrics[metric][1];
@@ -40,7 +42,7 @@ export function useExerciseMetric(date, minutesQuery) {
         {metrics[metric][0]} <IconChevronDown size={13} aria-hidden="true" />
       </UnstyledButton>
     </Menu.Target>
-    <Menu.Dropdown>
+    <Menu.Dropdown className="health-exercise-choices">
       {Object.entries(metrics).map(([key, [name]]) => <Menu.Item key={key} onClick={() => setMetric(key)}
         rightSection={key === metric ? <IconCheck size={15} /> : null}>{name}</Menu.Item>)}
     </Menu.Dropdown>
