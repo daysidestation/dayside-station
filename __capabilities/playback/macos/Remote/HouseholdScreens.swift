@@ -101,6 +101,9 @@ enum TransportAction: Equatable {
         self.pause = pause
     }
 
+    /// Where something can be started: everything set up in the house, and browsers that are open now.
+    var targets: [HouseholdScreen] { screens.filter { $0.takes("play") } }
+
     var shown: Playing? {
         playing.first { $0.id == picked } ?? playing.first { $0.session.isPlaying } ?? playing.first
     }

@@ -1,29 +1,56 @@
 import DesktopShell
 import SwiftUI
 
-/// Home's row for what is playing in the house. Draws nothing when nothing is.
-struct PlayingRow: View {
+/// Home's search field, and the screens that are playing something. A press on one opens its remote.
+struct MediaHome: View {
     @ObservedObject var house: HouseholdScreens
+    @ObservedObject var search: MediaSearch
 
     var body: some View {
-        if let shown = house.shown {
-            VStack(alignment: .leading, spacing: 6) {
-                if house.playing.count > 1 { ScreenPicker(house: house) }
-                else { Text(shown.screen.title).font(.caption).foregroundStyle(.secondary) }
-                RemoteControls(house: house, playing: shown)
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            MediaSearchView(search: search, house: house, limit: 5)
+            if search.results.isEmpty { ActiveScreens(house: house) }
         }
     }
 }
 
-private struct ScreenPicker: View {
+/// One line for each screen that is playing. Screens with nothing on are left out.
+struct ActiveScreens: View {
     @ObservedObject var house: HouseholdScreens
 
     var body: some View {
-        Picker("Screen", selection: Binding(get: { house.shown?.id ?? "" }, set: { house.picked = $0 })) {
-            ForEach(house.playing) { Text($0.screen.title).tag($0.id) }
+        ForEach(house.playing) { playing in
+            let isOpen = house.picked == playing.id
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button { house.picked = isOpen ? nil : playing.id } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: isOpen ? "chevron.down" : "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                .frame(width: 10).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(playing.screen.title).font(.body.weight(.medium)).lineLimit(1)
+                                if !isOpen { Text(playing.session.title).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(playing.screen.title), \(playing.session.title)")
+                    .accessibilityHint(isOpen ? "Closes the remote" : "Opens the remote")
+                    let action: TransportAction = playing.session.isPlaying ? .pause : .play
+                    if !isOpen, playing.screen.takes(action.word) {
+                        Button { house.press(action, on: playing.screen) } label: {
+                            Image(systemName: playing.session.isPlaying ? "pause.fill" : "play.fill").frame(width: 30, height: 30)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("\(playing.session.isPlaying ? "Pause" : "Play") \(playing.screen.title)")
+                    }
+                }
+                if isOpen { RemoteControls(house: house, playing: playing).padding(.leading, 18) }
+            }
         }
-        .labelsHidden().fixedSize()
     }
 }
 
@@ -100,26 +127,29 @@ struct RemoteControls: View {
     }
 }
 
-struct NowPlayingPage: View {
+struct MediaPage: View {
     @ObservedObject var house: HouseholdScreens
+    @ObservedObject var search: MediaSearch
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // The document row is the reader's own, and draws nothing when no document is open.
-            ForEach(HomeSection.items.filter { $0.id != "playing" }) { $0.view() }
-            ForEach(house.playing) { playing in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(playing.screen.title).font(.headline)
-                    RemoteControls(house: house, playing: playing)
+            MediaSearchView(search: search, house: house, limit: 40)
+            if search.results.isEmpty {
+                // The document row is the reader's own, and draws nothing when no document is open.
+                ForEach(HomeSection.items.filter { $0.id != "media" }) { $0.view() }
+                ForEach(house.playing) { playing in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(playing.screen.title).font(.headline)
+                        RemoteControls(house: house, playing: playing)
+                    }
+                    Divider()
                 }
-                Divider()
-            }
-            if house.playing.isEmpty {
-                Text(house.loaded ? "No video or music is playing in the house." : house.problem ?? "Checking the house…")
-                    .foregroundStyle(.secondary)
+                if house.playing.isEmpty {
+                    Text(house.loaded ? "Nothing is playing in the house." : house.problem ?? "Checking the house…").foregroundStyle(.secondary)
+                }
             }
         }
-        .frame(maxWidth: 520, alignment: .leading)
+        .frame(maxWidth: 560, alignment: .leading)
     }
 }
 

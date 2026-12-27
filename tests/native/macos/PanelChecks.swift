@@ -9,6 +9,7 @@ import Foundation
 enum PanelChecks {
     @MainActor static func run() async throws {
         try await checkRemote()
+        try await checkSearch()
         try await checkHomeLine()
         checkMonitorLayout()
         checkSections()
@@ -82,6 +83,45 @@ enum PanelChecks {
         precondition(house.playing.isEmpty && house.screens.isEmpty)
     }
 
+    @MainActor static func checkSearch() async throws {
+        typealias Station = HouseStation
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Station.self]
+        let search = MediaSearch(client: SessionClient(configuration: config))
+        search.sessionChanged(ReaderChecks.session)
+        Station.seen = []
+        search.text = " p "
+        await search.search()
+        precondition(Station.seen.isEmpty, "One letter asks nothing")
+        Station.answers["/api/v1/content/query/search"] = #"""
+        {"items":[{"id":"plex:1","title":"Planet","itemType":"container","metadata":{"type":"show","year":2006}},
+          {"id":"plex:2","title":"Mars","metadata":{"type":"track","artist":"Holst","parentTitle":"The Planets"}}]}
+        """#
+        search.text = "a + b"
+        await search.search()
+        precondition(search.results.map(\.id) == ["plex:1", "plex:2"], "Both sources answer, and nothing is listed twice")
+        precondition(search.results.map(\.detail) == ["Show", "Track. Holst"] && search.answered == "a + b")
+        precondition(Station.queries.contains { $0.contains("text=a%20%2B%20b") })
+
+        // A screen in use is replaced only after a yes, and a press is never sent twice.
+        let den = try JSONDecoder().decode(HouseholdScreen.self, from: Data(#"{"id":"fleet:den","screenId":"den","name":"Den TV"}"#.utf8))
+        Station.queries = []
+        Station.refuseLoad = 409
+        await search.play(search.results[0], on: den)
+        precondition(search.sending == .busy(search.results[0], den))
+        Station.refuseLoad = nil
+        Station.answers["/api/v1/device/den/load"] = #"{"ok":true}"#
+        await search.play(search.results[0], on: den, replacing: true)
+        precondition(search.sending == .started(screen: "Den TV") && Station.queries.count == 2)
+        precondition(Station.queries.allSatisfy { $0.contains("play=plex:1") && $0.contains("ifBusy=ask") && $0.contains("deferredRetry=0") })
+        precondition(!Station.queries[0].contains("replaceOk") && Station.queries[1].contains("replaceOk=1"))
+        Station.answers["/api/v1/device/den/load"] = #"{"ok":false}"#
+        await search.play(search.results[1], on: den)
+        precondition(search.sending == .failed("Den TV did not start it."))
+        search.sessionChanged(nil)
+        precondition(search.results.isEmpty && search.text.isEmpty && search.sending == nil)
+    }
+
     static func checkMonitorLayout() {
         precondition(monitorLayout([], in: CGSize(width: 100, height: 100)).isEmpty)
         // A wide monitor with an upright one on its right, lower by 500: y points up in macOS and down in the drawing.
@@ -94,8 +134,8 @@ enum PanelChecks {
         ThisMac.Registration.install()
         Remote.Registration.install()
         HomeLine.Registration.install()
-        precondition(AppSection.items.map(\.id) == ["now", "calls", "this-mac", "devices"], "Menu order, not install order")
-        precondition(HomeSection.items.contains { $0.id == "playing" })
+        precondition(AppSection.items.map(\.id) == ["media", "calls", "this-mac", "devices"], "Menu order, not install order")
+        precondition(HomeSection.items.contains { $0.id == "media" })
     }
 
     final class HouseStation: URLProtocol {
@@ -103,6 +143,8 @@ enum PanelChecks {
         static var seen: [String] = []
         static var bodies: [[String: Any]] = []
         static var refuse: Int?
+        static var queries: [String] = []
+        static var refuseLoad: Int?
         private static let lock = NSLock()
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -117,8 +159,9 @@ enum PanelChecks {
                 Self.bodies.append((try? JSONSerialization.jsonObject(with: stream)) as? [String: Any] ?? [:])
                 stream.close()
             }
+            if let query = request.url!.query(percentEncoded: true) { Self.queries.append(query) }
             let answer = isRead ? Self.answers[path] : "{}"
-            let status = !isRead ? Self.refuse ?? 200 : answer == nil ? 404 : 200
+            let status = path.hasSuffix("/load") && Self.refuseLoad != nil ? Self.refuseLoad! : !isRead ? Self.refuse ?? 200 : answer == nil ? 404 : 200
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data((answer ?? "{}").utf8))
