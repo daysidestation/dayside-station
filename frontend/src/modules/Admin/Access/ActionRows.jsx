@@ -8,32 +8,53 @@ import { PermissionRecords } from './PermissionPage.jsx';
 import { OperationRecords, TryIt } from './OperationPage.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { useAccessShell } from './accessShell.js';
+import { isRefusal } from './accessLock.js';
 import { AccessProblem } from './EntityPage.jsx';
-import { ACTIONS, API_PAGE, HEADING, KIND, capital } from './words.js';
+import { ACTIONS, API_PAGE, COMMON, HEADING, KIND, capital } from './words.js';
 
 const channels = ['http', 'cli', 'job', 'ws'];
 const variantOf = row => row.id.includes('~') ? row.id.slice(row.id.indexOf('~') + 1) : '';
 const permissionFor = (entry, catalog) => entry.access === 'protected' && !entry.invalid ? catalog.byPermission.get(entry.action) : null;
 const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
-function Records({ item, kind, model }) {
+// A refused read temporarily hides the whole map. Keep the disclosure and
+// its reader above that boundary so a successful policy check can show Retry.
+export function useRecords({ state, model, catalog, blocked }) {
   const { saves, openings } = useAccessShell();
-  const { data, error, reload } = useAccessEntity(kind, item.id, {
-    generation: [saves, openings, model.policyRevision].join('/'), follows: false, reopens: false,
+  const kind = state.operation ? 'operation' : 'permission';
+  const id = state.operation || state.permission;
+  const key = JSON.stringify([kind, id]);
+  const [opened, setOpened] = useState(null);
+  const open = Boolean(id) && opened === key;
+  const [attempt, setAttempt] = useState(0);
+  const read = useAccessEntity(kind, open ? id : null, {
+    generation: JSON.stringify([key, saves, openings, model?.policyRevision, attempt]),
+    paused: blocked || !catalog, follows: false, reopens: false,
   });
+  return { open, toggle: () => setOpened(open ? null : key), read, retry: () => setAttempt(value => value + 1) };
+}
+
+function Records({ item, kind, model, records }) {
+  const { data, error, reload } = records.read;
+  // The frame can reopen after checking a 403 without changing openings.
+  // The refused detail still needs a deliberate new read.
+  if (isRefusal(error?.status)) return <>
+    <AccessProblem error={error} what={KIND[kind].one} />
+    <UnstyledButton unstyled onClick={records.retry}>{COMMON.retry}</UnstyledButton>
+  </>;
   if (error) return <AccessProblem error={error} what={KIND[kind].one} onRetry={reload} />;
   if (!data) return <p role="status">{ACTIONS.loading}</p>;
   if (data.id !== item.id) return <p role="alert">{ACTIONS.unknown}</p>;
   return kind === 'permission' ? <PermissionRecords data={data} model={model} /> : <OperationRecords data={data} model={model} />;
 }
 
-function Disclosure({ item, kind, model }) {
-  const [open, setOpen] = useState(false);
+function Disclosure({ item, kind, map }) {
+  const { open, toggle } = map.records;
   return <div className="access-map__records">
-    <UnstyledButton unstyled type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <UnstyledButton unstyled type="button" aria-expanded={open} onClick={toggle}>
       <IconChevronRight aria-hidden size={16} />{ACTIONS.details}
     </UnstyledButton>
-    {open && <Records item={item} kind={kind} model={model} />}
+    {open && <Records item={item} kind={kind} model={map.model} records={map.records} />}
   </div>;
 }
 
@@ -112,7 +133,7 @@ function Uses({ row, map, navigation }) {
 }
 
 export function EntryDetail({ entry, map, navigation }) {
-  const { catalog, model } = map;
+  const { catalog } = map;
   const row = permissionFor(entry, catalog);
   const http = httpRequest(entry);
   return <article className="access-map__entry">
@@ -136,7 +157,7 @@ export function EntryDetail({ entry, map, navigation }) {
         {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
         {http && <ul><TryIt row={entry} /></ul>}
       </div>
-      <Disclosure item={entry} kind="operation" model={model} />
+      <Disclosure item={entry} kind="operation" map={map} />
     </div>
   </article>;
 }
@@ -145,7 +166,7 @@ function ActionDetail({ row, map, navigation }) {
   return <div className="access-map__details">
     <RuleDetails row={row} toRole={navigation.role} nameOf={map.nameOf} />
     <Uses row={row} map={map} navigation={navigation} />
-    <Disclosure item={row} kind="permission" model={map.model} />
+    <Disclosure item={row} kind="permission" map={map} />
   </div>;
 }
 

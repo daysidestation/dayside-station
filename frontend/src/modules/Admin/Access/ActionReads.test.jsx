@@ -29,12 +29,13 @@ afterEach(() => {
 });
 
 function Probe({ selection }) {
-  const { catalog, coverage, readers, retry, incomplete } = useActionCatalog(selection);
+  const { catalog, coverage, readers, retry, incomplete, answer } = useActionCatalog(selection);
   const { leave, saved } = useAccessShell();
   return <>{readers}
     <output data-testid="count">{catalog?.permissions.length}</output>
     <output data-testid="outcome">{coverage.permission('nfc.tags.map').status}</output>
     <output data-testid="entry">{coverage.operation(fixture.entries[0]).status}</output>
+    <output data-testid="review">{answer?.id}</output>
     {incomplete && <button onClick={retry}>Again</button>}
     <button onClick={() => leave(true)}>Handover</button>
     <button onClick={saved}>Saved</button>
@@ -212,4 +213,59 @@ it('does not reuse a successful coverage answer during a same-key refresh that f
   await act(async () => reject(Object.assign(new Error('failed'), { status: 503 })));
   expect(status()).toBe('unknown');
   expect(await retry()).toBeTruthy();
+});
+
+it.each([
+  [person, 'changed_while_reading'],
+  [person, 'member_list_unavailable'],
+  [{ kind: 'service', id: 'mail', target: null }, 'policy_unavailable'],
+  [{ kind: 'screen', id: 'hall', target: null }, 'pairing_records_unreadable'],
+])('offers one explicit retry for a complete failed review of %o with %s', async (selection, reason) => {
+  const answer = fixture.coverage(selection);
+  const permissions = answer.permissions.map(({ id }) => ({ id, status: 'unknown', reason }));
+  read.mockImplementation(path => path.includes('/coverage/') ? {
+    ...answer, reason, permissions, operations: [],
+    counts: { unknown: permissions.length, covered: 0, not_covered: 0, depends: 0 },
+  } : fixture.read(path));
+  open(selection);
+  expect(await retry()).toBeTruthy();
+  expect(status()).toBe('unknown');
+  expect(screen.getByTestId('entry').textContent).toBe('unknown');
+  expect(calls('/coverage/')).toHaveLength(1);
+  read.mockImplementation(fixture.read);
+  fireEvent.click(await retry());
+  await expectStatus('depends');
+  expect(calls('/coverage/')).toHaveLength(2);
+});
+
+it.each([
+  [person, 'no_account', 'not_covered'],
+  [{ kind: 'screen', id: 'hall', target: null }, 'not_paired', 'not_covered'],
+  [person, null, 'not_reviewable'],
+  [target('b'), null, 'target_unverified'],
+])('recognizes a normal outcome for %o with %s and %s without a retry', async (selection, reason, result) => {
+  const answer = fixture.coverage(selection);
+  const unknown = result !== 'not_covered';
+  const permissions = answer.permissions.map(({ id }) => unknown ? { id, status: 'unknown', reason: result } : { id, status: result });
+  if (result === 'target_unverified') answer.target.verified = false;
+  read.mockImplementation(path => path.includes('/coverage/') ? { ...answer, reason, permissions, operations: [] } : fixture.read(path));
+  open(selection);
+  await waitFor(() => expect(screen.getByTestId('review').textContent).toBe(selection.id));
+  expect(calls('/coverage/')).toHaveLength(1);
+  expect(status()).toBe(unknown ? 'unknown' : 'not_covered');
+  expect(screen.queryByRole('button', { name: 'Again' })).toBeNull();
+});
+
+it('retains verified results on a partial screen review and still offers a retry for the unread areas', async () => {
+  const selection = { kind: 'screen', id: 'hall', target: null };
+  const answer = fixture.coverage(selection);
+  answer.reason = 'pairing_records_unreadable';
+  answer.permissions[0] = { id: 'nfc.tags.map', status: 'unknown', reason: answer.reason };
+  answer.operations = [{ id: fixture.variant, status: 'covered' }];
+  read.mockImplementation(path => path.includes('/coverage/') ? answer : fixture.read(path));
+  open(selection);
+  expect(await retry()).toBeTruthy();
+  expect(status()).toBe('unknown');
+  expect(screen.getByTestId('entry').textContent).toBe('covered');
+  expect(calls('/coverage/')).toHaveLength(1);
 });

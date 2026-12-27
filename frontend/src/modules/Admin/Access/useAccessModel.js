@@ -74,7 +74,9 @@ function useProjection(path, label, { follows = true, reopens = true, generation
   // A new policy can leave the path unchanged. Hide the previous answer in
   // the render that asks again, before the transport's effect starts.
   const [accepted, setAccepted] = useState(generation);
-  if (accepted !== generation && (read.loading || !read.data)) setAccepted(generation);
+  // This effect follows the resource effect. A fast answer can settle in
+  // the same batch as its loading transition, skipping a loading render.
+  useEffect(() => { setAccepted(generation); }, [generation]);
   if (held) return { ...read, error: denied.error, data: null, loading: false };
   if (generation !== undefined && (paused || accepted !== generation || read.loading || read.error)) {
     return { ...read, data: null, loading: !paused && !read.error };

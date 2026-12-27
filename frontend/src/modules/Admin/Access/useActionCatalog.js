@@ -82,6 +82,13 @@ function completeAnswer(answer, catalog, selection, revision) {
   return answer;
 }
 
+// A failed review returns a full roster of unknowns. A missing screen area
+// list can leave other independently verified results intact. Both need a
+// retry, unlike a normal account or pairing state.
+function failedReview(answer) {
+  return Boolean(answer?.reason && !['no_account', 'not_paired'].includes(answer.reason));
+}
+
 // One mounted reader per partition. Its answer belongs to this outline and
 // visit. No hook runs in a loop and no group click asks for another batch.
 function Partition({ part, generation, paused, receive }) {
@@ -155,10 +162,13 @@ export function useActionCatalog(selection = {}) {
   }, [blocked, rereadTree, rereadCoverage, round, scope, summary.reload]);
 
   const refused = [...reads, ask].some(read => isRefusal(read.error?.status));
-  const answer = !blocked && !refused && completeAnswer(raw, catalog, selection, revision);
+  const verified = !blocked && !refused && completeAnswer(raw, catalog, selection, revision);
+  const failed = failedReview(verified);
+  const partialScreen = selection.kind === 'screen' && ['pairings_unavailable', 'pairing_records_unreadable', 'pairing_unavailable'].includes(verified?.reason);
+  const answer = failed && !partialScreen ? null : verified;
   const coverage = projectCoverage(answer, selection, revision);
   const pending = Boolean(loading || ask.loading || rereadTree || rereadCoverage);
-  const incomplete = !blocked && !pending && (!catalog || (principal && !answer));
+  const incomplete = !blocked && !pending && (!catalog || (principal && (!answer || failed)));
   const retry = () => {
     if (blocked) return;
     setAttempt(value => value + 1);

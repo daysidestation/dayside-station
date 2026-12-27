@@ -9,7 +9,7 @@ import { useAccessShell } from './accessShell.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
 import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
 import { DomainIcon } from './catalogGroups.js';
-import { ActionRows, EntryDetail } from './ActionRows.jsx';
+import { ActionRows, EntryDetail, useRecords } from './ActionRows.jsx';
 import { roleOrder } from './ActionRules.jsx';
 import { useActionCatalog } from './useActionCatalog.js';
 import { ACTIONS, COMMON, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
@@ -99,7 +99,7 @@ function useRestoration(ref, location, ready) {
     const remember = event => {
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
       const old = history.current.get(location.key);
-      history.current.set(location.key, { focus: focus ?? old?.focus, top: scroller?.scrollTop });
+      history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop });
     };
     root.addEventListener('click', remember, true);
     root.addEventListener('focusin', remember);
@@ -111,6 +111,7 @@ function useRestoration(ref, location, ready) {
       restored.current = null;
     };
   }, [ready, location.key, pop, ref]);
+  return history;
 }
 
 function Picker({ map, switchTo }) {
@@ -303,11 +304,12 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
   </div>;
 }
 
-function preferred(groups, state, catalog, wide) {
+function preferred(groups, state, catalog, wide, previous) {
   const match = id => groups.find(group => group.id === id && id !== pages.id);
   const target = catalog.byPermission.get(state.permission)?.group || state.at.split('/')[0] || state.group;
   if (match(target)) return match(target);
   if (!wide && !state.q && !state.scope) return null;
+  if (!target && match(previous)) return match(previous);
   let saved;
   try { saved = sessionStorage.getItem(memory); } catch { saved = null; }
   return (!target && match(saved)) || match('services') || groups.find(group => group.id !== pages.id);
@@ -327,16 +329,21 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const setCustom = on => setDraft(on ? targetKey : null);
   const nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roleName?.(id) : null);
   const map = { ...useActionCatalog(selection), state, selection, nameOf, custom, setCustom };
+  map.records = useRecords(map);
   if (custom) map.coverage = projectCoverage(null);
   const { catalog, blocked, model } = map;
   useStickyHeader(root, Boolean(catalog));
-  useRestoration(root, location, Boolean(catalog));
+  const history = useRestoration(root, location, Boolean(catalog));
   const groups = catalog ? outlineOf(map) : [];
-  const active = catalog && preferred(groups, state, catalog, wide);
+  const active = catalog && preferred(groups, state, catalog, wide, history.current.get(location.key)?.group);
   useLayoutEffect(() => {
+    if (active) {
+      const previous = history.current.get(location.key);
+      history.current.set(location.key, { ...previous, group: active.id });
+    }
     if (!active || state.q || state.at || state.scope || state.mode !== 'all' || state.extra || state.show) return;
     try { sessionStorage.setItem(memory, active.id); } catch { /* Storage is optional. */ }
-  }, [active?.id, state.q, state.at, state.scope, state.mode, state.extra, state.show]);
+  }, [history, location.key, active?.id, state.q, state.at, state.scope, state.mode, state.extra, state.show]);
   const entry = catalog?.byOperation.get(state.operation);
   const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
   const change = (patch, replace = false) => {

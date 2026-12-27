@@ -9,7 +9,8 @@ import ActionsPage from './ActionsPage.jsx';
 import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 
 const read = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: vi.fn() }));
+const check = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: check }));
 vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: {} }) }));
 
 let fixture;
@@ -22,6 +23,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   read.mockReset();
+  check.mockReset();
   sessionStorage.clear();
 });
 
@@ -283,4 +285,39 @@ it('uses plain language for the full set of ways into an action', async () => {
   fixture.tree.permissions[0].conditions.surfaces = ['kiosk', 'room'];
   await open({ permission: 'nfc.tags.map' });
   expect(screen.getByText(/Through a kiosk or a room screen/)).toBeTruthy();
+});
+
+it('restores the original default group on Back even after remembering a different group', async () => {
+  await open();
+  expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(row('Station core'));
+  expect(row('Read private notes')).toBeTruthy();
+  fireEvent.click(button('Back'));
+  expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
+  expect(row('Map a tag')).toBeTruthy();
+});
+
+it.each(['permission', 'operation'])('retries a refused %s detail once per click after the frame reopens', async kind => {
+  const id = kind === 'permission' ? 'nfc.tags.map' : fixture.variant;
+  const detail = '/' + kind + 's/' + encodeURIComponent(id);
+  const calls = () => read.mock.calls.filter(([path]) => path.endsWith(detail));
+  check.mockResolvedValue({ status: 200, ok: true, json: async () => ({ canChange: true }) });
+  read.mockImplementation(path => {
+    if (path.endsWith(detail) && calls().length <= 2) throw Object.assign(new Error('refused'), { status: 403 });
+    return fixture.read(path);
+  });
+  await open({ [kind]: id });
+  fireEvent.click(button('Who has it, warnings and changes'));
+  const retry = () => screen.findByRole('button', { name: 'Retry' }, { timeout: 1200 });
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(1), { timeout: 1200 });
+  expect(await retry()).toBeTruthy();
+  expect(calls()).toHaveLength(1);
+  fireEvent.click(button('Retry'));
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(2), { timeout: 1200 });
+  expect(await retry()).toBeTruthy();
+  expect(calls()).toHaveLength(2);
+  fireEvent.click(button('Retry'));
+  expect(await screen.findByRole('heading', { name: /Who can use it/ }, { timeout: 1200 })).toBeTruthy();
+  expect(calls()).toHaveLength(3);
+  expect(check).toHaveBeenCalledTimes(2);
 });
