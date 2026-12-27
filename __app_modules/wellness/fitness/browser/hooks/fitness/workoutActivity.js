@@ -8,7 +8,7 @@ const active = session => session?.sessionId && session.isActive !== false && !s
 
 export function workoutActivity(session, roster, samples, now) {
   if (!active(session)) return null;
-  const { sessionId, startTime, exerciseOrdinal, ringsTotal } = session;
+  const { sessionId, startTime, ringsTotal } = session;
   const payload = {sessionId};
   if (typeof session.exercise === 'string' && session.exercise.trim()) payload.exercise = session.exercise;
   const entry = {schema:'fitness.workout', focused:true, payload};
@@ -38,17 +38,12 @@ export function workoutActivity(session, roster, samples, now) {
     }
     if (participants.length) payload.participants = participants;
   }
-  const progress = [];
-  const add = (key,kind,unit,current,rate=0) => progress.push({
-    key,kind,unit,current,direction:'up',rate,advancing:rate>0,preferred:!progress.length,
-  });
-  if (count(startTime) && startTime <= now) add('elapsed','elapsed','seconds',Math.floor((now-startTime)/1000),1);
-  if (count(exerciseOrdinal) && exerciseOrdinal) add('exercise','sequence','items',exerciseOrdinal);
-  if (count(ringsTotal)) {
-    payload.ringsTotal = ringsTotal;
-    add('rings','goals','rings',ringsTotal);
+  // Time is how far a workout is. Rings are its total, not a second progress.
+  if (count(startTime) && startTime <= now) {
+    entry.progress = [{key:'elapsed',kind:'elapsed',unit:'seconds',current:Math.floor((now-startTime)/1000),
+      direction:'up',rate:1,advancing:true}];
   }
-  if (progress.length) entry.progress = progress;
+  if (count(ringsTotal)) payload.ringsTotal = ringsTotal;
   return entry;
 }
 
@@ -80,7 +75,7 @@ export function WorkoutPublisher({session, roster}) {
       session.treasureBox?.getPerUserTotals()?.forEach((rings,personId) =>
         samples.push({personId,rings,sampledAt:now}));
       const entry = workoutActivity({
-        sessionId:session.sessionId,startTime:session.startTime,exercise:session.exercise,exerciseOrdinal:session.exerciseOrdinal,
+        sessionId:session.sessionId,startTime:session.startTime,exercise:session.exercise,
         ringsTotal:session.treasureBox?.summary?.totalRings,
       },roster,samples.filter(s => s.sampledAt >= membership.current?.since.get(s.personId)),now);
       // Use the host's server clock while preserving actual sample age.

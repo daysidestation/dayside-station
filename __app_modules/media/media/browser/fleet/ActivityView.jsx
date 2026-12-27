@@ -1,4 +1,6 @@
 import React, { useEffect, useReducer } from 'react';
+import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
+import { progressText } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
 import { activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
@@ -39,13 +41,11 @@ function Details({ entry }) {
   const people = entry.audience?.people ?? p.audience?.people
     ?? entry.contexts?.find(c => c.schema === 'audience' && c.version === 1)?.payload.people;
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
-  const progress = entry.progress?.filter(v => v.current != null).map(v =>
-    v.current + (v.total == null ? '' : '/' + v.total) + ' ' + v.unit);
+  const progress = progressOf(entry);
   const playback = entry.schema === 'media.playback' && entry.version === 1;
   return <>
-    <div>{join([title(entry), playback ? p.state : null, ...(progress?.length ? progress : [
-      measure(playback ? p.position : p.elapsedSeconds, 's'),
-    ])])}</div>
+    <div>{join([title(entry), playback ? p.state : null, progressText(progress) ?? measure(p.elapsedSeconds, 's'),
+      progress?.label, entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
     {playback && p.upNext?.title && <div>Up next · {p.upNext.title}</div>}
     {people?.map((person, i) => <Person key={i} person={person}
       rider={riders?.find(r => r.personId === person.id)}/>)}

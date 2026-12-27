@@ -1,8 +1,11 @@
-import { definitionFor } from '../../../../shared/contracts/device-activity/registry.mjs';
+import { progressOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
 
-/** What a household may ask for (`companion:` in its media config). Anything else, and nothing at all, is `off`. */
-export const VIEWS = Object.freeze(['off', 'mirror', 'up-next', 'follow']);
-const known = value => (VIEWS.includes(value) ? value : 'off');
+/**
+ * What a household may ask for (`companion:` in its media config): nothing, a copy, or a page of its own. Anything
+ * else, and nothing at all, is `off`. Which page `show` is, the activity itself decides.
+ */
+export const CHOICES = Object.freeze(['off', 'mirror', 'show']);
+const known = value => (CHOICES.includes(value) ? value : 'off');
 
 /** The other screen's report is this old at most; past it nobody knows what is on. */
 export const STALE_MS = 15_000;
@@ -12,19 +15,23 @@ export const HOLD_MS = 10_000;
 export const PAUSE_MS = 30_000;
 
 /**
- * What a screen shows beside the one in charge: `own` (its own page), a household view, or `live` (what is being
- * played, for an activity that can be followed but has no document).
+ * What a screen shows beside the one in charge: `own` (its own page), `off`, `mirror`, or a page made for what is on:
+ * `follow` (its document, when this screen can draw it), `live` (what is being played), else `next` (what it is, how
+ * far it is, and what follows).
  */
 export function companionView({ lead, activity, config = {}, hasDocument = false, hasLive = false, pausedForMs = 0 }) {
   if (lead === 'self' || !activity) return 'own';
   const { library, name, state } = activity;
   const view = known((library ? config?.libraries?.[library] : config?.activities?.[name]) ?? config?.default);
-  if (view === 'follow' && !hasDocument) return hasLive ? 'live' : 'up-next';
+  if (view === 'show') return hasDocument ? 'follow' : hasLive ? 'live' : 'next';
   return view === 'off' && state === 'paused' && pausedForMs >= PAUSE_MS ? 'own' : view;
 }
 
+/** `reading` for a reading.session, `piano` for all that is the piano's; a slideshow is not simply media. */
+const kindOf = schema => (schema === 'media.slideshow' ? 'slideshow' : schema.split('.')[0]);
+
 /**
- * One activity of a snapshot, as the rule reads it. `name` is the activity's owner, or the app that is open. The
+ * One activity of a snapshot, as the rule reads it. `name` is its kind, or the app that is open. The
  * page of the screen itself is not an activity.
  */
 export function readActivity(entry) {
@@ -33,7 +40,7 @@ export function readActivity(entry) {
   if (schema === 'app.running') return payload.appId === 'screen' ? null : { id, schema, version, name: payload.appId, label, payload };
   const media = schema === 'media.playback';
   if (media && !payload.currentItem) return null;
-  return { id, schema, version, name: definitionFor(entry)?.owner ?? schema, label, payload, ...(payload.place && { place: payload.place }),
+  return { id, schema, version, name: kindOf(schema), label, payload, progress: progressOf(entry) ?? null,
     ...(media && { state: payload.state, item: payload.currentItem, ...(payload.currentItem.library && { library: payload.currentItem.library }) }) };
 }
 

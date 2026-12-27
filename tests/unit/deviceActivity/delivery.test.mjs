@@ -344,7 +344,10 @@ it('never exposes original queue position or count to a child who can read only 
   const snapshot = {version:1,deviceId:'tv',revision:1,observedAt:0,activities:[music]};
   const child = {canView:()=>true,canViewItem:i => i.contentId === 'song'};
   for (const view of ['summary','detail']) {
-    expect(project(snapshot,child,view).activities[0].progress).toEqual([music.progress[1]]);
+    const {progress} = project(snapshot,child,view).activities[0];
+    expect(progress).toHaveLength(1);
+    expect(progress[0]).toMatchObject({kind:'elapsed',unit:'seconds'});
+    expect(JSON.stringify(progress)).not.toContain('queue');
   }
   expect(project(snapshot,child,'extended').items.map(i=>i.contentId)).toEqual(['song']);
 });

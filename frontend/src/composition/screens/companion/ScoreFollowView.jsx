@@ -27,7 +27,7 @@ function Page({ page, book, boxes, height, zoom = 1 }) {
  * The score beside the screen it is being played from: two pages open like a book, the bars on the other screen marked,
  * and a strip with the piece, the step and what comes next. A score that cannot be shown leaves the strip.
  */
-export function ScoreFollowView({ place, load }) {
+export function ScoreFollowView({ progress, load }) {
   const paperRef = useRef(null);
   const hostRef = useRef(null);
   const [paper, setPaper] = useState({ width: 0, height: 0 });
@@ -38,7 +38,9 @@ export function ScoreFollowView({ place, load }) {
     const inside = (size, ...sides) => Math.max(0, Math.floor(sides.reduce((left, side) => left - (parseFloat(css[side]) || 0), size)));
     setPaper({ width: inside(el.clientWidth, 'paddingLeft', 'paddingRight'), height: inside(el.clientHeight, 'paddingTop', 'paddingBottom') });
   }, []);
-  const { contentId, from, to, label, next } = place;
+  const { contentId, current, label, next } = progress;
+  // Measures are counted from 1, the engraving's from 0.
+  const [from, to] = [current - 1, (progress.to ?? current) - 1];
   const book = useScoreBook({ contentId, hostRef, width: paper.width, scale: SCALE, ...(load && { load }) });
   const ready = book.status === 'ready';
   const pages = useMemo(() => (ready ? bookPages(book.cuts, paper.height) : []), [ready, book.cuts, paper.height]);
@@ -68,4 +70,4 @@ export function ScoreFollowView({ place, load }) {
   );
 }
 
-export const scoreFollow = Object.freeze({ Component: ScoreFollowView, accepts: place => isNotationId(place.contentId) });
+export const scoreFollow = Object.freeze({ Component: ScoreFollowView, accepts: progress => progress.noun === 'measure' && isNotationId(progress.contentId) });

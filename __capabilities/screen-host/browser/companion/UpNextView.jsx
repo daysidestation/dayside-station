@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
 import { normalizeImageUrl } from '../../../../frontend/src/lib/api.mjs';
 import { activityTitle } from '../../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { clock, currentAt, progressText } from '../../../../frontend/src/lib/deviceActivity/progress.js';
 import { listAround } from './useOtherScreen.js';
 
 const ROWS = 7;
 const ROWS_WITH_ART = 6;
-
-export function clock(seconds) {
-  const whole = Math.max(0, Math.floor(seconds));
-  const [h, m, s] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
-  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
-}
 
 /** Until something starts, in the words of somebody waiting for it. */
 export function until(seconds) {
@@ -19,15 +14,6 @@ export function until(seconds) {
   if (minutes < 60) return `in ${minutes} min`;
   const rest = minutes % 60;
   return `in ${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ''}`;
-}
-
-/** Where the item is now: as it was read, moved on by the clock while it plays. */
-export function positionNow({ state, payload }, readAt, now) {
-  const { position, currentItem, config } = payload;
-  if (!Number.isFinite(position)) return null;
-  const rate = Number.isFinite(config?.playbackRate) && config.playbackRate > 0 ? config.playbackRate : 1;
-  const at = position + (state === 'playing' ? Math.max(0, now - readAt) / 1000 * rate : 0);
-  return Number.isFinite(currentItem?.duration) ? Math.min(at, currentItem.duration) : at;
 }
 
 /** Seconds from now to the start of each row, for as long as every length before it is known. */
@@ -58,7 +44,9 @@ function RowArt({ src }) {
 /** What is on the other screen, where it is in its list, and what comes next. */
 export function UpNextView({ activity, items, readAt }) {
   const [now, setNow] = useState(Date.now);
-  const playing = activity.state === 'playing';
+  const { item, progress } = activity;
+  const timed = progress?.unit === 'seconds';
+  const playing = timed && progress.advancing;
   useEffect(() => {
     setNow(Date.now());
     if (!playing) return undefined;
@@ -67,13 +55,11 @@ export function UpNextView({ activity, items, readAt }) {
   }, [playing, readAt]);
   const [brokenArt, setBrokenArt] = useState(null);
 
-  const { item, payload } = activity;
   const { position: at, total, next } = listAround(activity, items);
   const rows = next.filter(row => row.title);
-  const duration = item?.duration > 0 ? item.duration : null;
-  const position = item ? positionNow(activity, readAt, now) : null;
-  const rate = payload.config?.playbackRate > 0 ? payload.config.playbackRate : 1;
-  const starts = startsIn(playing && duration ? (duration - position) / rate : null, rows);
+  const reached = progress ? currentAt(progress, readAt, now) : null;
+  const end = progress?.total ?? null;
+  const starts = startsIn(playing && end !== null ? (end - reached) / progress.rate : null, rows);
   const art = item?.thumbnail && item.thumbnail !== brokenArt ? item.thumbnail : null;
   // An album has one cover: once is enough. In a mixed list the cover is what a row is known by from across the room.
   const near = rows.slice(0, ROWS);
@@ -90,10 +76,14 @@ export function UpNextView({ activity, items, readAt }) {
         <h1>{title}</h1>
         {credits.map(line => <p key={line} className="companion-next__credit">{line}</p>)}
         {total > 1 && <p className="companion-next__place">{at} of {total}</p>}
-        {duration && position !== null && <>
-          <div className="companion-next__bar"><i style={{ width: '100%', transform: `scaleX(${position / duration})` }} /></div>
-          <div className="companion-next__times"><span>{clock(position)}</span><span>{activity.state === 'paused' ? 'Paused' : `${clock(duration - position)} left`}</span></div>
+        {progress?.label && progress.label !== title && <p className="companion-next__credit">{progress.label}</p>}
+        {reached !== null && end > 0 && <>
+          <div className="companion-next__bar"><i style={{ width: '100%', transform: `scaleX(${(progress.to ?? reached) / end})` }} /></div>
+          <div className="companion-next__times">{timed
+            ? <><span>{clock(reached)}</span><span>{activity.state === 'paused' ? 'Paused' : `${clock(end - reached)} left`}</span></>
+            : <span>{progressText(progress)}</span>}</div>
         </>}
+        {progress?.next && !rows.length && <p className="companion-next__place">Next: {progress.next}</p>}
       </div>
       {rows.length > 0 && (
         <div className={`companion-next__list${covers ? ' companion-next__list--covers' : ''}`}>

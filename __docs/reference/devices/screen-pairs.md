@@ -28,7 +28,8 @@ show what goes with the other, and logs `screen.companion.unread` with status 40
 | `unknown` | One of the two has not said lately | Whoever was |
 
 - A change counts after four seconds, so a flicker does nothing.
-- An exercise, a game or a recording on the monitor cannot move. The TV waits until it ends.
+- An exercise, a game or a recording on the monitor cannot move. The TV waits until it ends. Each says so itself, by
+  [leaving `move` out of its actions](device-snapshot.md#contexts).
 - The power is read every three seconds, only while one of the two machines reports.
 
 The rules are in [screenPair.mjs](../../../__backend/src/2_domains/devices/screenPair.mjs).

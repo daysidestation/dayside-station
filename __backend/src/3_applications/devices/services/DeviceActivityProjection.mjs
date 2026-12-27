@@ -1,5 +1,6 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
 import { PLACE_KEYS, contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { playbackProgress } from '#shared-contracts/device-activity/playbackProgress.mjs';
 import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
 
@@ -76,8 +77,8 @@ function workout(e,principal,detail) {
       && participants.reduce((total,p) => total + p.rings,0) === e.payload.ringsTotal;
     Object.assign(payload,pick(e.payload,['sessionId','exercise']));
     if (complete) payload.ringsTotal = e.payload.ringsTotal;
-    if (e.progress) result.progress = e.progress.filter(p => complete || p.unit !== 'rings').map(p =>
-      pick(p,measures));
+    const progress = progressOf({progress:e.progress?.filter(p => complete || p.unit !== 'rings')});
+    if (progress) result.progress = [pick(progress,measures)];
   }
   return result;
 }
@@ -98,14 +99,11 @@ function present(e,principal,detail,ids,deviceId,visible) {
   }
   const result = {...pick(e,['schema','id','version','label','primary','activatedAt']),payload};
   if (ids.has(e.parentId)) result.parentId = e.parentId;
-  if (e.progress && def.privacy !== 'personal') {
-    // A per-item policy cannot establish complete queue visibility without
-    // walking every item on each heartbeat. Require an explicit full read.
-    result.progress = [progressOf({progress:e.progress.filter(p => !media(e) || p.kind !== 'sequence' || p.noun || principal.fullQueue === true)})].filter(Boolean)
-      .map(p => {
-        const named = p.contentId && principal.canViewItem?.({contentId:p.contentId}) === true;
-        return pick(p,[...measures,...(named ? ['contentId','label','next'] : [])]);
-      });
+  // The place in a queue is no progress. What plays is measured in seconds, unless its player counts the content itself.
+  const progress = media(e) ? e.progress?.find(p => p.noun) ?? playbackProgress(e.payload) : progressOf(e);
+  if (def.privacy !== 'personal' && (progress || e.progress)) {
+    const named = progress?.contentId && principal.canViewItem?.({contentId:progress.contentId}) === true;
+    result.progress = progress ? [pick(progress,[...measures,...(named ? ['contentId','label','next'] : [])])] : [];
   }
   const contexts = [];
   for (const c of e.contexts ?? []) {

@@ -11,7 +11,7 @@ import { workoutActivity, WorkoutPublisher } from '../../../__app_modules/wellne
 import MetricsRecorder from '../../../__app_modules/wellness/fitness/browser/hooks/fitness/MetricsRecorder.js';
 
 const roster = [{id:'rider-a',name:'Sam'}, {id:'rider-b',name:'Lee'}];
-const session = {sessionId:'workout-1',startTime:1000,exerciseOrdinal:1,ringsTotal:12};
+const session = {sessionId:'workout-1',startTime:1000,ringsTotal:12};
 const samples = [
   {personId:'rider-a',sampledAt:2000,heartRateBpm:136,cadenceRpm:0,rings:7},
   {personId:'rider-b',sampledAt:2000,rings:5},
@@ -28,7 +28,7 @@ it('fitness contract', () => {
   expect(rider.cadenceRpm).toBe(0)
   expect(replacement.heartRateBpm).toBeUndefined()
   expect(afterEnd.audience).toBeUndefined()
-  expect(workout.progress.map(p=>p.key)).toEqual(['elapsed','exercise','rings'])
+  expect(workout.progress.map(p=>p.key)).toEqual(['elapsed'])
   expect(replacement.rings).toBe(0);
   expect(workoutActivity({sessionId:'x'},[],samples,2000).payload).toEqual({sessionId:'x'});
   expect(workoutActivity(session,roster,samples,12000).payload.participants).toBeUndefined();

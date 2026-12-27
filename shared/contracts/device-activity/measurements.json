@@ -1,4 +1,4 @@
 {
-  "small": {"queueBytes": 3202, "reconnectBytes": 691, "heartbeatBytes": 691, "replaceReportBytes": [2954, 2954, 2954]},
-  "large": {"queueBytes": 374041, "reconnectBytes": 691, "heartbeatBytes": 691, "replaceReportBytes": [2954, 2954, 2954]}
+  "small": {"queueBytes": 3202, "reconnectBytes": 812, "heartbeatBytes": 812, "replaceReportBytes": [2954, 2954, 2954]},
+  "large": {"queueBytes": 374041, "reconnectBytes": 812, "heartbeatBytes": 812, "replaceReportBytes": [2954, 2954, 2954]}
 }
