@@ -62,6 +62,17 @@ describe('a picture that stays', () => {
     expect(api).toHaveBeenCalledTimes(1);
   });
 
+  it('is there again when a document opened over it closes', async () => {
+    tv();
+    await show('art:village'); await draw('art:village');
+    await emit('display:content', { id: 'komga:book', page: 5, commandId: 'd1' });
+    expect(film.play).toMatchObject({ contentId: 'komga:book', page: 5 });
+    expect(screen.getByTestId('art:village').dataset.covered).toBe('true');
+    await act(async () => { film.clear(); });
+    expect(seen()).toBe('art:village');
+    expect(screen.getByTestId('art:village').dataset.covered).toBe('false');
+  });
+
   it('is uncovered by Stop from another device, once the player says it stopped', async () => {
     tv();
     await show('art:village'); await draw('art:village');
