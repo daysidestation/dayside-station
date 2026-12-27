@@ -31,4 +31,12 @@ describe('Player: a document stays open', () => {
     expect(state.frame).toMatchObject({ contentId: 'komga:book', page: 91, range: [88, 110] });
     expect(clear).not.toHaveBeenCalled();
   });
+
+  it('puts no spinner over the message that an item cannot be shown', async () => {
+    render(<Player play={{ contentId: 'files:minuet.mxl' }} clear={vi.fn()} />);
+    await waitFor(() => expect(state.frame).toBeTruthy());
+    act(() => state.frame.onResolvedMeta({ contentId: 'files:minuet.mxl', format: 'notation', title: 'Minuet' }));
+    await waitFor(() => expect(state.args?.disabled).toBe(true));
+    expect(document.querySelector('.loading-overlay')).toBeNull();
+  });
 });

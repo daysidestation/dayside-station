@@ -23,6 +23,7 @@ import { usePlaybackSurface } from './PlaybackSurfaceContext.js';
 import { useAudioLeveling } from './hooks/useAudioLeveling.js';
 import { useAutoHeldRecovery } from './hooks/useAutoHeldRecovery.js';
 import { PlayerOverlayLoading } from './components/PlayerOverlayLoading.jsx';
+import { cannotDraw } from './lib/registry.js';
 import { holdsAfterGaveUp } from './lib/sourceAvailability.js';
 import { useSourceWaitSkipKeys, playerIsHitTarget } from "../player-support/useSourceWaitSkipKeys.js";
 import { PlayerOverlayPaused } from './components/PlayerOverlayPaused.jsx';
@@ -2089,9 +2090,12 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   }, []);
 
   // Self-contained formats (a title card, a document) have no media element —
-  // suppress the resilience overlay which would never exit startup.
+  // suppress the resilience overlay which would never exit startup. Nor has what
+  // this screen cannot draw: its message would sit under the spinner for good. Only
+  // the item's own answer says that; a queue row may carry a stale format.
   const isSelfContainedFormat = effectiveMeta?.format === 'titlecard'
-    || String(effectiveMeta?.format ?? '').startsWith('readable');
+    || String(effectiveMeta?.format ?? '').startsWith('readable')
+    || cannotDraw(resolvedMeta?.format);
   // A remote-timeline item (a phone on the playback hub) plays an endless live
   // stream whose clock means nothing; its renderer keeps that stream alive and
   // the phone owns the position. Startup deadlines, stall jolts and remounts

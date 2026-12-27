@@ -59,6 +59,15 @@ export function isMediaFormat(format) {
 }
 
 /**
+ * Whether a named format has nothing here to draw it. An item that names no format is not judged.
+ * @param {string} [format]
+ * @returns {boolean}
+ */
+export function cannotDraw(format) {
+  return Boolean(format) && !isMediaFormat(format) && !getRenderer(format);
+}
+
+/**
  * Get all registered content format names.
  * @returns {string[]}
  */

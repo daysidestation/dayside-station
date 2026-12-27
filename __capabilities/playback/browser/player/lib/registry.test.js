@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { getRenderer, isMediaFormat, getRegisteredFormats } from './registry.js';
+import { cannotDraw, getRenderer, isMediaFormat, getRegisteredFormats } from './registry.js';
 
 describe('playable format registry', () => {
+  it('says what nothing here can draw, and does not judge an item without a format', () => {
+    expect(['notation', 'nonexistent'].map(cannotDraw)).toEqual([true, true]);
+    expect(['video', 'hls_video', 'audio', 'image', 'readable_paged', 'titlecard', undefined, null, ''].some(cannotDraw)).toBe(false);
+  });
+
   describe('getRenderer', () => {
     it('should return a component for registered content formats', () => {
       const renderer = getRenderer('singalong');
