@@ -3,7 +3,7 @@ import { validateSessionSnapshot } from '../media/shapes.mjs';
 import { isMixChannel } from '../audio-mix/channels.mjs';
 import {
   defaults, fields, object, text, bool, count, ordinal, number, list, audience,
-  link, place, contextFor, validContexts, validProgress,
+  link, steps, contextFor, validContexts, validProgress,
 } from './contexts.mjs';
 
 const condition = v => ['none','dismissed','timeout-or-dismiss','end-or-dismiss'].includes(v);
@@ -39,11 +39,11 @@ export const definitions = [
   base('app.running','screen-host','App','mounted',{appId:text},{mode:text}),
   {...base('media.playback','playback','Playback','session including pause',
     {sessionId:text,state:text,currentItem:object,position:number,queue:object,config:object,meta:object},
-    {...mix,controls:object,audience,filter:object,remainingSeconds:number,etaSeconds:number,upNext:object,nextFeatured:object,place},
+    {...mix,controls:object,audience,filter:object,remainingSeconds:number,etaSeconds:number,upNext:object,nextFeatured:object,steps},
     {volumePercent:'percent',position:'seconds',remainingSeconds:'seconds',etaSeconds:'seconds'}),
     validate:p => validMix(p) && validateSessionSnapshot(p).valid && (!('audience' in p) || audience(p.audience))
-      && (!('place' in p) || place(p.place))},
-  base('piano.practice','piano','Piano practice','exercise open',{instrument:text,performing:bool},{voice:text,exercise:text,place}),
+      && (!('steps' in p) || steps(p.steps))},
+  base('piano.practice','piano','Piano practice','exercise open',{instrument:text,performing:bool},{voice:text,exercise:text,steps}),
   base('piano.studio','piano','Studio','Studio mounted',{recording:bool},{elapsedSeconds:number},{elapsedSeconds:'seconds'}),
   base('game.session','gaming','Game','single run',{gameId:text,title:text,phase:text},
     {runId:text,platform:text,systemId:text,systemLabel:text,runtime:text,playSeconds:number,participants:list(text),

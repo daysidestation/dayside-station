@@ -41,28 +41,30 @@ vi.mock('../../../__capabilities/music-notation/browser/renderers/MusicXmlRender
   },
 }));
 
+const SOLO = `<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${
+  [0, 1, 2, 3, 4].map(n => `<measure number="${n}"/>`).join('')}</part></score-partwise>`;
 let sent;
 const practice = () => [...entries.values()].map(e => e.value).find(v => v.schema === 'piano.practice')?.payload;
-const record = () => { const place = JSON.stringify(practice()?.place ?? null); if (sent.at(-1) !== place) sent.push(place); };
+const record = () => { const steps = JSON.stringify(practice()?.steps ?? null); if (sent.at(-1) !== steps) sent.push(steps); };
 beforeEach(() => { sent = []; activityListeners.add(record); });
 afterEach(() => activityListeners.delete(record));
 
 it('the score player says which bars its page shows; a page turn is one change and a note none', async () => {
   const view = render(<PianoActivity mode="sheetmusic"><MemoryRouter initialEntries={['/?mode=perform']}>
-    <ScorePlayer score={{ id: 'files:solo.musicxml', musicXml: '<score/>', title: 'Solo' }} /></MemoryRouter></PianoActivity>);
+    <ScorePlayer score={{ id: 'files:solo.musicxml', musicXml: SOLO, title: 'Solo' }} /></MemoryRouter></PianoActivity>);
   await act(async () => {});
-  expect(practice().place).toEqual({ contentId: 'files:solo.musicxml', from: 0, to: 1 });
-  sent = [JSON.stringify(practice().place)];
+  expect(practice().steps).toEqual({ contentId: 'files:solo.musicxml', unit: 'measure', from: 1, to: 2, count: 5 });
+  sent = [JSON.stringify(practice().steps)];
   act(() => midi.notes.noteOn(60, 80, Date.now()));
   expect(practice().performing).toBe(true);
   act(() => midi.notes.noteOff(60, Date.now()));
   expect(sent).toHaveLength(1);
   await act(async () => { fireEvent.click(view.getByRole('button', { name: /next page/i })); });
-  expect(practice().place).toMatchObject({ from: 3, to: 4 });
+  expect(practice().steps).toMatchObject({ from: 4, to: 5 });
   expect(sent).toHaveLength(2);
 });
 
-it('a drill and the coach fill in the open score’s place, and take it back when they close', () => {
+it('a drill and the coach fill in the open score’s steps, and take them back when they close', () => {
   const Drill = () => { useScorePlace('bars', { from: 8, to: 11 }); useScorePlace('step', { label: 'Bars 9–12', next: 'Left hand' }); return null; };
   function Host({ open }) {
     const [parts, set] = React.useState({});
@@ -71,7 +73,7 @@ it('a drill and the coach fill in the open score’s place, and take it back whe
     return <ScorePlaceContext.Provider value={report}><ScoreRunContext.Provider value={() => {}}>{open && <Drill />}</ScoreRunContext.Provider></ScorePlaceContext.Provider>;
   }
   const view = render(<Host open />);
-  expect(practice().place).toEqual({ contentId: 'a', from: 8, to: 11, label: 'Bars 9–12', next: 'Left hand' });
+  expect(practice().steps).toEqual({ contentId: 'a', unit: 'measure', from: 9, to: 12, label: 'Bars 9–12', next: 'Left hand' });
   view.rerender(<Host open={false} />);
-  expect(practice().place).toEqual({ contentId: 'a', from: 0, to: 3 });
+  expect(practice().steps).toEqual({ contentId: 'a', unit: 'measure', from: 1, to: 4 });
 });

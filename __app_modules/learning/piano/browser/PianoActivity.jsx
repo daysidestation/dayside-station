@@ -44,13 +44,17 @@ export function useScorePlace(kind, value) {
   }, [report, kind, key]);
 }
 
-/** @param {{contentId, from, to, label?, next?}|null} [at] the place in the exercise's document (measure indices from 0) */
+/**
+ * @param {{contentId, from, to, count?, label?, next?}|null} [at] the bars of the exercise's document on screen, as
+ *   measure indices from 0; they are reported counted from 1
+ */
 export function usePianoPractice(exercise, performing, at = null) {
   const { voice } = useContext(PianoContext);
-  const { contentId, from, to, label, next } = at ?? {};
-  const place = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
-    ? { contentId, from, to, ...(label && { label }), ...(next && { next }) } : null), [contentId, from, to, label, next]);
+  const { contentId, from, to, count, label, next } = at ?? {};
+  const steps = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
+    ? { contentId, unit: 'measure', from: from + 1, to: to + 1, ...(count > to && { count }), ...(label && { label }), ...(next && { next }) }
+    : null), [contentId, from, to, count, label, next]);
   usePianoActivity('piano.practice', useMemo(() => exercise ? {
-    instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(place && { place }),
-  } : null, [exercise, voice, performing, place]), 'Piano practice');
+    instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(steps && { steps }),
+  } : null, [exercise, voice, performing, steps]), 'Piano practice');
 }
