@@ -94,7 +94,8 @@ controller). For which remote sent a key, see Per-remote keys.
   (`BUTTON_1`…`BUTTON_4` are 0 to 3, then `LEFT_TOP_SHOULDER`,
   `RIGHT_TOP_SHOULDER`, `LEFT_BOTTOM_SHOULDER`, `RIGHT_BOTTOM_SHOULDER`, `SELECT`,
   `START`, `LEFT_STICK`, `RIGHT_STICK`, the four `DPAD_…`; a stick is
-  `LEFT_STICK_Y:-1`). A control that is not named keeps its usual place. Games
+  `LEFT_STICK_Y:-1`). A control that is not named keeps its usual place, and so
+  do the triggers and stick clicks, unless the entry has a control there. Games
   and our own screens read the same list (`padDescriptions.js`,
   `standardPads.js`). Button names count only while the browser reports no
   standard mapping for the pad; stick entries always count. It holds for the pads
@@ -102,6 +103,10 @@ controller). For which remote sent a key, see Per-remote keys.
   narrow: the browser's `gamepad.id` holds vendor and product, written
   differently by Chromium (`Vendor: abcd Product: 0001`) and Firefox
   (`abcd-0001-Name`); `abcd.*0001` finds both.
+- A button changed in a game's own control menu stays changed for that game,
+  whatever pads come and go. The next game starts from what was saved, and there
+  a choice that equals a default or an entry of this file for that control
+  counts as set by the pad: choose it again.
 - `keyboard:` is read by the device page to say which keys games use.
 - The API serves the file as is (`GET /api/v1/emulator/library` → `input`),
   read for each request, so edits show on the next screen open.

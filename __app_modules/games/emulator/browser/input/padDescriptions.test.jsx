@@ -116,3 +116,56 @@ it('keeps what somebody chose or cleared in EmulatorJS’s menu, the keys, and t
   padBinder(CONTROLLERS)(withGaps('a'), port);
   expect(port).toEqual({ 3: { value: 13, value2: 'GAMEPAD_19' }, 2: { value: 32, value2: '' }, 8: { value: 88, value2: 'BUTTON_1' } });
 });
+
+it('keeps a choice made during a game, though input.yml gives the same button to another pad', () => {
+  const port = buildEjsControls({})[0];
+  const bind = padBinder(CONTROLLERS);
+  bind(sameMaker('start'), port);
+  port[SEMANTIC_INDEX.start].value2 = 'RIGHT_STICK';
+  port[SEMANTIC_INDEX.select].value2 = '';
+  // Another pad connects, and every port is bound again.
+  bind(sameMaker('start'), port);
+  expect([port[SEMANTIC_INDEX.start].value2, port[SEMANTIC_INDEX.select].value2]).toEqual(['RIGHT_STICK', '']);
+  // The described pad takes the port: the choice stays, and the rest follows the pad.
+  bind(withGaps('start'), port);
+  expect([port[SEMANTIC_INDEX.start].value2, port[SEMANTIC_INDEX.x].value2]).toEqual(['RIGHT_STICK', 'BUTTON_4']);
+  bind(sameMaker('start'), port);
+  expect([port[SEMANTIC_INDEX.start].value2, port[SEMANTIC_INDEX.x].value2]).toEqual(['RIGHT_STICK', GAMEPAD_DEFAULT[SEMANTIC_INDEX.x]]);
+});
+
+it('keeps every later choice for a control somebody had already set in an earlier game', () => {
+  const port = buildEjsControls({})[0];
+  const bind = padBinder(CONTROLLERS);
+  port[SEMANTIC_INDEX.start].value2 = 'BUTTON_3';
+  bind(sameMaker('start'), port);
+  // Chosen now: what input.yml has for another pad, and then the usual one.
+  for (const chosen of ['RIGHT_STICK', 'START']) {
+    port[SEMANTIC_INDEX.start].value2 = chosen;
+    for (const connects of [sameMaker, withGaps, sameMaker]) {
+      bind(connects('start'), port);
+      expect(port[SEMANTIC_INDEX.start].value2).toBe(chosen);
+    }
+  }
+});
+
+it('takes a binding left by an earlier game for its own when it is one of input.yml', () => {
+  const port = buildEjsControls({})[0];
+  port[SEMANTIC_INDEX.start].value2 = 'RIGHT_STICK';
+  padBinder(CONTROLLERS)(sameMaker('start'), port);
+  expect(port[SEMANTIC_INDEX.start].value2).toBe('START');
+});
+
+it('passes over an entry left empty', () => {
+  expect(describedPads([null, ...CONTROLLERS])).toEqual(describedPads(CONTROLLERS));
+  expect(describedPads(null)).toEqual([]);
+  expect(() => padBinder([null, undefined])(withGaps('a'), buildEjsControls({})[0])).not.toThrow();
+});
+
+it('keeps the triggers and stick clicks of a pad described in part, and invents none where its own controls are', () => {
+  describePads(describedPads([{ match: 'Partial', gamepad: { start: 'SELECT', select: 'START' } }]));
+  const partial = place => standardPad(pad('Partial', '', 16, { here: place })('here')).buttons.flatMap((button, at) => (button.pressed ? [at] : []));
+  for (const place of [6, 7, 10, 11]) expect(partial(place)).toEqual([place]);
+  expect([partial(8), partial(9)]).toEqual([[9], [8]]);
+  describePads(describedPads(CONTROLLERS));
+  for (const control of ['l', 'r', 'select', 'start']) expect(screenHears(withGaps(control))).toEqual([control]);
+});
