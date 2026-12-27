@@ -124,13 +124,13 @@ it('agenda contract',async()=>{
   const wire = trace.wire;
   const primarySequence = [0,1,3,4].map(i=>primary(replay[i]).schema);
   expect(primarySequence).toEqual(['agenda.session','media.playback','game.session','agenda.session'])
-  expect(primary(replay[5])).toMatchObject({parentId:primary(replay[0]).id,payload:{gameId:'charades',round:1,timerSeconds:12}});
+  expect(primary(replay[5])).toMatchObject({parentId:primary(replay[0]).id,payload:{gameId:'charades'},progress:[{kind:'countdown',current:11.5}]});
   expect(primary(replay[6]).id).toBe(primary(replay[0]).id);
   expect(primary(replay[7])).toMatchObject({schema:'app.running',payload:{mode:'selector'},parentId:primary(replay[0]).id});
   expect(primary(replay[8]).id).toBe(primary(replay[0]).id);
   const parent = primary(replay[0]).id;
   expect(primary(replay[1]).parentId).toBe(parent);
-  expect(primary(replay[3])).toMatchObject({parentId:parent,payload:{round:1,scores:[0,5],turn:'Team 1'}});
+  expect(primary(replay[3])).toMatchObject({parentId:parent,payload:{scores:[0,5],turn:'Team 1'},progress:[{kind:'rounds',current:1}]});
   expect(replay[3].activities.find(e=>e.id===parent).payload.step).toBe('Play');
   expect(primary(replay[4]).id).toBe(parent);
   expect(JSON.stringify([wire,replay])).not.toContain(hiddenAnswer)

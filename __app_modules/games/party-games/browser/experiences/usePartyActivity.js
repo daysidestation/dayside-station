@@ -23,6 +23,17 @@ function battleResult(state) {
   };
 }
 
+// What decides the game now: the time left while there is a clock, else the round.
+const timeLeft = (seconds, running) => [{ key: 'time', kind: 'countdown', unit: 'seconds', direction: 'down',
+  current: seconds, rate: running ? 1 : 0, advancing: running }];
+function roundOf(state) {
+  const current = Number.isSafeInteger(state.roundIndex) ? state.roundIndex + 1 : state.round;
+  if (!Number.isSafeInteger(current) || current < 1) return null;
+  const total = state.set?.rounds?.length;
+  return [{ key: 'round', kind: 'rounds', unit: 'rounds', direction: 'up', current, rate: 0, advancing: false,
+    ...(total >= current && { total }) }];
+}
+
 // Project the accepted rules state only. Seat order makes scores and turns
 // comparable on both surfaces without naming a guest or sending roster IDs.
 export function usePartyActivity(gameId, sessionId, state, seats = emptySeats, role = 'host') {
@@ -41,18 +52,16 @@ export function usePartyActivity(gameId, sessionId, state, seats = emptySeats, r
     const phase = typeof state.phase === 'string' && state.phase.trim() ? state.phase : projected?.phase ?? 'playing';
     if (phase !== 'ended') contexts.push(staysHere(id));
     const payload = {gameId,title,...projected,phase};
-    const round = Number.isSafeInteger(state.roundIndex) ? state.roundIndex + 1 : state.round;
-    if (Number.isSafeInteger(round) && round > 0) payload.round = round;
     const turn = state.answeringTeamId ?? state.turnTeamId ?? state.performer_id;
     const index = turn == null ? -1 : seats.findIndex(s=>s.id === turn);
     if (index >= 0) payload.turn = 'Team ' + (index + 1);
     const scores = seats.map(s=>state.scores?.[s.id]);
     if (scores.length && scores.every(Number.isFinite)) payload.scores = scores;
-    if (Number.isFinite(state.remaining_ms) && state.remaining_ms >= 0) payload.timerSeconds = state.remaining_ms / 1000;
-    const entry = {...base,schema:'game.session',payload};
+    const progress = state.remaining_ms >= 0 && Number.isFinite(state.remaining_ms) ? timeLeft(state.remaining_ms / 1000, false) : roundOf(state);
+    const entry = {...base,schema:'game.session',payload,...(progress && {progress})};
     const deadline = state.deadline;
     if (phase !== 'performing' || !Number.isFinite(deadline)) return entry;
-    return {...entry,sample:now=>({...entry,payload:{...payload,timerSeconds:Math.max(0,Math.ceil((deadline-now)/1000))}})};
+    return {...entry,sample:now=>({...entry,progress:timeLeft(Math.max(0,(deadline-now)/1000), deadline > now)})};
   },[id,parentId,inherited,gameId,sessionId,state,seats,role]));
 }
 

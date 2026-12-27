@@ -20,9 +20,20 @@ it('pins independent identities to one household', () => {
   expect(p.canRead('other','viewer')).toBe(false);
   expect(p.canPublish('test','fleet:tv')).toBe(false);
 });
-it.each([null, {}, {...record,version:2}, {...record,readers:['*']},
+it.each([null, {}, {...record,version:2},
   {...record,publishers:'tv'}, {...record,enabled:true}])('fails closed for invalid input', value => {
   expect(decisions(load(value))).toEqual([false, false]);
+});
+it('leaves out a wrong ID and keeps the others', () => {
+  const logger = { warn: vi.fn() };
+  const policy = load({ version: 1, publishers: ['tv', 'browser:den', null], readers: ['*', 'viewer'] }, undefined, logger);
+  expect(decisions(policy)).toEqual([true, true]);
+  expect(policy.canPublish('test', 'browser:den')).toBe(false);
+  expect(policy.canRead('test', '*')).toBe(false);
+  expect(logger.warn.mock.calls.map(([event, data]) => [event, data.role, data.id])).toEqual([
+    ['device-activity.rollout.entry-ignored', 'publishers', 'browser:den'],
+    ['device-activity.rollout.entry-ignored', 'publishers', 'null'],
+    ['device-activity.rollout.entry-ignored', 'readers', '*']]);
 });
 it('keeps both roles disabled when the default household or record is missing', () => {
   const read = vi.fn(() => ({found:true,value:record}));

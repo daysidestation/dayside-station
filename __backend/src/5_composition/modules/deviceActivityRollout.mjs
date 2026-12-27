@@ -1,7 +1,12 @@
 const validId = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
-function validIds(ids) {
-  return Array.isArray(ids) && [...ids].every(id => typeof id === 'string' && validId.test(id));
+/** One wrong ID is left out; the screens beside it keep their place. */
+function idsOf(record, role, logger) {
+  return new Set([...record[role]].filter(id => {
+    const valid = typeof id === 'string' && validId.test(id);
+    if (!valid) logger?.warn?.('device-activity.rollout.entry-ignored', { role, id: String(id).slice(0, 128) });
+    return valid;
+  }));
 }
 
 export function loadDeviceActivityRollout({ dataService, configService, logger }) {
@@ -16,9 +21,9 @@ export function loadDeviceActivityRollout({ dataService, configService, logger }
         const record = entry.value;
         if (record && Object.keys(record).length === 3 &&
             ['version', 'publishers', 'readers'].every(key => Object.hasOwn(record, key)) &&
-            record.version === 1 && validIds(record.publishers) && validIds(record.readers)) {
-          publishers = new Set(record.publishers);
-          readers = new Set(record.readers);
+            record.version === 1 && Array.isArray(record.publishers) && Array.isArray(record.readers)) {
+          publishers = idsOf(record, 'publishers', logger);
+          readers = idsOf(record, 'readers', logger);
         } else {
           logger?.warn?.('device-activity.rollout.invalid');
         }

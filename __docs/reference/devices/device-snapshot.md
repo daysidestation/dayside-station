@@ -6,7 +6,7 @@ A DeviceSnapshot answers “What can this reader see happening on this device no
 
 ## Access
 
-At startup Station reads `household/hardware/device-activity.yml` for the default household. The [loader](../../../__backend/src/5_composition/modules/deviceActivityRollout.mjs) expects exactly these three keys. Missing or invalid configuration disables both roles.
+At startup Station reads `household/hardware/device-activity.yml` for the default household. The [loader](../../../__backend/src/5_composition/modules/deviceActivityRollout.mjs) expects exactly these three keys. A missing or malformed file disables both roles. A wrong ID is left out alone and logged as `device-activity.rollout.entry-ignored`.
 
 ```yaml
 version: 1
@@ -176,7 +176,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
 | `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
 | `piano.studio` | recording (boolean) | None. A recording's length is its progress |
-| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, round (ordinal), timerSeconds, participants (text array), turn, scores (finite number array) per run |
+| `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
 
