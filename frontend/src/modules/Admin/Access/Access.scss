@@ -650,15 +650,30 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   // Never smaller than the thing itself. It grows evenly up and down, and to the right.
   &::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) min(0px, 100% - 44px) min(0px, (100% - 44px) / 2) 0; }
 }
+// Names one after the other, with commas: a short one is really 44 px wide, with the room before the word, so its
+// comma still follows it. The first keeps its place in the column and reaches out to the left, where no link is.
+@mixin names {
+  line-height: 44px;
+  a { @include tap; display: inline-block; }
+  a ~ a { min-width: 44px; text-align: right; }
+  a::after { left: min(0px, 100% - 44px); right: 0; }
+}
 @container (max-width: 760px) {
   // Links in rows.
   .access .access-over__rows > li { min-height: 45px; }
   .access .access__rows:not(.access__rows--lines):has(a) > li, .access .access-through:has(a, button) > .access-through__row { padding-block: 11px; min-height: 45px; align-content: center; }
   .access :is(.access__rows, .access-through) a:not(.access-warning__pages a) { @include tap; }
   .access :is(.access__rows, .access-through) a.access__id { display: inline-block; }
-  .access .access__rows > li:has(> .access__row-main a):has(> .access__row-why a) { row-gap: 24px; padding-bottom: 13px; }
+  // A name and the link that says why stay on one line, side by side: each has its side of the row, top to bottom.
+  .access .access__rows:not(.access__rows--refusals, .access__rows--edit):has(> li > .access__row-why a) > li {
+    grid-template-columns: subgrid; align-items: stretch; align-content: stretch; min-height: 46px; padding-block: 0;
+    > * { position: relative; padding-block: 11px; align-content: center; }
+    > :has(a):not(:has(a ~ a, a ~ * a)) a { position: static; &::after { inset: 0; } }
+    // Two reasons, two links: a line of 44 px each.
+    > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; line-height: 44px; }
+  }
   .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
-  .access .access-about__who:has(a ~ a) { line-height: 44px; a { display: inline-block; } }
+  .access .access-about__who:has(a ~ a) { @include names; }
   .access .access__run:has(a) { gap: 28px 14px; a { min-width: 30px; } }
   .access .access-through__note > a:only-child { display: inline-block; }
 
@@ -672,17 +687,19 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access .access-index:not(.access-system__table) tbody {
     th, td { padding-block: 12.5px; }
     a { @include tap; display: inline-block; }
-    .access-index__edit a::after { left: min(0px, 100% - 44px); right: 0; }
+    &:is(.access-index__areas *) td a::after, .access-index__edit a::after { left: min(0px, 100% - 44px); right: 0; }
     // Several links in one cell wrap onto lines of their own.
-    td:has(a ~ a) { padding-block: 0; line-height: 44px; }
+    td:has(a ~ a) { padding-block: 0; white-space: normal; @include names; }
   }
 
   // The trees.
   .access .access-tree .access-tree__row { position: relative; min-height: 44px; align-content: center; }
   .access .access-tree :is(.access-tree__name, .access-tree__leaf-name)::after { content: ''; position: absolute; inset: 0; }
   .access .access-tree .access-tree__row:has(.access-tree__needs a, .access-tree__through a) {
-    padding-block: 13px; row-gap: 26px;
-    .access-tree__leaf-name, .access-tree__needs a, .access-tree__through a { @include tap; display: inline-block; }
+    // The name has the upper half of the row and the link under it the lower half; the two lines stay together.
+    min-height: 89px; row-gap: 2px;
+    .access-tree__leaf-name::after { inset: 0 0 50%; }
+    :is(.access-tree__needs, .access-tree__through) a::after { content: ''; position: absolute; inset: 50% 0 0; }
   }
   // Picking: the box has the start of the row and the name has the rest.
   .access .access-tree--pick .access-tree__row { padding-block: 14px; }
@@ -692,9 +709,18 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   // Links and small buttons that stand alone or beside each other.
   .access :is(.access__section-link, .access-list__new, .access-filters__clear) { @include tap; }
   .access .access-system__all > summary { @include tap; }
-  .access :is(.access-through, .access__stuck, .access__limits, .access__retire, .access-dock) .mantine-Button-root:not([data-loading]) { overflow: visible; @include tap; }
+  .access :is(.access-through, .access__stuck, .access__limits, .access__retire, .access-dock, .access-head__edit) .mantine-Button-root:not([data-loading]) { overflow: visible; @include tap; }
   .access .access-through__control { row-gap: 22px; }
-  .access .access-through__value:has(a) ~ .access-through__control:has(button, label) { margin-top: 22px; }
+  // Above a control, a link's room is over it, so the control stays close under what it changes.
+  .access .access-through__row:has(> .access-through__control) .access-through__value a::after { inset: min(0px, 100% - 44px) min(0px, 100% - 44px) 0 0; }
+  .access .access-through__value:has(a) ~ .access-through__control:has(label) { margin-top: 11px; }
+  // Remove stands at the end of the line it removes.
+  .access .access-through__row:not(.access-through__row--place) > .access-through__control:has(> button) { flex: none; margin: 0 -8px 0 auto; }
+  .access .access-through__row:not(.access-through__row--place):has(> .access-through__control > button) {
+    > .access-through__value { flex: 1 1 0; }
+    > .access-through__state { order: 1; flex: 1 0 100%; &:empty { display: none; } }
+  }
+  .access .access-head__edit .mantine-Button-root::after { left: min(0px, 100% - 44px); right: 0; }
   .access .access__section-link::after { inset: min(0px, 100% - 42px) 0 -2px min(0px, 100% - 44px); }
   .access .access-through .mantine-SegmentedControl-root { overflow: visible; }
   .access .access-through .mantine-SegmentedControl-control::after { content: none; }

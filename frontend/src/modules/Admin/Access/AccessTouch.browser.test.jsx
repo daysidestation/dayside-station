@@ -28,7 +28,7 @@ afterAll(async () => { await browser?.close(); }, 60000);
 function tapAreas({ least = 44 } = {}) {
   const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck, .access-tree-about__list';
   const wanted = [`.access :is(${ROWS}) :is(a, button)`, '.access .access-through .mantine-SegmentedControl-label', '.access .access-tree__tick input:not(:disabled)',
-    '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock) button',
+    '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock, .access-head__edit) button',
     '.access :is(.access__section-link, .access-list__new, .access-filters__clear)'].join(', ');
   const targets = [...new Set(document.querySelectorAll(wanted))].filter(e => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.mantine-Select-root, .mantine-MultiSelect-root, .access__pager'));
   const anchorOf = e => { let at = e; while (at && getComputedStyle(at).position === 'static') at = at.parentElement; return at ?? document.documentElement; };
@@ -52,9 +52,7 @@ function tapAreas({ least = 44 } = {}) {
   const name = e => `${e.closest('[class*="access-"], [class*="access__"]')?.className.toString().split(' ')[0]} "${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40)}"`;
   const size = box => `${Math.round(box.right - box.left)}x${Math.round(box.bottom - box.top)}`;
   const all = targets.map(e => ({ e, box: area(e), dock: Boolean(e.closest('.access-dock')) }));
-  // Names that follow each other with commas are as wide as they read: more would take from the next one.
-  const named = e => e.closest('.access-about__who, .access-index td')?.querySelector('a ~ a');
-  const small = all.filter(({ e, box }) => (box.right - box.left < least - 0.5 && !named(e)) || box.bottom - box.top < least - 0.5).map(({ e, box }) => `${name(e)} ${size(box)}`);
+  const small = all.filter(({ box }) => box.right - box.left < least - 0.5 || box.bottom - box.top < least - 0.5).map(({ e, box }) => `${name(e)} ${size(box)}`);
   const meeting = [];
   all.forEach((one, i) => all.slice(i + 1).forEach(two => {
     // The dock floats over the page, so what is under it is not beside it.
@@ -67,16 +65,17 @@ function tapAreas({ least = 44 } = {}) {
   for (const { e, dock } of all) {
     if (!dock) e.scrollIntoView({ block: 'center' });
     const box = area(e);
+    // Two pixels in, so that a rounded corner is still inside.
     const spots = [[box.left + 2, box.top + 2], [box.right - 2, box.top + 2], [box.left + 2, box.bottom - 2], [box.right - 2, box.bottom - 2]];
     const over = new Set();
-    const off = spots.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); const own = hit && (e.contains(hit) || hit.closest('label')?.contains(e)); if (!own && hit) over.add(`${hit.tagName}.${hit.className}`.slice(0, 60)); return x > 0 && x < innerWidth && y > 0 && y < innerHeight && !own; });
+    const off = spots.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); const own = hit && (e.contains(hit) || hit.closest('label')?.contains(e)); if (!own && hit) over.add(`${hit.tagName}.${hit.className}`.slice(0, 60)); return !own; });
     if (off.length) missed.push(`${name(e)} ${size(box)} at ${off.length} of 4, under ${[...over].join(' and ')}`);
   }
   const wide = [...document.querySelectorAll('.access-shell *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).map(name);
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width) {
+async function open(at, width, tight = false) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -88,6 +87,7 @@ async function open(at, width) {
     if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
   });
+  if (tight) await page.addInitScript(() => { window.tight = [['Display A', 'A'], ['Tablet B', 'B']]; });
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
   await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
   await page.waitForTimeout(300);
@@ -104,10 +104,11 @@ const PAGES = [
   ['a person', '/person/adult-three', grow], ['a person in Edit', '/person/adult-three', async page => { await edit(page); await unfold(page); }],
   ['a role', '/role/helper', grow], ['a role in Edit', '/role/helper', async page => { await edit(page); await grow(page); }],
   ['a screen', '/screen/screen-a', unfold], ['a permission', '/permission/finance.reports.read', unfold],
+  ['two screens that share an area', '/screens', null, true], ['groups with several people', '/people', null, true], ['roles held by groups', '/roles', null, true],
 ];
 
-it.each(PAGES.flatMap(([what, at, first]) => [390, 320].map(width => [what, width, at, first])))('gives every row link and small button of %s 44 px to itself at %i px', async (_what, width, at, first) => {
-  const page = await open(at, width);
+it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [what, width, at, first, tight])))('gives every row link and small button of %s 44 px to itself at %i px', async (_what, width, at, first, tight) => {
+  const page = await open(at, width, tight);
   try {
     await first?.(page);
     await page.waitForTimeout(200);

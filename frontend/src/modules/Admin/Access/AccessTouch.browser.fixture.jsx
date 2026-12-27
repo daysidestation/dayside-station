@@ -4,16 +4,25 @@ import '@mantine/core/styles.css';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
-import { answer, previewFixture } from './accessFixtures.js';
+import { answer, changeAreasFixture, currentModel, previewFixture, seedGroups } from './accessFixtures.js';
+
+const at = new URLSearchParams(window.location.search);
+// The spec's tightest lists: people in groups, and screens that share an area, in one cell, under short names.
+const { tight } = window;
+if (tight) {
+  seedGroups();
+  changeAreasFixture({ screenId: 'tablet-b', expectedVersion: 1, areas: [{ id: 'media', act: true }, { id: 'school', act: true }] });
+}
+const named = text => ((tight ?? []).reduce((now, [from, to]) => now.replaceAll(JSON.stringify(from), JSON.stringify(to)), text));
 
 // Every read is answered from the invented household; nothing leaves the page.
-const json = (status, body) => new Response(JSON.stringify(body ?? {}), { status, headers: { 'content-type': 'application/json' } });
+const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
-  const { status, body: found } = answer(pathname + search);
+  const { status, body: found } = answer(pathname + search, { model: currentModel() });
   return json(status, found);
 };
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
-  {inAccess(new URLSearchParams(window.location.search).get('at'))}
+  {inAccess(at.get('at'))}
 </AppThemeProvider>);
