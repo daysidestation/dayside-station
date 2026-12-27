@@ -5,6 +5,7 @@ import { dailyBalance } from '../dailyBalance.js';
 import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences.jsx';
 import { WeekStrip, addDays } from '../today/WeekStrip.jsx';
 import { normalizeWeightEntries } from '../today/weightSeries.js';
+import { TrendRail } from './TrendRail.jsx';
 import { summarizePeriod } from './periods.js';
 
 const shortDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -29,7 +30,7 @@ function Trend({ metric, onInspect, title, value, detail, note, busy, footer, ch
   );
 }
 
-export function DiaryOverview({ date, today, active, recent, weights, onInspect, ...navigation }) {
+export function DiaryOverview({ date, today, active, recent, weights, onInspect, workouts, ...navigation }) {
   const { massUnit } = useHealthDisplayPreferences();
   const unit = massLabel(massUnit);
   const from = addDays(date, -29);
@@ -66,10 +67,8 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
     return { date: day, tone, deficit: signed == null ? null : -signed };
   }), [from, span, recent.byDate, today]);
 
-  return (
-    <div className="health-diary-overview">
-      <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
-      <Trend metric="weight" title={archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'} onInspect={onInspect} busy={weights.loading}
+  const weight = compact => (
+      <Trend metric="weight" title={compact ? "Weight · 90 days" : archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'} onInspect={onInspect} busy={weights.loading}
         value={<>{latest && <small>{reading}</small>}{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</>}
         footer={<span className="health-weight-stats">
           <span>7d trend<strong>{change(7)}</strong></span>
@@ -78,8 +77,13 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
             {estimate}<strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
           </span>
         </span>}>
-        <DiaryChart rows={weightRows} unit={unit} archive={archive} />
+        <DiaryChart rows={weightRows} unit={unit} archive={compact ? [] : archive} />
       </Trend>
+  );
+  return (
+    <div className="health-diary-overview">
+      <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
+      {workouts ? <TrendRail weight={weight} workouts={workouts} date={date} active={active} /> : weight(false)}
       <Trend metric="balance" title="Deficit · 30d avg" onInspect={onInspect} busy={recent.loading}
         value={`${mean == null ? '—' : signed(-mean)} kcal/day`}
         detail={`${shortDate(from)} – ${shortDate(date)}`}

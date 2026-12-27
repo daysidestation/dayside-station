@@ -864,9 +864,10 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const portionControl = { ...preview.control, reloadDay: day.reload };
   // Keep whole-day entry above the phone tab bar, even on multi-workout days.
   const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
-  const exercise = (
+  const wide = useMediaQuery('(min-width: 960px)', false, { getInitialValueInEffect: false });
+  const exercise = trend => (
     <RowPreviewProvider>
-      <ExerciseSection date={date} active={active} recent={history.recent}
+      <ExerciseSection trend={trend} date={date} active={active} recent={history.recent}
         loading={day.loading && !day.budget} unavailable={!day.budget}
         sessions={day.budget?.sessions ?? []} />
     </RowPreviewProvider>
@@ -876,7 +877,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
       <div className="health-today-overview">
-        <DiaryOverview recent={history.recent} weights={history.diaryWeights} onInspect={dispatchHistory && inspect}
+        <DiaryOverview workouts={wide ? exercise : null} recent={history.recent} weights={history.diaryWeights} onInspect={dispatchHistory && inspect}
           active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
           onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
         <div className="health-day-summary">
@@ -899,7 +900,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
               macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
               showIntake={false} showMacros={false} />
           </div>
-          {!phone && exercise}
+          {!wide && !phone && exercise()}
         </div>
       </div>
       {active && historyState.expanded && <>
@@ -941,7 +942,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
         Couldn't refresh · Retry</Button> : null}
       <DayInputBar date={date} today={todayISO()} active={active} entries={dayEntries(movedDay.items)} onResult={handleDayInput}
         onMoveDay={(rows, iso, options) => moves.moveFromDay(rows, iso, null, options)} onClaimMove={setSheetMove} onMoveHandedBack={setHandedBackMove} />
-      {phone && exercise}
+      {phone && exercise()}
       <section aria-label="Food log" {...foodLogRegion}
         onFocusCapture={event => {
           if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);

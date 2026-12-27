@@ -56,6 +56,10 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
   const dates = Array.from({ length: 7 }, (_, i) => addDays(end, -6 + i));
   const balances = dates.map(d => dailyBalance(byDate.get(d) ?? { date: d }, today));
   const { count, mean, total } = summarizePeriod({ from, to: end }, days, [], today);
+  const stats = [
+    { title: 'Protein', unit: 'g', value: day => day?.food > 0 ? day.macros?.protein : null },
+    { title: 'Exercise', unit: 'min', value: day => day?.exerciseMinutes },
+  ];
   const select = iso => {
     if (!isISODate(iso) || iso > today) return;
     if (!viewportEnd) setEnd(weekEnd(iso));
@@ -129,6 +133,21 @@ export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onVi
               </span>}
             </UnstyledButton>
           );
+        })}
+      </div>
+      <div className="health-weekstrip__stats">
+        {stats.map(({ title, unit, value }) => {
+          const values = dates.map(d => d > today ? null : value(byDate.get(d)));
+          const known = values.filter(Number.isFinite);
+          const total = known.reduce((a, b) => a + b, 0);
+          return <div key={title}>
+            <div><span>{title} · {unit}</span>
+              <span>{known.length ? title === 'Protein' ? Math.round(total / known.length) + ' g avg' : Math.round(total) + ' min total' : '—'}</span>
+            </div>
+            <div>{values.map((v, i) => <span key={dates[i]} title={dates[i]} data-selected={dates[i] === date}>
+              {Number.isFinite(v) ? Math.round(v) : '—'}
+            </span>)}</div>
+          </div>;
         })}
       </div>
       <div className="health-weekstrip__summary">
