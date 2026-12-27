@@ -2,6 +2,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { chromium } from '@playwright/test';
 
+import { defaultLayout } from '../dashboard/defaultLayout.js';
+import { buildHealthFixture } from './healthFixture.js';
+
 let browser, routes;
 beforeAll(async () => {
   routes = await buildHealthFixture();
@@ -9,7 +12,20 @@ beforeAll(async () => {
 }, 180000);
 afterAll(async () => { await browser?.close(); }, 60000);
 
-it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable at %ipx', async width => {
+const widths = [320, 390, 768, 959, 960, 1024, 1280, 1440, 1920, 2560];
+const diabetes = {
+  id: 'diabetes', label: 'Diabetes',
+  tiles: {
+    glucose: { type: 'medicalTrend', metric: 'glucose', unit: 'mg/dL', days: 30 },
+    a1c: { type: 'medicalTrend', metric: 'a1c', unit: '%', days: 365 },
+    log: { type: 'medicalReadings', metrics: ['glucose', 'a1c'] },
+  },
+  rows: [{ tiles: ['glucose', 'a1c'] }, { tiles: ['log'] }],
+};
+const context = { userId: 'alice', dashboard: { status: 'custom', revision: 'fixture',
+  layout: { ...defaultLayout, tabs: [...defaultLayout.tabs, diabetes] } } };
+
+it.each(widths)('keeps the populated diary editable at %ipx', async width => {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 600 });
   try {
     await routes(page);
@@ -18,31 +34,54 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
       nodes.every(e => e.scrollWidth <= e.clientWidth))).toBe(true);
     const budget = await page.locator('.health-equation').boundingBox();
     const workouts = await page.locator('.health-workouts').boundingBox();
-    expect(await page.locator('.health-exercise-trend__bars span').count()).toBe(30);
-    if (width >= 960) {
+    const grid = await page.locator('.health-dashboard-grid').boundingBox();
+    if (grid.width >= 560 && grid.width < 960) {
+      await page.locator('.health-activity-history .highcharts-point').first().waitFor({ state: 'attached' });
+    } else {
+      expect(await page.locator('.health-exercise-trend__bars span').count()).toBe(30);
+    }
+    if (grid.width >= 960) {
       const box = selector => page.locator(selector).boundingBox();
-      const weight = await box('[data-metric="weight"]');
+      const weight = await box('[data-tile-type="weight"]');
+      async function checkDivider() {
+        const left = await box('[data-metric="weight"]');
+        const handle = await box('.health-trend-divider');
+        const right = await box('.health-workouts');
+        expect(handle.width).toBeGreaterThanOrEqual(44);
+        expect(left.x + left.width).toBeLessThanOrEqual(handle.x + 1);
+        expect(handle.x + handle.width).toBeLessThanOrEqual(right.x + 1);
+      }
+      await checkDivider();
       const deficit = await box('[data-metric="balance"]');
       const dates = await box('.health-weekstrip');
       expect(deficit.x).toBeLessThan(dates.x);
       expect(dates.x).toBeLessThan(budget.x);
       expect(weight.x).toBe(deficit.x);
       expect(Math.abs((weight.x + weight.width) - (dates.x + dates.width))).toBeLessThan(1);
-      expect(Math.abs((await box('.health-trend-main')).y - workouts.y)).toBeLessThan(1);
+      expect(Math.abs((await box('[data-tile-type="weight"]')).y - workouts.y)).toBeLessThan(1);
       const divider = page.getByRole('button', { name: 'Expand exercise' });
       await divider.click();
       await page.locator('.health-activity-history .highcharts-point').first().waitFor({ state: 'attached' });
-      const compact = await box('[data-metric="weight"]');
-      const expanded = await box('.health-workouts');
+      await checkDivider();
+      const compact = await box('[data-tile-type="weight"]');
+      const expanded = await box('[data-tile-type="exercise"]');
       expect(compact.x).toBe(weight.x);
       expect(expanded.width).toBeGreaterThan(compact.width * 1.9);
       expect(expanded.x).toBeLessThan(workouts.x);
       expect(Math.abs(expanded.x - compact.x - compact.width)).toBeLessThan(1);
       expect((await box('.health-workouts')).y).toBe(workouts.y);
       await page.getByRole('button', { name: 'Expand weight' }).press('Enter');
-      expect((await box('[data-metric="weight"]')).width).toBe(weight.width);
+      expect((await box('[data-tile-type="weight"]')).width).toBe(weight.width);
       expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
     } else {
+      expect(await page.locator('.health-trend-divider').count()).toBe(0);
+      if (grid.width >= 768) {
+        const deficit = await page.locator('[data-tile-type="deficit"]').boundingBox();
+        const dates = await page.locator('[data-tile-type="week"]').boundingBox();
+        expect(deficit.y).toBe(dates.y);
+        expect(Math.abs(deficit.width - dates.width)).toBeLessThan(1);
+        expect(budget.y).toBeGreaterThanOrEqual(dates.y + dates.height - 1);
+      }
       expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
     }
     const week = page.locator('.health-weekstrip__days');
@@ -51,7 +90,7 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     expect(await page.getByRole('group', { name: 'Daily allowances' }).isVisible()).toBe(true);
     expect(await page.getByRole('button', { name: /inspect weight/i }).count()).toBe(1);
     const plots = await page.locator('.health-trend-plot').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
-    if (width < 960) expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
+    if (grid.width < 768) expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
     const surplus = week.getByText('−2300', { exact: true });
     await surplus.waitFor();
     expect(await surplus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
@@ -64,79 +103,25 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     const name = page.locator('.health-row-name').first();
     expect((await name.boundingBox()).width).toBeGreaterThan(100);
     expect(await name.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+
+    const goals = page.getByRole('button', { name: 'Expand goals' });
+    await goals.press('Tab');
+    expect(await page.getByRole('button', { name: 'Expand body composition' })
+      .evaluate(node => node === document.activeElement)).toBe(true);
+    await page.locator('main').evaluate(main => { main.scrollTop = main.scrollHeight; });
+    await page.locator('.health-row__menu').last().click({ trial: true });
+    const coach = page.getByRole('button', { name: 'Open Health Coach' });
+    await coach.click();
+    const input = page.locator('.coach-chat__input');
+    await input.fill('A draft question');
+    await input.press('Tab');
+    const send = page.getByRole('button', { name: 'Send message' });
+    await send.click({ trial: true });
+    await page.keyboard.press('Escape');
+    await coach.waitFor();
+    await expect.poll(() => coach.evaluate(node => node === document.activeElement)).toBe(true);
   } finally { await page.close(); }
 });
-
-// Bundle the actual lazy routes without starting a dev server or touching a real account.
-async function buildHealthFixture() {
-  const { build } = await import('vite');
-  const { resolve } = await import('node:path');
-  const root = resolve('frontend');
-  const entry = resolve(root, 'health-fixture.jsx');
-  const app = resolve('__app_modules/wellness/health/browser/HealthApp.jsx');
-  const { output } = await build({
-    root, configFile: false, logLevel: 'error', publicDir: false,
-    resolve: {
-      alias: { '@': resolve(root, 'src'), '@shared-contracts': resolve('shared/contracts'),
-        '@shared-interaction': resolve('shared/interaction'), '@shared-music': resolve('shared/music') },
-      dedupe: Object.keys((await import('../../../../../frontend/package.json')).default.dependencies),
-    },
-    define: { 'process.env.NODE_ENV': '"production"' },
-    esbuild: { jsxDev: false, jsx: 'automatic' },
-    plugins: [{ name: 'fixture', resolveId: id => id === entry ? entry : null,
-      load: id => id === entry ? `
-        import { createRoot } from 'react-dom/client';
-        import { BrowserRouter, Routes, Route } from 'react-router-dom';
-        import HealthApp from '${app}';
-        createRoot(document.getElementById('root')).render(
-          <BrowserRouter><Routes><Route path='/health/*' element={<HealthApp/>}/></Routes></BrowserRouter>);
-      ` : null }],
-    build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: entry } },
-  });
-  const js = output.find(file => file.isEntry).fileName;
-  const css = output.find(file => file.fileName.endsWith('.css')).fileName;
-  const today = '2026-12-26';
-  const budget = { date: today, budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 2000,
-    food: 1450, exercise: 300, exerciseMinutes: 35, sessions: [{ title: "Morning run", minutes: 35, calories: 300 }], complete: true, loggingStatus: 'logged', zone: 'in-range' };
-  const items = Array.from({ length: 8 }, (_, i) => ({
-    uuid: String(i + 1), date: today, kind: 'item', amount: 1, unit: 'serving', status: 'accepted',
-    mealTime: ['morning', 'afternoon', 'evening', 'night'][Math.floor(i / 2)],
-    name: i ? 'Red grapes' : 'Toasted whole-grain sourdough with avocado and roasted tomatoes',
-    calories: i < 2 ? 182 : 181, version: 1,
-  }));
-  return async (page, hold) => {
-    page.setDefaultTimeout(5000);
-    await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
-    await page.route('**/*', route => {
-      const path = new URL(route.request().url()).pathname;
-      const asset = output.find(file => '/' + file.fileName === path);
-      if (asset) return route.fulfill(asset.type === 'chunk'
-        ? { contentType: 'text/javascript', body: asset.code }
-        : { contentType: 'text/css', body: asset.source });
-      if (path === '/health/') return route.fulfill({ contentType: 'text/html',
-        body: `<!doctype html><link rel='stylesheet' href='/${css}'><div id='root'></div><script type='module' src='/${js}'></script>` });
-      if (path.endsWith('/nutrition/input')) return route.fulfill({ status: 400, json: { error: 'Fixture failure' } });
-      const data = {
-        cleanup: { settings: { enabled: false }, runs: [], questions: [] },
-        context: { userId: 'fixture' }, day: { items, budget, dayStatus: { today, minCalories: 1200 } },
-        range: { through: today, days: [{ ...budget, date: '2026-12-24', declared: 'done', food: 4600 }, budget] },
-        workouts: { through: today, first: today, archive: [], recent: Array.from({ length: 90 }, (_, i) => ({
-          date: new Date(Date.UTC(2026, 11, i - 63)).toISOString().slice(0, 10), minutes: 35,
-        })) },
-        weight: Array.from({ length: 3 }, (_, i) => ({
-          date: new Date(Date.UTC(2026, 11, 26 - i)).toISOString().slice(0, 10),
-          measurement: i % 2 ? null : 180 + i / 20, lbs_adjusted_average: 180 + i / 20, water_weight: 2,
-        })),
-        suggest: { items: items.map(item => ({ id: item.uuid, name: item.name, nutrients: { calories: item.calories } })) },
-        observations: { observations: [] }, dashboard: { today: { coaching: [] } },
-      };
-      const reply = () => route.fulfill({ json: data[path.split('/').at(-1)] || {} });
-      return hold && /\/(weight|range)$/.test(path) ? hold.then(reply) : reply();
-    });
-    await page.goto('https://fixture.invalid/health/');
-    await page.locator('.health-row-name').first().waitFor({ timeout: 12000 });
-  };
-}
 
 it.each([320, 1440])('opens a bounded month with signed results at %ipx', async width => {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 320 });
@@ -237,7 +222,7 @@ it.each([320, 390])('aligns resolution captions with long archive bands at %ipx'
   try {
     await routes(page);
     await page.route('**/range?view=timeline', r => r.fulfill({ json: longArchive }));
-    await page.getByText('Progress', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Inspect deficit' }).first().click();
     await page.getByText('Inspect 2011', { exact: true }).waitFor({ state: 'attached' });
     const bands = await page.locator('.history-bands span').evaluateAll(nodes => {
       const rects = document.querySelectorAll('[role=slider] svg > rect');
@@ -259,7 +244,7 @@ it('returns from an older log to the same week within a selected year', async ()
   try {
     await routes(page);
     await page.route('**/range?view=timeline', r => r.fulfill({ json: longArchive }));
-    await page.getByText('Progress', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Inspect deficit' }).first().click();
     const slider = page.getByRole('slider', { name: 'History period' });
     await page.getByText('Inspect 2011', { exact: true }).waitFor({ state: 'attached' });
     await slider.press('Home');
@@ -305,7 +290,7 @@ it('hides retained totals until a collapsed diary edit reaches the archive', asy
 });
 
 
-it.each([390, 1680])('holds the diary in place and shares page margins through hydration at %ipx', async width => {
+it.each(widths)('holds the diary in place and shares page margins through hydration at %ipx', async width => {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   let release;
   const hold = new Promise(resolve => { release = resolve; });
@@ -314,30 +299,37 @@ it.each([390, 1680])('holds the diary in place and shares page margins through h
     if (request.url().includes('/budget/range?')) reads.push(request.url());
   });
   try {
-    await routes(page, hold);
+    await routes(page, hold, { context });
     const position = async selector => page.locator(selector).first().boundingBox();
     const before = await position('.health-day-input__row');
     release();
-    await page.locator('.health-diary-overview .highcharts-area').waitFor();
+    await page.locator('.health-today .highcharts-area').waitFor();
     const after = await position('.health-day-input__row');
     expect(Math.abs(before.y - after.y)).toBeLessThanOrEqual(1);
     expect(reads).toHaveLength(1);
     const diary = await position('.health-today');
-    if (width >= 1680) {
+    expect(diary.width).toBeLessThanOrEqual(1360);
+    if (width >= 1440) {
       const logo = await position('.health-wordmark');
       const settings = await position('[aria-label="Health settings"]');
       expect(diary.width).toBe(1360);
       expect(Math.abs(logo.x - diary.x)).toBeLessThan(1);
       expect(Math.abs(settings.x + settings.width - diary.x - diary.width)).toBeLessThan(1);
     }
-    await page.getByText('Progress', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Inspect deficit' }).first().click();
     await page.locator('[role=slider]').first().waitFor();
-    const progress = await position('.health-progress');
+    const progress = await position('[aria-label="Daily calorie balance"]');
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(900);
     expect(progress.width).toBe(diary.width);
     expect(progress.x).toBe(diary.x);
     expect(reads).toHaveLength(2);
     expect(reads[1]).toContain('view=timeline');
+    await page.getByRole('button', { name: 'Close history' }).click();
+    await page.locator('.ds-chrome__tab').getByText('Diabetes').click();
+    await page.locator('.health-medical-trend').first().waitFor();
+    expect(await page.locator('.health-medical-trend').count()).toBe(2);
+    expect(await page.locator('.health-dashboard-grid').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Health settings' }).click();
     await page.locator('.health-display-settings').waitFor();
     for (const selector of ['.ds-card:has(.health-display-settings)', '[aria-label="Cleanup settings"]']) {

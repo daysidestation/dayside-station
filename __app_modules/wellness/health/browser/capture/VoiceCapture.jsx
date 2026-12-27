@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useDismissLayer } from '@/lib/ui';
 import { IconTrash } from '@tabler/icons-react';
 import { ActionIcon, Button } from '@mantine/core';
+import { RecordingContext } from './RecordingContext.js';
 import { useCaptureTask } from "./useCaptureTask.js";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 
@@ -35,6 +36,8 @@ const MicIcon = ({ active }) => (
  */
 export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel, labelPrefix, className, onHoldChange, onOrphanedRetry, onError }) {
   const recRef = useRef(null);
+  const session = useContext(RecordingContext);
+  const release = () => session?.release(recRef);
   const [recording, setRecording] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
@@ -70,6 +73,7 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
         if (rec.state !== 'inactive') rec.stop();
         rec.stream?.getTracks().forEach(track => track.stop());
       }
+      release();
       holdCallback.current?.(false);
       if (orphan.current) {
         logger.info('voice.retry_handoff', { bucket: bucket || undefined });
@@ -96,6 +100,7 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
     recRef.current = null;
     rec.stop();
     rec.stream.getTracks().forEach(track => track.stop());
+    release();
     setRecording(false);
     mic.current?.focus();
   };
@@ -104,6 +109,7 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
   const toggle = async () => {
     if (recording) { if (recRef.current?.state !== 'inactive') recRef.current?.stop(); return; }
     if (!active || acquiring.current || pending || task.pending) return;
+    if (session && !session.claim(recRef, bucket ? 'mealLog' : 'dayInput')) return;
     acquiring.current = true; setAcquiringMic(true); setError(null);
     let stream;
     try {
@@ -113,11 +119,13 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
       const chunks = [];
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onerror = () => {
+        release();
         rec.onstop = null;
         stream.getTracks().forEach(track => track.stop());
         if (live.current) { setRecording(false); setError('Recording interrupted. Check microphone permission.'); }
       };
       rec.onstop = () => {
+        release();
         stream.getTracks().forEach((t) => t.stop());
         if (live.current) setRecording(false);
         const reader = new FileReader();
@@ -142,7 +150,11 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
       stream?.getTracks().forEach(track => track.stop());
       if (live.current) setError('Microphone unavailable. Check permission or type your food.');
       logger.warn('voice.mic_unavailable', { error: err?.message });
-    } finally { acquiring.current = false; if (live.current) setAcquiringMic(false); }
+    } finally {
+      if (recRef.current?.state !== 'recording') release();
+      acquiring.current = false;
+      if (live.current) setAcquiringMic(false);
+    }
   };
 
   const idleLabel = labelPrefix
@@ -151,7 +163,7 @@ export function VoiceCapture({ active = true, onCapture, busy, bucket, mealLabel
   const activeLabel = mealLabel ? `Stop recording — ${mealLabel}` : 'Stop recording';
 
   return (
-    <><ActionIcon ref={mic} type="button" aria-label={recording ? activeLabel : idleLabel} loading={pending || task.pending}
+    <><ActionIcon ref={mic} disabled={session?.busy && !recording && !acquiringMic} type="button" aria-label={recording ? activeLabel : idleLabel} loading={pending || task.pending}
       className={className || (mealLabel ? 'health-meal__capture-btn' : undefined)}
       color={recording ? 'red' : undefined} onClick={toggle}>
       <MicIcon active={recording} />

@@ -1,0 +1,24 @@
+.row-divider {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  color: var(--health-label);
+
+  span {
+    padding: 0.2rem;
+    border-radius: 4px;
+    background: var(--health-header);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: -2px;
+  }
+}

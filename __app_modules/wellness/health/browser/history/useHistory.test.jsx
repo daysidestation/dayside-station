@@ -103,3 +103,17 @@ it('starts a new archive read at midnight even when yesterday is still pending',
   await act(async () => pending[0]({ through: props.today }));
   expect(result.current.timeline.data.through).toBe('2024-03-02');
 });
+
+it('only reads the shared ranges and archives required by visible tiles', async () => {
+  const date = '2026-12-26';
+  const options = { active: true, expanded: false, today: date, asOf: date, week: '2026-12-27' };
+  const { rerender } = renderHook(useHistory, { initialProps: { ...options, needs: {} } });
+  expect(api).not.toHaveBeenCalled();
+  rerender({ ...options, needs: { recent: true } });
+  await waitFor(() => expect(calls('api/v1/health/budget/range?from=2026-11-22&to=2026-12-26')).toBe(1));
+  expect(api).toHaveBeenCalledTimes(1);
+  rerender({ ...options, needs: { weight: true, exerciseArchive: true } });
+  await waitFor(() => expect(calls('api/v1/health/workouts?view=timeline&through=2026-12-26')).toBe(1));
+  expect(calls('api/v1/health/weight?view=timeline&through=2026-12-26')).toBe(1);
+  expect(api).toHaveBeenCalledTimes(3);
+});

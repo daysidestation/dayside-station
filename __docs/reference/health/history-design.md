@@ -1,6 +1,31 @@
 # Health history layout decision
 
-At 960px and up, Today has three equal columns for deficit, week and nutrition. The week aligns protein and exercise with each date. Its protein average includes food days with protein data. A separate row keeps Weight on the left and Exercise on the right. The divider switches their widths between two thirds and one third. Weight starts wide. The wider chart shows compressed history and the day's workouts stay above the exercise chart. On phones, both trend summaries sit beside each other below the week. Keep all seven date targets visible.
+## Personal dashboard
+
+Health reads `data/users/<userId>/health/dashboard.yml` for the signed-in user. An absent file or the entire document `{version: 1, useDefault: true}` follows the bundled [Today and Medical layout](../../../__app_modules/wellness/health/browser/dashboard/default.yml) as it changes. Invalid or unreadable files show a warning in Settings. Health uses the default and preserves the original. Check the version, IDs, tile options and row references or restore read access before saving again. Layout choices never grant access to records.
+
+To add Diabetes, copy the bundled layout and uncomment its final tab. This shorter standalone example starts on a glucose chart and filtered readings list.
+
+```yaml
+version: 1
+home: diabetes
+coach: { placement: bottom-right }
+tabs:
+  - id: diabetes
+    label: Diabetes
+    tiles:
+      glucose: { type: medicalTrend, metric: glucose, unit: mg/dL, days: 30 }
+      log: { type: medicalReadings, metrics: [glucose, a1c] }
+    rows:
+      - tiles: [glucose]
+      - tiles: [log]
+```
+
+Keep tab IDs stable when changing labels. Each tab lists every local tile ID exactly once in `rows` and once in `phone` if supplied. Without `phone`, narrow screens stack tiles in reading order. A row can contain up to three tiles. Omit `widths` for equal sizes. Compatible pairs can use `widths: [2, 1]` with `swapWidths: true` to switch emphasis while retaining keyboard order.
+
+Home opens at `/health`. Other tabs use `/health/t/<id>`. Old links retain date and week parameters. `/health/medical` opens the first readings tab, `/health/progress` opens balance history or inspects Deficit, and `/health/coach` opens Coach at home. Missing tools open in a built-in detail with a return action. Capture links still reach a diary when the log is omitted. Settings and Auditor remain at `/health/settings` and `/health/auditor`.
+
+With 960px of available width, Today has three equal columns for deficit, week and nutrition. The week aligns protein and exercise with each date. Its protein average includes food days with protein data. A separate row keeps Weight on the left and Exercise on the right. The divider switches their widths between two thirds and one third. Weight starts wide. The wider chart shows compressed history and the day's workouts stay above the exercise chart. At 768–959px the first row splits after the week and the unequal pair stacks. On phones, Weight and Deficit sit beside each other below the week. Keep all seven date targets visible.
 
 ## Weight history on Today
 
@@ -14,7 +39,7 @@ The wide chart appends a 30-day projection at the daily scale. The dashed line s
 
 ## Exercise history on Today
 
-Only selecting Exercise requests `GET /api/v1/health/workouts?view=timeline&through=YYYY-MM-DD`. The leading activity feed supplies logged minutes. Prefer ISO dates when deduplicating repeated activity IDs. Older bars show minutes logged divided by calendar days in the period. Empty periods stay blank. The latest 90 bars show daily minutes. A blank day means there is no recorded duration. The 30-day summary under workouts in Weight mode continues to use the daily budget feed.
+The wide Exercise chart requests `GET /api/v1/health/workouts?view=timeline&through=YYYY-MM-DD` when history is enabled. This includes a stacked full-width tile with at least 560px available. The leading activity feed supplies logged minutes. Prefer ISO dates when deduplicating repeated activity IDs. Older bars show minutes logged divided by calendar days in the period. Empty periods stay blank. The latest 90 bars show daily minutes. A blank day means there is no recorded duration. The 30-day summary under workouts in Weight mode continues to use the daily budget feed.
 
 ## Synthetic prototype measurements
 
@@ -45,7 +70,7 @@ The private response contains `through` and ascending `days`. Each recorded day 
 
 Food includes active and archived entries. The first dated food, closure or weight bounds the workout lookup. Weight-only dates stay in the independently authorized `/api/v1/health/weight` response. The browser aligns both histories by date.
 
-## Routed browser acceptance
+## Routed browser baseline before configurable tabs
 
 The routed Health app uses the same synthetic 8- and 40-food diaries as the prototype. The test adapter supplies 15 years of weight and budget history and a failed food submission without contacting a server. The tracked Chromium test bundles HealthApp in memory and uses a shorter, deterministic history. Run it with the EquationStrip geometry suite and a 90-second hook timeout.
 
@@ -70,7 +95,7 @@ The Health pack in `frontend/src/lib/theme/packs.mjs` owns the palette. The shar
 
 | Decision | Implementation | Check |
 | --- | --- | --- |
-| Keep Today and Progress aligned | One centered 1360px column and a stable scrollbar gutter | Check both edges at 390 and 1680px with classic scrollbars |
+| Keep Today, inline history and Settings aligned | One centered 1360px column and a stable scrollbar gutter | Check both edges at 390 and 1920px with classic scrollbars |
 | Separate numbers, labels and context | High emphasis for results, medium for labels, low for metadata. Soft separators differ from input edges. | Check both themes and the contrast between text roles |
 | Pair calories with exercise | At 960px and above, put the 30-day deficit and week selector over the wide weight chart on the left. Stack the calorie ruler and exercise in the right third. Below 960px stack the budget below the overview. Below 768px keep whole-day entry ahead of exercise. | Check the split, rest days and the 390px tab bar clearance |
 | Preserve the weight chart | Use the shared Highcharts weight options for 12 weeks through the selected date. Show adjusted average as an area, measured weights as diamonds, and weight less recorded water as a hairline. | Test units, calendar ticks, missing measurements and missing water independently. Inspect the rendered chart alongside Weight.jsx |
@@ -88,3 +113,15 @@ Opening Weight on Today requests `GET /api/v1/health/weight?view=history&through
 ## Page surfaces
 
 Center Health content and header controls on the same 1360px maximum width. Keep the header background full bleed. Use one shared panel tone and thin internal rules across the overview, with separate outer margins and a quieter log surface. Resolve all surfaces from the active theme.
+
+## Edit the dashboard
+
+Open **Health settings → Edit dashboard**. The miniature uses placeholders. Changes stay in a draft until **Save**. Select a tab to rename it, reorder it or make it Home. Each tab needs a tile before you can save. A tab containing Day input or Meal log cannot be duplicated because each of these tools can appear only once.
+
+Drag a tile by its handle to a tab, a gap or a row boundary. Drop on a compatible tile to exchange places. On touchscreens, hold the handle briefly before dragging and scroll from outside the handle. Press Escape to cancel a drag. You can also select a tile and choose **Destination tab** and **Position**, or use **Insert at position** in the gallery.
+
+Use **Desktop** to set the starting widths, even on a phone. Drag the divider, use its arrow keys or choose a ratio in tile settings. **Enable flip** requires an unequal split where either tile can take the smaller share. **Preview flip** leaves the starting ratio intact. **Phone** changes the arrangement while sharing tile settings with Desktop. **Restore automatic phone layout** stacks tiles in desktop order.
+
+**Undo** and **Redo** apply to the whole draft. **Cancel** discards it. Confirming **Reset to defaults** replaces the draft and remains undoable until Save. Saving that reset follows future changes to the built-in layout. Saving rewrites the personal YAML file and may remove comments. An unreadable or invalid file, or a server without layout support, leaves the built-in layout read-only.
+
+If a write fails, keep editing and use **Retry**. If another window saved first, your draft stays open. Note any changes you want to keep before confirming **Reload**, which replaces the draft with the latest saved layout. Reapply those changes and save again. The server checks revisions for local saves. External file synchronization can still change the file between that check and the write.

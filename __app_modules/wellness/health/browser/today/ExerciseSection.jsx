@@ -86,11 +86,11 @@ function ExerciseRow({ workout, linked }) {
 
 const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-function ExerciseTrend({ date, recent, minutes }) {
+export function ExerciseTrend({ date, recent, minutes }) {
   const days = Array.from({ length: 30 }, (_, i) => {
     const iso = addCalendarDays(date, i - 29);
     // A fresh day can arrive ahead of the cached month.
-    const value = i === 29 ? minutes : recent.byDate.get(iso)?.exerciseMinutes;
+    const value = i === 29 && minutes !== undefined ? minutes : recent.byDate.get(iso)?.exerciseMinutes;
     return { iso, value };
   });
   const known = days.filter(day => day.value != null);

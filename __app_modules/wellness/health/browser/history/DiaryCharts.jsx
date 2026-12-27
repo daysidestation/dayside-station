@@ -48,6 +48,7 @@ export default function DiaryChart({ rows, unit, archive, projection, zoomRecent
     const week = 7 * 86400000;
     const ticks = [];
     for (let t = last - 2 * 86400000; t > first + week * .6; t -= week) ticks.unshift(t);
+    if (!ticks.length) ticks.push(first, last);
     return {
       ...base, accessibility: { enabled: false },
       chart: { ...base.chart, height: null, animation: false, spacing: [unit && (archive.length || projection) ? 22 : 6, 1, 1, 4], style: { fontFamily: 'inherit' } },
@@ -70,7 +71,7 @@ export default function DiaryChart({ rows, unit, archive, projection, zoomRecent
       responsive: unit ? base.responsive : { rules: [{
         condition: { maxWidth: 260 },
         chartOptions: {
-          xAxis: { tickPositions: [ticks[1], ticks.at(-1)], labels: { rotation: 0, style: { fontSize: '10px' } } },
+          xAxis: { tickPositions: ticks.length > 2 ? [ticks[1], ticks.at(-1)] : ticks, labels: { rotation: 0, style: { fontSize: '10px' } } },
           yAxis: { labels: { style: { width: '48px', fontSize: '10px', textOverflow: 'none' } },
             tickPixelInterval: 32, ...(unit && { tickInterval: Math.ceil((base.yAxis.max - base.yAxis.min) / 3) }) },
         },

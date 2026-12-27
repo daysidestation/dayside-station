@@ -35,7 +35,7 @@ test.beforeAll(async () => {
       import { BrowserRouter } from 'react-router-dom'
       import Share from './src/composition/share.jsx'
       localStorage.setItem('auth_token', 'synthetic')
-      if (location.pathname.startsWith('/share')) createRoot(document.getElementById('app')).render(<BrowserRouter><Share takeEntry={takeShareEntry} /></BrowserRouter>)
+      if (location.pathname === '/share') createRoot(document.getElementById('app')).render(<BrowserRouter><Share takeEntry={takeShareEntry} /></BrowserRouter>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -305,8 +305,10 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await expect(async () => expect((await heights())[0]).toBeGreaterThan(before)).toPass({ timeout: 15_000 })
     await popout.screenshot({ path: info.outputPath('popout.png') })
     // Screen sharing gets a window of its own, because this one closes at the first press elsewhere.
-    const [own] = await Promise.all([context.waitForEvent('page'), inside.getByRole('button', { name: 'Share your screen instead' }).click()])
-    await expect.poll(() => own.url()).toBe(origin + '/share/screen')
+    const [own] = await Promise.all([context.waitForEvent('page'), inside.getByRole('button', { name: 'Share your screen' }).click()])
+    // Once its scripts have run: the share page's own entry script must leave this address alone.
+    await own.waitForLoadState('load')
+    expect(own.url()).toBe(origin + '/share/screen')
     await own.close()
 
     // A station that moved forwards from its old address: one press takes the new one, and what was shared comes along.

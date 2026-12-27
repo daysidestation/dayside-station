@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Autocomplete, Button, Group, NumberInput, Stack, TextInput } from '@mantine/core';
 import { SubmitButton, Sheet, LoadingState, ErrorState, EmptyState, StateMessage, useRetryRegion, useSheetSubmission } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
@@ -21,7 +21,7 @@ const canonicalMetric = (value) => {
   const input = value.trim();
   return METRIC_KEYS_BY_INPUT.get(input.toLowerCase()) || input;
 };
-const labelFor = (metric) => MEDICAL_METRICS[metric]?.label || metric;
+const labelFor = (metric) => Object.hasOwn(MEDICAL_METRICS, metric) ? MEDICAL_METRICS[metric].label : metric;
 const isFiniteNumber = value => typeof value === 'number' && Number.isFinite(value);
 const formatValue = (r) => (r?.value2 != null ? `${r.value}/${r.value2}` : r?.value ?? '—');
 const readingDescription = (metric, reading) => {
@@ -31,16 +31,21 @@ const readingDescription = (metric, reading) => {
 const emptyForm = () => ({ metric: '', value: '', value2: '', unit: '', date: localTodayISO(), note: '' });
 
 /** Grouped medical readings (BP, labs, vitals) — manual entry, no interpretation. */
-export function MedicalView() {
-  const med = useApiResource(medicalPath, { label: 'medical', logger });
-  const { regionProps, focus, retry } = useRetryRegion(med.reload, med.loading);
+const MedicalContext = createContext(null);
+
+export function useMedicalReadings() {
+  return useContext(MedicalContext);
+}
+
+export function MedicalTilesProvider({ enabled, children }) {
+  const med = useApiResource(medicalPath, { enabled, label: 'medical', logger, dedupe: false });
   const [open, setOpen] = useState(false);
   const [removeError, setRemoveError] = useState(null);
   const { pending: removing, run: runRemoval } = useKeyedSubmission();
 
   const openAdd = () => { setRemoveError(null); setOpen(true); };
 
-  const remove = (id, metric, description) => {
+  const remove = (id, metric, description, focus) => {
     if (removing.has(id) || !window.confirm(`Delete ${description}?`)) return;
     focus();
     setRemoveError(null);
@@ -56,12 +61,30 @@ export function MedicalView() {
     });
   };
 
-  const metrics = med.data?.metrics || [];
+  return (
+    <MedicalContext.Provider value={{ med, open, openAdd, remove, removing, removeError, setRemoveError }}>
+      {children}
+      {open && <MedicalReadingSheet onClose={() => setOpen(false)} />}
+    </MedicalContext.Provider>
+  );
+}
+
+export function MedicalView({ metrics: filter, title = 'Medical readings' }) {
+  const shared = useMedicalReadings();
+  const list = <MedicalList filter={filter} title={title} />;
+  return shared ? list : <MedicalTilesProvider enabled>{list}</MedicalTilesProvider>;
+}
+
+function MedicalList({ filter, title }) {
+  const { med, open, openAdd, remove, removing, removeError, setRemoveError } = useMedicalReadings();
+  const { regionProps, focus, retry } = useRetryRegion(med.reload, med.loading);
+  const groups = med.data?.metrics || [];
+  const metrics = filter ? groups.filter(group => filter.includes(group.metric)) : groups;
 
   return (
-    <section className="health-medical" aria-label="Medical readings" {...regionProps}>
+    <section className="health-medical" aria-label={title} {...regionProps}>
       {metrics.length ? <Group justify="space-between">
-        <h2>Medical readings</h2>
+        <h2>{title}</h2>
         <Button onClick={openAdd}>Add reading</Button>
       </Group> : null}
 
@@ -73,7 +96,7 @@ export function MedicalView() {
         </StateMessage>
       ) : null}
       {!med.loading && !unavailableError(med) && !metrics.length ? (
-        <EmptyState title="No medical readings yet"
+        <EmptyState title={filter ? 'No matching medical readings' : 'No medical readings yet'}
           hint="Add a blood pressure, glucose, or lab reading to start tracking."
           action={{ label: 'Add reading', onClick: openAdd }} />
       ) : null}
@@ -82,7 +105,7 @@ export function MedicalView() {
           <h3>{labelFor(group.metric)}</h3>
           <Stack gap={4} mt="sm">
             {group.readings.map((r) => {
-              const description = readingDescription(group.metric, r);
+              const description = readingDescription(group.metric, { ...r, unit: r.unit ?? group.unit });
               const latest = r.id === group.latest?.id;
               return (
                 <div key={r.id} className="health-medical__row">
@@ -98,7 +121,7 @@ export function MedicalView() {
                     color="red"
                     aria-label={`Delete ${description}`}
                     disabled={removing.has(r.id)}
-                    onClick={() => remove(r.id, group.metric, description)}
+                    onClick={() => remove(r.id, group.metric, description, focus)}
                   >Delete</Button>
                 </div>
               );
@@ -107,7 +130,6 @@ export function MedicalView() {
         </section>
       )) : null}
 
-      {open && <MedicalReadingSheet onClose={() => setOpen(false)} />}
     </section>
   );
 }

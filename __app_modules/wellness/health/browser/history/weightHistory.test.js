@@ -99,3 +99,31 @@ it('uses a single scale when no reliable join exists or the recent range is wide
     expect(Array.isArray(weightHistoryOptions(data, archive, 'lb', {}, null, true).yAxis)).toBe(false);
   }
 });
+
+it('places round historical and whole recent ticks around the true fractional join', () => {
+  const daily = rows.map((r,i) => ({ ...r, avg: i ? 173.6 : 171.9 }))
+  const {yAxis, series} = weightHistoryOptions(daily, archive, 'lb', {}, null, true)
+  const [recent,older] = yAxis
+  for (const axis of yAxis) {
+    expect(axis.tickPositions.every(Number.isInteger)).toBe(true)
+    expect((axis.min + axis.max) / 2).toBeCloseTo(171.9)
+    expect(axis.labels.format).not.toContain('.1f')
+  }
+  expect(older.tickPositions.every(y => y % 5 === 0)).toBe(true)
+  expect(recent.tickPositions.length).toBeGreaterThanOrEqual(4)
+  expect(series[5].data.at(-1)[1]).toBe(171.9)
+})
+
+it('shows a compact trend tooltip and compares consecutive days only', () => {
+  const data = rows.map((r,i) => ({ ...r, avg: [171.9,173.6,173.2,null,172][i] ?? (i===3 ? null : r.avg) }))
+  const {tooltip, series} = weightHistoryOptions(data, archive, 'lb', {}, null, true)
+  const tip = i => tooltip.formatter.call({series:series[0],x:series[0].data[i][0],y:data[i].avg})
+  expect(tip(1)).toContain('Sep 29')
+  expect(tip(1)).toContain('Trend')
+  expect(tip(1)).toContain('173.6 lb')
+  expect(tip(1)).toContain('↑ 1.7')
+  expect(tip(2)).toContain('↓ 0.4')
+  expect(tip(4)).not.toMatch(/[↑↓]/)
+  expect(tip(0)).not.toMatch(/[↑↓]/)
+  expect(tooltip.formatter.call(series[4].data[0])).toContain('152.0–180.0 lb')
+})

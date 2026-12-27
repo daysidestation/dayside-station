@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { medicalSeries } from './medicalSeries.js';
 import { MedicalView } from './MedicalView.jsx';
 
 const apiMock = vi.fn();
@@ -75,4 +76,22 @@ it('identifies the latest reading once with its date and units and offers famili
   fireEvent.click(screen.getByRole('button', { name: 'Add reading' }));
   expect(await screen.findByPlaceholderText(/blood pressure/i)).toBeVisible();
   expect(document.querySelector('.mantine-NumberInput-control')).toBeNull();
+});
+
+it('keeps glucose units separate and BP paired across the inclusive calendar window', () => {
+  const date = '2026-12-26';
+  const groups = [
+    { metric: 'glucose', unit: 'mg/dL', readings: [
+      { date, value: 5.4, unit: 'mmol/L' },
+      { date, value: null },
+      { date: '2026-12-27', value: 99 },
+      { date: '2026-12-19', value: 100 },
+      { date: '2026-12-20', value: 98 },
+    ] },
+    { metric: 'bp', unit: 'mmHg', readings: [{ date, value: 120, value2: 80 }] },
+  ];
+  const glucose = { metric: 'glucose', days: 7 };
+  expect(medicalSeries(groups, { ...glucose, unit: 'mg/dL' }, date)).toEqual([{ date: '2026-12-20', value: 98 }]);
+  expect(medicalSeries(groups, { ...glucose, unit: 'mmol/L' }, date)).toEqual([{ date, value: 5.4 }]);
+  expect(medicalSeries(groups, { metric: 'bp', unit: 'mmHg' }, date)).toEqual([{ date, value: 120, value2: 80 }]);
 });

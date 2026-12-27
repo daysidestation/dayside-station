@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { LayoutEditor } from '../dashboard/editor/LayoutEditor.jsx';
+import { canEditLayout, useLayoutSave } from '../dashboard/editor/useLayoutSave.js';
 import { useNavigate } from 'react-router-dom';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -39,8 +42,49 @@ export function CleanupSettings() {
   </Stack>;
 }
 
-export function HealthSettings() {
-  return <Stack gap="md"><HealthDisplaySettings /><CleanupSettings /></Stack>;
+function DashboardEditor({ owner, server, onDirtyChange, onCancel }) {
+  const { save, reload, pending, error } = useLayoutSave(owner, server);
+  const path = error?.body?.issues?.[0]?.path;
+  const safePath = /^(?:\$|home|version|coach|tabs(?:\[\d{1,2}\](?:\.(?:label|id|tiles|(?:rows|phone)(?:\[\d{1,2}\])?))?)?)$/;
+  return <>
+    <LayoutEditor server={server} onDirtyChange={onDirtyChange} onCancel={onCancel}
+      pending={pending} error={error} onSave={save} onReload={reload} />
+    {error?.reloadFailed && <Text role="alert">Could not reload. Your changes are still here.</Text>}
+    {error?.status === 422 && typeof path === 'string' && safePath.test(path) &&
+      <Text role="alert">Check the layout at {path}.</Text>}
+  </>;
+}
+
+function AccountSettings({ owner, server, onSetupGoals, onDirtyChange, onEditingChange }) {
+  const [editing, setEditing] = useState(false);
+  const editable = owner && canEditLayout(server);
+  function toggle(open) {
+    setEditing(open);
+    onEditingChange?.(open);
+    if (!open) onDirtyChange?.(false);
+  }
+  const warning = server?.status === 'invalid' ? 'The saved dashboard layout is invalid.'
+    : server?.status === 'unavailable' ? 'The saved dashboard layout is unavailable.'
+      : 'Dashboard editing is unavailable on this server.';
+  return <Stack gap="md">
+    <SectionCard title="Dashboard layout">
+      {!editable && <Text size="sm">{warning} The default layout is read-only.</Text>}
+      {editing ? <DashboardEditor owner={owner} server={server}
+        onDirtyChange={onDirtyChange} onCancel={() => toggle(false)} />
+        : editable && <Button mih={44} variant="light" onClick={() => toggle(true)}>Edit dashboard</Button>}
+    </SectionCard>
+    {!editing && <>
+      {onSetupGoals && <SectionCard title="Goals">
+        <Button mih={44} variant="light" onClick={onSetupGoals}>Edit goals</Button>
+      </SectionCard>}
+      <HealthDisplaySettings />
+      <CleanupSettings />
+    </>}
+  </Stack>;
+}
+
+export function HealthSettings(props) {
+  return <AccountSettings key={props.owner} {...props} />;
 }
 
 export default HealthSettings;

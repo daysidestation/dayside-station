@@ -9,6 +9,10 @@ function Activity({ date, active }) {
   const query = useApiResource('api/v1/health/workouts?view=timeline&through=' + date, {
     enabled: active, swr: true, freshMs: 30000, label: 'exercise-timeline',
   });
+  return <ActivityHistory date={date} query={query} />;
+}
+
+export function ActivityHistory({ date, query }) {
   const data = query.data?.through === date ? query.data : null;
   if (query.error) return <UnstyledButton onClick={query.reload}>Exercise history unavailable · Retry</UnstyledButton>;
   if (!data) return <span role="status">{query.loading ? 'Loading exercise…' : 'Exercise history unavailable'}</span>;

@@ -18,9 +18,49 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "health", "kind": "data", "projectionId": "health.history.response"}
     http: &route0Http
-      description: "Read the current personal health context, scale density definitions and display units."
+      description: "Read the current personal health context, dashboard, scale density definitions and display units."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}]
-      responses: {"200": {"description": "Read the current personal health context and scale density definitions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "densityLevels": {"type": "array", "items": {"type": "object"}}, "densityRevision": {"type": "string"}, "units": {"type": "object", "properties": {"mass": {"type": "string", "enum": ["lb", "kg"]}}, "required": ["mass"]}}, "required": ["userId", "densityLevels", "densityRevision", "units"]}, "examples": {"sample": {"value": {"userId": "example", "densityLevels": [], "densityRevision": "example", "units": {"mass": "lb"}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      responses:
+        "200":
+          description: Read the current personal health context and dashboard.
+          headers:
+            Cache-Control: {schema: {type: string}, example: "private, no-store"}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, densityLevels, densityRevision, units, dashboard]
+                properties:
+                  userId: {type: string}
+                  densityLevels: {type: array, items: {type: object}}
+                  densityRevision: {type: string}
+                  units: {type: object, properties: {mass: {type: string, enum: [lb, kg]}}, required: [mass]}
+                  dashboard: &dashboardState
+                    type: object
+                    required: [layout, revision, status]
+                    additionalProperties: false
+                    properties:
+                      layout: &dashboardLayout
+                        type: [object, "null"]
+                        required: [version, home, tabs]
+                        additionalProperties: false
+                        properties:
+                          version: {type: integer, const: 1}
+                          home: {type: string}
+                          coach: {type: object}
+                          tabs: {type: array, items: {type: object}, minItems: 1, maxItems: 12}
+                      revision: {type: [string, "null"], pattern: "^(absent|[a-f0-9]{64})$"}
+                      status: {type: string, enum: [custom, default, invalid, unavailable]}
+              examples:
+                sample:
+                  value:
+                    userId: example
+                    densityLevels: []
+                    densityRevision: example
+                    units: {mass: lb}
+                    dashboard: {layout: null, revision: absent, status: default}
+        "401": {description: Current account session required}
+        "403": {description: "Current subject, role, grant or proof refused"}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route0Paths
@@ -32,6 +72,68 @@ operationGroups:
       responses: {"200": {"description": "Read the current personal health context and scale density definitions.", "headers": {"Cache-Control": {"schema": {"type": "string"}, "example": "private, no-store"}}}, "401": {"description": "Session required"}, "403": {"description": "Access refused"}}
   methods: [HEAD]
   paths: *route0Paths
+- defaults:
+    surfaceId: "http.health"
+    channel: "http"
+    variant: ""
+    action: "health.write"
+    access: "protected"
+    registeredDispatch: {"owner": "health", "kind": "command", "effectTarget": "health.write"}
+    http:
+      description: Save a personal dashboard at the expected revision or reset it with a null layout.
+      security: [{"session": []}, {"sessionCookie": []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedRevision, layout]
+              properties:
+                expectedRevision: {type: string, pattern: "^(absent|[a-f0-9]{64})$"}
+                layout: *dashboardLayout
+            examples:
+              sample: {value: {expectedRevision: absent, layout: null}}
+      responses:
+        "200":
+          description: Saved dashboard state.
+          content:
+            application/json:
+              schema: *dashboardState
+              examples:
+                sample: {value: {layout: null, revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", status: default}}
+        "400": &dashboardError
+          description: Dashboard request refused.
+          content:
+            application/json:
+              schema: {type: object, required: [error], properties: {error: {type: string}}}
+              examples:
+                sample: {value: {error: Dashboard request refused}}
+        "401": {description: Current account session required}
+        "403": {description: "Current subject, role, grant or proof refused"}
+        "409": *dashboardError
+        "422":
+          description: Invalid dashboard layout.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, issues]
+                properties:
+                  error: {type: string}
+                  issues:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, code]
+                      properties: {path: {type: string}, code: {type: string}}
+              examples:
+                sample: {value: {error: Invalid dashboard layout, issues: [{path: home, code: invalid_home}]}}
+        "503": *dashboardError
+  methods: [PUT]
+  paths:
+  - {"path": "/api/v1/health/dashboard-layout", "id": "health.dashboard-layout"}
 - defaults: &route2
     surfaceId: "http.health"
     channel: "http"
