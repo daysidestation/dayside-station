@@ -30,7 +30,9 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     expect(await week.evaluate(e => e.scrollWidth <= e.clientWidth && e.clientWidth <= 576)).toBe(true);
     expect(await page.getByRole('group', { name: 'Daily allowances' }).isVisible()).toBe(true);
     expect(await page.getByRole('button', { name: /inspect weight/i }).count()).toBe(1);
-    const surplus = week.getByText('+2300', { exact: true });
+    const plots = await page.locator('.health-trend-plot').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+    expect(Math.abs(plots[0] - plots[1])).toBeLessThan(1);
+    const surplus = week.getByText('−2300', { exact: true });
     await surplus.waitFor();
     expect(await surplus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
     const diary = page.locator('.health-day-input__row');
@@ -111,6 +113,25 @@ async function buildHealthFixture() {
     await page.locator('.health-row-name').first().waitFor({ timeout: 12000 });
   };
 }
+
+it.each([320, 1440])('opens a bounded month with signed results at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 320 });
+  try {
+    await routes(page);
+    const trigger = page.getByRole('button', { name: 'Jump to date' });
+    if (width === 320) await trigger.tap();
+    else await trigger.press('Enter');
+    const month = page.locator('.health-calendar');
+    await month.getByText('−2300', { exact: true }).waitFor();
+    const bounds = await month.boundingBox();
+    expect(bounds.width).toBeLessThanOrEqual(400);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await month.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await month.waitFor({ state: 'hidden' });
+  } finally { await page.close(); }
+});
 
 it('keeps the failure and Retry above fixed tabs and clear of suggestions', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });

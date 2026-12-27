@@ -21,7 +21,17 @@
 .health-day-input { position: relative; margin-block: 0.5rem; }
 .health-day-input__row { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .health-day-input__field { flex: 1 1 0; min-width: 0; }
-.health-day-input__field input { text-overflow: ellipsis; }
+.health-day-input .health-day-input__field {
+  [data-position="left"] { color: var(--ds-accent); }
+  input {
+    text-overflow: ellipsis; border-radius: .5rem; caret-color: var(--ds-accent);
+    color: var(--ds-text-high);
+    background: color-mix(in srgb, var(--ds-accent) 9%, var(--ds-surface));
+    border-color: color-mix(in srgb, var(--ds-accent) 55%, var(--ds-border));
+    &::placeholder { color: var(--ds-text-mid); opacity: 1; }
+    &:focus { border-color: var(--ds-accent); outline: 2px solid color-mix(in srgb, var(--ds-accent) 40%, transparent); }
+  }
+}
 .health-day-input__mic, .health-day-input__send, .health-day-input__move { flex: none; }
 .health-day-input__status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .health-day-input__overlay {
@@ -65,7 +75,7 @@
 // nutrient line together so the composer stays put while the values arrive.
 // Longer labels, extra nutrients and expanded accounting can still grow.
 .health-equation__math[data-ranged] {
-  min-block-size: 10.875rem;
+  min-block-size: 11.25rem;
   align-content: start;
   @media (max-width: 767px) { min-block-size: 13.25rem; }
   @container (max-width: 20rem) { min-block-size: 14.25rem; }

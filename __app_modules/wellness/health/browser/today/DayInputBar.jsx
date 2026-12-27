@@ -1,3 +1,4 @@
+import { IconPencil } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, TextInput } from '@mantine/core';
 import { Sheet } from '../../../../../frontend/src/lib/ui/Sheet.jsx';
@@ -324,7 +325,7 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
 
   return <div ref={root} className="health-day-input">
     <form ref={form} className="health-day-input__row" onSubmit={event => { event.preventDefault(); submitText(); }}>
-      <TextInput ref={field} className="health-day-input__field" aria-label="Log food or change this day" autoComplete="off" enterKeyHint="send"
+      <TextInput leftSection={<IconPencil size={17} aria-hidden="true" />} leftSectionPointerEvents="none" ref={field} className="health-day-input__field" aria-label="Log food or change this day" autoComplete="off" enterKeyHint="send"
         placeholder={busy ? working : 'Log a whole day, or say what to change…'}
         value={text} onChange={event => setText(event.currentTarget.value)} readOnly={Boolean(busy)} />
       {entries.length ? <Button ref={moveButton} size="compact-sm" variant="subtle" className="health-day-input__move" aria-label="Move this day's food" title="Move this day's food"
