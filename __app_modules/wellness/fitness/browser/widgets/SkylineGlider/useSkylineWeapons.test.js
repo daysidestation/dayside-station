@@ -1,7 +1,16 @@
 // @vitest-environment dayside-dom
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, renderHook } from '@testing-library/react';
+import { describePads } from '@/lib/input/standardPads.js';
+import { describedPads } from '../../../../../games/emulator/browser/remoteKeys.mjs';
 import { useSkylineWeapons } from "./useSkylineWeapons.js";
+
+// One invented pad without triggers, as two browsers number it: the kernel's numbers with gaps, and the standard ones.
+const INPUT = [{ match: 'abcd.*0001', gamepad: { x: 'BUTTON_4', y: 'LEFT_TOP_SHOULDER', l: 'LEFT_BOTTOM_SHOULDER', r: 'RIGHT_BOTTOM_SHOULDER', select: 'LEFT_STICK', start: 'RIGHT_STICK' } }];
+const NUMBERINGS = [
+  ['with gaps', 'Some Pad (Vendor: abcd Product: 0001)', '', { a: 0, b: 1, x: 3, y: 4, l: 6, r: 7, select: 10, start: 11 }],
+  ['standard', 'abcd-0001-Some Pad', 'standard', { a: 0, b: 1, x: 2, y: 3, l: 4, r: 5, select: 8, start: 9 }],
+];
 
 describe('useSkylineWeapons', () => {
   it('queues a key press once, ignores auto-repeat, and drains', () => {
@@ -72,5 +81,21 @@ describe('useSkylineWeapons', () => {
     expect(fireEvent.keyUp(button, { key: ' ' })).toBe(false);
     expect(result.current()).toEqual(['laser']);
     button.remove();
+  });
+
+  it.each(NUMBERINGS)('reaches all four weapons on a pad without triggers, numbered %s', (_name, id, mapping, numbers) => {
+    vi.useFakeTimers();
+    describePads(describedPads(INPUT));
+    try {
+      const pad = { index: 0, id, mapping, axes: [0, 0], buttons: [] };
+      const hold = (number) => {
+        pad.buttons = Array.from({ length: 16 }, (_, n) => ({ pressed: n === number, value: Number(n === number) }));
+        act(() => vi.advanceTimersByTime(50));
+      };
+      const { result } = renderHook(() => useSkylineWeapons({ enabled: true, getGamepads: () => [pad] }));
+      const fired = {};
+      for (const [control, number] of Object.entries(numbers)) { hold(null); hold(number); fired[control] = result.current(); }
+      expect(fired).toEqual({ a: ['laser'], b: ['bomb'], x: ['bomb'], y: ['boost'], l: ['missile'], r: ['laser'], select: [], start: [] });
+    } finally { describePads([]); vi.useRealTimers(); }
   });
 });

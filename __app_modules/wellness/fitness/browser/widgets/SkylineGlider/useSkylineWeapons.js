@@ -9,8 +9,8 @@ import { standardPads } from '@/lib/input/standardPads.js';
 // button a rider reaches for.
 
 const TRIGGER_THRESHOLD = 0.5;
-// Standard mapping: A / RT fire the laser; B / X / LT drop a bomb.
-export const WEAPON_BUTTONS = Object.freeze({ laser: [0, 7], bomb: [1, 2, 6], missile: [4], boost: [3] });
+// Standard mapping: A / RB / RT fire the laser, B / X / LT drop a bomb, LB is the missile, Y the boost.
+export const WEAPON_BUTTONS = Object.freeze({ laser: [0, 5, 7], bomb: [1, 2, 6], missile: [4], boost: [3] });
 export const WEAPON_KEYS = Object.freeze({ ' ': 'laser', f: 'laser', F: 'laser', b: 'bomb', B: 'bomb', m:'missile', M:'missile', v:'boost', V:'boost' });
 
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
