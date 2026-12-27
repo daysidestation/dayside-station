@@ -67,6 +67,7 @@ public class ScreenRemoteTest {
         List<Map<String, String>> headers = new ArrayList<>();
         Http transport = new Http() {
             @Override public Reply get(String url) {
+                if (url.contains("/activities")) return new Reply(403, "");   // read as the owner, tested in DeviceActivitiesTest
                 calls.add(url);
                 headers.add(java.util.Collections.emptyMap());
                 return new Reply(200, "{\"devices\": [\"office-tv\"]}");

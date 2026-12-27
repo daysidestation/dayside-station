@@ -119,7 +119,7 @@ function ExerciseTrend({ date, recent, minutes }) {
   </div>;
 }
 
-export function ExerciseSection({ date, sessions, active = true, recent, loading, unavailable }) {
+export function ExerciseSection({ trend, date, sessions, active = true, recent, loading, unavailable }) {
   // One lightweight day index supplies verified links and program artwork.
   // Nutrition's workout ledger remains the authority for calorie credit.
   // Asked again when a new home session reaches the ledger (a workout that
@@ -143,6 +143,6 @@ export function ExerciseSection({ date, sessions, active = true, recent, loading
         || session.segments?.some(segment => String(segment.sessionId) === String(workout.homeSessionId))))} />)}
     </div>
     {details.error ? <UnstyledButton className="health-exercise__retry" onClick={details.reload}>Workout details unavailable · Retry</UnstyledButton> : null}
-    {recent && <ExerciseTrend date={date} recent={recent} minutes={unavailable || loading ? null : minutes} />}
+    {trend ?? (recent && <ExerciseTrend date={date} recent={recent} minutes={unavailable || loading ? null : minutes} />)}
   </section>;
 }

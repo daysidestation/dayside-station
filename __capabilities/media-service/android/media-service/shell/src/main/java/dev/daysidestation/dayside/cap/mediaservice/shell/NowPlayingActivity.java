@@ -6856,7 +6856,7 @@ public class NowPlayingActivity extends Activity {
 
     /** What the target offers (DeviceSurface.controls): its kind, and what home's screen list said of it. */
     private DeviceSurface.Controls zoneControls() {
-        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target), mixAdvertOf(target), capabilitiesOf(target));
+        return DeviceSurface.controls(deviceKind(), powerOf(target), homeVolume(target), mixAdvertOf(target), capabilitiesOf(target)).forDocument(remoteReading);
     }
 
     /** What the screen's command handler said it takes, as home's screen list last said it (kept across opens); null when it said none. */

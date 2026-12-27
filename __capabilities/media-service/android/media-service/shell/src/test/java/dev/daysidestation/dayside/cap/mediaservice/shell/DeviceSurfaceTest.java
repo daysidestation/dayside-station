@@ -494,6 +494,18 @@ public class DeviceSurfaceTest {
         assertEquals("Pan left", DeviceSurface.ringSaid(DeviceSurface.ringPress("left", zoomed, all)));
     }
 
+    @Test public void aDocumentThatSaysWhatCanBeDoneShowsOnlyThoseKeys() throws Exception {
+        DeviceSurface.Reading open = DeviceSurface.Reading.decode(
+                reading("{\"reading\":{\"page\":4,\"actions\":[\"turn\",\"zoom\",\"move\"]}}").encode());
+        DeviceSurface.ReadingKeys keys = screen(null).forDocument(open).reading;
+        assertTrue(keys.turn && keys.zoom);
+        assertFalse(keys.fit || keys.pan || keys.close);
+        assertFalse("never a key the screen does not take", screen("{\"reading\":[\"turn\"]}").forDocument(open).reading.zoom);
+        assertTrue("a document that does not say keeps the screen's own", screen(null).forDocument(reading(READING_SNAP)).reading.close);
+        DeviceSurface.Reading fixed = reading("{\"reading\":{\"page\":4,\"actions\":[\"move\"]}}");
+        assertEquals("nothing to press: no reading face", DeviceSurface.Face.PLAYER, DeviceSurface.face(screen(null).forDocument(fixed), false, fixed));
+    }
+
     @Test public void theFitKeyNamesTheFitItGoesTo() throws Exception {
         DeviceSurface.Reading page = reading(READING_SNAP);
         assertEquals("width", page.nextFit());

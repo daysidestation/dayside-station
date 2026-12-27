@@ -70,4 +70,4 @@ it('the image holds every file its pages take from a device package', () => {
     .filter(([from]) => !excluded.has(from) && !/\.test\.[a-z]+$/.test(from))
     .map(([from, to]) => [from, join(dirname(from), to)]).filter(([, to]) => excluded.has(to))
   expect(missing).toEqual([])
-})
+}, 60_000) // reads every tracked file

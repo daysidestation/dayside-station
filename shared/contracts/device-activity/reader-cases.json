@@ -470,5 +470,466 @@
     ],
     "expectedPrimaryId": "doc",
     "labels": {}
+  },
+  {
+    "name": "every viewer says progress in the same words",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {
+          "id": "film",
+          "schema": "app.running",
+          "version": 1,
+          "label": "film",
+          "primary": false,
+          "payload": {
+            "appId": "film"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "elapsed",
+              "unit": "seconds",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 102.4,
+              "total": 250
+            }
+          ]
+        },
+        {
+          "id": "lecture",
+          "schema": "app.running",
+          "version": 1,
+          "label": "lecture",
+          "primary": false,
+          "payload": {
+            "appId": "lecture"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "elapsed",
+              "unit": "seconds",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 3723
+            }
+          ]
+        },
+        {
+          "id": "spread",
+          "schema": "app.running",
+          "version": 1,
+          "label": "spread",
+          "primary": false,
+          "payload": {
+            "appId": "spread"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "pages",
+              "unit": "pages",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 4,
+              "to": 5,
+              "total": 52
+            }
+          ]
+        },
+        {
+          "id": "page",
+          "schema": "app.running",
+          "version": 1,
+          "label": "page",
+          "primary": false,
+          "payload": {
+            "appId": "page"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "pages",
+              "unit": "pages",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 4,
+              "to": 4,
+              "total": 52
+            }
+          ]
+        },
+        {
+          "id": "photo",
+          "schema": "app.running",
+          "version": 1,
+          "label": "photo",
+          "primary": false,
+          "payload": {
+            "appId": "photo"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "sequence",
+              "unit": "items",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 3,
+              "total": 40,
+              "noun": "photo"
+            }
+          ]
+        },
+        {
+          "id": "bars",
+          "schema": "app.running",
+          "version": 1,
+          "label": "bars",
+          "primary": false,
+          "payload": {
+            "appId": "bars"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "sequence",
+              "unit": "items",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 4,
+              "to": 7,
+              "total": 52,
+              "noun": "measure"
+            }
+          ]
+        },
+        {
+          "id": "list",
+          "schema": "app.running",
+          "version": 1,
+          "label": "list",
+          "primary": false,
+          "payload": {
+            "appId": "list"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "sequence",
+              "unit": "items",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 3,
+              "total": 40
+            }
+          ]
+        },
+        {
+          "id": "chores",
+          "schema": "app.running",
+          "version": 1,
+          "label": "chores",
+          "primary": false,
+          "payload": {
+            "appId": "chores"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "tasks",
+              "unit": "tasks",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 2,
+              "total": 5
+            }
+          ]
+        },
+        {
+          "id": "rings",
+          "schema": "app.running",
+          "version": 1,
+          "label": "rings",
+          "primary": false,
+          "payload": {
+            "appId": "rings"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "goals",
+              "unit": "rings",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 2,
+              "total": 5
+            }
+          ]
+        },
+        {
+          "id": "round",
+          "schema": "app.running",
+          "version": 1,
+          "label": "round",
+          "primary": false,
+          "payload": {
+            "appId": "round"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "rounds",
+              "unit": "rounds",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 2,
+              "total": 5
+            }
+          ]
+        },
+        {
+          "id": "timer",
+          "schema": "app.running",
+          "version": 1,
+          "label": "timer",
+          "primary": false,
+          "payload": {
+            "appId": "timer"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "countdown",
+              "unit": "seconds",
+              "direction": "down",
+              "rate": 0,
+              "advancing": false,
+              "current": 32
+            }
+          ]
+        },
+        {
+          "id": "loop",
+          "schema": "app.running",
+          "version": 1,
+          "label": "loop",
+          "primary": false,
+          "payload": {
+            "appId": "loop"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "continuous",
+              "unit": "none",
+              "direction": "none",
+              "rate": 0,
+              "advancing": false
+            }
+          ]
+        }
+      ]
+    },
+    "expectedIds": [
+      "film",
+      "lecture",
+      "spread",
+      "page",
+      "photo",
+      "bars",
+      "list",
+      "chores",
+      "rings",
+      "round",
+      "timer",
+      "loop"
+    ],
+    "expectedPrimaryId": "bars",
+    "labels": {},
+    "progressWords": {
+      "film": "1:42 of 4:10",
+      "lecture": "1:02:03",
+      "spread": "Pages 4–5 of 52",
+      "page": "Page 4 of 52",
+      "photo": "Photo 3 of 40",
+      "bars": "Measures 4–7 of 52",
+      "list": "3 of 40",
+      "chores": "2 of 5 tasks",
+      "rings": "2 of 5 rings",
+      "round": "Round 2 of 5",
+      "timer": "0:32 left",
+      "loop": ""
+    }
+  },
+  {
+    "name": "reject a range past its total, an unknown noun and a malformed view",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {
+          "id": "a",
+          "schema": "app.running",
+          "version": 1,
+          "label": "a",
+          "primary": false,
+          "payload": {
+            "appId": "a"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "pages",
+              "unit": "pages",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 5,
+              "to": 4
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "schema": "app.running",
+          "version": 1,
+          "label": "b",
+          "primary": false,
+          "payload": {
+            "appId": "b"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "pages",
+              "unit": "pages",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 4,
+              "to": 6,
+              "total": 5
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "schema": "app.running",
+          "version": 1,
+          "label": "c",
+          "primary": false,
+          "payload": {
+            "appId": "c"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "sequence",
+              "unit": "items",
+              "direction": "up",
+              "rate": 0,
+              "advancing": false,
+              "current": 1,
+              "noun": "sheep"
+            }
+          ]
+        },
+        {
+          "id": "d",
+          "schema": "app.running",
+          "version": 1,
+          "label": "d",
+          "primary": false,
+          "payload": {
+            "appId": "d"
+          },
+          "progress": [
+            {
+              "key": "p",
+              "kind": "continuous",
+              "unit": "none",
+              "direction": "none",
+              "rate": 0,
+              "advancing": false,
+              "to": 2
+            }
+          ]
+        },
+        {
+          "id": "e",
+          "schema": "app.running",
+          "version": 1,
+          "label": "e",
+          "primary": false,
+          "payload": {
+            "appId": "e"
+          },
+          "contexts": [
+            {
+              "schema": "view",
+              "version": 1,
+              "payload": {
+                "zoom": 0,
+                "fit": "page",
+                "layout": "single"
+              }
+            }
+          ]
+        },
+        {
+          "id": "f",
+          "schema": "app.running",
+          "version": 1,
+          "label": "f",
+          "primary": false,
+          "payload": {
+            "appId": "f"
+          },
+          "contexts": [
+            {
+              "schema": "view",
+              "version": 1,
+              "payload": {
+                "zoom": 1,
+                "fit": "page"
+              }
+            }
+          ]
+        },
+        {
+          "id": "good",
+          "schema": "app.running",
+          "version": 1,
+          "label": "good",
+          "primary": false,
+          "payload": {
+            "appId": "good"
+          }
+        }
+      ]
+    },
+    "expectedIds": [
+      "good"
+    ],
+    "expectedPrimaryId": "good",
+    "labels": {}
   }
 ]

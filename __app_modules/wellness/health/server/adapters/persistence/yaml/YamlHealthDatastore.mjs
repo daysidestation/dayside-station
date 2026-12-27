@@ -124,6 +124,12 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
     return this.#loadUserFile(userId, 'lifelog/weight');
   }
 
+  async loadWeightReadings(userId) {
+    const current = this.#loadUserFile(userId, 'lifelog/withings');
+    const archive = this.#loadUserFile(userId, 'lifelog/weight-history');
+    return [current, archive].filter(Array.isArray).flat();
+  }
+
   /**
    * What every workout and measurement source holds, in order of trust.
    * A source that fails reads as empty and is logged; it never takes the
