@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { EntityLink, Figure, Figures, PagedRows, Pager, Section, soft } from './EntityPage.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ACCESS_API, MODE_PATH, linkTo } from './accessLinks.js';
 import { COMMON, HEADING, KIND, LOG_NAME, REFUSAL, WARN, WARNING_CLASS, WARNING_CLASS_ORDER, WORD, capital, sinceWords, momentWords } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
-import { useNameOf } from './accessShell.js';
+import { WarningsTold, useNameOf, useNarrowPage } from './accessShell.js';
 
 // What Enforce would refuse, read back from the warning log: on the Overview
 // for the whole house, and on a caller's, an operation's, a permission's, a role's or a group's
@@ -73,6 +73,12 @@ export function Caller({ row }) {
     <span className="access__row-note">{REFUSAL.notRecordedWhich}</span></>;
 }
 
+/** Who asked, in plain words: a name, an id where there is no name, or what is known of somebody the log does not name. */
+function useCallerWords() {
+  const nameOf = useNameOf();
+  return ({ callerKind, callerId }) => (callerId ? nameOf(callerKind, callerId) ?? callerId : REFUSAL.who[callerKind] ?? UNRECORDED[callerKind] ?? REFUSAL.somebody);
+}
+
 function Route({ kind }) {
   if (kind.operationId) return <EntityLink kind="operation" id={kind.operationId} label={kind.route ?? kind.operationId}>{soft(kind.route ?? kind.operationId)}</EntityLink>;
   // The log names no route for live connections and messages it could not place.
@@ -103,15 +109,63 @@ export function KindRow({ kind, show = 'both', until, revision = null, step = tr
   </li>;
 }
 
+/**
+ * A warning on a phone, in three lines: who and how often, on which API, what it needs and how lately. It opens to the
+ * rest, and to the pages it names. The lines hold no links of their own, so the whole of them is one thing to press.
+ */
+function KindLines({ kind, show, until, revision, step, reason }) {
+  const callerWords = useCallerWords();
+  const stale = kind.policyRevision != null && revision != null && kind.policyRevision < revision;
+  const who = show === 'route' ? null : callerWords(kind);
+  const api = show === 'caller' ? null : <span className={kind.route ?? kind.operationId ? 'access__id' : undefined}>{soft(kind.route ?? kind.operationId ?? REFUSAL.liveUnnamed)}</span>;
+  // "Without the permission" is what "needs …" says. Another reason is said in its place, unless it stands above the list.
+  const needs = Boolean(kind.permission) && (!reason || kind.reason === 'not_permitted');
+  const why = needs ? <>{REFUSAL.needs} <span className="access__id">{kind.permission}</span></> : reason ? shortReason(kind.reason) : null;
+  const since = ago(kind.lastSeen, until);
+  const pages = [
+    who && kind.callerId && KIND_OF_CALLER[kind.callerKind] && { kind: kind.callerKind, id: kind.callerId, name: who },
+    api && kind.operationId && { kind: 'operation', id: kind.operationId, name: kind.route ?? kind.operationId },
+    kind.permission && { kind: 'permission', id: kind.permission, name: kind.permission },
+  ].filter(Boolean);
+  return <li><details className="access-warning">
+    <summary>
+      <span className="access-warning__first"><span className="access-warning__name">{who ?? api}</span> <span className="access-warning__count"><Figure count={kind.count} one={REFUSAL.request} /></span></span>
+      {who && api && <span className="access-warning__line">{api}</span>}
+      <span className="access-warning__line">{why}{why && since && ' · '}{since}</span>
+    </summary>
+    <div className="access-warning__rest">
+      {reason && <p>{refusalReason(kind)}</p>}
+      {step && kind.nextStep && <p>{REFUSAL.next(kind.nextStep)}</p>}
+      {kind.permission && !needs && <p>{REFUSAL.needs} <span className="access__id">{kind.permission}</span></p>}
+      {kind.route && !kind.operationId && <p>{capital(REFUSAL.noContract)}</p>}
+      {who && !kind.callerId && <p>{capital(REFUSAL.whoNote[kind.callerKind] ?? REFUSAL.notRecordedWhich)}</p>}
+      {show !== 'route' && kind.roles && <p>{capital(REFUSAL.roles(kind.roles.split(',').join(', ')))}</p>}
+      {show !== 'route' && kind.claimedDevices?.length > 0 && <p>{capital(REFUSAL.claimed(kind.claimedDevices.join(', ')))}</p>}
+      {stale && <p className="access__refusals-stale">{REFUSAL.stale(kind.policyRevision, revision)}</p>}
+      <p className="access-warning__seen">{capital(REFUSAL.first(when(kind.firstSeen)))}, {REFUSAL.last(when(kind.lastSeen))}</p>
+      {pages.length > 0 && <p className="access-warning__pages">{pages.map(page => <Link key={page.kind} to={linkTo(page)} aria-label={`${REFUSAL.open(page.kind)} ${page.name}`}>{REFUSAL.open(page.kind)}</Link>)}</p>}
+    </div>
+  </details></li>;
+}
+
 const textOfKind = kind => `${kind.callerId ?? kind.callerKind} ${kind.route ?? ''} ${kind.operationId ?? ''} ${kind.permission ?? ''} ${shortReason(kind.reason)} ${kind.nextStep ?? ''}`;
 function KindRows({ kinds, show, until, revision, step = true }) {
   // A next step every row shares is said once, above them; a row keeps its own only when the rows differ.
   const steps = [...new Set(kinds.map(kind => kind.nextStep).filter(Boolean))];
   const shared = step && kinds.length > 1 && steps.length === 1 && kinds.every(kind => kind.nextStep);
-  if (shared) return <><p className="access-classes__next">{REFUSAL.next(steps[0])}</p><KindRows kinds={kinds} show={show} until={until} revision={revision} step={false} /></>;
-  return <PagedRows rows={kinds} label={REFUSAL.listed} className="access__rows--refusals" textOf={textOfKind}
-    renderRow={kind => <KindRow key={[kind.callerKind, kind.callerId, kind.roles, kind.operation, kind.method, kind.route, kind.permission, kind.reason].map(String).join(':')}
-      kind={kind} show={show} until={until} revision={revision} step={step} />} />;
+  const box = useRef(null);
+  const narrow = useNarrowPage(box);
+  // So is a reason on a phone, where a row has no column for it. The table of a wide page keeps it in its column.
+  const alike = narrow && kinds.length > 1 && kinds.every(kind => kind.reason === kinds[0].reason && kind.screenArea === kinds[0].screenArea);
+  const keyOf = kind => [kind.callerKind, kind.callerId, kind.roles, kind.operation, kind.method, kind.route, kind.permission, kind.reason].map(String).join(':');
+  const own = step && !shared;
+  return <div ref={box} className="access-kinds">
+    {alike && <p className="access-classes__next">{refusalReason(kinds[0])}</p>}
+    {shared && <p className="access-classes__next">{REFUSAL.next(steps[0])}</p>}
+    <PagedRows rows={kinds} label={REFUSAL.listed} className={narrow ? 'access__rows--lines' : 'access__rows--refusals'} textOf={textOfKind}
+      renderRow={kind => (narrow ? <KindLines key={keyOf(kind)} kind={kind} show={show} until={until} revision={revision} step={own} reason={!alike} />
+        : <KindRow key={keyOf(kind)} kind={kind} show={show} until={until} revision={revision} step={own} />)} />
+  </div>;
 }
 
 /** The newest last-seen among kinds, when every kind of the group is listed; otherwise it is not known here. */
@@ -175,11 +229,10 @@ export function callersOf({ listed, kinds }) {
 /** The first few callers of a class without opening it, each the way to its warnings, then the way to all of them. */
 function TopCallers({ row, share }) {
   const [params] = useSearchParams();
-  const nameOf = useNameOf();
+  const named = useCallerWords();
   const { whole, callers } = callersOf(row);
   if (!callers.length) return null;
   const to = who => { const next = new URLSearchParams(params); next.set('class', row.classification); if (who) next.set('who', who); return { search: `?${next}` }; };
-  const named = caller => (caller.callerId ? nameOf(caller.callerKind, caller.callerId) ?? caller.callerId : REFUSAL.who[caller.callerKind] ?? UNRECORDED[caller.callerKind] ?? REFUSAL.somebody);
   const top = callers.slice(0, TOP).map(caller => ({ ...caller, name: named(caller) }));
   // Two that share a name are told apart by their ids.
   const twice = name => top.filter(caller => caller.name === name).length > 1;
@@ -527,6 +580,11 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
   }, [published]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const report = resource.data;
+  // The header of the page says how many there are, from this same report, and leads here.
+  const tell = useContext(WarningsTold);
+  const [total, requests] = report?.available === false ? [0, 0] : [report?.total ?? 0, report?.refusals ?? 0];
+  useEffect(() => { tell(total > 0 ? { total, requests } : null); }, [tell, total, requests]);
+  useEffect(() => () => tell(null), [tell]);
   // Whose warnings these are. What the log says of itself (`notJudged`) is always the household's: a role's page says so.
   const own = SCOPE[kind];
   const said = own.withScreens && report?.callers?.some(row => row.callerKind === 'screen') ? { ...own, ...own.withScreens } : own;
@@ -540,7 +598,7 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
   // A page that warnings never look at says so in one line and asks the log nothing more of the reader.
   // Where no permission is asked for there is nothing for Enforce to refuse, and no part to say so.
   if (quiet) return null;
-  return <Section title={HEADING.warnings} tail={said.from} count={report?.total || null}
+  return <Section title={HEADING.warnings} id="warnings" tail={said.from} count={report?.total || null}
     aside={<PeriodSwitch since={since} onSince={setSince} loading={resource.loading && Boolean(report)} />}>
     {saved && <p className="access__refusals-after">{REFUSAL.published(saved.revision, when(saved.at))}</p>}
     {blocked ?? <>

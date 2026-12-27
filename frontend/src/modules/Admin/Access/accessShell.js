@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null });
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
@@ -28,3 +28,27 @@ export function useSettled(value, ms = 250) {
   useEffect(() => { const timer = setTimeout(() => setSettled(value), ms); return () => clearTimeout(timer); }, [value, ms]);
   return settled;
 }
+
+/** Under this width a page of Access gives a warning lines of its own and not a row of a table. */
+const NARROW = 760;
+/**
+ * True when the Access page around `ref` is narrow: the page itself is measured, as the styles do, because a
+ * window with the menu beside the page has less room than its width says. Unmeasured counts as wide.
+ */
+export function useNarrowPage(ref) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const page = ref.current?.closest('.access') ?? ref.current;
+    if (!page) return undefined;
+    const measure = () => { const { width } = page.getBoundingClientRect(); setNarrow(width > 0 && width <= NARROW); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(page);
+    return () => watch.disconnect();
+  }, [ref]);
+  return narrow;
+}
+
+/** What the header of an entity page is told by the page's Warnings part: how many there are, or null. */
+export const WarningsTold = createContext(() => {});

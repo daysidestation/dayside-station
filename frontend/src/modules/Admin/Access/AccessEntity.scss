@@ -14,6 +14,8 @@
   > span + span { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--ds-border); }
 }
 .access-head__summary { margin-top: 10px; max-width: 72ch; font-size: 1rem; color: var(--ds-text-high); }
+.access-head__warnings { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+@container (max-width: 760px) { .access-head__warnings { min-height: 44px; } }
 .access-head__edit { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; flex: none; }
 .access-head__done { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--ds-text-mid); }
 .access-head__fixed { font-size: 0.875rem; color: var(--ds-text-low); }
@@ -141,7 +143,7 @@
     background: linear-gradient(var(--ds-text-low), var(--ds-text-low)) left bottom / var(--share, 0%) 2px no-repeat;
   }
   > summary::-webkit-details-marker { display: none; }
-  > .access__paged, > .access__none, > .access__row-note { margin: 4px 0 14px; }
+  > .access-kinds, > .access__none, > .access__row-note { margin: 4px 0 14px; }
   // It opens: the same arrow as a group of permissions.
   .access-classes__name { display: list-item; margin-left: 18px; list-style: disclosure-closed; }
   &[open] .access-classes__name { list-style: disclosure-open; }

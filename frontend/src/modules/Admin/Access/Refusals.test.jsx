@@ -314,6 +314,66 @@ it('counts who a class is about from what the report lists, and says at least wh
   expect(show(9).slice(1)).toEqual(['Nobody signed inat least 7 requests, 1 API', expect.stringMatching(/at least 6 requests, 1 API$/), 'All 9 warnings']);
 });
 
+/** The page as narrow as a phone leaves it: jsdom lays nothing out, so the width is said. */
+const onPhone = run => {
+  const was = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 358, height: 0, top: 0, left: 0, right: 358, bottom: 0 });
+  try { return run(); } finally { was.mockRestore(); }
+};
+const linesOf = row => [row.querySelector('.access-warning__name'), row.querySelector('.access-warning__count'), ...row.querySelectorAll('.access-warning__line')].map(line => line.textContent);
+
+it('gives a warning three lines on a phone, a reason they share once above them, and the rest behind the tap', () => {
+  setWarningClasses(true);
+  onPhone(() => page(<OperationPage />, 'operation', 'media.queue.get'));
+  expect(warn().querySelector('.access__rows--refusals')).toBeNull();
+  cleanup();
+  onPhone(() => page(<PrincipalPage kind="person" />, 'person', 'teen-one'));
+  const rows = [...warn().querySelectorAll('.access__rows--lines > li')];
+  expect(rows).toHaveLength(2);
+  // On a person's page nobody needs telling who: the API with its count, then what it needs and how lately.
+  expect(linesOf(rows[0])).toEqual([expect.stringMatching(/^[A-Z]+ \/api\/v1\//), expect.stringMatching(/^\d+ requests?$/), expect.stringMatching(/^needs [\w.]+ · .+$/)]);
+  expect(within(warn()).getAllByText(/Signed in, without the permission\./)).toHaveLength(1);
+  // One thing to press: the lines hold no link, and what opens has the first time and the ways on, each a full name for who listens.
+  expect(rows[0].querySelector('details').open).toBe(false);
+  expect(rows[0].querySelector('summary').querySelectorAll('a, button')).toHaveLength(0);
+  expect(rows[0].querySelector('summary').textContent).not.toMatch(/first/i);
+  expect(rows[0].querySelector('.access-warning__seen').textContent).toMatch(/^First .+, last .+$/);
+  const ways = within(rows[0]).getAllByRole('link', { hidden: true });
+  expect(ways.map(way => way.textContent)).toEqual(['Open the API', 'Open the permission']);
+  expect(ways[0].getAttribute('aria-label')).toBe(`Open the API ${linesOf(rows[0])[0]}`);
+});
+
+it('says who, on which API and why on a phone where the warnings differ', () => {
+  const at = '2031-03-12T16:40:00Z';
+  const base = { count: 3, firstSeen: '2031-03-11T10:00:00Z', lastSeen: at };
+  const kinds = [
+    { ...base, callerKind: 'service', callerId: 'scheduler', operationId: 'media.queue.get', route: 'GET /api/v1/media/queue', permission: 'media.queue.read', reason: 'not_on_the_service_list' },
+    { ...base, callerKind: 'anonymous', callerId: null, route: null, permission: null, reason: 'no_permission_for_topic' },
+  ];
+  onPhone(() => page(<PermissionPage />, 'permission', 'media.queue.write', { [REFUSALS]: { ...refusalsFixture({ limit: 500 }), until: '2031-03-12T16:46:00Z', kinds, total: 2, refusals: 6 } }));
+  const rows = [...warn().querySelectorAll('.access__rows--lines > li')];
+  expect(linesOf(rows[0]).slice(1)).toEqual(['3 requests', 'GET /api/v1/media/queue', 'not on its call list · 6 min ago']);
+  expect(rows[0].querySelector('.access-warning__rest').textContent).toMatch(/The list is in code.*needs media\.queue\.read/);
+  expect(linesOf(rows[1])).toEqual(['Nobody signed in', '3 requests', 'Live connections and messages, not named', 'the live topic has no permission · 6 min ago']);
+  expect(within(rows[1]).queryAllByRole('link', { hidden: true })).toHaveLength(0);
+});
+
+it('says under the name of a person and a role how many warnings there are, leading to them, and nothing when there are none', () => {
+  page(<PrincipalPage kind="person" />, 'person', 'teen-one');
+  const jump = screen.getByRole('link', { name: '2 warnings, 16 requests' });
+  expect(jump.closest('header')).toBeTruthy();
+  expect(document.querySelector(jump.getAttribute('href'))).toBe(warn());
+  cleanup();
+  page(<RolePage />, 'role', 'member');
+  expect(document.querySelector('.access-head__warnings').textContent).toMatch(/^\d+ warnings?, [\d,]+ requests?$/);
+  cleanup();
+  page(<PrincipalPage kind="person" />, 'person', 'teen-one', { [REFUSALS]: refusalsUnavailable('log_store_unreachable') });
+  expect(document.querySelector('.access-head__warnings')).toBeNull();
+  cleanup();
+  // A screen's page is short enough to need no such line.
+  page(<PrincipalPage kind="screen" />, 'screen', 'tablet-b');
+  expect(document.querySelector('.access-head__warnings')).toBeNull();
+});
+
 it('falls back to who and which API when the server does not class its warnings, and names the classes on an entity’s page when it does', () => {
   home();
   expect(within(block()).queryByRole('group', { name: 'Warnings by what would stop them' })).toBeNull();

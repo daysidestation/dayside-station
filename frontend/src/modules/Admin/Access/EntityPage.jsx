@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
+import { IconChevronDown } from '@tabler/icons-react';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
-import { ACCESS_STATE, COMMON, HEADING, PROBLEM, TREE, VERB, WORD, quoted } from './words.js';
-import { useNameOf } from './accessShell.js';
+import { ACCESS_STATE, COMMON, HEADING, PROBLEM, REFUSAL, TREE, VERB, WORD, quoted } from './words.js';
+import { WarningsTold, useNameOf } from './accessShell.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import './Access.scss';
@@ -173,10 +174,13 @@ export function EditSlot({ can = false, on = false, onEdit, onCancel, reason = n
  * `head(data, model)` gives `{ name, states, summary, edit }`.
  */
 const MODEL_KEPT_MS = 5500;
+// Pages long enough that their warnings are far below the name: the header says how many there are and leads to them.
+const SAYS_WARNINGS = ['person', 'role'];
 export default function EntityPage({ kind, id, resource, title, head = null, published = null, dock = null, children }) {
   const { data, loading, error, reload } = resource;
   const model = useAccessModel();
   const nameOf = useNameOf();
+  const [warned, setWarned] = useState(null);
   // `published` is the revision an editor on the page just saved: the summary is read again, and once more when the server's copy has caught up.
   useEffect(() => {
     if (published == null) return undefined;
@@ -211,8 +215,9 @@ export default function EntityPage({ kind, id, resource, title, head = null, pub
             {(parts.states ?? []).filter(Boolean).map((state, index) => <span key={index}>{state}</span>)}
           </p>
           {parts.summary && <p className="access-head__summary">{parts.summary}</p>}
+          {warned && SAYS_WARNINGS.includes(kind) && <a className="access-head__warnings" href="#warnings">{REFUSAL.jump(warned.total, warned.requests)}<IconChevronDown size={14} stroke={2} aria-hidden="true" /></a>}
         </header>
-        {children(data, model.data)}
+        <WarningsTold.Provider value={setWarned}>{children(data, model.data)}</WarningsTold.Provider>
         {dock}
       </div>}
   </div>;

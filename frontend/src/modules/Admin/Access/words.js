@@ -854,6 +854,8 @@ export const REFUSAL = {
   whoOfKind: (name, kind) => `${name} (${kind})`,
   liveUnnamed: 'Live connections and messages, not named', noContract: 'no contract names it',
   roles: roles => `roles ${roles}`, claimed: names => `claimed the name ${names}`,
+  open: kind => `Open the ${kind === 'operation' ? KIND.operation.one : KIND[kind].one.toLowerCase()}`,
+  jump: (total, requests) => `${counted(total, 'warning')}, ${counted(requests, 'request')}`,
   next: step => `Next: ${step}`, needs: 'needs',
   stale: (was, now) => `Last checked against revision ${was}. The policy is now revision ${now}.`,
   first: at => `first ${at}`, last: (at, since) => `last ${at}${since ? ` (${since})` : ''}`, lastSeen: since => `, last ${since}`,
