@@ -10,8 +10,9 @@ const known = value => (CHOICES.includes(value) ? value : 'off');
 
 /** The other screen's report is this old at most; past it nobody knows what is on. */
 export const STALE_MS = 15_000;
-/** Between two items a report is empty for some seconds. */
+/** Between two items a player's report is empty for some seconds. Anything else that is gone was closed. */
 export const HOLD_MS = 10_000;
+export const CLOSED_MS = 1500;
 /** Something paused this long gives a dark screen back to its own page. */
 export const PAUSE_MS = 30_000;
 
@@ -63,7 +64,7 @@ export function createCompanionTracker() {
     if (!activity) {
       if (held === OWN) return OWN;
       emptySince ??= now;
-      return now - emptySince < HOLD_MS ? held : settle(OWN);
+      return now - emptySince < (held.activity?.item ? HOLD_MS : CLOSED_MS) ? held : settle(OWN);
     }
     const key = `${activity.id}:${activity.item?.queueItemId ?? activity.item?.contentId ?? ''}`;
     if (activity.state !== 'paused') paused = null;

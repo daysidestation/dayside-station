@@ -19,7 +19,7 @@ import { defaultLayout } from '../dashboard/defaultLayout.js';
 
 vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })) }));
 
-const require = createRequire(import.meta.url);
+const require = createRequire(new URL('../../../../../frontend/package.json', import.meta.url));
 const css = readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8') +
   [
     '../../../../../__capabilities/agent-runtime/browser/chat/AgentChatSurface.scss',

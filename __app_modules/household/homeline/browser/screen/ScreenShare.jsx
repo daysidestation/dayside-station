@@ -61,7 +61,7 @@ export default function ScreenShare() {
           <div className="screen-share__screens">
             {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
           </div>
-          <Text size="sm" c="dimmed">Chrome then asks which tab, window or screen. Protected video, such as Netflix, shows as black.</Text>
+          <Text size="sm" c="dimmed">Chrome then asks what to share. Click a picture there, then Share. Pictures of windows and screens can take a few seconds to appear. Protected video, such as Netflix, shows as black.</Text>
         </>}
         {canCapture && screens?.length === 0 && <Text>No household screen can show this yet.</Text>}
         {canCapture && !screens && !error && <Text c="dimmed">Loading your screens…</Text>}

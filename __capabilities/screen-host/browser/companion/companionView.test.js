@@ -68,6 +68,16 @@ describe('createCompanionTracker', () => {
     expect(at(track, 11_000, null)).toBe('own');
     expect(at(track, 12_000, null)).toBe('own');
   });
+  it('lets go of a closed document at once, and not of one that is only drawn again', () => {
+    const track = createCompanionTracker();
+    const book = { id: 'r', name: 'reading', payload: {}, progress: null };
+    const more = { config: { ...config, activities: { reading: 'show' } } };
+    expect(at(track, 0, book, more)).toBe('next');
+    expect(at(track, 1000, null, more)).toBe('next');
+    expect(at(track, 1500, book, more)).toBe('next');
+    expect(at(track, 2000, null, more)).toBe('next');
+    expect(at(track, 3500, null, more)).toBe('own');
+  });
   it('a new item inside the hold starts the hold afresh', () => {
     const track = createCompanionTracker();
     at(track, 0, song); at(track, 1000, null); at(track, 7000, song);

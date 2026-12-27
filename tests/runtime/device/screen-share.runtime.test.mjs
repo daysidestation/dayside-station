@@ -85,7 +85,10 @@ test.beforeEach(async () => {
   await context.addInitScript(() => {
     const Real = window.RTCPeerConnection
     window.outside = []
-    window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.outside.push(...(config?.iceServers ?? [])) } }
+    window.connections = []
+    const capture = navigator.mediaDevices?.getDisplayMedia?.bind(navigator.mediaDevices)
+    if (capture) navigator.mediaDevices.getDisplayMedia = wanted => { window.asked = wanted; return capture(wanted) }
+    window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.connections.push(this); window.outside.push(...(config?.iceServers ?? [])) } }
   })
   const device = { getState: async () => ({ power: { state: 'on' } }) }
   lease = new CallLeaseService({
@@ -121,6 +124,9 @@ test('the shared picture plays on the screen, and Stop gives the screen back', a
   const page = await share()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   const [tv] = opened
+  // The whole picture goes out, and a busy computer may not shrink it.
+  await expect.poll(() => page.evaluate(() => window.connections.at(-1).getSenders().find(s => s.track?.kind === 'video').getParameters().degradationPreference)).toBe('maintain-resolution')
+  expect(await page.evaluate(() => window.asked)).toMatchObject({ video: { width: { max: 1920 }, height: { max: 1080 } } })
   for (const end of [page, tv]) expect(await end.evaluate(() => window.outside)).toEqual([])
   await expect.poll(async () => (await picture(tv))?.w, { timeout: 15000 }).toBeGreaterThan(0)
   const before = (await picture(tv)).t
@@ -151,6 +157,21 @@ test('a screen that cannot be opened says so, and can be tried again', async ({}
   refuseWake = false
   await page.getByRole('button', { name: 'Den TV' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+})
+
+test('a computer that does not start capturing says so; pressing Cancel says nothing', async () => {
+  const page = await browser.newPage()
+  await page.goto(origin + '/share/screen')
+  const refuse = name => page.evaluate(as => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('Timeout starting video source', as) } }, name)
+  await refuse('NotAllowedError')
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toBeEnabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await refuse('AbortError')
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByRole('alert')).toContainText('did not start capturing')
+  expect(lease.hasActive('den-tv')).toBe(false)
+  await page.close()
 })
 
 /** The station's word that the other screen now has charge. */
