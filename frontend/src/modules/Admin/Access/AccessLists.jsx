@@ -166,6 +166,7 @@ const shownName = row => row.name ?? row.id;
 
 /** One kind as a table: the name and its id, then the facts that tell the rows apart, each a column that sorts. */
 function IndexRows({ kind, rows, words }) {
+  const { lock } = useAccessShell();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(null);
   const now = Date.now();
@@ -180,7 +181,7 @@ function IndexRows({ kind, rows, words }) {
   });
   const pages = Math.ceil(ordered.length / PAGE_SIZE);
   const current = Math.min(page, pages - 1);
-  const editable = Boolean(CAN_EDIT[kind]) && found.some(row => CAN_EDIT[kind](row.facts));
+  const editable = !lock && Boolean(CAN_EDIT[kind]) && found.some(row => CAN_EDIT[kind](row.facts));
   const head = (key, label, className) => {
     const on = sort?.key === key;
     return <th key={key} role="columnheader" scope="col" className={className} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
@@ -297,7 +298,7 @@ function AreasOf({ rows }) {
  * is room for both; on a narrower screen the list is its own page.
  */
 export function IndexPane({ kind, current, group }) {
-  const { model } = useAccessShell();
+  const { model, lock } = useAccessShell();
   const [text, setText] = useState('');
   const rows = useIndex(kind, model);
   const word = KIND[kind].many;
@@ -309,7 +310,7 @@ export function IndexPane({ kind, current, group }) {
     <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{word}</Link>
       <span className="access__count">{rows.length.toLocaleString()}</span>
-      {kind === 'role' && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
+      {kind === 'role' && !lock && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
     </div>
     {rows.length > 12 && <TextInput className="access-pane__filter" size="xs" type="search" aria-label={INDEX.filter(kind)} placeholder={INDEX.filter(kind)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />}
@@ -325,6 +326,7 @@ export function IndexPane({ kind, current, group }) {
 
 /** `/admin/access/people`, `/screens`, `/services`, `/roles`: everything of one kind as a table, with what the kind comes to beside it. */
 export function IndexPage({ kind }) {
+  const { lock } = useAccessShell();
   const { data: model, loading, error, reload } = useAccessModel();
   const filter = useFilter();
   const word = KIND[kind].many;
@@ -336,7 +338,7 @@ export function IndexPage({ kind }) {
       <h1 className="access__title">{word}</h1>
       {listed && <span className="access__count access-list__count">{rows.length.toLocaleString()}</span>}
       {rows.length > 12 && <FilterBox label={INDEX.filter(kind)} filter={filter} />}
-      {kind === 'role' && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
+      {kind === 'role' && !lock && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
     </header>
     {loading && !model && <LoadingState label={lower(word)} rows={5} />}
     {!(loading && !model) && Boolean(error || !model) && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}

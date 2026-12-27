@@ -272,10 +272,12 @@ export function NewGroupPage() {
 }
 
 function GroupTable({ policy, groups }) {
+  const { lock } = useAccessShell();
+  const canChange = policy.canChange && !lock;
   const run = (ids, kind, called) => ids.map((id, index) => <React.Fragment key={id}>{index > 0 && ', '}<Link to={linkTo({ kind, id })}>{called(id)}</Link></React.Fragment>);
   const nameOf = useNameOf();
   return <table className="access-index access-index--group">
-    <thead><tr><th scope="col">{GROUP.column.group}</th><th scope="col">{GROUP.column.people}</th><th scope="col">{GROUP.column.roles}</th>{!policy.canChange ? null : <td />}</tr></thead>
+    <thead><tr><th scope="col">{GROUP.column.group}</th><th scope="col">{GROUP.column.people}</th><th scope="col">{GROUP.column.roles}</th>{canChange && <td />}</tr></thead>
     <tbody>{groups.map(group => {
       const roles = [...new Set(rolesOfGroup(policy, group.id).map(row => row.roleId))];
       const name = groupName(group.id);
@@ -283,7 +285,7 @@ function GroupTable({ policy, groups }) {
         <th scope="row"><Link className={name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind: 'group', id: group.id })}>{name ?? group.id}</Link></th>
         <td className={group.personIds.length ? undefined : 'access-index__quiet'}>{group.personIds.length ? run(group.personIds, 'person', id => nameOf('person', id) ?? id) : GROUP.nobodyIn}</td>
         <td className={roles.length ? undefined : 'access-index__quiet'}>{roles.length ? run(roles, 'role', id => roleName(policy, id)) : GROUP.noRoles}</td>
-        {policy.canChange && <td className="access-index__edit"><Link to={`${linkTo({ kind: 'group', id: group.id })}?edit=1`} aria-label={INDEX.edit(name ?? group.id)}>{VERB.edit}</Link></td>}
+        {canChange && <td className="access-index__edit"><Link to={`${linkTo({ kind: 'group', id: group.id })}?edit=1`} aria-label={INDEX.edit(name ?? group.id)}>{VERB.edit}</Link></td>}
       </tr>;
     })}</tbody>
   </table>;
@@ -291,6 +293,7 @@ function GroupTable({ policy, groups }) {
 
 /** The household's groups, under the table of people. Those not made on these pages stand apart, by id. */
 export function GroupsPart() {
+  const { lock } = useAccessShell();
   const { data: policy, error } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const part = useRef(null);
   const { hash } = useLocation();
@@ -301,7 +304,7 @@ export function GroupsPart() {
   const own = groups.filter(group => madeHere(group.id)), others = groups.filter(group => !madeHere(group.id));
   return <section ref={part} className="access-index__areas access-groups" aria-label={GROUP.many}>
     <div className="access-groups__head"><h2>{GROUP.many}{policy && <span className="access__count">{groups.length}</span>}</h2>
-      {policy?.canChange && <Link className="access-list__new" to={NEW_GROUP_PATH}>{GROUP.new}</Link>}</div>
+      {policy?.canChange && !lock && <Link className="access-list__new" to={NEW_GROUP_PATH}>{GROUP.new}</Link>}</div>
     <p className="access__job">{GROUP.job}</p>
     {!own.length && <p className="access__none">{policy ? GROUP.none : GROUP.unread}</p>}
     {own.length > 0 && <GroupTable policy={policy} groups={own} />}
@@ -314,13 +317,14 @@ export function GroupsPart() {
 
 /** The groups in the list beside an open person or group: the names, the open one marked, and the way to a new one. */
 export function GroupsInPane({ current }) {
+  const { lock } = useAccessShell();
   const { data: policy } = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const groups = policy?.groups ?? [];
   if (!policy || (!groups.length && !policy.canChange)) return null;
   return <div className="access-pane__more" role="group" aria-label={GROUP.many}>
     <div className="access-pane__head">
       <Link className="access-pane__title" to={GROUPS_PATH}>{GROUP.many}</Link><span className="access__count">{groups.length}</span>
-      {policy.canChange && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
+      {policy.canChange && !lock && <Link className="access-pane__new" to={NEW_GROUP_PATH} aria-current={current === null ? 'page' : undefined}>{GROUP.new}</Link>}
     </div>
     <ul className="access-pane__rows">{groups.map(group => <li key={group.id}>
       <Link to={linkTo({ kind: 'group', id: group.id })} aria-current={group.id === current ? 'page' : undefined}>

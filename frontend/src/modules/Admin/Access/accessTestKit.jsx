@@ -38,7 +38,7 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
 function Saves({ children }) {
   const [saves, setSaves] = useState(0);
   const [fresh, setFresh] = useState(null);
-  const held = useAccessLock({ here: 'here', opened: setFresh });
+  const held = useAccessLock({ here: 'here', opened: body => setFresh(body) });
   const shell = useMemo(() => ({ model: null, reloadModel() {}, nameOf: () => null, saves, saved: () => setSaves(count => count + 1), ...held, fresh }), [saves, held, fresh]);
   return <Shell.Provider value={shell}><AccessLock lock={held.lock} onRetry={held.retry} />{children}</Shell.Provider>;
 }

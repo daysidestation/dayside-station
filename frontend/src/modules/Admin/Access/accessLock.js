@@ -54,12 +54,17 @@ function stillShut({ status, body = null }) {
   return !lock || ABOUT_THE_STATION.includes(lock.reason) ? null : { reason: lock.reason, text: `${lock.text} ${REVIEW.lock.stays}` };
 }
 
+// Which refusal is the stronger: it is the one that stays and is said.
+const RANK = { refused: 1, ended: 2, handover: 3 };
+
 /**
  * Whether this sign-in may still change anything under Access: one answer for every part of it. The frame holds it.
  *
  * It is locked by a handover, by a 401, and by a 403 after which a fresh read of the policy does not say that this
  * sign-in may change it (a 403 can also be about one change, and then that read is fine). What was entered stays.
- * Only such a read opens it again: `retry()`. `opened(body)` is called with the policy that did.
+ * Only such a read opens it again: `retry()`. `opened(body, asked)` is called with the
+ * policy that did, `asked` true after a Retry.
+ * Every refusal counts, also while such a read is under way: only one that began after the latest refusal may open the lock.
  *
  *   write(path, data)   the one way to send a change; sends nothing while locked. `{ status, ok, body, locked }`
  *   refused(status, policy)  a read was answered 401 or 403. `policy` when it was the policy's own ('first': never read before)
@@ -72,20 +77,51 @@ export function useAccessLock({ here, opened }) {
   const [checking, setChecking] = useState(false);
   // What a write goes by: true at once, before anything is drawn.
   const held = useRef(null);
-  const asking = useRef(false);
+  // Every refusal and every opening starts a new round. A check belongs to the round it began in; its answer counts in no other.
+  const round = useRef(0);
+  const asking = useRef(null);
   const typed = useRef(new Set());
   const now = useRef(null);
   now.current = { here, opened };
   const put = useCallback(next => { held.current = next && { ...next, kept: true, retry: true }; setLock(held.current); }, []);
 
-  const refused = useCallback(async (status, policy = null) => {
-    if (held.current || ![401, 403].includes(status)) return;
-    if (policy || status === 401) { put(policy === 'first' ? lockOf({ error: { status } }) : stillShut({ status })); return; }
-    put({ reason: 'checking', text: null });
-    const mine = held.current;
-    const why = stillShut(await freshPolicy());
-    if (held.current === mine) put(why);
+  /** One read of the policy, for the round that is on. Opens the lock, or says why it stays; the body when it opened it. */
+  const check = useCallback(async () => {
+    const mine = round.current;
+    asking.current = mine;
+    setChecking(true);
+    const answer = await freshPolicy();
+    if (mine !== round.current) return null;
+    asking.current = null;
+    setChecking(false);
+    const why = stillShut(answer);
+    if (!why) { round.current += 1; put(null); return answer.body; }
+    const { rank } = held.current;
+    // After a handover the frame says so; what a check found adds nothing to it.
+    if (rank !== RANK.handover) put({ ...why, rank: Math.max(rank, answer.status === 401 ? RANK.ended : RANK.refused) });
+    return null;
   }, [put]);
+
+  /** Locks for a refusal. Of two, the stronger is what is said and what stays. */
+  const shut = useCallback(next => {
+    round.current += 1;
+    asking.current = null;
+    setChecking(false);
+    if (!held.current || next.rank >= held.current.rank) put(next);
+  }, [put]);
+
+  const refused = useCallback(async (status, policy = null) => {
+    if (![401, 403].includes(status)) return;
+    if (status === 401 || policy) {
+      shut({ ...(policy === 'first' ? lockOf({ error: { status } }) : stillShut({ status })), rank: status === 401 ? RANK.ended : RANK.refused });
+      return;
+    }
+    shut(held.current?.rank === RANK.refused ? held.current : { reason: 'checking', text: null, rank: RANK.refused });
+    // What ended the sign-in is opened by Retry alone.
+    if (held.current.rank !== RANK.refused) return;
+    const body = await check();
+    if (body) now.current.opened(body, false);
+  }, [shut, check]);
 
   const write = useCallback(async (path, data) => {
     if (held.current) return { status: 401, ok: false, body: null, locked: true };
@@ -94,24 +130,16 @@ export function useAccessLock({ here, opened }) {
     return { ...answer, locked: Boolean(held.current) };
   }, [refused]);
 
-  const leave = useCallback(own => put({ ...stillShut({ status: 401 }), handover: true, own, at: own || typed.current.size ? now.current.here : null }), [put]);
+  const leave = useCallback(own => shut({ ...stillShut({ status: 401 }), rank: RANK.handover, handover: true, own,
+    at: own || typed.current.size ? now.current.here : null }), [shut]);
 
   const moved = useCallback(() => { if (held.current?.at) put({ ...held.current, at: null }); }, [put]);
 
   const retry = useCallback(async () => {
-    if (asking.current || !held.current) return;
-    asking.current = true;
-    setChecking(true);
-    const was = held.current;
-    const answer = await freshPolicy();
-    asking.current = false;
-    setChecking(false);
-    if (held.current !== was) return;
-    const why = stillShut(answer);
-    if (why) { if (!was.handover) put(why); return; }
-    put(null);
-    now.current.opened(answer.body);
-  }, [put]);
+    if (!held.current || asking.current === round.current) return;
+    const body = await check();
+    if (body) now.current.opened(body, true);
+  }, [check]);
 
   return useMemo(() => ({ lock: lock && { ...lock, checking }, write, refused, leave, moved, retry, typed }), [lock, checking, write, refused, leave, moved, retry]);
 }

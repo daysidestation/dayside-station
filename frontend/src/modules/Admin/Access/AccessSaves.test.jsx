@@ -8,6 +8,7 @@ const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: api, daysideApiResponse: respond }));
 import { answer, currentModel, membershipServer, policyNow, publishFixture, resetFixtures, seedGroups } from './accessFixtures.js';
 import { inAccess, policyServer } from './accessTestKit.jsx';
+import { useAccessLock } from './accessLock.js';
 import { useAccessRead } from './useAccessModel.js';
 import { PROBLEM } from './words.js';
 
@@ -627,6 +628,19 @@ it.each(WRITERS)('leaves nothing that changes anything open on %s once this sign
   expect(respond.mock.calls.slice(sent).filter(([, init]) => init?.method === 'POST')).toEqual([]);
 });
 
+it('offers no Edit and nothing new on any list once this sign-in has ended', async () => {
+  seedGroups();
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(401);
+  await click(button('Remove role helper'));
+  for (const [name, path] of [['Roles', '/admin/access/roles'], ['Screens', '/admin/access/screens'], ['People', '/admin/access/people'], ['Permissions', '/admin/access/permissions']]) {
+    await click(bar(name));
+    expect(at()).toBe(path);
+    expect([...document.querySelectorAll('.access-shell a')].filter(link => /[?&](edit|give)=|\/new$/.test(link.getAttribute('href'))).map(link => link.getAttribute('href'))).toEqual([]);
+  }
+});
+
 it('sends every change of Access through the one function that goes by the lock', () => {
   const here = new URL('.', import.meta.url);
   const files = readdirSync(here).filter(name => /\.jsx?$/.test(name) && !/test|fixture|Fixtures/i.test(name));
@@ -663,10 +677,80 @@ it.each([['the policy', POLICY], ['the places', `${POLICY}/membership`]])('close
   expect(button('Hand over ownership')).toBeTruthy();
 });
 
+it('keeps the 401 of an earlier read of the places, though the check of an earlier 403 says the policy may be changed', async () => {
+  let places, checked;
+  forced[`${POLICY}/membership`] = () => new Promise((resolve, reject) => { places = reject; });
+  await open('/admin/access/person/adult-three');
+  await click(button('Edit'));
+  refuse(403, () => new Promise(resolve => { checked = () => resolve(new Response(JSON.stringify(policyNow()), { status: 200 })); }));
+  await click(button('Remove role helper'));
+  await act(async () => { places(refusal(401)); });
+  await settle();
+  await act(async () => { checked(); });
+  await settle();
+  expect(document.querySelector('.access__lock').textContent).toMatch(/This sign-in has ended/);
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove role helper' })?.disabled ?? true).toBe(true);
+});
+
+// What happens, in order, and what stands at the end. `good`/`bad`N answers the Nth read of the policy, counted from 1.
+it.each([
+  ['403 good1', null],
+  ['403 401 good1', 'signedOut'],
+  ['403 401 bad1', 'signedOut'],
+  ['403 lost good1', 'refused'],
+  ['403 handover good1', 'handover'],
+  ['403 handover bad1', 'handover'],
+  ['403 403 good1', 'checking'],
+  ['403 403 good2 bad1', null],
+  ['403 403 bad2 good1', 'unavailable'],
+  ['403 good1 401', 'signedOut'],
+  ['401 403', 'signedOut'],
+  ['401 lost', 'signedOut'],
+  ['401 retry good1', null],
+  ['401 retry 401 good1', 'signedOut'],
+  ['401 retry 403 good1', 'signedOut'],
+  ['401 retry 403 retry good1', 'signedOut'],
+  ['401 retry 403 retry good2 bad1', null],
+  ['401 retry moved good1', null],
+  ['401 handover', 'handover'],
+  ['handover 401', 'handover'],
+  ['handover 403', 'handover'],
+  ['handover retry 401 good1', 'handover'],
+  ['handover retry bad1', 'handover'],
+  ['handover retry good1', null],
+])('after %s the lock is %s', async (events, expected) => {
+  const answers = [];
+  respond.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+  const { result } = renderHook(() => useAccessLock({ here: '/here', opened() {} }));
+  const happens = {
+    401: () => void result.current.refused(401), 403: () => void result.current.refused(403), lost: () => void result.current.refused(403, 'again'),
+    handover: () => result.current.leave(true), retry: () => void result.current.retry(), moved: () => result.current.moved(),
+  };
+  for (const event of events.split(' ')) {
+    const [, how, nth] = /^(good|bad)(\d)$/.exec(event) ?? [];
+    await act(async () => {
+      if (how) answers[nth - 1](how === 'good' ? new Response(JSON.stringify(policyNow()), { status: 200 }) : new Response('{}', { status: 503 }));
+      else happens[event]();
+    });
+    await settle();
+  }
+  const { lock } = result.current;
+  expect(lock?.handover ? 'handover' : lock?.reason ?? null).toBe(expected);
+});
+
 it('leaves Off its own words, and locks nothing for it', async () => {
   await open('/admin/access/person/adult-three');
   await click(button('Edit'));
   refuse(403, () => new Response(JSON.stringify({ ...policyNow(), mode: 'off', canChange: false }), { status: 200 }));
   await click(button('Remove role helper'));
   expect(screen.queryByText(/Retry asks again/)).toBeNull();
+  await click(button('Close'));
+  // The check's answer is what is now so, at the same revision: roles are closed for Off, the place is not the policy's.
+  expect(screen.getByText(/The station is in Off/)).toBeTruthy();
+  expect(button('Remove role helper').disabled).toBe(true);
+  const sent = respond.mock.calls.length;
+  await click(button('Remove role helper'));
+  expect(respond.mock.calls).toHaveLength(sent);
+  expect(button('Make an administrator').disabled).toBe(false);
 });

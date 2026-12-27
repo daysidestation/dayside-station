@@ -212,7 +212,7 @@ export default function AccessLayout() {
   const [saves, setSaves] = useState(0);
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
-  const held = useAccessLock({ here: location.pathname, opened: body => { setFresh(body); saved(); } });
+  const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (asked) saved(); } });
   const { lock } = held;
   // Pages opened one after another share the read. One that failed, or is older than a minute, is asked again on the next move.
   const readAt = useRef(Date.now());

@@ -37,10 +37,11 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [published, setPublished] = useState(null);
-  // The policy that opened a locked Access again stands here until this editor's own read is as new. An error from before it is over.
-  const came = useRef({ fresh, error: null, mine: false });
-  if (came.current.fresh !== fresh) came.current = { fresh, error, mine: true };
-  const opened = Boolean(came.current.mine && fresh && (!error || error === came.current.error) && (!read || fresh.revision > read.revision || error));
+  // The policy that opened a locked Access again is newer than what was read before it, though its revision may be the same
+  // (the mode, or what this sign-in may do, has none). It stands here until the policy is read again. An error from before it is over.
+  const came = useRef({ fresh, read: null, error: null, mine: false });
+  if (came.current.fresh !== fresh) came.current = { fresh, read, error, mine: true };
+  const opened = Boolean(came.current.mine && fresh && (!error || error === came.current.error) && (read === came.current.read || fresh.revision > read?.revision));
   const newest = opened ? fresh : read;
   const last = useRef(null);
   if (newest) last.current = newest;
