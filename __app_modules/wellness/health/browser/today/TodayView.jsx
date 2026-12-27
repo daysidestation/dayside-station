@@ -27,6 +27,8 @@ import { useDiaryShortcut } from './useDiaryShortcut.js';
 import { addDays, weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
+import { canEditLayout, useLayoutSave } from '../dashboard/editor/useLayoutSave.js';
+import { edit, startDraft } from '../dashboard/editor/draft.js';
 import { useMealDrafts } from "./useMealDrafts.js";
 import { LogTable } from "./LogTable.jsx";
 import { MealAddRow } from "./MealAddRow.jsx";
@@ -171,8 +173,40 @@ export function TodayView(props) {
   return <DiarySession key={props.owner} {...props} />;
 }
 
+function useMealPreference(owner, server, tab) {
+  const { save, reload, pending, error } = useLayoutSave(owner, server);
+  const [override, setOverride] = useState(null);
+  const tileId = Object.keys(tab?.tiles ?? {}).find(id => tab.tiles[id].type === 'mealLog');
+  const writable = owner && tileId && canEditLayout(server) && !tab.id.startsWith('@');
+  const conflict = error?.status === 409;
+  const change = async hideEmpty => {
+    if (!writable) {
+      setOverride({ hideEmpty, temporary: true });
+      return;
+    }
+    const draft = edit(startDraft(server), { type: 'configure', tabId: tab.id, tileId, options: { hideEmpty } });
+    setOverride({ hideEmpty });
+    try {
+      await save(draft);
+    } catch {
+      // useLayoutSave owns the error and the revision-checked reload.
+    } finally {
+      setOverride(null);
+    }
+  };
+  let status = null;
+  if (conflict) status = <Button type="button" variant="light" mih={44} onClick={() => reload().catch(() => {})}>Refresh dashboard</Button>;
+  else if (error) status = <span role="alert">Could not save meal visibility.</span>;
+  else if (override?.temporary && !writable) status = <span role="status">Unsaved · this session only</span>;
+  return {
+    override: override?.temporary && writable ? null : override?.hideEmpty,
+    change: pending || conflict ? null : change,
+    status,
+  };
+}
+
 function DiarySession({ historyState: suppliedHistory, dispatchHistory: suppliedDispatch, active = true,
-  followUpTarget = null, onSetupGoals, onCoachTap, tab, owner, renderExtra, onOpenDay, onRecordingChange,
+  followUpTarget = null, onSetupGoals, onCoachTap, tab, owner, server, renderExtra, onOpenDay, onRecordingChange,
   renderBalanceDetail, detail, progressReturn, onVisibilityChange, guardedLocation }) {
   const [localHistory, localDispatch] = useReducer(historyReducer, initialHistory);
   const historyState = suppliedHistory ?? localHistory;
@@ -985,16 +1019,29 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         showIntake={false} showMacros={false} />
     </div>
   );
-  const dayInput = useDayInputBar({ date, today: todayISO(), active: inputActive, shortcuts: !expanded, recording, entries: dayEntries(movedDay.items),
+  const [toolbarTarget, mealToolbarRef] = useState(null);
+  const visibility = useMealPreference(owner, server, tab);
+  const [acceptedDate, setAcceptedDate] = useState(null);
+  const accepted = day.loaded && day.authoritative && !day.error;
+  useLayoutEffect(() => { if (accepted) setAcceptedDate(date); }, [accepted, date]);
+  // The typed text store outlives date navigation. A returning draft must
+  // mount before its input can report any changes to the log again.
+  const restoredDrafts = useMemo(() =>
+    new Set(BUCKETS.map(b => b.id).filter(id => drafts.current.has(`${date}:${id}`))), [date]);
+  const dayInput = useDayInputBar({ mealToolbarRef, date, today: todayISO(), active: inputActive, shortcuts: !expanded, recording, entries: dayEntries(movedDay.items),
     onResult: handleDayInput, onMoveDay: (rows, iso, options) => moves.moveFromDay(rows, iso, null, options),
     onClaimMove: setSheetMove, onMoveHandedBack: setHandedBackMove });
-  const foodLog = (columns, active) => (
+  const foodLog = (columns, active, hideEmpty = false) => (
     <section aria-label="Food log" {...foodLogRegion}
       onFocusCapture={event => {
         if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);
       }}
       onBlurCapture={foodLogFocus.onBlurCapture}>
-      <LogTable mealDrafts={mealDrafts} columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
+      <LogTable hideEmpty={visibility.override ?? hideEmpty} onHideEmptyChange={visibility.change}
+        visibilityStatus={visibility.status} initialDraftBuckets={restoredDrafts}
+        ready={accepted || (acceptedDate === date && day.loaded)}
+        toolbarTarget={active && inputActive ? toolbarTarget : null}
+        mealDrafts={mealDrafts} columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
         fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
         coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
         onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}
@@ -1003,7 +1050,8 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         onMealChanged={result=>handleCaptureResult(result)} captureTasks={[...capturePending.values()]}
         hiddenIds={moves.hiddenIds} measuredByUuid={measuredByUuid} addedIds={addedIds} onMoveEntry={moves.move} onMoveMeal={moves.moveMeal} onMoveToDay={moves.moveToDay}
         onNotice={message => { setCaptureRetry(null); setCaptureNotice(message); }}
-        renderAddRow={(bucket, label, meal) => <MealAddRow drafts={drafts.current} bucket={bucket} label={label} date={date} active={active}
+        renderAddRow={(bucket, label, meal) => <MealAddRow onHoldChange={meal.onHoldChange} onDraftChange={meal.onDraftChange}
+          drafts={drafts.current} bucket={bucket} label={label} date={date} active={active}
           onVoiceCapture={meal?.onVoiceCapture} selectedCount={meal?.selectedIds?.length || 0} busy={false} onOrphanedRetry={keepOrphanedRecording}
           onAdded={() => day.reload()} onFoodAdded={offerAddedFood} onSentencePending={text => beginSentencePending(bucket, text)} onPhotoCapture={onPhotoCapture} onOpenBarcode={openBarcode}
           onOpenTemplates={(bucketId, focusTemplateId) => setTemplateVisit({ date, bucketId, focusTemplateId })}

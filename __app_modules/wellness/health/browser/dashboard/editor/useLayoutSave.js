@@ -70,7 +70,7 @@ export function useLayoutSave(owner, server) {
 
   function save(draft) {
     const pending = writes.get(owner)
-    if (pending) return pending.draft === draft ? pending.promise : Promise.reject(conflict())
+    if (pending) return pending.draft === draft ? pending.promise : run(() => { throw conflict() })
     const promise = run(() => write(draft)).finally(() => writes.delete(owner))
     writes.set(owner, { draft, promise })
     return promise

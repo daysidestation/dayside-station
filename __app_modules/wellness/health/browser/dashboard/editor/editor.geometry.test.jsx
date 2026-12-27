@@ -214,3 +214,65 @@ it('reloads the winning revision only after confirmation in the stale window', a
     await stale.page.close()
   }
 }, 30000)
+
+it('shares the meal setting with the editor and isolates users', async () => {
+  const fixture = { context: account(), puts: [], failures: [] }
+  const { page, activate, button } = await openSettings(1440, 'light', fixture)
+  try {
+    await activate('Edit Meal log')
+    await page.getByRole('checkbox', { name: 'Hide empty meals' }).check()
+    await page.getByText('Saved', { exact: true }).waitFor()
+    expect(fixture.puts.at(-1).layout.tabs[0].tiles.meals.hideEmpty).toBe(true)
+    await page.reload()
+    await page.getByRole('link', { name: 'Today', exact: true }).click()
+    await button('Show all').waitFor()
+    expect(await button('Show all').count()).toBe(1)
+    const saved = page.waitForResponse(response => response.url().endsWith('/dashboard-layout'))
+    await activate('Show all')
+    await saved
+    expect(fixture.puts.at(-1).layout.tabs[0].tiles.meals.hideEmpty).toBe(false)
+    fixture.context = account('bob')
+    await page.reload()
+    await button('Hide empty meals').waitFor()
+    const beforeConflict = fixture.puts.length
+    fixture.failures.push(409)
+    await activate('Hide empty meals')
+    await button('Refresh dashboard').waitFor()
+    expect(await button('Hide empty meals').isDisabled()).toBe(true)
+    await activate('Refresh dashboard')
+    await button('Refresh dashboard').waitFor({ state: 'hidden' })
+    expect(fixture.puts).toHaveLength(beforeConflict + 1)
+  } finally { await page.close() }
+}, 30000)
+
+it.each([390, 1440])('supports a standalone meal tile at %ipx', async width => {
+  const fixture = { context: account(), puts: [] }
+  const tab = fixture.context.dashboard.layout.tabs[0]
+  delete tab.tiles.entry
+  for (const key of ['rows', 'phone']) tab[key] = tab[key].filter(row => !row.tiles.includes('entry'))
+  tab.tiles.meals.hideEmpty = true
+  const page = await browser.newPage({ viewport: { width, height: 960 } })
+  try {
+    await page.addInitScript(theme => localStorage.setItem('ds-color-scheme', theme), width === 390 ? 'dark' : 'light')
+    await routes(page, null, fixture)
+    let items = []
+    await page.route(/\/health\/day\?/, route => route.fulfill({ json: { items, budget: {
+      date: '2026-12-26', budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 2000,
+      food: 0, exercise: 0, sessions: [], complete: true,
+    } } }))
+    await page.reload()
+    await page.getByText('No meals logged').waitFor()
+    const add = page.getByRole('button', { name: 'Add meal' })
+    expect(await add.count()).toBe(1)
+    await add.press('Enter')
+    await page.getByRole('menuitem', { name: 'Lunch' }).press('Enter')
+    await page.locator('input[aria-label="Add to Lunch"]:focus').waitFor()
+    expect(fixture.puts).toHaveLength(0)
+    items = [{ uuid: '1', date: '2026-12-26', name: 'Pear', calories: 70, mealTime: 'afternoon', kind: 'item', status: 'accepted', version: 1 }]
+    await page.reload()
+    await page.getByText('Pear', { exact: true }).first().waitFor()
+    const lunch = await page.locator('.health-meal').boundingBox()
+    const log = await page.locator('.health-log').boundingBox()
+    expect(Math.abs(lunch.width - log.width)).toBeLessThanOrEqual(1)
+  } finally { await page.close() }
+}, 30000)

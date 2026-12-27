@@ -20,7 +20,7 @@ export const tileTypes = {
   weight: capability('Weight', all, 128, { recentDays: 90, projectionDays: 30, history: 'all' }),
   exercise: capability('Exercise', all, 128, { recentDays: 30, history: 'all' }),
   dayInput: capability('Day input', full, 0),
-  mealLog: capability('Meal log', full, 0, { columns: 2 }),
+  mealLog: capability('Meal log', full, 0, { columns: 2, hideEmpty: false }),
   goals: capability('Goals', wide, 280),
   bodyComposition: capability('Body composition', wide, 280),
   balanceHistory: capability('Balance history', full, 0),
@@ -80,7 +80,7 @@ function validTile(tile) {
         && ['all', 'recent'].includes(settings.history)
     case 'exercise':
       return settings.recentDays === 30 && ['all', 'recent'].includes(settings.history)
-    case 'mealLog': return [1, 2].includes(settings.columns)
+    case 'mealLog': return [1, 2].includes(settings.columns) && typeof settings.hideEmpty === 'boolean'
     case 'medicalReadings':
       return !Object.hasOwn(tile, 'metrics') || subset(tile.metrics, Object.keys(MEDICAL_METRICS))
     case 'medicalTrend':

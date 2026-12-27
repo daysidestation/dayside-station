@@ -62,3 +62,13 @@ it.each(Object.entries({
   expect(result.ok).toBe(false)
   expect(result.issues[0]).toEqual({ path: expect.any(String), code: expect.any(String) })
 })
+
+it('accepts only boolean meal visibility and preserves omitted values', () => {
+  const layout = structuredClone(doc)
+  expect(tileTypes.mealLog.defaults.hideEmpty).toBe(false)
+  expect(validateDashboard(layout).layout).toEqual(doc)
+  for (const value of [true, false, 'false', 1, null]) {
+    layout.tabs[0].tiles.meals.hideEmpty = value
+    expect(validateDashboard(layout).ok).toBe(typeof value === 'boolean')
+  }
+})

@@ -7,7 +7,10 @@ import { massLabel } from '../../portable/contracts/health/mass.mjs';
 import { weightHistoryOptions } from './weightHistory.js';
 import { at, monthBoundaries } from '../progress/weightChart.js';
 
-const tones = { green: 'success', yellow: 'warning', blue: 'info', red: 'danger', neutral: 'text-mid' };
+const tones = {
+  green: 'var(--ds-chart-success)', yellow: 'var(--ds-chart-warning)',
+  blue: 'var(--ds-chart-info)', red: 'var(--ds-chart-danger)', neutral: 'var(--ds-text-mid)',
+};
 
 function deficitOptions(rows, tokens) {
   return {
@@ -31,7 +34,7 @@ function deficitOptions(rows, tokens) {
       type: 'column', name: 'Deficit', borderWidth: 0, borderRadius: 1,
       groupPadding: .09, pointPadding: .06, minPointLength: 2, pointRange: 86400000,
       data: rows.map(row => ({
-        x: at(row.date), y: row.deficit, color: 'var(--ds-' + tones[row.tone] + ')',
+        x: at(row.date), y: row.deficit, color: tones[row.tone] ?? tones.neutral,
       })),
     }],
   };
@@ -52,10 +55,10 @@ export default function DiaryChart({ selected, rows, unit, archive, projection, 
     for (let t = last - 2 * 86400000; t > first + week * .6; t -= week) ticks.unshift(t);
     if (!ticks.length) ticks.push(first, last);
     return {
-      ...base, accessibility: { enabled: false },
+      ...base, tooltip: { ...base.tooltip, shadow: false }, accessibility: { enabled: false },
       chart: { ...base.chart, height: null, animation: false, spacing: [unit && (archive.length || projection) ? 22 : 6, 1, 1, 4], style: { fontFamily: 'inherit' } },
       legend: { enabled: false },
-      plotOptions: { ...base.plotOptions, series: { animation: false } },
+      plotOptions: { ...base.plotOptions, series: { animation: false, states: { inactive: { opacity: 1 } } } },
       xAxis: unit ? base.xAxis : {
         ...base.xAxis, min: first, max: last, tickPositions: ticks,
         gridLineWidth: 1, gridLineColor: 'var(--health-rule)', lineColor: tokens.textMid,

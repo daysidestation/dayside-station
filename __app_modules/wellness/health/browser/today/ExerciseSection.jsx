@@ -112,9 +112,12 @@ export function ExerciseTrend({ date, selected = date, recent, minutes }) {
   return <div className="health-exercise-trend" aria-busy={loading}>
     <div className="health-exercise-trend__caption">
       <span>{picker} · 30 days</span>
-      {query?.error ? <UnstyledButton onClick={query.reload}>Retry</UnstyledButton>
-        : available ? <span>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{exerciseSummary(known, metric)}</strong></span>
-        : <span>{loading ? 'Loading…' : metric === 'minutes' ? 'History unavailable' : 'No readings'}</span>}
+      {query?.error && <UnstyledButton className="health-exercise__retry" onClick={query.reload}>Retry</UnstyledButton>}
+      <span className="health-exercise-trend__value" role="status">
+        {query?.error ? 'History unavailable'
+          : available ? <>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{exerciseSummary(known, metric)}</strong></>
+          : loading ? 'Loading…' : metric === 'minutes' ? 'History unavailable' : 'No readings'}
+      </span>
     </div>
     <div className="health-exercise-trend__bars" role="img"
       aria-label={known.length + ' of 30 days with recorded ' + (metric === 'minutes' ? 'duration' : pulse ? 'heart rate' : metric) + ', ending ' + date}>
@@ -128,7 +131,7 @@ export function ExerciseTrend({ date, selected = date, recent, minutes }) {
     </div>
     <div className="health-exercise-trend__dates">
       <time dateTime={days[0].iso}>{shortDate(days[0].iso)}</time>
-      {known.length > 1 && known.length < 30 && <span>{known.length}/30 days available</span>}
+      <span>{known.length > 1 && known.length < 30 && known.length + '/30 days available'}</span>
       <time dateTime={date}>{shortDate(date)}</time>
     </div>
   </div>;

@@ -1,3 +1,4 @@
+import { PACKS } from './packs.mjs';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { useMantineTheme } from '@mantine/core';
@@ -55,5 +56,5 @@ it('refreshes chart colors when the surrounding theme changes', async () => {
   const { rerender } = render(view('dark'));
   expect(await screen.findByText('#8FCDF4')).toBeTruthy();
   rerender(view('light'));
-  expect(await screen.findByText('#185577')).toBeTruthy();
+  expect(await screen.findByText(PACKS.health.light.accent)).toBeTruthy();
 });

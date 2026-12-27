@@ -13,6 +13,7 @@ export function readChartThemeTokens(element) {
     textLow: get('--ds-text-low'),
     border: get('--ds-border'),
     surface: get('--ds-surface'),
+    ...(get('--ds-chart-line') && { chartLine: get('--ds-chart-line') }),
     accent: get('--ds-accent') || info,
     warning: get('--ds-warning'),
     info,

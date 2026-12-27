@@ -25,15 +25,15 @@ const MealsIcon = () => (
  * (`selectedCount`), the section hands in a capture that carries the selection,
  * so what is said edits those foods. The label says which. */
 export function MealAddRow({ drafts, bucket, label, date, focusRequest = 0, busy = false, active = true, selectedCount = 0,
-  onOrphanedRetry, onAdded, onFoodAdded, onSentencePending, onVoiceCapture, onPhotoCapture, onOpenBarcode, onOpenTemplates, onManageFoods }) {
+  onHoldChange, onDraftChange, onOrphanedRetry, onAdded, onFoodAdded, onSentencePending, onVoiceCapture, onPhotoCapture, onOpenBarcode, onOpenTemplates, onManageFoods }) {
   const openBarcode = () => { logger.debug('barcode.open', { bucket }); onOpenBarcode(bucket); };
   const openTemplates = (templateId) => { logger.debug('templates.open', { bucket, templateId }); onOpenTemplates(bucket, templateId); };
   return <div className="health-meal__add-row" data-selecting={selectedCount ? 'true' : undefined}>
-    <AddCombobox drafts={drafts} inline bucketId={bucket} label={label} date={date} focusRequest={focusRequest}
+    <AddCombobox onDraftChange={onDraftChange} drafts={drafts} inline bucketId={bucket} label={label} date={date} focusRequest={focusRequest}
       onDone={onAdded} onFoodAdded={onFoodAdded} onManageFoods={onManageFoods} onSentencePending={onSentencePending}
       onTemplate={entry => openTemplates(entry.id)}
       actions={<span className="health-meal__add-actions">
-        {onVoiceCapture ? <VoiceCapture active={active} bucket={bucket} mealLabel={label}
+        {onVoiceCapture ? <VoiceCapture onHoldChange={onHoldChange} active={active} bucket={bucket} mealLabel={label}
           labelPrefix={selectedCount ? `Speak changes to ${selectedCount} selected` : 'Speak foods'}
           busy={busy} className={MEAL_ADD_ACTION_CLASS} onCapture={onVoiceCapture}
           onOrphanedRetry={onOrphanedRetry ? (run, meta) => onOrphanedRetry(run, { ...meta, date }) : undefined} /> : null}

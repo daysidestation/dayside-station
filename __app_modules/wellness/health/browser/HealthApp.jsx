@@ -231,7 +231,7 @@ const HealthShell = ({ userId, dashboard }) => {
             ]}>
             {fallback && <Button variant="subtle" mih={44} onClick={returnToDashboard}>Return to dashboard</Button>}
             <AppView active={active} suspendOverlays={overlayOpen}>
-              <DashboardHost guardedLocation={location} owner={userId} layout={layout} tabId={active ? destination.tabId : previousTab.id}
+              <DashboardHost server={server} guardedLocation={location} owner={userId} layout={layout} tabId={active ? destination.tabId : previousTab.id}
                 active={active} detail={detail} revealTool={revealTool} historyState={historyState}
                 dispatchHistory={dispatchHistory} onOpenDay={openLog} progressReturn={progressReturn}
                 followUpTarget={followUpTarget} onSetupGoals={openGoals} onCoachTap={openCoach}

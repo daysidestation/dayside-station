@@ -68,6 +68,58 @@ describe('DayInputBar', () => {
     expect(body(0).operationId).toBeTruthy();
     await waitFor(() => expect(field()).toHaveValue(''));
   });
+  it('announces work and retains focus', async () => {
+    const reply = deferred();
+    apiMock.mockReturnValueOnce(reply.promise);
+    setup();
+    field().focus();
+    type('tea');
+    expect(field()).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('tea');
+    await act(async () => reply.resolve(done));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    expect(field()).toHaveFocus();
+  });
+  it('expires Saved after 1.5 seconds and supersedes it on new work', async () => {
+    const next = deferred();
+    apiMock.mockResolvedValueOnce(done).mockResolvedValueOnce(done).mockReturnValueOnce(next.promise);
+    vi.useFakeTimers();
+    try {
+      setup();
+      await act(async () => { type('tea'); });
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+      act(() => vi.advanceTimersByTime(1500));
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      await act(async () => { type('rice'); });
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+      type('soup');
+      expect(screen.getByRole('status')).not.toHaveTextContent('Saved');
+      await act(async () => next.resolve(done));
+    } finally { vi.useRealTimers(); }
+  });
+  it('leaves a new draft focused when a pending entry needs clarification', async () => {
+    const reply = deferred();
+    apiMock.mockReturnValueOnce(reply.promise);
+    setup();
+    field().focus();
+    type('remove tea');
+    fireEvent.change(field(), { target: { value: 'soup' } });
+    await act(async () => reply.resolve(whichFood()));
+    expect(field()).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(field()).toHaveValue('soup');
+  });
+  it('drops queued commands and late results when the owner session ends', async () => {
+    const reply = deferred(), onResult = vi.fn();
+    apiMock.mockReturnValueOnce(reply.promise);
+    const view = render(ui({ onResult }));
+    type('tea');
+    type('rice');
+    view.unmount();
+    await act(async () => reply.resolve(done));
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(onResult).not.toHaveBeenCalled();
+  });
   it('sends a recording as voice', async () => {
     apiMock.mockResolvedValue({ committed: true, outcome: 'committed' });
     setup();
@@ -186,19 +238,47 @@ describe('DayInputBar', () => {
     expect(screen.queryByRole('button', { name: 'Tea' })).toBeNull();
     expect(field().value).toBe('move it');
   });
-  it('hands over a reply that changed nothing and keeps the words', async () => {
+
+  it('edits the refused head without replacing the next draft', async () => {
+    apiMock.mockRejectedValueOnce(httpError(422, { error: 'Check food' })).mockResolvedValue(done);
+    setup();
+    type('tea');
+    fireEvent.change(field(), { target: { value: 'soup' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Edit entry'), { target: { value: 'iced tea' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Resend' }));
+    await waitFor(() => expect(body(1).content).toBe('iced tea'));
+    expect(body(1).operationId).not.toBe(body(0).operationId);
+    expect(field()).toHaveValue('soup');
+  });
+  it('pauses new entries for clarification', async () => {
+    apiMock.mockResolvedValueOnce(whichFood()).mockResolvedValue(done);
+    setup();
+    type('remove tea');
+    await screen.findByRole('button', { name: 'Tea' });
+    type('rice');
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Tea' }));
+    await waitFor(() => expect(body(2).content).toBe('rice'));
+    expect(body(1).resolved).toBeDefined();
+  });
+  it('keeps no-change words available in Edit', async () => {
     apiMock.mockResolvedValue({ committed: false, outcome: 'no-change', message: 'Please make one change at a time.' });
     const { onResult } = setup();
     type('move this and that');
     await waitFor(() => expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'no-change' }), { date }));
-    expect(field().value).toBe('move this and that');
+    expect(field()).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Edit entry')).toHaveValue('move this and that');
   });
-  it('keeps the words and shows the error when sending fails', async () => {
+  it('warns that an uncertain submission may have saved', async () => {
     apiMock.mockRejectedValue(new Error('Day input is unavailable right now'));
     setup();
     type('eggs');
     expect((await screen.findByRole('alert')).textContent).toMatch(/unavailable/);
-    expect(field().value).toBe('eggs');
+    expect(field()).toHaveValue('');
+    expect(screen.getByRole('alert')).toHaveTextContent(/may have been saved/);
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
   it('shows feedback over the page instead of in its flow', async () => {
     apiMock.mockRejectedValue(new Error('Day input is unavailable right now'));
@@ -225,7 +305,7 @@ describe('DayInputBar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(2));
     await screen.findByRole('button', { name: 'Try again' });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    type('eggs');
     await waitFor(() => expect(onResult).toHaveBeenCalled());
     expect(new Set(apiMock.mock.calls.map(call => call[1].operationId)).size).toBe(1);
   });
@@ -235,6 +315,8 @@ describe('DayInputBar', () => {
     type('eggs');
     await screen.findByRole('button', { name: 'Try again' });
     type('two eggs');
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(2));
     expect(body(1).operationId).not.toBe(body(0).operationId);
   });
@@ -264,20 +346,34 @@ describe('DayInputBar', () => {
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
-  it('blocks a second send while one is running and says it is working', async () => {
-    const reply = deferred();
-    apiMock.mockReturnValue(reply.promise);
-    const { onResult } = setup();
-    type('eggs');
-    const form = field().closest('form');
-    fireEvent.submit(form);
-    fireEvent.submit(form);
-    expect(apiMock).toHaveBeenCalledTimes(1);
-    expect(field().readOnly).toBe(true);
-    expect(screen.getByRole('status').textContent).toMatch(/Working/);
-    await act(async () => { reply.resolve(done); });
-    expect(onResult).toHaveBeenCalledTimes(1);
+
+  it('transfers once and preserves identical new typing', async () => {
+    const first = deferred();
+    apiMock.mockReturnValueOnce(first.promise);
+    setup();
+    type('tea');
+    expect(field()).toHaveValue('');
     expect(field().readOnly).toBe(false);
+    fireEvent.submit(field().form);
+    fireEvent.change(field(), { target: { value: 'tea' } });
+    await act(async () => first.resolve(done));
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(field()).toHaveValue('tea');
+  });
+  it('serializes text and voice across dates', async () => {
+    const first = deferred();
+    apiMock.mockReturnValueOnce(first.promise).mockResolvedValue(done);
+    const view = setup();
+    type('tea');
+    speak();
+    view.rerender({ date: yesterday });
+    type('rice');
+    await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(1));
+    await act(async () => first.resolve(done));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(3));
+    expect([0, 1, 2].map(i => [body(i).type, body(i).date])).toEqual([
+      ['text', date], ['voice', date], ['text', yesterday]
+    ]);
   });
   it('a recording that ends during a send goes next, and is not lost', async () => {
     const reply = deferred();
@@ -323,7 +419,7 @@ describe('a recording made while something is unsettled', () => {
     speak();
     await act(async () => { reply.resolve(whichFood({ instructionText: 'move it' })); });
     expect(await screen.findByRole('button', { name: 'Tea' })).toBeTruthy();
-    expect(screen.getByText(/recording is waiting/i, { selector: '.health-day-input__waiting' })).toBeTruthy();
+    expect(screen.getByRole('status')).toHaveTextContent('1 waiting');
     expect(voiceSends()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Tea' }));
     await waitFor(() => expect(voiceSends()).toHaveLength(1));
@@ -336,12 +432,10 @@ describe('a recording made while something is unsettled', () => {
     setup();
     type('eggs');
     speak();
-    const line = await screen.findByText(/recording is waiting/i, { selector: '.health-day-input__waiting' });
-    expect(line.closest('.health-day-input__overlay')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/Working.*recording is waiting/);
+    expect(screen.getByRole('status')).toHaveTextContent(/eggs.*1 waiting/);
     await act(async () => { reply.resolve(done); });
     await waitFor(() => expect(voiceSends()).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText(/recording is waiting/i)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/1 waiting/i)).toBeNull());
   });
   it('logs only the count when the bar goes away with recordings queued', async () => {
     apiMock.mockReturnValue(new Promise(() => {}));
@@ -349,7 +443,7 @@ describe('a recording made while something is unsettled', () => {
     type('eggs');
     speak();
     speak();
-    await screen.findByText(/2 recordings are waiting/i, { selector: '.health-day-input__waiting' });
+    expect(screen.getByRole('status')).toHaveTextContent('2 waiting');
     view.unmount();
     expect(warnings).toContainEqual(['day-input.recording-dropped', { count: 2 }]);
   });
@@ -377,9 +471,9 @@ describe('a recording made while something is unsettled', () => {
     type('eggs');
     speak();
     await act(async () => { reply.reject(new Error('Network error: down')); });
-    expect((await screen.findByRole('alert')).textContent).toMatch(/did not go through/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/may have been saved/);
     expect(voiceSends()).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(voiceSends()).toHaveLength(1));
   });
   it('waits while a retry runs, and goes once it succeeds', async () => {
@@ -403,7 +497,7 @@ describe('questions and focus', () => {
     field().focus();
     type('move it');
     const tea = await screen.findByRole('button', { name: 'Tea' });
-    expect(screen.getByRole('status').textContent).toBe('Which food did you mean?');
+    expect(screen.getByRole('status')).toHaveTextContent('Which food did you mean?');
     await waitFor(() => expect(document.activeElement).toBe(tea));
   });
   it('takes focus to the date field for a day question', async () => {
@@ -446,10 +540,10 @@ describe('questions and focus', () => {
       await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(3));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' })));
     });
-    it('a refused answer puts focus on Dismiss, the only action left', async () => {
+    it('a refused answer puts focus on Edit', async () => {
       apiMock.mockResolvedValueOnce(whichFood({ instructionText: 'move it' })).mockRejectedValueOnce(httpError(422, { error: 'Those foods are gone.' }));
       await answerTea();
-      const dismiss = await screen.findByRole('button', { name: 'Dismiss' });
+      const dismiss = await screen.findByRole('button', { name: 'Edit' });
       await waitFor(() => expect(document.activeElement).toBe(dismiss));
     });
     it('a question that follows an answer takes focus at its first choice', async () => {
@@ -796,14 +890,14 @@ it('keeps the retry ID when another day is submitted between attempts', async ()
   apiMock.mockRejectedValueOnce(new Error('Network error: down')).mockResolvedValue(done);
   const { rerender } = setup();
   type('two eggs');
-  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
   rerender({ date: yesterday });
   type('two eggs');
   await waitFor(() => expect(field()).toHaveValue(''));
   rerender({ date });
-  expect(field()).toHaveValue('two eggs');
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await waitFor(() => expect(field()).toHaveValue(''));
+  expect(field()).toHaveValue('');
+  type('two eggs');
+  await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(3));
   expect(body(1).operationId).not.toBe(body(0).operationId);
   expect(body(2)).toEqual(body(0));
 });
