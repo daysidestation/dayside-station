@@ -674,8 +674,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access .access__rows:not(.access__rows--refusals, .access__rows--edit, .access__callers *):has(> li > .access__row-why a) > li {
     grid-template-columns: subgrid; align-items: stretch; align-content: stretch; min-height: 46px; padding-block: 0;
     > * { position: relative; padding-block: 11px; align-content: center; }
-    > :has(a):not(:has(a ~ a, a ~ * a)) a { position: static; &::after { inset: 0; } }
-    > .access__row-why:has(a ~ a, a ~ * a) { padding-block: 0; @include sentence; }
+    a { position: static; &::after { inset: 0; } }
   }
   // Who can use it: the reason is under the name, as it is where it has no link. The name has 44 px down to its own line,
   // the reason 44 px from its first line on, so the two lines stay together.
@@ -686,14 +685,17 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
     > * { position: relative; min-height: 44px; }
     > .access__row-main { align-content: end; padding-bottom: 2px; }
     > .access__row-why { padding: 2px 0 11px; }
-    > :has(a):not(:has(a ~ * a)) a { position: static; &::after { inset: 0; } }
+    > :has(a):not(:has(.access__row-extra a)) a { position: static; &::after { inset: 0; } }
     // Two roles share a line where they fit. Under each other they are 44 px apart, and what follows is right under them.
-    .access__row-ways:has(a ~ * a) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 24px 4px;
+    .access__row-ways:has(.access__row-extra a) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 24px 4px;
+      > .access__row-extra { margin-left: 0; }
+      > :has(+ .access__row-extra) { margin-right: 6px; }
       a { display: inline-block; position: relative; &::after { inset: 0 0 min(0px, 100% - 44px) min(0px, 100% - 44px); } }
       ~ .access__row-extra { margin-left: 0; margin-right: 10px; } }
-    > .access__row-why:has(a ~ * a):not(:has(> .access__row-ways ~ *)) { padding-bottom: 24px; }
+    > .access__row-why:has(.access__row-extra a):not(:has(> .access__row-ways ~ *)) { padding-bottom: 24px; }
   }
-  .access .access__row-main:has(a ~ a), .access .access-through__value:has(a ~ * a, a ~ a) { row-gap: 24px; }
+  // A link with a name has its id beside it, in one wrapper: either can stand first.
+  .access .access-through__value:has(:is(a, .access__named) ~ :is(a, .access__named), :is(a, .access__named) ~ * a) { row-gap: 24px; }
   // These start at the edge of the page. The first reaches out over its 16 px margin and no further, and has the rest itself.
   .access .access-about__who:has(a ~ a) { @include names; a:first-of-type { min-width: 28px; &::after { left: max(-16px, min(0px, 100% - 44px)); } } }
   .access .access__run:has(a) { gap: 28px 14px; a { min-width: 30px; } }
@@ -724,7 +726,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
     :is(.access-tree__needs, .access-tree__through) a::after { content: ''; position: absolute; inset: 50% 0 0; }
   }
   // A reason with two links has lines of its own under the name, and the name keeps to its own box.
-  .access .access-tree .access-tree__row:has(.access-tree__through a ~ a, .access-tree__through a ~ * a) {
+  .access .access-tree .access-tree__row:has(.access-tree__through .access__row-extra a) {
     padding-block: 0; row-gap: 0; align-items: baseline;
     .access-tree__leaf-name { position: relative; min-height: 44px; padding-block: 18px 6px; &::after { inset: 0; } }
     .access-tree__through { @include sentence; }

@@ -120,12 +120,15 @@ it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [wha
 }, 60000);
 
 const LONG_ROLE = [['tutor', 'tutor-for-the-older-ones']];
-// One reason can name two roles: the role, and the parent it comes from.
+// One reason can name two roles, and a built-in one is shown by its name, with its id after it: the role, and the parent it comes from.
 it.each([
   ['a person', '/person/adult-three', '.access-tree__through', [[600, 1], [390, null], [320, 2]]],
   // Under the name it has the whole width: only a long role takes the second to a line of its own.
   ['a permission', '/permission/finance.reports.read', '.access__row-why', [[600, 1], [390, 1], [320, 1]]],
   ['a permission, under a long name,', '/permission/finance.reports.read', '.access__row-why', [[390, 2], [320, 2]], LONG_ROLE],
+  ...[['the first', [['tutor', 'admin']]], ['only the parent', [['parent', 'member']]], ['both', [['tutor', 'admin'], ['parent', 'member']]]].flatMap(([which, names]) => [
+    [`a person, ${which} built in,`, '/person/adult-three', '.access-tree__through', [[390, null], [320, null]], names],
+    [`a permission, ${which} built in,`, '/permission/finance.reports.read', '.access__row-why', [[390, null], [320, null]], names]]),
 ].flatMap(([what, at, cell, widths, names]) => widths.map(([width, lines]) => [what, width, at, cell, lines, names])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines, names) => {
   const page = await open(at, width, names, 'twoRoles');
   try {
@@ -133,6 +136,25 @@ it.each([
     const tops = await page.evaluate(where => [...document.querySelectorAll(where)].map(each => [...each.querySelectorAll('a')].map(link => Math.round(link.getBoundingClientRect().top))).find(links => links.length > 1), cell);
     expect(tops).toHaveLength(2);
     if (lines) expect(new Set(tops).size).toBe(lines);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThan(0);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+// "Gets access through": a role under its name, held through a group. Only the built-in roles have names so far, and the
+// longest ends before the words that lead to the group; the page is given a longer one, which reaches over the group's link.
+const THROUGH_GROUP = [['reader', 'admin'], ['policy.weekend-helpers', 'policy.garden']];
+it.each(['View', 'Edit'].flatMap(how => [390, 320].map(width => [how, width])))('gives a named role and the group it comes through an area each, in %s at %i px', async (how, width) => {
+  const page = await open('/person/adult-four', width, THROUGH_GROUP);
+  try {
+    if (how === 'Edit') await edit(page);
+    await page.evaluate(() => document.querySelectorAll('.access-through__value .access__named > a').forEach(link => { if (link.textContent === 'Administrator') link.textContent = 'Keeper of the garden and shed'; }));
+    await page.waitForTimeout(200);
+    const tops = await page.evaluate(() => [...document.querySelectorAll('.access-through__value')].filter(value => value.querySelector('.access__named') && value.querySelector('.access-through__note a'))
+      .map(value => [...value.querySelectorAll('a')].map(link => link.getBoundingClientRect().top))[0]);
+    expect(tops).toHaveLength(2);
+    expect(tops[1] - tops[0]).toBeGreaterThan(15);
     const { count, ...found } = await page.evaluate(tapAreas, {});
     expect(count).toBeGreaterThan(0);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
@@ -194,11 +216,12 @@ it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_
       const [name, why] = [...row.children].map(part => { const range = document.createRange(); range.selectNodeContents(part); return [...range.getClientRects()].filter(rect => rect.width); });
       const links = [...row.querySelectorAll('.access__row-why a')].map(link => link.getBoundingClientRect().top);
       return { under: Math.min(...why.map(rect => rect.top)) - Math.max(...name.map(rect => rect.bottom)), left: Math.min(...why.map(rect => rect.left)) - Math.min(...name.map(rect => rect.left)),
-        links };
+        links, starts: [...row.querySelectorAll('.access__row-extra')].map(part => part.getBoundingClientRect().left - row.getBoundingClientRect().left) };
     }));
     expect(rows.length).toBeGreaterThan(2);
     for (const { under, left } of rows) { expect(under).toBeGreaterThan(-3); expect(under).toBeLessThan(9); expect(Math.abs(left)).toBeLessThan(1); }
-    const [first, second] = rows.find(row => row.links.length > 1).links;
+    const { links: [first, second], starts } = rows.find(row => row.links.length > 1);
+    if (apart) expect(Math.abs(starts[0])).toBeLessThan(1);
     expect(Math.abs(second - first - apart)).toBeLessThan(4);
   } finally { await page.close(); }
 }, 60000);
