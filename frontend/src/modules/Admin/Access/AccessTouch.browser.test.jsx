@@ -298,11 +298,13 @@ it('shows the selected method on a deep link, and holds the side list still betw
   } finally { await page.close(); }
 }, 60000);
 
-it('offers a usable Retry when the API list failed and replaces the error with the real tree', async () => {
-  const page = await open('/apis', 390, false, 'failList');
+it.each([390, 1440])('offers one usable Retry at %i px when the API list failed and restores the tree', async width => {
+  const page = await open('/apis', width, false, 'failList');
   try {
     const retry = page.getByRole('button', { name: 'Retry' });
-    await retry.waitFor();
+    await retry.first().waitFor();
+    expect(await retry.count()).toBe(1);
+    expect(await page.getByRole('alert').count()).toBe(1);
     expect(await page.locator('.access-tree__row').count()).toBe(0);
     expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.evaluate(() => { window.failList = false; });

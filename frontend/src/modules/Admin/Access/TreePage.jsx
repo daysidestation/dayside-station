@@ -58,7 +58,10 @@ export function TreePane({ kind, leaf = null, page = false, channel: selected = 
   const channel = selected ?? channelOf(kind, params);
   const type = API_TYPES.find(entry => entry.channel === channel)?.type ?? 'http';
   const at = onList ? params.get('at') : null;
-  const pane = { closed: page, at, leaf, service, onPick: node => {
+  // Only one alert and Retry for a shared read. Permission searches run
+  // locally, but filtering APIs or views makes a separate list request.
+  const errorOnPage = onList && !page && (kind === 'permission' || !sought);
+  const pane = { closed: page, at, leaf, service, errorOnPage, onPick: node => {
     if (onList && at === node.key) return true;
     navigate(withFilter(branchTo(kind, node.key, kind === 'operation' ? type : null), text.trim()));
     return false;

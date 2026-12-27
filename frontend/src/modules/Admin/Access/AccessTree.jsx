@@ -243,7 +243,7 @@ export default function PermissionTree({ query = '', pane = null }) {
   const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query, initial: pane?.closed && tree.reduce((sum, group) => sum + 1 + group.children.length, 0) > FITS_OPEN ? NONE_OPEN : groups });
   const frame = useRef(null);
   useScrollBack(frame, Boolean(data));
-  if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
+  if (error) return pane?.errorOnPage ? null : <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
   if (!given) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   const total = data.permissions.length;
   const shown = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
@@ -366,7 +366,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     children: branchesFirst(group.services.map(service => (service.item ? { key: `${group.id}=${service.item.id}`, leaf: service.item, stats: { permissions: 1 } }
       : { key: `${group.id}/${service.id}`, label: service.id, service: service.id, groupId: group.id, children: [], stats: { permissions: service.operations } }))),
   })), [data]);
-  if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
+  if (error) return pane?.errorOnPage ? null : <AccessProblem error={error} what={TREE.theList} onRetry={reload} />;
   if (!data) return <LoadingState label={NOUN[channel][1]} rows={6} />;
   if (!data.total) return <p className="access__none">{query ? [TREE.nothingMatches(query), TREE.tryFor.operation].join(' ') : COMMON.none}</p>;
   const [one, many] = NOUN[channel];

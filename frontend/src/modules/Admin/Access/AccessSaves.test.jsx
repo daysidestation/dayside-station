@@ -1075,6 +1075,32 @@ it.each([
   }
 }));
 
+it.each([
+  ['permissions?q=media', '/permission-tree'],
+  ['apis', '/operation-tree?channel=http'],
+  ['views?at=media', '/operation-tree?channel=spa'],
+])('offers one Retry for a single shared outline failure on %s', (page, path) => wideCatalog(async () => {
+  const url = POLICY + path;
+  forced[url] = () => { throw refusal(503); };
+  await open('/admin/access/' + page);
+  expect(asked(url)).toBe(1);
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  delete forced[url];
+  await click(screen.getByRole('button', { name: 'Retry' }));
+  expect(asked(url)).toBe(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+}));
+
+it.each([
+  ['apis?q=media', 'APIs', '/operation-tree?channel=http&query=media'],
+  ['permission/finance.reports.read', 'Permissions', '/permission-tree'],
+])('keeps Retry in the tree on %s when the page has a different answer', (page, title, path) => wideCatalog(async () => {
+  forced[POLICY + path] = () => { throw refusal(503); };
+  await open('/admin/access/' + page);
+  const tree = screen.getByRole('navigation', { name: title });
+  expect(within(tree).getByRole('button', { name: 'Retry' })).toBeTruthy();
+}));
+
 it.each(['summary', 'policy'])('waits without a false group error with the %s arriving first', async first => {
   seedGroups();
   let finish;
