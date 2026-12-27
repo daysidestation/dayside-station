@@ -1,8 +1,8 @@
 version: 1
 owner: __app_modules/personal/life
 permissions:
-- {"id": "life.history","serviceId": "life","resourceType": "person","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read"],"callerKinds": ["account"],"surfaces": ["browser"],"proof": ["session"],"authority": null,"relationship": "subject","sharedWith": ["__capabilities/lifelog"]}
-- {"id": "life.write","serviceId": "life","resourceType": "person","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write"],"callerKinds": ["account"],"surfaces": ["browser"],"proof": ["session"],"authority": null,"relationship": "subject"}
+- {"id": "life.history","label": "See a person's life plan, goals and daily log","serviceId": "life","resourceType": "person","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read"],"callerKinds": ["account"],"surfaces": ["browser"],"proof": ["session"],"authority": null,"relationship": "subject","sharedWith": ["__capabilities/lifelog"]}
+- {"id": "life.write","label": "Change your own life plan, goals and reviews","serviceId": "life","resourceType": "person","scope": "person","defaultRoles": [],"sensitive": true,"resolver": "registered.dispatch","effects": ["read","write"],"callerKinds": ["account"],"surfaces": ["browser"],"proof": ["session"],"authority": null,"relationship": "subject"}
 operations:
 - surfaceId: http.life
   channel: http

@@ -3,6 +3,7 @@ version: 1
 owner: tools
 permissions:
 - id: cli.concierge.satellites
+  label: "Command line: list the voice speakers"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -14,6 +15,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.concierge.transcript
+  label: "Command line: read one assistant conversation"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -25,6 +27,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.concierge.transcripts
+  label: "Command line: list assistant conversations"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -36,6 +39,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.connections.connect
+  label: "Command line: connect Plex or Immich"
   serviceId: integrations
   resourceType: operator-command
   scope: system
@@ -47,6 +51,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.connections.disconnect
+  label: "Command line: disconnect Plex or Immich"
   serviceId: integrations
   resourceType: operator-command
   scope: system
@@ -58,6 +63,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.connections.status
+  label: "Command line: see if Plex or Immich is connected"
   serviceId: integrations
   resourceType: operator-command
   scope: system
@@ -69,6 +75,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.connections.test
+  label: "Command line: test a Plex or Immich connection"
   serviceId: integrations
   resourceType: operator-command
   scope: system
@@ -80,6 +87,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.content.list-libraries
+  label: "Command line: list the media libraries"
   serviceId: content
   resourceType: operator-command
   scope: system
@@ -91,6 +99,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.content.play
+  label: "Command line: play something on a device"
   serviceId: content
   resourceType: operator-command
   scope: system
@@ -102,6 +111,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.content.resolve
+  label: "Command line: look up one content item"
   serviceId: content
   resourceType: operator-command
   scope: system
@@ -113,6 +123,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.content.search
+  label: "Command line: search content"
   serviceId: content
   resourceType: operator-command
   scope: system
@@ -124,6 +135,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.audit
+  label: "Command line: audit every device"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -135,6 +147,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.keys
+  label: "Command line: see paired screens and phone keys"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -146,6 +159,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.list
+  label: "Command line: list the devices"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -157,6 +171,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.logs
+  label: "Command line: read a device's log"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -168,6 +183,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.peripherals
+  label: "Command line: list what is attached to devices"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -179,6 +195,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.show
+  label: "Command line: see one device"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -190,6 +207,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.off
+  label: "Command line: turn a device off"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -201,6 +219,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.on
+  label: "Command line: turn a device on"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -212,6 +231,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.reload
+  label: "Command line: reload a device's page"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -223,6 +243,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.restart
+  label: "Command line: restart the app on a device"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -234,6 +255,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.screenshot
+  label: "Command line: take a picture of a device's screen"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -245,6 +267,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.show-page
+  label: "Command line: bring a device's page to the front"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -256,6 +279,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.sound
+  label: "Command line: check that a device's sound works"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -267,6 +291,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.status
+  label: "Command line: see how a device is doing"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -278,6 +303,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.volume
+  label: "Command line: set a device's volume"
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -289,6 +315,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.finance.accounts
+  label: "Command line: list the bank accounts"
   serviceId: finance
   resourceType: operator-command
   scope: system
@@ -300,6 +327,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.finance.balance
+  label: "Command line: see one account's balance"
   serviceId: finance
   resourceType: operator-command
   scope: system
@@ -311,6 +339,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.finance.refresh
+  label: "Command line: fetch new bank data"
   serviceId: finance
   resourceType: operator-command
   scope: system
@@ -322,6 +351,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.finance.transactions
+  label: "Command line: list bank transactions"
   serviceId: finance
   resourceType: operator-command
   scope: system
@@ -333,6 +363,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.call-service
+  label: "Command line: run any Home Assistant action"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -344,6 +375,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.list-areas
+  label: "Command line: list Home Assistant areas"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -355,6 +387,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.list-devices
+  label: "Command line: list Home Assistant devices"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -366,6 +399,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.resolve
+  label: "Command line: find a home device by name"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -377,6 +411,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.state
+  label: "Command line: see a home device's state"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -388,6 +423,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.ha.toggle
+  label: "Command line: switch a home device on or off"
   serviceId: home-assistant
   resourceType: operator-command
   scope: system
@@ -399,6 +435,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.aggregate
+  label: "Command line: sum up a person's health figure"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -410,6 +447,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.analyze
+  label: "Command line: study a person's health history"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -421,6 +459,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.anomalies
+  label: "Command line: find a person's unusual health days"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -432,6 +471,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.compare
+  label: "Command line: compare a person's health periods"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -443,6 +483,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.conditional
+  label: "Command line: split health figures by a condition"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -454,6 +495,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.correlate
+  label: "Command line: see if two health figures relate"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -465,6 +507,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.periods
+  label: "Command line: see and save named health periods"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -476,6 +519,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.regime-change
+  label: "Command line: find when a health figure shifted"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -487,6 +531,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.summarize-change
+  label: "Command line: sum up a health change"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -498,6 +543,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.sustained
+  label: "Command line: find runs of similar health days"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -509,6 +555,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.health.trajectory
+  label: "Command line: see a health figure's trend"
   serviceId: health
   resourceType: operator-command
   scope: system
@@ -520,6 +567,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.memory.delete
+  label: "Command line: erase one assistant memory"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -531,6 +579,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.memory.get
+  label: "Command line: read one assistant memory"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -542,6 +591,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.memory.list
+  label: "Command line: list what the assistant remembers"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -553,6 +603,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.memory.write
+  label: "Command line: change what the assistant remembers"
   serviceId: concierge
   resourceType: operator-command
   scope: system
@@ -564,6 +615,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.disable
+  label: "Command line: turn off a starter pack"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -575,6 +627,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.install
+  label: "Command line: install a starter pack"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -586,6 +639,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.list
+  label: "Command line: list the starter packs"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -597,6 +651,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.preview
+  label: "Command line: see what a starter pack downloads"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -608,6 +663,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.rollback
+  label: "Command line: go back to an older starter pack"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -619,6 +675,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.packs.status
+  label: "Command line: see if a starter pack is installed"
   serviceId: starter-library
   resourceType: operator-command
   scope: system
@@ -630,6 +687,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.system.config
+  label: "Command line: see the server's settings"
   serviceId: system
   resourceType: operator-command
   scope: system
@@ -641,6 +699,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.system.health
+  label: "Command line: check that the server is healthy"
   serviceId: system
   resourceType: operator-command
   scope: system
@@ -652,6 +711,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.system.reload
+  label: "Command line: reload the server's settings"
   serviceId: system
   resourceType: operator-command
   scope: system
@@ -663,6 +723,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.activate
+  label: "Command line: turn on sign-in rules"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -674,6 +735,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.bootstrap-installation-owner
+  label: "Command line: set the owner of the whole server"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -685,6 +747,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.bootstrap-owner
+  label: "Command line: invite a household's first owner"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -696,6 +759,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.confirm-adult
+  label: "Command line: confirm that an owner is an adult"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -707,6 +771,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.factor-enrollment
+  label: "Command line: set up a second sign-in step"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -718,6 +783,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.import-memberships
+  label: "Command line: bring in members from old sign-ins"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -729,6 +795,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.inventory
+  label: "Command line: report on access before a release"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -740,6 +807,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.preflight
+  label: "Command line: check that sign-in is set up"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -751,6 +819,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.preview
+  label: "Command line: check sign-in rules before use"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -762,6 +831,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.recover-factor
+  label: "Command line: recover a lost second sign-in step"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -773,6 +843,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.recover-owner
+  label: "Command line: recover an owner's access"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -784,6 +855,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.rollback
+  label: "Command line: turn sign-in rules back"
   serviceId: iam
   resourceType: operator-command
   scope: system
@@ -795,6 +867,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: operator.surface-inventory
+  label: "Command line: list every page and request"
   serviceId: iam
   resourceType: operator-command
   scope: system

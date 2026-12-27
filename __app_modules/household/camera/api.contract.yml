@@ -10,9 +10,9 @@ components:
     CameraClip: {"type":"object","properties":{"start":{"type":"string"},"end":{"type":"string"},"name":{"type":"string"},"labels":{"type":"array","items":{"type":"string"}}},"required":["start","end","name","labels"]}
     CameraControl: {"type":"object","properties":{"id":{"type":"string"},"type":{"type":"string"},"label":{"type":"string"},"name":{"type":"string"},"state":{"type":"string"},"lastChanged":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","type","label","state"]}
 permissions:
-- {"id":"camera.read","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
-- {"id":"camera.control","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
-- {"id":"camera.event.write","serviceId":"camera","resourceType":"camera","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
+- {"id":"camera.read","label":"Watch the cameras and their recordings","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"camera.control","label":"Work camera lights and sirens, and stop live view","serviceId":"camera","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"camera.event.write","label":"Let a camera service announce an event","serviceId":"camera","resourceType":"camera","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["execute"],"callerKinds":["service"],"surfaces":["service"],"proof":["service"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.camera
   channel: http

@@ -7,7 +7,7 @@ components:
     CalendarDay: {"type":"object","properties":{"status":{"const":"success"},"date":{"type":"string"},"count":{"type":"integer"},"events":{"type":"array","items":{"$ref":"#/components/schemas/CalendarEvent"}},"_household":{"type":"string"}},"required":["status","date","count","events","_household"]}
     CalendarError: {"type":"object","properties":{"status":{"const":"error"},"error":{"type":"string"}},"required":["status","error"]}
 permissions:
-- {"id":"calendar.read","serviceId":"calendar","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"calendar.read","label":"See the household calendar","serviceId":"calendar","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.calendar
   channel: http

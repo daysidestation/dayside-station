@@ -62,6 +62,7 @@ version: 1
 owner: __capabilities/device-dispatch
 permissions:
   - id: nfc.household.read
+    label: See the household tags
     serviceId: nfc
     resourceType: household
     scope: household
@@ -100,6 +101,18 @@ operations:
 ```
 
 This excerpt illustrates the mapping. Use the complete owner manifest for the shared HTTP schema across read, map and remove.
+
+### Labels
+
+Every permission has a `label`, the name Admin shows to people in place of the ID. It is required, 3 to 60 characters, and a manifest without one is refused with the permission named.
+
+- Read the operations that use the permission, including those that list it under `additionalActions`, then write a verb and its object: "See the household tags", "Map a tag on a phone". Use sentence case and no full stop, and aim for under 40 characters.
+- Promise what the operations do, no more and no less. If a read permission also changes something, say so: "See and start a piano speaker repair".
+- Write "your own" only when the code limits the permission to the signed-in person. If a parent or a shared screen can use it for somebody else, write "a person's".
+- Avoid code words, IDs and the names of people or rooms. Start test tools with "Test tools:" and operator commands with "Command line:".
+- Make each label unique. Permissions that differ in scope need labels that show the difference: "Map a tag on a phone" and "Map a household tag".
+
+A label is only a name. It takes no part in an access decision and isn't in the reviewed baseline, so changing one needs no baseline update. It is part of the [catalog version](iam-observability.md).
 
 ### Access cases
 

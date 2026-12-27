@@ -2,7 +2,7 @@ import { selectAmbience } from '../../domain/ambient/selectAmbience.mjs';
 
 const TIERS = ['art', 'active', 'showtime'];
 const NFC_TIERS = new Map([['silent', 'art'], ['ambient', 'active'], ['active', 'showtime']]);
-const SOURCES = ['api', 'remote', 'schedule', 'step-back'];
+const SOURCES = ['api', 'remote', 'remote-switch', 'schedule', 'step-back'];
 const FRESH_MS = 15000;
 
 /** Prove the current queue visit is an exact resolved recording or reviewed clip. */
@@ -162,10 +162,14 @@ export class AmbienceService {
   async #admit(id, source, selector) {
     const fleet = await this.#ports.fleet.state(id);
     const power = fleet?.state?.power?.displays?.tv;
-    if (power !== (source === 'step-back' ? 'on' : 'off')) return false;
+    if (power !== (source === 'step-back' || source === 'remote-switch' ? 'on' : 'off')) return false;
     if (await this.#ports.hasActiveCall(id)) return false;
     if (source === 'schedule' && (!selector.schedule?.vacation_entity || typeof this.#ports.vacationOff !== 'function'
       || await this.#ports.vacationOff(selector.schedule.vacation_entity) !== true)) return false;
+    if (source === 'remote-switch') {
+      const scene = this.#ports.tracker.current(id)?.scene;
+      return !!scene?.ready && ['home', 'art', 'active', 'media'].includes(scene.kind);
+    }
     if (source === 'step-back') {
       const scene = this.#ports.tracker.current(id)?.scene;
       return !!scene?.ready && ['media', 'active'].includes(scene.kind);
@@ -195,8 +199,10 @@ export class AmbienceService {
       // admission read; otherwise a replacement during those reads becomes the
       // apparent original and could receive Home.
       const ownerGeneration = this.#ports.tracker.ownerGeneration?.(deviceId) ?? 0;
-      const admittedOwner = source === 'step-back' ? this.#ports.tracker.current(deviceId)?.scene : null;
+      const switching = source === 'remote-switch';
+      const admittedOwner = switching || source === 'step-back' ? this.#ports.tracker.current(deviceId)?.scene : null;
       const admittedVisit = admittedOwner?.kind === 'media' ? this.#mediaVisit(deviceId) : null;
+      if (switching && !admittedOwner?.ready) return finish('skipped', 'unavailable-owner');
       if (source === 'step-back' && (!admittedOwner?.ready || !['media','active'].includes(admittedOwner.kind))) return finish('skipped', 'unavailable-owner');
       if (admittedOwner?.kind === 'media' && !admittedVisit) return finish('skipped', 'unavailable-owner');
       if (admittedOwner?.kind === 'active' && !admittedOwner.visitId) return finish('skipped', 'unavailable-owner');
@@ -236,9 +242,17 @@ export class AmbienceService {
         const baseline = this.#ports.tracker.current(deviceId)?.scene;
         const guardAmbience = () => {
           const scene = this.#ports.tracker.current(deviceId)?.scene;
+          if (switching) {
+            return (this.#ports.tracker.ownerGeneration?.(deviceId) ?? 0) === ownerGeneration
+              && scene?.ready && scene.kind === admittedOwner.kind && scene.ref === admittedOwner.ref
+              && scene.visitId === admittedOwner.visitId
+              && (scene.kind !== 'media' || this.#mediaVisit(deviceId) === admittedVisit)
+              && this.#ports.hasActiveCall(deviceId) === false;
+          }
           const newArt = scene?.kind === 'art' && scene.ref && scene.ref !== baseline?.ref;
           return (this.#ports.tracker.ownerGeneration?.(deviceId) ?? 0) === ownerGeneration && !newArt && !this.#occupied(deviceId) && this.#ports.hasActiveCall(deviceId) === false;
         };
+        if (switching && !guardAmbience()) return finish('skipped', 'new-owner');
         const query = selected.tier === 'showtime' ? { queue: selected.ref } : { display: selected.ref };
         const sent = await this.#ports.wakeAndLoad.execute(deviceId, query, { guardAmbience, dispatchId: id, deferredRetry: false, origin: { kind: 'routine', name: 'Room ambience' } });
         if (!sent?.ok || sent.dispatchId !== id || sent.superseded) return finish('failed', 'delivery-failed');

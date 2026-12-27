@@ -122,7 +122,7 @@ it('refuses the actual broker subscription when its compiled permission is denie
   const authorize = vi.spyOn(accessService, 'runAuthorized');
   const inputs = await f.create({ catalog, accessService });
   const key = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe households/one/buttons', variant: '' };
-  const manifest = { version: 1, owner: '__capabilities/device-dispatch', permissions: [{ id: 'fixture.subscribe', serviceId: 'fixture',
+  const manifest = { version: 1, owner: '__capabilities/device-dispatch', permissions: [{ id: 'fixture.subscribe', label: 'Fixture permission', serviceId: 'fixture',
     scope: 'household', resourceType: 'mqtt-household', defaultRoles: [], sensitive: false, effects: ['read'], resolver: 'fixture',
     callerKinds: ['service'], surfaces: ['service'], proof: ['service'] }], operations: [{ ...key, action: 'fixture.subscribe',
     operationId: 'fixture.subscribe', access: 'protected' }] };

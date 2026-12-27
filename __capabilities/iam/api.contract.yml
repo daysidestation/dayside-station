@@ -2,6 +2,7 @@ version: 1
 owner: __capabilities/iam
 permissions:
   - id: admin.enter
+    label: Open Admin and see what each permission allows
     serviceId: iam
     resourceType: app
     scope: household
@@ -11,6 +12,7 @@ permissions:
     browserEntryOwners: [frontend]
     effects: [read]
   - id: explorer.view
+    label: See the list of requests the app accepts
     serviceId: iam
     resourceType: app
     scope: household
@@ -22,6 +24,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: explorer.simulate
+    label: Check whether a request would be allowed
     serviceId: iam
     resourceType: app
     scope: household
@@ -33,6 +36,7 @@ permissions:
     surfaces: [browser]
     proof: [session]
   - id: explorer.assume
+    label: Try the app with less access for a short time
     serviceId: iam
     resourceType: app
     scope: household
@@ -43,8 +47,8 @@ permissions:
     callerKinds: [account]
     surfaces: [browser]
     proof: [session]
-  - {"id": "access.policy.read", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
-  - {"id": "access.policy.write", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+  - {"id": "access.policy.read", "label": "See who can do what", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+  - {"id": "access.policy.write", "label": "Change who can do what", "serviceId": "iam", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations:
   - surfaceId: http.access
     channel: http
