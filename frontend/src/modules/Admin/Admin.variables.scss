@@ -8,6 +8,10 @@
 #admin-theme.admin-theme[data-mantine-color-scheme] {
   --mantine-color-dimmed: var(--ds-text-mid);
 }
+// The hint in an empty box is read like any other text. Mantine's light one is 2.6:1. Dark stays as it is.
+#admin-theme.admin-theme[data-mantine-color-scheme='light'] {
+  --mantine-color-placeholder: var(--ds-text-low);
+}
 
 .admin-theme {
   --admin-bg-overlay:       color-mix(in srgb, var(--ds-surface-alt) 96%, white);

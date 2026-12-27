@@ -152,6 +152,17 @@ it('light mode keeps every text and status colour readable on its panels', () =>
   expect(packForScheme(PACKS.admin, 'dark')).toBe(PACKS.admin);
 });
 
+it('gives Admin two light greys that can be told apart, without touching the house light colours or its dark ones', () => {
+  const { colors } = packForScheme(PACKS.admin, 'light');
+  for (const ground of [colors.background, colors.surface, colors.surfaceAlt]) {
+    expect(contrast(colors.textLow, ground), ground).toBeGreaterThanOrEqual(5.5);
+    expect(contrast(colors.textMid, ground) / contrast(colors.textLow, ground), ground).toBeGreaterThanOrEqual(1.4);
+  }
+  expect(DS_TOKENS.light.colors).toMatchObject({ textMid: '#566074', textLow: '#667086' });
+  expect(packForScheme(ADMIN_PACK, 'light').colors).toEqual(colors);
+  expect(PACKS.admin.colors).toMatchObject({ textMid: '#9BA1B0', textLow: '#7F879B' });
+});
+
 it('supplies the Admin palette to CSS and keeps both semantic and branded Mantine ramps', () => {
   const theme = createAppTheme(ADMIN_PACK);
   expect(dsCssVars(PACKS.admin)['--ds-border']).toBe('#2A2E3D');

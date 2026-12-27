@@ -32,8 +32,9 @@ export const PACKS = Object.freeze({
       background: '#0C0E14', surface: '#12141C', surfaceAlt: '#1A1D28', border: '#2A2E3D',
       textHigh: '#E8EAF0', textMid: '#9BA1B0', textLow: '#7F879B',
     }),
-    // Offers light mode, in the house light colours.
-    light: Object.freeze({}),
+    // Offers light mode, in the house light colours but for the two greys: Admin is mostly small text, and the
+    // house greys are close enough to look like one. These are 8.7:1 and 5.8:1 on a panel.
+    light: Object.freeze({ colors: Object.freeze({ textMid: '#3E4658', textLow: '#566074' }) }),
     status: Object.freeze({ success: '#34D399', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA' }),
   }),
   // Sign-in and setup. The brand guide allows the lockup on two backgrounds only:
