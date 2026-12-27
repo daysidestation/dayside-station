@@ -4,7 +4,7 @@ import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
 const DAY = 86400000;
 const iso = time => new Date(time).toISOString().slice(0, 10);
 
-export function weightTimeline({ through, from, readings, processed }) {
+export function weightTimeline({ through, from, readings, processed, history = false }) {
   const end = Date.parse(through);
   const split = end - 89 * DAY;
   const daily = {};
@@ -24,6 +24,9 @@ export function weightTimeline({ through, from, readings, processed }) {
     }
   }
   const dates = Object.keys(daily).sort();
+  // Only the on-demand browser needs a daily index for custom ranges.
+  // Omit raw timestamps, duplicate readings and unrelated health metrics.
+  if (history) return Object.fromEntries(dates.map(date => [date, { measurement: daily[date] }]));
   const first = dates[0];
   const last = dates.at(-1);
   const archive = first ? olderPeriods(Date.parse(first), split, through) : [];

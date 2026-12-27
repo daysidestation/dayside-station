@@ -1,5 +1,5 @@
 import { UnstyledButton } from '@mantine/core';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { addCalendarDays as shift, startOfCalendarWeek } from '../../../../../frontend/src/lib/calendarDay.js';
 import { isISODate } from '../../portable/contracts/health/isoDate.mjs';
 import { massLabel } from '../../portable/contracts/health/mass.mjs';
@@ -8,6 +8,7 @@ import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences
 import { buildPeriods, summarizePeriod } from './periods.js';
 import { HistoryPlot } from './HistoryPlot.jsx';
 import { PeriodInspector, Values } from './PeriodInspector.jsx';
+import { WeightPeriods, weightPeriod } from './WeightPeriods.jsx';
 import './history.scss';
 
 const bounds = p => p.from === p.to ? p.from : `${p.from} – ${p.to}`;
@@ -86,15 +87,16 @@ function pathTo(root, date, unit) {
   return { path, target };
 }
 
-function CustomRanges({ a, b, today, apply }) {
+function CustomRanges({ a, b, today, earliest, apply }) {
   const [error, setError] = useState(false);
   function submit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const range = id => ({ from: data.get(id + ' from'), to: data.get(id + ' to') });
     const ranges = [range('A'), range('B')];
-    if (ranges.some(r => !isISODate(r.from) || !isISODate(r.to) || r.from > r.to || r.to > today)) {
-      setError(true);
+    const invalid = ranges.findIndex(r => !isISODate(r.from) || !isISODate(r.to) || r.from > r.to || r.to > today);
+    if (invalid !== -1) {
+      setError(invalid === 0 ? 'A' : 'B');
       return;
     }
     setError(false);
@@ -103,16 +105,17 @@ function CustomRanges({ a, b, today, apply }) {
   return <form onSubmit={submit}>
     {Object.entries({ A: a, B: b }).map(([id, p]) => <div key={id} className="history-actions">
       {['from', 'to'].map(key => <label key={key}>{id} {key}
-        <input type="date" required max={today} name={id + ' ' + key} defaultValue={p[key]} />
+        <input type="date" required min={earliest} max={today} name={id + ' ' + key} defaultValue={p[key]} />
       </label>)}
     </div>)}
-    {error && <p role="alert">Choose ordered dates through today.</p>}
+    {error && <p role="alert">Check range {error}. Choose a start on or before the end, with both dates through today.</p>}
     <UnstyledButton type="submit">Compare ranges</UnstyledButton>
   </form>;
 }
 
-export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenDay, children }) {
+export function HistoryExplorer({ weightOnly, days, weights, today, state, dispatch, onOpenDay, children }) {
   const unit = massLabel(useHealthDisplayPreferences().massUnit);
+  const layout = useRef(null);
   const [hover, setHover] = useState(null);
   const { focus, pinned, compare } = state;
   const root = useMemo(() => {
@@ -123,6 +126,7 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
   const summarize = useMemo(() => {
     const byDate = new Map(days.map(d => [d.date, d]));
     return range => {
+      if (weightOnly) return weightPeriod(range, weights);
       const summary = summarizePeriod(range, days, weights, today);
       const day = byDate.get(range.from);
       const status = summary.span === 1
@@ -130,11 +134,11 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
         : null;
       return { ...range, ...summary, status };
     };
-  }, [days, weights, today]);
+  }, [days, weights, today, weightOnly]);
   const ranges = useMemo(() => visiblePeriods(root, focus), [root, focus]);
   const columns = useMemo(() => includePin(ranges, pinned), [ranges, pinned]);
   const periods = useMemo(() => columns.map(summarize), [columns, summarize]);
-  if (!periods.length) return <p>No dated history yet.</p>;
+  if (!periods.length) return <p>{weightOnly ? 'No weigh-ins recorded yet.' : 'No dated history yet.'}</p>;
 
   const pin = range => dispatch({ type: 'pin', range });
   const compareTo = range => dispatch({ type: 'compare', range });
@@ -180,35 +184,42 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
   }
   const context = focus ?? chosen;
   return <section className="history-explorer" aria-label="Health history">
-    <div className="history-layout">
+    {weightOnly && <h2 className="weight-history-title">Weight history <span>{root[0].from.slice(0, 4)} – {today.slice(0, 4)}</span></h2>}
+    <div className="history-layout" ref={layout}>
       <div>
-        <div className="history-context" aria-label="Archive overview">
+        {!weightOnly && <div className="history-context" aria-label="Archive overview">
           {root.map(p => <span key={p.from} data-active={p.from <= context.to && p.to >= context.from} />)}
-        </div>
-        <HistoryPlot periods={periods} selected={index} onInspect={inspect}
+        </div>}
+        <HistoryPlot weightUnit={weightOnly && unit} periods={periods} selected={index} onInspect={inspect}
           onActivate={i => activate(periods[i])} onEscape={wider} />
         <div className="history-scale">
           <UnstyledButton disabled={!focus} onClick={wider}>Wider</UnstyledButton>
           <UnstyledButton onClick={() => dispatch({ type: 'reset' })}>Reset</UnstyledButton>
         </div>
       </div>
-      <PeriodInspector current={current} reference={reference} unit={unit}
+      <PeriodInspector weightOnly={weightOnly} current={current} reference={reference} unit={unit}
         previous={current.from > root[0]?.from ? () => inspect(index - 1) : null}
         next={current.to < today ? () => inspect(index + 1) : null}
         activate={() => activate(current)} compareTo={compareTo}
         earlier={{ from: shift(current.from, -current.span), to: shift(current.from, -1) }}
         yearAgo={{ from: lastYear(current.from), to: lastYear(current.to) }}>
-        <CustomRanges key={bounds(chosen) + (compare ? bounds(compare) : '')} a={chosen} b={compare ?? chosen}
+        <CustomRanges earliest={weightOnly ? weights[0]?.date : undefined} key={bounds(chosen) + (compare ? bounds(compare) : '')} a={chosen} b={compare ?? chosen}
           today={today} apply={applyRanges} />
       </PeriodInspector>
     </div>
     {children?.(chosen)}
     <details>
       <summary>Browse periods</summary>
-      <ol>{periods.map((p, i) => <li key={p.from}>
+      {weightOnly ? <WeightPeriods periods={periods} chosen={chosen} unit={unit} label={label}
+        inspect={i => {
+          inspect(i);
+          const target = layout.current.querySelector('.history-inspector');
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: 'nearest' });
+        }} /> : <ol>{periods.map((p, i) => <li key={p.from}>
         <UnstyledButton aria-pressed={same(p, chosen)} onClick={() => inspect(i)}>Inspect {label(p)}</UnstyledButton>
         <Values period={p} unit={unit} />
-      </li>)}</ol>
+      </li>)}</ol>}
     </details>
   </section>;
 }

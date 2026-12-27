@@ -128,9 +128,9 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "health", "kind": "data", "projectionId": "health.history.response"}
     http: &route10Http
-      description: "Read personal weight by date or a timeline of historical weight ranges and 90 recent days."
-      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "view", "in": "query", "required": false, "schema": {"type": "string", "enum": ["timeline"]}}, {"name": "through", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}]
-      responses: {"200": {"description": "Read personal weight by date or a timeline of historical weight ranges and 90 recent days.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "Invalid weight timeline dates"}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      description: "Read recent weight, compressed timeline, or history with one measured weight per day."
+      parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}, {"name": "view", "in": "query", "required": false, "schema": {"type": "string", "enum": ["timeline", "history"]}}, {"name": "through", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}, {"name": "from", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}}]
+      responses: {"200": {"description": "Read recent weight, compressed timeline, or history with one measured weight per day.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "400": {"description": "Invalid weight timeline dates"}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route10Paths

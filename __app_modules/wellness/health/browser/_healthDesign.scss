@@ -15,6 +15,10 @@ $compact-chart-height: 6.75rem;
   // Rules partition rows. Essential marks and control edges use the stronger ds-border.
   --health-rule: color-mix(in srgb, var(--ds-border) 38%, transparent);
   --health-grid: color-mix(in srgb, var(--ds-border) 68%, transparent);
+  --health-margin: var(--ds-surface-alt);
+  --health-header: var(--ds-surface);
+  --health-panel: color-mix(in srgb, var(--ds-surface) 55%, var(--ds-background));
+  --health-seam: color-mix(in srgb, var(--ds-border) 48%, var(--ds-background));
   --health-figure: var(--ds-text-high);
   --health-label: var(--ds-text-mid);
   --health-meta: var(--ds-text-low);

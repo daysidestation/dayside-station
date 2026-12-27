@@ -229,3 +229,23 @@ it('marks zero exercise on the baseline and draws a bar only for positive exerci
   expect(columns[2].querySelector(bar)).toHaveAttribute('height', '42');
   expect(columns[3].querySelector('line, ' + bar)).toBeNull();
 });
+
+it('browses measured weight alone and distinguishes steady periods from missing days', () => {
+  const weights = [{ date: '2012-01-01', measurement: 150 }, { date: '2012-02-01', measurement: 150 },
+    { date: '2026-12-25', measurement: 160 }];
+  function WeightHarness() {
+    const [state, dispatch] = useReducer(historyReducer, initialHistory);
+    return <HistoryExplorer weightOnly days={[]} weights={weights} today="2026-12-26"
+      state={state} dispatch={dispatch} onOpenDay={vi.fn()} />;
+  }
+  render(<MantineProvider><WeightHarness /></MantineProvider>);
+  fireEvent.click(screen.getByText('Browse periods'));
+  const table = screen.getByRole('table', { name: 'Weight by period' });
+  expect(table.querySelector('tbody tr[data-selected]')).toHaveTextContent('No weigh-ins');
+  click('Inspect 2012');
+  expect(selected()).toHaveTextContent('150.0 lb');
+  expect(selected()).toHaveTextContent('0.0 lb');
+  compare();
+  expect(comparison()).toHaveTextContent('Average');
+  expect(document.body.textContent).not.toMatch(/kcal|Food|Exercise|goal status|calorie/i);
+});

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 const colors = { green: 'success', blue: 'info', yellow: 'warning', red: 'danger', neutral: 'text-mid' };
 const bands = { custom: 'Range', year: 'Years', half: 'Halves', month: 'Months', week: 'Weeks', day: 'Days' };
 
-export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape }) {
+export function HistoryPlot({ weightUnit, periods, selected, onInspect, onActivate, onEscape }) {
   const plot = useRef(null);
   const gesture = useRef(null);
   const [width, setWidth] = useState(640);
@@ -50,19 +50,19 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
   };
 
   return <>
-    {compact && <div className="history-legend">
+    {!weightUnit && compact && <div className="history-legend">
       {[...new Set(groups.map(group => bands[group.unit]))].map(name => name[0] + ' ' + name).join(' · ')}
     </div>}
     <div className="history-bands">
       {groups.map(({ unit, start }, i) => <span key={start}
         title={bands[unit]} style={{ flexGrow: groupSize(i) }}>
-        {!compact ? bands[unit] : groupSize(i) * step >= 11 ? bands[unit][0] : null}
+        {weightUnit && groupSize(i) * step < 48 ? null : !compact || weightUnit ? bands[unit] : groupSize(i) * step >= 11 ? bands[unit][0] : null}
       </span>)}
     </div>
-    <div className="history-tracks">
-      <div className="history-labels">
+    <div className={weightUnit ? "history-tracks weight-tracks" : "history-tracks"}>
+      {!weightUnit && <div className="history-labels">
         <span>Weight</span><span>Balance<br />0 kcal</span><span>Exercise</span><span>Usable</span>
-      </div>
+      </div>}
       <div ref={plot} role="slider" aria-label="History period" tabIndex={0}
         aria-valuemin={1} aria-valuemax={size} aria-valuenow={selected + 1}
         aria-valuetext={current.from + ' to ' + current.to}
@@ -80,7 +80,7 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
           if (!gesture.current?.moved) onActivate(e.detail ? at(e) : selected);
           gesture.current = null;
         }}>
-        <svg viewBox={`0 0 ${width} 270`} preserveAspectRatio="none" aria-hidden="true">
+        {weightUnit ? <WeightPlot {...{ periods, selected, step, x, width, weightUnit }} /> : <svg viewBox={`0 0 ${width} 270`} preserveAspectRatio="none" aria-hidden="true">
           {groups.map(({ start }, i) => <rect key={start} x={start * step}
             width={groupSize(i) * step} height="270"
             fill="currentColor" opacity={i % 2 ? .08 : .03} />)}
@@ -109,10 +109,46 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
             </g>;
           })}
           <path d={`M${x(selected)} 0V270`} stroke="currentColor" strokeDasharray="3 3" />
-        </svg>
+        </svg>}
       </div>
     </div>
     <div className="history-ticks"><time>{periods[0].from}</time><time>{periods.at(-1).to}</time></div>
-    <small>● Last weigh-in · Line shows adjusted trend · Balance above zero is surplus · Dash on exercise baseline means zero</small>
+    {weightUnit ? <small className="weight-key">● Mean weight　↕ Range ({weightUnit})</small> : <small>● Last weigh-in · Line shows adjusted trend · Balance above zero is surplus · Dash on exercise baseline means zero</small>}
   </>;
+}
+
+function WeightPlot({ periods, selected, step, x, width, weightUnit }) {
+  const values = periods.flatMap(p => [p.low, p.high]).filter(Number.isFinite);
+  if (!values.length) return <p className="weight-empty">No weigh-ins in this range</p>;
+  const height = width < 500 ? 152 : 200;
+  const min = Math.floor(Math.min(...values)) - 1;
+  const max = Math.ceil(Math.max(...values)) + 1;
+  const interval = Math.ceil((max - min) / 4);
+  const y = v => height - 18 - (v - min) * (height - 34) / (4 * interval);
+  return <svg viewBox={`0 0 ${width} ${height}`} style={{ height }} aria-hidden="true">
+    {[0, 1, 2, 3, 4].map(i => {
+      const value = min + i * interval;
+      return <g key={i}>
+        <line x1="0" x2={width} y1={y(value)} y2={y(value)} stroke="var(--health-grid)" />
+        <text x="-8" y={y(value) + 4} textAnchor="end" fill="var(--health-label)">{value} {weightUnit}</text>
+      </g>;
+    })}
+    {periods.map((p, i) => p.measured && periods[i - 1]?.measured ? (
+      <path key={p.from} d={`M${x(i - 1)} ${height - 18}V${y(periods[i - 1].average)}L${x(i)} ${y(p.average)}V${height - 18}Z`}
+        fill="var(--ds-accent)" opacity=".16" />
+    ) : null)}
+    <rect x={selected * step} width={step} height={height} fill="var(--ds-accent)" opacity=".12" />
+    {periods.map((p, i) => {
+      const prev = periods[i - 1];
+      return <g key={p.from}>
+        {p.unit !== prev?.unit && <path d={`M${step * i} 0V${height}`} stroke="var(--health-grid)" />}
+        {p.measured > 1 && <line x1={x(i)} x2={x(i)} y1={y(p.low)} y2={y(p.high)} stroke="var(--health-label)" />}
+        {p.measured > 0 && prev?.measured > 0 && <line x1={x(i - 1)} x2={x(i)} y1={y(prev.average)}
+          y2={y(p.average)} stroke="var(--ds-accent)" strokeWidth="1.6" />}
+        {p.measured > 0 && <circle cx={x(i)} cy={y(p.average)} r={i === selected ? 4 : Math.min(3, step * .4)}
+          fill={i === selected ? 'var(--health-figure)' : 'var(--ds-accent)'} />}
+      </g>;
+    })}
+    <path d={`M${x(selected)} 0V${height}`} stroke="var(--health-label)" strokeDasharray="3 3" />
+  </svg>;
 }

@@ -1588,8 +1588,8 @@ it('keeps an inline inspection and breakfast draft on Back and restores its trig
       <button onClick={() => navigate(-1)}>Back</button></>;
   }
   resetApiResourceCache();
-  apiMock.mockReset().mockImplementation(async path => path.includes('view=timeline')
-    ? { days: [{ date: addDaysISO(localTodayISO(), -3), food: 1400 }] } : baseApi()(path));
+  apiMock.mockReset().mockImplementation(async path => path.includes('view=history')
+    ? { [addDaysISO(localTodayISO(), -3)]: { measurement: 170 } } : baseApi()(path));
   r(<Diary />);
   const breakfast = () => screen.findByRole('combobox', { name: 'Add to Breakfast' });
   fireEvent.change(await breakfast(), { target: { value: 'Toast' } });

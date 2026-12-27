@@ -118,12 +118,12 @@ export class HealthOperations {
 
   readWeight(username) { return this.healthData.loadWeightData(username); }
 
-  async readWeightTimeline(username, { through, from }) {
+  async readWeightTimeline(username, { through, from, history }) {
     const [processed, readings] = await Promise.all([
       this.readWeight(username),
       this.healthData.loadWeightReadings(username),
     ]);
-    return weightTimeline({ through, from, processed, readings });
+    return weightTimeline({ through, from, processed, readings, history });
   }
 
   async readExerciseTimeline(username, through) {

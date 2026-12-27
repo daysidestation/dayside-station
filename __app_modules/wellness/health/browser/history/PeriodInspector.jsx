@@ -1,3 +1,4 @@
+import { WeightValues, WeightComparison } from './WeightPeriods.jsx';
 import { Tabs, UnstyledButton } from '@mantine/core';
 import { useId } from 'react';
 import { comparePeriods } from './periods.js';
@@ -70,10 +71,10 @@ function Comparison({ a, b, unit }) {
   </div>;
 }
 
-export function PeriodInspector({ current, reference, unit, previous, next, activate, compareTo, earlier, yearAgo, children }) {
+export function PeriodInspector({ weightOnly, current, reference, unit, previous, next, activate, compareTo, earlier, yearAgo, children }) {
   const id = useId();
   const comparing = !!reference;
-  return <div className="history-inspector" aria-label="Selected period">
+  return <div className="history-inspector" tabIndex={-1} aria-label="Selected period">
     <div className="history-period">
       <UnstyledButton aria-label="Previous" disabled={!previous} onClick={previous}>‹</UnstyledButton>
       <strong aria-live="polite">{comparing && 'A · '}<Dates period={current} /></strong>
@@ -85,19 +86,19 @@ export function PeriodInspector({ current, reference, unit, previous, next, acti
         <Tabs.Tab value="summary">Summary</Tabs.Tab>
         <Tabs.Tab value="compare">Compare</Tabs.Tab>
       </Tabs.List>
-      <Tabs.Panel value="summary"><Values period={current} unit={unit} /></Tabs.Panel>
+      <Tabs.Panel value="summary">{weightOnly ? <WeightValues period={current} unit={unit} /> : <Values period={current} unit={unit} />}</Tabs.Panel>
       <Tabs.Panel value="compare">
         <div className="history-presets">
           <UnstyledButton aria-pressed={reference?.from === earlier.from && reference?.to === earlier.to} onClick={() => compareTo(earlier)}>Previous period</UnstyledButton>
           <UnstyledButton aria-pressed={reference?.from === yearAgo.from && reference?.to === yearAgo.to} onClick={() => compareTo(yearAgo)}>Last year</UnstyledButton>
         </div>
-        {reference && <Comparison a={current} b={reference} unit={unit} />}
+        {reference && (weightOnly ? <WeightComparison a={current} b={reference} unit={unit} /> : <Comparison a={current} b={reference} unit={unit} />)}
         <details><summary>Custom comparison</summary>{children}</details>
       </Tabs.Panel>
     </Tabs>
     <UnstyledButton className="history-primary" aria-describedby={id} onClick={activate}>
       {current.span === 1 ? 'Open day' : 'Zoom in'}
     </UnstyledButton>
-    <small id={id}>Estimates use current goals.</small>
+    <small id={id}>{weightOnly ? 'One reading per weigh-in day' : 'Estimates use current goals.'}</small>
   </div>;
 }

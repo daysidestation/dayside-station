@@ -44,3 +44,10 @@ it('keeps pre-start analytics out of the fixed daily window', () => {
     processed: { '2026-01-01': { measurement: 150, lbs_adjusted_average: 152 } } });
   expect(t.recent['2026-01-01']).toMatchObject({ measurement: null, lbs_adjusted_average: null });
 });
+
+it('serves just one measured value per date for the on-demand period browser', () => {
+  const data = weightTimeline({ through: '2026-12-26', history: true,
+    readings: [{ date: '2002-12-31', time: 1, lbs: 135 }, { date: '2002-12-31', time: 2, lbs: 130 }],
+    processed: { '2026-12-25': { measurement: 150, calorie_balance: 100 }, '2026-12-26': { lbs: 150 } } });
+  expect(data).toEqual({ '2002-12-31': { measurement: 130 }, '2026-12-25': { measurement: 150 } });
+});

@@ -570,13 +570,15 @@ export function createHealthRouter(config) {
    */
   router.get('/weight', asyncHandler(async (req, res) => {
     const username = getDefaultUsername(req);
-    if (req.query.view === 'timeline') {
+    if (req.query.view === 'timeline' || req.query.view === 'history') {
       const today = getToday();
       const { through = today, from } = req.query;
       if (!isISODate(through) || through > today || (from !== undefined && (!isISODate(from) || from > through))) {
         return res.status(400).json({ error: 'Invalid weight timeline dates' });
       }
-      return res.json(await healthOperations.readWeightTimeline(username, { through, from }));
+      return res.json(await healthOperations.readWeightTimeline(username, {
+        through, from, ...(req.query.view === 'history' && { history: true }),
+      }));
     }
     const weightData = await healthOperations.readWeight(username);
 

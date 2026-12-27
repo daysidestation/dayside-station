@@ -172,7 +172,9 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const inspection = useRef(null);
   const inlineReturn = useRef(null);
   const closeButton = useRef(null);
-  function inspect(_metric, trigger) {
+  const [weightOnly, setWeightOnly] = useState(true);
+  function inspect(metric, trigger) {
+    setWeightOnly(metric === 'weight');
     inlineReturn.current = null;
     inspection.current = { trigger, opening: true, scroll: trigger.closest('main')?.scrollTop ?? 0 };
     dispatchHistory({ type: 'expand', expanded: true });
@@ -207,6 +209,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
     if (active && historyState.expanded && inspection.current?.opening) {
       inspection.current.opening = false;
       closeButton.current?.focus({ preventScroll: true });
+      closeButton.current?.scrollIntoView({ block: 'start' });
     }
   }, [active, historyState.expanded]);
 
@@ -216,7 +219,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const weekParam = searchParams.get('week');
   const viewportEnd = isISODate(weekParam) && weekParam <= weekEnd(todayISO()) ? weekEnd(weekParam) : weekEnd(date);
   const day = useHealthDay(date, { enabled: active });
-  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date, week: weekEnd(date) });
+  const history = useHistory({ active, expanded: historyState.expanded && !weightOnly, today: todayISO(), asOf: date, week: weekEnd(date) });
   const setDayStatus = (submittedDate, status, reloadDay) => dayStatusSubmission.run(submittedDate, async () => {
     setDayStatusErrors(previous => {
       const updated = new Map(previous);
@@ -904,8 +907,8 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
         </div>
       </div>
       {active && historyState.expanded && <>
-        <Button variant="light" ref={closeButton} onClick={closeHistory}>Close history</Button>
-        <HistoryPanel history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
+        <Button variant="light" mih={44} ref={closeButton} onClick={closeHistory}>Close history</Button>
+        <HistoryPanel weightOnly={weightOnly} history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
           dispatch={action => {
             dispatchHistory(action);
             if (action.type === 'reset') dispatchHistory({ type: 'expand', expanded: true });

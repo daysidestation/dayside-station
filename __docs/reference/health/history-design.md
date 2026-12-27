@@ -80,3 +80,11 @@ The Health pack in `frontend/src/lib/theme/packs.mjs` owns the palette. The shar
 | Hold the diary in place | Keep the week and plots sized before their data arrives. Reserve the budget and keep submission controls stationary. | Delay range and weight independently of the diary. Measure input positions before and after data arrives |
 
 Use `history/History.geometry.test.jsx`, `history/Appearance.geometry.test.jsx`, `today/EquationStrip.geometry.test.js` and `frontend/src/lib/theme/tokens.test.mjs` for regression checks. Review real rendered screens at phone and desktop widths before acceptance. A passing geometry test alone cannot establish visual quality.
+
+## Weight inspection
+
+Opening Weight on Today requests `GET /api/v1/health/weight?view=history&through=YYYY-MM-DD` on demand. This returns one measurement per measured day using the same precedence as the timeline. The explorer works from these measurements alone. Daily rows compare with the prior weigh-in. Grouped rows show the mean, measured days, range and first-to-last change. Missing days stay empty. The comparison reference stays fixed as the selection changes.
+
+## Page surfaces
+
+Center Health content and header controls on the same 1360px maximum width. Keep the header background full bleed. Use one shared panel tone and thin internal rules across the overview, with separate outer margins and a quieter log surface. Resolve all surfaces from the active theme.

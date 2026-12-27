@@ -519,7 +519,12 @@
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
     grid-template-areas: "header" "notices" "main" "footer" "nav";
   }
-  .ds-chrome__main { scrollbar-gutter: stable; }
+  .ds-chrome__main {
+    scrollbar-gutter: stable;
+    background: linear-gradient(var(--ds-background), var(--ds-background)) center /
+      min(100%, calc(#{health.$reading-width} + 2 * var(--ds-space-lg))) 100% no-repeat var(--health-margin);
+  }
+  .ds-chrome__header, .ds-chrome__nav { background: var(--health-header); }
   .ds-chrome__nav {
     flex-direction: row; justify-content: space-around;
     gap: 0; padding: 0;
@@ -530,15 +535,24 @@
 
   @media (min-width: 900px) {
     .ds-chrome {
+      container-type: inline-size;
+      --health-gutter: max(var(--ds-space-lg), (100cqi - #{health.$reading-width}) / 2);
       grid-template-columns: minmax(11rem, 1fr) auto minmax(11rem, 1fr);
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       grid-template-areas: "title nav actions" "notices notices notices" "main main main" "footer footer footer";
     }
+    .ds-chrome__main {
+      scrollbar-gutter: stable both-edges;
+      > * { max-inline-size: health.$reading-width; margin-inline: auto; }
+    }
+    .ds-chrome__notices, .ds-chrome__footer { padding-inline: var(--health-gutter); }
     .ds-chrome__header { display: contents; }
-    .ds-chrome__title { grid-area: title; display: flex; align-items: center; padding-left: var(--ds-space-lg); }
-    .ds-chrome__actions { grid-area: actions; align-items: center; justify-content: flex-end; padding-right: var(--ds-space-lg); }
-    .ds-chrome__nav { padding: 0.35rem; background: transparent; border-top: 0; }
-    .ds-chrome__title, .ds-chrome__actions, .ds-chrome__nav { border-bottom: 1px solid var(--health-rule, var(--ds-border)); }
+    .ds-chrome__title { grid-area: title; display: flex; align-items: center; padding-left: var(--health-gutter); }
+    .ds-chrome__actions { grid-area: actions; align-items: center; justify-content: flex-end; padding-right: var(--health-gutter); }
+    .ds-chrome__nav { padding: 0.35rem; border-top: 0; }
+    .ds-chrome__title, .ds-chrome__actions, .ds-chrome__nav {
+      background: var(--health-header); border-bottom: 1px solid var(--health-seam);
+    }
     .ds-chrome__tab--active { background: var(--ds-surface-alt); }
   }
 }
@@ -1039,23 +1053,34 @@
   .health-daily-budget { min-width: 0; }
 }
 
+@media (max-width: 959px) {
+  .health-today-overview { background: var(--health-panel); border-radius: var(--ds-control-compact-radius); }
+}
+
 // The two history columns share their row boundaries with the selected day.
 @media (min-width: 960px) {
   .health-today-overview {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas: "deficit week budget" "rail rail rail";
-    column-gap: 1rem;
-    border-bottom: 1px solid var(--health-rule);
+    background: var(--health-panel);
+    box-shadow: inset 0 0 0 1px var(--health-seam);
+    border-radius: var(--ds-control-compact-radius);
 
     .health-diary-overview, .health-day-summary { display: contents; }
-    .health-diary-overview__trend { padding-inline: 0; border-inline-start: 0; }
+    .health-diary-overview__trend {
+      padding: .55rem .85rem; border-inline-start: 0;
+      &:enabled:hover { background: color-mix(in srgb, var(--ds-accent) 5%, transparent); }
+    }
     --health-overview-row: 15.75rem;
     [data-metric="balance"] {
       grid-area: deficit;
       .health-trend-plot { height: calc(var(--health-overview-row) - 3.3rem); }
     }
-    .health-weekstrip { grid-area: week; max-width: 100%; }
+    .health-weekstrip {
+      grid-area: week; max-width: 100%; padding: .5rem .65rem;
+      border-inline-start: 1px solid var(--health-seam);
+    }
     .health-weekstrip__key { display: none; }
     .health-weekstrip__cell { padding-inline: 1px; }
     .health-weekstrip__stats {
@@ -1070,7 +1095,7 @@
     }
     .health-trend-rail {
       grid-area: rail; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      column-gap: 1rem; border-top: 1px solid var(--health-rule);
+      border-top: 1px solid var(--health-seam);
     }
     .health-trend-main { position: relative; grid-column: 1 / 3; min-width: 0; }
     .health-trend-rail[data-wide="exercise"] {
@@ -1080,7 +1105,7 @@
       .health-activity-history .health-trend-plot, .health-activity-history .health-diary-chart { height: 7.5rem; }
     }
     .health-trend-divider {
-      position: absolute; top: 50%; right: -1rem; transform: translate(50%, -50%); z-index: 2;
+      position: absolute; top: 50%; right: 0; transform: translate(50%, -50%); z-index: 2;
       width: 1.65rem; height: var(--ds-control-height); display: grid; place-items: center;
       color: var(--ds-accent); background: var(--ds-surface); border-radius: 1rem;
       border: 1px solid var(--ds-border); cursor: pointer;
@@ -1095,10 +1120,10 @@
       .health-trend-plot, .health-diary-chart { height: health.$chart-height; }
     }
     .health-daily-budget, .health-workouts {
-      padding-inline-start: 1rem;
-      border-inline-start: 1px solid var(--health-rule);
+      padding-inline: 1rem .85rem;
+      border-inline-start: 1px solid var(--health-seam);
     }
-    .health-daily-budget { grid-area: budget; min-height: var(--health-overview-row); }
+    .health-daily-budget { grid-area: budget; min-height: var(--health-overview-row); padding-block: .35rem; }
     .health-equation { border-bottom: 0; }
     .health-workouts { grid-column: 3; }
     .health-exercise-trend__bars { height: 3.25rem; }

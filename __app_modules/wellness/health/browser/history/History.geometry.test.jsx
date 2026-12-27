@@ -37,7 +37,7 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
       expect(compact.x).toBe(weight.x);
       expect(expanded.width).toBeGreaterThan(compact.width * 1.9);
       expect(expanded.x).toBeLessThan(workouts.x);
-      expect(expanded.x).toBeGreaterThan(compact.x + compact.width);
+      expect(Math.abs(expanded.x - compact.x - compact.width)).toBeLessThan(1);
       expect((await box('.health-workouts')).y).toBe(workouts.y);
       await page.getByRole('button', { name: 'Expand weight' }).press('Enter');
       expect((await box('[data-metric="weight"]')).width).toBe(weight.width);
@@ -117,6 +117,7 @@ async function buildHealthFixture() {
         body: `<!doctype html><link rel='stylesheet' href='/${css}'><div id='root'></div><script type='module' src='/${js}'></script>` });
       if (path.endsWith('/nutrition/input')) return route.fulfill({ status: 400, json: { error: 'Fixture failure' } });
       const data = {
+        cleanup: { settings: { enabled: false }, runs: [], questions: [] },
         context: { userId: 'fixture' }, day: { items, budget, dayStatus: { today, minCalories: 1200 } },
         range: { through: today, days: [{ ...budget, date: '2026-12-24', declared: 'done', food: 4600 }, budget] },
         workouts: { through: today, first: today, archive: [], recent: Array.from({ length: 90 }, (_, i) => ({
@@ -208,7 +209,7 @@ it('updates the live chart, then restores the selected day and draft on Back', a
     await slider.press('ArrowLeft');
     expect(await slider.getAttribute('aria-valuetext')).toContain('2026-12-25');
     const readout = page.locator('[aria-label="Selected period"]');
-    expect(await readout.innerText()).toMatch(/\sEstimates use current goals/);
+    expect(await readout.innerText()).toContain("One reading per weigh-in day");
     await page.getByRole('tab', { name: 'Compare' }).click();
     await button('Open day').click();
     await page.waitForURL(/date=2026-12-25/);
@@ -278,7 +279,7 @@ it('hides retained totals until a collapsed diary edit reaches the archive', asy
   try {
     await routes(page);
     const button = name => page.getByRole('button', { name, exact: true });
-    await button('Inspect weight').click();
+    await button('Inspect deficit').click();
     const slider = page.getByRole('slider', { name: 'History period' });
     await slider.press('Home');
     const selected = page.getByLabel('Selected period');
@@ -294,7 +295,7 @@ it('hides retained totals until a collapsed diary edit reaches the archive', asy
       await r.fulfill({ json: { days: [{ ...longArchive.days[0], date: '2026-12-24' }] } });
     });
     const started = page.waitForRequest('**/range?view=timeline');
-    await button('Inspect weight').click();
+    await button('Inspect deficit').click();
     await started;
     expect(await selected.count()).toBe(0);
     resume();
@@ -322,6 +323,13 @@ it.each([390, 1680])('holds the diary in place and shares page margins through h
     expect(Math.abs(before.y - after.y)).toBeLessThanOrEqual(1);
     expect(reads).toHaveLength(1);
     const diary = await position('.health-today');
+    if (width >= 1680) {
+      const logo = await position('.health-wordmark');
+      const settings = await position('[aria-label="Health settings"]');
+      expect(diary.width).toBe(1360);
+      expect(Math.abs(logo.x - diary.x)).toBeLessThan(1);
+      expect(Math.abs(settings.x + settings.width - diary.x - diary.width)).toBeLessThan(1);
+    }
     await page.getByText('Progress', { exact: true }).first().click();
     await page.locator('[role=slider]').first().waitFor();
     const progress = await position('.health-progress');
@@ -330,5 +338,12 @@ it.each([390, 1680])('holds the diary in place and shares page margins through h
     expect(progress.x).toBe(diary.x);
     expect(reads).toHaveLength(2);
     expect(reads[1]).toContain('view=timeline');
+    await page.getByRole('button', { name: 'Health settings' }).click();
+    await page.locator('.health-display-settings').waitFor();
+    for (const selector of ['.ds-card:has(.health-display-settings)', '[aria-label="Cleanup settings"]']) {
+      const section = await position(selector);
+      expect(section.x).toBe(diary.x);
+      expect(section.width).toBe(diary.width);
+    }
   } finally { release(); await page.close(); }
 });
