@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ACCESS_API, apiPathFor } from './accessLinks.js';
+import { isRefusal } from './accessLock.js';
 import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { LOG_NAME, PROBLEM } from './words.js';
 
@@ -14,7 +15,7 @@ const READ = { dedupe: false, retryTransient: true };
  */
 function useAllowed(resource) {
   const refused = useRef(null);
-  if (resource.error?.status === 401 || resource.error?.status === 403) refused.current = resource.data;
+  if (isRefusal(resource.error?.status)) refused.current = resource.data;
   return resource.data !== null && resource.data === refused.current ? { ...resource, data: null } : resource;
 }
 
@@ -44,20 +45,22 @@ const changesWithASave = path => !NOT_SAVED_HERE.some(fixed => path === fixed ||
  * Every read of the Access pages but the summary, which `saved()` has read again itself. A change saved
  * anywhere in Access has it read again once, also when it was saved from a page left before the answer
  * came. `follows: false` is for a part that says at its call why it does not need that.
- * One that is refused tells the lock of the whole of Access (accessLock.js), whichever part asked for it.
+ * One that is refused tells the lock of the whole of Access (accessLock.js), whichever part asked for it, and is
+ * read again once when Retry has opened that lock (`reopens: false` where it is asked again anyway).
  */
-function useProjection(path, label, { follows = true } = {}) {
+function useProjection(path, label, { follows = true, reopens = true } = {}) {
   const read = useAllowed(useApiResource(path, { ...READ, enabled: Boolean(path), label }));
   const before = useRef(false);
   if (read.data) before.current = true;
   useRefusedRead(read.error, path === ACCESS_API ? (before.current ? 'again' : 'first') : null);
-  const { saves } = useAccessShell();
-  const seen = useRef(saves);
+  const { saves, openings } = useAccessShell();
+  const seen = useRef({ saves, openings });
   useEffect(() => {
-    if (seen.current === saves) return;
-    seen.current = saves;
-    if (path && follows && changesWithASave(path)) read.reload();
-  }, [saves]); // eslint-disable-line react-hooks/exhaustive-deps
+    const was = seen.current;
+    seen.current = { saves, openings };
+    const changed = was.saves !== saves && follows && path && changesWithASave(path);
+    if (changed || (was.openings !== openings && reopens && path && isRefusal(read.error?.status))) read.reload();
+  }, [saves, openings]); // eslint-disable-line react-hooks/exhaustive-deps
   return read;
 }
 

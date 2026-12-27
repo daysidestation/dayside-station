@@ -659,11 +659,97 @@ it.each(PAGES)('is locked by a 401 on any one read of %s', async url => {
     forced = { [path]: () => { throw refusal(401); } };
     await open(url);
     await settle(1000);
-    expect([path, document.querySelector('.access__lock')?.textContent]).toEqual([path, expect.stringMatching(/sign-in has ended|Sign in as/i)]);
+    const lock = () => document.querySelector('.access__lock')?.textContent ?? null;
+    const requests = () => api.mock.calls.length + respond.mock.calls.length;
+    /** What `act` had asked: this one read, and nothing more once it is over. */
+    const during = async act => {
+      const own = asked(path);
+      await act();
+      await settle(1000);
+      const [times, all] = [asked(path) - own, requests()];
+      await settle(LONG);
+      expect([path, requests()]).toEqual([path, all]);
+      return times;
+    };
+    const locked = expect.stringMatching(/sign-in has ended|Sign in as/i);
+    expect(await during(async () => {})).toBe(0);
+    expect([path, lock()]).toEqual([path, locked]);
+    // Retry, and the read is refused again: asked once, shut again, and that is all.
+    expect([path, await during(() => click(button('Retry')))]).toEqual([path, 1]);
+    expect([path, lock()]).toEqual([path, locked]);
+    forced = {};
+    expect([path, await during(() => click(button('Retry')))]).toEqual([path, 1]);
+    expect([path, lock()]).toEqual([path, null]);
+    // For good refused with a 403, while the policy may be read and changed: opened by itself, and not asked again.
+    cleanup();
+    forced = { [path]: () => { throw refusal(403); } };
+    const before = asked(path);
+    await open(url);
+    const more = await during(async () => {});
+    expect([path, asked(path) - before, more]).toEqual([path, 1, 0]);
+    if (path !== POLICY) expect([path, lock()]).toEqual([path, null]);
     seenReads.add(endpoint(path));
   }
   forced = {};
 }, 60_000);
+
+it('reads the policy beside the list of roles again only once after Retry', async () => {
+  forced[POLICY] = () => { throw refusal(401); };
+  await open('/admin/access/roles');
+  const before = asked(POLICY);
+  delete forced[POLICY];
+  await click(button('Retry'));
+  await settle(LONG);
+  expect(asked(POLICY) - before).toBe(1);
+});
+
+it('shows the system page again after Retry, though its own read is not one that follows a save', async () => {
+  const path = `${POLICY}/system`;
+  forced[path] = () => { throw refusal(401); };
+  await open('/admin/access/system');
+  expect(screen.getByRole('alert').textContent).toMatch(/Sign in/);
+  delete forced[path];
+  await click(button('Retry'));
+  expect(asked(path)).toBe(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('fills the picker of a role being made after Retry, and keeps what was typed', async () => {
+  const path = `${POLICY}/catalog`;
+  forced[path] = () => { throw refusal(401); };
+  await open('/admin/access/roles/new');
+  expect(document.querySelector('.access-tree__tick')).toBeNull();
+  // Locked from the start here; what is typed before a refusal is the search's spec below.
+  delete forced[path];
+  await click(button('Retry'));
+  expect(asked(path)).toBe(2);
+  expect(document.querySelector('.access-tree__tick')).toBeTruthy();
+  await typeName('Garden crew');
+  isOpen();
+});
+
+it('asks for the pairing list again, once, after Retry', async () => {
+  const lists = () => respond.mock.calls.filter(([path]) => path.endsWith('/screens')).length;
+  const real = respond.getMockImplementation();
+  let status = 401;
+  respond.mockImplementation((path, init) => (path.endsWith('/screens') && status ? Promise.resolve(new Response('{}', { status })) : real(path, init)));
+  await open('/admin/access/screen/screen-a');
+  expect([lists(), document.querySelector('.access__lock').textContent]).toEqual([1, expect.stringMatching(/sign-in has ended/)]);
+  await click(button('Retry'));
+  await settle(LONG);
+  expect([lists(), document.querySelector('.access__lock').textContent]).toEqual([2, expect.stringMatching(/sign-in has ended/)]);
+  status = 0;
+  await click(button('Retry'));
+  await settle(LONG);
+  expect(lists()).toBe(3);
+  expect(button('Edit').disabled).toBe(false);
+  cleanup();
+  // Refused for good with a 403: asked once.
+  status = 403;
+  await open('/admin/access/screen/screen-a');
+  await settle(LONG);
+  expect(lists()).toBe(4);
+});
 
 it('reads nothing of Access past the one function that tells the lock', () => {
   const here = new URL('.', import.meta.url);

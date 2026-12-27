@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
+import { isRefusal } from './accessLock.js';
 import { useAccessShell, useRefusedRead } from './accessShell.js';
 import { COMMON, SCREEN } from './words.js';
 
@@ -68,7 +69,7 @@ const PAIRING_KEPT_MS = 5500;
  * pairing route, after the same review every other edit has.
  */
 export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
-  const { lock: shared, write } = useAccessShell();
+  const { lock: shared, write, openings } = useAccessShell();
   const [list, setList] = useState(null);
   useRefusedRead(list);
   const [draft, setDraft] = useState(null);
@@ -93,6 +94,13 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
   }, [id]);
   const wanted = enabled && Boolean(data?.paired) && mode != null && mode !== 'off';
   useEffect(() => { if (wanted) void read(); }, [wanted, read]);
+  // Refused, and Retry opened Access again: asked once more, as every other read is.
+  const seen = useRef(openings);
+  useEffect(() => {
+    if (seen.current === openings) return;
+    seen.current = openings;
+    if (wanted && isRefusal(list?.status)) void read();
+  }, [openings]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
 
   const lock = shared ?? lockOf({ data, mode, list });

@@ -24,13 +24,20 @@ import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, 
  * `overrides` maps a path prefix to a status or a body; a key that starts with `=` matches that path only.
  */
 export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
+  // One error object for one refusal, as the real read keeps it from draw to draw.
+  const errors = new Map();
+  const errorFor = (path, status) => {
+    const key = `${status} ${path}`;
+    if (!errors.has(key)) errors.set(key, Object.assign(new Error(`HTTP ${status}`), { status }));
+    return errors.get(key);
+  };
   return path => {
     if (!path) return { data: null, loading: false, error: null, reload };
     const forced = (Object.entries(overrides).find(([key]) => key === '=' + path)
       ?? Object.entries(overrides).find(([prefix]) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?')))?.[1];
     const result = typeof forced === 'number' ? { status: forced, body: null } : forced ? { status: 200, body: forced } : answer(path);
     return result.status === 200 ? { data: result.body, loading: false, error: null, reload }
-      : { data: null, loading: false, error: Object.assign(new Error(`HTTP ${result.status}`), { status: result.status }), reload };
+      : { data: null, loading: false, error: errorFor(path, result.status), reload };
   };
 }
 

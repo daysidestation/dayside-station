@@ -8,7 +8,7 @@ import { sendAccess } from './accessLock.js';
  * `fresh` is the policy that last opened it again (accessLock.js).
  */
 export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null, summary: null, saves: 0, saved() {},
-  lock: null, write: sendAccess, refused() {}, leave() {}, moved() {}, retry() {}, typed: { current: new Set() }, fresh: null });
+  lock: null, openings: 0, write: sendAccess, refused() {}, leave() {}, moved() {}, retry() {}, typed: { current: new Set() }, fresh: null });
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
 export const useAccessShell = () => useContext(Shell);
 /** Told by every editor: true while it holds something entered and not yet saved, which a page must not lose when the sign-in ends. */

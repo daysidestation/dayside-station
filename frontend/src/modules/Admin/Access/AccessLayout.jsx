@@ -11,7 +11,7 @@ import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, RO
 import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
 import { AccessLock } from './ChangeReview.jsx';
-import { useAccessLock } from './accessLock.js';
+import { isRefusal, useAccessLock } from './accessLock.js';
 import { TreePane } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
@@ -44,7 +44,7 @@ export function destinationOf(pathname) {
     ?? (first === 'new-role' || first === 'system' ? FLAT.find(entry => entry.kind === 'role') : null);
 }
 
-/** `nameOf`, and the error of the read it rests on. */
+/** `nameOf`, and the read it rests on. */
 function useNames(model) {
   // The household's own list carries the names people are called by; the access model knows people by id.
   const household = useApiResource('/api/v1/admin/household', { label: LOG_NAME.names });
@@ -55,7 +55,7 @@ function useNames(model) {
     for (const row of model?.index?.services ?? []) if (row.label && row.label !== row.id) names.set(`service:${row.id}`, row.label);
     return (kind, id) => (kind === 'group' ? groupName(id) : names.get(`${kind}:${id}`) ?? null);
   }, [household.data, model]);
-  return [nameOf, household.error];
+  return [nameOf, household];
 }
 
 function useDebounced(value, ms = 250) {
@@ -208,17 +208,17 @@ const SUMMARY_KEPT_MS = 60_000;
 export default function AccessLayout() {
   const location = useLocation();
   const model = useSummaryRead();
-  const [nameOf, namesError] = useNames(model.data);
+  const [nameOf, names] = useNames(model.data);
   useCrumbs();
   const { data, loading, error, reload } = model;
   const [saves, setSaves] = useState(0);
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
-  const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (asked) saved(); } });
+  const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (!asked) return; saved(); if (isRefusal(names.error?.status)) names.reload(); } });
   const { lock, refused } = held;
   // Every other read tells the lock itself (useAccessModel.js); these two are read here, outside what holds the lock.
   useEffect(() => { if (error?.status) void refused(error.status); }, [error, refused]);
-  useEffect(() => { if (namesError?.status) void refused(namesError.status); }, [namesError, refused]);
+  useEffect(() => { if (names.error?.status) void refused(names.error.status); }, [names.error, refused]);
   // Pages opened one after another share the read. One that failed, or is older than a minute, is asked again on the next move.
   const readAt = useRef(Date.now());
   useEffect(() => { readAt.current = Date.now(); }, [data]);
