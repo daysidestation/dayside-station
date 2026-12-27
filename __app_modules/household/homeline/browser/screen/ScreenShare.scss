@@ -10,5 +10,11 @@
   &__head { display: flex; align-items: center; gap: .625rem; }
   &__screens { display: flex; flex-wrap: wrap; gap: .5rem; }
   &__preview { width: 100%; max-height: 50vh; object-fit: contain; border-radius: var(--mantine-radius-md); background: #000; }
+  &__help {
+    font-size: var(--mantine-font-size-sm);
+    summary { cursor: pointer; padding-block: .5rem; color: var(--mantine-color-dimmed); }
+    ol { margin: .5rem 0 0; padding-left: 1.25rem; }
+    li + li { margin-top: .5rem; }
+  }
   .mantine-Button-root { min-height: 2.75rem; }
 }

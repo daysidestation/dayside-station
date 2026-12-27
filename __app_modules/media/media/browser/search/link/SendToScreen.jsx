@@ -10,13 +10,20 @@ import { itemOn, useScreenReports } from './screenReports.js';
 // The controls are most of the Media app's player code, wanted only once something plays.
 const ScreenRemote = lazyWithReload(() => import('./ScreenRemote.jsx'));
 
+/** A cover of any shape, whole: square for an album, wide for a video, tall for a book. The room it has is the same for all. */
+function Cover({ src }) {
+  const [shown, setShown] = useState(null);
+  const there = Boolean(src) && shown === src;
+  return <span className="share-page__cover" data-there={there || undefined}>
+    {!there && <IconMovie size={28} stroke={1.5} aria-hidden />}
+    {src && <img src={src} referrerPolicy="no-referrer" alt="" onLoad={() => setShown(src)} />}
+  </span>;
+}
+
 /** What is being sent. It takes the same room while it is looked up, with a cover and without one. */
 function Item({ cover, title, screen, line }) {
   return <Group wrap="nowrap" align="flex-start" className="share-page__item">
-    <span className="share-page__cover">
-      <IconMovie size={28} stroke={1.5} aria-hidden />
-      {cover && <img src={cover} referrerPolicy="no-referrer" alt="" />}
-    </span>
+    <Cover src={cover} />
     <div style={{ minWidth: 0 }}>
       <Title order={2} size="h3" lineClamp={2}>{title}</Title>
       {screen && <Text size="sm">On {screen}</Text>}

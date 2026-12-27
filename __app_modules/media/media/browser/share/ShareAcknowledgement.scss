@@ -34,7 +34,7 @@
     flex: none;
     width: 7.5rem;
     aspect-ratio: 16 / 9;
-    object-fit: cover;
+    object-fit: contain; // an album's cover is square, a book's is tall
     border-radius: 0.35rem; // data-radius: small frame, not a pill
     opacity: 0.85;
     animation: share-ack-in sweep(700) ease both;
@@ -70,7 +70,7 @@
   pointer-events: none;
   background: scrim(1);
 
-  &__thumb { flex: none; width: 16rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 0.35rem; opacity: 0.85; }
+  &__thumb { flex: none; width: 16rem; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 0.35rem; opacity: 0.85; }
   &__text { min-width: 0; max-width: 32rem; display: flex; flex-direction: column; gap: 0.5rem; }
   &__title { font-size: 1.3rem; line-height: 1.25; color: chalk(0.9); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   &__status { font-size: 0.95rem; color: chalk(0.6); }

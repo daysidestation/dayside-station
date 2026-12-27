@@ -17,8 +17,21 @@ final class DeviceActivities {
         stale = page.optBoolean("stale") || (page.optJSONObject("status") != null
                 && !page.optJSONObject("status").optBoolean("reachable", true));
         JSONArray rows = page.optInt("version") == 1 ? page.optJSONArray("activities") : null;
-        activities = ActivityRows.accept(rows);
+        activities = putOn(ActivityRows.accept(rows));
         primary = ActivityRows.selectPrimary(activities);
+    }
+
+    /**
+     * The rows without the screen's own page: that is where it rests, and nothing a person has put on
+     * ({@code isScreenItself}, shared/contracts/device-activity/registry.mjs). Alone, it leaves nothing open.
+     */
+    private static JSONArray putOn(JSONArray rows) {
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i), p = row.optJSONObject("payload");
+            if (!"app.running".equals(row.optString("schema")) || !"screen".equals(p.optString("appId"))) kept.put(row);
+        }
+        return kept;
     }
 
     static DeviceActivities nativeSession(String device, JSONObject sample, long at) throws Exception {
@@ -112,7 +125,6 @@ final class DeviceActivities {
                 append(out,p.optString("exercise"));
                 if (detail && !stale) participants(out,row,p.optJSONArray("participants"),now);
                 break;
-            case "app.running": append(out,p.optString("appId")); break;
             case "piano.studio": if (p.optBoolean("recording")) append(out,"Recording"); break;
             case "agenda.session": append(out,p.optString("step")); break;
             case "piano.practice": append(out,p.optString("exercise")); break;

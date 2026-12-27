@@ -5,6 +5,7 @@ import { AppThemeProvider } from '@/lib/ui';
 import useDocumentTitle from '../../../../../frontend/src/hooks/useDocumentTitle.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { deviceLabel } from '../call/deviceLabel.js';
+import { CaptureHelp } from './CaptureHelp.jsx';
 import { screensInCharge } from './inCharge.mjs';
 import { useScreenShare } from './useScreenShare.js';
 import './ScreenShare.scss';
@@ -61,7 +62,8 @@ export default function ScreenShare() {
           <div className="screen-share__screens">
             {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
           </div>
-          <Text size="sm" c="dimmed">Chrome then asks what to share. Click a picture there, then Share. Pictures of windows and screens can take a few seconds to appear. Protected video, such as Netflix, shows as black.</Text>
+          <Text size="sm" c="dimmed">Chrome then asks what to share. Click a picture there, then Share. Protected video, such as Netflix, shows as black.</Text>
+          <CaptureHelp returned={share.returned} blocked={share.blocked} />
         </>}
         {canCapture && screens?.length === 0 && <Text>No household screen can show this yet.</Text>}
         {canCapture && !screens && !error && <Text c="dimmed">Loading your screens…</Text>}

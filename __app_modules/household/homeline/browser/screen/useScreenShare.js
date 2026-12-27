@@ -30,6 +30,8 @@ const id = prefix => `${prefix}-${crypto.randomUUID()}`;
 export function useScreenShare() {
   const logger = useMemo(() => getLogger().child({ component: 'ScreenShare' }), []);
   const [state, setState] = useState({ phase: 'idle', target: null, problem: null, sound: false });
+  // Chrome's window closed with nothing picked: how often, and whether the computer itself refused.
+  const [returned, setReturned] = useState({ returned: 0, blocked: false });
   const [stream, setStream] = useState(null);
   const [session, setSession] = useState(null);
   const peer = useWebRTCPeer(stream);
@@ -73,10 +75,13 @@ export function useScreenShare() {
     } catch (error) {
       current.ended = true;
       // Cancel is NotAllowedError. AbortError is the computer not starting the picture that was picked.
-      const declined = error.name === 'NotAllowedError';
+      // Chrome names the system when the computer's own setting refused it.
+      const blocked = error.name === 'NotAllowedError' && /by system/i.test(error.message);
+      const declined = error.name === 'NotAllowedError' && !blocked;
+      setReturned(old => ({ returned: old.returned + 1, blocked }));
       logger.info('screen-share.not-captured', { reason: error.name, message: error.message });
       setState({ phase: declined ? 'idle' : 'failed', target, sound: false,
-        problem: declined ? null : 'This computer did not start capturing what you picked. Try a Chrome tab, or restart the computer to share a whole screen.' });
+        problem: declined ? null : blocked ? 'This computer does not let Chrome record the screen.' : 'This computer did not start capturing what you picked. Try a Chrome tab, or restart the computer to share a whole screen.' });
       return;
     }
     const [picture] = current.stream.getVideoTracks();
@@ -146,5 +151,5 @@ export function useScreenShare() {
     return () => { window.removeEventListener('pagehide', leave); leave(); };
   }, [finish]);
 
-  return { ...state, stream, start, stop: () => finish('stopped') };
+  return { ...state, ...returned, stream, start, stop: () => finish('stopped') };
 }

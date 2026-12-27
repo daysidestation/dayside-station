@@ -217,6 +217,42 @@ public class DeviceActivitiesTest {
         assertTrue(rows.lines(100000).contains("Future"));
     }
 
+    /** What a screen publishes at rest (ScreenSessionPublishers.jsx). */
+    private static JSONObject itself() throws Exception {
+        return new JSONObject().put("id","page").put("schema","app.running").put("version",1).put("foreground",true)
+                .put("primary",true).put("label","office-monitor")
+                .put("payload",new JSONObject().put("appId","screen").put("mode","office-monitor"));
+    }
+
+    @Test public void aScreenOnItsOwnPageHasNothingOpen() throws Exception {
+        JSONObject page = new JSONObject().put("version",1).put("activities",new JSONArray().put(itself()));
+        DeviceActivities resting = DeviceActivities.read(page);
+        assertNull(resting.primary);
+        assertEquals("",resting.summary());
+        assertEquals("",resting.lines(0));
+        DeviceActivities piano = DeviceActivities.read(page.put("activities",new JSONArray().put(itself())
+                .put(entry("app.running").put("label","Piano").put("primary",false))));
+        assertEquals("what is put on is named by its label, never the app's id","Piano",piano.summary());
+        assertFalse(piano.lines(0).contains("office"));
+    }
+
+    @Test public void theDevicesPageLeavesAScreenAtRestUnlabelled() throws Exception {
+        JSONArray pages = new JSONArray()
+                .put(new JSONObject().put("deviceId","office").put("version",1).put("activities",new JSONArray().put(itself())))
+                .put(new JSONObject().put("deviceId","tv").put("version",1).put("activities",new JSONArray().put(entry("app.running"))));
+        Wire wire = new Wire() {
+            @Override public Reply get(String path, Map<String,String> headers) { return get(path); }
+            @Override public Reply get(String path) {
+                try {
+                    return new Reply(200,new JSONObject().put("devices",path.endsWith("/playing") ? new JSONArray() : pages).toString());
+                } catch (Exception bad) { throw new AssertionError(bad); }
+            }
+        };
+        JSONObject labels = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile").playing().getJSONObject("activities");
+        assertTrue(labels.has("tv"));
+        assertFalse(labels.has("office"));
+    }
+
     @Test public void isolateMalformedRowsAndRecoverPrimary() throws Exception {
         File file = new File("../../../../../shared/contracts/device-activity/fixtures.json");
         JSONObject fixtures = new JSONObject(new String(Files.readAllBytes(file.toPath()))).getJSONObject("activities");
@@ -351,9 +387,9 @@ public class DeviceActivitiesTest {
         ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile");
         JSONObject response = remote.playing();
         assertEquals(0,response.getJSONArray("devices").length());
-        assertTrue(response.getJSONObject("activities").getString("tv").contains("piano"));
+        assertTrue(response.getJSONObject("activities").getString("tv").contains("Running"));
         String detail = remote.detail("tv").getString("lines");
-        assertTrue(detail.contains("piano") && detail.contains("music"));
+        assertTrue(detail.contains("Running") && detail.contains("music"));
         assertFalse(remote.detail("tv").has("lines"));
         assertFalse(remote.playing().has("activities"));
     }
