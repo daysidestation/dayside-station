@@ -72,6 +72,9 @@ export function createPairAhead({ dataService, householdId, clock, logger, roles
         if (req.method !== 'GET' || !req.activityRollout.canRead(householdId, screen.id)) return null;
         return reader(req);
       };
+      // Nobody signed in and no pairing: a phone somebody owns signs its owner in again after a 401, never after a 403.
+      Object.defineProperty(req.activityAccess, 'nobody', { get: () => !req.user && !req.authIdentity && !req.get('Authorization')
+        && !(req.get('Cookie') ?? '').includes(COOKIE) });
       next();
     }),
     /**
