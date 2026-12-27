@@ -93,15 +93,16 @@
   color: #f9d396;
 }
 
-/* Documents from a page manifest: the page fills the box, controls sit over its foot. */
+/* Documents from a page manifest: the page fills the box and nothing is drawn over it. */
 .document-reader {
   position: relative;
+  container-type: size;
   box-sizing: border-box;
   inline-size: 100%;
   block-size: 100%;
   overflow: hidden;
-  background: #17130f;
-  color: #fff5e1;
+  background: #0c0c0d;
+  color: #f4f4f5;
   font: 1rem/1.5 system-ui, sans-serif;
 }
 
@@ -133,7 +134,7 @@
 .document-reader__spread img {
   display: block;
   flex: none;
-  background: #2a241d;
+  background: #1b1b1d;
 }
 
 /* A page that is next: loaded and drawn, waiting its turn. */
@@ -148,77 +149,92 @@
   padding: 2rem;
 }
 
+/* Words and buttons sit in the empty space around the page: bars beside it, or bands above and below. */
+.document-reader__heading,
+.document-reader__place,
 .document-reader__controls {
   position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.5rem 1.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 200ms ease;
-}
-
-/* Where you are: the issue and the article. In the empty band over the page when there is one. */
-.document-reader__heading {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 0;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
   box-sizing: border-box;
-  min-block-size: 6rem;
-  padding: 0.75rem 1.5rem;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.8), transparent);
+  display: flex;
+  align-items: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 200ms ease;
 }
 
-.document-reader--awake .document-reader__heading,
-.document-reader--roomy .document-reader__heading {
+.document-reader--awake :is(.document-reader__heading, .document-reader__place),
+.document-reader--band:not(.document-reader--far) .document-reader__heading {
   opacity: 1;
 }
 
-.document-reader--roomy .document-reader__heading {
+.document-reader--handy .document-reader__controls,
+.document-reader__controls:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* No empty space: a far screen says nothing, and a near one makes room for a row while the pointer is in use. */
+.document-reader--none .document-reader__place { display: none; }
+
+.document-reader__stage {
+  transform-origin: top center;
+  transition: transform 200ms ease;
+}
+
+.document-reader--none.document-reader--handy .document-reader__stage,
+.document-reader--none:has(.document-reader__controls :focus-visible) .document-reader__stage {
+  transform: scale(var(--shrink));
+}
+
+.document-reader__controls {
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--row);
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.document-reader--band .document-reader__controls {
   block-size: var(--band);
-  min-block-size: 0;
-  background: none;
+  align-items: flex-start;
+  padding-block-start: 1rem;
+}
+
+.document-reader--side .document-reader__controls {
+  inset-block: 0;
+  inset-inline: auto 0;
+  inline-size: var(--side);
+  block-size: auto;
+  flex-direction: column;
+}
+
+.document-reader__heading {
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: var(--band);
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem 1rem;
 }
 
 .document-reader__heading img {
   block-size: 100%;
-  max-block-size: 7.5rem;
+  max-block-size: 6rem;
   min-block-size: 0;
   inline-size: auto;
   border-radius: 0.2rem;
 }
 
-.document-reader:not(.document-reader--roomy) .document-reader__heading img {
-  block-size: 4.5rem;
-}
+.document-reader__heading div { min-inline-size: 0; }
 
-.document-reader__heading div {
-  min-inline-size: 0;
-}
-
-.document-reader__heading p,
-.document-reader__heading h1 {
+.document-reader__heading :is(p, h1) {
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.document-reader__heading p {
-  color: #d9cbb6;
-}
+.document-reader__heading p { color: #b8b8bd; }
 
 .document-reader__heading h1 {
   font-size: 1.5rem;
@@ -226,14 +242,77 @@
   line-height: 1.3;
 }
 
-.document-reader--far .document-reader__heading {
-  padding: 5% 5% 2rem;
-  font-size: 1.5rem;
+.document-reader--side .document-reader__heading {
+  inset-inline: 0 auto;
+  inline-size: var(--side);
+  block-size: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 0.75rem;
 }
 
-.document-reader--far .document-reader__heading h1 {
-  font-size: 2.25rem;
+.document-reader--side .document-reader__heading img {
+  block-size: auto;
+  max-block-size: none;
+  inline-size: min(100%, 7rem);
 }
+
+.document-reader--side .document-reader__heading :is(p, h1) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.document-reader--side .document-reader__heading h1 { font-size: 1.125rem; }
+
+.document-reader__place {
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--band);
+  justify-content: center;
+}
+
+.document-reader--side .document-reader__place {
+  inset-inline: auto 0;
+  inline-size: var(--side);
+  block-size: auto;
+  padding: 1rem 0.75rem;
+}
+
+.document-reader__count {
+  margin: 0;
+  padding-inline: 0.5rem;
+  color: #b8b8bd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Beside the icons, the words stand on their line. */
+.document-reader--band .document-reader__controls .document-reader__count { line-height: 2.75rem; }
+
+.document-reader__heading i { font-style: normal; }
+
+/* For a screen reader: the same place in words. */
+.document-reader__said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.document-reader--side .document-reader__count {
+  padding: 0.5rem 0;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.document-reader--side :is(.document-reader__count, .document-reader__heading p) span { display: block; }
+.document-reader--side .document-reader__heading i { display: none; }
+
+/* A television may crop its edges. */
+.document-reader--far.document-reader--side :is(.document-reader__heading, .document-reader__place) { padding-block: 5cqh; }
 
 /* How far through the issue. */
 .document-reader__progress {
@@ -241,14 +320,14 @@
   inset-inline: 0;
   inset-block-end: 0;
   block-size: 3px;
-  background: rgb(255 245 225 / 0.15);
+  background: rgb(255 255 255 / 0.15);
   pointer-events: none;
 }
 
 .document-reader__progress i {
   display: block;
   block-size: 100%;
-  background: #f9d396;
+  background: #f4f4f5;
 }
 
 .document-reader__keys {
@@ -263,7 +342,7 @@
 .document-reader__keys table {
   padding: 1.25rem 1.75rem;
   border-radius: 0.5rem;
-  background: #2a211a;
+  background: #1b1b1d;
   text-align: start;
 }
 
@@ -275,11 +354,11 @@
 }
 
 .document-reader__keys th {
-  color: #c1b2a1;
+  color: #a8a8ad;
 }
 
 .document-reader__keys td:not(:last-child) {
-  color: #f9d396;
+  color: #f4f4f5;
 }
 
 /* Every page at once, under its articles, with the contents beside. */
@@ -289,7 +368,7 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  background: #17130f;
+  background: #0c0c0d;
 }
 
 .page-browser__bar {
@@ -298,7 +377,7 @@
   align-items: center;
   gap: 1rem;
   padding: 0.75rem 1.5rem;
-  border-block-end: 1px solid #42352a;
+  border-block-end: 1px solid #333337;
 }
 
 .page-browser__bar strong {
@@ -317,9 +396,9 @@
   flex: none;
   min-block-size: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #b7a68e;
+  border: 1px solid #6b6b70;
   border-radius: 0.35rem;
-  background: #42352a;
+  background: #333337;
 }
 
 .page-browser__body {
@@ -331,7 +410,7 @@
 .page-browser__contents {
   flex: 0 0 17rem;
   overflow-y: auto;
-  border-inline-end: 1px solid #42352a;
+  border-inline-end: 1px solid #333337;
 }
 
 .page-browser__contents ol {
@@ -356,13 +435,13 @@
 }
 
 .page-browser__contents button span:last-child {
-  color: #c1b2a1;
+  color: #a8a8ad;
   font-variant-numeric: tabular-nums;
 }
 
 .page-browser__contents button:hover,
 .page-browser__contents button[aria-current] {
-  background: #42352a;
+  background: #333337;
 }
 
 .page-browser__grid {
@@ -394,11 +473,11 @@
 }
 
 .page-browser__tiles button[aria-current] {
-  border-color: #f9d396;
+  border-color: #f4f4f5;
 }
 
 .page-browser__tiles button:hover {
-  background: #42352a;
+  background: #333337;
 }
 
 .page-browser__tiles :is(img, i) {
@@ -406,11 +485,11 @@
   inline-size: 100%;
   aspect-ratio: 2 / 3;
   object-fit: contain;
-  background: #2a241d;
+  background: #1b1b1d;
 }
 
 .page-browser__tiles span {
-  color: #c1b2a1;
+  color: #a8a8ad;
   font-size: 0.875rem;
 }
 
@@ -424,56 +503,48 @@
 
 @media (max-width: 700px) {
   .page-browser__body { flex-direction: column; }
-  .page-browser__contents { flex: 0 1 auto; max-block-size: 35%; border-inline-end: 0; border-block-end: 1px solid #42352a; }
+  .page-browser__contents { flex: 0 1 auto; max-block-size: 35%; border-inline-end: 0; border-block-end: 1px solid #333337; }
 }
 
-.document-reader--awake .document-reader__controls,
-.document-reader__controls:has(:focus-visible) {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* Across the room there is no pointer: only the place is shown, inside the edges a television may crop. */
-.document-reader--far .document-reader__controls {
-  justify-content: flex-end;
-  padding: 0 5% 5%;
-  background: none;
-  font-size: 1.5rem;
-}
-
-.document-reader--far .document-reader__controls button {
-  display: none;
-}
-
-.document-reader--far .document-reader__controls output {
-  padding: 0.25rem 0.75rem;
-  border-radius: 0.35rem;
-  background: rgb(0 0 0 / 0.7);
-}
-
+/* A finger needs 44 pixels. */
 .document-reader__controls button {
-  min-block-size: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #b7a68e;
-  border-radius: 0.35rem;
-  background: #42352a;
-  color: inherit;
-  font: inherit;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #f4f4f5;
   cursor: pointer;
 }
 
+.document-reader__controls button:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+
 .document-reader__controls button:disabled {
-  color: #c1b2a1;
+  color: #6b6b70;
   cursor: default;
 }
 
 .document-reader :focus-visible {
-  outline: 2px solid #fff5e1;
+  outline: 2px solid #f4f4f5;
   outline-offset: 2px;
 }
 
+/* A finger has no keyboard. */
+@media (pointer: coarse) {
+  .document-reader__controls [aria-label='Shortcuts'] { display: none; }
+}
+
+/* Between turns a far screen is only the page. */
+.document-reader--far:not(.document-reader--awake) .document-reader__progress { opacity: 0; }
+
 @media (prefers-reduced-motion: reduce) {
+  .document-reader__stage,
   .document-reader__spread,
+  .document-reader__place,
   .document-reader__heading,
   .document-reader__controls { transition: none; }
 }

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  IconArrowsMaximize, IconArrowsHorizontal, IconChevronLeft, IconChevronRight, IconKeyboard, IconLayoutGrid, IconZoomIn, IconZoomOut,
+} from '@tabler/icons-react';
 import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs';
 import { getDeviceId } from '../../../../../../frontend/src/lib/deviceIdentity.js';
 import { useReadingActivity } from '../../useReadingActivity.js';
@@ -16,8 +19,14 @@ const PINCH_WHEEL = 40;
 const AWAKE_MS = 2500;
 // Pages kept drawn and ready around the one on screen. Forwards first: that is the way most pages turn.
 const READY = [1, 2, 3, -1];
-// The empty band over a page that is tall enough to hold the heading.
-const HEADING_PX = 80;
+// Nothing is drawn over the page. What is beside or above it is used once it is this large: a bar that holds a column
+// of icons, a bar that holds words, a band that holds either.
+const ICONS_PX = 56;
+const WORDS_PX = 120;
+const BAND_PX = 80;
+// The row the page makes room for while the pointer is in use, when there is no empty space.
+const ROW_PX = 56;
+const TAP_PX = 10;
 const SHORTCUTS = [
   // Keys, number pad, what they do
   ['→  Space  Page Down', '6', 'Next page'],
@@ -44,11 +53,16 @@ function sizedUrl(url, width) {
 }
 
 /**
- * A television: a large box read from across the room. A household screen is one even when it is a computer with a
- * mouse plugged in, as the remote is what turns its pages. Any other browser is one with no mouse and no touch.
+ * A screen read from across the room, worked with a remote. A household screen is one, even when it is a computer
+ * with a mouse plugged in and whatever its page is scaled to, unless it is a small one with touch. Any other browser
+ * is one when it is large and has no mouse and no touch.
  */
-const isFar = (box) => box.width >= 1600 && typeof window !== 'undefined' && (getDeviceId().startsWith('fleet:')
-  || (!(window.navigator?.maxTouchPoints > 0) && window.matchMedia?.('(pointer: coarse), (pointer: none)')?.matches === true));
+const isFar = (box) => {
+  if (typeof window === 'undefined') return false;
+  const touch = window.navigator?.maxTouchPoints > 0;
+  if (getDeviceId().startsWith('fleet:')) return !touch || box.width >= 1600;
+  return box.width >= 1600 && !touch && window.matchMedia?.('(pointer: coarse), (pointer: none)')?.matches === true;
+};
 
 function useManifest(manifestUrl) {
   const [state, setState] = useState({ manifest: null, failed: false });
@@ -105,7 +119,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const [page, setPage] = useState(null);
   const [broken, setBroken] = useState(() => new Set());
   const [natural, setNatural] = useState({});
-  const [awake, setAwake] = useState(true);
+  // 'seen': a page was just turned, so say where this is. 'handy': the pointer is in use, so the buttons are out.
+  const [awake, setAwake] = useState('seen');
   const [loaded, setLoaded] = useState(() => new Set());
   const [panel, setPanel] = useState(null); // 'pages' | 'keys' | null
   const anchor = useRef(null);
@@ -152,11 +167,11 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const stateRef = useRef({});
   stateRef.current = { groups, at, view, limits: { x: limitX, y: limitY }, rtl, pageCount, clear, far, columns, firstShown, contents: manifest?.contents ?? [], panel, fit: view.fit };
 
-  // The controls show on any input, then get out of the way of the page.
-  const wake = useCallback(() => {
-    setAwake(true);
+  // The place shows on any input and the buttons only for the pointer, then both go away.
+  const wake = useCallback((how = 'seen') => {
+    setAwake((was) => (was === 'handy' ? was : how));
     clearTimeout(sleep.current);
-    sleep.current = setTimeout(() => setAwake(false), AWAKE_MS);
+    sleep.current = setTimeout(() => setAwake(null), AWAKE_MS);
   }, []);
   useEffect(() => { wake(); return () => clearTimeout(sleep.current); }, [wake]);
 
@@ -340,7 +355,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
   const onPointerDown = (event) => {
-    wake();
+    if (event.pointerType === 'mouse') wake('handy');
     // Held, so a drag that ends over the controls still ends here.
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* the pointer is already gone */ }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -349,7 +364,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
       : { kind: 'drag', x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY };
   };
   const onPointerMove = (event) => {
-    if (event.pointerType === 'mouse') wake();
+    if (event.pointerType === 'mouse') wake('handy');
     if (!pointers.current.has(event.pointerId) || !gesture.current) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const now = gesture.current;
@@ -378,8 +393,11 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
       const [left] = pointers.current.values();
       gesture.current = { kind: 'drag', x: left.x, y: left.y, pinched: true };
     }
+    if (!now || now.kind !== 'drag' || now.pinched) return;
+    // A tap brings the buttons.
+    if (Math.hypot(event.clientX - now.startX, event.clientY - now.startY) < TAP_PX) { wake('handy'); return; }
     // A swipe across turns the page unless there is picture to move to on that axis.
-    if (!now || now.kind !== 'drag' || now.pinched || stateRef.current.limits.x > 0) return;
+    if (stateRef.current.limits.x > 0) return;
     const travelled = event.clientX - now.startX;
     if (Math.abs(travelled) < SWIPE_PX || Math.abs(travelled) < Math.abs(event.clientY - now.startY)) return;
     const forward = stateRef.current.rtl ? travelled > 0 : travelled < 0;
@@ -454,13 +472,26 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
 
   const widthFit = view.fit === 'width';
   const transform = `translate(${-view.x * box.width}px, ${-view.y * box.height}px) scale(${view.zoom})`;
-  // With an empty band over the page the heading stays in it. Otherwise it comes and goes with the controls.
-  const band = picture && view.zoom === 1 ? Math.floor((box.height - picture.height) / 2) : 0;
-  const roomy = !far && band >= HEADING_PX;
-  const issue = [manifest.series, manifest.title].filter(Boolean).join(' · ');
+  // The empty space around a whole page: bars beside it, else bands above and below, else none.
+  const still = picture && view.zoom === 1;
+  const side = still ? Math.floor((box.width - picture.width) / 2) : 0;
+  const band = still ? Math.floor((box.height - picture.height) / 2) : 0;
+  const room = side >= (far ? WORDS_PX : ICONS_PX) ? 'side' : band >= BAND_PX ? 'band' : 'none';
+  const titled = room === 'band' || (room === 'side' && side >= WORDS_PX);
+  const issue = [manifest.series, manifest.title].filter(Boolean);
   const open = (index) => { setPanel(null); turnTo(groupOf(groups, index)); };
-  const className = ['document-reader', awake && 'document-reader--awake', far && 'document-reader--far', roomy && 'document-reader--roomy'].filter(Boolean).join(' ');
-  return <section className={className} aria-label={manifest.title || 'Document'} style={roomy ? { '--band': `${band}px` } : undefined}>
+  const where = <>
+    <output className="document-reader__said" role="status" aria-live="polite">{placeText(pagesShown, pageCount, range)}</output>
+    <p className="document-reader__count" aria-hidden="true">
+      <span>{firstShown === lastShown ? firstShown : `${firstShown}–${lastShown}`}</span><span> / {pageCount}</span>
+    </p>
+  </>;
+  const button = (name, Icon, onClick, disabled = false) => <button type="button" aria-label={name} title={name} onClick={onClick} disabled={disabled}>
+    <Icon size={24} stroke={1.75} aria-hidden="true" />
+  </button>;
+  const className = ['document-reader', `document-reader--${room}`, awake && 'document-reader--awake', awake === 'handy' && 'document-reader--handy', far && 'document-reader--far'].filter(Boolean).join(' ');
+  return <section className={className} aria-label={manifest.title || 'Document'}
+    style={{ '--side': `${side}px`, '--band': `${band}px`, '--row': `${ROW_PX}px`, '--shrink': box.height > ROW_PX ? (box.height - ROW_PX) / box.height : 1 }}>
     <div ref={stage} className="document-reader__stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
       {mounted.map((position) => {
@@ -491,23 +522,25 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
         </div>;
       })}
     </div>
-    <header className="document-reader__heading">
+    {titled && <header className="document-reader__heading">
       {manifest.cover && <img src={manifest.cover} alt="" draggable={false} />}
       <div>
-        <p>{issue}</p>
+        <p>{issue.map((part, i) => <span key={part}>{i > 0 && <i> · </i>}{part}</span>)}</p>
         {article && <h1>{article.title}</h1>}
       </div>
-    </header>
-    <nav className="document-reader__controls" aria-label="Document controls">
-      <button type="button" onClick={() => control({ action: 'turn', to: 'prev' })} disabled={at <= 0}>Previous page</button>
-      <output role="status" aria-live="polite">{placeText(pagesShown, pageCount, range)}</output>
-      <button type="button" onClick={() => control({ action: 'turn', to: 'next' })} disabled={at >= groups.length - 1}>Next page</button>
-      <button type="button" onClick={() => setPanel('pages')}>All pages</button>
-      <button type="button" onClick={() => control({ action: 'zoom', to: 'out' })} disabled={view.zoom <= 1}>Zoom out</button>
-      <button type="button" onClick={() => control({ action: 'zoom', to: 'in' })} disabled={view.zoom >= 4}>Zoom in</button>
-      <button type="button" onClick={() => control({ action: 'fit', to: widthFit ? 'page' : 'width' })}>{widthFit ? 'Fit to page' : 'Fit to width'}</button>
-      <button type="button" aria-label="Shortcuts" title="Shortcuts" onClick={() => setPanel('keys')}>?</button>
-    </nav>
+    </header>}
+    {/* Buttons are for a hand at this screen. A far screen is worked from somewhere else. */}
+    {far ? <div className="document-reader__place">{where}</div> : <nav className="document-reader__controls" aria-label="Document controls"
+      onPointerMove={() => wake('handy')}>
+      {button('Previous page', IconChevronLeft, () => control({ action: 'turn', to: 'prev' }), at <= 0)}
+      {where}
+      {button('Next page', IconChevronRight, () => control({ action: 'turn', to: 'next' }), at >= groups.length - 1)}
+      {button('All pages', IconLayoutGrid, () => setPanel('pages'))}
+      {button('Zoom out', IconZoomOut, () => control({ action: 'zoom', to: 'out' }), view.zoom <= 1)}
+      {button('Zoom in', IconZoomIn, () => control({ action: 'zoom', to: 'in' }), view.zoom >= 4)}
+      {button(widthFit ? 'Fit to page' : 'Fit to width', widthFit ? IconArrowsMaximize : IconArrowsHorizontal, () => control({ action: 'fit', to: widthFit ? 'page' : 'width' }))}
+      {button('Shortcuts', IconKeyboard, () => setPanel('keys'))}
+    </nav>}
     <div className="document-reader__progress" aria-hidden="true"><i style={{ inlineSize: `${(100 * pagesShown[pagesShown.length - 1]) / pageCount}%` }} /></div>
     {panel === 'pages' && <PageBrowser manifest={manifest} page={firstShown} onOpen={open} onClose={() => setPanel(null)} />}
     {panel === 'keys' && <div className="document-reader__keys" role="dialog" aria-label="Shortcuts" onClick={() => setPanel(null)}>
