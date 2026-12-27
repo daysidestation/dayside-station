@@ -1057,8 +1057,21 @@
   @container health-dashboard (min-width: 960px) {
     .health-diary-overview__trend { padding: .55rem .85rem; }
     [data-metric="balance"] .health-trend-plot { height: 12.45rem; }
-    // Let the plot use the space left by the exercise summary in the paired row.
-    [data-tile-type="weight"]:has(> .health-trend-divider) > div[id] { height: 100%; }
+    // Reserve the same rail in either split. Only the plots stretch.
+    [data-tile-type="weight"]:has(> .health-trend-divider):has(+ [data-tile-type="exercise"]) {
+      min-height: 20rem;
+      > div[id], + [data-tile-type="exercise"] > div[id] { height: 100%; }
+      + [data-tile-type="exercise"] {
+        .health-workouts { display: flex; flex-direction: column; height: 100%; }
+        .health-workouts__list { min-height: 48px; }
+        .health-exercise-trend, .health-activity-history {
+          display: flex; flex-direction: column; flex: 1;
+        }
+        .health-exercise-trend__bars { flex: 1; min-height: 3.25rem; }
+        .health-trend-plot { flex: 1; min-height: 8rem; height: auto; position: relative; }
+        .health-diary-chart { position: absolute; inset: 0; height: 100%; }
+      }
+    }
     [data-tile-type="weight"]:has(> .health-trend-divider) [data-metric="weight"] {
       height: 100%;
       grid-template-rows: 1fr;

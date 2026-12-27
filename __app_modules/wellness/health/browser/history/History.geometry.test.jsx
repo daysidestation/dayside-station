@@ -66,6 +66,9 @@ it.each(widths)('keeps the populated diary editable at %ipx', async width => {
       const compact = await box('[data-tile-type="weight"]');
       expect(Math.abs((await box('[data-metric="weight"]')).height - compact.height)).toBeLessThanOrEqual(1);
       const expanded = await box('[data-tile-type="exercise"]');
+      expect(Math.abs(compact.height - weight.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await box('.health-workouts')).height - expanded.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(workouts.height - weight.height)).toBeLessThanOrEqual(1);
       expect(compact.x).toBe(weight.x);
       expect(expanded.width).toBeGreaterThan(compact.width * 1.9);
       expect(expanded.x).toBeLessThan(workouts.x);
