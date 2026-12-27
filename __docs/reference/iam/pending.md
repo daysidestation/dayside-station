@@ -32,7 +32,7 @@ The Architecture workflow runs `api-contracts` on every push to `main`. It check
 | Access panels on a member's or a device's own Admin page | The person's and the screen's page in the Access view |
 | Pairing, replacing or unpairing a shared screen | The Screens page, linked from the screen's page |
 | A content limit that hides something before `enforce` | Limits are saved in `warn` and apply only under scoped sign-in |
-| Creating or renaming a policy group | [Scoped Assignments](administration.md#assigning-a-role-to-one-phone) creates groups and edits members. Group ids cannot be renamed in place. Access lets a person leave a group and takes a role from it. |
+| Renaming a policy group | A group keeps its original ID. To [create a group or change its members and roles](administration.md#managing-policy-groups), open **Access → People → Groups**. |
 | A background service's call list, and issuing service keys | Code, and the [workload routes](administration.md#policy-operations) |
 | Sending a live request from an API's page | The API Explorer, linked from the page where the catalog is installed |
 | Giving a role on one device or to a service or agent | [Scoped Assignments](administration.md#assigning-a-role-to-one-phone) lists eligible targets once the contract is installed. |

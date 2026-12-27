@@ -1,20 +1,24 @@
 # Household access administration
 
-An administrator manages access at **Admin → Access** (`/admin/access`), under HOUSEHOLD in the Admin menu. It is there in every [mode](access-mode.md), for every administrator, and for nobody else: a member has no Access entry, and the server refuses every route behind it.
+An administrator manages access at **Admin → Access** (`/admin/access`), under HOUSEHOLD in the Admin menu. Administrators can open it in every [mode](access-mode.md). Members have no Access entry. The server checks administrator access on every route behind it.
+
+Admin checks your sign-in when you move to another page. With ordinary browser sign-in, the previous page can stay visible for up to five seconds. Its controls and shortcuts pause while a spinner labelled **Opening the page** appears. Film review and the segment editor close immediately because they can send changes automatically. The next page opens only after the check succeeds. With scoped sign-in, Admin waits for a fresh session check before showing the page.
 
 ## The Access view
 
 | Page | What an administrator does there |
 | --- | --- |
-| Overview, `/admin/access` | Reads the mode and switches it between Off and Warn, each behind a confirmation. Enforce is shown with what its activation still needs and is not a button. Searches every API, UI view, permission, role, person, screen and service, browses each kind by its count, and reads [what Enforce would refuse](access-model.md#what-enforce-would-refuse-in-admin) and what is not checked. |
+| Overview, `/admin/access` | Checks the mode, follows links to lists and recent changes, or switches between Off and Warn after confirmation. Enforce is unavailable here. |
+| Warnings, `/admin/access/warnings` | Filters [warnings and coverage](access-model.md#what-enforce-would-refuse-in-admin) by period. The warning list can also be filtered by who asked, API and kind of warning. |
 | A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
+| [Groups](#managing-policy-groups), under People | Creates a group, chooses its members, assigns or removes roles, and reviews the group’s warnings and changes. |
 | A role | Edits a custom role's name, parent roles, [patterns](permission-matrix.md) and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
 | New role, `/admin/access/roles/new` | Creates a custom role. |
 | History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
 | A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
 | An API, UI view, permission or service | Read-only. A background service's call list is in code. |
 
-Every change to the policy goes the same way: preview, a summary in plain words of what changes and who gains or loses which permission, then **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
+Review the proposed change and who gains or loses each permission before choosing **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
 
 Editing follows the mode:
 
@@ -25,6 +29,25 @@ Editing follows the mode:
 | `enforce` | Change the policy that decides requests, and ask for a recent proof of sign-in. |
 
 With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They edit the same roles through the same operations. Without scoped sign-in those two addresses lead to the Access view.
+
+### Managing policy groups
+
+Open **Admin → Access → People** and go to **Groups**. Choose **New group**,
+enter a name and choose the people who belong to it. Access derives the
+display name from the group ID. The name is fixed at creation. Groups made
+elsewhere appear under **Other groups** by ID.
+
+Everyone in a group receives its roles. A group without a role grants nothing.
+To change membership or give or remove a role, open the group and review
+who gains or loses access. Ask another administrator to change a group’s roles
+if you belong to it. In Warn, saving changes the policy used for warnings.
+Existing checks on each API still apply.
+
+You can choose a role when you create a group. One review covers two saves.
+Access saves the group first, then checks the role against the saved group.
+If the effect has changed or the second save fails, the group remains.
+Open the group to review and give the role separately. If the server did
+not confirm the first save, use **Check now** before trying again.
 
 ### Assigning a role to one phone
 

@@ -52,7 +52,9 @@ The first comparison at `f41d2d65f6` left 229 requests across 63 method and path
 - **Other 4xx** counts 57 requests that the original server stopped for another reason. Of these, four selected an unknown household. The other 53 hit validation, sample data or state requirements. Fix the input or fixture before drawing a conclusion about access.
 - **Opens** counts the two member requests for their own sessions described above. Both require the owner's decision.
 
-The comparison keeps the last three columns unchecked, a total of **214**. Six separate 503 responses belong to the `other` category and never counted toward the 229. The additional 13 role, meeting and session examples all agree. The original 715 requests retain their caller, method, path, HTTP status and error code on each side of the comparison.
+Of the 229 examples in this table, **214** remain unchecked (the last three columns). The full comparison also includes three requests from the `device-operator` service. The judge and the enforcing stack agree on the fleet list (allow) and the open arcade sessions (refuse). The finance accounts request is refused before the judge runs, so it adds one unchecked request outside the table.
+
+Across **731** requests, **510** decisions agree, **215** requests are unchecked and **6** returned 503 in the disposable installation. An agreement compares the judge's prediction with the enforcing stack. The route can still answer differently in Warn. For example, the open arcade sessions request returns 200 in Warn and 403 with the enforcing stack.
 
 The permission column shows the installed operation or the actions selected by a command. It records what to check even when the request ended before the guard ran. For example, the literal agenda route and the parameterized route share a read permission. A nutrition POST selects the intake permission. Household NFC uses the command in the body. The session examples in this table omit scope.
 

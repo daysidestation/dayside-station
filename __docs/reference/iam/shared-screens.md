@@ -109,6 +109,20 @@ The server logs what happens to a screen. No line holds a code or a key.
 The Android shell keeps its own [one-time claim](devices.md). Changing its areas means
 claiming again.
 
+## Repeated activity refusals
+
+A 403 on a [device activity read](../devices/device-snapshot.md#access) stops that
+screen’s poll for the current viewer. To check a rollout, count GET responses
+with status 403 on `/api/v1/device/:deviceId/activities` in equal time windows.
+Count repeats for the same client header and target separately from first
+attempts. The HTTP logger records every error but samples successes, so the
+fraction of log entries with status 403 cannot give a refusal rate.
+
+Check `context.build` on the sampled `fleet.activity-stopped` events. A browser
+can share a client header across tabs with different builds. Report mixed
+versions and unmatched requests separately. If no viewer used the new build,
+there is no live result yet. Keep headers and target IDs out of the report.
+
 ## What a screen may open
 
 Each area is a `room.view` grant on an app. With `activity.record` for the same app the
@@ -124,6 +138,16 @@ screen can also act there.
 | `emulator` | Console games, playing one without saving, the screen's controllers, what a tablet installs to play them | Loads and saves a player's progress, counts play time, runs the game's lights, pairs controllers |
 | `party-games` | Which party games there are | Picks teams and hosts a game, so it also shows the host's secrets |
 | Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing, a page that failed to start and its app's log |
+
+For two displays that share playback, the pair state says which display is
+in charge. The access check for GET and HEAD on
+`/api/v1/device/:deviceId/pair` uses `device.read`. An enrolled screen
+may read its own address and listen to `screen-pair:<its own device ID>`.
+It cannot use that grant to read the other display's address or publish an
+update. The server follows display power and activity to select the lead.
+A person needs `device.read` on the requested screen to pass this check.
+In Warn, these checks report what the policy would allow. Existing route
+checks still apply.
 
 Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
 names the screen stops it.
