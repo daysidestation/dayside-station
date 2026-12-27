@@ -1,6 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { expandRoleGrants } from '../../../../__capabilities/iam/server/domain/roleGrants.mjs';
+import { resolveGrants } from '../../../../__capabilities/iam/server/domain/resolveGrants.mjs';
 import { compileContracts } from './contractCatalog.mjs';
 import { inventory } from '../../../../scripts/access/api-inventory.mjs';
 
@@ -9,7 +12,7 @@ const operation = 'POST /api/v1/device/:deviceId/nfc/admin';
 const parent = { surfaceId: 'http.device', channel: 'http', operation };
 const constraints = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
 const permission = (id, effects = ['write'], serviceId = 'nfc') => ({
-  id, serviceId, resourceType: 'device', scope: 'household', defaultRoles: [],
+  id, label: 'Fixture ' + id, serviceId, resourceType: 'device', scope: 'household', defaultRoles: [],
   sensitive: false, resolver: 'device', effects, ...constraints,
 });
 const http = {
@@ -359,4 +362,74 @@ it('leaves out what an installation does not mount, and reports it unless the de
     operations: [...manifest().operations, { ...extra, action: 'nfc.map', installed: 'when-configured' }] }] });
   expect(shared.issues).toEqual([]);
   expect(shared.permissions.map(row => row.id).sort()).toEqual(['nfc.map', 'nfc.remove']);
+});
+
+describe('permission labels', () => {
+  const compile = declaration => {
+    const catalog = catalogWithParent();
+    return { catalog, result: compileContracts({ catalog, manifests: [declaration], rows, resolvers }) };
+  };
+  const owners = execFileSync('git', ['ls-files', '--', ':(glob)**/api.contract.yml'], { encoding: 'utf8' })
+    .trim().split('\n').map(file => file.replace('/api.contract.yml', ''));
+  const everyPermission = loadContractManifests(owners).flatMap(row => row.permissions);
+  const withoutLabel = ({ label: _label, ...permission }) => permission;
+
+  it('refuses a permission without a label and names it', () => {
+    const declaration = manifest();
+    delete declaration.permissions[1].label;
+    const { catalog, result } = compile(declaration);
+    expect(result.issues.map(issue => issue.code)).toContain('invalid_manifest');
+    expect(JSON.stringify(result.issues)).toContain("nfc.remove");
+    expect(JSON.stringify(result.issues)).toContain("must have required property 'label'");
+    expect(JSON.stringify(result.issues)).not.toContain('nfc.map');
+    expect(catalog.permissions()).toEqual([]);
+  });
+
+  it.each(['ab', 'x'.repeat(61), 7])('refuses the label %j', label => {
+    const declaration = manifest();
+    declaration.permissions[0].label = label;
+    expect(compile(declaration).result.issues.map(issue => issue.code)).toContain('invalid_manifest');
+  });
+
+  it('returns the label and changes nothing else in the catalog', () => {
+    const renamed = manifest();
+    renamed.permissions.forEach(row => { row.label = 'Another name for ' + row.id; });
+    const [first, second] = [compile(manifest()), compile(renamed)];
+    expect([...first.result.issues, ...second.result.issues]).toEqual([]);
+    expect(first.catalog.permissions().map(row => row.label)).toEqual(['Fixture nfc.map', 'Fixture nfc.remove']);
+    expect(second.catalog.permissions().map(row => row.label)).toEqual(['Another name for nfc.map', 'Another name for nfc.remove']);
+    expect(second.catalog.permissions().map(withoutLabel)).toEqual(first.catalog.permissions().map(withoutLabel));
+    expect(second.catalog.inventory()).toEqual(first.catalog.inventory());
+    expect(second.catalog.openApi()).toEqual(first.catalog.openApi());
+  });
+
+  it('gives every real permission its own plain name', () => {
+    expect(everyPermission.length).toBeGreaterThan(400);
+    const names = new Map();
+    for (const { id, label } of everyPermission) {
+      const key = label.toLowerCase();
+      expect(names.get(key), `${id} has the same label as ${names.get(key)}`).toBeUndefined();
+      names.set(key, id);
+      expect(label, id).toMatch(/^[A-Z].*[^.\s]$/);
+      expect(label, id).not.toMatch(/\b(dispatch|resolver|router|endpoint|payload|CRUD)\b/i);
+      expect(label, id).not.toContain(id);
+    }
+  });
+
+  it('never influences an access decision', () => {
+    const policy = { householdId: 'home', revision: 1, roles: [], groups: [], assignments: [], grants: [] };
+    const decide = permissions => permissions.filter(row => row.scope === 'household').flatMap(row =>
+      ['member', 'admin', 'owner'].map(role => {
+        const ctx = { householdId: 'home', actor: { kind: 'account', id: role }, installationRoles: [],
+          membership: { active: true, personId: role, accountId: role, householdId: 'home', roles: [role], groups: [] } };
+        const resource = { type: row.resourceType, id: 'one', householdId: 'home' };
+        const grants = expandRoleGrants(policy, permissions, ctx);
+        return [row.id, role, resolveGrants(ctx, row, resource, policy, 'candidate', grants)];
+      }));
+    const rows = everyPermission.map(row => ({ authority: null, relationship: null, operations: [], ...row }));
+    const decisions = decide(rows);
+    expect(new Set(decisions.map(([, , decision]) => decision.effect))).toEqual(new Set(['allow', 'deny']));
+    expect(decide(rows.map(withoutLabel))).toEqual(decisions);
+    expect(decide(rows.map(row => ({ ...row, label: 'Changed ' + row.id })))).toEqual(decisions);
+  });
 });

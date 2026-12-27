@@ -54,7 +54,7 @@ import HomeAssistantBridge from '../modules/Admin/System/HomeAssistantBridge.jsx
 import NotificationsIndex from '../modules/Admin/Notifications/NotificationsIndex.jsx';
 import { AgentsIndex, AgentDetail } from "../../../__capabilities/agent-runtime/browser/admin.mjs";
 import { AgentDashboard, HealthCoachConfigTab } from "../../../__app_modules/wellness/health/browser/admin.mjs";
-import { AgendasIndex, AgendaSeriesRoute, AgendaPlanRoute, AgendaWeekRoute } from "../../../__app_modules/household/agenda/browser/admin.mjs";
+import { AgendasIndex, agendaPageForMenu, AgendaSeriesRoute, AgendaPlanRoute, AgendaWeekRoute } from "../../../__app_modules/household/agenda/browser/admin.mjs";
 import { AGENDA_ADMIN_APP_ROUTES, agendaEditorUrl, agendaPages } from "../../../__app_modules/household/agenda/portable/agendaRoutes.mjs";
 import { CharadesParticipantSettings, defaultParticipantSettings, parametersOf, remapParticipantKeys } from "../../../__app_modules/games/party-games/browser/participant-settings.mjs";
 import { createParameterEditorRegistry } from "../composition/participants/ParameterEditor.js";
@@ -130,7 +130,7 @@ function AdminApp() {
               <Route path="virtual-devices" element={<VirtualDevices />} />
               <Route index element={<Navigate to="content/lists/menus" replace />} />
               <Route path="content/lists/:type" element={<ListsIndex />} />
-              <Route path="content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} />} />
+              <Route path="content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} pageForMissingMenu={agendaPageForMenu} />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.index} element={<AgendasIndex />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.series} element={<AgendaSeriesRoute editors={{...parameterEditors,dated:datedLessons}} />} />
               <Route path={AGENDA_ADMIN_APP_ROUTES.week} element={<AgendaWeekRoute />} />

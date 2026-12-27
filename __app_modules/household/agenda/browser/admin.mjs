@@ -3,3 +3,4 @@ export {AgendaSeriesRoute, AgendaPlanRoute, AgendaWeekRoute} from './admin/Agend
 export {columnKey,itemInput,placementChoices} from './admin/tableModel.js';
 export {agendaClient} from './admin/agendaClient.js';
 export {peopleOn} from './admin/whosHere.js';
+export {agendaPageForMenu} from './admin/agendaPageForMenu.js';

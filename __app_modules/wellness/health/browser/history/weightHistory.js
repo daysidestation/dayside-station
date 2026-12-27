@@ -1,3 +1,4 @@
+import { positionHistoryTip } from './historyTooltip.js';
 import { fromPounds, massLabel } from '../../portable/contracts/health/mass.mjs';
 import { buildWeightChartOptions } from '../progress/weightChart.js';
 import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
@@ -65,30 +66,14 @@ function drawZoomGuide() {
 const tooltipDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const asDate = iso => new Date(iso + 'T12:00:00');
 
-// Highcharts passes plot coordinates but expects a chart-relative position,
-// even for an outside tooltip. Prefer the space above the actual pointer.
-function positionWeightTip(width, height, point) {
-  const { container, plotLeft, plotTop } = this.chart;
-  const { left, top } = container.getBoundingClientRect();
-  const viewport = container.ownerDocument.documentElement;
-  const x = left + plotLeft + point.plotX;
-  const y = top + plotTop + point.plotY;
-  const clamp = (value, limit) => Math.max(8, Math.min(value, limit - 8));
-  const centered = clamp(x - width / 2, viewport.clientWidth - width);
-  if (y >= height + 28) return { x: centered - left, y: y - height - 20 - top };
-  const side = x + width + 28 <= viewport.clientWidth ? x + 20 : x - width - 20;
-  if (side >= 8) return { x: side - left, y: clamp(y - height / 2, viewport.clientHeight - height) - top };
-  return { x: centered - left, y: y + 32 - top };
-}
-
 function weightTooltip(point, rows, split, suffix, tokens) {
   const period = point.custom;
   const index = Math.floor(point.x - split);
   const day = rows[index];
   const value = point.y.toFixed(1) + ' ' + suffix;
   const render = (date, label, details = []) =>
-    '<span class="health-weight-tip">' +
-    '<span class="health-weight-tip__date" style="color:' + tokens.textMid + '">' + date + '</span>' +
+    '<span class="health-history-tip">' +
+    '<span class="health-history-tip__date" style="color:' + tokens.textMid + '">' + date + '</span>' +
     '<span>' + label + '</span><b style="color:' + tokens.accent + '">' + value + '</b>' +
     details.map(([key, detail]) => '<span style="color:' + tokens.textMid + '">' + key +
       '</span><span>' + detail + '</span>').join('') + '</span>';
@@ -207,7 +192,7 @@ export function weightHistoryOptions(rows, archive, unit, tokens, projection = n
     series: [...recent, ...older, ...forecast],
     tooltip: { ...base.tooltip, shared: false, useHTML: true, outside: true,
       followPointer: true, animation: false, shape: 'rect', borderWidth: 1, borderRadius: 6,
-      padding: 10, positioner: positionWeightTip, formatter() {
+      padding: 10, positioner: positionHistoryTip, formatter() {
       return weightTooltip(this.point ?? this, rows, split, suffix, tokens);
     } },
     xAxis,

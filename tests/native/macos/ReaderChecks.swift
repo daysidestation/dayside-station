@@ -315,6 +315,43 @@ enum ReaderChecks {
         PairingStation.approved = false
         more = await later.askOnce(server)
         precondition(more && PairingStation.key != offered)
+
+        // By an installer: no code, and the pairing in use stays until the new key works.
+        defaults.removePersistentDomain(forName: suite)
+        PairingStation.reset()
+        let installed = pairing()
+        var answer = try await installed.install(["check", "study-mac"])
+        precondition(answer.paired == false && PairingStation.seen.isEmpty)
+        let key = try await installed.install(["offer"]).publicKey!
+        let same = try await pairing().install(["offer"]).publicKey
+        precondition(same == key && installed.screen == nil)
+        let wrong = try? await installed.install(["accept", "study-mac", "fixture", "screen.other"])
+        precondition(wrong == nil && PairingStation.seen.isEmpty)
+        PairingStation.key = key
+        PairingStation.removed = true
+        let early = try? await installed.install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        precondition(early == nil && installed.screen == nil)
+        PairingStation.removed = false
+        answer = try await installed.install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        precondition(answer.paired == true && installed.screen == "study-mac")
+        answer = try await pairing().install(["check", "study-mac"])
+        precondition(answer.paired == true)
+        answer = try await pairing().install(["check", "den-mac"])
+        precondition(answer.paired == false)
+        let next = try await pairing().install(["offer"]).publicKey
+        precondition(next != key && pairing().screen == "study-mac")
+        // The app was showing a code meanwhile: it takes the pairing and does not write over it.
+        defaults.removePersistentDomain(forName: suite)
+        PairingStation.reset()
+        let showing = pairing()
+        more = await showing.askOnce(server)
+        precondition(more && showing.screen == nil)
+        PairingStation.key = try await pairing().install(["offer"]).publicKey!
+        _ = try await pairing().install(["accept", "study-mac", "fixture", "screen.study-mac"])
+        PairingStation.seen = []
+        more = await showing.askOnce(server)
+        precondition(!more && showing.screen == "study-mac" && PairingStation.seen.isEmpty && pairing().screen == "study-mac")
+        precondition(ReaderPairing.names("screen.study-mac.2", "study-mac") && !ReaderPairing.names("screen.study-mac.x", "study-mac"))
     }
 
     /// Paired while the app runs: the browser screen says it is gone, and the household screen appears.
@@ -705,8 +742,7 @@ enum ReaderChecks {
                                  screen("fleet:tv", "tv", #"{"load":["display"]}"#)].joined(separator: ",") + "]"
         await control.refresh()
         precondition(control.place == nil)
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/activities",
-                                      "GET /api/v1/device/den/session"])
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/activities"])
 
         // A screen that is reading gives the row its title, place and controls.
         Station.sessions["/api/v1/device/den/activities"] = reading()
@@ -756,14 +792,12 @@ enum ReaderChecks {
         let own = "/api/v1/device/\(identity.id)/activities"
         Station.screens = "[" + [screen("browser:gone", nil, "null", online: nil), screen("fleet:new", "new", "null", online: nil),
                                  screen(identity.id, nil, "null", online: nil)].joined(separator: ",") + "]"
-        Station.away = ["/api/v1/device/browser:gone/activities", "/api/v1/device/browser:gone/session"]
-        let ownSession = "/api/v1/device/\(identity.id)/session"
+        Station.away = ["/api/v1/device/browser:gone/activities"]
         Station.seen = []
         await control.refresh(everyScreen: true)
         await control.refresh()
-        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET \(ownSession)",
-                                      "GET /api/v1/device/browser:gone/activities", "GET /api/v1/device/browser:gone/session",
-                                      "GET /api/v1/media/screens", "GET \(own)", "GET \(ownSession)"])
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET /api/v1/device/browser:gone/activities",
+                                      "GET /api/v1/media/screens", "GET \(own)"])
         Station.sessions = [own: reading()]
         await control.refresh()
         precondition(control.place?.screen == identity.id && control.place?.actions == ReadingAction.allCases)
@@ -778,16 +812,14 @@ enum ReaderChecks {
         await control.press(.zoomIn, from: "check").value
         precondition(Station.posts.isEmpty)
 
-        // A screen whose activities are refused is worked from its session, with what it says it takes.
-        // The refused read is not repeated.
+        // A screen whose activities this user may not read gives no row, and is not asked again.
         Station.refused = [own]
-        Station.sessions = [ownSession: #"{"currentItem":{"title":"Sample Monthly"},"reading":{"page":2,"pages":[2,3],"pageCount":9}}"#]
+        Station.sessions = [:]
         await control.refresh(everyScreen: true)
-        precondition(control.place?.position == "2–3 / 9" && control.place?.title == "Sample Monthly")
-        precondition(control.place?.actions == [.next, .previous])
+        precondition(control.place == nil)
         Station.seen = []
         await control.refresh()
-        precondition(Station.seen == ["GET \(ownSession)"])
+        precondition(!Station.seen.contains("GET \(own)"))
         Station.refused = []
 
         // Looks when the popover opens and stops when it closes.

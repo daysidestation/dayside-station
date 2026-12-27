@@ -129,16 +129,15 @@ describe('wake-and-load: a document opened at a place', () => {
     expect(gateway.publishScreenCommand.mock.calls.map(([, envelope]) => envelope.params.page)).toEqual([125, 9]);
   });
 
-  describe('the start is confirmed by the place the screen reports', () => {
-    const reading = { page: 125, pages: [125], pageCount: 130, range: [125, 128], zoom: 1, fit: 'page', layout: 'single' };
-    const open = (contentId = 'komga:b', extra = { reading }) => ({ sessionId: 's1', state: 'paused', currentItem: { contentId, format: 'readable_paged' }, meta: { ownerId: 'tv' }, ...extra });
+  describe('the start is confirmed when the screen reports the document open', () => {
+    const open = (contentId = 'komga:b', state = 'paused') => ({ sessionId: 's1', state, currentItem: { contentId, format: 'readable_paged' }, meta: { ownerId: 'tv' } });
     const confirmed = (gateway) => gateway.publishProgress.mock.calls.map(([event]) => event).filter((event) => event.step === 'playback');
 
     it('confirms when the document is open', async () => {
       const { svc, gateway, publish } = build();
       expect(await run(svc)).toMatchObject({ playbackReport: 'watched' });
       publish(open('komga:other'));
-      publish(open('komga:b', {}));
+      publish(open('komga:b', 'loading'));
       expect(confirmed(gateway)).toEqual([]);
       publish(open());
       expect(confirmed(gateway)).toEqual([expect.objectContaining({ status: 'confirmed', matchedBy: 'document', contentId: 'komga:b' })]);
@@ -166,7 +165,7 @@ describe('wake-and-load: a document opened at a place', () => {
 describe('wake-and-load: a browser screen (the Mac app, an ad-hoc page)', () => {
   const MAC = 'browser:0123456789abcdef';
   const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
-  function mac({ ack = { ok: true }, state = Promise.resolve({ sessionId: 's', reading: {}, meta: {} }), capabilities = null } = {}) {
+  function mac({ ack = { ok: true }, state = Promise.resolve({ sessionId: 's', meta: {} }), capabilities = null } = {}) {
     const steps = [];
     const sessions = { sendCommand: vi.fn(async () => ack), waitForStateChange: vi.fn(() => state) };
     const runtime = testApplicationRuntime();
@@ -177,15 +176,15 @@ describe('wake-and-load: a browser screen (the Mac app, an ad-hoc page)', () => 
     return { svc, sessions, steps, send: (query = article) => svc.execute(MAC, query, { dispatchId: 'd-1' }) };
   }
 
-  it('gets the display command and is confirmed by the place it reports', async () => {
+  it('gets the display command and is confirmed when it reports the document open', async () => {
     const { sessions, steps, send } = mac();
     expect(await send()).toMatchObject({ ok: true, dispatchId: 'd-1' });
     expect(sessions.sendCommand).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       targetDevice: MAC, command: 'display', commandId: 'd-1', params: { contentId: 'komga:b', page: 125, range: [125, 128] },
     }));
     const opened = sessions.waitForStateChange.mock.calls[0][1];
-    expect(opened({ reading: { page: 125 }, currentItem: { contentId: 'komga:b' } })).toBe(true);
-    expect(opened({ currentItem: { contentId: 'komga:b' } })).toBe(false);
+    expect(opened({ state: 'paused', currentItem: { contentId: 'komga:b', format: 'readable_paged' } })).toBe(true);
+    expect(opened({ state: 'loading', currentItem: { contentId: 'komga:b', format: 'readable_paged' } })).toBe(false);
     await settle();
     expect(steps).toEqual(['load:running', 'load:done', 'playback:confirmed']);
   });

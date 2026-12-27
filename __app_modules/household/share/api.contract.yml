@@ -15,8 +15,8 @@ components:
     ShareReceipt: {"type":"object","properties":{"ok":{"type":"boolean"},"inputId":{"type":"string"},"duplicate":{"type":"boolean"},"share":{"$ref":"#/components/schemas/ShareSummary"},"finalReceipt":{}},"required":["ok","inputId","duplicate"]}
     ShareIntakeError: {"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"message":{"type":"string"},"inputId":{"type":"string"},"failure":{"type":"string"},"maxBytes":{"type":"integer"},"limit":{"type":"string"},"retryAfterSeconds":{"type":"integer"}},"required":["ok","error"]}
 permissions:
-- {"id":"share.read","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
-- {"id":"share.write","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"share.read","label":"See where to share, and open shared items","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
+- {"id":"share.write","label":"Share a link or note to a screen or notebook","serviceId":"share","resourceType":"router","scope":"household","defaultRoles":[],"sensitive":true,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account","device"],"surfaces":["browser","kiosk","room"],"proof":["session","device"],"authority":null,"relationship":null}
 operations:
 - surfaceId: http.share
   channel: http

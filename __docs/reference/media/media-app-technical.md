@@ -2362,7 +2362,7 @@ A `browser:<token>` screen is an app or a page that announces itself: the Mac ap
 ad-hoc screen page. It is not in the configured devices, so `GET /device/:id/load` gives it one thing,
 a `display`. Nothing is switched on and no address is loaded. The screen takes the command now, or the
 answer is `ok: false` with `failedStep: "load"` and nothing is kept for later. A document is confirmed
-when the screen reports `reading` for it within 30 seconds. Any other load to a browser screen is 404.
+when the screen reports it open within 30 seconds. Any other load to a browser screen is 404.
 
 The screen list carries the capabilities such a screen advertises, under its own id. The Media app steers a
 browser screen that advertises some through the device routes, like any screen. The others are tabs of the
@@ -2406,8 +2406,8 @@ without `display` is a 400 `VALIDATION`, and nothing is sent.
   documents". A screen whose capabilities are unknown is not refused.
 - **Delivery.** A warm screen gets a `display` command with `page` and `range`. Otherwise the page address
   carries them, with the `dispatchId` to answer. A picture (`display=art:…`) still goes by page address.
-- **Started.** A document never plays, so its start is confirmed when the screen reports `reading` for it
-  (`basis` and `matchedBy` are `document`). If the same document was already open in that session, the
+- **Started.** A document never plays, so its start is confirmed when the screen reports it open: the current item, `paused`
+  (`loading` until its pages are there). A screen needs no activities for this (`basis` and `matchedBy` are `document`). If the same document was already open in that session, the
   screen's ack is needed too.
 
 A signed device credential cannot send `display` through this route: it is refused with 403.
@@ -2875,8 +2875,9 @@ shows while the zoom is above 1 or the fit is `width`. The place reads
 "126 / 128", with the article's name above it.
 
 The pages come from the activity's progress, through `useOpenDocument(deviceId)`.
-A screen that reports no activities yet, or whose activities may not be read here,
-is read from its session's `reading` block for as long as that is sent.
+A screen that reports no activities, or whose activities may not be read here, has
+no page buttons. The session says only that a document is open; its queue row keeps
+the page it is at, for a move.
 The fleet store keeps them apart from the session, and a failed read counts as
 not known. While a surface uses the hook, that screen's activity read does not
 wait behind the other screens' reads, so a page turn arrives at once.

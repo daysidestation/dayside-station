@@ -29,6 +29,7 @@ import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import { hubPlayableContentId } from '#shared-contracts/media/hubSpeaker.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
 import { displayParams, formatDisplayRange, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { hasOpenDocument } from '#shared-contracts/media/reading.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
@@ -1430,10 +1431,10 @@ export class WakeAndLoadService {
     if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
 
     this.#emitProgress(deviceId, dispatchId, 'load', 'running', { method: 'websocket' });
-    // Watched from before the command: a quick screen may report its place ahead of its answer.
+    // Watched from before the command: a quick screen may report the document open ahead of its answer.
     const opened = documentId
       ? this.#sessionControlService.waitForStateChange(deviceId,
-        (snapshot) => !!snapshot?.reading && snapshot.currentItem?.contentId === documentId, BROWSER_DOCUMENT_CONFIRM_MS)
+        (snapshot) => hasOpenDocument(snapshot) && snapshot.currentItem.contentId === documentId, BROWSER_DOCUMENT_CONFIRM_MS)
         .then((snapshot) => snapshot ?? true, () => null)
       : null;
     const ack = await this.#sessionControlService.sendCommand(this.#screenGateway.buildCommand({
@@ -1675,13 +1676,13 @@ export class WakeAndLoadService {
         }
         return;
       }
-      // A document never plays: it has started once the screen reports its place in it. The document that was
+      // A document never plays: it has started once the screen reports it open. The document that was
       // open before the load proves nothing, so there the command's answer is needed too.
       if (documentId && operation !== 'add') {
-        if (!snapshot?.reading) return;
+        if (!hasOpenDocument(snapshot)) return;
         lastEvaluated = { payload, at };
         if (!contentMatches(snapshot.currentItem?.contentId)) { resolveDeferred(); return; }
-        const wasOpen = !!outcomeBaseline?.reading && snapshot.sessionId === outcomeBaseline.sessionId
+        const wasOpen = hasOpenDocument(outcomeBaseline) && snapshot.sessionId === outcomeBaseline.sessionId
           && contentMatches(outcomeBaseline.currentItem?.contentId);
         if (commandAcknowledged || !wasOpen) confirmFrom('document', snapshot.currentItem.contentId, snapshot);
         return;

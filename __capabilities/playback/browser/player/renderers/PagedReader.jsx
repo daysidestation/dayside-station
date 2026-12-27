@@ -160,7 +160,7 @@ function ReaderPlaceholder({ contentId }) {
  *
  * Its place is saved as its pages turn. While it is open it takes the screen receiver's `reading:command`
  * from the ActionBus and answers `reading:handled` with what the reader did. It hands the Player its place
- * (`getReading`), which the session bridge publishes as the snapshot's `reading`, and its way out
+ * (`getReading`), whose page the session bridge keeps in the queue row, and its way out
  * (`closeDocument`): a Stop closes a document.
  */
 function SavedDocument({ onRegisterMediaAccess, ...props }) {

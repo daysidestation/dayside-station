@@ -69,8 +69,8 @@ describe('PlexRecordingPeaks', () => {
     await settle();
     expect(runPcm).toHaveBeenCalledTimes(1);
     d1.resolve(pcm());
-    await settle();
-    expect(runPcm).toHaveBeenCalledTimes(2);
+    // The first run writes its file before the second starts: a wait of fixed length fails on a busy machine.
+    await vi.waitFor(() => expect(runPcm).toHaveBeenCalledTimes(2), { timeout: 5000 });
   });
 
   it('a failed run reports failed and retries only after 10 minutes', async () => {

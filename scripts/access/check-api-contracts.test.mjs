@@ -9,7 +9,7 @@ import { inventory as normalizeInventory } from './api-inventory.mjs';
 const owner = '__capabilities/fixture';
 const row = { owner, surfaceId: 'fixture', channel: 'job', operation: 'fixture.inspect', variant: '', action: 'fixture.read', source: 'fixture.mjs', observed: true };
 const declaration = { ...row, access: 'protected', operationId: 'fixture.inspect', resolver: 'fixture' };
-const permission = { id: row.action, serviceId: 'fixture', resourceType: 'fixture', scope: 'household', defaultRoles: ['admin'], effects: ['read'], sensitive: false, authority: null,
+const permission = { id: row.action, label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', scope: 'household', defaultRoles: ['admin'], effects: ['read'], sensitive: false, authority: null,
   operations: [{ surfaceId: row.surfaceId, channel: row.channel, operation: row.operation, variant: '', operationId: declaration.operationId }] };
 const fixture = () => ({ inventory: { rows: [{ ...row }], issues: [], bindings: [{ ...declaration }] },
   compiled: { operations: [{ ...declaration }], permissions: [structuredClone(permission)], issues: [] }, baseline: { gaps: [], permissions: [structuredClone(permission)] }, mode: 'ci' });
@@ -31,6 +31,11 @@ describe('reviewed permission fields used by the checker and baseline writer', (
   it('normalizes grant lists and ignores the declaration source', () => {
     expect(changedPermissionFields({ ...permission, defaultRoles: ['owner', 'admin'] },
       { ...permission, defaultRoles: ['admin', 'owner'], source: 'file.yml' })).toEqual([]);
+  });
+  it('does not take a new label for a policy change', () => {
+    const next = { ...permission, label: 'Another name' };
+    expect(changedPermissionFields(permission, next)).toEqual([]);
+    expect(checkReviewedBaseline({ baseline: fixture().baseline, permissions: [next] }).issues).toEqual([]);
   });
 });
 
@@ -451,7 +456,7 @@ it('checks reviewed registered dispatch independently of the installed contract 
   const mounted = [{ ...key, source: '__backend/fixture.mjs', sourceOwner: '__backend', mountedBinding: catalog.inventory().surfaces[0] }];
   const rows = normalizeInventory({ mounted, registrations: catalog.inventory() }).rows;
   const manifest = { version: 1, owner: '__backend', permissions: [{ id: 'fixture.write', ...policy,
-    resolver: 'registered.dispatch', resourceType: 'fixture', serviceId: 'fixture', effects: ['write'], defaultRoles: [], sensitive: false }],
+    resolver: 'registered.dispatch', resourceType: 'fixture', label: 'Fixture permission', serviceId: 'fixture', effects: ['write'], defaultRoles: [], sensitive: false }],
   operations: [{ ...key, action: 'fixture.write', operationId: 'fixture.write', access: 'protected',
     registeredDispatch: { owner: 'fixture', kind: 'command', effectTarget: 'fixture.target' },
     http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } }] };

@@ -82,7 +82,7 @@ async function boot(version) {
       return app.use(explain);
     } });
   const manifest = { version: 1, owner: '__backend',
-    permissions: names[version].map(name => ({ id: `laundry.${name}`, serviceId: 'laundry', resourceType: 'router', ...account,
+    permissions: names[version].map(name => ({ id: `laundry.${name}`, label: 'Fixture permission', serviceId: 'laundry', resourceType: 'router', ...account,
       resolver: 'registered.dispatch', effects: [effects[name]], defaultRoles: ['admin', 'owner'], sensitive: false })),
     operations: keys.map((key, index) => ({ ...key, action: `laundry.${names[version][index]}`, operationId: `laundry.${names[version][index]}`,
       access: 'protected', registeredDispatch: { owner: 'laundry',

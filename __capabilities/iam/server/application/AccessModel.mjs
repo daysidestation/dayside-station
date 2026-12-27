@@ -14,8 +14,8 @@ import { createGrouping } from './accessGroups.mjs';
  * Three kinds of caller get access in three different ways, and the picture
  * keeps them apart. A person holds permissions through roles and personal
  * exceptions. A shared screen opens the operations of its areas. A background
- * service calls the entries of its list. A screen or a service never gets a
- * role.
+ * service calls the entries of its list. Those lists do not describe scoped
+ * role assignments on individual devices or services.
  *
  * Pure: everything it reads is handed in. __docs/reference/iam/access-model.md
  */
@@ -46,6 +46,9 @@ export function createAccessModel({
   // Permissions and operations, from every contract that could be read.
   const permissions = new Map();
   const operations = new Map();
+  // A variant has one primary action. Its other requirements do not add to any operation count.
+  const prerequisites = new Map();
+  const secondaryUses = new Map();
   const invalidContracts = [];
   for (const manifest of manifests) {
     if (manifest.invalid) continue;
@@ -83,12 +86,21 @@ export function createAccessModel({
       const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
         : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
       placed.set(id, { group: grouping.groupOf(manifest.owner, area), area });
-      operations.set(id, {
+      const operation = {
         id, channel: text(row.channel), operation: row.operation, serviceId,
         action, access: manifest.invalid ? 'invalid' : text(row.access),
         ...(manifest.invalid ? { invalid: true } : {}),
         ...(uncheckedOperations.has(row.operation) ? { unchecked: true } : {}),
-      });
+      };
+      operations.set(id, operation);
+      if (operation.access !== 'protected') continue;
+      const extra = new Set([...(row.additionalActions ?? []), ...alsoNeeds(operation)]);
+      extra.delete(action);
+      if (extra.size) prerequisites.set(id, [...extra]);
+      for (const required of extra) {
+        if (!secondaryUses.has(required)) secondaryUses.set(required, []);
+        secondaryUses.get(required).push(operation);
+      }
     }
   }
   const rows = [...operations.values()];
@@ -165,7 +177,7 @@ export function createAccessModel({
   const called = row => !row.invalid && row.access === 'protected' && row.channel === 'http';
   function callers(row) {
     if (row.invalid || row.access !== 'protected') return emptyCallers();
-    const doors = alsoNeeds(row).filter(action => action !== row.action);
+    const doors = prerequisites.get(row.id) ?? [];
     const people = (row.action ? peopleHolding(row.action) : [])
       .filter(person => doors.every(action => peopleHolding(action).some(other => other.id === person.id)));
     return { people, screens: called(row) ? screensOpening(row.operation) : [], services: called(row) ? servicesCalling(row.operation) : [] };
@@ -569,7 +581,7 @@ export function createAccessModel({
       return {
         ...row,
         permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
-        alsoNeeds: row.invalid ? [] : alsoNeeds(row).filter(action => action !== row.action),
+        alsoNeeds: prerequisites.get(row.id) ?? [],
         callers: callers(row),
       };
     },
@@ -579,7 +591,8 @@ export function createAccessModel({
       const needing = operationsOf(id);
       const { serviceId, effects, scope, sensitive, defaultRoles } = row;
       return {
-        id, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles, operations: needing, roles: rolesGranting(id),
+        id, path: pathOf(id), serviceId, effects, scope, sensitive, defaultRoles,
+        operations: needing, alsoNeededFor: secondaryUses.get(id) ?? [], roles: rolesGranting(id),
         holders: {
           people: peopleHolding(id),
           screens: union(needing.map(entry => callers(entry).screens)),

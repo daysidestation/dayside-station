@@ -1890,9 +1890,9 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   `home`, which the screen side takes in a separate change).
   TalkBack: "Home on <screen's short name>"; telemetry `device.pad.home`. The colour keys and a
   screen's input are not on the pad.
-- **The reading face.** While a document is open on the screen its session carries `reading` (its
-  page, the page count, the zoom and the fit), and `DeviceSurface.face` gives the zone to the reading face, from
-  the player or the D-pad. When the session no longer carries it, the face that was up comes back.
+- **The reading face.** While a document is open on the screen its activities say so (its page, the
+  page count, the zoom and the fit; `ScreenRemote.addActivities` puts them on the snapshot as `reading`), and `DeviceSurface.face` gives the zone to the reading face, from
+  the player or the D-pad. When they no longer do, the face that was up comes back.
   The D-pad toggle and the sideways swipe are off meanwhile. A screen that is off shows no reading
   face, even when its last snapshot had a document in it (`ScreenPlayer.readingOf`).
   - On top: the fit key (it names the fit it goes to), the zoom pill (out, the zoom now, in) and

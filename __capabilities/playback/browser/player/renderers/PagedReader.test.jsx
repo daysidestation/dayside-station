@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActionBus, resetActionBus } from '../../../../../frontend/src/lib/input/ActionBus.js';
 import { deliverPress } from '../../../../screen-host/browser/input.mjs';
-import { validateReading } from '@shared-contracts/media/shapes.mjs';
 import PagedReader from './PagedReader.jsx';
 
 let box = { width: 1080, height: 1920 };
@@ -101,7 +100,6 @@ describe('PagedReader: the place it publishes', () => {
     const { unmount } = await mount({ onRegisterMediaAccess, page: 2, range: [2, 5] });
     const place = access.getReading();
     expect(place).toEqual({ page: 2, pages: [2, 3], pageCount: 6, range: [2, 5], zoom: 1, fit: 'page', layout: 'double' });
-    expect(validateReading(place).valid).toBe(true);
     send({ action: 'turn', to: 'next' });
     expect(access.getReading()).toMatchObject({ page: 4, pages: [4, 5] });
     send({ action: 'layout', to: 'single' }, 'c2');
