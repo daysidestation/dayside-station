@@ -173,7 +173,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
 | `app.running` | appId | mode while mounted |
-| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
+| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause. A reader gets no `controls`: they are in the player's session |
 | `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
 | `piano.studio` | recording (boolean) | None. A recording's length is its progress |
 | `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, participants (text array), turn, scores (finite number array) per run |
