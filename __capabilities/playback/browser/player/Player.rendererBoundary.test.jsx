@@ -497,3 +497,42 @@ it('quality adoption preserves the visit and rejects a superseded recovery targe
   });
   expect(ref.current.getQueueSnapshot()).toEqual(queueBefore);
 });
+
+async function handOver(autoplay) {
+  const ref = createRef();
+  render(<Player ref={ref} play={[]} />);
+  await waitFor(() => expect(ref.current).toBeTruthy());
+  const subscription = ref.current.subscribeMountedMediaOperations((binding) => ({ ready: true, ...binding }));
+  act(() => { ref.current.adoptSessionSnapshot(snapshot({ position: 31 }), {
+    autoplay, operationId: 'handover', requiredObserverIds: [subscription.observerId],
+  }); });
+  await waitFor(() => expect(mounts).toHaveLength(1));
+  expect(mounts[0].begin).toHaveBeenCalledTimes(1);
+  return async (seekToIntentMs) => {
+    act(() => { ref.current.getMediaResilienceController().forceReload({ reason: 'startup-deadline-exceeded', forceRemount: true, seekToIntentMs }); });
+    await waitFor(() => expect(mounts).toHaveLength(2));
+    return mounts[1];
+  };
+}
+
+it('a start handed over paused goes on, still paused, when it is reloaded before it is placed', async () => {
+  const again = await (await handOver(false))(0);
+  expect(again.props.remountDiagnostics).toMatchObject({ wasPaused: true, rendererOperation: { targetSeconds: 31, autoplay: false } });
+  expect(again.rendererToken.operationId).toBe('handover');
+  expect(again.begin).toHaveBeenCalledTimes(1);
+});
+
+it('a start that plays keeps its ordinary recovery', async () => {
+  const again = await (await handOver(true))(0);
+  expect(again.props.remountDiagnostics.wasPaused).toBe(false);
+  expect(again.rendererToken.operationId).toBeNull();
+});
+
+it('once a paused start was placed and somebody pressed play, a reload is an ordinary one', async () => {
+  const reload = await handOver(false);
+  act(() => { mounts[0].props.onPlaybackMetrics({ isPaused: true, pauseIntent: 'user', isSeeking: false, stalled: false }); });
+  act(() => { mounts[0].props.onPlaybackMetrics({ isPaused: false, pauseIntent: null, seconds: 40 }); });
+  const again = await reload(40000);
+  expect(again.props.remountDiagnostics).toMatchObject({ wasPaused: false, seekSeconds: 40 });
+  expect(again.rendererToken.operationId).toBeNull();
+});

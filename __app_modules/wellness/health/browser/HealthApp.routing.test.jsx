@@ -248,8 +248,38 @@ it('opens a diary outside navigation when Open day has no log and returns to the
   expect(lastPath).toBe('/health/t/stats');
 });
 
-it('preserves an edited Settings field through Back and Stay, then discards on request', async () => {
-  DaysideAPI.mockResolvedValue(custom([today, medical]));
+it('waits for an autosaving rename on Back without asking to discard it', async () => {
+  let complete;
+  const owner = custom([today, medical]);
+  DaysideAPI.mockImplementation(async (_, body, method) => {
+    if (method !== 'PUT') return { ...owner };
+    return new Promise(resolve => {
+      complete = () => {
+        owner.dashboard = { revision: 'b'.repeat(64), status: 'custom', layout: body.layout };
+        resolve(owner.dashboard);
+      };
+    });
+  });
+  renderApp('/health');
+  fireEvent.click(await screen.findByRole('button', { name: 'Health settings' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit dashboard' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Rename tab' }));
+  fireEvent.change(screen.getByLabelText('Tab name'), { target: { value: 'Nutrition' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply name' }));
+  await screen.findByText('Saving…');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  expect(screen.getByText('Saving…')).toBeVisible();
+  await act(async () => complete());
+  expect(await screen.findByRole('link', { name: 'Nutrition' })).toHaveAttribute('aria-current', 'page');
+  expect(lastPath).toBe('/health');
+});
+
+it('preserves a failed Settings change through Back and Stay, then discards on request', async () => {
+  DaysideAPI.mockImplementation(async (_, __, method) => {
+    if (method === 'PUT') throw Object.assign(new Error(), { status: 503 });
+    return custom([today, medical]);
+  });
   renderApp('/health?unit=lb');
   fireEvent.click(await screen.findByRole('button', { name: 'Health settings' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Edit dashboard' }));
@@ -258,6 +288,7 @@ it('preserves an edited Settings field through Back and Stay, then discards on r
   fireEvent.change(screen.getByLabelText('Tab name'), { target: { value: 'Personal' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply name' }));
   const field = await screen.findByRole('button', { name: 'Personal · Home' });
+  await screen.findByRole('button', { name: 'Retry' });
   field.focus();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Stay' }));
@@ -316,7 +347,6 @@ it('retains the previous tab by ID on Back after Settings changes Home', async (
   fireEvent.click(await screen.findByRole('button', { name: 'Edit dashboard' }));
   fireEvent.click(screen.getByRole('button', { name: 'Medical' }));
   fireEvent.click(screen.getByRole('button', { name: 'Make Home' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByText('Saved');
   expect(lastPath).toBe('/health/settings');
   expect(screen.getByRole('link', { name: 'Today' })).toHaveAttribute('href', '/health/t/today?unit=kg');

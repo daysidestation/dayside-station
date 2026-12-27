@@ -2,7 +2,7 @@ version: 1
 owner: __capabilities/iam
 permissions:
   - id: admin.enter
-    label: Open Admin and see what each permission allows
+    label: Open Admin
     serviceId: iam
     resourceType: app
     scope: household

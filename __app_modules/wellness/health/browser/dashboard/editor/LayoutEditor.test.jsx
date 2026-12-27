@@ -6,6 +6,10 @@ import { defaultLayout } from '../defaultLayout.js'
 import { LayoutEditor } from './LayoutEditor.jsx'
 
 const server = { layout: defaultLayout, revision: 'initial', status: 'custom' }
+const recorder = () => vi.fn(async draft => ({
+  ...server, revision: draft.baseRevision + '-next', layout: draft.present.reset ? null : draft.present.layout,
+}))
+const saved = () => screen.findByText('Saved')
 const button = name => screen.getByRole('button', { name })
 const click = name => fireEvent.click(button(name))
 const choose = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -19,12 +23,12 @@ afterEach(() => {
 it('builds a glucose tab without loading live charts or data and gates save on validation', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)
-  const onSave = vi.fn()
+  const onSave = recorder()
   const { container } = mount({ onSave })
   click('Add tab')
   choose('Tab name', 'Diabetes')
   click('Create tab')
-  expect(button('Save').disabled).toBe(true)
+  expect(onSave).not.toHaveBeenCalled()
   click('Add Medical trend')
   choose('Metric', 'glucose')
   choose('Unit', 'mmol/L')
@@ -33,9 +37,9 @@ it('builds a glucose tab without loading live charts or data and gates save on v
   expect(button('Edit Glucose').textContent).toContain('mg/dL')
   expect(container.querySelector('canvas, .recharts-wrapper, .health-dashboard-tile')).toBeNull()
   expect(fetch).not.toHaveBeenCalled()
-  click('Save')
-  await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
-  const tab = onSave.mock.calls[0][0].present.layout.tabs.at(-1)
+  await saved()
+  expect(onSave.mock.calls.map(([change]) => change.baseRevision)).toEqual(['initial', 'initial-next'])
+  const tab = onSave.mock.calls.at(-1)[0].present.layout.tabs.at(-1)
   expect(tab.label).toBe('Diabetes')
   expect(Object.values(tab.tiles)).toEqual([expect.objectContaining({ metric: 'glucose', unit: 'mg/dL', days: 90 })])
 })
@@ -52,11 +56,11 @@ it('requires a new Home before deleting a populated Home and allows undo and red
   expect(button('Today · Home')).toBeTruthy()
   click('Redo')
   expect(button('Medical · Home')).toBeTruthy()
-  expect(button('Save').disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
 
-it('blocks singleton duplicates and keeps a renamed tab ID after reordering and marking Home', () => {
-  const onSave = vi.fn()
+it('blocks singleton duplicates and keeps a renamed tab ID after reordering and marking Home', async () => {
+  const onSave = recorder()
   mount({ onSave })
   expect(button('Duplicate tab').disabled).toBe(true)
   expect(button('Add Day input').disabled).toBe(true)
@@ -69,37 +73,38 @@ it('blocks singleton duplicates and keeps a renamed tab ID after reordering and 
   click('Rename tab')
   choose('Tab name', 'Records')
   click('Apply name')
-  click('Save')
-  const { tabs, home } = onSave.mock.calls[0][0].present.layout
+  await saved()
+  const { tabs, home } = onSave.mock.calls.at(-1)[0].present.layout
   expect(tabs.map(tab => tab.label)).toEqual(['Today', 'Records', 'Medical'])
   expect(home).toEqual(tabs[1].id)
   expect(home).not.toBe('medical')
   expect(home).not.toBe('records')
 })
 
-it('keeps a flip preview local, handles collapse defaults and restores automatic phone rows', () => {
-  const onSave = vi.fn()
+it('keeps a flip preview local, handles collapse defaults and restores automatic phone rows', async () => {
+  const onSave = recorder()
   mount({ onSave })
   click('Edit Weight')
   click('Preview flip')
   expect(button('Edit Weight').textContent).toContain('⅓')
-  expect(button('Save').disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  expect(onSave).not.toHaveBeenCalled()
   fireEvent.click(screen.getByLabelText('Allow collapse'))
   fireEvent.click(screen.getByLabelText('Start collapsed'))
   click('Phone')
   expect(button('Edit Weight').textContent).toContain('½')
   click('Restore automatic phone layout')
   expect(button('Edit Weight').textContent).toContain('Full')
-  click('Save')
-  const today = onSave.mock.calls[0][0].present.layout.tabs[0]
+  await saved()
+  const today = onSave.mock.calls.at(-1)[0].present.layout.tabs[0]
   expect(today.rows[1].widths).toEqual([2, 1])
   expect(today.phone).toBeUndefined()
   expect(today.tiles.weight.collapsed).toBe(true)
 })
 
-it('adds a compatible neighbor, resizes the pair, then supports an undoable reset and cancellation', () => {
-  const onCancel = vi.fn()
-  mount({ onCancel })
+it('adds a compatible neighbor, resizes the pair, then supports an undoable reset and completion', async () => {
+  const onDone = vi.fn()
+  mount({ onDone, onSave: recorder() })
   click('Medical')
   click('Add Weight')
   click('Add neighbor')
@@ -112,8 +117,9 @@ it('adds a compatible neighbor, resizes the pair, then supports an undoable rese
   expect(screen.queryByRole('button', { name: 'Edit Weight' })).toBeNull()
   click('Undo')
   expect(button('Edit Weight').textContent).toContain('⅔')
-  click('Cancel')
-  expect(onCancel).toHaveBeenCalledOnce()
+  await saved()
+  click('Done')
+  expect(onDone).toHaveBeenCalledOnce()
 })
 
 it('keeps changes after a conflict until reload is confirmed', async () => {
@@ -122,7 +128,6 @@ it('keeps changes after a conflict until reload is confirmed', async () => {
   mount({ onSave, onReload })
   click('Medical')
   click('Add Budget')
-  click('Save')
   fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
   expect(onReload).not.toHaveBeenCalled()
   click('Close')
@@ -130,7 +135,7 @@ it('keeps changes after a conflict until reload is confirmed', async () => {
   click('Reload')
   click('Confirm reload')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Budget' })).toBeNull())
-  expect(button('Save').disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
 
 it('lets a readings filter return to unfiltered without losing historical keys', () => {
@@ -150,13 +155,16 @@ it('keeps the latest draft and retries a failed save without discarding the sele
   mount({ onSave })
   click('Medical')
   click('Add Week')
-  click('Save')
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
   await screen.findByText('Saved')
   expect(button('Medical').getAttribute('aria-pressed')).toBe('true')
   expect(button('Edit Week')).toBeTruthy()
-  expect(button('Save').disabled).toBe(true)
-  expect(button('Undo').disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  expect(button('Undo').disabled).toBe(false)
+  click('Undo')
+  await saved()
+  expect(onSave.mock.calls.at(-1)[0].baseRevision).toBe('latest')
+  expect(screen.queryByRole('button', { name: 'Edit Week' })).toBeNull()
 })
 
 it('explains why a single-use tool is unavailable on a different tab', () => {
