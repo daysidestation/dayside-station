@@ -1,0 +1,77 @@
+@use '../healthDesign' as health;
+
+.health-dashboard-grid {
+  @include health.data-view;
+  @include health.roles;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.health-dashboard-tile {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-shadow: inset 0 -1px var(--health-rule);
+  &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+
+  &[data-tile-type="week"],
+  &[data-tile-type="budget"],
+  &[data-tile-type="deficit"],
+  &[data-tile-type="weight"],
+  &[data-tile-type="exercise"],
+  &[data-tile-type="medicalTrend"] {
+    background: var(--health-panel);
+    box-shadow: inset 0 0 0 0.5px var(--health-seam);
+  }
+
+  &[data-visible="true"] {
+    &[data-tile-type="deficit"],
+    &[data-tile-type="exercise"],
+    &[data-tile-type="weight"],
+    &[data-tile-type="medicalTrend"] {
+      min-height: health.$chart-height;
+    }
+
+    &[data-compact="true"] { min-height: health.$compact-chart-height; }
+  }
+
+  .health-dashboard-summary,
+  .health-trend-divider {
+    border: 1px solid var(--ds-border);
+    background: var(--health-header);
+    color: var(--health-figure);
+    font: inherit;
+    cursor: pointer;
+    min-height: max(44px, var(--ds-control-height, 44px));
+
+    &:enabled:hover { background: var(--health-margin); }
+    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -3px; }
+    &:disabled { cursor: default; color: var(--health-label); }
+  }
+
+  .health-dashboard-summary {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.85rem;
+    border-radius: var(--ds-control-compact-radius);
+    text-align: start;
+    &[aria-expanded="true"] svg { transform: rotate(180deg); }
+  }
+
+  .health-trend-divider {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: 50%;
+    inset-inline-end: 0;
+    transform: translate(50%, -50%);
+    width: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--ds-accent);
+    border-radius: 1.5rem;
+  }
+}

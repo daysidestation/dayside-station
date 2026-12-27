@@ -1,0 +1,51 @@
+# Health dashboard v1. Optional example tab at the end.
+version: 1
+home: today
+coach: { placement: bottom-right }
+tabs:
+  - id: today
+    label: Today
+    tiles:
+      deficit: { type: deficit, days: 30 }
+      week: { type: week, details: [protein, exerciseMinutes] }
+      budget: { type: budget }
+      weight: { type: weight, recentDays: 90, projectionDays: 30, history: all }
+      activity: { type: exercise, recentDays: 30, history: all }
+      entry: { type: dayInput }
+      meals: { type: mealLog, columns: 2 }
+      goals: { type: goals, collapsible: true, collapsed: true }
+      composition: { type: bodyComposition, collapsible: true, collapsed: true }
+    rows:
+      - tiles: [deficit, week, budget] # equal widths by default
+      - tiles: [weight, activity]
+        widths: [2, 1]
+        swapWidths: true
+      - tiles: [entry]
+      - tiles: [meals]
+      - tiles: [goals, composition]
+    phone:
+      - tiles: [week]
+      - tiles: [weight, deficit]
+      - tiles: [budget]
+      - tiles: [entry]
+      - tiles: [activity]
+      - tiles: [meals]
+      - tiles: [goals]
+      - tiles: [composition]
+  - id: medical
+    label: Medical
+    tiles:
+      readings: { type: medicalReadings }
+    rows:
+      - tiles: [readings]
+
+# Example additional tab. The same reading tile could appear on Today.
+#  - id: diabetes
+#    label: Diabetes
+#    tiles:
+#      glucose: { type: medicalTrend, metric: glucose, unit: mg/dL, days: 30 }
+#      a1c: { type: medicalTrend, metric: a1c, unit: '%', days: 365 }
+#      log: { type: medicalReadings, metrics: [glucose, a1c] }
+#    rows:
+#      - tiles: [glucose, a1c]
+#      - tiles: [log]
