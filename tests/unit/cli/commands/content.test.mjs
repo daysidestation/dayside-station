@@ -221,6 +221,18 @@ describe('tools/cli/commands/content', () => {
       expect(r.exitCode).toBe(2);
     });
 
+    it.each([['0', 0, '0'], ['35', 0, '35'], ['101', 2, null], ['low', 2, null], [true, 2, null]])('--volume %s', async (volume, exitCode, sent) => {
+      const { stdout, stderr } = makeBuffers();
+      const urls = [];
+      const r = await content.run(
+        { subcommand: 'content', positional: ['play', 'plex:642120'], flags: { to: 'den-tv', volume }, help: false },
+        { stdout, stderr, allowWrite: true, getWriteAuditor: async () => ({ log: async () => {} }),
+          fetch: async (url) => { urls.push(new URL(url)); return { ok: true, status: 200, json: async () => ({}) }; } },
+      );
+      expect(r.exitCode).toBe(exitCode);
+      expect(urls.map(url => url.searchParams.get('volume'))).toEqual(sent === null ? [] : [sent]);
+    });
+
     it('GETs /api/v1/device/<id>/load with queue+shader+shuffle and returns ok', async () => {
       const { stdout, stderr } = makeBuffers();
       let captured;

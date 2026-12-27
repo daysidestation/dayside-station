@@ -36,8 +36,9 @@ Actions:
   list-libraries
               List configured content categories.
               Returns: { categories, count }
-  play <source>:<id> --to <deviceId> [--shader X] [--shuffle] [--enqueue play|add] --allow-write
-              Load content on a device via the running backend.
+  play <source>:<id> --to <deviceId> [--shader X] [--shuffle] [--enqueue play|add] [--volume 0-100] --allow-write
+              Load content on a device via the running backend. Each play sets the device's own volume
+              again; --volume 0 keeps it muted.
               GET /api/v1/device/<deviceId>/load?queue=...&shader=...&shuffle=1
               Returns: { ok, device, key, ... }. Audited.
 
@@ -146,11 +147,18 @@ async function actionPlay(args, deps) {
   const key = args.positional[1];
   const device = args.flags.to;
   if (!key || !device) {
-    deps.stderr.write('dscli content play: usage: dscli content play <source>:<id> --to <deviceId> [--shader X] [--shuffle] [--enqueue play|add] --allow-write\n');
+    deps.stderr.write('dscli content play: usage: dscli content play <source>:<id> --to <deviceId> [--shader X] [--shuffle] [--enqueue play|add] [--volume 0-100] --allow-write\n');
     return { exitCode: EXIT_USAGE };
   }
   if (!deps.allowWrite) {
     printError(deps.stderr, { error: 'allow_write_required', command: 'content play', message: 'Write commands require --allow-write.' });
+    return { exitCode: EXIT_USAGE };
+  }
+
+  // Checked before anything plays: a mistyped volume must not end in the default one.
+  const { volume } = args.flags;
+  if (volume !== undefined && !(/^\d{1,3}$/.test(String(volume)) && Number(volume) <= 100)) {
+    deps.stderr.write('dscli content play: --volume takes a number from 0 to 100\n');
     return { exitCode: EXIT_USAGE };
   }
 
@@ -161,6 +169,7 @@ async function actionPlay(args, deps) {
   if (args.flags.shader) url.searchParams.set('shader', args.flags.shader);
   if (args.flags.shuffle) url.searchParams.set('shuffle', '1');
   if (args.flags.enqueue) url.searchParams.set('enqueue', args.flags.enqueue);
+  if (volume !== undefined) url.searchParams.set('volume', volume);
 
   const fetchFn = deps.fetch || globalThis.fetch;
   let response;
