@@ -431,6 +431,13 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     &.access-branch__table--whole tbody th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); white-space: normal; overflow-wrap: anywhere; }
   }
 }
+// The narrowest phones: the same columns with less between them, so Edit stays on the page.
+@container (max-width: 310px) {
+  .access-index:is(.access-index--person, .access-index--role, .access-index--screen) {
+    tbody th { padding-right: 6px; }
+    td, td.access-index__edit { padding-left: 6px; }
+  }
+}
 
 // ---- Groups: a part of the page of people, and the choice of who is in one -------
 .access-groups__head { display: flex; align-items: baseline; gap: 20px; .access-list__new { font-size: 0.875rem; } }
