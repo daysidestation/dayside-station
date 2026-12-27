@@ -71,10 +71,11 @@ export function useScreenShare() {
       current.stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
     } catch (error) {
       current.ended = true;
-      const declined = error.name === 'NotAllowedError' || error.name === 'AbortError';
-      logger.info('screen-share.not-captured', { reason: error.name });
+      // Cancel is NotAllowedError. AbortError is the computer not starting the picture that was picked.
+      const declined = error.name === 'NotAllowedError';
+      logger.info('screen-share.not-captured', { reason: error.name, message: error.message });
       setState({ phase: declined ? 'idle' : 'failed', target, sound: false,
-        problem: declined ? null : 'Chrome could not capture that. Choose another tab, window or screen.' });
+        problem: declined ? null : 'This computer did not start capturing what you picked. Try a Chrome tab, or restart the computer to share a whole screen.' });
       return;
     }
     const [picture] = current.stream.getVideoTracks();
