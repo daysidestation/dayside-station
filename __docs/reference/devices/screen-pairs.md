@@ -14,6 +14,10 @@ den-tv:
 
 A pair that names a device or display that is not there is ignored.
 
+Each screen reads what the other is doing. [Pair both with the station](../iam/shared-screens.md), then list both as
+`publishers` and as `readers` in [hardware/device-activity.yml](device-snapshot.md). A screen left out of `readers` cannot
+show what goes with the other, and logs `screen.companion.unread` with status 403.
+
 ## Who is in charge
 
 | The TV is | Because | In charge |
