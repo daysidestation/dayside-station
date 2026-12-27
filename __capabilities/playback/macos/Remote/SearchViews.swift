@@ -34,21 +34,29 @@ struct MediaSearchView: View {
         }
     }
 
+    /// The whole row opens the list of screens.
     private func row(_ item: MediaResult) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).lineLimit(1).help(item.title)
-                if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            Spacer(minLength: 6)
-            Menu("Play On") {
+        Menu {
+            Section("Play On") {
                 ForEach(house.targets) { screen in
                     Button(screen.title) { Task { await search.play(item, on: screen); await house.refresh() } }
                 }
             }
-            .fixedSize().disabled(house.targets.isEmpty).accessibilityLabel("Play \(item.title) on")
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: item.symbol).foregroundStyle(.secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).font(.body.weight(.medium)).lineLimit(1)
+                    if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "play.fill").font(.callout).foregroundStyle(.tint).frame(width: 30, height: 30)
+            }
+            .frame(minHeight: 36).contentShape(Rectangle())
         }
-        .frame(minHeight: 34)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .disabled(house.targets.isEmpty).help("Play \(item.title) on a screen")
+        .accessibilityLabel("Play \(item.title) on")
     }
 
     @ViewBuilder private var note: some View {

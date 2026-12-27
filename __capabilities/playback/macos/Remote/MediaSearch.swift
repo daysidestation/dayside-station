@@ -15,6 +15,16 @@ struct MediaResult: Decodable, Identifiable, Equatable {
     let subtitle: String?
     let metadata: Metadata?
 
+    var symbol: String {
+        switch metadata?.type ?? type {
+        case "movie", "video": "film"
+        case "show", "season", "episode": "tv"
+        case "album", "artist", "track", "playlist", "hymn": "music.note"
+        case "collection": "square.stack"
+        default: "book"
+        }
+    }
+
     /// "Show", "Album. The Beatles": what it is and whose, never a source's own ID.
     var detail: String {
         let kinds = ["movie": "Movie", "show": "Show", "season": "Season", "episode": "Episode", "album": "Album", "artist": "Artist",
