@@ -290,7 +290,10 @@
 .fleet-card-uncertain { color: var(--ds-warning); }
 .fleet-card-match { font-size: var(--mantine-font-size-xs); color: var(--fleet-mid); }
 .fleet-card-hint { color: var(--fleet-dim); }
-.fleet-activity { font-size: var(--mantine-font-size-sm); line-height: 1.5; color: var(--fleet-mid); > div > div > div:first-child { color: var(--fleet-hi); font-weight: 600; } }
+.fleet-activity { font-size: var(--mantine-font-size-sm); line-height: 1.5; color: var(--fleet-mid); > div > div > div:first-of-type { color: var(--fleet-hi); font-weight: 600; } }
+.fleet-activity .fleet-card-thumb { float: left; margin: 0 var(--ds-space-md) var(--ds-space-sm) 0; }
+.fleet-activity::after { content: ''; display: block; clear: both; }
+.fleet-activity-bar { max-width: 360px; height: 3px; margin: 6px 0; overflow: hidden; border-radius: 2px; background: var(--media-line); > span { display: block; height: 100%; background: var(--fleet-mid); } }
 .fleet-view .fleet-card-audience img { border-color: var(--media-ink); }
 
 .fleet-card--now {

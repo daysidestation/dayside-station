@@ -1,6 +1,7 @@
-import React, { useEffect, useReducer } from 'react';
+import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
-import { progressText } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
+import { currentAt, progressText } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
 import { activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
@@ -36,16 +37,36 @@ function Person({ person, rider }) {
     measure(rider?.heartRateBpm, 'bpm'), measure(rider?.cadenceRpm, 'rpm'), measure(rider?.rings, 'rings')])}</div>;
 }
 
-function Details({ entry }) {
+/** How far it is, moving between two reports as fast as the screen says it does. */
+function Moving({ progress, readAt, children }) {
+  const [now, setNow] = useState(Date.now);
+  const moves = progress?.advancing === true && progress.unit === 'seconds';
+  useEffect(() => {
+    if (!moves) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [moves]);
+  return children(progress ? currentAt(progress, readAt, Math.max(now, readAt)) : null);
+}
+
+function Details({ entry, readAt }) {
   const p = entry.payload;
   const people = entry.audience?.people ?? p.audience?.people
     ?? entry.contexts?.find(c => c.schema === 'audience' && c.version === 1)?.payload.people;
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
   const progress = progressOf(entry);
   const playback = entry.schema === 'media.playback' && entry.version === 1;
+  const picture = entry.primary ? p.currentItem?.thumbnail : null;
   return <>
-    <div>{join([title(entry), playback ? p.state : null, progressText(progress) ?? measure(p.elapsedSeconds, 's'),
-      progress?.label, entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
+    {picture && <img className="fleet-card-thumb" src={normalizeImageUrl(picture)} alt="" loading="lazy" />}
+    <Moving progress={progress} readAt={readAt}>{at => <>
+      <div>{join([title(entry), playback ? p.state : null, progressText(progress, at) ?? measure(p.elapsedSeconds, 's'),
+        progress?.label, entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
+      {entry.primary && progress?.total > 0 && at !== null && <div className="fleet-activity-bar" role="progressbar"
+        aria-label={`Progress of ${title(entry)}`} aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={Math.floor(progress.to ?? at)}>
+        <span style={{ width: `${100 * (progress.to ?? at) / progress.total}%` }} />
+      </div>}
+    </>}</Moving>
     {playback && p.upNext?.title && <div>Up next · {p.upNext.title}</div>}
     {people?.map((person, i) => <Person key={i} person={person}
       rider={riders?.find(r => r.personId === person.id)}/>)}
@@ -54,6 +75,7 @@ function Details({ entry }) {
 
 export function ActivityView({ snapshot, compact = false }) {
   const { status, lastContactAt } = snapshot;
+  const readAt = useMemo(() => Date.now(), [snapshot]);
   const activities = useFreshActivities(snapshot);
   const primary = activities.find(e => e.primary);
   const age = lastContactAt == null ? null : Math.max(0, Math.floor((Date.now() - lastContactAt) / 1000));
@@ -69,7 +91,7 @@ export function ActivityView({ snapshot, compact = false }) {
     const session = entry.schema === 'media.playback' && entry.version === 1 ? entry.payload.sessionId : undefined;
     return <div key={session ? 'session:' + session : 'activity:' + entry.id}
       data-activity-id={entry.id} data-session-id={session} style={{ paddingInlineStart: entry.parentId ? '1em' : 0 }}>
-      <Details entry={entry}/>
+      <Details entry={entry} readAt={readAt}/>
       {children.get(entry.id).map(row)}
     </div>;
   }

@@ -1,6 +1,6 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
-import { PLACE_KEYS, contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
-import { playbackProgress } from '#shared-contracts/device-activity/playbackProgress.mjs';
+import { contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { playbackActions, playbackProgress } from '#shared-contracts/device-activity/playbackProgress.mjs';
 import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
 
@@ -88,7 +88,6 @@ function present(e,principal,detail,ids,deviceId,visible) {
   const def = definitionFor(e);
   const payload = media(e) ? playback(e.payload,detail,principal)
     : scalar(e.payload,[...def.required,...def.optional].filter(k => !['ringsTotal','turn'].includes(k)));
-  if (e.payload.place) payload.place = scalar(e.payload.place,PLACE_KEYS);
   if (e.schema === 'game.session' && detail) {
     const {turn,scores} = e.payload;
     if (typeof turn === 'string' && /^(White|Black|(?:Team|Turn) [1-9][0-9]*)$/.test(turn)) payload.turn = turn;
@@ -117,7 +116,8 @@ function present(e,principal,detail,ids,deviceId,visible) {
     if (detail && (media(e) || c.payload?.activityId === e.id) && d && c.schema === 'controlTarget' && (c.payload.deviceId ?? deviceId) === deviceId
       && ids.has(c.payload.activityId) && principal.canControl?.(e.payload.sessionId ?? e.id) === true) {
       const actions = c.payload.actions.filter(a => targetActions.includes(a));
-      if (actions.length) contexts.push({schema:c.schema,version:c.version,
+      // An empty list says that nothing may be done to it. One with only words from a newer page says nothing.
+      if (actions.length || !c.payload.actions.length) contexts.push({schema:c.schema,version:c.version,
         payload:{deviceId,activityId:c.payload.activityId,actions}});
       continue;
     }
@@ -132,6 +132,13 @@ function present(e,principal,detail,ids,deviceId,visible) {
     if (!d || !['lifecycle','completion','observation','origin','source','segment','episode','view','piano.game','emulation'].includes(c.schema)) continue;
     if (!detail && !['lifecycle','view'].includes(c.schema)) continue;
     contexts.push({schema:c.schema,version:c.version,payload:scalar(c.payload,[...d.required,...d.optional])});
+  }
+  // A player's page says nothing about what may be done to what it plays: its session shows that. Sound that belongs
+  // to something else, such as the music of a slideshow, is not controlled by itself.
+  if (detail && media(e) && !e.parentId && principal.canControl?.(e.payload.sessionId ?? e.id) === true
+    && !contexts.some(c => c.schema === 'controlTarget')) {
+    const actions = playbackActions(e.payload);
+    if (actions.length) contexts.push({schema:'controlTarget',version:1,payload:{deviceId,activityId:e.id,actions}});
   }
   if (contexts.length) result.contexts = contexts;
   if (!detail) return result;

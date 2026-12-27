@@ -15,13 +15,6 @@ export const fields = (required, optional = {}) => v => object(v)
 
 export const audience = v => object(v) && validateAudience({...v, activity:'video'}).valid
   && v.people.every(p => !p.guest || !Object.hasOwn(p,'name'));
-/**
- * Where in its document an activity is: a score and the bars on screen. `from` and `to` are measure indices in the
- * file, counted from 0 over the written measures, both included. `label` names the step, `next` the one after it.
- */
-const placeShape = fields({contentId:text,from:count,to:count},{label:text,next:text});
-export const place = v => placeShape(v) && v.from <= v.to;
-export const PLACE_KEYS = Object.freeze(['contentId','from','to','label','next']);
 const states = ['starting','active','paused','waiting','interrupted','ending','ended','failed','unknown'];
 export const defaults = {
   version:1, lifecycle:states, cadenceMs:5000, expiryMs:15000, mode:'full',

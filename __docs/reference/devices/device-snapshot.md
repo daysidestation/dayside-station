@@ -173,16 +173,15 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
 | `app.running` | appId | mode while mounted |
-| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null), place (see below) during playback including pause |
-| `piano.practice` | instrument, performing (boolean) | voice, exercise, place (see below) while open |
+| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
+| `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
 | `piano.studio` | recording (boolean) | elapsedSeconds while mounted |
 | `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, round (ordinal), timerSeconds, participants (text array), turn, scores (finite number array) per run |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
 
-`place` says which part of a document is on the screen: `contentId`, `from` and `to` (measures or lines, counted from
-zero in the order of the document, `from` not after `to`), and optionally `label` (the step in words) and `next` (the
-step after it). The piano reports it while a score is open. No player reports it on `media.playback` yet.
+An open score reports the bars on the screen as its [progress](#progress-and-links): `noun` measure, counted from 1 in the order
+of the document. The number printed on a bar can differ, and belongs in `label`.
 A [companion screen](../core/screen-framework.md#two-screens-in-one-room) marks that part on the whole document.
 
 Camera and scene return conditions are `none`, `dismissed`, `timeout-or-dismiss` or `end-or-dismiss`. A game detail can include scores and generic turns such as White or Team 2. Participant arrays from games stay off reader rows.
@@ -198,7 +197,7 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 | `sharedSession` | activityId, sessionId, role | Visible activity reference |
 | `producer` | instanceId, authority (nonempty text array), method | Input only |
 | `outputs` | deviceId, kind | Repeatable local audio or display, optional available boolean |
-| `controlTarget` | activityId, actions (text array) | Repeatable. What may be done to a visible activity on this device now, by the names of the commands: play, pause, skipNext, skipPrev, music-behind, move, and what an open document takes. Requires control permission. An activity that lists its own actions and leaves out `move` would be lost on another screen, and [keeps the one it is on](screen-pairs.md). |
+| `controlTarget` | activityId, actions (text array) | Repeatable. What may be done to a visible activity on this device now, by the names of the commands: play, pause, skipNext, skipPrev, music-behind, move, and what an open document takes. Station works them out for a `media.playback` that lists none, from its state and queue. An empty list says nothing may be done. Requires control permission. An activity that lists its own actions and leaves out `move` would be lost on another screen, and [keeps the one it is on](screen-pairs.md). |
 | `view` | zoom (1 is the page at its fit), fit (page or width), layout (single or double) | How a document is shown. In the summary too. |
 | `origin` | kind | local, remote, scheduled or inherited |
 | `observation` | method | direct, inferred or unknown, optional sampledAt time |

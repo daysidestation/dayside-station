@@ -5,6 +5,7 @@ import { dailyBalance } from '../dailyBalance.js';
 import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences.jsx';
 import { WeekStrip, addDays } from '../today/WeekStrip.jsx';
 import { normalizeWeightEntries } from '../today/weightSeries.js';
+import { projectWeight } from './weightHistory.js';
 import { TrendRail } from './TrendRail.jsx';
 import { summarizePeriod } from './periods.js';
 
@@ -67,6 +68,7 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
     return { date: day, tone, deficit: signed == null ? null : -signed };
   }), [from, span, recent.byDate, today]);
 
+  const projection = useMemo(() => workouts ? projectWeight(weightRows) : null, [weightRows, workouts]);
   const weight = compact => (
       <Trend metric="weight" title={compact ? "Weight · 90 days" : archive.length ? 'Weight · ' + data.first.slice(0, 4) + '–' + date.slice(0, 4) : 'Weight · 90 days'} onInspect={onInspect} busy={weights.loading}
         value={<>{latest && <small>{reading}</small>}{latest ? latest.measurement.toFixed(1) + ' ' + unit : reading}</>}
@@ -76,8 +78,11 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
           <span title="Estimated from the change in smoothed weight since yesterday">
             {estimate}<strong>{balance == null ? '—' : signed(-balance) + ' kcal/day'}</strong>
           </span>
+          {!compact && projection && <span title="If the past 30 days of smoothed weight change continue">
+            Projected {shortDate(projection.date)}<strong>{projection.value.toFixed(1)} {unit}</strong>
+          </span>}
         </span>}>
-        <DiaryChart rows={weightRows} unit={unit} archive={compact ? [] : archive} />
+        <DiaryChart rows={weightRows} unit={unit} archive={compact ? [] : archive} projection={compact ? null : projection} />
       </Trend>
   );
   return (

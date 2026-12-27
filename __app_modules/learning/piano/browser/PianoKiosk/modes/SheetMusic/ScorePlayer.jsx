@@ -2850,7 +2850,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   const passageBars = mode === 'learn' && selectedPassage ? { from: selectedPassage.inMeasure, to: selectedPassage.outMeasure } : null;
   const barsOnScreen = practicePlace.bars ?? passageBars ?? pageBars;
   usePianoPractice(scoreMeta.id, drillRunning || performing,
-    barsOnScreen && { contentId: scoreMeta.id, ...barsOnScreen, ...practicePlace.step });
+    barsOnScreen && { contentId: scoreMeta.id, count: meta.measures, ...barsOnScreen, ...practicePlace.step });
   const passageNumbers = useMemo(() => placePassageNumbers(paging.ink), [placePassageNumbers, paging.ink]);
   // What the page shows of the engraving: its cut, inside the window. A passage number is drawn whole here or not at all.
   const pageTop = paging.page?.top; const pageBottom = paging.page?.bottom; const pageShift = paging.page?.shift;

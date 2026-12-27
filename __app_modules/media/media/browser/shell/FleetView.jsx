@@ -1,5 +1,6 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityView } from '../fleet/ActivityView.jsx';
+import { activityActions } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 // frontend/src/modules/Media/shell/FleetView.jsx
 // Every configured playback surface, live. What is on now leads, large: its
 // name, state (one stateColor source: status can't lie), item, progress and
@@ -66,6 +67,13 @@ const isOnNow = (device) => !OFF_STATES.has(device?.displayState ?? device?.stat
 
 const MOVE_HERE_UNAVAILABLE = "This screen's playback can't be moved here.";
 const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
+// What steps through the thing that is on: its own command, the words on the button, and how it is sent.
+const STEP_BUTTONS = [
+  ['skipPrev', 'Previous', controller => controller.transport?.skipPrev?.()],
+  ['skipNext', 'Next', controller => controller.transport?.skipNext?.()],
+  ['turn', 'Previous page', controller => controller.reading?.turn?.('prev')],
+  ['turn', 'Next page', controller => controller.reading?.turn?.('next')],
+];
 const NO_ROOM = 'Not in a room';
 
 // Rooms lead with the screens people watch: a room is as early as its best
@@ -156,6 +164,14 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
     let result;
     try { result = getController(sourceId)?.transport?.[action]?.(opts); } catch (error) { result = Promise.reject(error); }
     result?.catch?.((error) => mediaLog.fleetCommandFailed({ deviceId, action, error: error?.message ?? String(error) }));
+  };
+  // What is on says itself what may be done to it. One that says nothing keeps the buttons every player has.
+  const actions = activityActions(activity?.activities.find(row => row.primary));
+  const takes = (...words) => !actions || words.some(word => actions.includes(word));
+  const step = (label, send) => {
+    let result;
+    try { result = send(getController(sourceId) ?? {}); } catch (error) { result = Promise.reject(error); }
+    result?.catch?.((error) => mediaLog.fleetCommandFailed({ deviceId, action: label, error: error?.message ?? String(error) }));
   };
   // The screen that leads a house with nothing on says what it last played
   // (the Remote's own read, shell/PeekLastOn.jsx).
@@ -283,17 +299,21 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
         {featured && play}
         {isActive && (
           <>
-            <PlainButton
+            {/* Either word will do: the asked state shows before the screen's own answer. */}
+            {takes('play', 'pause') && <PlainButton
               data-testid={`fleet-${isPaused ? 'resume' : 'pause'}-${deviceId}`}
               className={`fleet-act ${lead ? 'fleet-act--main' : 'fleet-act--second'}`}
               onClick={() => sendTransport(isPaused ? 'play' : 'pause')}
             >
               {isPaused ? <IconPlayerPlay size={18} aria-hidden /> : <IconPlayerPauseFilled size={18} aria-hidden />}
               {isPaused ? 'Resume' : 'Pause'}
-            </PlainButton>
+            </PlainButton>}
+            {STEP_BUTTONS.filter(([word]) => actions?.includes(word)).map(([, label, send]) => (
+              <PlainButton key={label} className="fleet-act" onClick={() => step(label, send)}>{label}</PlainButton>
+            ))}
             <ScreenStopControl device={device ?? { id: deviceId }} name={name} onStop={event => guardStop((opts) => sendTransport('stop', opts), event.currentTarget)} />
             {stopGuardDialog}
-            {!device?.isLocal && (
+            {!device?.isLocal && takes('move') && (
               <PlainButton
                 data-testid={`fleet-takeover-${deviceId}`}
                 className={`fleet-act${canMoveHere ? '' : ' fleet-act--unavailable'}`}
@@ -307,7 +327,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
             )}
           </>
         )}
-        {isActive && !device?.isLocal && !canMoveHere && (
+        {isActive && !device?.isLocal && takes('move') && !canMoveHere && (
           <Text data-testid={`fleet-takeover-unavailable-${deviceId}`} id={`fleet-takeover-why-${deviceId}`} size="xs" className="fleet-card-why">
             {MOVE_HERE_UNAVAILABLE}
           </Text>

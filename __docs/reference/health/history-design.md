@@ -8,6 +8,8 @@ Request `GET /api/v1/health/weight?view=timeline&through=YYYY-MM-DD` with an opt
 
 The right half covers 90 calendar days ending on the selected date. Show measured diamonds and the available adjusted and water-adjusted curves. With no earlier readings this uses the full width. The left half assigns equal space per calendar period, weekly back to one year, monthly to three, quarterly to ten and yearly beyond. Clip partial periods at each boundary. A dot shows the mean of measured days and a line spans their minimum and maximum. Empty periods retain their space. Compare levels across the divider, since the horizontal time scale changes.
 
+The wide chart appends a 30-day projection at the daily scale. The dashed line starts at the selected day's adjusted average and repeats its change since 30 days earlier. Both averages must exist, with a weigh-in in the last seven days and another 15–30 days back. Projected points never enter the history or the budget.
+
 ## Exercise history on Today
 
 Only selecting Exercise requests `GET /api/v1/health/workouts?view=timeline&through=YYYY-MM-DD`. The leading activity feed supplies logged minutes. Prefer ISO dates when deduplicating repeated activity IDs. Older bars show minutes logged divided by calendar days in the period. Empty periods stay blank. The latest 90 bars show daily minutes. A blank day means there is no recorded duration. The 30-day summary under workouts in Weight mode continues to use the daily budget feed.
