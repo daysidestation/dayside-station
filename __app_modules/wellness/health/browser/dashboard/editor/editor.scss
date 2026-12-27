@@ -142,3 +142,76 @@
     &__tile { padding-inline: 0.3rem; font-size: 0.82rem; }
   }
 }
+
+.layout-editor {
+  &__gallery > div, &__tabs > div { display: flex; min-width: 0; align-items: center; }
+  &__gallery > details { grid-column: 1 / -1; }
+  &__gallery > div > button:first-child { min-width: 0; flex: 1; }
+  &__placement { display: grid; gap: 0.4rem; grid-template-columns: minmax(0, 1fr); }
+  & &__handle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: var(--editor-control);
+    flex: 0 0 44px;
+    padding: 0;
+    color: var(--health-label);
+    font-size: 1.25rem;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+    &:active { cursor: grabbing; }
+    &:hover { color: var(--ds-accent); }
+  }
+  &__tabs [data-over='true'] { outline: 2px dashed var(--ds-accent); }
+  &__preview {
+    position: fixed;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(24rem, 94vw);
+    padding: 0.75rem;
+    border: 1px solid var(--ds-accent);
+    border-radius: var(--ds-control-compact-radius);
+    background: var(--health-header);
+    color: var(--health-figure);
+    pointer-events: none;
+    text-align: center;
+    z-index: 300;
+    span { margin-top: 0.4rem; padding: 0.35rem; border: 1px solid var(--health-rule); background: var(--editor-highlight); }
+  }
+}
+
+.mini-board {
+  > p { position: relative; }
+  & &__tile { min-height: 132px; padding-bottom: var(--editor-control); }
+  .layout-editor__handle { position: absolute; left: calc(50% - 22px); bottom: 0; }
+  &__target {
+    position: absolute;
+    pointer-events: none;
+    z-index: 3;
+    &[data-kind='cell'] { inset: 22px 0; }
+    &[data-kind='gap'] {
+      width: 44px;
+      top: 22px;
+      bottom: 22px;
+      left: -22px;
+      &[data-edge='start'] { left: 0; }
+      &[data-edge='end'] { left: auto; right: 0; }
+    }
+    &[data-kind='row'] {
+      left: 0;
+      right: 0;
+      top: -22px;
+      height: 44px;
+      &[data-edge='end'] { top: auto; bottom: -22px; }
+      &[data-edge='empty'] { top: calc(50% - 22px); }
+    }
+    &[data-over='true'] {
+      &[data-kind='cell'] { outline: 3px dashed var(--ds-accent); background: var(--editor-highlight); }
+      &::after { content: ''; position: absolute; background: var(--ds-accent); }
+      &[data-kind='gap']::after { inset: 0 20px; }
+      &[data-kind='row']::after { inset: 20px 0; }
+    }
+  }
+}

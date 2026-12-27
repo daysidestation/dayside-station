@@ -3,9 +3,9 @@ import { canSwap, tileTypes } from '../../../portable/contracts/health/dashboard
 import { MEDICAL_METRICS } from '../../../portable/contracts/health/medicalMetrics.mjs'
 import { rowsFor } from './draft.js'
 import { tileLabel } from './MiniBoard.jsx'
+import { allowedWidths, ratios } from './RowDivider.jsx'
 
 const metrics = Object.entries(MEDICAL_METRICS).map(([value, { label }]) => ({ value, label }))
-const ratios = [[1, 2], [1, 1], [2, 1]]
 
 function toggle(values, id) {
   return values.includes(id) ? values.filter(value => value !== id) : [...values, id]
@@ -57,6 +57,7 @@ export function TileInspector({ tile, tileId, tab, row, mode, dispatch, flipped,
   const position = { tabId: tab.id, mode, row }
   const selected = { tabId: tab.id, tileId }
   const pair = current.tiles.length === 2
+  const allowed = pair && mode === 'rows' ? allowedWidths(tab, row) : []
   const ratio = (current.widths ?? current.tiles.map(() => 1)).join(':')
   const flipAllowed = mode === 'rows' && canSwap(tab, current)
   const canSplit = mode === 'rows' ? tileTypes[tile.type].widths.includes(3) : tileTypes[tile.type].phoneHalf
@@ -66,8 +67,7 @@ export function TileInspector({ tile, tileId, tab, row, mode, dispatch, flipped,
     {pair && mode === 'rows' && <div className="layout-editor__actions" role="group" aria-label="Starting widths">
       {ratios.map(widths => {
         const label = widths.join(':')
-        const supported = current.tiles.every((id, i) =>
-          tileTypes[tab.tiles[id].type].widths.includes(label === '1:1' ? 3 : widths[i] * 2))
+        const supported = allowed.includes(widths)
         return <Button key={label} variant={ratio === label ? 'filled' : 'light'}
           aria-pressed={ratio === label} disabled={!supported}
           onClick={() => dispatch({ type: 'resize', ...position, widths })}>{label}</Button>

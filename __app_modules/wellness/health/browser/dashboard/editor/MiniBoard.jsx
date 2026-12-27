@@ -1,3 +1,6 @@
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { useState } from 'react'
+import { RowDivider } from './RowDivider.jsx'
 import { UnstyledButton } from '@mantine/core'
 import { tileTypes } from '../../../portable/contracts/health/dashboard.mjs'
 import { MEDICAL_METRICS } from '../../../portable/contracts/health/medicalMetrics.mjs'
@@ -19,15 +22,35 @@ function summary(tile) {
   if (tile.type === 'medicalReadings') return options.metrics?.map(key => MEDICAL_METRICS[key].label).join(', ') ?? 'All metrics'
 }
 
+export function DragHandle({ id, data, label }) {
+  const { setNodeRef, attributes, listeners } = useDraggable({ id, data })
+  return <UnstyledButton className="layout-editor__handle" ref={setNodeRef} {...attributes} {...listeners}
+    data-handle={id} aria-label={'Drag ' + label}>⠿</UnstyledButton>
+}
+
+function Target({ kind, tabId, row, index, edge }) {
+  const id = [kind, row, index].filter(part => part != null).join(':')
+  const { setNodeRef, isOver } = useDroppable({ id, data: { kind, tabId, row, index } })
+  return <span className="mini-board__target" ref={setNodeRef} aria-hidden
+    data-drop={id} data-kind={kind} data-edge={edge} data-over={isOver} />
+}
+
 // Resolve at the target viewport, then scale the six tracks to the available space.
-export function MiniBoard({ draft, selection, mode, onSelect, flipped }) {
+export function MiniBoard({ draft, selection, mode, onSelect, flipped, dispatch }) {
+  const [preview, setPreview] = useState(null)
   const tab = draft.present.layout.tabs.find(item => item.id === selection.tabId)
   const rows = resolveRows(tab, mode === 'phone' ? 390 : 1360)
   return <div className="mini-board" role="group" aria-label="Layout preview" data-mode={mode}>
-    {!rows.length && <p>Add a tile from the gallery to start this tab.</p>}
+    {!rows.length && <p>Add a tile from the gallery to start this tab.
+      <Target kind="row" tabId={tab.id} row={0} edge="empty" />
+    </p>}
     {rows.map(({ tiles, widths, swappable }, row) => {
-      const spans = flipped && swappable && tiles.includes(selection.tileId) ? [...widths].reverse() : widths
+      const reversed = flipped && swappable && tiles.includes(selection.tileId)
+      const resizing = mode === 'rows' && preview?.tab === tab && preview.row === row
+      const spans = reversed ? [...widths].reverse() : resizing ? preview.spans : widths
       return <div className="mini-board__row" data-row={row} key={row}>
+        <Target kind="row" tabId={tab.id} row={row} />
+        {row === rows.length - 1 && <Target kind="row" tabId={tab.id} row={row + 1} edge="end" />}
         {tiles.map((id, index) => {
           const tile = tab.tiles[id]
           const label = tileLabel(tile)
@@ -39,10 +62,18 @@ export function MiniBoard({ draft, selection, mode, onSelect, flipped }) {
               <strong>{label}</strong>
               <small>{sizes[spans[index]]}{description && ' · ' + description}</small>
             </UnstyledButton>
+            <DragHandle id={'tile:' + tab.id + ':' + id} label={label}
+              data={{ kind: 'tile', tabId: tab.id, tileId: id }} />
+            <Target kind="cell" tabId={tab.id} row={row} index={index} />
+            <Target kind="gap" tabId={tab.id} row={row} index={index} edge={index === 0 ? 'start' : undefined} />
+            {index === tiles.length - 1 && <Target kind="gap" tabId={tab.id} row={row} index={index + 1} edge="end" />}
           </div>
         })}
-        {tiles.length === 2 && <span className="mini-board__seam" aria-hidden
-          style={{ left: (spans[0] / 6 * 100) + '%' }}>{swappable ? '↔' : '│'}</span>}
+        {tiles.length === 2 && mode === 'rows' && <RowDivider
+          key={JSON.stringify([tab.id, tiles, reversed])} {...{ tab, row, mode, dispatch }}
+          flipped={reversed} onPreview={ratio => setPreview(ratio ? {
+            tab, row, spans: ratio.map(value => value * (ratio[0] === ratio[1] ? 3 : 2)),
+          } : null)} />}
       </div>
     })}
   </div>
