@@ -234,7 +234,7 @@ To add a whole platform, follow the [platform template](../../../__platforms/REA
 
 Android tests need `JAVA_HOME` set to a JDK 17 and `ANDROID_HOME` set to the SDK. Without a JDK, the recovery tests fail.
 
-On GitHub, the [device build workflow](../../../.github/workflows/device-builds.yml) uses `tools/device/impact.mjs` to pick which sample devices to rebuild for a change. A change outside every sample rebuilds them all except the Mac ones: GitHub drops a Mac job it cannot place, which fails the run, so a Mac is requested only for a change to a Mac sample's files or to the build tooling, and by a manual run. Neither workflow runs for `test/**` branches. The [architecture workflow](../../../.github/workflows/architecture.yml) runs the audits.
+On GitHub, the [device build workflow](../../../.github/workflows/device-builds.yml) uses `tools/device/impact.mjs` to pick which sample devices to rebuild for a change. A change outside every sample rebuilds all the non-Mac samples. The Mac job runs for Mac sources, profiles, tests, build tools and shared files of a Mac sample’s owner. Files under that owner’s `browser/` directory alone do not request a Mac. A manual run or missing base graph still requests every sample. Neither workflow runs for `test/**` branches. The [architecture workflow](../../../.github/workflows/architecture.yml) runs the audits.
 
 ### When a check fails
 
