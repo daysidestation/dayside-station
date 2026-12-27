@@ -584,6 +584,14 @@ export function useCommonMediaController({
     playbackStartedRef.current = false;
   }, [assetId]);
 
+  // Taken off the screen while it plays, by a document or another page: the element can no longer say that it
+  // stopped, and whoever reads the log (is this screen in use?) would take it for playing for hours.
+  const soundingRef = useRef(null);
+  useEffect(() => () => {
+    if (soundingRef.current) getLogger().info('playback.paused', { ...soundingRef.current, source: 'closed' });
+    soundingRef.current = null;
+  }, []);
+
   // The fourth re-key site, and the one the remediation plan did not list. A new
   // media item resets the generation counter, which replaces the element exactly
   // as a soft re-init does.
@@ -1353,6 +1361,7 @@ export function useCommonMediaController({
       lastLoggedTimeRef.current = 0;
       endedAssetRef.current = assetId;
       s.hasEnded = true;
+      soundingRef.current = null;
       clearTimers();
       if (s.isStalled) { s.isStalled = false; setIsStalled(false); }
       logProgress();
@@ -1730,6 +1739,7 @@ export function useCommonMediaController({
     const onStalled = () => { scheduleStallDetection(); };
     const onPlaying = () => {
       const el = getMediaEl();
+      soundingRef.current = { title: meta?.title || meta?.name, mediaKey: assetId };
       // Prod telemetry: playback actually started
       if (el && !playbackStartedRef.current) {
         playbackStartedRef.current = true;
@@ -1752,6 +1762,7 @@ export function useCommonMediaController({
 
     // Prod telemetry: pause/resume events
     const onPause = () => {
+      soundingRef.current = null;
       const el = getMediaEl();
       if (el && !el.ended) {
         const source = readAndClearPauseSource(el);
