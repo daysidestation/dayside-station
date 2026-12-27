@@ -524,7 +524,7 @@ describe('finding things', () => {
 });
 
 describe('reading the contracts', () => {
-  const good = owner => ({ version: 1, owner, permissions: [permission('thing.read', 'thing')],
+  const good = owner => ({ version: 1, owner, permissions: [permission('thing.read', 'thing', { label: 'Read a fixture' })],
     operations: [operation('thing.list', 'GET /api/v1/thing', 'thing.read', { http: { responses: { 200: { description: 'ok' } } } })] });
 
   it('keeps a contract with an error as invalid and reads the rest, without throwing', () => {

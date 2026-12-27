@@ -294,8 +294,11 @@ export function createAccessModel({
     const row = role(id);
     const how = row.direct.includes(action) ? 'direct' : row.selected.includes(action) ? 'default'
       : row.inherited.some(entry => entry.id === action) ? 'inherited' : null;
-    const through = how && how !== 'direct' ? patternFor(id, action) : null;
-    return how ? [{ id, how, ...(through ? { pattern: through.pattern, ...(through.from !== id ? { from: through.from } : {}) } : {}) }] : [];
+    if (!how) return [];
+    const through = how !== 'direct' ? patternFor(id, action) : null;
+    // The parent that holds it, by a pattern or by naming it.
+    const from = through?.from ?? (how === 'inherited' ? row.inherited.find(entry => entry.id === action).from : id);
+    return [{ id, how, ...(through ? { pattern: through.pattern } : {}), ...(from !== id ? { from } : {}) }];
   }));
 
   // Personal allows and denials, and assignments bound to one target, by the permission they touch.
@@ -616,9 +619,11 @@ export function createAccessModel({
     const joint = new Map((failed ? [] : review.operations).map(({ id: key, ...row }) => [key, row]));
     const byPolicy = action => failed ? unknown(failed) : !review.enrolled ? notCovered() : given.get(action) ?? unknown('not_reviewable');
     // Neither list says anything about what is not an HTTP request.
-    const unread = list.reason ?? (list.missing && failed);
+    const unread = list.reason;
     const openedBy = row => called(row) ? list.opens?.get(row.operation) : undefined;
+    // A failed review leaves everything unknown, also what an area or a list would open.
     const operationAnswer = row => {
+      if (failed) return unknown(failed);
       const entry = openedBy(row);
       if (entry && !entry.conditional) return covered();
       const answer = joint.get(row.id) ?? byPolicy(row.action);
@@ -628,6 +633,7 @@ export function createAccessModel({
     };
     const permissionAnswer = memo(action => {
       const answer = byPolicy(action);
+      if (failed) return answer;
       const needing = operationsOf(action);
       if (answer.status === 'covered') return answer;
       if (unread && needing.some(called)) return unknown(unread);

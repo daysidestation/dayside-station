@@ -9,8 +9,6 @@ import { outcomeOf, settle, together, unknown } from './AccessCoverage.mjs';
 const denied = { status: 403 };
 const stale = { status: 409 };
 const unavailable = { status: 503 };
-// Stands for every target that no rule names. It is never a record's own id.
-const anyOther = 'any-other-target';
 
 export function createAdministration({ hash, policies, directory, accessService, current, audit, actions, services, history, permissions = () => [], catalogVersion = () => null, eligibleTargets = async () => [], externalSubject = async () => null, externalSubjects = () => [], householdWide = entry => entry.resourceType === 'household', workloadTargets = async () => [], enrolledWorkloads = () => [], targetVersion = () => null, matrixActions = () => [], unlistedActions = () => [], clock = Date.now }) {
   const pending = new Map();
@@ -293,6 +291,11 @@ export function createAdministration({ hash, policies, directory, accessService,
         for (const row of [...effectiveDescriptors(state), ...unlistedActions(householdId).map(descriptor => ({ descriptor }))]) {
           actions.set(row.descriptor.id, [...actions.get(row.descriptor.id) ?? [], row]);
         }
+        // Stands for every target nothing names. The evaluator takes only a real id, so it is one that no rule,
+        // credential or question uses.
+        const taken = new Set([...rules, ...workload?.grants ?? []].map(row => row.resource?.id).concat(target?.id));
+        let anyOther = 'any-other-target';
+        for (let n = 1; taken.has(anyOther); n += 1) anyOther = 'any-other-target-' + n;
         const results = new Map();
         for (const [id, rows] of actions) {
           const type = rows[0].entry?.resourceType ?? rows[0].descriptor.resource.type;

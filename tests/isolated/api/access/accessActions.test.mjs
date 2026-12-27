@@ -43,6 +43,9 @@ describe('the outline of the actions map', () => {
     const roles = outline.flatMap(row => row.roles);
     expect(new Set(roles.map(row => row.how))).toEqual(new Set(['direct', 'default', 'inherited']));
     expect(roles).toContainEqual({ id: 'teacher', how: 'inherited', pattern: 'school.*', from: 'schooling' });
+    // A parent that names the action itself is named too, on the outline and on the permission's own answer.
+    for (const row of [find(view, 'nfc.tags.map'), view.permission('nfc.tags.map')]) expect(row.roles).toContainEqual({ id: 'teacher', how: 'inherited', from: 'mapper' });
+    for (const row of roles.filter(entry => entry.how === 'inherited')) expect(row.from).toEqual(expect.any(String));
     expect(roles.some(row => row.id === 'empty')).toBe(false);
   });
 

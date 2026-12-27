@@ -185,6 +185,15 @@ describe('one person', () => {
     expect(of(await ask('/person/pat'), 'nfc.tags.map').limits).toEqual([{ kind: 'target', type: 'device', only: [{ id: 'A', verified: false }] }]);
   });
 
+  it('a rule for one target is never taken for a rule for all, whatever that target is called', async () => {
+    for (const id of ['any-other-target', 'any-other-target~', '*']) {
+      change({ assignments: [], grants: [...runtime.policies.read(householdId).grants.filter(row => row.id !== 'one'),
+        grant('one', 'nfc.tags.remove', 'allow', pat, { scope: 'resource', resource: { type: 'device', id } })] });
+      expect([id, of(await ask('/person/pat'), 'nfc.tags.remove')]).toEqual([id, { status: 'depends', limits: [{ kind: 'target', type: 'device', only: [{ id, verified: false }] }] }]);
+      expect([id, of(await ask('/person/pat?targetType=device&targetId=' + encodeURIComponent(id)), 'nfc.tags.remove')]).toEqual([id, { status: 'unknown', reason: 'target_unverified' }]);
+    }
+  });
+
   it('a replaced phone is not the one the role was given for', async () => {
     targets = targets.map(row => ({ ...row, binding: 'replacement' }));
     expect(of(await ask(phone('A')), 'nfc.tags.map')).toEqual({ status: 'not_covered' });
@@ -217,6 +226,19 @@ describe('what could not be read', () => {
     allUnknown(await ask('/person/pat'), 'member_list_unreadable');
     allUnknown(await ask('/person/nobody'), 'member_list_unreadable');
     allUnknown(await ask(phone('A')), 'member_list_unreadable');
+  });
+
+  it('an area or a list does not make up for a review that failed', async () => {
+    // The den opens every operation of one permission here, the service one of them.
+    screens.paired[0].opens = ['GET /tag', 'GET /tags'].map(operation => ({ operation, area: 'tags', kind: 'view' }));
+    expect(of(await ask('/screen/den'), 'tag.read').status).toBe('covered');
+    rosterDown = true;
+    allUnknown(await ask('/screen/den'), 'member_list_unreadable');
+    allUnknown(await ask('/service/upkeep'), 'member_list_unreadable');
+    rosterDown = false;
+    identity = { ...identity, membership: runtime.directory.member(householdId, 'pat'), actor: { kind: 'account', id: 'pat' } };
+    allUnknown(await ask('/screen/den'), 'review_not_allowed');
+    allUnknown(await ask('/service/upkeep'), 'review_not_allowed');
   });
 
   it('a viewer who may not review gets unknown, not an empty answer', async () => {
