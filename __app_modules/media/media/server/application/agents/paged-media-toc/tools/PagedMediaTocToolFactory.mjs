@@ -11,7 +11,15 @@ const needsLocating = (toc) => !toc.located
 export class PagedMediaTocToolFactory extends ToolFactory {
   static domain = 'paged-media-toc';
 
+  /** What the agent is given. The steps inside read_issue_contents stay in code: a model asked to carry
+   *  a long article list from one tool to the next gets it wrong, and the issue is never saved. */
   createTools() {
+    const agentTools = ['scan_toc_cache', 'read_issue_contents', 'locate_cached_toc'];
+    return this.createSteps().filter((tool) => agentTools.includes(tool.name));
+  }
+
+  /** Every step on its own. */
+  createSteps() {
     const { pagedMediaGateway, tocCacheDatastore, aiGateway, logger } = this.deps;
 
     if (!pagedMediaGateway) {
@@ -433,6 +441,57 @@ export class PagedMediaTocToolFactory extends ToolFactory {
       },
     });
 
-    return [scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, locateArticlePages, locateCachedToc, writeTocCache];
+    // ---------------------------------------------------------------
+    // Tool 8: read_issue_contents
+    // ---------------------------------------------------------------
+    const readIssueContents = createTool({
+      name: 'read_issue_contents',
+      description: 'Do everything for one book in booksToProcess: find its table of contents in the first pages, read the articles, find the PDF page of each, and save them. Saves an empty contents file when the book has no table of contents. Call once per book.',
+      parameters: {
+        type: 'object',
+        properties: {
+          bookId: { type: 'string', description: 'Book ID' },
+          seriesLabel: { type: 'string', description: 'Series name' },
+          issueTitle: { type: 'string', description: 'Issue title' },
+          pageCount: { type: 'integer', description: 'Total pages in book' },
+        },
+        required: ['bookId', 'seriesLabel', 'issueTitle', 'pageCount'],
+      },
+      execute: async ({ bookId, seriesLabel, issueTitle, pageCount }) => {
+        const failed = (step, error) => {
+          logger.warn?.('paged-media-toc.issue.failed', { bookId, step, error });
+          return { error: `${step}: ${error}. Nothing was saved.`, bookId };
+        };
+        // Contents can run over several pages; two other pages in a row after them end the search.
+        const tocPages = [];
+        for (let page = 1; page <= Math.min(8, pageCount); page += 1) {
+          if (tocPages.length > 0 && page - tocPages.at(-1) > 2) break;
+          const seen = await scanPageForToc.execute({ bookId, page });
+          if (seen.error) return failed('scan', seen.error);
+          if (seen.isToc) tocPages.push(page);
+        }
+
+        const articles = [];
+        for (const page of tocPages) {
+          const found = await extractTocFromPage.execute({ bookId, page, pageCount });
+          if (found.error) return failed('extract', found.error);
+          for (const a of found.articles) {
+            if (!articles.some((b) => b.title === a.title && b.page === a.page)) articles.push(a);
+          }
+        }
+
+        const issue = { bookId, seriesLabel, issueTitle, pageCount, tocPage: tocPages[0] };
+        if (articles.length === 0) return writeTocCache.execute({ ...issue, tocPageOffset: 0, articles });
+
+        const { tocPageOffset, error } = await detectPageOffset.execute({ bookId, startPage: tocPages.at(-1) + 1 });
+        if (error) return failed('offset', error);
+        const located = await locateArticlePages.execute({ bookId, pageCount, tocPageOffset, articles });
+        // Saved without PDF pages when they could not be read: a later run locates them.
+        const saved = await writeTocCache.execute({ ...issue, tocPageOffset, articles: located.articles ?? articles });
+        return { ...saved, verified: located.verified ?? 0, unverified: located.unverified ?? articles.length };
+      },
+    });
+
+    return [readIssueContents, scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, locateArticlePages, locateCachedToc, writeTocCache];
   }
 }

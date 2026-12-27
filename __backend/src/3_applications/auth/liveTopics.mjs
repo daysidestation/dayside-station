@@ -41,6 +41,7 @@ export const LIVE_TOPICS = Object.freeze({
   'device-state': family('own'),
   'device-ack': family('own'),
   'device-mix': family('own'),
+  'screen-pair': family('own'),
   'device-start': family('own'),
   'command-handler-presence': family('own'),
   'arcade-session': family('own'),

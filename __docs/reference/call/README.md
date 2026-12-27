@@ -113,6 +113,25 @@ Routine teardown never forces device power. It restores known prior content
 when possible, powers off only when this call turned on a previously off TV,
 and leaves the TV on when prior state is unknown or cannot safely be restored.
 
+## A shared screen
+
+`/share/screen` (`browser/screen/ScreenShare.jsx`) shows a computer's tab, window or screen on a household screen. It is
+the same lease, credentials and signalling as a call, one way, reserved with `kind: "screen"`:
+
+- The computer takes the `phone` role and sends. The screen takes the `tv` role, never opens a camera or microphone, and
+  shows the picture in the `screen-view` app (`browser/screen/ScreenView.jsx`).
+- The screen is opened with `display=app:screen-view/<deviceId>`, which any page of the screen framework answers.
+  `GET /api/v1/device` marks those devices with `capabilities.screen`, and only they are offered.
+- The TV's volume is not held.
+- The screen reports `media-verified` at its first picture, because a page that sits still sends almost nothing after it.
+- One lease per screen still holds: a call and a shared screen cannot be on the same one. At the end the screen gets back
+  what the lease recorded, by the rules above.
+- The connection is rebuilt once when it fails, then the share ends and says so.
+
+There is no relay, so both ends must be on the home network. Follow one share with
+`_time:1h AND (_msg:"screen-share" OR _msg:"screen-view" OR _msg:"homeline")`; `kind` tells it from a call.
+`tests/runtime/device/screen-share.runtime.test.mjs` runs both ends over a real connection.
+
 ## Phone state machine
 
 `callMachine.js` is the pure visible-state reducer. `useCallController.js` owns

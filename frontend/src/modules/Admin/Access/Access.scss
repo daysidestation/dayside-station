@@ -134,6 +134,12 @@
   max-width: 640px; grid-template-columns: fit-content(75%) minmax(0, 1fr);
   .access__row-why { font-size: 0.875rem; }
 }
+// The reason is always under the name, so it is in the same place in every row, and the count stays on its line.
+.access__rows--reasons {
+  grid-template-columns: fit-content(75%) minmax(max-content, 1fr);
+  .access__row-note { flex-basis: 100%; }
+  .access__row-why { white-space: nowrap; }
+}
 .access__row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
 .access__row-note { font-size: 0.8125rem; color: var(--ds-text-low); }
 .access__row-why { color: var(--ds-text-mid); min-width: 0; overflow-wrap: anywhere; }

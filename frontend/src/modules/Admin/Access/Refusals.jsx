@@ -401,6 +401,7 @@ export function PeriodNotJudged({ resource, since }) {
   const listOf = (rows, total) => (judged && total > 0 && Array.isArray(rows) && rows.length ? rows : null);
   const refusedRows = listOf(notJudged.alreadyRefusedRoutes, notJudged.alreadyRefused);
   const failedRows = listOf(notJudged.failedRoutes, notJudged.failed);
+  const noOpening = undecidedBy(notJudged.uncheckedRoutes ?? [], 'missed_start');
   const opens = (id, count, label) => <Opens id={id} count={count} label={label} one open={open} onToggle={setOpen} />;
   return <div>
     <h3>{REFUSAL.inPeriodFromLog(periodWords(since))}</h3>
@@ -408,8 +409,10 @@ export function PeriodNotJudged({ resource, since }) {
       refusedRows && [WARN.alreadyRefused, opens('already-refused', notJudged.alreadyRefused, WARN.alreadyRefused)],
       failedRows && [WARN.failed, opens('warnings-broke', notJudged.failed, WARN.failed)],
       notJudged.unchecked > 0 &&
-      [REFUSAL.onNotCovered, notJudged.uncheckedRoutes?.length
+      [REFUSAL.undecided, notJudged.uncheckedRoutes?.length
         ? <a className="access__figure-link" href="#not-covered-requests"><Figure count={notJudged.unchecked} one={REFUSAL.request} /></a> : <Figure count={notJudged.unchecked} one={REFUSAL.request} />],
+      // Part of the figure before it, counted apart so that it can be watched. Some of the station's own senders never open a connection, so it is a plain figure like the others.
+      noOpening > 0 && [REFUSAL.noOpening, <a className="access__figure-link" href="#not-covered-requests"><Figure count={noOpening} one={REFUSAL.request} /></a>],
     ].filter(Boolean)} />}
     {open === 'already-refused' && refusedRows && <><p className="access__job">{WARN.alreadyRefusedMeans}</p>
       <ApiList id="already-refused" label={WARN.alreadyRefused} rows={refusedRows} unlisted={notJudged.alreadyRefusedUnlisted ?? 0} /></>}
@@ -426,7 +429,11 @@ export function PeriodNotJudged({ resource, since }) {
   </div>;
 }
 
-/** The routes the judge could not speak for in the period, and what warnings never look at. */
+/** Why Warn made no decision of its own. An older log or server gives no reason, and one this page does not know is said as it came. */
+const undecidedReason = code => (code == null ? REFUSAL.undecidedUnrecorded : REFUSAL.undecidedWhy[code] ?? capital(words(code)));
+const undecidedBy = (rows, code) => rows.filter(row => row.reason === code).reduce((sum, row) => sum + (row.count ?? 0), 0);
+
+/** The requests and messages Warn made no separate decision on in the period, a row for each route and reason, and what warnings never look at. */
 export function PeriodRoutes({ resource, since }) {
   const notJudged = resource?.data?.available === false ? null : resource?.data?.notJudged;
   if (!notJudged) return null;
@@ -434,10 +441,11 @@ export function PeriodRoutes({ resource, since }) {
   return <>
     <div className="access__split">
       {routes.length > 0 && <div id="not-covered-requests">
-        <h3>{REFUSAL.requestsNotCovered(periodWords(since))}<span className="access__count">{routes.length}</span></h3>
-        <PagedRows rows={routes} label={KIND.operation.many} pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
-          renderRow={row => <li key={`${row.route ?? 'unnamed'}:${row.operationId ?? ''}`}>
-            <span className="access__row-main"><Route kind={row} /></span>
+        <h3>{REFUSAL.undecidedIn(periodWords(since))}<span className="access__count">{routes.length}</span></h3>
+        {undecidedBy(routes, 'missed_start') > 0 && <p className="access__decides">{REFUSAL.undecidedWhy.missed_start}: {REFUSAL.noOpeningMeans}</p>}
+        <PagedRows rows={routes} label={KIND.operation.many} pageSize={GROUP_PAGE} className="access__rows--tally access__rows--reasons" textOf={row => `${row.route} ${row.operationId ?? ''} ${undecidedReason(row.reason)}`}
+          renderRow={row => <li key={[row.route, row.operationId, row.reason].map(String).join(':')}>
+            <span className="access__row-main"><Route kind={row} /><span className="access__row-note">{undecidedReason(row.reason)}</span></span>
             {row.count != null && <span className="access__row-why"><Figure count={row.count} one={REFUSAL.request} /></span>}
           </li>} />
       </div>}

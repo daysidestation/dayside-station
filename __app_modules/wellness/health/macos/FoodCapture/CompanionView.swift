@@ -163,10 +163,10 @@ struct CompanionView: View {
         } else if let message = model.captureMessage, model.canSendCapture, model.intakeAudio != nil,
                   presentation.request?.destination == .capture(CaptureContext(kind: .dated, origin: .heldShortcut)) {
             if model.hasPendingCapture {
-                HeldIntakeRecovery(title: "Delivery unconfirmed", detail: message, symbol: "exclamationmark.circle",
+                HeldIntakeRecovery(title: "Delivery unconfirmed", detail: message, symbol: "arrow.clockwise.circle",
                                    action: "Retry", perform: retryHeldIntake)
             } else {
-                HeldIntakeRecovery(title: "Intake not logged", detail: message, symbol: "exclamationmark.circle",
+                HeldIntakeRecovery(title: "Intake not logged", detail: message, symbol: "xmark.circle",
                                    action: "Review Recording", perform: { openCapture(.dated, .today) })
             }
         } else if model.requestingMicrophone {
@@ -180,7 +180,7 @@ struct CompanionView: View {
                                perform: { openCapture(.dated, .today) })
         } else if let message = model.captureMessage {
             IntakeStatusRow(title: "Intake not logged", detail: message,
-                            symbol: "exclamationmark.circle", tint: .orange)
+                            symbol: "xmark.circle", tint: .orange)
         } else {
             IntakeStatusRow(title: "Hold the intake shortcut to record", symbol: "mic")
         }

@@ -72,11 +72,12 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
   };
 
   router.post('/calls', requireCaller, asyncHandler(async (req, res) => {
-    const { deviceId, attemptId, phonePeerId } = req.body || {};
+    const { deviceId, attemptId, phonePeerId, kind = 'call' } = req.body || {};
     if (![deviceId, attemptId, phonePeerId].every(required)) {
       return res.status(400).json({ ok: false, code: 'INVALID_REQUEST', error: 'deviceId, attemptId, and phonePeerId are required' });
     }
-    const result = await leaseService.reserve({ deviceId, attemptId, phonePeerId, callerId: callerId(req) });
+    const result = await leaseService.reserve({ deviceId, attemptId, phonePeerId, kind, callerId: callerId(req) });
+    if (result.kind === 'invalid') return res.status(400).json({ ok: false, code: 'INVALID_REQUEST', error: 'kind must be call or screen' });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, code: 'DEVICE_NOT_FOUND', error: 'Device not found' });
     if (result.kind === 'busy') return res.status(409).json({ ok: false, code: 'DEVICE_BUSY', error: 'Device is already in a call' });
     return res.status(201).json(result.body);

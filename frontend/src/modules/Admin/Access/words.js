@@ -421,7 +421,7 @@ export const WARN = {
   },
   selfChecked: 'APIs that check for themselves',
   selfCheckedMeans: 'Each has a permission in its contract. What it also asks for is proof only its own code can check, such as a pairing code, a signed request from a screen or phone, or a provider\u2019s challenge, so warnings cannot vouch for it.',
-  someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
+  someNotCovered: 'Some of them had no separate decision from Warn, so a quiet list does not vouch for those.', contractErrors: 'Contract errors',
   // The filters of the Warnings page: who asked, which API, which class.
   filter: { who: 'Who asked', api: 'API', kind: 'Class', anybody: 'Anybody', anyApi: 'Any API', anyClass: 'Any class', clear: 'Clear filters', label: 'Filter warnings' },
   whoWord: { anonymous: 'Nobody signed in', program: 'Something outside the house’s pages' },
@@ -888,9 +888,13 @@ export const REFUSAL = {
   // The period's own figures for what was not covered.
   inPeriod: period => `In ${period}`, inPeriodFromLog: period => `In ${period}, from the warning log`,
   cannotAskFigures: 'The warning log cannot be asked, so there are no figures for the period.',
-  onNotCovered: 'On APIs that are not covered', noSummaryLogged: 'No summary was logged in this period, so nothing was counted.',
+  undecided: 'No separate Warn decision', noOpening: 'Of these, no opening connection on record', noSummaryLogged: 'No summary was logged in this period, so nothing was counted.',
   stretches: 'Stretches with no summary:', span: (from, to) => `${from} to ${to}`,
-  requestsNotCovered: period => `Requests to APIs that are not covered, in ${period}`,
+  undecidedIn: period => `Requests and live messages without a separate Warn decision, in ${period}`,
+  // Why Warn made none. A log from before it said why has no reason: that is not the same as one it could not name.
+  undecidedWhy: { route_check: 'Checked by the API itself', connection_check: 'Checked by the live connection', missed_start: 'No opening connection on record', unknown: 'Reason not known' },
+  undecidedUnrecorded: 'Reason not recorded',
+  noOpeningMeans: 'Some of the station’s own messages never open a connection, so this is not a fault by itself.',
   neverTitle: 'Never looked at', neverLine: list => `Warnings never look at: ${list}.`,
   never: {
     scheduled_jobs: 'scheduled jobs', command_line_tools: 'command-line tools', mqtt_inputs: 'MQTT inputs',

@@ -304,7 +304,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const hit = (method, result) => (...args) => { calls.push([method, ...args]); return result(...args); };
   let screenOn = false;
   let level = 50;
-  const capabilities = { deviceControl: true, contentControl: true, osControl: true, videoCall: false, volume: 'explicit', audioDevice: true };
+  const capabilities = { deviceControl: true, contentControl: true, osControl: true, videoCall: false, screen: true, volume: 'explicit', audioDevice: true };
   const device = {
     getState: hit('state', () => ({ id: 'screen-a', type: 'screen', capabilities, power: { state: screenOn ? 'on' : 'off' }, content: { screenOn } })),
     getStatus: () => ({ screenOn }),
@@ -374,7 +374,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const f = await deviceFixture({
     stationRegistry: { verifyStation: registry.verifyStation.bind(registry) },
     async beforeCompile({ app, grants, credentialGrants }) {
-      for (const [suffix, type, readCall] of [['ambience', 'device-ambient', 'ambient'], ['presence', 'device', 'presence']]) {
+      for (const [suffix, type, readCall] of [['ambience', 'device-ambient', 'ambient'], ['presence', 'device', 'presence'], ['pair', 'device', 'pair']]) {
         const grant = deviceGrant('device.read', type, 'screen-a');
         const url = '/api/v1/device/screen-a/' + suffix;
         const head = (credential = 'fixture-proof') => request(app).head(url).set({ Authorization: 'Bearer ' + credential, 'X-Dayside-Device': 'fleet:screen-a' });
@@ -405,12 +405,14 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     },
     mount(app) {
       app.use('/api/v1/device', createDeviceRouter({ fleetService, presenceService, sessionService, screenService, dispatchService,
-        phoneInbox, startStatusService, ambienceRuntime: ambient }));
+        phoneInbox, startStatusService, ambienceRuntime: ambient,
+        screenPairs: { answer: hit('pair', id => id === 'screen-a'
+          ? { lead: true, other: 'screen-b', companion: null, displays: [] } : null) } }));
       app.use('/api/v1/admin/household', createAdminHouseholdRouter({ householdAdminService: {},
         shutdownDiagnostics: { householdId: 'home', read: diagnostics }, kioskCooldowns: cooldowns }));
     },
   });
-  expect(f.rows).toHaveLength(58);
+  expect(f.rows).toHaveLength(60);
   const before = calls.length;
   const base = '/api/v1/device';
   const path = base + '/screen-a';
@@ -425,15 +427,16 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     ['device.control.write', 'device-media', 'screen-a'], ['device.control.write', 'device-audio', 'screen-a'],
   ]) f.grant(action, type, id);
   const reads = ['', '/config', '/playing', '/self/input', '/screen-a', '/screen-a/ambience', '/screen-a/keeps',
-    '/screen-a/presence', '/screen-a/session', '/screen-a/start-status', '/screen-a/volume', '/screen-a/screen/override'];
+    '/screen-a/presence', '/screen-a/pair', '/screen-a/session', '/screen-a/start-status', '/screen-a/volume', '/screen-a/screen/override'];
   for (const suffix of reads) {
     const url = base + suffix;
     f.validate('GET', url.replace('/screen-a', '/:deviceId'), await f.send('GET', url).expect(200));
     const prior = calls.length;
     const head = await f.send('HEAD', url).expect(200);
     expect(head.text).toBeUndefined();
-    if (['/screen-a/ambience', '/screen-a/presence'].includes(suffix)) {
-      expect(calls.slice(prior).map(call => call[0])).toEqual([suffix.endsWith('ambience') ? 'ambient' : 'presence']);
+    const reader = { '/screen-a/ambience': 'ambient', '/screen-a/presence': 'presence', '/screen-a/pair': 'pair' }[suffix];
+    if (reader) {
+      expect(calls.slice(prior).map(call => call[0])).toEqual([reader]);
       const contract = f.compiled.openApi.paths[url.replace('/screen-a', '/{deviceId}')].head;
       expect(contract.responses['200'], url).toBeDefined();
       expect(contract.responses['200'].content, url).toBeUndefined();
@@ -510,6 +513,18 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const projection = await stationGet('').expect(200);
   expect(projection.body).toEqual({ content: { screenOn } });
   f.validate('GET', base + '/:deviceId', projection);
+  const pair = await stationGet('/pair').expect(200);
+  expect(pair.body).toEqual({ paired: true, lead: true, other: 'screen-b', companion: null });
+  f.validate('GET', base + '/:deviceId/pair', pair);
+  for (const method of ['get', 'head']) {
+    const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good };
+    const operation = f.compiled.openApi.paths[base + '/{deviceId}/pair'][method];
+    expect(operation.security).toEqual([{ session: [] }, { device: [] }, { stationCookie: [] }]);
+    await request(f.result)[method](base + '/screen-b/pair').set(headers).expect(403);
+  }
+  await request(f.result).head(path + '/pair').set({
+    Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good,
+  }).expect(200);
   const oldScreenState = screenOn;
   await stationGet('/screen/off').set('Origin', 'https://foreign.example').expect(403);
   expect(screenOn).toBe(oldScreenState);

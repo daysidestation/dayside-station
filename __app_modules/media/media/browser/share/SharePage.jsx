@@ -57,6 +57,10 @@ function ManualEntry({ onSubmit }) {
   </Stack>;
 }
 
+/** Its own window: it must stay open while it shares, and Dispatch's popout closes at the first press elsewhere. */
+const openScreenShare = () => window.open('/share/screen', 'dayside-screen-share', 'popup,width=460,height=620');
+const canShareScreen = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+
 const PROBLEM = 'This share is invalid or too long. Try a shorter link or note.';
 
 function ShareContent({ proposal, destinations, onSent, onPick }) {
@@ -103,6 +107,7 @@ export default function SharePage({ takeEntry, destinations }) {
           </Group>
           {proposal.kind === 'empty' ? <ManualEntry onSubmit={go} />
             : <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => setRecent(recordShare(entry))} />}
+          {canShareScreen && <Button variant="subtle" className="share-page__screen" onClick={openScreenShare}>Share your screen instead</Button>}
           <RecentShares items={recent.filter(e => proposal.kind !== 'link' || e.url !== proposal.url)} onOpen={open}
             onForget={url => setRecent(forgetShare(url))} onClear={() => setRecent(clearHistory())} />
         </Stack>
