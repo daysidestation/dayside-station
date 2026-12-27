@@ -3,7 +3,8 @@
 
 import { createFinanceRouter } from "../api/finance.mjs";
 import { FinanceApiService } from "../application/FinanceApiService.mjs";
-import { createFinanceServices } from "../../../../../__backend/src/5_composition/bootstrap.mjs";
+import { FinanceLayoutService } from '../application/FinanceLayoutService.mjs';
+import { DataServiceFinanceLayoutRepository } from '../adapters/persistence/DataServiceFinanceLayoutRepository.mjs';
 import { nowMonth, nowTs24 } from '#system/utils/index.mjs';
 
 /**
@@ -41,5 +42,6 @@ export function createFinanceApiRouter(config) {
     logger,
   });
 
-  return createFinanceRouter({ financeService, logger });
+  const layoutService = new FinanceLayoutService(new DataServiceFinanceLayoutRepository(config.dataService));
+  return createFinanceRouter({ financeService, layoutService, logger });
 }

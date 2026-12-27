@@ -159,6 +159,7 @@
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/category","variant":"","operationId":"cost.spend.category.get"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/resource","variant":"","operationId":"cost.spend.resource.get"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/cost/spend/user","variant":"","operationId":"cost.spend.user.get"},
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/dashboard-layout","variant":"","operationId":"finance.dashboard-layout.get"},
       {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"GET /api/v1/finance/data","variant":"","operationId":"finance.data.get"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/budgets","variant":"","operationId":"cost.budgets.head"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/dashboard","variant":"","operationId":"cost.dashboard.head"},
@@ -166,7 +167,9 @@
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/category","variant":"","operationId":"cost.spend.category.head"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/resource","variant":"","operationId":"cost.spend.resource.head"},
       {"owner":"__backend","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/cost/spend/user","variant":"","operationId":"cost.spend.user.head"},
-      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/data","variant":"","operationId":"finance.data.head"}
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/dashboard-layout","variant":"","operationId":"finance.dashboard-layout.head"},
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"HEAD /api/v1/finance/data","variant":"","operationId":"finance.data.head"},
+      {"owner":"__app_modules/money/finance","surfaceId":"finance-household","channel":"http","operation":"PUT /api/v1/finance/dashboard-layout","variant":"","operationId":"finance.dashboard-layout.put"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],

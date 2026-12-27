@@ -1,5 +1,11 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
 import request from 'supertest';
-import { expect, it, vi } from 'vitest';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import { createFinanceApiRouter } from './server/composition/financeApi.mjs';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { financeFixture } from '../../../tests/_lib/api-contract/financeFixture.mjs';
 import { FinanceApiService } from './server/application/FinanceApiService.mjs';
 import { BudgetCompilationService } from './server/application/BudgetCompilationService.mjs';
@@ -222,4 +228,109 @@ it('documents each explicit finance router failure with its established response
     expect(response).toBeDefined();
     expect(validateApiPayload(response.content['application/json'].schema, result.body, compiled.openApi)).toEqual([]);
   }
+});
+
+const layoutPath = '/api/v1/finance/dashboard-layout';
+const custom = { version: 1, home: 'main', tabs: [{ id: 'main', label: 'Main', fit: true,
+  tiles: { savings: { type: 'savings' } }, rows: [{ tiles: ['savings'] }] }] };
+
+function preferenceStore() {
+  const entries = new Map();
+  return { user: {
+    readStrictEntry: vi.fn((path, owner) => entries.get(owner + '/' + path) ?? { found: false }),
+    writeAtomic: vi.fn((path, value, owner) => {
+      entries.set(owner + '/' + path, { found: true, value });
+      return true;
+    }),
+  } };
+}
+
+it('isolates writes and rejects stale drafts', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'finance-dashboard-'));
+  onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+  const configService = { getDataDir: () => root };
+  const session = (owner, household) => financeFixture({ dataService: new DataService({ configService }), owner, household });
+  const alice = await session('alice', 'fixture');
+  const bob = await session('bob', 'fixture');
+  const otherHousehold = await session('alice', 'secondary');
+  const read = async ({ app, validate }) => {
+    const response = await request(app).get(layoutPath).expect(200);
+    validate('get', layoutPath, response);
+    return response.body;
+  };
+  const put = async ({ app, validate }, body) => {
+    const response = await request(app).put(layoutPath).send(body);
+    validate('put', layoutPath, response, body);
+    return response;
+  };
+  const save = (who, revision, layout) => put(who, { revision, layout });
+  const reset = (who, revision) => put(who, { revision, useDefault: true });
+  expect((await read(alice)).status).toBe('default')
+  expect((await save(alice,'absent',custom)).status).toBe(200)
+  expect((await save(alice,'absent',custom)).status).toBe(409)
+  expect((await read(bob)).layout).toBeNull()
+  expect((await read(otherHousehold)).layout).toBeNull()
+  const saved = await read(await session('alice', 'fixture'));
+  expect(saved).toMatchObject({ owner: 'alice', household: 'fixture', status: 'custom', layout: custom });
+  const currentRevision = saved.revision;
+  expect((await reset(alice,currentRevision)).status).toBe(200)
+  expect(await read(alice)).toMatchObject({ status: 'default', layout: null });
+  const revision = (await read(alice)).revision;
+  expect(revision).not.toBe('absent');
+  const writes = await Promise.all([save(alice, revision, custom), save(alice, revision, custom)]);
+  expect(writes.map(r => r.status).sort()).toEqual([200, 409]);
+});
+
+it('requires an authorized account and explicitly resets invalid preferences', async () => {
+  const dataService = preferenceStore();
+  const { app, state, grants, validate, member } = await financeFixture({ dataService });
+  const call = request(app);
+  const put = body => call.put(layoutPath).send(body);
+  const reset = { revision: 'absent', useDefault: true };
+  state.authenticated = false;
+  await call.get(layoutPath).expect(401);
+  await put(reset).expect(401);
+  state.authenticated = true;
+  await call.get(layoutPath + '?household=foreign').expect(403);
+  const [grant] = grants.splice(grants.findIndex(g => g.action === 'finance.full.read'), 1);
+  await call.get(layoutPath).expect(403);
+  await put(reset).expect(403);
+  grants.push(grant);
+  member.storageKey = 'alice-storage';
+  validate('head', layoutPath, await call.head(layoutPath).expect(200));
+  for (const body of [{ ...reset, owner: 'bob' }, { ...reset, layout: custom }, { layout: custom },
+    { revision: 'absent', layout: { ...custom, balances: [] } }]) await put(body).expect(422);
+  expect(dataService.user.writeAtomic).not.toHaveBeenCalled();
+  dataService.user.readStrictEntry.mockReturnValue({ found: true, value: { version: 99 } });
+  const { body } = await call.get(layoutPath).expect(200);
+  expect(body).toMatchObject({ status: 'invalid', layout: null, revision: expect.any(String) });
+  await put(reset).expect(409);
+  await put({ revision: body.revision, layout: custom }).expect(409);
+  await put({ ...reset, revision: body.revision }).expect(200);
+  expect(dataService.user.writeAtomic).toHaveBeenCalledWith('finance/fixture/dashboard',
+    { version: 1, useDefault: true }, 'alice-storage');
+  dataService.user.writeAtomic.mockReturnValue(false);
+  await put({ ...reset, revision: body.revision }).expect(503);
+  dataService.user.readStrictEntry.mockImplementation(() => { throw new Error('offline'); });
+  await call.get(layoutPath).expect(503);
+  await put(reset).expect(503);
+});
+
+it('accepts only a verified session with a bound household in legacy Finance mode', async () => {
+  const dataService = preferenceStore();
+  const user = { sub: 'alice', hid: 'fixture' };
+  const app = express().use((req, _res, next) => {
+    req.householdId = req.financeHouseholdId = 'fixture';
+    req.user = user;
+    next();
+  }).use('/api/v1/finance', createFinanceApiRouter({ financeServices: {}, dataService }));
+  const call = request(app);
+  await call.get(layoutPath).expect(401);
+  user.sid = 'session';
+  user.hid = 'foreign';
+  await call.get(layoutPath).expect(403);
+  expect(dataService.user.readStrictEntry).not.toHaveBeenCalled();
+  user.hid = 'fixture';
+  await call.get(layoutPath).expect(200);
+  expect(dataService.user.readStrictEntry).toHaveBeenCalledWith('finance/fixture/dashboard', 'alice');
 });

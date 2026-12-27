@@ -241,7 +241,7 @@ it('preserves the shared finance permission and cost reporting effects for actua
     validate('head', prefix + path, await call.head(prefix + path).query({ household: 'fixture' }).expect(200));
   }
   const permission = catalog.permissions().find(p => p.id === 'finance.full.read');
-  expect(permission.operations).toHaveLength(14);
+  expect(permission.operations).toHaveLength(17);
   expect(permission.defaultRoles).toEqual([]);
   expect(permission.effects).toEqual(['read', 'write', 'execute']);
   expect(sendAlert).toHaveBeenCalledOnce();
