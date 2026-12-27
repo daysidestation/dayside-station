@@ -24,18 +24,18 @@ export function PianoActivity({ mode, profile, voice, children }) {
   return <PianoContext.Provider value={value}>{children}</PianoContext.Provider>;
 }
 
-/** @param {{stays?: boolean}} [options] `stays`: it would be lost on another screen, so nothing moves it */
-export function usePianoActivity(schema, payload, label, sharedSession, { stays = false } = {}) {
+/** @param {{stays?: boolean, progress?: object[]}} [options] `stays`: it would be lost on another screen, so nothing moves it */
+export function usePianoActivity(schema, payload, label, sharedSession, { stays = false, progress = null } = {}) {
   const [id] = useState(mountId);
   const { parentId, audience } = useContext(PianoContext);
   useDeviceActivity(useMemo(() => payload && ({
-    id, schema, focused: true, payload, label,
+    id, schema, focused: true, payload, label, ...(progress && { progress }),
     ...((sharedSession || stays) && {contexts:[
       ...(sharedSession ? [{schema:'sharedSession',version:1,payload:{activityId:id,sessionId:sharedSession,role:'host'}}] : []),
       ...(stays ? [staysHere(id)] : []),
     ]}),
     ...(parentId && { parentId }), ...(audience && { audience }),
-  }), [id, schema, payload, label, parentId, audience, sharedSession, stays]));
+  }), [id, schema, payload, label, parentId, audience, sharedSession, stays, progress]));
 }
 
 /** While mounted, tell the open score the part of its place this screen knows (`{ from, to }` or `{ label, next }`). */
@@ -49,13 +49,18 @@ export function useScorePlace(kind, value) {
   }, [report, kind, key]);
 }
 
-/** @param {{contentId, from, to, label?, next?}|null} [at] the place in the exercise's document (measure indices from 0) */
+/**
+ * @param {{contentId, from, to, count?, label?, next?}|null} [at] the bars of the exercise's document on screen, as
+ *   measure indices from 0; they are reported counted from 1
+ */
 export function usePianoPractice(exercise, performing, at = null) {
   const { voice } = useContext(PianoContext);
-  const { contentId, from, to, label, next } = at ?? {};
-  const place = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
-    ? { contentId, from, to, ...(label && { label }), ...(next && { next }) } : null), [contentId, from, to, label, next]);
+  const { contentId, from, to, count, label, next } = at ?? {};
+  const progress = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
+    ? [{ key: 'bars', kind: 'sequence', unit: 'items', noun: 'measure', direction: 'up', current: from + 1, to: to + 1,
+      ...(count > to && { total: count }), rate: 0, advancing: false, contentId, ...(label && { label }), ...(next && { next }) }]
+    : null), [contentId, from, to, count, label, next]);
   usePianoActivity('piano.practice', useMemo(() => exercise ? {
-    instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(place && { place }),
-  } : null, [exercise, voice, performing, place]), 'Piano practice', undefined, { stays: true });
+    instrument: 'Piano', ...(voice && { voice }), exercise, performing,
+  } : null, [exercise, voice, performing]), 'Piano practice', undefined, { stays: true, progress });
 }

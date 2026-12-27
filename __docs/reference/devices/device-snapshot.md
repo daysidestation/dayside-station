@@ -173,16 +173,15 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
 | `app.running` | appId | mode while mounted |
-| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null), place (see below) during playback including pause |
-| `piano.practice` | instrument, performing (boolean) | voice, exercise, place (see below) while open |
+| `media.playback` | sessionId, state, currentItem (object or null), position (seconds), queue, config and meta (objects) | hiddenControls, muted, ducked (booleans), volumePercent (percentage), audience and controls (objects), filter (object or null) during playback including pause |
+| `piano.practice` | instrument, performing (boolean) | voice, exercise while open |
 | `piano.studio` | recording (boolean) | elapsedSeconds while mounted |
 | `game.session` | gameId, title, phase | runId, platform, runtime, systemId, playSeconds, round (ordinal), timerSeconds, participants (text array), turn, scores (finite number array) per run |
 | `agenda.session` | agendaId | step while active |
 | `fitness.workout` | sessionId | exercise, riderCount, ringsTotal (counts), participants (object array) while active |
 
-`place` says which part of a document is on the screen: `contentId`, `from` and `to` (measures or lines, counted from
-zero in the order of the document, `from` not after `to`), and optionally `label` (the step in words) and `next` (the
-step after it). The piano reports it while a score is open. No player reports it on `media.playback` yet.
+An open score reports the bars on the screen as its [progress](#progress-and-links): `noun` measure, counted from 1 in the order
+of the document. The number printed on a bar can differ, and belongs in `label`.
 A [companion screen](../core/screen-framework.md#two-screens-in-one-room) marks that part on the whole document.
 
 Camera and scene return conditions are `none`, `dismissed`, `timeout-or-dismiss` or `end-or-dismiss`. A game detail can include scores and generic turns such as White or Team 2. Participant arrays from games stay off reader rows.
