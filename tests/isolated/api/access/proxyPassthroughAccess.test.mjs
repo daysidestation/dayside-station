@@ -129,7 +129,7 @@ it('binds exact proxy prefixes and refuses unsupported methods and alternate mou
       ...(row.action ? {} : { reason: 'Scoped playback only supports GET and HEAD' }),
       http: { ...(row.action ? { security: [{ session: [] }] } : {}), responses: { [row.action ? '200' : '403']: { description: row.action ? 'Media delivery' : 'Refused' } } } }));
     const manifest = { version: 1, owner: '__backend', operations,
-      permissions: [{ ...action, serviceId: 'proxy', resourceType: 'media', defaultRoles: [], sensitive: true, effects: ['read', 'write', 'execute'], resolver: 'media' }] };
+      permissions: [{ ...action, label: 'Fixture permission', serviceId: 'proxy', resourceType: 'media', defaultRoles: [], sensitive: true, effects: ['read', 'write', 'execute'], resolver: 'media' }] };
     const resolvers = { media: () => ({ type: 'media', id: 'fixture', householdId: 'home' }) };
     const invalid = structuredClone(manifest);
     Object.assign(invalid.operations.find(row => row.operation === `PROPFIND ${canonical}/plex`),

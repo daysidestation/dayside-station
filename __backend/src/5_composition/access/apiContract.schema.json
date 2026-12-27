@@ -29,7 +29,7 @@
     "permission": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "serviceId", "resourceType", "scope", "defaultRoles", "sensitive", "resolver", "effects"],
+      "required": ["id", "label", "serviceId", "resourceType", "scope", "defaultRoles", "sensitive", "resolver", "effects"],
       "properties": {
         "id": {"$ref": "#/definitions/id"},
         "label": {"type": "string", "minLength": 3, "maxLength": 60},

@@ -35,7 +35,7 @@ it('isolates concurrent traces and redacts canaries', async () => {
     },
   });
   const parent = { surfaceId: 'unattributed-http', channel: 'http', operation: 'POST /api/v1/fixture' };
-  const permission = { id: 'fixture.write', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+  const permission = { id: 'fixture.write', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
     defaultRoles: [], sensitive: true, effects: ['write'], resolver: 'fixture',
     authority: 'admin', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
   const operation = { ...parent, variant: '', action: permission.id, operationId: 'fixture.write',
@@ -173,7 +173,7 @@ it('times refusals at ingress, including parser errors and challenges', async ()
 it('preserves simulation effects and revisions from the evaluator', async () => {
   const catalog = new ActionCatalog();
   const key = { surfaceId: 'fixture', channel: 'job', operation: 'fixture', variant: '' };
-  const permission = { id: 'fixture.write', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
+  const permission = { id: 'fixture.write', label: 'Fixture permission', serviceId: 'fixture', resourceType: 'fixture', scope: 'household',
     defaultRoles: [], sensitive: true, effects: ['write'], resolver: 'fixture',
     callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
   const operation = { ...key, action: permission.id, operationId: permission.id, access: 'protected' };
