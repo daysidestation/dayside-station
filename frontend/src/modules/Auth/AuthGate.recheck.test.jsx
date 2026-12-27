@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthGate from './AuthGate.jsx';
 import { SetupCheck } from './PublicAuthContext.jsx';
 
@@ -16,7 +16,7 @@ let checks; let sessions; let mounts; let go;
 function Page({ name }) {
   const { pathname } = useLocation();
   useEffect(() => { mounts.push(name); }, [name]);
-  return <p>{name} at {pathname}</p>;
+  return <main><p>{name} at {pathname}</p></main>;
 }
 function Move() { go = useNavigate(); return null; }
 
@@ -109,6 +109,67 @@ it('shows a failed recheck with Retry, and waits after it', async () => {
   waits();
   await answer(signedIn('admin'));
   shows('Admin at /admin/two');
+});
+
+describe('the keyboard after Retry', () => {
+  const retry = () => screen.getByRole('button', { name: 'Retry' });
+  const press = () => { retry().focus(); fireEvent.click(retry()); expect(document.activeElement).toBe(document.body); };
+
+  it('stands on the main content once the check succeeds', async () => {
+    await admitted();
+    await move('/admin/two');
+    await answer({}, 500);
+    press();
+    await answer(signedIn('admin'));
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('comes back to Retry when the check fails again, each time', async () => {
+    await admitted();
+    await move('/admin/two');
+    await answer({}, 500);
+    for (let time = 0; time < 2; time += 1) {
+      press();
+      await answer({}, 500);
+      expect(document.activeElement).toBe(retry());
+    }
+  });
+
+  it('does the same for the second check of scoped mode', async () => {
+    open('/admin/one');
+    await answer(scoped);
+    await act(async () => { sessions.at(-1)({}, 500); });
+    press();
+    await act(async () => { sessions.at(-1)({}, 500); });
+    expect(document.activeElement).toBe(retry());
+    press();
+    await act(async () => { sessions.at(-1)(me); });
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('waits for the second check when it was the first that failed', async () => {
+    open('/admin/one');
+    await answer({}, 500);
+    press();
+    await answer(scoped);
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { sessions.at(-1)(me); });
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('is left where it is when nobody pressed Retry, or when it was moved meanwhile', async () => {
+    await admitted();
+    expect(document.activeElement).toBe(document.body);
+    await move('/admin/two');
+    await answer({}, 500);
+    expect(document.activeElement).toBe(document.body);
+    press();
+    const other = document.body.appendChild(document.createElement('button'));
+    other.focus();
+    await answer(signedIn('admin'));
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
 });
 
 it('stops keeping the app when the recheck hangs', async () => {

@@ -9,6 +9,7 @@ import AccountFactorInput from './methods/AccountFactorInput.jsx';
 import DeviceUnlock, { canUnlockOnDevice } from './methods/DeviceUnlock.jsx';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from './useAccessSession.js';
+import { useRetryFocus } from './useRetryFocus.js';
 
 function LegacyGate({ children }) {
   const [, setRefresh] = useState(0);
@@ -46,10 +47,11 @@ function VerifiedSignInGate({ session, methods }) {
 function ScopedGate({ app, householdId, children, renderOffline, methods }) {
   const session = useAccessSession(householdId);
   const { state, refresh } = session;
+  const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh);
   if (state === 'loading') return <LoadingState label="session" rows={2} />;
   if (state === 'unavailable') {
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
-      || <AuthFrame page><ErrorState error={session.error} onRetry={refresh} label="Session check" /></AuthFrame>;
+      || <AuthFrame page ref={region}><ErrorState error={session.error} onRetry={retry} label="Session check" /></AuthFrame>;
   }
   if (state === 'signed-out') return <LoginScreen page onLogin={refresh} preferFactors={['admin', 'finance'].includes(app)} />;
   if (app && session.stepUpApps?.includes(app)) return <VerifiedSignInGate key={session.sessionId} session={session} methods={methods} />;
@@ -74,8 +76,12 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
   const admitted = useContext(AccessSessionContext);
   const legacyApp = app === 'auto' ? 'admin' : app;
   const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp);
-  if (context?.error) return <AuthFrame page><ErrorState error={context.error} onRetry={context.reload} label="Session check" /></AuthFrame>;
-  if (!context?.data || (context.pending && !held)) return <LoadingState label="session" rows={2} />;
+  const waiting = !context?.data || (context.pending && !held);
+  // In scoped mode a second check follows this one, and ScopedGate says how it ends.
+  const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;
+  const [region, retry] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
+  if (context?.error) return <AuthFrame page ref={region}><ErrorState error={context.error} onRetry={retry} label="Session check" /></AuthFrame>;
+  if (waiting) return <LoadingState label="session" rows={2} />;
   if (context.data.station) {
     return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" /></AuthFrame>;
   }
