@@ -60,15 +60,12 @@ it('learning contract',async()=>{
     show(<LearningContentReader module={{type:'lecture_notes',moduleId:'notes',page:1}}/>),
   ]);
   const [gate,resume,end,clear,book] = trace.frames.slice(3);
-  const [video,quiz] = ['video','quiz'].map(key=>find(gate).progress.find(p=>p.key===key));
-  expect(video.advancing).toBe(false);
-  expect(quiz.advancing).toBe(true);
+  expect(find(gate).progress).toEqual([expect.objectContaining({key:'quiz',advancing:true})]);
   expect(find(gate).contexts).toContainEqual({schema:'attention',version:1,payload:{activityId:find(gate).id,reason:'checkpoint'}});
   expect(find(gate).audience).toBeUndefined();
   expect(find(gate).payload).toMatchObject({checkpoint:1,waitingReason:'checkpoint'});
   expect(find(resume).id).toBe(find(gate).id);
-  expect(find(resume).progress.find(p=>p.key==='video').advancing).toBe(true);
-  expect(find(resume).progress.some(p=>p.key==='quiz')).toBe(false);
+  expect(find(resume).progress).toEqual([expect.objectContaining({key:'video',advancing:true})]);
   expect(find(end).payload.phase).toBe('complete');
   expect(find(clear)).toBeUndefined();
   expect(trace.liveIds).toContain(find(gate).id);

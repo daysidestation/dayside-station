@@ -46,6 +46,7 @@ export const contexts = [
   context('outputs',{deviceId:text,kind:oneOf('audio','display')},{available:bool},many),
   context('controlTarget',{activityId:text,actions:list(text)},{deviceId:text},many),
   context('origin',{kind:oneOf('local','remote','scheduled','inherited')},{dispatchId:text,moveId:text,handoffId:text}),
+  context('view',{zoom:v => number(v) && v > 0,fit:oneOf('page','width'),layout:oneOf('single','double')}),
   context('observation',{method:oneOf('direct','inferred','unknown')},{sampledAt:count},{units:{sampledAt:'utcMs'}}),
   context('attention',{activityId:text,reason:text},{deadline:count,response:text},{...many,units:{deadline:'utcMs'}}),
   context('completion',{kind:oneOf('natural','loop','live','indefinite','dismissal','goal','budget')}),
@@ -86,14 +87,20 @@ export function validContexts(entry) {
   })(entry.contexts);
 }
 
+/**
+ * How far along an activity is. `current` to `to` is what shows, both included: two open pages, the bars on screen.
+ * `label` names it, `next` what comes after, and `contentId` the document it is measured in. `noun` says what the
+ * items of a sequence are: with one, how far through the content; without one on playback, the place in the queue.
+ */
 function progress(kind,unit,direction,measure = number) {
   const measured = direction !== 'none';
   const shape = fields({key:text,unit:oneOf(unit),direction:oneOf(direction),rate:number,advancing:bool,
-    ...(measured ? {current:measure} : {})}, {preferred:bool,label:text,sampledAt:count,total:measure});
+    ...(measured ? {current:measure} : {})}, {preferred:bool,label:text,sampledAt:count,total:measure,to:measure,contentId:text,next:text,noun:oneOf('photo','measure','verse')});
   return {...defaults,kind,unit,direction,units:{current:unit,total:unit,rate:unit+'/second',sampledAt:'utcMs'},
     cardinality:'many',fallback:'omit',...samples.progress[kind],
     validate:v => shape(v) && (!v.advancing || v.rate > 0)
-      && (measured ? v.total === undefined || v.current <= v.total : !('current' in v || 'total' in v))};
+      && (measured ? (v.total === undefined || (v.to ?? v.current) <= v.total) && (v.to === undefined || v.current <= v.to)
+        : !('current' in v || 'total' in v || 'to' in v))};
 }
 export const progressKinds = [
   progress('elapsed','seconds','up'), progress('sequence','items','up',ordinal),
@@ -104,6 +111,9 @@ export const progressKinds = [
 ];
 export const validProgress = values => list(v => progressKinds.some(d => d.kind === v?.kind && d.validate(v)))(values)
   && new Set(values.map(v => v.key)).size === values.length && values.filter(v => v.preferred).length <= 1;
+
+/** How far along an activity is: its one progress. Older pages can send several; the preferred one counts, else the first. */
+export const progressOf = entry => entry?.progress?.find(p => p.preferred) ?? entry?.progress?.[0];
 
 // The reporting entry is always the source. The target is, respectively,
 // the covered activity, previous interruption, main experience, controlled

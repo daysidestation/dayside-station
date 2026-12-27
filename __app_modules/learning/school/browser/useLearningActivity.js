@@ -22,20 +22,21 @@ export function useLearningActivity({
       ...(total != null && { total }), rate: 0, advancing: false }],
   };
 
+  // One progress: the time in an open question, else the video's, else the tasks done.
   function sample(now) {
-    const progress = [...entry.progress];
+    let progress = entry.progress;
     const element = media?.current;
     if (element && Number.isFinite(element.currentTime) && element.currentTime >= 0) {
       const advancing = phase === 'playing' && !element.paused && !element.ended && element.playbackRate > 0;
-      progress.push({ key: 'video', kind: 'elapsed', unit: 'seconds', direction: 'up',
+      progress = [{ key: 'video', kind: 'elapsed', unit: 'seconds', direction: 'up',
         current: element.currentTime, advancing, rate: advancing ? element.playbackRate : 0, sampledAt: now,
-        ...(Number.isFinite(element.duration) && element.duration >= element.currentTime && { total: element.duration }) });
+        ...(Number.isFinite(element.duration) && element.duration >= element.currentTime && { total: element.duration }) }];
     }
     // Checkpoint questions are untimed. Measure time in the question, never invent a deadline.
-    if (phase === 'checkpoint') progress.push({
+    if (phase === 'checkpoint') progress = [{
       key: 'quiz', kind: 'elapsed', unit: 'seconds', direction: 'up', sampledAt: now,
       current: Math.max(0, now - transitionedAt) / 1000, advancing: true, rate: 1,
-    });
+    }];
     return { ...entry, progress };
   }
   useDeviceActivity(run && typeof courseId === 'string' && courseId.trim() ? { ...entry, sample } : null);

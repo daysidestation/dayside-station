@@ -18,3 +18,14 @@ it('a document says how many pages it has, once that is known and fits', () => {
     expect(report().progress[0]).not.toHaveProperty('total');
   }
 });
+
+it('an open document reports a whole, valid activity a remote can work from', () => {
+  render(<Reader page={90} pageCount={128} open={{ title: 'August 2010', to: 91, label: 'Kaziranga', view: { zoom: 1, fit: 'page', layout: 'double' } }} />);
+  const entry = { version: 1, label: 'Reading', primary: true, ...report() };
+  expect(validate(entry)).toBe(true);
+  expect(entry.payload.title).toBe('August 2010');
+  expect(entry.progress[0]).toMatchObject({ current: 90, to: 91, total: 128, contentId: 'komga:book', label: 'Kaziranga' });
+  const target = entry.contexts.find(c => c.schema === 'controlTarget').payload;
+  expect(target.activityId).toBe(entry.id);
+  expect(target.actions).toEqual(expect.arrayContaining(['turn', 'zoom', 'close', 'move']));
+});

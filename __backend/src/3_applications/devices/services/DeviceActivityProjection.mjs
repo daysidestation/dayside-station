@@ -1,5 +1,6 @@
 import { definitionFor, selectPrimary } from '#shared-contracts/device-activity/registry.mjs';
-import { PLACE_KEYS, contextFor } from '#shared-contracts/device-activity/contexts.mjs';
+import { PLACE_KEYS, contextFor, progressOf } from '#shared-contracts/device-activity/contexts.mjs';
+import { READING_ACTIONS } from '#shared-contracts/media/reading.mjs';
 import { legacySnapshot } from '#shared-contracts/media/effectiveSession.mjs';
 
 const limits = {summary:8192,detail:32768,extended:131072};
@@ -7,6 +8,9 @@ const bytes = value => Buffer.byteLength(JSON.stringify(value));
 const pick = (object, fields) => Object.fromEntries(fields.filter(k => Object.hasOwn(object,k)).map(k => [k,object[k]]));
 const scalar = (object, fields) => pick(object,fields.filter(k => ['boolean','string','number'].includes(typeof object[k])));
 const item = value => value && scalar(value,['contentId','queueItemId','format','title','artist','album','library','duration','thumbnail','priority']);
+const measures = ['key','kind','direction','unit','current','to','total','rate','advancing','preferred','sampledAt','noun'];
+// What an activity may say can be done to it.
+const targetActions = ['play','pause','skipNext','skipPrev','music-behind','move',...READING_ACTIONS];
 const media = e => e.schema === 'media.playback';
 
 export function legacySession(snapshot,selectedId) {
@@ -73,7 +77,7 @@ function workout(e,principal,detail) {
     Object.assign(payload,pick(e.payload,['sessionId','exercise']));
     if (complete) payload.ringsTotal = e.payload.ringsTotal;
     if (e.progress) result.progress = e.progress.filter(p => complete || p.unit !== 'rings').map(p =>
-      pick(p,['key','kind','direction','unit','current','total','rate','advancing','preferred','sampledAt']));
+      pick(p,measures));
   }
   return result;
 }
@@ -97,8 +101,11 @@ function present(e,principal,detail,ids,deviceId,visible) {
   if (e.progress && def.privacy !== 'personal') {
     // A per-item policy cannot establish complete queue visibility without
     // walking every item on each heartbeat. Require an explicit full read.
-    result.progress = e.progress.filter(p => !media(e) || p.kind !== 'sequence' || principal.fullQueue === true)
-      .map(p => pick(p,['key','kind','direction','unit','current','total','rate','advancing','preferred','sampledAt']));
+    result.progress = [progressOf({progress:e.progress.filter(p => !media(e) || p.kind !== 'sequence' || p.noun || principal.fullQueue === true)})].filter(Boolean)
+      .map(p => {
+        const named = p.contentId && principal.canViewItem?.({contentId:p.contentId}) === true;
+        return pick(p,[...measures,...(named ? ['contentId','label','next'] : [])]);
+      });
   }
   const contexts = [];
   for (const c of e.contexts ?? []) {
@@ -109,9 +116,9 @@ function present(e,principal,detail,ids,deviceId,visible) {
       contexts.push({schema:c.schema,version:c.version,payload:pick(c.payload,['activityId','reason'])});
       continue;
     }
-    if (detail && media(e) && d && c.schema === 'controlTarget' && c.payload.deviceId === deviceId
-      && ids.has(c.payload.activityId) && principal.canControl?.(e.payload.sessionId) === true) {
-      const actions = c.payload.actions.filter(a => ['play','pause','skipNext','skipPrev','music-behind'].includes(a));
+    if (detail && (media(e) || c.payload?.activityId === e.id) && d && c.schema === 'controlTarget' && (c.payload.deviceId ?? deviceId) === deviceId
+      && ids.has(c.payload.activityId) && principal.canControl?.(e.payload.sessionId ?? e.id) === true) {
+      const actions = c.payload.actions.filter(a => targetActions.includes(a));
       if (actions.length) contexts.push({schema:c.schema,version:c.version,
         payload:{deviceId,activityId:c.payload.activityId,actions}});
       continue;
@@ -124,8 +131,8 @@ function present(e,principal,detail,ids,deviceId,visible) {
       contexts.push({schema:c.schema,version:c.version,payload:pick(c.payload,['activityId','sessionId','role'])});
       continue;
     }
-    if (!d || !['lifecycle','completion','observation','origin','source','segment','episode','piano.game','emulation'].includes(c.schema)) continue;
-    if (!detail && c.schema !== 'lifecycle') continue;
+    if (!d || !['lifecycle','completion','observation','origin','source','segment','episode','view','piano.game','emulation'].includes(c.schema)) continue;
+    if (!detail && !['lifecycle','view'].includes(c.schema)) continue;
     contexts.push({schema:c.schema,version:c.version,payload:scalar(c.payload,[...d.required,...d.optional])});
   }
   if (contexts.length) result.contexts = contexts;

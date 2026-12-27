@@ -168,7 +168,7 @@ The [registry](../../../shared/contracts/device-activity/registry.mjs) defines t
 | `navigation.browse` | collectionId | depth (ordinal) while visible |
 | `scene.display` | sceneId | rotation, paused (boolean), deadline (time), returnCondition while visible |
 | `learning.session` | courseId, phase | contentId, checkpoint (ordinal), waitingReason, accuracyPercent (percentage), wordsPerMinute and cardsPerMinute (rates) during a lesson |
-| `reading.session` | workId | chapter, verse, page (ordinals), narrator while visible |
+| `reading.session` | workId | chapter, verse, page (ordinals), narrator, title while visible |
 | `supervision.session` | state | remainingSeconds while enabled. State is allowed, blocked, approval-pending or checking. |
 | `media.slideshow` | queryId | runId, title, phase, ordinal and photoOrdinal (ordinals), count and photoCount (counts), cover during a show |
 | `art.display` | None, use an object | artworkId, title, artist, viewMode while visible |
@@ -198,7 +198,8 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 | `sharedSession` | activityId, sessionId, role | Visible activity reference |
 | `producer` | instanceId, authority (nonempty text array), method | Input only |
 | `outputs` | deviceId, kind | Repeatable local audio or display, optional available boolean |
-| `controlTarget` | activityId, actions (text array) | Repeatable playback target. Requires local deviceId, visible target and control permission. |
+| `controlTarget` | activityId, actions (text array) | Repeatable. What can be done to a target now. Playback may name any visible activity, others only themselves. An optional deviceId must be this device. Requires control permission; unknown words are dropped. `move` says it can go to another screen. |
+| `view` | zoom (1 is the page at its fit), fit (page or width), layout (single or double) | How a document is shown. In the summary too. |
 | `origin` | kind | local, remote, scheduled or inherited |
 | `observation` | method | direct, inferred or unknown, optional sampledAt time |
 | `attention` | activityId, reason | Repeatable self-reference on learning or supervision for checkpoint, blocked or approval-pending |
@@ -213,7 +214,18 @@ Context payload fields are text unless marked otherwise. Fields ending in `Secon
 
 ## Progress and links
 
-Each progress object needs a unique text `key`, `kind`, `unit`, `direction`, nonnegative numeric `rate` in units per second and boolean `advancing`. Advancing requires a positive rate. Optional fields include `sampledAt` (time), `label` (input only) and boolean `preferred` (at most one true). Measured kinds require `current` and allow `total` at least as large.
+An activity sends one progress: seconds for a film, pages for a document, items for a list. Readers get only one, the `preferred` entry or else the first, because older pages can send several; a workout still does.
+
+Each progress object needs a unique text `key`, `kind`, `unit`, `direction`, nonnegative numeric `rate` in units per second and boolean `advancing`. Advancing requires a positive rate. Optional fields include `sampledAt` (time), `label` and boolean `preferred` (at most one true). Measured kinds require `current` and allow `total` at least as large.
+
+| Optional field | Says |
+| --- | --- |
+| `to` | The last one showing, when more than one does: two open pages run from `current` to `to` |
+| `noun` | What the items of a `sequence` are: photo, measure or verse. With one, it is how far through the content; without one on playback, the place in the queue |
+| `contentId` | The document it is measured in |
+| `label`, `next` | The part showing and the one after it, such as an article |
+
+`contentId`, `label` and `next` reach only a reader who may see that document.
 
 | Kinds | Unit | Direction | Measure |
 | --- | --- | --- | --- |

@@ -139,7 +139,6 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const at = page == null ? -1 : Math.max(0, groupOf(groups, page));
   const pagesShown = at >= 0 ? groups[at] ?? [] : [];
   const firstShown = pagesShown[0] ?? null;
-  useReadingActivity({ workId: contentId, page: firstShown ?? undefined, pageCount });
 
   const inOrder = (group) => (rtl ? [...group].reverse() : group);
   const sizesOf = (group) => drawnSizes(inOrder(group).map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, view.fit);
@@ -253,6 +252,17 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     layout: columns === 2 ? 'double' : 'single',
   }), [firstShown, measured, pagesShown.join(','), pageCount, range, shownZoom, view.fit, columns]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (place) onPlace?.(place, turned.current); }, [place, onPlace]);
+  const lastShown = pagesShown[pagesShown.length - 1];
+  const articles = manifest?.contents ?? [];
+  const article = articles.filter((entry) => entry.page <= lastShown).pop() ?? null;
+  useReadingActivity({
+    workId: contentId, page: firstShown ?? undefined, pageCount,
+    open: place && {
+      title: manifest.title, to: lastShown, label: article?.title,
+      next: articles.find((entry) => entry.page > lastShown)?.title,
+      view: { zoom: place.zoom, fit: place.fit, layout: place.layout },
+    },
+  });
 
   // The article before or after the one being read. Back goes to the start of this one first, as a player does.
   const toArticle = useCallback((step) => {
@@ -444,7 +454,6 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
 
   const widthFit = view.fit === 'width';
   const transform = `translate(${-view.x * box.width}px, ${-view.y * box.height}px) scale(${view.zoom})`;
-  const article = manifest.contents?.filter((entry) => entry.page <= pagesShown[pagesShown.length - 1]).pop() ?? null;
   // With an empty band over the page the heading stays in it. Otherwise it comes and goes with the controls.
   const band = picture && view.zoom === 1 ? Math.floor((box.height - picture.height) / 2) : 0;
   const roomy = !far && band >= HEADING_PX;

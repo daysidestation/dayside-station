@@ -290,7 +290,17 @@ describe('DocumentReader: a place, a pinch and a bad image', () => {
 
   it('reports the page and how many there are', async () => {
     await mount({ page: 3 });
-    expect(useReadingActivity.mock.lastCall[0]).toEqual({ workId: 'komga:book', page: 3, pageCount: 6 });
+    expect(useReadingActivity.mock.lastCall[0]).toMatchObject({ workId: 'komga:book', page: 3, pageCount: 6 });
+  });
+
+  it('reports what a remote needs: the title, the open pages, the article and the next, and how it is shown', async () => {
+    box = { width: 1920, height: 1080 };
+    serve({ ...manifest(), contents: [{ title: 'Wolves', page: 2 }, { title: 'Lost Giants', page: 5 }] });
+    await mount({ page: 2 });
+    expect(useReadingActivity.mock.lastCall[0].open).toEqual({ title: 'August 2010', to: 3, label: 'Wolves', next: 'Lost Giants',
+      view: { zoom: 1, fit: 'page', layout: 'double' } });
+    key('ArrowRight');
+    expect(useReadingActivity.mock.lastCall[0].open).toMatchObject({ to: 5, label: 'Lost Giants', next: undefined });
   });
 
   it('tries a page again when it is turned back to', async () => {

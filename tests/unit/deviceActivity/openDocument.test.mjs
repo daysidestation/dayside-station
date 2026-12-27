@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest';
+import { readSnapshot, validate } from '../../../shared/contracts/device-activity/registry.mjs';
+import { DeviceActivityService } from '../../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs';
+
+const pages = { key: 'page', kind: 'pages', direction: 'up', unit: 'pages', current: 90, to: 91, total: 128, rate: 0, advancing: false,
+  contentId: 'komga:book', label: 'Kaziranga', next: 'Lost Giants' };
+const view = { zoom: 1.5, fit: 'page', layout: 'double' };
+const actions = ['turn', 'goTo', 'zoom', 'fit', 'pan', 'layout', 'close', 'move'];
+const ctx = (schema, payload) => ({ schema, version: 1, payload });
+const open = ({ progress = pages, look = view, title = 'August 2010' } = {}) => ({ id: 'r', schema: 'reading.session', version: 1, label: 'Reading',
+  primary: true, focused: true, payload: { workId: 'komga:book', page: 90, title }, progress: [progress],
+  contexts: [ctx('view', look), ctx('controlTarget', { activityId: 'r', actions: [...actions, 'format-disk'] })] });
+
+it('progress takes the end of what shows, its document and the next step', () => {
+  expect(validate(open())).toBe(true);
+  expect(validate(open({ progress: { ...pages, to: 90 } }))).toBe(true);
+  for (const bad of [{ to: 89 }, { to: 129 }, { to: 90.5 }, { contentId: '' }, { next: 4 }, { noun: 'bar' }]) {
+    expect(validate(open({ progress: { ...pages, ...bad } })), JSON.stringify(bad)).toBe(false);
+  }
+});
+
+it('a view has a zoom, a fit and a layout, and nothing made up', () => {
+  for (const bad of [{ ...view, zoom: 0 }, { ...view, fit: 'tall' }, { ...view, layout: 'triple' }, {}]) {
+    expect(validate(open({ look: bad })), JSON.stringify(bad)).toBe(false);
+  }
+});
+
+const reader = (over = {}) => ({ policyRevision: 0, fullQueue: true, canView: () => true, canViewItem: () => true, canControl: () => true, ...over });
+const station = (activity = open()) => {
+  const service = new DeviceActivityService({ acceptsPublisher: () => true });
+  const lease = service.open({ deviceId: 'den', connectionId: 'one', slot: 'browser', instanceId: 'page', generation: 1 });
+  service.replace(lease, 1, { mode: 'full', observedAt: Date.now(), activities: [activity] });
+  return (principal, detail = true) => (detail ? service.page('den', principal, 'detail') : service.summary('den', principal)).activities[0];
+};
+const of = (entry, schema) => entry.contexts?.find(c => c.schema === schema)?.payload;
+
+it('a reader gets the title, the pages and the view, in the summary too', () => {
+  const read = station();
+  for (const entry of [read(reader()), read(reader(), false)]) {
+    expect(entry.payload).toEqual({ workId: 'komga:book', page: 90, title: 'August 2010' });
+    expect(entry.progress).toEqual([pages]);
+    expect(of(entry, 'view')).toEqual(view);
+  }
+});
+
+it('only who may control the device gets the actions, and only known ones', () => {
+  const read = station();
+  expect(of(read(reader()), 'controlTarget')).toEqual({ activityId: 'r', deviceId: 'den', actions });
+  expect(of(read(reader({ canControl: () => false })), 'controlTarget')).toBeUndefined();
+});
+
+it('a document that may not be seen is not there, nor is what another one is measured in', () => {
+  expect(station()(reader({ canViewItem: () => false }))).toBeUndefined();
+  const other = station(open({ progress: { ...pages, contentId: 'komga:other' } }));
+  const [progress] = other(reader({ canViewItem: ({ contentId }) => contentId === 'komga:book' })).progress;
+  expect(Object.keys(progress).filter(key => ['contentId', 'label', 'next'].includes(key))).toEqual([]);
+});
+
+it('a page that does not know a context keeps the activity', () => {
+  const snapshot = { version: 1, deviceId: 'den', revision: 1, observedAt: 1, activities: [{ ...open(), contexts: [...open().contexts, ctx('later', { x: 1 })] }] };
+  expect(readSnapshot(snapshot).activities[0].contexts.map(c => c.schema)).toEqual(['view', 'controlTarget']);
+});
+
+it('one progress reaches a reader: the preferred one, else the first', () => {
+  const clock = { key: 'audio', kind: 'elapsed', direction: 'up', unit: 'seconds', current: 3, rate: 1, advancing: true };
+  expect(station({ ...open(), progress: [pages, clock] })(reader()).progress).toEqual([pages]);
+  expect(station({ ...open(), progress: [pages, { ...clock, preferred: true }] })(reader()).progress).toEqual([{ ...clock, preferred: true }]);
+  expect(station({ ...open(), progress: [] })(reader()).progress).toEqual([]);
+});

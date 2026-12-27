@@ -28,7 +28,7 @@ export const definitions = [
     {contentId:text,checkpoint:ordinal,waitingReason:text,accuracyPercent:percent,wordsPerMinute:number,cardsPerMinute:number},
     {checkpoint:'checkpoints',accuracyPercent:'percent',wordsPerMinute:'words/minute',cardsPerMinute:'cards/minute'}),
   base('reading.session','playback','Reading','reader visible',{workId:text},
-    {contentId:text,chapter:ordinal,verse:ordinal,page:ordinal,narrator:text},{chapter:'chapters',verse:'verses',page:'pages'}),
+    {contentId:text,chapter:ordinal,verse:ordinal,page:ordinal,narrator:text,title:text},{chapter:'chapters',verse:'verses',page:'pages'}),
   base('supervision.session','supervision','Supervision','supervision enabled',
     {state:v => ['allowed','blocked','approval-pending','checking'].includes(v)},
     {remainingSeconds:number},{remainingSeconds:'seconds'}),
