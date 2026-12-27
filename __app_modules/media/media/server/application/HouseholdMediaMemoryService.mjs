@@ -76,6 +76,8 @@ const DEFAULT_DESCRIBE_TTL_MS = 5 * 60 * 1000;
 // "The catalog has no such item" is remembered briefly; a FAILED lookup
 // (timeout, server down) is not remembered at all.
 const NOT_FOUND_TTL_MS = 10 * 1000;
+// A lookup with no answer after this long is taken for lost, and asked again.
+const LOOKUP_ABANDONED_MS = 30 * 1000;
 // A book whose parts could not be listed (a loan that will not open, a slow
 // fulfillment) is not asked again for this long: each try can spend half a
 // request's budget.
@@ -202,6 +204,8 @@ export class HouseholdMediaMemoryService {
   #partsCache = new Map();
   /** @type {Map<string, {at:number, ttl:number, value:Object|null}>} */
   #describeCache = new Map();
+  // Lookups under way, by content id: { at, answer }. See #lookUp.
+  #lookups = new Map();
   // Who wants to hear that the household list changed (suggestions cache).
   #listChanged = new Set();
   #active = 0;
@@ -1238,6 +1242,27 @@ export class HouseholdMediaMemoryService {
     else this.#active -= 1;
   }
 
+  /**
+   * Ask the catalog, once at a time per item: requests that want the same item share
+   * the answer, and one that comes after they stopped waiting is kept for the next.
+   */
+  #lookUp(contentId) {
+    const running = this.#lookups.get(contentId);
+    if (running && this.#clock.now() - running.at < LOOKUP_ABANDONED_MS) return running.answer;
+    const answer = (async () => {
+      const resolution = this.#catalog?.resolveSource?.(contentId.split(':')[0], contentId);
+      const item = resolution ? await this.#catalog.getItem(resolution, contentId, { contents: false }) : null;
+      const value = item ? this.#displayOf(item) : null;
+      this.#describeCache.set(contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value });
+      return value;
+    })();
+    const entry = { at: this.#clock.now(), answer };
+    this.#lookups.set(contentId, entry);
+    const done = () => { if (this.#lookups.get(contentId) === entry) this.#lookups.delete(contentId); };
+    answer.then(done, done);
+    return answer;
+  }
+
   /** An item's display fields. With no time or no answer, the last ones known (else null). */
   async #describe(contentId, budget) {
     const cached = this.#describeCache.get(contentId);
@@ -1247,12 +1272,7 @@ export class HouseholdMediaMemoryService {
     await this.#acquire();
     try {
       if (this.#expired(budget)) { budget.degraded = true; return lastKnown; }
-      const source = contentId.split(':')[0];
-      const resolution = this.#catalog?.resolveSource?.(source, contentId);
-      const item = resolution ? await this.#withTimeout(this.#catalog.getItem(resolution, contentId), budget) : null;
-      const value = item ? this.#displayOf(item) : null;
-      this.#describeCache.set(contentId, { at: this.#clock.now(), ttl: value ? this.#describeTtlMs : NOT_FOUND_TTL_MS, value });
-      return value;
+      return await this.#withTimeout(this.#lookUp(contentId), budget);
     } catch (error) {
       // Not cached: a timeout or an unreachable server says nothing about the item.
       if (budget) budget.degraded = true;
