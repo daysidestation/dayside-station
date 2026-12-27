@@ -11,12 +11,23 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-/** What answers at a place. Only a valid certificate for the station's name proves anything. */
+/**
+ * What answers at a place. Only a valid certificate for the station's name proves anything, and only the station's own
+ * answer to the health request says that it serves: a sign-in page or a refusal in front of it holds the certificate too.
+ */
 interface StationCheck {
-    /** NONE: another machine or nothing. HERE: the station's certificate, not serving. READY: serving. */
+    /** NONE: another machine, nothing, or something that turns this device away. HERE: the certificate, not serving. READY: serving. */
     enum Answer { NONE, HERE, READY }
 
     Answer at(StationPlace place, int timeoutMs);
+
+    int ANSWER_MAX = 16 * 1024;
+
+    /** The station's own health answer: 200, and its words. */
+    static boolean own(CharSequence said) {
+        String all = said.length() < 40 || said.charAt(said.length() - 1) != '}' ? "" : said.toString();
+        return all.matches("(?s)HTTP/1\\.[01] 200.*") && all.contains("\"ok\":true") && all.contains("\"server\":");
+    }
 
     static StationCheck certificate(String host, SSLSocketFactory tls, ScheduledExecutorService timer) {
         return (place, timeoutMs) -> {
@@ -36,9 +47,11 @@ interface StationCheck {
                     secure.getOutputStream().write(("GET /api/v1/health/live HTTP/1.1\r\nHost: " + host
                             + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                     InputStream in = secure.getInputStream();
-                    StringBuilder status = new StringBuilder();
-                    for (int c; status.length() < 12 && (c = in.read()) >= 0; ) status.append((char) c);
-                    return status.toString().matches("HTTP/1\\.[01] 200") ? Answer.READY : Answer.HERE;
+                    StringBuilder said = new StringBuilder();
+                    for (int c; said.length() < ANSWER_MAX && !own(said) && (c = in.read()) >= 0; ) said.append((char) c);
+                    if (own(said)) return Answer.READY;
+                    // A restart: the proxy's 5xx, or a connection cut off. Anything else was said by something else.
+                    return said.length() < 12 || said.toString().matches("(?s)HTTP/1\\.[01] 5.*") ? Answer.HERE : Answer.NONE;
                 }
             } catch (Exception refused) {
                 return proved ? Answer.HERE : Answer.NONE;

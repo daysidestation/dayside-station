@@ -14,7 +14,7 @@ import androidx.media3.common.Player;
  *   <li>The item itself will not play (a decode or format error, a 404 or 410 for it):
  *       skip to the next item, at most {@link #MAX_SKIPS} in a row, then stop on the
  *       item and say so. One item that plays resets the count.</li>
- *   <li>Home cannot be reached (connection failed or timed out), or answers a 5xx or a 401/403/408/429:
+ *   <li>Home cannot be reached (connection failed or timed out, or a web page came in the item's place, MediaHttp), or answers a 5xx or a 401/403/408/429:
  *       stay on the item at its position, show {@link #LOST} (no answer) or {@link #HOME_REFUSED}
  *       (an HTTP status, so home was reached), and prepare again after
  *       2, 5, 10 and 30 s, then every 30 s while the session lives. The player keeps
@@ -67,6 +67,7 @@ final class PlaybackRecovery {
             case PlaybackException.ERROR_CODE_IO_UNSPECIFIED:
             case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
             case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
+            case PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
                 return true;
             case PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS:
                 return httpStatus < 0 || httpStatus >= 500 || httpStatus == 401 || httpStatus == 403

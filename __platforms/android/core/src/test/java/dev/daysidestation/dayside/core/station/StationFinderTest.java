@@ -33,16 +33,20 @@ public class StationFinderTest {
     @Before public void setUp() { file = new File(dir.getRoot(), "station.json"); }
     @After public void tearDown() { pool.shutdownNow(); }
 
-    private volatile boolean local = true;
+    private volatile boolean local = true, vpn;
+    /** How long the home address takes to answer. */
+    private volatile int slow;
 
     private StationFinder finder() { return finder(false); }
 
     private StationFinder finder(boolean roams) {
         return new StationFinder("station.test", 443, file, (place, ms) -> {
             asked.add(place.toString());
+            if (place.home() && ms < slow) return StationCheck.Answer.NONE;
             return there.getOrDefault(place.toString(), StationCheck.Answer.NONE);
         }, new StationFinder.Network() {
             @Override public boolean local() { return local; }
+            @Override public boolean vpn() { return vpn; }
             @Override public List<StationPlace> announced() { asked.add("mdns"); return announced; }
             @Override public List<String> resolve() throws Exception {
                 asked.add("dns");
@@ -208,6 +212,53 @@ public class StationFinderTest {
         assertEquals("10.0.0.5:443", text(f.find()));
     }
 
+    /** 2026-12-27: the VPN was slow to wake on mobile data, and everything went to a sign-in page outside. */
+    @Test public void awayAnOutsideAddressThatDoesNotServeIsNoWay() {
+        learnHome();
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.HERE);
+        there.remove("10.0.0.5:443");
+        StationFinder f = finder(true);
+        assertNull("a certificate alone is no station outside", f.find());
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        now.addAndGet(10_000);
+        assertEquals("the VPN is up: home again", "10.0.0.5:443", text(f.find()));
+    }
+
+    @Test public void overAVpnHomeIsGivenLongerBeforeItIsGivenUp() {
+        learnHome();
+        vpn = true;
+        slow = 3000;
+        assertEquals("10.0.0.5:443", text(finder(true).find()));
+    }
+
+    @Test public void overAVpnAWorkingOutsideWayIsUsedAtOnceAndLeftForHomeInSeconds() throws Exception {
+        learnHome();
+        vpn = true;
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        there.remove("10.0.0.5:443");
+        StationFinder f = finder(true);
+        assertEquals("203.0.113.9:443", text(f.find()));
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        // A VPN carries no announcement: only the address kept from before finds home.
+        for (int i = 0; i < 100 && !"10.0.0.5:443".equals(text(f.find())); i++) { now.addAndGet(200); Thread.sleep(10); }
+        assertEquals("10.0.0.5:443", text(f.find()));
+    }
+
+    /** A screen that stays at home asks for nothing more than before, and gives nothing more time. */
+    @Test public void aScreenAtHomeStartsAsItDid() {
+        learnHome();
+        vpn = true;
+        asked.clear();
+        assertEquals("10.0.0.5:443", text(finder().find()));
+        assertEquals(Collections.singletonList("10.0.0.5:443"), asked);
+        slow = 3000;
+        asked.clear();
+        assertNull(finder().find());
+        assertEquals("the saved address once", 1, Collections.frequency(asked, "10.0.0.5:443"));
+    }
+
     private void learnHome() {
         dns = Collections.singletonList("10.0.0.5");
         there.put("10.0.0.5:443", StationCheck.Answer.READY);
@@ -218,6 +269,8 @@ public class StationFinderTest {
     @Test public void aMobileCarriersLinkIsNotAHomeNetwork() {
         for (String yes : new String[] { "rmnet_data0", "v4-rmnet_data2", "ccmni1" }) assertTrue(yes, StationRoute.mobile(yes));
         for (String no : new String[] { "wlan0", "eth0", "tun0", "swlan0" }) assertFalse(no, StationRoute.mobile(no));
+        for (String yes : new String[] { "tun0", "wg0", "ppp0" }) assertTrue(yes, StationRoute.tunnel(yes));
+        for (String no : new String[] { "wlan0", "rmnet_data0", "eth0" }) assertFalse(no, StationRoute.tunnel(no));
     }
 
     @Test public void readsTheAnnouncementAndRefusesNonsense() {

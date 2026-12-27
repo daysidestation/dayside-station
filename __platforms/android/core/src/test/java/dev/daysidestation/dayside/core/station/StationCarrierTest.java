@@ -37,6 +37,7 @@ public class StationCarrierTest {
     private SSLContext tls;
     private SSLServerSocket station;
     private volatile String status = "200 OK";
+    private volatile String body = "{\"ok\":true,\"server\":\"main\",\"uptime\":3}";
 
     @Before public void setUp() throws Exception {
         File store = new File(dir.getRoot(), "station.p12");
@@ -64,7 +65,7 @@ public class StationCarrierTest {
                     try (Socket c = client) {
                         StringBuilder head = new StringBuilder();
                         for (int b; head.indexOf("\r\n\r\n") < 0 && (b = c.getInputStream().read()) >= 0; ) head.append((char) b);
-                        c.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi").getBytes());
+                        c.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes());
                     } catch (Exception refused) { }
                 });
             } catch (Exception closed) { }
@@ -87,6 +88,18 @@ public class StationCarrierTest {
                 StationCheck.certificate("station.test", (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault(), timer).at(place(), 3000));
         status = "503 Restarting";
         assertEquals(StationCheck.Answer.HERE, StationCheck.certificate("station.test", tls.getSocketFactory(), timer).at(place(), 3000));
+    }
+
+    /** What stands in front of the station away from home holds its certificate, and is not it. */
+    @Test public void aSignInPageOrARefusalIsNotTheStation() {
+        StationCheck check = StationCheck.certificate("station.test", tls.getSocketFactory(), timer);
+        body = "<!DOCTYPE html><html><title>Sign in</title></html>";
+        for (String answer : new String[] { "200 OK", "302 Found\r\nLocation: https://sign-in.test/", "401 Unauthorized", "403 Forbidden", "404 Not Found" }) {
+            status = answer;
+            assertEquals(answer, StationCheck.Answer.NONE, check.at(place(), 3000));
+        }
+        status = "502 Bad Gateway";
+        assertEquals("its proxy, while it restarts", StationCheck.Answer.HERE, check.at(place(), 3000));
     }
 
     @Test(timeout = 10_000) public void aMachineThatNeverAnswersIsGivenUpInTime() throws Exception {
@@ -120,7 +133,7 @@ public class StationCarrierTest {
             assertTrue(ask(s, "CONNECT station.test:443 HTTP/1.1\r\nHost: station.test:443").startsWith("HTTP/1.1 200"));
             try (SSLSocket secure = (SSLSocket) tls.getSocketFactory().createSocket(s, "station.test", 443, true)) {
                 secure.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".getBytes());
-                assertTrue(new String(secure.getInputStream().readAllBytes()).endsWith("hi"));
+                assertTrue(new String(secure.getInputStream().readAllBytes()).endsWith("}"));
             }
         }
     }

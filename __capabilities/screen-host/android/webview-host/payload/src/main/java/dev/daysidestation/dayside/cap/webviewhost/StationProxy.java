@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 /**
  * Points the WebView at the app's own way to the station (StationRoute). Only the station's name
  * goes through it; every other address is reached as before, and so is the station when the
- * carrier is gone. Main thread only.
+ * carrier is gone, except on a device that leaves home (StationRoute). Main thread only.
  */
 final class StationProxy {
     /** A page is not kept waiting longer than this for the WebView to take the setting. */
@@ -40,8 +40,9 @@ final class StationProxy {
                         || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)) {
                     throw new UnsupportedOperationException("this WebView cannot send one address through a proxy");
                 }
-                ProxyController.getInstance().setProxyOverride(new ProxyConfig.Builder()
-                        .addProxyRule("http://127.0.0.1:" + way[1]).addDirect()
+                ProxyConfig.Builder rules = new ProxyConfig.Builder().addProxyRule("http://127.0.0.1:" + way[1]);
+                if (!StationRoute.leavesHome()) rules.addDirect();
+                ProxyController.getInstance().setProxyOverride(rules
                         .addBypassRule(way[0]).setReverseBypassEnabled(true).build(), ui::post, once);
             }
             applied = wanted;

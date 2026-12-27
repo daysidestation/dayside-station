@@ -22,6 +22,10 @@ A phone or tablet that leaves home sets `station.roams: true` as well, which cha
 - Step 4 never runs, so a stranger's network is not searched. On mobile data only DNS is asked.
 - DNS is asked at the same time as the saved address, before the announcement, so another network costs little waiting.
 - A way that works from outside is kept while it works. On Wi-Fi the way home is still looked for every ten minutes.
+- An address outside must serve. One that holds the certificate and turns the phone away is not used, and the app's
+  requests and page never go straight to it: a request waits for the way home, or fails as with no connection.
+- With a VPN up, the home address gets up to six seconds more when the first try fails, because a VPN has to wake. While
+  an outside address is in use, home is tried again every ten seconds beside it.
 - If nothing answers, requests fail at once for ten seconds, or until the network changes.
 
 ## What counts as the station
@@ -31,6 +35,9 @@ Anything on the network can claim to be the station, so an address is only a hin
 1. It holds a valid certificate for the station's name. Otherwise it is refused.
 2. `GET /api/v1/health/live` answers 200. A place with the right certificate and no such answer, as during a restart, is
    used only when no better one is found.
+
+On Android the health answer must be the station's own JSON, and only a 5xx or a connection cut off counts as a restart. A
+sign-in page, a redirect, a 401 or a 403 comes from something in front of the station, so that address is refused.
 
 The browser or program then makes its own HTTPS connection and checks the certificate again. The page sees the same name
 whichever address and port were used, so its sign-in and saved settings stay.

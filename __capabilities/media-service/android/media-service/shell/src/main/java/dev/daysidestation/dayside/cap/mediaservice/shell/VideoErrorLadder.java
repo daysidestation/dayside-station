@@ -155,6 +155,7 @@ final class VideoErrorLadder {
             case PlaybackException.ERROR_CODE_IO_UNSPECIFIED:
             case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
             case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
+            case PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW:
                 return true;
             default:
