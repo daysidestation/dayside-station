@@ -1,10 +1,11 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import '@mantine/core/styles.css'
 import { ActionIcon, Avatar, Button, Group, Menu, NativeSelect } from '@mantine/core'
 import { IconCashBanknote } from '@tabler/icons-react'
 import moment from 'moment'
 import useDocumentTitle from '@/hooks/useDocumentTitle.js'
+import { useRouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx'
 import { getUser } from '@/lib/auth.js'
 import { AccessSessionContext, scopedSessionKey } from '@/modules/Auth/useAccessSession.js'
 import { PACKS } from '@/lib/theme/packs.mjs'
@@ -49,20 +50,16 @@ export default function FinanceApp() {
 
 // Hold the editor on Back until its owner decides whether to leave.
 function useDashboardRoute(layout) {
-  const next = useLocation()
+  const location = useLocation()
   const navigate = useNavigate()
-  const action = useNavigationType()
   const [dirty, setDirty] = useState(false)
-  const previous = useRef(next)
-  const leaving = dirty && next.key !== previous.current.key
-  const location = leaving ? previous.current : next
+  const { leaving, stay } = useRouteLeaveGuard(!!dirty)
   const params = new URLSearchParams(location.search)
   const settings = params.get('settings') === '1'
   const origin = useRef(null)
   const requested = origin.current?.key === location.key ? origin.current.id : params.get('tab')
   const tab = layout.tabs.find(item => item.id === requested) ?? layout.tabs.find(item => item.id === layout.home)
   useLayoutEffect(() => {
-    previous.current = location
     if (settings) origin.current = location.state?.financeOrigin
   }, [location, settings])
   useEffect(() => {
@@ -85,11 +82,6 @@ function useDashboardRoute(layout) {
     })
   }
   const done = () => location.state?.financeOrigin ? navigate(-1) : navigate(destination(tab.id), { replace: true })
-  const stay = () => {
-    if (action === 'PUSH') navigate(-1)
-    else if (action === 'POP' && location.state?.financeOrigin?.key === next.key) navigate(1)
-    else navigate(location, { replace: true, state: location.state })
-  }
   const guard = <Sheet open={!!leaving && dirty !== 'saving'} title="Discard dashboard changes?" onClose={stay}>
     <Group>
       <Button onClick={stay}>Stay</Button>

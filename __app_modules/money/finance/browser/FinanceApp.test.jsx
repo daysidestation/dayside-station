@@ -1,8 +1,9 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js'
+import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx'
 import { DaysideAPI } from '@/lib/api.mjs'
 import { defaultLayout } from './dashboard/defaultLayout.js'
 import FinanceApp from './FinanceApp.jsx'
@@ -31,7 +32,9 @@ function Page({ owner }) {
   </AccessSessionContext.Provider>
 }
 const page = (owner = 'bob', path = '/budget') =>
-  <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={[path]}><Page owner={owner} /></MemoryRouter>
+  <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={[path]}>
+    <RouteLeaveGuard><Page owner={owner} /></RouteLeaveGuard>
+  </MemoryRouter>
 
 beforeEach(() => {
   data = years(2026)
@@ -95,6 +98,43 @@ it.each(['/budget', '/finances'])('preserves %s and returns to the originating t
   await act(async () => navigate(-1))
   expect(screen.getByText('Second').closest('[aria-current="page"]')).toBeTruthy()
   expect(new URLSearchParams(location.search).get('keep')).toBe('yes')
+})
+
+it('keeps a direct Settings draft after Return and Stay, then allows discard', async () => {
+  render(page('bob', '/finances?settings=1&keep=yes'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Second' }))
+  click('Make Home')
+  click('Return to dashboard')
+  click('Stay')
+  expect(screen.queryByText('Discard dashboard changes?')).toBeNull()
+  expect(button('Save')).toBeEnabled()
+  expect(location.search).toBe('?settings=1&keep=yes')
+  click('Return to dashboard')
+  click('Discard')
+  expect(screen.getByText('cashFlow2026-01-01')).toBeVisible()
+  expect(location.search).toContain('keep=yes')
+})
+
+it('holds the editor on Back to another app until the user discards', async () => {
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    initialEntries={['/home', '/finances?settings=1']}>
+    <RouteLeaveGuard>
+      <Routes>
+        <Route path="/home" element={<p>Other app</p>} />
+        <Route path="/finances" element={<Page owner="bob" />} />
+      </Routes>
+    </RouteLeaveGuard>
+  </MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Second' }))
+  click('Make Home')
+  await act(async () => navigate(-1))
+  expect(screen.queryByText('Other app')).toBeNull()
+  click('Stay')
+  expect(button('Save')).toBeEnabled()
+  expect(screen.queryByText('Discard dashboard changes?')).toBeNull()
+  await act(async () => navigate(-1))
+  click('Discard')
+  expect(screen.getByText('Other app')).toBeVisible()
 })
 
 it('guards a dirty draft and preserves it on conflict until confirmed reload', async () => {

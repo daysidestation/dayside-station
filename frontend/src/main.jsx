@@ -15,6 +15,7 @@ import PhoneServiceAuth from './modules/Auth/PhoneServiceAuth.jsx';
 import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect } from './routeRedirects.jsx';
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
+import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
 import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
@@ -230,6 +231,7 @@ function BrowserAppViewport() {
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
   {pairing ? <React.Suspense fallback={null}><PairPage /></React.Suspense> : <BrowserRouter>
+    <RouteLeaveGuard>
     <SetupCheck fallback={<RouteBootSurface />}>
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
@@ -308,6 +310,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       </React.Suspense>
       <DemoDevices />
     </SetupCheck>
+    </RouteLeaveGuard>
   </BrowserRouter>}
   </MantineProvider>,
 );
