@@ -15,6 +15,8 @@ import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import { getActionBus } from '@/lib/input/ActionBus.js';
+import { describePads } from '@/lib/input/standardPads.js';
+import { describedPads } from '../../../../../games/emulator/browser/remoteKeys.mjs';
 import { useOptionalIdentity } from '../../identity/useIdentity.js';
 import { useFitnessBluetoothState } from '../../context/FitnessBluetoothContext.jsx';
 import UnlockPrompt from '../../player/overlays/UnlockPrompt.jsx';
@@ -107,6 +109,8 @@ export function RemoteButtonsHost({ children, kiosk = isKioskEnv() }) {
     DaysideAPI('api/v1/emulator/library').then((lib) => {
       if (cancelled) return;
       controllersRef.current = Array.isArray(lib?.input?.controllers) ? lib.input.controllers : [];
+      // Every screen here reads its pads by what input.yml says of them.
+      describePads(describedPads(controllersRef.current));
       logger().info('fitness.remote-buttons.inventory-loaded', { controllers: controllersRef.current.length });
     }).catch((err) => logger().warn('fitness.remote-buttons.inventory-failed', { error: err?.message }));
     return () => { cancelled = true; };

@@ -443,6 +443,25 @@ describe('EmulatorEngine claimGamepads', () => {
     expect(engine.claimGamepads()).toBe(0);
   });
 
+  it('binds each pad on the port it plays, and one that wakes during the game as it comes', async () => {
+    const instance = withPads([{ id: 'plain', index: 0 }], ['', '', '', '']);
+    instance.controls = { 0: { 3: { value: 13, value2: 'START' } }, 1: { 3: { value: '', value2: 'START' } } };
+    instance.gamepad.listeners = { connected: () => { instance.gamepadSelection[1] = 'special_1'; } };
+    const win = makeFakeWin();
+    const pads = [{ id: 'plain', index: 0, mapping: 'standard' }, null];
+    win.navigator = { getGamepads: () => pads };
+    const bindPad = vi.fn((pad, port) => { port[3].value2 = pad.id === 'special' ? 'RIGHT_STICK' : 'START'; });
+    const engine = createEmulatorEngine({ load: async () => instance, win });
+    await engine.boot({ mount: '#m', romUrl: 'r', pathtodata: 'd/', bindPad });
+    engine.claimGamepads();
+    engine.claimGamepads();
+    expect(bindPad).toHaveBeenLastCalledWith(pads[0], instance.controls[0]);
+    pads[1] = { id: 'special', index: 1, mapping: '' };
+    instance.gamepad.listeners.connected({ gamepadIndex: 1 });
+    expect(instance.controls[0][3]).toEqual({ value: 13, value2: 'START' });
+    expect(instance.controls[1][3].value2).toBe('RIGHT_STICK');
+  });
+
   it('returns 0 before boot (no instance yet)', () => {
     const engine = createEmulatorEngine({ load: async () => makeFakeInstance(), win: makeFakeWin() });
     expect(engine.claimGamepads()).toBe(0);

@@ -5,6 +5,7 @@ import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import LoginScreen from "../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
 import GamePlayer from "./GamePlayer.jsx";
 import { standaloneGameHost, deviceIdFromLocation, fleetRequestDevice } from "./gameHost.js";
+import { standardPads } from "../../../../../frontend/src/lib/input/standardPads.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import "./StandaloneGamePage.scss";
 
@@ -59,7 +60,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
     if (!inputEnabled || !game || viewer?.admitted === false) return undefined;
     let held = true; // ignore a button still down from leaving the last game
     const id = setInterval(() => {
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+      const pads = standardPads().filter(Boolean);
       const pressed = pads.some((p) => p.buttons?.[0]?.pressed || p.buttons?.[9]?.pressed);
       if (pressed && !held) { clearInterval(id); start(); }
       held = pressed;

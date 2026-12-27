@@ -52,13 +52,12 @@ describe('normalizeKeyName', () => {
 
 describe('buildEjsControls', () => {
   it('binds gamepad buttons for players 2-4, with the keyboard on player 1 only', () => {
-    const controls = buildEjsControls(seedKeyboard, { up: 'LEFT_STICK_Y:-1' });
+    const controls = buildEjsControls(seedKeyboard);
     expect(Object.keys(controls).sort()).toEqual(['0', '1', '2', '3']);
     for (const player of [1, 2, 3]) {
       for (const index of Object.keys(GAMEPAD_DEFAULT)) {
         expect(controls[player][index]).toEqual({ value: '', value2: controls[0][index].value2 });
       }
-      expect(controls[player][4].value2).toBe('LEFT_STICK_Y:-1');
     }
   });
 

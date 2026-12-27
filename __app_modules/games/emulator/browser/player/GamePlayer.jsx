@@ -7,6 +7,8 @@ import { EmulatorConsole } from "../EmulatorConsole.jsx";
 import { PlayerPanel } from "../ui/PlayerPanel.jsx";
 import { EmulatorToasts } from "../ui/EmulatorToasts.jsx";
 import { buildEjsControls } from "../input/buildEjsControls.js";
+import { describedPads, padBinder } from "../input/padDescriptions.js";
+import { describePads } from "../../../../../frontend/src/lib/input/standardPads.js";
 import { createSaveClient } from "../core/saveClient.js";
 import { supportsSave, freshLaunch, loadLaunch } from "../core/launchModel.js";
 import { loadEmulatorShaders } from "../shaders/emulatorShaders.js";
@@ -22,25 +24,6 @@ const DEFAULT_IDLE_RELOCK_MINUTES = 10;
 // ROM URLs in the library carry tickets that last a week; a kiosk can sit on
 // one library for longer, so it is re-read while the arcade grid is showing.
 const LIBRARY_REFRESH_MS = 6 * 60 * 60 * 1000;
-
-/**
- * Resolve the per-controller gamepad value2 override (special mappings live in
- * input.yml under each controller). Prefer a controller whose `match` regex hits
- * a connected pad; else the first controller defining an override.
- */
-function resolveControllerGamepad(controllers) {
-  const list = Array.isArray(controllers) ? controllers : [];
-  const pads = (typeof navigator !== 'undefined' && navigator.getGamepads)
-    ? Array.from(navigator.getGamepads()).filter(Boolean)
-    : [];
-  for (const c of list) {
-    if (!c?.gamepad) continue;
-    let re = null;
-    try { re = c.match ? new RegExp(c.match, 'i') : null; } catch { re = null; }
-    if (re && pads.some((p) => re.test(p.id))) return c.gamepad;
-  }
-  return list.find((c) => c?.gamepad)?.gamepad || {};
-}
 
 // The host's Bluetooth hook runs here, in the console's own wrapper, so a
 // running Bluetooth search re-renders the console and not the whole player.
@@ -122,6 +105,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   const autosaveSeconds = Number.isFinite(Number(settings.autosaveSeconds)) ? Number(settings.autosaveSeconds) : DEFAULT_AUTOSAVE_SECONDS;
   const idleRelockMinutes = Number.isFinite(Number(settings.idleRelockMinutes)) ? Number(settings.idleRelockMinutes) : DEFAULT_IDLE_RELOCK_MINUTES;
   const adminGate = settings.adminGate !== false;
+
+  useEffect(() => { if (library?.input?.controllers) describePads(describedPads(library.input.controllers)); }, [library]);
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
   const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
@@ -279,7 +264,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }), [saveClient, saveJournal]);
 
   const buildLaunchContext = useCallback((game, { userId, persist }) => {
-    const controls = buildEjsControls(library?.input?.keyboard || {}, resolveControllerGamepad(library?.input?.controllers));
+    const controls = buildEjsControls(library?.input?.keyboard || {});
     // What the play costs is the host's: Fitness may meter coins, a page with
     // nothing to grant plays free.
     const gate = createGate(game, { userId: userId || null, subscribeBudget });
@@ -287,6 +272,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       pathtodata: ENGINE_PATH,
       core: game.core || library?.systems?.[game.system]?.core || game.system || 'gb',
       controls,
+      // Each pad's own bindings, set on the port of the player it is, whenever it comes.
+      bindPad: padBinder(library?.input?.controllers),
       // Our own picture-shader presets, registered with EmulatorJS at boot so a
       // manifest's presentation.ejs_shader can name one (the Game Boys' Harlequin
       // dot matrix). EmulatorJS's built-ins stay available alongside.

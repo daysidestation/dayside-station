@@ -165,6 +165,7 @@ export function createEmulatorSession({
       pathtodata: engineConfig.pathtodata,
       core: ejsCore,
       controls: engineConfig.controls,
+      bindPad: engineConfig.bindPad,
       checkpointProvenance: engineConfig.checkpointProvenance,
       // Hand EJS the user's persisted volume so the value it re-asserts during
       // its own start chain is already correct (see loadEmulatorJS EJS_volume).
