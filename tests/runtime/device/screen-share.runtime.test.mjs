@@ -76,6 +76,12 @@ test.beforeEach(async () => {
   refuseWake = false
   opened = []
   context = await browser.newContext({ viewport: { width: 460, height: 620 } })
+  // The two ends find each other in the house: no outside server is ever named to the browser.
+  await context.addInitScript(() => {
+    const Real = window.RTCPeerConnection
+    window.outside = []
+    window.RTCPeerConnection = class extends Real { constructor(config) { super(config); window.outside.push(...(config?.iceServers ?? [])) } }
+  })
   const device = { getState: async () => ({ power: { state: 'on' } }) }
   lease = new CallLeaseService({
     deviceService: { get: id => (id === 'den-tv' ? device : null) },
@@ -109,6 +115,7 @@ test('the shared picture plays on the screen, and Stop gives the screen back', a
   const page = await share()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   const [tv] = opened
+  for (const end of [page, tv]) expect(await end.evaluate(() => window.outside)).toEqual([])
   await expect.poll(async () => (await picture(tv))?.w, { timeout: 15000 }).toBeGreaterThan(0)
   const before = (await picture(tv)).t
   await expect.poll(async () => (await picture(tv)).t).toBeGreaterThan(before)

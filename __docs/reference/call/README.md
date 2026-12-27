@@ -3,7 +3,7 @@
 Home Line is an unauthenticated, one-to-one LAN WebRTC call between `/call` and
 the TV `videocall` screen. Media remains peer-to-peer. The backend controls an
 in-memory call lease, device wake/recovery, signaling authorization, and safe
-restoration. There is no TURN service, group calling, recording, or durable
+restoration. No STUN or other outside server is asked anything. There is no TURN service, group calling, recording, or durable
 call-history store.
 
 ## Call authority

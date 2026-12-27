@@ -7,9 +7,9 @@ function logger() {
   return _logger;
 }
 
-const STUN_CONFIG = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-};
+// Both ends are on the house network, so they find each other there. No outside
+// server is asked for anything: a STUN lookup would tell one the house's address.
+const LOCAL_ONLY = { iceServers: [] };
 
 export const useWebRTCPeer = (localStream) => {
   const pcRef = useRef(null);
@@ -25,7 +25,7 @@ export const useWebRTCPeer = (localStream) => {
       pcRef.current.close();
     }
 
-    const pc = new RTCPeerConnection(STUN_CONFIG);
+    const pc = new RTCPeerConnection(LOCAL_ONLY);
     pcRef.current = pc;
 
     if (localStream) {
