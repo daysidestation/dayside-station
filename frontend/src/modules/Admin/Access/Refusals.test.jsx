@@ -144,12 +144,21 @@ it('names what makes a period’s counts low, and shows “?” for a figure the
   expect(notChecked.getByText(/Stretches with no summary:/).textContent).toMatch(/ to /);
 });
 
+it('separates the successful requests in Warn from live checks that can still refuse', () => {
+  home();
+  expect(block().textContent).toMatch(/requests that passed .*would refuse/i);
+  const gaps = screen.getByRole('region', { name: 'Not covered' });
+  expect(gaps.textContent).toMatch(/live connections.*warnings only.*checks .*some messages/i);
+  expect(document.body.textContent).not.toMatch(/nothing (?:is|was) refused/i);
+});
+
 it('says in Off that warnings are not being produced', () => {
   const off = { [MODEL]: { ...fixtureModel, mode: 'off', liveState: 'open' } };
   home({ ...off, [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, gaps: [] } }) });
-  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is checked\.\s+Switch to Warn on the Overview/);
+  expect(within(block()).getByRole('status').textContent).toMatch(/Off.*policy warnings.*existing checks still apply\.\s+Switch to Warn on the Overview/i);
   expect(within(screen.getByRole('region', { name: 'Not covered' })).queryByText('Stretches with no summary')).toBeNull();
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
+  expect(screen.getByRole('region', { name: 'Not covered' }).textContent).toMatch(/live connections.*checks .*some messages/i);
   cleanup();
   // What was logged before the switch is still there to read, and is said to be from before.
   home(off);

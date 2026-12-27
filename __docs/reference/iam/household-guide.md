@@ -2,7 +2,9 @@
 
 For the household administrator. Open **Admin → Access**.
 
-The page opens on the Overview: the mode, a search, a count for each kind of thing, what Enforce would refuse, and what is not checked. Changes can be published while the mode is **Warn**. In **Off** the editors are shown switched off, with the reason.
+The Overview shows the access mode, what needs attention, recent changes and counts for the household.
+
+**Warn** logs what the saved policy would refuse. Existing checks still decide access. A phone can still need a valid sign-in or pairing. Publishing a policy change in Warn changes future warnings. In **Off** the editors are disabled and policy warnings stop.
 
 ## See who can use something
 
@@ -48,9 +50,9 @@ On the person's page, remove the role, or choose **Leave group** where a group g
 
 ## See what Enforce would refuse
 
-On the Overview, **What Enforce would refuse** lists, for the last 24 hours, 3 days or 7 days, each caller and each route with a request that works today and would be refused. A person's page shows the same for that person. After giving a missing role in Warn, that person's warning stops within a minute. Earlier warnings stay in the period with the time they were last seen.
+Open **Warnings → What Enforce would refuse** to see requests that passed existing checks but would fail under the saved policy. Choose the last 24 hours, 3 days or 7 days. A person's page shows their own warnings. After you give someone a missing role, earlier warnings remain visible for the selected period.
 
-**Not checked** lists what warnings cannot speak for. Read it before trusting a quiet list.
+For a request that actually failed, look under **Warnings → Not covered → Already refused by a route**. This counts observed HTTP responses of 400 or higher, including errors unrelated to access. A failed connection may never reach the station. A quiet warning log alone cannot tell you why a phone could not play something.
 
 ## After an update adds a feature
 
