@@ -8,7 +8,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 
 const routes = ['GET /device', 'GET /device/config', 'GET /device/playing', 'GET /device/activities', 'GET /device/self/input', 'GET /device/:deviceId',
-  'GET /device/:deviceId/session', 'GET /device/:deviceId/pair', 'POST /device/:deviceId/input', 'POST /device/:deviceId/reading', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
+  'GET /device/:deviceId/activities', 'GET /device/:deviceId/session', 'GET /device/:deviceId/pair', 'POST /device/:deviceId/input', 'POST /device/:deviceId/reading', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
   'GET /device/:deviceId/load', 'POST /device/:deviceId/load', 'GET /device/:deviceId/off', 'GET /device/:deviceId/volume/:level', 'GET /device/:deviceId/mix',
   'PUT /device/:deviceId/mix', 'GET /device/:deviceId/keeps', 'POST /device/:deviceId/keeps', 'POST /device/:deviceId/keep', 'POST /device/:deviceId/presence',
   'POST /device/:deviceId/activities', 'POST /device/:deviceId/excursion', 'POST /device/:deviceId/commands', 'POST /device/:deviceId/unreviewed'];
@@ -44,7 +44,7 @@ beforeEach(async () => {
       for (const row of routes) {
         const [method, path] = row.split(' ');
         server[method.toLowerCase()]('/api/v1' + path, async (req, res) => {
-          ran(row);
+          ran(row, (await req.activityAccess?.('tv'))?.canControl?.('any'));
           res.json({ tv: !!(await req.activityAccess?.('tv'))?.canView, other: !!(await req.activityAccess?.('other'))?.canView });
         });
       }
@@ -81,6 +81,13 @@ it('separates looking from controlling, and gives nothing without a role', async
   person = null;
   await call('get', '/tv/session').expect(401);
   expect(ran).toHaveBeenCalledTimes(1);
+});
+
+it('names what may be done to a screen only to a person who may do it', async () => {
+  const ask = async () => { ran.mockClear(); await call('get', '/tv/activities').expect(200); return ran.mock.calls[0][1]; };
+  expect(await ask()).toBe(true);
+  allowed = ['device.read'];
+  expect(await ask()).toBe(false);
 });
 
 it('never lets a person speak for a device', async () => {

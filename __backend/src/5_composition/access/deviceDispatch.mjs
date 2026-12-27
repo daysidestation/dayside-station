@@ -91,6 +91,15 @@ export function permitsDevice({ ctx, resource }) {
 const deviceType = binding => binding === 'directory' ? 'fleet'
   : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
 
+/**
+ * Whether this reader could send that device a command now: the question the command routes ask. The activity list
+ * names actions only to somebody they would work for.
+ */
+async function mayControl(accessService, ctx, target) {
+  if (target.type !== 'device') return false;
+  try { return (await accessService.authorize(ctx, 'device.write', target)).effect === 'allow'; } catch { return false; }
+}
+
 /** A person using a screen or speaker from their own browser. */
 async function authorizeRemote({ runtime, primary, req, res, next, invoke, preview, rule }) {
   const { deviceBinding: binding, action, policy } = rule;
@@ -127,9 +136,10 @@ async function authorizeRemote({ runtime, primary, req, res, next, invoke, previ
       req.activityAccess = async deviceId => {
         if (!revalidate() || (deviceId !== undefined && !req.activityRollout?.canPublish(primary, deviceId))) return null;
         try {
-          const data = await accessService.resolveDataContext(ctx, action,
-            deviceId ? { type: 'device', id: deviceId, householdId: primary } : resource, action + '.response', revalidate);
-          return { policyRevision: data.policyRevision, fullQueue: true,
+          const wanted = deviceId ? { type: 'device', id: deviceId, householdId: primary } : resource;
+          const data = await accessService.resolveDataContext(ctx, action, wanted, action + '.response', revalidate);
+          const control = await mayControl(accessService, ctx, wanted);
+          return { policyRevision: data.policyRevision, fullQueue: true, canControl: () => control,
             canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
         } catch { return null; }
       };
@@ -356,10 +366,11 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
           const proof = await verifyWorkload(action,target);
           if (proof?.kind !== 'device' || proof.householdId !== primary || proof.credentialId !== principal.credentialId || proof.version !== principal.version
             || proof.id !== principal.id || proof.bindingRevision !== principal.bindingRevision) return null;
-          const data = await runtime.accessService.resolveDataContext({...ctx,credentialGrants:proof.grants},
-            action,target,action+'.response',revalidate);
+          const caller = {...ctx,credentialGrants:proof.grants};
+          const data = await runtime.accessService.resolveDataContext(caller,action,target,action+'.response',revalidate);
+          const control = await mayControl(runtime.accessService,caller,target);
           // device.read already covers the whole legacy session queue.
-          return {policyRevision:data.policyRevision,fullQueue:true,canView:(_entry,definition) => definition.privacy === 'household',canViewItem:() => true};
+          return {policyRevision:data.policyRevision,fullQueue:true,canControl:() => control,canView:(_entry,definition) => definition.privacy === 'household',canViewItem:() => true};
         } catch { return null; }
       };
     }
