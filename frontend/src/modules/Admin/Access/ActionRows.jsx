@@ -180,8 +180,9 @@ function UseList({ entries, navigation, map, heading, secondary }) {
 
 function Uses({ row, map, navigation }) {
   const { catalog } = map;
-  const uses = catalog.uses.get(row.id);
-  const reverse = catalog.alsoNeededFor.get(row.id);
+  const matches = map.filtered.matchingUses;
+  const uses = catalog.uses.get(row.id).filter(entry => matches.has(entry));
+  const reverse = catalog.alsoNeededFor.get(row.id).filter(entry => matches.has(entry));
   const pages = uses.filter(entry => entry.channel === 'spa');
   return <div>
     {channels.map(channel => {

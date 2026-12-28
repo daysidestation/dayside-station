@@ -56,10 +56,13 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
   const exactOperation = byOperation.has(exact);
   const channel = API_TYPES.find(entry => entry.type === type)?.channel ?? 'http';
   const labels = new Map(catalog.groups.map(group => [group.id, group.label]));
+  const matchesPermission = row => row && hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group),
+    ...(row.effects ?? []), row.sensitive ? 'sensitive' : '');
   const actions = [];
   const pages = [];
   const operations = [];
   const matchingActions = new Set();
+  const matchingUses = new Set();
 
   for (const row of catalog.operations) {
     const page = row.channel === 'spa';
@@ -72,10 +75,20 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
     if (scope && primary?.id !== scope && !additional.includes(scope)) continue;
     if (!inBranch(row, at, false) && !(mode === 'all' && primary && inBranch(primary, at, true))) continue;
     if (exactOperation && row.id !== exact) continue;
-    if (exactPermission && mode === 'all') continue;
+    if (exactPermission && mode === 'all') {
+      if (primary?.id === exact || additional.includes(exact)) matchingUses.add(row);
+      continue;
+    }
     if (!hasWords(words, row.id, row.name, row.label, row.operation, httpRequest(row)?.path,
-      row.area, labels.get(row.group), primary?.id, primary?.label, ...additional)) continue;
+      row.area, labels.get(row.group), primary?.id, primary?.label, ...additional)) {
+      // A permission-only match can still expose its eligible uses. Keep
+      // those links out of the result list and preserve the exact-ID test.
+      if (mode === 'all' && primary && (matchesPermission(primary)
+        || additional.some(id => matchesPermission(byPermission.get(id))))) matchingUses.add(row);
+      continue;
+    }
 
+    if (primary) matchingUses.add(row);
     if (page) {
       if (mode === 'pages' || words.length || show || scope) pages.push(row);
     } else if (mode === 'apis' || !primary) {
@@ -95,11 +108,10 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
       if (!inBranch(row, at, true)) continue;
       if (exactOperation || show || (scope && row.id !== scope)) continue;
       if (extra && !(row.extra > 0 || row.conditionalExtra > 0 || uses.get(row.id).some(entry => needs(entry).length))) continue;
-      if (hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group),
-        ...(row.effects ?? []), row.sensitive ? 'sensitive' : '')) actions.push(row);
+      if (matchesPermission(row)) actions.push(row);
     }
   }
-  return { actions, pages, operations };
+  return { actions, pages, operations, matchingUses };
 }
 
 const statuses = ['covered', 'not_covered', 'depends', 'unknown'];

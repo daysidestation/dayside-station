@@ -639,6 +639,59 @@ it.each([[900, 'dark'], [1440, 'light']])('opens a named action and its exact va
   } finally { await page.close(); }
 }, 60000);
 
+it('keeps visible keyboard focus and the exact API through a desktop to phone resize and Back', async () => {
+  const page = await openCatalog('/apis?q=media.queue', 900);
+  try {
+    const first = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    const second = page.getByRole('link', { name: 'POST media.queue.post', exact: true });
+    const path = '/api/v1/media/queue';
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expectEntry(page, 'media.queue.get', path, 'GET');
+    await page.keyboard.press('Tab');
+    expect(await second.evaluate(el => document.activeElement === el)).toBe(true);
+    await page.keyboard.press('Enter');
+    const entry = await expectEntry(page, 'media.queue.post', path, 'POST');
+    expect(await second.getAttribute('aria-current')).toBe('page');
+    expect(await second.evaluate(el => document.activeElement === el)).toBe(true);
+    const checkFocus = async control => {
+      const bounds = await control.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const main = el.closest('.ds-chrome__main').getBoundingClientRect();
+        const edge = Math.max(...['.access-bar', '.access-map__mode', '.access-map__heading', '.access-map__controls']
+          .map(selector => document.querySelector(selector))
+          .filter(node => node && getComputedStyle(node).position === 'sticky')
+          .map(node => node.getBoundingClientRect().bottom));
+        return { focused: document.activeElement === el, visible: el.matches(':focus-visible'),
+          above: edge - box.top, below: box.bottom - Math.min(innerHeight, main.bottom),
+          hit: el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) };
+      });
+      expect(bounds, JSON.stringify(bounds)).toMatchObject({ focused: true, visible: true, hit: true });
+      expect(bounds.above).toBeLessThanOrEqual(1);
+      expect(bounds.below).toBeLessThanOrEqual(1);
+    };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('navigation', { name: 'Groups' }).waitFor({ state: 'detached' });
+    await expectEntry(page, 'media.queue.post', path, 'POST');
+    const back = entry.getByRole('link', { name: 'Back to the list', exact: true });
+    await checkFocus(back);
+    await page.goBack();
+    await expectEntry(page, 'media.queue.get', path, 'GET');
+    await checkFocus(back);
+    await page.goBack();
+    await first.waitFor();
+    expect(await entry.count()).toBe(0);
+    expect(await page.getByRole('searchbox', { name: /Find an action/ }).inputValue()).toBe('media.queue');
+    await checkFocus(first);
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    await search.focus();
+    await page.setViewportSize({ width: 900, height: 844 });
+    await page.getByRole('group', { name: 'Show', exact: true }).waitFor();
+    expect(await search.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await search.inputValue()).toBe('media.queue');
+  } finally { await page.close(); }
+}, 60000);
+
 it('keeps a full-width API detail and Back on a phone', async () => {
   const page = await openCatalog('/operation/media.queue.get', 390);
   try {

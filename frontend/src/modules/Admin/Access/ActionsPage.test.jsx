@@ -217,6 +217,81 @@ it('opens the primary action for an unqualified operation link in All', async ()
   expect(address()).toMatchObject({ mode: 'all', operation: fixture.variant });
 });
 
+it('keeps all uses and the separate requirement on an exact permission search', async () => {
+  await open({ q: 'nfc.tags.map', permission: 'nfc.tags.map', operation: fixture.variant });
+  const parent = within(row('Map a tag').closest('.access-map__item'));
+  expect(parent.getByRole('link', { name: /wide/ })).toHaveAttribute('aria-current', 'page');
+  expect(parent.getByRole('link', { name: /small/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /Required to open 1 page/ })).toBeTruthy();
+  const article = within(parent.getByRole('article'));
+  expect(article.getByRole('heading', { name: 'Also needs' })).toBeTruthy();
+  expect(article.getByRole('link', { name: /See what a tag does/ })).toBeTruthy();
+});
+
+it('opens the selected method under its dotted permission branch in All', async () => {
+  await open({ at: 'services/nfc.tags', operation: 'tags~small' });
+  const action = row('Map a tag');
+  expect(row('Shared services')).toHaveAttribute('aria-expanded', 'true');
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  const parent = within(action.closest('.access-map__item'));
+  const small = parent.getByRole('link', { name: /small/ });
+  expect(small).toHaveAttribute('aria-current', 'page');
+  expect(parent.getByRole('link', { name: /wide/ })).not.toHaveAttribute('aria-current');
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(1);
+  expect(within(parent.getByRole('article')).getByText('tags~small')).toBeTruthy();
+  expect(address()).toMatchObject({ at: 'services/nfc.tags', operation: 'tags~small', mode: 'all' });
+});
+
+it.each(['', 'nfc.tags.map'])('keeps only the exact variant under an All search with permission "%s"', async permission => {
+  await open({ q: 'tags~small', operation: 'tags~small', permission });
+  const action = row('Map a tag');
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  const parent = within(action.closest('.access-map__item'));
+  const small = parent.getByRole('link', { name: /small/ });
+  expect(small).toHaveAttribute('aria-current', 'page');
+  expect(parent.queryByRole('link', { name: /wide/ })).toBeNull();
+  expect(parent.queryByRole('link', { name: /Required to open/ })).toBeNull();
+  expect(parent.getByRole('heading', { name: /^APIs/ }).textContent).toContain('1');
+  expect(within(parent.getByRole('article')).getByText('tags~small')).toBeTruthy();
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(1);
+  fireEvent.click(parent.getByRole('link', { name: 'Back to the list' }));
+  expect(address()).toMatchObject({ mode: 'all', q: 'tags~small', operation: '' });
+  expect(parent.getByRole('link', { name: /small/ })).not.toHaveAttribute('aria-current');
+  expect(parent.queryByRole('link', { name: /wide/ })).toBeNull();
+});
+
+it.each(['', 'nfc.tags.read'])('keeps every primary and secondary use for a permission search "%s"', async q => {
+  await open({ permission: 'nfc.tags.read', q });
+  const parent = within(row('See what a tag does').closest('.access-map__item'));
+  const reverse = parent.getByRole('heading', { name: /Also needed for/i }).closest('section');
+  const uses = [...reverse.querySelectorAll('.access-map__pair > a')];
+  expect(within(reverse).getByRole('link', { name: /Map a tag/ })).toBeTruthy();
+  expect(uses.map(link => link.dataset.focus)).toEqual([fixture.variant, 'tags~small']);
+  expect(parent.getByRole('link', { name: /GET.*tags.read/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /tags list/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /tags.sync/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /tags:updated/ })).toBeTruthy();
+});
+
+it.each(['sensitive', 'execute'])('retains eligible uses when only the permission matches %s', async q => {
+  Object.assign(fixture.tree.permissions[0], { sensitive: true, effects: ['execute'] });
+  await open({ q, permission: 'nfc.tags.map' });
+  const parent = within(row('Map a tag').closest('.access-map__item'));
+  expect(parent.getByRole('link', { name: /wide/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /small/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /Required to open 1 page/ })).toBeTruthy();
+});
+
+it('retains reverse links when the additional permission matches by its display name', async () => {
+  await open({ q: 'See what a tag does', permission: 'nfc.tags.read' });
+  const parent = within(row('See what a tag does').closest('.access-map__item'));
+  const reverse = within(parent.getByRole('heading', { name: 'Also needed for 2' }).closest('section'));
+  expect(reverse.getByRole('link', { name: /wide/ })).toBeTruthy();
+  expect(reverse.getByRole('link', { name: /small/ })).toBeTruthy();
+  expect(reverse.getByRole('link', { name: /Map a tag/ })).toBeTruthy();
+  expect(parent.getByRole('link', { name: /tags list/ })).toBeTruthy();
+});
+
 it('keeps a filtered-out operation separate from the visible API list', async () => {
   fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping',
     action: null, access: 'public', alsoNeeds: [] });

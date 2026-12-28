@@ -36,14 +36,30 @@ function selectionOf(state) {
   return { kind, id, target, invalidTarget: state.invalidTarget };
 }
 
-function useDesktop() {
+function useDesktop(ref) {
   const query = useMemo(() => window.matchMedia?.('(min-width:900px)'), []);
   const [wide, setWide] = useState(query?.matches ?? true);
+  const moving = useRef(null);
   useLayoutEffect(() => {
-    const measure = () => setWide(query.matches);
+    const measure = () => {
+      const active = document.activeElement;
+      // Only the selected method and its compact return link trade places.
+      if (ref.current?.contains(active) && active.matches('.access-map__body [aria-current="page"], .access-map__entry > a')) {
+        moving.current = { active, inputs: inputCount() };
+      }
+      setWide(query.matches);
+    };
     query?.addEventListener?.('change', measure);
     return () => query?.removeEventListener?.('change', measure);
-  }, [query]);
+  }, [query, ref]);
+  useLayoutEffect(() => {
+    const previous = moving.current;
+    moving.current = null;
+    if (!previous || previous.active.isConnected || previous.inputs !== inputCount() || document.activeElement !== document.body) return;
+    const root = ref.current;
+    const target = root.querySelector(wide ? '.access-map__body [aria-current="page"]' : '.access-map__entry > a');
+    if (target) focusVisibleControl(root, target);
+  }, [wide, ref]);
   return wide;
 }
 
@@ -108,8 +124,13 @@ function revealFocus(root, scroller, target) {
   if (hidden > 0) scroller.scrollTop -= hidden + 6;
 }
 
+function focusVisibleControl(root, target) {
+  target.focus();
+  revealFocus(root, root.closest('.ds-chrome__main') ?? document.scrollingElement, target);
+}
+
 // The router's history key distinguishes two visits to the same filtered list.
-function useRestoration(ref, location, ready, selected) {
+function useRestoration(ref, location, ready, selected, wide) {
   const pop = useAdminNavigationType() === 'POP';
   const { mapVisits } = useAccessShell();
   const local = useRef(new Map());
@@ -148,8 +169,15 @@ function useRestoration(ref, location, ready, selected) {
     if (ready) opening.current = null;
     if (previous) {
       const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
-      control?.focus({ preventScroll: true });
-      if (scroller && Number.isFinite(previous.top)) {
+      // Back can return to GET with the departing POST link saved as focus.
+      // On a phone neither method is mounted beside the selected detail.
+      const fallback = !control && !wide && selected && previous.focus && root.querySelector('.access-map__entry > a');
+      if (fallback || (control && previous.wide !== undefined && previous.wide !== wide)) {
+        focusVisibleControl(root, fallback || control);
+      } else if (control) {
+        control.focus({ preventScroll: true });
+      }
+      if (!fallback && previous.wide === wide && scroller && Number.isFinite(previous.top)) {
         scroller.scrollTop = previous.top;
         if (previous.focus === searchFocus && control) revealFocus(root, scroller, control);
         if (sameRow || location.pathname !== ACTIONS_PATH) {
@@ -182,10 +210,10 @@ function useRestoration(ref, location, ready, selected) {
       if (event.type === 'focusin') revealFocus(root, scroller, event.target);
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
       if (event.type === 'click' && location.pathname !== ACTIONS_PATH && event.target.closest('.access-map__row, .access-map__pair a[data-focus]')) {
-        opening.current = { visits: history.current, key: location.key, focus, top: scroller?.scrollTop, inputs: inputCount() };
+        opening.current = { visits: history.current, key: location.key, focus, top: scroller?.scrollTop, inputs: inputCount(), wide };
       }
       const old = history.current.get(location.key);
-      history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop });
+      history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop, wide });
       if (history.current.size > 100) history.current.delete(history.current.keys().next().value);
     };
     // Opening a row can keep the very same button focused. Save this visit
@@ -201,7 +229,7 @@ function useRestoration(ref, location, ready, selected) {
       restored.current = null;
       afterLayout.current = null;
     };
-  }, [ready, location.key, location.pathname, pop, ref, history, selected]);
+  }, [ready, location.key, location.pathname, pop, ref, history, selected, wide]);
   // A legacy address changes pathname even for an in-place row expansion.
   // Correct only the frame's reset, once, before the next user interaction.
   useEffect(() => {
@@ -380,9 +408,7 @@ function Controls({ map, change, switchTo, wide, count }) {
 
 const isDefaultList = state => state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show;
 
-function outlineOf(map) {
-  const { catalog, state } = map;
-  const filtered = selectActionRows(catalog, state);
+function outlineOf({ catalog, state, filtered }) {
   const rows = [...filtered.actions, ...filtered.pages, ...filtered.operations];
   const groups = catalog.groups.map(group => ({ ...group, label: group.label ?? capital(group.id), rows: rows.filter(row => row.group === group.id) }))
     .filter(group => group.rows.length);
@@ -477,7 +503,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const location = useLocation();
   const navigate = useNavigate();
   const root = useRef(null);
-  const wide = useDesktop();
+  const wide = useDesktop(root);
   const shell = useAccessShell();
   const route = readMapLocation(location);
   const selection = selectionOf(route);
@@ -493,14 +519,13 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const type = API_TYPES.find(item => item.channel === entry?.channel)?.type;
   const state = entry && oldEntry ? { ...route, mode: entry.channel === 'spa' ? 'pages' : 'apis',
     type: type ?? route.type } : { ...route };
-  // All folds a protected API into its primary action. Resolve a bare deep
-  // link only when that exact API satisfies the current filters.
-  if (wide && type && state.mode === 'all' && !state.permission && entry.access === 'protected' && !entry.invalid
-    && reads.catalog.byPermission.has(entry.action)) {
-    const match = selectActionRows({ ...reads.catalog, operations: [entry] }, { ...state, mode: 'apis', type });
-    if (match.operations.length) state.permission = entry.action;
+  const filtered = reads.catalog && selection.kind !== 'roles' ? selectActionRows(reads.catalog, state) : null;
+  // All folds a protected API into its primary action. Use the same match
+  // as the visible list, including branches named by permission path.
+  if (wide && type && state.mode === 'all' && !state.permission && filtered?.matchingUses.has(entry)) {
+    state.permission = entry.action;
   }
-  const map = { ...reads, state, selection, custom, setCustom };
+  const map = { ...reads, state, selection, custom, setCustom, filtered };
   const roles = useActionRoles(map);
   map.roleRoster = roles.roster;
   map.canCreate = !roles.editing.policy || roles.canCreate;
@@ -509,7 +534,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const { catalog, blocked, model } = map;
   useStickyHeader(root, Boolean(catalog));
   const listing = selection.kind === 'roles';
-  const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)), wide && entry?.id);
+  const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)), entry?.id, wide);
   const groups = catalog && !listing ? outlineOf(map) : [];
   const active = catalog && !listing ? preferred(groups, state, catalog, wide, history.current.get(location.key)?.group, entry) : null;
   const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
@@ -518,8 +543,8 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const httpDetail = !blocked && !listing && !missing && entry?.channel === 'http';
   map.explorerCatalog = useExplorerCatalog(null, httpDetail).catalog;
   const inline = wide && !missing && entry && active?.rows.some(row => row === entry
-    || (!row.channel && row.id === state.permission && (catalog.uses.get(row.id).includes(entry)
-      || catalog.alsoNeededFor.get(row.id).includes(entry))));
+    || (!row.channel && row.id === state.permission && filtered.matchingUses.has(entry)
+      && (catalog.uses.get(row.id).includes(entry) || catalog.alsoNeededFor.get(row.id).includes(entry))));
   map.records = useRecords({ ...map, inline });
   useLayoutEffect(() => {
     if (active) {
