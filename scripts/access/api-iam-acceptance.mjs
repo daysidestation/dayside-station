@@ -16,7 +16,8 @@ const explorer = 'frontend/src/modules/Admin/Explorer/ApiExplorer.test.jsx';
 // A green file with its denial case deleted is insufficient. Key proof by
 // file and test title so an unrelated passing suite cannot stand in for it.
 export const requiredChecks = {
-  upgrade: [upgrade, 'carries a new service action from release to use, denial, revocation and restart'],
+  upgrade: [upgrade, 'carries a new laundry action from release to use, denial, revocation and restart'],
+  nfcUpgrade: [upgrade, 'carries a new nfc action from release to use, denial, revocation and restart'],
   mandatory: [upgrade, 'keeps an explicit denial above the default an administrator receives'],
   scope: ['tests/isolated/api/access/accessMatrix.test.mjs', 'only offers routers that serve this household, even for the other household’s owner'],
   unclassifiedMethod: ['__backend/src/5_composition/access/inheritedHttp.test.mjs', 'lets HEAD skip earlier unsupported command layers but refuses a supported unclassified method'],
@@ -57,7 +58,13 @@ export const requiredChecks = {
   metrics: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'aggregates only enumerated dimensions and alerts on the observation window'],
   effectsNotMethod: ['__capabilities/iam/server/application/HarnessRuns.test.mjs', 'goes by what an action does, not by the HTTP method in front of it'],
   onePolicyWriter: ['tests/isolated/composition/iamAdministration.test.mjs', 'allows only the mounted policy writer'],
-  silentLogRefuses: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'decides the same when the log throws: a refusal stays one, and a permitted action runs once'],
+  throwingLogRefuses: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'decides the same when the log throws: a refusal stays one, and a permitted action runs once'],
+  rejectingLogRefuses: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'decides the same when the log rejects: a refusal stays one, and a permitted action runs once'],
+  undeclaredJob: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'never runs a job that no contract declares, whatever the policy would answer'],
+  undeclaredTopic: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'never runs a broker topic that no contract declares, whatever the policy would answer'],
+  undeclaredCommand: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'never runs a command that no contract declares, whatever the policy would answer'],
+  undeclaredSocket: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'never runs a socket topic that no contract declares, whatever the policy would answer'],
+  undeclaredPage: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'never runs a page that no contract declares, whatever the policy would answer'],
   deniedEverywhere: [trace, 'refuses the same denied owner in Admin, Explorer and dispatch'],
   limitedAgent: ['tests/isolated/api/access/workloadRoles.test.mjs', 'a limited agent stays limited when a release adds an action to its service'],
   undecidedStub: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'does not run a generated stub before somebody has decided its access'],

@@ -36,6 +36,8 @@ const owners = { home: 'ola', other: 'olive' };
 const names = { v1: ['read'], v2: ['read', 'start'] };
 const effects = { read: 'read', start: 'execute' };
 let root, configService, started;
+// The service that gains the action. NFC is the real one that will.
+let service = 'laundry';
 
 /** Name the fault in the response, so a failed step explains itself. */
 const explain = (error, _req, res, _next) => res.status(500).json({ error: error.stack });
@@ -45,15 +47,15 @@ async function boot(version) {
   const dataService = new DataService({ configService });
   const catalog = new ActionCatalog([
     ...existingActions,
-    ...names[version].map(name => ({ id: `laundry.${name}`, ...account })),
+    ...names[version].map(name => ({ id: `${service}.${name}`, ...account })),
   ]);
   const runtime = createAccessFoundation({ dataService, configService, catalog });
-  const keys = names[version].map(name => ({ surfaceId: 'http.laundry', channel: 'http', variant: '',
-    operation: `${name === 'read' ? 'GET' : 'POST'} /laundry/${name}` }));
+  const keys = names[version].map(name => ({ surfaceId: `http.${service}`, channel: 'http', variant: '',
+    operation: `${name === 'read' ? 'GET' : 'POST'} /${service}/${name}` }));
   names[version].forEach((name, index) => {
-    if (name === 'read') catalog.registerProjection({ id: 'laundry.status', action: 'laundry.read', audience: 'actor', permits: () => true });
-    catalog.registerSurface({ ...keys[index], owner: 'laundry', action: `laundry.${name}`,
-      ...(name === 'read' ? { kind: 'data', projectionId: 'laundry.status' } : { kind: 'command', effectTarget: 'laundry.machine' }) });
+    if (name === 'read') catalog.registerProjection({ id: `${service}.status`, action: `${service}.read`, audience: 'actor', permits: () => true });
+    catalog.registerSurface({ ...keys[index], owner: service, action: `${service}.${name}`,
+      ...(name === 'read' ? { kind: 'data', projectionId: `${service}.status` } : { kind: 'command', effectTarget: `${service}.machine` }) });
   });
   const guard = createAccessGuard({ catalog, accessService: runtime.accessService, modeFor: () => 'enforce',
     authorization: ports => createAuthorization({ catalog, accessService: runtime.accessService, ...ports }),
@@ -77,18 +79,18 @@ async function boot(version) {
     policyRuntime: () => ({ runtime: { catalog, accessService: runtime.accessService }, enforce: false }),
     assemble: () => {
       const app = express().use(identify);
-      app.get('/laundry/read', guard.forSurface(keys[0], resource), answer);
-      if (version === 'v2') app.post('/laundry/start', guard.forSurface(keys[1], resource, run));
+      app.get(`/${service}/read`, guard.forSurface(keys[0], resource), answer);
+      if (version === 'v2') app.post(`/${service}/start`, guard.forSurface(keys[1], resource, run));
       return app.use(explain);
     } });
   const manifest = { version: 1, owner: '__backend',
-    permissions: names[version].map(name => ({ id: `laundry.${name}`, label: 'Fixture permission', serviceId: 'laundry', resourceType: 'router', ...account,
+    permissions: names[version].map(name => ({ id: `${service}.${name}`, label: 'Fixture permission', serviceId: service, resourceType: 'router', ...account,
       resolver: 'registered.dispatch', effects: [effects[name]], defaultRoles: ['admin', 'owner'], sensitive: false })),
-    operations: keys.map((key, index) => ({ ...key, action: `laundry.${names[version][index]}`, operationId: `laundry.${names[version][index]}`,
-      access: 'protected', registeredDispatch: { owner: 'laundry',
-        ...(index ? { kind: 'command', effectTarget: 'laundry.machine' } : { kind: 'data', projectionId: 'laundry.status' }) },
+    operations: keys.map((key, index) => ({ ...key, action: `${service}.${names[version][index]}`, operationId: `${service}.${names[version][index]}`,
+      access: 'protected', registeredDispatch: { owner: service,
+        ...(index ? { kind: 'command', effectTarget: `${service}.machine` } : { kind: 'data', projectionId: `${service}.status` }) },
       http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } } })) };
-  const rows = inventory(capture).rows.filter(row => row.operation.includes('/laundry/'));
+  const rows = inventory(capture).rows.filter(row => row.operation.includes(`/${service}/`));
   expect(compileContracts({ catalog, manifests: [manifest], rows }).issues).toEqual([]);
   const permissions = () => rolePermissions(catalog);
   const administration = createAdministration({ ...runtime, history: () => [], current: () => true, eligibleTargets: async () => [],
@@ -105,8 +107,8 @@ async function boot(version) {
       .send({ operationId, variant: '', params }),
     review: (action, revision) => request(admin).post('/effective').set('X-Fixture-Account', `${home}/${who}`)
       .send({ action, subject: { kind: 'person', id: who }, resource: target(home), revision }),
-    read: (query = '') => request(capture.result).get('/laundry/read' + query).set('X-Fixture-Account', `${home}/${who}`),
-    start: (query = '') => request(capture.result).post('/laundry/start' + query).set('X-Fixture-Account', `${home}/${who}`),
+    read: (query = '') => request(capture.result).get(`/${service}/read` + query).set('X-Fixture-Account', `${home}/${who}`),
+    start: (query = '') => request(capture.result).post(`/${service}/start` + query).set('X-Fixture-Account', `${home}/${who}`),
   });
   const send = (path, home, body) => request(admin).post(path).set('X-Fixture-Account', `${home}/${owners[home]}`).send(body);
   async function change(candidate, home = 'home') {
@@ -117,7 +119,7 @@ async function boot(version) {
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     return prepared.body;
   }
-  return { runtime, permissions, as, change, anonymous: () => request(capture.result).post('/laundry/start'),
+  return { runtime, permissions, as, change, anonymous: () => request(capture.result).post(`/${service}/start`),
     inspect: async home => (await request(admin).get('/').set('X-Fixture-Account', `${home}/${owners[home]}`).expect(200)).body };
 }
 
@@ -148,35 +150,37 @@ beforeEach(() => {
     ] });
   }
 });
+afterEach(() => { service = 'laundry'; });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-it('carries a new service action from release to use, denial, revocation and restart', async () => {
+it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial, revocation and restart', async name => {
+  service = name;
   // Before the release: a fixed role, and one that follows future reads.
   const before = await boot('v1');
-  await before.change(saveRole('viewer', ['laundry.read']));
-  await before.change(saveRole('watcher', [], [{ serviceId: 'laundry', effects: ['read'], includeFuture: true }]));
+  await before.change(saveRole('viewer', [`${service}.read`]));
+  await before.change(saveRole('watcher', [], [{ serviceId: service, effects: ['read'], includeFuture: true }]));
   await before.change(assign('pat.viewer', 'viewer', 'pat'));
   await before.change(assign('kim.watcher', 'watcher', 'kim'));
   await before.as('pat').read().expect(200);
   await before.as('kim').read().expect(200);
-  expect(before.permissions().map(row => row.id)).not.toContain('laundry.start');
+  expect(before.permissions().map(row => row.id)).not.toContain(`${service}.start`);
   const original = await before.as(owners.home).catalog();
-  expect(original.openApi.paths['/laundry/read'].get).toBeTruthy();
-  expect(original.openApi.paths['/laundry/start']).toBeUndefined();
+  expect(original.openApi.paths[`/${service}/read`].get).toBeTruthy();
+  expect(original.openApi.paths[`/${service}/start`]).toBeUndefined();
 
   // The release arrives. The administration API lists the action by itself.
   const after = await boot('v2');
   const listed = await after.inspect('home');
-  expect(listed.roleActions).toContain('laundry.start');
-  expect(listed.roles.find(role => role.id === 'admin').direct).toContain('laundry.start');
+  expect(listed.roleActions).toContain(`${service}.start`);
+  expect(listed.roles.find(role => role.id === 'admin').direct).toContain(`${service}.start`);
   const discovered = await after.as(owners.home).catalog();
-  const start = discovered.openApi.paths['/laundry/start'].post;
+  const start = discovered.openApi.paths[`/${service}/start`].post;
   const operationId = start['x-dayside-iam'].registeredOperationId ?? start.operationId;
-  expect(discovered.permissions.find(row => row.id === 'laundry.start').operations)
+  expect(discovered.permissions.find(row => row.id === `${service}.start`).operations)
     .toContainEqual(expect.objectContaining({ operationId }));
   const previewed = await after.as(owners.home).simulate(operationId).expect(200);
   expect(previewed.body).toMatchObject({ mode: 'simulation', effect: 'allow', conditional: false, policyRevision: listed.revision });
-  const reviewed = await after.as(owners.home).review('laundry.start', listed.revision).expect(200);
+  const reviewed = await after.as(owners.home).review(`${service}.start`, listed.revision).expect(200);
   expect(reviewed.body).toMatchObject({ effect: previewed.body.effect, reason: previewed.body.reason,
     policyRevision: listed.revision, conditional: false });
   expect(started).toBe(0);
@@ -187,9 +191,9 @@ it('carries a new service action from release to use, denial, revocation and res
   expect(started).toBe(2);
   for (const who of ['pat', 'kim']) {
     const restricted = await after.as(who).catalog();
-    expect(restricted.openApi.paths['/laundry/read'].get).toBeTruthy();
-    expect(restricted.openApi.paths['/laundry/start']).toBeUndefined();
-    expect(restricted.permissions.map(row => row.id)).not.toContain('laundry.start');
+    expect(restricted.openApi.paths[`/${service}/read`].get).toBeTruthy();
+    expect(restricted.openApi.paths[`/${service}/start`]).toBeUndefined();
+    expect(restricted.permissions.map(row => row.id)).not.toContain(`${service}.start`);
     await after.as(who).simulate(operationId).expect(404);
     await after.as(who).read().expect(200);
     await after.as(who).start().expect(403);
@@ -197,10 +201,10 @@ it('carries a new service action from release to use, denial, revocation and res
   expect(started).toBe(2);
 
   // One role is widened, through a parent. Only its holder gains the action.
-  await after.change(saveRole('starter', ['laundry.start']));
-  const preview = await after.change(saveRole('viewer', ['laundry.read'], [], ['starter']));
-  expect(preview.changes).toContainEqual(expect.objectContaining({ subject: { kind: 'person', id: 'pat' }, action: 'laundry.start' }));
-  expect((await after.as('pat').catalog()).openApi.paths['/laundry/start'].post).toEqual(start);
+  await after.change(saveRole('starter', [`${service}.start`]));
+  const preview = await after.change(saveRole('viewer', [`${service}.read`], [], ['starter']));
+  expect(preview.changes).toContainEqual(expect.objectContaining({ subject: { kind: 'person', id: 'pat' }, action: `${service}.start` }));
+  expect((await after.as('pat').catalog()).openApi.paths[`/${service}/start`].post).toEqual(start);
   const inherited = await after.as('pat').simulate(operationId).expect(200);
   expect(inherited.body).toMatchObject({ mode: 'simulation', effect: 'allow', conditional: false });
   expect(started).toBe(2);
@@ -209,8 +213,8 @@ it('carries a new service action from release to use, denial, revocation and res
   expect(started).toBe(3);
 
   // The other household is unaffected, and nobody reaches across.
-  expect((await after.as('paz', 'other').catalog()).openApi.paths['/laundry/start']).toBeUndefined();
-  expect((await after.as('amir', 'other').catalog()).openApi.paths['/laundry/start'].post).toEqual(start);
+  expect((await after.as('paz', 'other').catalog()).openApi.paths[`/${service}/start`]).toBeUndefined();
+  expect((await after.as('amir', 'other').catalog()).openApi.paths[`/${service}/start`].post).toEqual(start);
   await after.as('ada').simulate(operationId, { household: 'other' }).expect(403);
   await after.as('paz', 'other').start().expect(403);
   await after.as('amir', 'other').start().expect(200);
@@ -222,7 +226,7 @@ it('carries a new service action from release to use, denial, revocation and res
   await restarted.as('pat').start().expect(200);
   await restarted.change({ kind: 'revoke', assignmentId: 'pat.viewer' });
   await restarted.as('pat').simulate(operationId).expect(404);
-  expect((await restarted.as('pat').catalog()).openApi.paths['/laundry/start']).toBeUndefined();
+  expect((await restarted.as('pat').catalog()).openApi.paths[`/${service}/start`]).toBeUndefined();
   await restarted.as('pat').start().expect(403);
   await restarted.as('pat').read().expect(403);
   const again = await boot('v2');
@@ -238,7 +242,7 @@ it('keeps an explicit denial above the default an administrator receives', async
   expect(first.status, JSON.stringify(first.body)).toBe(200);
   const { revision, ...policy } = app.runtime.policies.read('home');
   app.runtime.policies.activate('home', revision, { ...policy, grants: [...policy.grants, { id: 'deny.ada.start',
-    action: 'laundry.start', scope: 'household', effect: 'deny', grantee: { kind: 'person', id: 'ada' } }] });
+    action: `${service}.start`, scope: 'household', effect: 'deny', grantee: { kind: 'person', id: 'ada' } }] });
   await app.as('ada').start().expect(403);
   await app.as('ola').start().expect(200);
   await (await boot('v2')).as('ada').start().expect(403);
@@ -247,7 +251,7 @@ it('keeps an explicit denial above the default an administrator receives', async
 
 it('keeps the rest of a role when a feature it names is no longer installed', async () => {
   const app = await boot('v2');
-  await app.change(saveRole('helper', ['laundry.read', 'laundry.start']));
+  await app.change(saveRole('helper', [`${service}.read`, `${service}.start`]));
   await app.change(assign('pat.helper', 'helper', 'pat'));
   await app.as('pat').start().expect(200);
   const without = await boot('v1');
