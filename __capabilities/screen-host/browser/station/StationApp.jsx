@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MixProvider, useMix } from '../../../audio-mix/browser/public.js';
+import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useScreenVolume } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
 import { ScreenVolumeProvider } from '../providers/ScreenVolumeProvider.jsx';
@@ -8,6 +9,7 @@ import { useStationConfig } from './useStationConfig.js';
 import { observeGeometry } from './geometry.js';
 import { attachStationInput } from './input.js';
 import { createInputTrace } from './inputTrace.js';
+import { StationActivity } from './StationActivity.jsx';
 import { bindControls } from './controls.js';
 
 const Station = createContext(null);
@@ -149,6 +151,9 @@ function Services({ config, geometry, settings, input, children }) {
   const value = { geometry, settings, controls, input };
   // The pending-cast shutdown port is private to the host, never part of useStation().
   return <Station.Provider value={value}>
-    {typeof children === 'function' ? children(value, binding) : children}
+    <StationActivity ownerId={deviceId ?? (config.browserActivity ? getDeviceId() : null)}
+      enabled={config.publishState} source={config.source} local={config.local}>
+      {typeof children === 'function' ? children(value, binding) : children}
+    </StationActivity>
   </Station.Provider>;
 }

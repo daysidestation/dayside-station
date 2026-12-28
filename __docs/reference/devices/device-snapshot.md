@@ -30,6 +30,12 @@ The [dispatcher](../../../__backend/src/5_composition/access/deviceDispatch.mjs)
 
 ## Publish
 
+A root `StationApp` opts into the browser slot with `publishState: true` and a canonical device ID. Browser-only presentations can opt into their existing browser identity with `browserActivity: true`. Neither setting grants access. Nested presentations inherit the root transport and register activities with `useDeviceActivity`. The final root unmount closes the lease. Playback commands still use the selected SessionSnapshot.
+
+Mount `useStationSnapshot()` from `screen-host/browser/station.mjs` only where a view needs the server-filtered summary. It returns `{status, summary}` and exposes a summary only while ready. A device or sign-in change starts a fresh read. A refused read clears the summary without stopping local controls.
+
+For input diagnostics, group `station.input` logs by the ephemeral press `id` and follow `elapsedMs` from `received` through `mapped` to `delivered`. Mapping identifies a candidate action. Check the delivery `disposition` for capture, dispatch, suppression, failure or an unhandled action. Dispatch alone cannot establish that a device completed a command. These logs stay out of activity reports.
+
 Use the existing [browser host](../../../__capabilities/screen-host/browser/publishers/activityStore.js) or native owner where possible. Direct clients POST JSON to `/api/v1/device/:deviceId/activities?version=1`. Every body includes `protocol` set to `device-activities.v1` and an `action`.
 
 1. Send `open` with a nonblank runtime `instanceId` up to 128 characters and `slot` of `browser`, `native` (player) or `native-ui` (window). Keep the returned string `lease` private. Use returned `serverTime` plus elapsed monotonic milliseconds for observations. Opening replaces the prior owner and clears its slot.

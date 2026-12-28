@@ -516,9 +516,10 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   [pairDevice, sessionControls, sessionSource]);
   const stationConfig = useMemo(() => ({
     kind: 'screen', screen: screenId, deviceId: pairDevice, canControl,
+    publishState: config?.websocket?.publishState === true, browserActivity: browserScreen, source: sessionSource,
     input: config?.input ?? null, station: config?.station, resolution: config?.resolution,
     diagnostics: config?.diagnostics, controls: config?.controls, audio: config?.audio, volume: config?.volume,
-  }), [screenId, pairDevice, canControl, config]);
+  }), [screenId, pairDevice, canControl, config, sessionSource, browserScreen]);
 
   // Convert theme to --screen-* CSS custom properties
   const themeStyle = useMemo(() => {

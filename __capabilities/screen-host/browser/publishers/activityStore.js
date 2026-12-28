@@ -11,8 +11,8 @@ import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { instanceId, entries, listeners, mountId } from '../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 export { registerActivity, mountId } from '../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 
-export function useActivityPublisher(deviceId, source, local) {
-  useEffect(() => publishActivities(deviceId,source,local),[deviceId,source,local]);
+export function useActivityPublisher(deviceId, source, local, release = false) {
+  useEffect(() => publishActivities(deviceId,source,local,release),[deviceId,source,local,release]);
 }
 
 // Resolve the occurrence, clip and successor while the queue is available.
@@ -127,7 +127,7 @@ function clockStarts(activities, observedAt) {
 const clockMoved = (now, before) => [...now].some(([key,start]) => Math.abs(start-(before?.get(key) ?? start)) > MOVED_SECONDS);
 
 const channels = new Map();
-export function publishActivities(requestedId, selected, local) {
+export function publishActivities(requestedId, selected, local, release = false) {
   if (!requestedId) return;
   const identity = getDeviceId();
   const named = identity.startsWith('fleet:') && identity.slice(6);
@@ -204,7 +204,7 @@ export function publishActivities(requestedId, selected, local) {
       }
       throw error;
     }
-    return response.json();
+    if (data.action !== 'close') return response.json();
   }
 
   // Serialize full replacements across strict remounts and navigation. Only
@@ -221,6 +221,14 @@ export function publishActivities(requestedId, selected, local) {
         if (!result.lease || !Number.isSafeInteger(result.serverTime)) return;
         channel.lease = result.lease;
         channel.offset = result.serverTime - performance.now();
+      }
+      // Defer release through the same serialized channel as replacements.
+      // Strict remounts and pagehide retain their lease.
+      if (release && !channel.read) {
+        const lease = channel.lease;
+        channel.lease = null;
+        await post({action:'close',lease});
+        return;
       }
       const observedAt = Math.floor(performance.now()+channel.offset);
       const active = !channel.hidden && channel.read;

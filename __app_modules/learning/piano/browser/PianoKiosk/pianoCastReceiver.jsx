@@ -4,7 +4,6 @@ import { getPlayerQueueOpRegistry } from '../../../../../__capabilities/playback
 import {
   DeviceCommandReceiver, deriveCapabilities, handlerFor,
 } from '../../../../../__capabilities/screen-host/browser/commands.mjs';
-import { DeviceStatePublisher } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { usePianoMix } from './usePianoMix.js';
 import { useStage } from './stage/StageContext.js';
 
@@ -95,7 +94,7 @@ export function PianoCastReceiver({ deviceId }) {
   const { setMediaLevel } = usePianoMix();
   const { run: runStage } = useStage();
   const options = usePianoCastReceiverOptions({ deviceId, setMediaLevel, runStage });
-  return <DeviceCommandReceiver {...options} state={<DeviceStatePublisher deviceId={deviceId ?? null} />} />;
+  return <DeviceCommandReceiver {...options} />;
 }
 
 export default PianoCastReceiver;

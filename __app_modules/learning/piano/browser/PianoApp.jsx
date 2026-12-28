@@ -41,8 +41,6 @@ import { PianoChrome } from './PianoKiosk/PianoChrome.jsx';
 import { PianoFullscreenProvider, usePianoFullscreen } from './PianoKiosk/PianoFullscreenContext.jsx';
 import { PianoActivity } from './PianoActivity.jsx';
 import { usePianoSound } from './PianoKiosk/usePianoSound.js';
-import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
-import { useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { ScreenRefresh } from "../../../../__capabilities/screen-host/browser/refresh.mjs";
 import { activitySignal } from './PianoKiosk/activitySignal.js';
 import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
@@ -107,7 +105,6 @@ const PIANO_MIX = { app: 'piano', declaration: { channels: [] }, defaults: { mas
 function PianoFleetPublisher() {
   const { config } = usePianoKioskConfig();
   const deviceId = pianoDevice(config);
-  useActivityPublisher(deviceId ? null : getDeviceId());
   // Online (device-state) and controllable (command receiver: play/pause + media volume, step 5b) are one mount.
   // It sits inside PianoMixProvider because the phone's volume drives the kiosk's media level.
   return <PianoCastReceiver deviceId={deviceId ?? null} />;
@@ -382,7 +379,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
 
   return (
     <ActivePianoProvider pianoId={pianoId} basePath={basePath} config={config}>
-      <StationApp config={{ kind: 'piano', deviceId: pianoDevice(config), input: null, deviceMix: PIANO_MIX }}>
+      <StationApp config={{ kind: 'piano', publishState: true, browserActivity: true, deviceId: pianoDevice(config), input: null, deviceMix: PIANO_MIX }}>
       {/* Always-on keep-alive video — fixes the WebView frame-clock stall on the
           SM-T590 kiosk. It runs on every piano screen, including while the
           connection is unavailable. See KeepAliveVideo.jsx. */}

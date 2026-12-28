@@ -1877,7 +1877,7 @@ function SchoolAppInner({
 
 // Page heartbeat is owned by main.jsx SupervisedRoutes, above both supervision and shutdown gates.
 // Native keypad and typing handlers keep their keys. Browser trials have no device grants.
-const browserStation = { kind: 'school', deviceId: null, input: { type: 'touch' } };
+const browserStation = { kind: 'school', deviceId: null, publishState: true, browserActivity: true, input: { type: 'touch' } };
 
 export default function SchoolApp({ standalone = false, ...props }) {
   const learner = <SchoolShutdownGate {...props} />;

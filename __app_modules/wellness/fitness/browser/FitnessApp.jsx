@@ -1726,7 +1726,7 @@ const FitnessApp = () => {
           held by the server for this device. The toast sits top-left: clear of the
           sidebar's rider cards and the video's centre. */}
       <StationApp config={{
-        kind: 'fitness', deviceId: FLEET_DEVICE_ID || null, input: null,
+        kind: 'fitness', publishState: true, browserActivity: true, deviceId: FLEET_DEVICE_ID || null, input: null,
         deviceMix: {
           app: 'fitness', declaration: mixDeclaration, legacyImport: fitnessMixLegacyImport,
           defaults: FITNESS_MIX_DEFAULTS, toast: FITNESS_MIX_TOAST,
