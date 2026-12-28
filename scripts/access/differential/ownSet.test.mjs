@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
-import { countAttempts, displayMarker, measureOwnSet, readOwnSet, setExitCode, withMeasuredServer } from './ownSet.mjs';
+import { exitCode } from './compare.mjs';
+import { requestTag, reviewVerdict } from './verdicts.mjs';
+import { compareOwnSet, countAttempts, displayMarker, measureOwnSet, readOwnSet, setExitCode, withMeasuredServer } from './ownSet.mjs';
 import { requests as main } from './requests.mjs';
 import { requests as targets } from './targets.mjs';
 import { CALLERS } from './callers.mjs';
@@ -27,6 +29,35 @@ describe('a set of its own', () => {
     const names = new Set(main.map(request => request.id));
     expect(targets.filter(target => names.has(target.id))).toEqual([]);
   });
+});
+
+describe('admission in a set of its own', () => {
+  const row = { id: 'one', method: 'GET', path: '/sample' };
+  const compareAnswers = (legacyStatus, enforcingStatus, effect = 'allow') => {
+    const observed = { app: requestTag(row), effect, reason: 'sample' };
+    const verdict = reviewVerdict(row, legacyStatus, observed);
+    return compareOwnSet({
+      legacy: [{ id: row.id, status: legacyStatus, verdict: verdict.effect, reason: verdict.reason }],
+      enforcing: [{ id: row.id, status: enforcingStatus }],
+    });
+  };
+
+  it.each([
+    ['Warn redirect', 302, 200], ['scoped redirect', 200, 302], ['scoped cache response', 200, 304],
+    ['informational Warn response', 100, 200], ['informational scoped response', 200, 100],
+  ])('reports the %s as inconclusive even with a matching allow', (_name, legacyStatus, enforcingStatus) => {
+    const result = compareAnswers(legacyStatus, enforcingStatus);
+    expect(result).toEqual({ agree: 0, differences: [
+      { id: 'one', kind: 'other', legacyStatus, enforcingStatus, verdict: 'allow', reason: 'sample', known: false },
+    ] });
+    expect(exitCode(result)).toBe(1);
+  });
+
+  it.each([[201, 'allow', 204], [200, 'refuse', 401], [200, 'refuse', 403]])(
+    'accepts a Warn %i with %s and a scoped %i', (legacyStatus, effect, enforcingStatus) => {
+      expect(compareAnswers(legacyStatus, enforcingStatus, effect)).toEqual({ agree: 1, differences: [] });
+    },
+  );
 });
 
 describe('the guard, on stand-ins for the sockets', () => {

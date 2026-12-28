@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { compare } from './compare.mjs';
 
 /** The requests and the filling of a set given with `--set`. A set that is not one stops the run: it never becomes the main set. */
 export function readOwnSet(module, callers) {
@@ -17,6 +18,20 @@ export function readOwnSet(module, callers) {
     if (!/^[A-Z]+$/.test(row.method ?? '') || !/^\/[^/]/.test(row.path ?? '')) refuse(`${row.id} needs a method and a path`);
   }
   return { requests, prepare: prepare ?? (() => {}) };
+}
+
+/** For --set, only a successful Warn request can establish admission or refusal in the scoped run. */
+export function compareOwnSet({ legacy, enforcing }) {
+  const { differences } = compare({ legacy, enforcing });
+  const byId = new Map(differences.map(row => [row.id, row]));
+  const scoped = new Map(enforcing.map(row => [row.id, row.status]));
+  const success = status => status >= 200 && status < 300;
+  for (const { id, status: legacyStatus, verdict, reason } of legacy) {
+    const enforcingStatus = scoped.get(id);
+    if (success(legacyStatus) && (success(enforcingStatus) || enforcingStatus === 401 || enforcingStatus === 403)) continue;
+    byId.set(id, { id, kind: 'other', legacyStatus, verdict, reason: reason ?? null, enforcingStatus, known: false });
+  }
+  return { agree: legacy.length - byId.size, differences: [...byId.values()] };
 }
 
 const KINDS = ['tcp', 'udp', 'program'];

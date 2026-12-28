@@ -32,7 +32,7 @@ import { CALLERS, enrolFactors, factorSettings, provisionCallers, send, signIn }
 import { compare, exitCode, unusedKnown } from './compare.mjs';
 import { requestTag, reviewVerdict, samplesRefusal, verdictReader } from './verdicts.mjs';
 import { requests } from './requests.mjs';
-import { countAttempts, displayMarker, measureOwnSet, readOwnSet, setExitCode, withMeasuredServer } from './ownSet.mjs';
+import { compareOwnSet, countAttempts, displayMarker, measureOwnSet, readOwnSet, setExitCode, withMeasuredServer } from './ownSet.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORTS = 5;
@@ -269,7 +269,8 @@ async function main() {
     }
     const { mounted } = await promote(installation, values.inventory);
     const enforcing = await measure('enforcing');
-    const result = compare({ legacy, enforcing, known: values.only ? known.filter(row => set.some(sent => sent.id === row.id)) : known });
+    const result = own ? compareOwnSet({ legacy, enforcing })
+      : compare({ legacy, enforcing, known: values.only ? known.filter(row => set.some(sent => sent.id === row.id)) : known });
     const count = kind => result.differences.filter(row => row.kind === kind).length;
     const report = {
       at: new Date().toISOString(), build: installedBuild(), mounted, sent: set.length, agree: result.agree,
