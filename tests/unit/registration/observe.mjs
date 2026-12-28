@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseSync, traverse } from '@babel/core'
 import { createElement } from 'react'
@@ -93,7 +93,10 @@ function routeDetails() {
   const activities = {}
   const targets = {}
   const prop = (node, name) => node.attributes.find(attr => attr.name?.name === name)?.value?.value
-  for (const file of [main, admin]) {
+  const generated = resolve('frontend/src/composition/generated/Routes.jsx')
+  const sources = [main, admin]
+  if (existsSync(generated)) sources.push(generated)
+  for (const file of sources) {
     const ast = parseSync(readFileSync(file, 'utf8'), {
       babelrc: false, configFile: false, parserOpts: { plugins: ['jsx'] },
     })

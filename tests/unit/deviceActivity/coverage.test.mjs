@@ -2,10 +2,11 @@
 import React from 'react';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
+import { resolve, basename, dirname, join } from 'node:path';
+import { browserRoutesFromSource } from '../../../frontend/scripts/browser-route-inventory.mjs';
 import { hasReplay } from './replayEvidence.mjs';
 import { APP_REGISTRY } from '../../../frontend/src/lib/appRegistry.js';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
@@ -51,13 +52,10 @@ function inventory() {
     else if (row.emitter==='SchoolActivityHost') expect(schoolHostActivity(id)?.schema,id).toBe(row.schema);
     else expect(schoolHostActivity(id),id).toBeNull();
   }
-  const main = read('frontend/src/main.jsx');
-  check('route',Array.from(main.matchAll(/<Route\b[^>]*?\bpath=["']([^"']+)["']/g),m=>m[1]));
-  // Dynamic route arrays require explicit coverage too. Fail closed on new syntax.
-  expect(main.match(/<Route\b[^>]*?\bpath=\{/g)).toHaveLength(1);
-  const mapped = main.match(/(\[[^\]]+\])\.map\(p => <Route key=\{p\} path=\{p\}/);
-  expect(mapped).toBeTruthy();
-  check('route',JSON.parse(mapped[1]));
+  const main = resolve('frontend/src/main.jsx');
+  const observed = browserRoutesFromSource(read(main),main);
+  expect(observed.opaque).toEqual([]);
+  check('route',observed.routes.map(route=>route.path));
   for (const [owner,pattern] of [
     ['android',/^(?:__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\/android\/([^/]+)\/capability\.yml$/],
     ['devices',/adapters\/devices\/(\w+(?:Adapter|Launcher|Probe))\.mjs$/],
@@ -185,12 +183,14 @@ it('keeps summary bytes independent of queue size',async()=>{
 
 it('replays the actual app IDs declared by route wrappers and checks delegated hosts',async()=>{
   const main = read('frontend/src/main.jsx');
+  const file = 'frontend/src/composition/generated/Routes.jsx';
+  const routes = existsSync(file) ? main + '\n' + read(file) : main;
   const hosts = {AppContainer:'AppDirectRoute',MediaActivity:'MediaApp',PianoActivity:'PianoApp',
     DeviceStatePublisher:'FitnessApp',ScreenSessionPublishers:'ScreenRoute'};
   expect(main).toMatch(/function ScreenRoute\(\) \{[^]*?<ScreenRenderer\b/);
   const ids = new Set();
   for (const row of rows.filter(r=>r.owner==='route' && r.emitter)) {
-    const line = main.split('\n').find(l=>l.includes('"'+row.id+'"') && l.includes('<Route '));
+    const line = routes.split('\n').find(l=>l.includes('"'+row.id+'"') && l.includes('<Route '));
     expect(line,row.id).toBeTruthy();
     if (row.emitter==='RouteActivity') {
       const host = line.includes('<TeacherConsoleRoute') ? main.split('\n').find(l=>l.includes('<TeacherConsole />')) : line;

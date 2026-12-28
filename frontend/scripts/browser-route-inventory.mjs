@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGENDA_ADMIN_APP_ROUTES } from '../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
@@ -83,9 +83,9 @@ function routeOf(node, bindings) {
   return { path, render: entryRender(element, bindings), developmentOnly: element?.type === 'CallExpression' && element.callee.name === 'developmentRoute' };
 }
 
+const setupModule = fileURLToPath(new URL('../src/modules/Auth/PublicAuthContext.jsx', import.meta.url));
 const authGateModule = fileURLToPath(new URL('../src/modules/Auth/AuthGate.jsx', import.meta.url));
 const activityModule = fileURLToPath(new URL('../../__capabilities/screen-host/browser/publishers.mjs', import.meta.url));
-const setupModule = fileURLToPath(new URL('../src/modules/Auth/PublicAuthContext.jsx', import.meta.url));
 
 function imported(path, name, sourceFile, expected, sourceLiteral, importedName = null) {
   const binding = path.scope.getBinding(name)?.path;
@@ -97,18 +97,181 @@ function imported(path, name, sourceFile, expected, sourceLiteral, importedName 
 
 const agendaModule = fileURLToPath(new URL('../../__app_modules/household/agenda/portable/agendaRoutes.mjs', import.meta.url));
 
+const factories = ['registeredRoutes', 'registeredStationRoutes'];
+const generatedImport = './composition/generated/Routes.jsx';
+const childrenOf = element => element.children.filter(child => child.type !== 'JSXText' || child.value.trim());
+const routerImport = (path, name) => imported(path, name, null, null, 'react-router-dom', name);
+
+function mountedUnderRoutes(path, name) {
+  const expression = path.parentPath;
+  if (!expression.isJSXExpressionContainer() || expression.listKey !== 'children') return null;
+  let parent = expression.parentPath;
+  if (name === 'registeredRoutes') {
+    const opening = parent.node.openingElement;
+    if (opening?.name.name !== 'Route' || !routerImport(parent, 'Route')) return null;
+    const props = attributes(opening);
+    const viewport = props?.get('element')?.expression?.openingElement;
+    const binding = parent.scope.getBinding('BrowserAppViewport');
+    if (!binding?.scope.path.isProgram() || !binding.path.isFunctionDeclaration() || !binding.constant
+        || props?.size !== 1 || viewport?.name.name !== 'BrowserAppViewport'
+        || !viewport.selfClosing || viewport.attributes.length) return null;
+    parent = parent.parentPath;
+  }
+  if (parent.node.openingElement?.name.name !== 'Routes' || !routerImport(parent, 'Routes')
+      || parent.node.openingElement.attributes.length) return null;
+  // Disallow conditional expressions, callbacks and prop values between the
+  // actual Routes tree and its SetupCheck. The main walk verifies SetupCheck.
+  for (let p = parent; p.listKey === 'children'; p = p.parentPath) {
+    if (p.parentPath.node.openingElement?.name.name === 'SetupCheck') return parent.node;
+    if (!p.parentPath.isJSXElement()) break;
+  }
+  return null;
+}
+
+function validAdapter(path, name) {
+  if (!name) return false;
+  const binding = path.scope.getBinding(name);
+  if (!binding?.scope.path.isProgram() || !binding.constant) return false;
+  if (['SchoolDeepLinkRedirect', 'TeacherNextRedirect'].includes(name))
+    return imported(path, name, null, null, './routeRedirects.jsx', name);
+  if (['StationEntry', 'ScreenRoute'].includes(name)) return binding.path.isFunctionDeclaration();
+  return ['PersonalSessions', 'TeacherConsoleRoute'].includes(name) && binding.path.isVariableDeclarator();
+}
+
+function shorthand(node) {
+  return node?.properties?.map(prop => prop.type === 'ObjectProperty' && prop.shorthand
+    && !prop.computed && prop.value.type === 'Identifier' ? prop.value.name : null);
+}
+
+// Read only literal fragment returns. Never search for arbitrary JSX inside a
+// factory body, since a dead branch could then stand in for a missing gate.
+function inspectFactories(source, mounts) {
+  const parsed = parse(source);
+  const results = new Map();
+  const bindings = new WeakMap();
+  const components = new Set();
+  for (const node of parsed.program.body) {
+    if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration') continue;
+    const declaration = node.declarations?.[0];
+    const lazy = declaration?.init;
+    const loader = lazy?.arguments?.[0];
+    const body = loader?.body;
+    const load = body?.callee?.type === 'Import' ? body : body?.callee?.object;
+    if (body !== load) {
+      const select = body?.arguments?.[0];
+      const field = select?.body?.properties?.[0];
+      if (body?.callee?.computed !== false || body.callee.property.name !== 'then' || body.arguments.length !== 1
+          || select?.type !== 'ArrowFunctionExpression' || select.params.length !== 1 || select.params[0].name !== 'm'
+          || select.body.type !== 'ObjectExpression' || select.body.properties.length !== 1
+          || field?.key?.name !== 'default' || field.computed || field.value?.object?.name !== 'm'
+          || !field.value.computed || !literal(field.value.property)) return null;
+    }
+    if (node.kind !== 'const' || node.declarations.length !== 1 || declaration.id.type !== 'Identifier'
+        || lazy?.callee?.object?.name !== 'React' || lazy.callee.computed || lazy.callee.property.name !== 'lazy'
+        || lazy.arguments.length !== 1 || loader?.type !== 'ArrowFunctionExpression' || loader.params.length
+        || load?.callee?.type !== 'Import' || load.arguments.length !== 1 || !literal(load.arguments[0])) return null;
+    components.add(declaration.id.name);
+  }
+  traverse(parsed, {
+    JSXOpeningElement(path) {
+      bindings.set(path.node, {
+        authGate: imported(path, 'AuthGate', null, null, '../../modules/Auth/AuthGate.jsx'),
+        react: imported(path, 'React', null, null, 'react'),
+        routeActivity: imported(path, 'RouteActivity', null, null,
+          '../../../../__capabilities/screen-host/browser/publishers.mjs', 'RouteActivity'),
+        phone: imported(path, 'PhoneServiceAuth', null, null, '../../modules/Auth/PhoneServiceAuth.jsx'),
+        navigate: routerImport(path, 'Navigate'),
+        route: routerImport(path, 'Route'),
+      });
+    },
+  });
+
+  function validEntry(node, adapters, allowGate = true, allowActivity = true) {
+    if (node?.type !== 'JSXElement') return false;
+    const opening = node.openingElement;
+    const name = opening.name.name;
+    const bound = bindings.get(opening);
+    const props = attributes(opening);
+    if (!props || !bound.react) return false;
+    const children = childrenOf(node);
+    if (name === 'AuthGate' || name === 'PhoneServiceAuth') {
+      const gate = name === 'AuthGate' ? bound.authGate : bound.phone && !props.size;
+      return allowGate && gate && children.length === 1 && validEntry(children[0], adapters, false);
+    }
+    if (name === 'RouteActivity') return allowActivity && bound.routeActivity && props.size === 1
+      && literal(props.get('appId')) && children.length === 1 && validEntry(children[0], adapters, false, false);
+    if (!opening.selfClosing) return false;
+    if (name === 'Navigate') return allowGate && bound.navigate && props.size === 2
+      && literal(props.get('to')) && booleanProp(props, 'replace') === true;
+    return !props.size && (components.has(name) || adapters.includes(name));
+  }
+
+  for (const node of parsed.program.body.filter(n => n.type === 'ExportNamedDeclaration')) {
+    const fn = node.declaration;
+    const name = fn?.id?.name;
+    const mount = mounts.get(name);
+    if (!mount || results.has(name) || fn.type !== 'FunctionDeclaration' || fn.async || fn.generator
+        || fn.params.length !== 1 || fn.params[0].type !== 'ObjectPattern') return null;
+    const adapters = shorthand(fn.params[0]);
+    if (adapters.some(key => !key || components.has(key)) || adapters.join() !== mount.adapters.join()) return null;
+    const [statement] = fn.body.body;
+    if (fn.body.body.length !== 1 || statement.type !== 'ReturnStatement'
+        || statement.argument?.type !== 'JSXFragment') return null;
+    const rows = [];
+    for (const child of childrenOf(statement.argument)) {
+      const opening = child.openingElement;
+      if (!opening?.selfClosing || !bindings.get(opening)?.route) return null;
+      const props = attributes(opening);
+      const route = routeOf(child, bindings);
+      if (!route?.render || !literal(route.path) || props.size !== 2
+          || !validEntry(props.get('element')?.expression, adapters)) return null;
+      rows.push({path: literal(route.path), developmentOnly: false, render: 'SetupCheck>' + route.render});
+    }
+    results.set(name, rows);
+  }
+  return results.size === factories.length ? results : null;
+}
+
 export function browserRoutesFromSource(source, sourceFile) {
   const parsed = parse(source);
   // Resolve only bindings from the known portable contract. Shadowed names stay opaque.
   const constants = new WeakMap();
+  const shell = sourceFile && resolve(sourceFile).endsWith('/main.jsx') ? dirname(resolve(sourceFile)) : null;
+  const generatedFile = shell && resolve(shell, 'composition/generated/Routes.jsx');
+  const mounts = new Map();
+  const opaque = [];
+  const reject = reason => opaque.push({channel:'spa', reason});
+  let expected = generatedFile && existsSync(generatedFile);
   const bindings = new WeakMap();
   traverse(parsed, {
+    ImportDeclaration(path) {
+      if (path.node.source.value !== generatedImport) return;
+      expected = true;
+      for (const specifier of path.node.specifiers) {
+        const name = specifier.local.name;
+        if (!factories.includes(name) || specifier.imported?.name !== name
+            || path.scope.getBinding(name)?.referencePaths.length !== 1) reject('invalid_route_import');
+      }
+    },
+    CallExpression(path) {
+      const name = path.node.callee.name;
+      if (!factories.includes(name)) return;
+      expected = true;
+      const parent = mountedUnderRoutes(path, name);
+      const [args] = path.node.arguments;
+      const adapters = shorthand(args);
+      if (!parent || !imported(path, name, null, null, generatedImport, name)
+          || mounts.has(name) || path.node.arguments.length !== 1 || args?.type !== 'ObjectExpression'
+          || adapters.some(key => !validAdapter(path, key))) {
+        reject('invalid_route_mount');
+      } else mounts.set(name, {call:path.node, adapters, parent});
+    },
     JSXOpeningElement(path) {
       bindings.set(path.node, {
-        authGate: imported(path, 'AuthGate', sourceFile, authGateModule, './modules/Auth/AuthGate.jsx'),
-        setupCheck: imported(path, 'SetupCheck', sourceFile, setupModule, './modules/Auth/PublicAuthContext.jsx', 'SetupCheck'),
+        authGate: imported(path, 'AuthGate', sourceFile, shell ? resolve(shell, 'modules/Auth/AuthGate.jsx') : authGateModule, './modules/Auth/AuthGate.jsx'),
+        setupCheck: imported(path, 'SetupCheck', sourceFile, shell ? resolve(shell, 'modules/Auth/PublicAuthContext.jsx') : setupModule, './modules/Auth/PublicAuthContext.jsx', 'SetupCheck'),
         react: imported(path, 'React', null, null, 'react'),
-        routeActivity: imported(path, 'RouteActivity', sourceFile, activityModule, '../../__capabilities/screen-host/browser/publishers.mjs', 'RouteActivity'),
+        routeActivity: imported(path, 'RouteActivity', sourceFile, shell ? resolve(shell, '../../__capabilities/screen-host/browser/publishers.mjs') : activityModule, '../../__capabilities/screen-host/browser/publishers.mjs', 'RouteActivity'),
       });
     },
     MemberExpression(path) {
@@ -123,10 +286,22 @@ export function browserRoutesFromSource(source, sourceFile) {
     },
   });
   const routes = [];
-  const opaque = [];
+  const fragments = new Map();
+  if (expected) {
+    const parents = new Set([...mounts.values()].map(m => m.parent));
+    const generated = mounts.size === factories.length && parents.size === 1 && generatedFile
+      && existsSync(generatedFile) && inspectFactories(readFileSync(generatedFile, 'utf8'), mounts);
+    if (!generated) reject('unresolved_registered_routes');
+    else for (const [name, rows] of generated) fragments.set(mounts.get(name).call, rows);
+  }
 
   function read(node, repeated = null, setupChecked = false) {
     if (!node || typeof node !== 'object') return;
+    if (fragments.has(node)) {
+      if (!setupChecked) reject('unchecked_registered_routes');
+      else routes.push(...fragments.get(node));
+      return;
+    }
     const repeat = repeatedPaths(node);
     if (repeat) { read(repeat.body, repeat, setupChecked); return; }
     const route = routeOf(node, bindings);
