@@ -86,7 +86,7 @@ function Simulation({ allowed, result, busy, onSimulate, role, setRole, metadata
   </Stack></Paper>;
 }
 
-function Assumption({ identity, allowed, active, busy, error, requestId, onIssue, onExit }) {
+function Assumption({ identity, active, details, busy, error, requestId, onIssue, onExit }) {
   const [role, setRole] = useState('');
   const [subject, setSubject] = useState(identity.accountId);
   const [type, setType] = useState('app');
@@ -96,11 +96,14 @@ function Assumption({ identity, allowed, active, busy, error, requestId, onIssue
   return <Paper {...panel}><Stack gap="sm">
     <Title order={3}>Live assumption</Title>
     <Text size="sm" c="dimmed">Requires separately granted permission, recent sign-in and server approval for this exact resource.</Text>
-    {active ? <><Badge color="orange">Assumed role</Badge>
-      <Text size="sm">{active.roleId} · {active.subjectId} · {active.resource.type}/{active.resource.id}</Text>
-      <Text size="sm">Expires {new Date(active.expiresAt).toLocaleTimeString()}</Text>
+    {active ? <>
+      {details ? <>
+        <Badge color="orange">Assumed role</Badge>
+        <Text size="sm">{details.roleId} · {details.subjectId} · {details.resource.type}/{details.resource.id}</Text>
+        <Text size="sm">Expires {new Date(active.expiresAt).toLocaleTimeString()}</Text>
+      </> : <Text size="sm">Exit the previous assumption before sending a request.</Text>}
       <Group><Button color="orange" variant="light" loading={busy} onClick={onExit}>Exit assumption</Button></Group></>
-      : allowed ? <>
+      : <>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput label="Assumed role ID" value={role} onChange={e => setRole(e.currentTarget.value)} />
           <TextInput label="Subject account ID" value={subject} onChange={e => setSubject(e.currentTarget.value)} />
@@ -112,7 +115,7 @@ function Assumption({ identity, allowed, active, busy, error, requestId, onIssue
         <Textarea label="Reason for assumption" value={reason} maxLength={256} onChange={e => setReason(e.currentTarget.value)} />
         <Group><Button variant="light" color="orange" loading={busy} disabled={![role, subject, type, id, reason].every(value => value.trim())}
           onClick={() => onIssue({ roleId: role, subjectId: subject, resource: { type, id, householdId: identity.householdId }, reason, expiresAt: Date.now() + Number(minutes) * 60000 })}>Request assumption</Button></Group>
-      </> : <Text size="sm">Assumption permission unavailable.</Text>}
+      </>}
     {error && <Alert color="red" role="alert">{error}</Alert>}
     {requestId && <Text size="xs" c="dimmed">Assumption request ID: {requestId}</Text>}
   </Stack></Paper>;
@@ -157,6 +160,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const [result, setResult] = useState(null);
   const [confirmed, setConfirmed] = useState(null);
   const [notice, setNotice] = useState('');
+  const [assumptionDetails, setAssumptionDetails] = useState(null);
   const [assumptionRequestId, setAssumptionRequestId] = useState(null);
   const [assumptionError, setAssumptionError] = useState('');
   const [assumptionBusy, setAssumptionBusy] = useState(false);
@@ -179,6 +183,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
     const timer = setTimeout(() => {
       invalidate();
       setAssumption(null);
+      setAssumptionDetails(null);
       setAssumptionError('Assumption expired. Select current session or request a new assumption.');
     }, Math.max(0, assumption.expiresAt - Date.now()));
     return () => clearTimeout(timer);
@@ -226,7 +231,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const signature = JSON.stringify([selected?.key, fields, bodyText, mode, token, assumption?.handle, identity.householdId, identity.accountId, identity.sessionId]);
   // A handle issued for the previous selection is kept only for explicit exit.
   const credentialsReady = !assumptionBusy && (assumption
-    ? mode === 'assumption' && assumption.expiresAt > Date.now()
+    ? mode === 'assumption' && !!assumptionDetails && assumption.expiresAt > Date.now()
     : mode === 'session' || (mode === 'token' && !!token.trim()));
   const valid = !!operation && !errors.length;
 
@@ -234,6 +239,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
     invalidate();
     setSelected(row);
     setExampleSummary('');
+    setAssumptionDetails(null);
     setAssumptionRequestId(null);
     setAssumptionError('');
     assumptionPending.current?.abort();
@@ -305,8 +311,8 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
         return;
       }
       setToken('');
-      setAssumption(input ? { roleId: input.roleId, subjectId: input.subjectId, resource: input.resource,
-        expiresAt: input.expiresAt, handle: response.data.opaqueHandle } : null);
+      setAssumptionDetails(input ? { roleId: input.roleId, subjectId: input.subjectId, resource: input.resource } : null);
+      setAssumption(input ? { expiresAt: input.expiresAt, handle: response.data.opaqueHandle } : null);
       setMode(input ? 'assumption' : 'session');
     } catch {
       if (!controller.signal.aborted) setAssumptionError('Assumption request unavailable.');
@@ -363,7 +369,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
             <Select label="Authentication" value={mode} allowDeselect={false} disabled={!!assumption || assumptionBusy} onChange={value => { invalidate(); setMode(value); setToken(''); }}
               data={[{ value: 'session', label: 'Current browser session' }, { value: 'token', label: 'Memory-only bearer token' }, ...(mode === 'assumption' ? [{ value: 'assumption', label: 'Assumed role' }] : [])]} />
             {mode === 'token' && <PasswordInput label="Bearer token" autoComplete="off" value={token} onChange={event => { invalidate(); setToken(event.currentTarget.value); }} />}
-            <Text size="sm">Effective caller: {mode === 'assumption' ? assumption?.subjectId ?? 'Assumption expired' : mode === 'token' ? 'Bearer token subject' : identity.accountId}</Text>
+            <Text size="sm">Effective caller: {mode === 'assumption' ? assumptionDetails?.subjectId ?? 'Assumption expired' : mode === 'token' ? 'Bearer token subject' : identity.accountId}</Text>
             {errors.length > 0 && <Alert color="yellow" role="alert" title="Request validation">{errors.map(error => <Text key={error} size="sm">{error}</Text>)}</Alert>}
             {assumptionControl && <Text size="sm">Use the Live assumption controls to issue or revoke a handle.</Text>}
             {mutation && !assumptionControl && <Checkbox label="Confirm this exact request and its effects" checked={confirmed === signature}
@@ -378,8 +384,10 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
         <ResponsePanel result={result} />
         {operation && <Simulation metadata={metadata} blocked={unsupportedInput} allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
           setRole={value => { invalidate(); setRole(value); }} result={simulation} onSimulate={() => run('simulate')} />}
-        {(assumption || (!missing && !selected?.documentationOnly)) && <Assumption key={selected?.key} identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
-          error={assumptionError} requestId={assumptionRequestId} onIssue={changeAssumption} onExit={() => changeAssumption()} />}
+        {!missing && !selected?.documentationOnly && permitted('explorer.assume') &&
+          <Assumption key={selected?.key} identity={identity} active={assumption} details={assumptionDetails}
+            busy={assumptionBusy} error={assumptionError} requestId={assumptionRequestId}
+            onIssue={changeAssumption} onExit={() => changeAssumption()} />}
       </Stack></Grid.Col>
     </Grid>
   </Stack>;
@@ -402,6 +410,8 @@ function Explorer({ search, locationKey }) {
 
 function ExplorerSession({ read, wanted }) {
   const { catalog, identity, generation, status, requestId, loading, retry } = read;
+  // Only the handle and its expiry survive a catalog read. The issuing
+  // workspace owns the role, resource and subject and clears them on selection.
   const [assumption, setAssumption] = useState(null);
   const auth = useContext(PublicAuthContext)?.data;
   const accessOff = Boolean(auth) && auth.sessionMode !== 'scoped';

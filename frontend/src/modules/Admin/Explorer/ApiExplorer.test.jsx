@@ -469,16 +469,17 @@ it('shows the elapsed time, status, headers and schema mismatch without leaking 
   expect(screen.queryByText('HTTP 200')).toBeNull();
 });
 
-function ExplorerNavigation() {
+function ExplorerNavigation({ session = identity }) {
   const { search, state } = useLocation();
   const go = useNavigate();
   return <>
     <Link to="?operation=fixture.update">Old link</Link>
     <Link to="?operation=nfc.household~map">New link</Link>
     <Link to="?operation=removed">Missing link</Link>
+    <Link to="?operation=platform.health.root">Documentation link</Link>
     <button onClick={() => go(-1)}>Back</button>
     <output>{search}{JSON.stringify(state)}</output>
-    {ui()}
+    {ui(session)}
   </>;
 }
 
@@ -696,5 +697,87 @@ it('preserves the exit action without reusing the issued role on a new direct li
   fireEvent.click(screen.getByRole('button', { name: 'Exit assumption' }));
   await screen.findByRole('button', { name: 'Request assumption' });
   expect(fetcher.mock.calls.at(-1)[1]).toMatchObject({ method: 'DELETE', headers: { 'X-Explorer-Assumption': 'fixture-handle' } });
+  expect(send).not.toHaveBeenCalled();
+});
+
+function withHealthCheck() {
+  const model = household();
+  model.openApi.paths['/healthz'] = { 'x-dayside-any-method': {
+    operationId: 'platform.health.root', summary: 'Health check',
+    'x-dayside-iam': { variants: { '': { action: null, access: 'public' } } },
+  } };
+  return model;
+}
+
+it('keeps assumption details private after a revision and allows only explicit exit on a later eligible operation', async () => {
+  const model = withHealthCheck();
+  const reduced = { ...model, permissions: model.permissions.filter(row => row.id !== 'explorer.assume') };
+  const { fetcher, send, simulate } = install(model);
+  const view = policyRevision => <MemoryRouter initialEntries={['/?operation=fixture.update']}>
+    <ExplorerNavigation session={{ ...identity, policyRevision }} />
+  </MemoryRouter>;
+  const { rerender } = render(view(1));
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  fireEvent.change(screen.getByLabelText('Subject account ID'), { target: { value: 'old-subject' } });
+  fireEvent.change(screen.getByLabelText('Resource ID'), { target: { value: 'old-resource' } });
+  fetcher.mockResolvedValueOnce(json({ opaqueHandle: 'fixture-handle' }));
+  issueRole();
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  expect(screen.getByText(/reader · old-subject · app\/old-resource/)).toBeVisible();
+
+  const hidden = () => {
+    expect(document.body.textContent).not.toMatch(/old-subject|old-resource|reader|fixture-handle|Assumption request ID/);
+    expect(screen.queryByRole('button', { name: /assumption/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Live assumption' })).toBeNull();
+  };
+  fetcher.mockResolvedValueOnce(json(reduced));
+  rerender(view(2));
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  hidden();
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+
+  follow('Missing link');
+  await screen.findByText('This operation is unavailable.');
+  hidden();
+  follow('Documentation link');
+  await screen.findByText(/Documentation only/);
+  hidden();
+  expect(screen.queryByLabelText('Authentication')).toBeNull();
+
+  follow('New link');
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  expect(document.body.textContent).not.toMatch(/old-subject|old-resource|reader|fixture-handle|Assumption request ID/);
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/assumption'))).toHaveLength(1);
+  fetcher.mockResolvedValueOnce(json({}));
+  fireEvent.click(screen.getByRole('button', { name: 'Exit assumption' }));
+  await screen.findByRole('button', { name: 'Request assumption' });
+  expect(fetcher.mock.calls.at(-1)[1]).toMatchObject({ method: 'DELETE', headers: { 'X-Explorer-Assumption': 'fixture-handle' } });
+  expect(send).not.toHaveBeenCalled();
+  expect(simulate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Missing link', 'This operation is unavailable.'],
+  ['Documentation link', /Documentation only/],
+])('hides an issued role on %s even when the catalog still permits assumptions', async (link, notice) => {
+  const { fetcher, send } = install(withHealthCheck());
+  render(<MemoryRouter initialEntries={['/?operation=fixture.update']}><ExplorerNavigation /></MemoryRouter>);
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  fetcher.mockResolvedValueOnce(json({ opaqueHandle: 'fixture-handle' }));
+  issueRole();
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  follow(link);
+  await screen.findByText(notice);
+  expect(screen.queryByRole('button', { name: /assumption/i })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Live assumption' })).toBeNull();
+  expect(document.body.textContent).not.toMatch(/reader|Assumption request ID|fixture-handle/);
+  back();
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(document.body.textContent).not.toMatch(/reader|Assumption request ID|fixture-handle/);
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/assumption'))).toHaveLength(1);
   expect(send).not.toHaveBeenCalled();
 });
