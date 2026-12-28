@@ -144,27 +144,45 @@ import { playContextFields } from '../lib/playContextFields.js';
       onMediaRef(el, { contentId });
     }, [onMediaRef, assetId, mainMediaUrl]);
 
-    // Content formats bypass useCommonMediaController, which is what logs
-    // playback.started for audio/video. Log it here so a readalong start shows
-    // in the log store like any other media.
+    // Content formats bypass useCommonMediaController, which logs these for audio/video. A start is always followed by
+    // a pause or an end, also when this is closed while it plays: whoever asks the log if this screen is in use would
+    // take it for playing for hours.
     useEffect(() => {
       const el = mainRef.current;
       if (!el) return () => {};
-      let logged = false;
+      let started = false;
+      let sounding = false;
+      const say = (event, extra) => playbackLog(event, {
+        mediaKey: assetId ?? null,
+        contentType: type,
+        mediaType: isVideo ? 'video' : 'audio',
+        title: title ?? null,
+        currentTime: Number.isFinite(el.currentTime) ? el.currentTime : null,
+        duration: Number.isFinite(el.duration) ? el.duration : null,
+        ...extra,
+      });
       const onPlaying = () => {
-        if (logged) return;
-        logged = true;
-        playbackLog('started', {
-          mediaKey: assetId ?? null,
-          contentType: type,
-          mediaType: isVideo ? 'video' : 'audio',
-          title: title ?? null,
-          currentTime: Number.isFinite(el.currentTime) ? el.currentTime : null,
-          duration: Number.isFinite(el.duration) ? el.duration : null,
-        });
+        if (sounding) return;
+        sounding = true;
+        say(started ? 'resumed' : 'started');
+        started = true;
       };
+      const stop = (event, extra) => {
+        if (!sounding) return;
+        sounding = false;
+        say(event, extra);
+      };
+      const onPause = () => { if (!el.ended) stop('paused'); };
+      const onEnded = () => stop('ended');
       el.addEventListener('playing', onPlaying);
-      return () => el.removeEventListener('playing', onPlaying);
+      el.addEventListener('pause', onPause);
+      el.addEventListener('ended', onEnded);
+      return () => {
+        el.removeEventListener('playing', onPlaying);
+        el.removeEventListener('pause', onPause);
+        el.removeEventListener('ended', onEnded);
+        stop('paused', { source: 'closed' });
+      };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mainMediaUrl]);
   
