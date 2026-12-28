@@ -82,7 +82,7 @@ for (const [width, coarse] of [[390, true], [1440, true], [1440, false]]) {
         }).toBeGreaterThanOrEqual(44);
       } else {
         // Headless Firefox reports pointer:none when touch emulation is off.
-        const expectedSizes = finePointer ? [26, 26, 26, 26] : [34, 34, 22, 22];
+        const expectedSizes = finePointer ? [36, 36, 36, 36] : [34, 34, 22, 22];
         await expect.poll(sizes).toEqual(expectedSizes.map(size => [size, size]));
       }
 
@@ -152,12 +152,12 @@ test('Feed gallery arrows have full touch targets and edge taps change the image
     source: 'reddit',
     tier: 'wire',
     contentType: 'article',
-    image: '/fixture-gallery.jpg',
+    image: 'https://images.example/fixture-gallery.jpg',
     meta: {
       sourceName: 'Fixture',
       galleryImages: [
-        { url: '/fixture-gallery.jpg' },
-        { url: '/fixture-gallery.jpg' },
+        { url: 'https://images.example/fixture-gallery.jpg' },
+        { url: 'https://images.example/fixture-gallery.jpg' },
       ],
     },
     state: { isRead: false },
@@ -290,30 +290,18 @@ test('Life keeps a value reorder pending across routes and isolates it by member
     await expect(page.getByRole('button', { name: 'Move Care up', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Add value', exact: true })).toBeDisabled();
 
-    const switcher = page.getByRole('textbox', { name: 'Switch household member' });
-    await switcher.press('ArrowDown');
-    const bobOption = page.getByRole('option', { name: 'BOB', exact: true });
-    await expect(bobOption).toBeVisible();
-    const bobOptionId = await bobOption.getAttribute('id');
-    for (let step = 0; step < 2 && await switcher.getAttribute('aria-activedescendant') !== bobOptionId; step += 1) {
-      await switcher.press('ArrowDown');
-    }
+    const switcher = page.getByRole('button', { name: 'Switch household member' });
     await switcher.press('Enter');
-    await expect(switcher).toHaveValue('BOB');
+    await page.getByRole('menuitem', { name: 'BOB', exact: true }).press('Enter');
+    await expect(switcher).toContainText('BOB');
     await page.getByRole('button', { name: 'Move Curiosity up', exact: true }).press('Enter');
     await expect.poll(() => writes.filter(write => write.username === 'bob')).toHaveLength(1);
     await expect(page.getByRole('button', { name: 'Move Care up', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Move Curiosity up', exact: true })).toBeDisabled();
 
-    await switcher.press('ArrowDown');
-    const aliceOption = page.getByRole('option', { name: 'ALICE', exact: true });
-    await expect(aliceOption).toBeVisible();
-    const aliceOptionId = await aliceOption.getAttribute('id');
-    for (let step = 0; step < 2 && await switcher.getAttribute('aria-activedescendant') !== aliceOptionId; step += 1) {
-      await switcher.press('ArrowDown');
-    }
     await switcher.press('Enter');
-    await expect(switcher).toHaveValue('ALICE');
+    await page.getByRole('menuitem', { name: 'ALICE', exact: true }).press('Enter');
+    await expect(switcher).toContainText('ALICE');
     await expect(page.getByRole('button', { name: 'Add value', exact: true })).toBeDisabled();
 
     holdAliceReadback = true;

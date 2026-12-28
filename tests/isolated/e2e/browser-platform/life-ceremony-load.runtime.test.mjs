@@ -30,7 +30,7 @@ async function installCeremony(page, { holdRetry = false, missingPlan = false } 
     return route.fulfill({ json: {} });
   });
   await page.goto('/life/ceremony/unit_intention');
-  await expect(page.getByText(missingPlan ? "You don't have a life plan yet" : 'Ceremony server restarting')).toBeVisible();
+  await expect(page.getByText(missingPlan ? "You don't have a life plan yet" : 'Ceremony unavailable')).toBeVisible();
   return requests;
 }
 
@@ -49,8 +49,8 @@ test('switching members retires a held ceremony retry and opens the new memberâ€
   await page.getByRole('button', { name: 'Retry' }).click();
   const held = await retry;
   const retired = page.waitForEvent('requestfailed', request => request === held);
-  await page.getByRole('textbox', { name: 'Switch household member' }).click();
-  await page.getByRole('option', { name: 'BOB', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch household member' }).click();
+  await page.getByRole('menuitem', { name: 'BOB', exact: true }).click();
   await retired;
   await expect(page.getByText('bob walking goal')).toBeVisible();
   expect(requests).toEqual([

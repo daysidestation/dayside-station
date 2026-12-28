@@ -560,18 +560,11 @@ test('Life retires previous-member plans and notifications on household switches
     return route.fulfill({ json: {} });
   });
   await page.goto('/life/plan');
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
   const switchMember = async (member) => {
-    await switcher.press('ArrowDown');
-    const option = page.getByRole('option', { name: member, exact: true });
-    await expect(option).toBeVisible();
-    const optionId = await option.getAttribute('id');
-    for (let step = 0; step < 2 && await switcher.getAttribute('aria-activedescendant') !== optionId; step += 1) {
-      await switcher.press('ArrowDown');
-    }
-    await expect(switcher).toHaveAttribute('aria-activedescendant', optionId);
     await switcher.press('Enter');
-    await expect(switcher).toHaveValue(member);
+    await page.getByRole('menuitem', { name: member, exact: true }).press('Enter');
+    await expect(switcher).toContainText(member);
   };
   await expect.poll(() => Boolean(pendingPlan)).toBe(true);
   await expect.poll(() => Boolean(socket)).toBe(true);
@@ -623,7 +616,7 @@ test('Life retires previous-member plans and notifications on household switches
   await expect(household).toBeVisible();
   await page.reload();
   await expect(page.getByText('amy marker', { exact: true })).toBeVisible();
-  await expect(switcher).toHaveValue('AMY');
+  await expect(switcher).toContainText('AMY');
 });
 
 const lifeMember = { username: 'bob', displayName: 'Bob' };
@@ -680,11 +673,11 @@ test(`Life recovers the ${recoveredUsers.length}-member roster in place`, async 
   await pendingRoster.fulfill({ json: { users: recoveredUsers } });
   await expect(retry).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('href'))).toBe(focusBeforeRecovery);
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
   if (recoveredUsers.length > 1) {
-    await expect(switcher).toHaveValue('Bob');
-    await switcher.press('ArrowDown');
-    await expect(page.getByRole('option', { name: 'Amy', exact: true })).toBeVisible();
+    await expect(switcher).toContainText('Bob');
+    await switcher.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Amy', exact: true })).toBeVisible();
   } else {
     await expect(switcher).toHaveCount(0);
   }
@@ -725,6 +718,7 @@ test('Life distinguishes unavailable goals from a successful empty list and retr
   await expect(results.getByRole('alert')).toContainText('Goals');
   await expect(results).toBeFocused();
   await expect(results).not.toHaveAttribute('aria-busy', 'true');
+  await page.keyboard.press('Tab'); // the error's folded Details comes first
   await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
   await page.keyboard.press('Enter');
@@ -748,10 +742,11 @@ test('Life keeps frame controls reachable beside an in-flow notice stack', async
     return route.fulfill({ json: { purpose: { statement: 'Household plan' } } });
   });
   await page.goto('/life/plan');
-  const header = page.getByRole('banner');
+  // By width the banner or the bar inside it flows into the frame and has no box of its own; one of them has.
+  const header = { boundingBox: async () => (await page.getByRole('banner').boundingBox()) ?? page.locator('.ds-chrome__bar').boundingBox() };
   const main = page.getByRole('main');
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
-  await expect(switcher).toHaveValue('AMY');
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
+  await expect(switcher).toContainText('AMY');
   await expect.poll(() => Boolean(socket)).toBe(true);
   const emptyGap = async () => {
     const [mainBox, headerBox] = await Promise.all([main.boundingBox(), header.boundingBox()]);
@@ -769,22 +764,23 @@ test('Life keeps frame controls reachable beside an in-flow notice stack', async
   await expect(notice).toBeVisible();
   expect(await switcher.evaluate(input => {
     const box = input.getBoundingClientRect();
-    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === input;
+    return input.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   })).toBe(true);
   await switcher.click();
-  await page.getByRole('option', { name: 'BOB', exact: true }).click();
-  await expect(switcher).toHaveValue('BOB');
+  await page.getByRole('menuitem', { name: 'BOB', exact: true }).click();
+  await expect(switcher).toContainText('BOB');
   await notice.getByRole('button', { name: 'Open Goals', exact: true }).click();
   await expect(page).toHaveURL(/\/life\/plan\/goals$/);
   await expect(page.getByRole('link', { name: 'Goals', exact: true })).toHaveAttribute('aria-current', 'page');
 
   for (const width of [767, 768, 1280]) {
     await page.setViewportSize({ width, height: 550 });
-    const alertBox = await notice.boundingBox();
-    const headerBox = await header.boundingBox();
-    const mainBox = await main.boundingBox();
-    expect(alertBox.y).toBeGreaterThanOrEqual(Math.floor(headerBox.y + headerBox.height));
-    expect(alertBox.y + alertBox.height).toBeLessThanOrEqual(mainBox.y + 1);
+    // The notice moves into place after a resize; measure until it has.
+    await expect(async () => {
+      const [alertBox, headerBox, mainBox] = [await notice.boundingBox(), await header.boundingBox(), await main.boundingBox()];
+      expect(alertBox.y).toBeGreaterThanOrEqual(Math.floor(headerBox.y + headerBox.height));
+      expect(alertBox.y + alertBox.height).toBeLessThanOrEqual(mainBox.y + 1);
+    }).toPass({ timeout: 5000 });
   }
 
   await page.setViewportSize({ width: 390, height: 340 });
@@ -966,9 +962,9 @@ for (const focusDestination of ['the opener', 'navigation', 'a replacement edito
         await draft.fill('New unsaved draft');
         await expect(save).toBeDisabled();
       } else if (focusDestination === 'another member’s editor') {
-        const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+        const switcher = page.getByRole('button', { name: 'Switch household member' });
         await switcher.click();
-        await page.getByRole('option', { name: 'Bob', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Bob', exact: true }).click();
         await expect(page.getByText('Bob’s purpose', { exact: true })).toBeVisible();
         await edit.press('Enter');
         await draft.fill('Bob’s unsaved draft');
@@ -1200,13 +1196,13 @@ for (const { owner, draft } of [
     await choose('committed');
     await page.getByRole('button', { name: 'Transition', exact: true }).click();
     await entered.promise;
-    const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+    const switcher = page.getByRole('button', { name: 'Switch household member' });
     await switcher.click();
-    await page.getByRole('option', { name: 'BOB' }).click();
+    await page.getByRole('menuitem', { name: 'BOB' }).click();
     await expect(page.getByRole('heading', { name: 'bob second' })).toBeVisible();
     if (owner === 'amy') {
       await switcher.click();
-      await page.getByRole('option', { name: 'AMY' }).click();
+      await page.getByRole('menuitem', { name: 'AMY' }).click();
       await expect(page.getByRole('heading', { name: 'amy second' })).toBeVisible();
     }
     await choose(draft);

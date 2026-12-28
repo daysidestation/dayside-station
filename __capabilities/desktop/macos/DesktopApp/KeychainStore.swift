@@ -1,3 +1,4 @@
+import DesktopShell
 import DesktopCore
 import Foundation
 
@@ -7,7 +8,7 @@ package struct KeychainStore {
     package init(service: String) {
         own = OwnSecret(service: service, name: Self.name)
         shared = OwnSecret(service: service, shared: Self.name)
-        defaults = UserDefaults(suiteName: service) ?? .standard
+        defaults = .app(service)
     }
     private let own: OwnSecret
     private let shared: OwnSecret

@@ -110,7 +110,7 @@ for (const width of [390, 1440]) {
     await page.routeWebSocket('**/*', () => {});
     await page.route('**/api/**', route => {
       const { pathname } = new URL(route.request().url());
-      return route.fulfill({ json: pathname === ledger ? { events } : data[pathname] ?? { enabled: false } });
+      return route.fulfill({ json: pathname === ledger ? { events } : data[pathname] ?? shellAnswer(pathname) });
     });
     await page.goto('/admin/system/notifications');
     const main = page.getByRole('main');

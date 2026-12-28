@@ -13,7 +13,7 @@ public enum Registration {
         if let bundleID = Bundle.main.bundleIdentifier, let program = Bundle.main.executableURL {
             let piano = PianoRecording(job: RecorderJob(bundleID: bundleID, program: program), state: state(bundleID))
             let played = PlayedSessions(notes: SessionNotes(folder: state(bundleID).appending(path: "sessions")))
-            let live = LiveNotes(defaults: UserDefaults(suiteName: bundleID) ?? .standard, file: LiveWay.file(bundleID))
+            let live = LiveNotes(defaults: UserDefaults.app(bundleID), file: LiveWay.file(bundleID))
             // The recorder is this program too, and must never take the app's end of the way between them.
             if !InstallerCommand.isAsked(in: Array(CommandLine.arguments.dropFirst())) {
                 SessionWatch.watch { session in

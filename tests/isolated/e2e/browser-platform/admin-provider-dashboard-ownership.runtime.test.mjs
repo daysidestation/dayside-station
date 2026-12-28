@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -25,6 +26,7 @@ test('Integrations shows a retryable read error and opens a provider by keyboard
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === integrationsPath) {
       reads.push(request.method());
       if (reads.length === 1) {
@@ -39,8 +41,6 @@ test('Integrations shows a retryable read error and opens a provider by keyboard
     if (path === `${integrationsPath}/withings`) {
       return route.fulfill({ json: { integration: { provider: 'withings', category: 'health', url: providerDetailUrl } } });
     }
-    if (path === '/api/v1/auth/context') return route.fulfill({ json: { setupComplete: true, authenticated: true } });
-    if (path === '/api/v1/supervision/bootstrap') return route.fulfill({ json: { enabled: false } });
     return route.fulfill({ json: {} });
   });
 
@@ -82,8 +82,7 @@ test('Integration Detail keeps provider data and test results with the provider 
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path === '/api/v1/auth/context') return route.fulfill({ json: { setupComplete: true, authenticated: true } });
-    if (path === '/api/v1/supervision/bootstrap') return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.startsWith('/api/v1/supervision/access')) return route.fulfill({ json: { allowed: true, issuedAt: Date.now(), expiresAt: Date.now() + 5000, epoch: 0 } });
     if (path === '/api/v1/admin/integrations/alpha') {
       readStarted.resolve();
@@ -136,6 +135,7 @@ for (const change of ['member', 'date']) {
     await page.route('**/api/**', async route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
       if (path === '/api/v1/admin/household') {
         return route.fulfill({ json: { members: [
           { username: 'alice', display_name: 'Alice' },

@@ -52,9 +52,9 @@ test('Life restores its Goals list after detail and clears scroll when the membe
   await page.goBack();
   await expect.poll(scroll, { timeout: 5_000 }).toBe(savedPosition);
 
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
   await switcher.click();
-  await page.getByRole('option', { name: 'BOB' }).click();
+  await page.getByRole('menuitem', { name: 'BOB' }).click();
   try {
     await bobRequested.promise;
     await expect.poll(scroll).toBe(0);
@@ -64,7 +64,7 @@ test('Life restores its Goals list after detail and clears scroll when the membe
   await expect(main.getByText('bob goal 0', { exact: true })).toBeVisible();
   await expect.poll(scroll).toBe(0);
   await switcher.click();
-  await page.getByRole('option', { name: 'AMY' }).click();
+  await page.getByRole('menuitem', { name: 'AMY' }).click();
   await expect(main.getByText('amy goal 0', { exact: true })).toBeVisible();
   await expect.poll(scroll).toBe(0);
 });

@@ -321,7 +321,7 @@ All renderers implement this interface so the queue controller is format-agnosti
 | SingalongScroller | singalong | ContentScroller → `useMediaReporter` | Complete |
 | ReadalongScroller | readalong | ContentScroller → `useMediaReporter` | Complete |
 | PlayableAppShell | app | Delegates to AppContainer | Minimal stub (exists, delegates to AppContainer) |
-| PagedReader | readable_paged | Page navigation | Placeholder stub |
+| PagedReader | readable_paged | Page manifest; see [Paged documents](content-playback.md#paged-documents) | Complete |
 | FlowReader | readable_flow | CFI-based position | Placeholder stub |
 
 ---

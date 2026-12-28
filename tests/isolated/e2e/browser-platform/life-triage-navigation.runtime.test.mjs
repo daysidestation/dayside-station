@@ -112,9 +112,9 @@ for (const width of [390, 1440]) {
 
       await start.press('Enter');
       await expect(main.getByText(card.display.title)).toBeVisible();
-      const member = page.getByRole('textbox', { name: 'Switch household member' });
+      const member = page.getByRole('button', { name: 'Switch household member' });
       await member.click();
-      await page.getByRole('option', { name: 'Ben', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Ben', exact: true }).click();
       await expect.poll(() => reads.filter(([username]) => username === 'ben')).toEqual([['ben', 'summary']]);
       await expect(main.getByText(card.display.title)).toHaveCount(0);
       await expect(main.getByRole('button', { name: 'Keep in inbox', exact: false })).toHaveCount(0);
@@ -135,8 +135,8 @@ test('Life triage asks for the selected owner sign-in when another member is sig
   const main = page.getByRole('main');
   await page.goto('/life/now/triage');
   await expect(main.getByText(card.display.title)).toBeVisible();
-  await page.getByRole('textbox', { name: 'Switch household member' }).click();
-  await page.getByRole('option', { name: 'Ben', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch household member' }).click();
+  await page.getByRole('menuitem', { name: 'Ben', exact: true }).click();
 
   await expect(main.getByText('Sign in as Ben to answer their triage cards.')).toBeVisible();
   await expect(main.getByText(card.display.title)).toHaveCount(0);
