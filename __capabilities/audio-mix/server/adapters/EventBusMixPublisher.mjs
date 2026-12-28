@@ -12,9 +12,13 @@ export class EventBusMixPublisher extends IMixEventPublisher {
   #eventBus;
   #logger;
 
-  constructor({ eventBus, logger = console }) {
+  #pagesOf;
+
+  /** @param {(deviceId: string) => string[]} [deps.pagesOf] further pages of a device, each of which listens under its own id */
+  constructor({ eventBus, pagesOf = () => [], logger = console }) {
     super();
     this.#eventBus = eventBus;
+    this.#pagesOf = pagesOf;
     this.#logger = logger;
   }
 
@@ -35,7 +39,7 @@ export class EventBusMixPublisher extends IMixEventPublisher {
       });
     }
     try {
-      this.#eventBus?.broadcast?.(DEVICE_MIX_TOPIC(deviceId), { type: 'mix-changed', mix: view, change });
+      for (const id of [deviceId, ...this.#pagesOf(deviceId)]) this.#eventBus?.broadcast?.(DEVICE_MIX_TOPIC(id), { type: 'mix-changed', mix: view, change });
     } catch (err) {
       this.#logger.warn?.('audio-mix.broadcast-failed', { deviceId, error: err?.message ?? String(err) });
     }

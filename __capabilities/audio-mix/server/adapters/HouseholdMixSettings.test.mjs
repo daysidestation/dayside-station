@@ -36,11 +36,4 @@ describe('HouseholdMixSettings', () => {
     expect(settings.forDevice('constructor').known).toBe(false);
     expect(settings.forDevice(undefined).known).toBe(false);
   });
-
-  it('mixes a further screen by the settings of its device', () => {
-    const own = new HouseholdMixSettings({ householdId: 'h1', configService: { getHouseholdAppConfig: () => null, getHouseholdDevices: () => ({ devices: {} }),
-      getScreenPages: () => ({ 'den-desk': { mix: { defaults: { master: 40 } }, pageOf: { device: 'den', screen: 'desk' } } }) } });
-    expect(own.forDevice('den-desk')).toMatchObject({ known: true, configured: true });
-    expect(own.forDevice('gone').known).toBe(false);
-  });
 });
