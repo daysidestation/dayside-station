@@ -1,21 +1,15 @@
 import DesktopCore
 import Foundation
 
-/// One live socket to the station. The receiver is told when it opens, what it hears and when it is lost.
-@MainActor protocol ReaderConnection: AnyObject {
-    func send(_ text: String)
-    func close()
-}
-
 /// Makes this Mac a screen of the household while the app runs and an account is signed in.
 ///
 /// The app itself listens for commands, so nothing depends on a hidden page staying awake. When a
 /// document arrives the reader window loads the station's screen page under the same identity, and
 /// that page is the screen until the window closes. The app says nothing in between, so the two
 /// never answer the same command.
-@MainActor final class ReaderReceiver {
+@MainActor final class ReaderReceiver: LiveListener {
     struct Environment {
-        var connect: (Session, ReaderReceiver) -> ReaderConnection
+        var connect: (Session, ReaderReceiver) -> LiveConnection
         /// Starts a report of this screen to the station's screen list.
         var announce: (Session, ReaderIdentity) -> Void
         /// Runs the action after the delay. The returned closure cancels it.
@@ -46,7 +40,7 @@ import Foundation
     var reload: () -> Void = {}
 
     private var session: Session?
-    private var connection: ReaderConnection?
+    private var connection: LiveConnection?
     private var isOpen = false
     private var pageHasScreen = false
     private var resting = false
@@ -139,7 +133,7 @@ import Foundation
 
     // MARK: Connection events
 
-    func connectionOpened(_ source: ReaderConnection) {
+    func connectionOpened(_ source: LiveConnection) {
         guard source === connection, session != nil else { return }
         isOpen = true
         schedule.reset()
@@ -153,7 +147,7 @@ import Foundation
         environment.log("reader.announced", [:])
     }
 
-    func connectionLost(_ source: ReaderConnection) {
+    func connectionLost(_ source: LiveConnection) {
         guard source === connection, session != nil else { return }
         drop()
         let wait = schedule.next()
@@ -164,7 +158,7 @@ import Foundation
         }
     }
 
-    func connectionReceived(_ source: ReaderConnection, text: String) {
+    func connectionReceived(_ source: LiveConnection, text: String) {
         guard source === connection, isOpen, !pageHasScreen,
               let command = ReaderCommand.parse(text, screen: identity.id) else { return }
         let now = environment.now()

@@ -11,6 +11,7 @@ enum PianoChecks {
         try checkStore()
         try checkJob()
         try await checkSessions()
+        try await checkLive()
         try await checkRecorder()
         try await checkRenderer()
     }
@@ -100,7 +101,11 @@ enum PianoChecks {
             precondition(done(), what)
         }
         precondition(Recorder.keyboard([]) == nil)
-        let recorder = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3), tools: { nil }) { $0.first { $0.name == name } }
+        let way = URL.temporaryDirectory.appending(path: "p\(UUID().uuidString.prefix(8))/live")
+        var heard: [String] = []
+        let ear = LiveWay.In(file: way) { heard.append($0.data.event) }!
+        defer { ear.close(); try? FileManager.default.removeItem(at: way.deletingLastPathComponent()) }
+        let recorder = Recorder(folder: root, state: state, live: way, rules: TakeRecorder(silence: 1.5, shortest: 0.3), tools: { nil }) { $0.first { $0.name == name } }
         try recorder.start()
         plug()
         try await wait("A keyboard plugged in later is found") { status()?.input == name && status()?.state == .listening }
@@ -124,6 +129,8 @@ enum PianoChecks {
         try await wait("An unplugged keyboard ends the take") { files().count == 1 && status()?.input == nil }
         let cut = [UInt8](try Data(contentsOf: files()[0]))
         precondition(cut.suffix(12) == [0, 0x80, 0x40, 0, 0, 0x80, 0x41, 0, 0, 0xFF, 0x2F, 0])
+        precondition(heard == ["session_start", "note_on", "control_change", "note_off", "control_change", "session_end",
+                               "session_start", "note_on", "note_on", "note_off", "note_off", "session_end"], "\(heard)")
         plug()
         try await wait("It is found again") { status()?.input == name }
         recorder.stop()
@@ -185,6 +192,89 @@ enum PianoChecks {
         precondition(left(working) == 0, "The next start makes what is missing")
         let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
         precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
+    }
+
+    /// What the screens are told, and what they are not. With a stand-in for the socket: nothing reaches a station.
+    @MainActor static func checkLive() async throws {
+        final class Socket: LiveConnection {
+            var unsent = 0, sent: [LiveMessage] = [], asked = 0, closed = false
+            func send(_ text: String) {
+                if let message = try? JSONDecoder().decode(LiveMessage.self, from: Data(text.utf8)) { sent.append(message) } else { asked += 1 }
+            }
+            func close() { closed = true }
+        }
+        let id = UUID(), store = "piano-live-\(UUID().uuidString)", file = URL.temporaryDirectory.appending(path: "p\(UUID().uuidString.prefix(8))/live")
+        defer { UserDefaults().removePersistentDomain(forName: store); try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        func message(_ bytes: UInt8...) -> LiveMessage { LiveMessage(MidiEvent(time: 0, bytes: bytes)!, in: id, at: day)! }
+        // The same words as the recorder before it.
+        let press = message(0x91, 60, 80)
+        let text = try JSONSerialization.jsonObject(with: JSONEncoder().encode(press)) as! NSDictionary
+        precondition(text == ["topic": "midi", "source": "piano", "type": "note", "timestamp": press.timestamp, "sessionId": id.uuidString.lowercased(),
+                              "data": ["event": "note_on", "note": 60, "noteName": "C4", "velocity": 80, "channel": 1]])
+        precondition(message(0x90, 61, 0).data.event == "note_off" && message(0x90, 21, 1).data.noteName == "A0")
+        precondition(message(0xB0, 64, 127).data.controlName == "sustain" && message(0xE0, 0, 64).data.pitch == 0)
+
+        var sockets: [Socket] = [], paired = false, waits = 0
+        let live = LiveNotes(defaults: UserDefaults(suiteName: store)!, file: file, environment: .init(
+            signIn: { paired ? (URL(string: "https://station.example")!, "screen") : nil },
+            connect: { _, credential, _ in precondition(credential == "screen"); sockets.append(Socket()); return sockets.last! },
+            pause: { _ in waits += 1; try await Task.sleep(for: .milliseconds(5)) }))
+        func settle(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+            precondition(done(), what)
+        }
+        live.listen()
+        live.start()
+        precondition(!live.isOn && live.state == .off && live.carrying() == .off, "Off until a person turns it on")
+        // The light blinks and goes dark again, with nothing sent.
+        let near = LiveWay.Out(file: file)
+        near.send(press)
+        try await settle("The light goes on") { live.isLit && live.isPlaying }
+        try await settle("and off") { !live.isLit }
+        live.turn(true)
+        try await settle("A Mac that is not paired says so and asks again") { live.state == .unpaired && waits > 2 }
+        precondition(sockets.isEmpty)
+        paired = true
+        try await settle("Paired later") { sockets.count == 1 }
+        let out = LiveWay.Out(file: file)
+        out.send(press)
+        try await Task.sleep(for: .milliseconds(50))
+        live.connectionOpened(sockets[0])
+        precondition(live.state == .sending && sockets[0].asked == 1 && sockets[0].sent.isEmpty, "What was played before is not sent late")
+        for _ in 0..<60 { out.send(message(0x90, 62, 70)); out.send(message(0x80, 62, 0)) }
+        out.send(message(0x90, 64, 70))
+        try await settle("Every note arrives in order") { sockets[0].sent.count == 121 && sockets[0].sent.last == message(0x90, 64, 70) }
+        // Lost while a key is held: only the letting go is told afterwards.
+        live.connectionLost(sockets[0])
+        live.pass(message(0x90, 65, 70))
+        live.pass(message(0x80, 65, 0))
+        live.pass(message(0x80, 64, 0))
+        try await settle("It connects again") { sockets.count == 2 }
+        live.connectionOpened(sockets[1])
+        precondition(sockets[1].sent == [message(0x80, 64, 0)])
+        // A network that is stuck does not get a queue of old notes.
+        sockets[1].unsent = LiveNotes.crowd
+        live.pass(message(0x90, 66, 70))
+        precondition(sockets[1].sent.count == 1)
+        sockets[1].unsent = 0
+        live.pass(message(0xB0, 64, 127))
+        // Its own notes come back from the station. Another sender's turn this off, for good.
+        func heard(_ session: String) -> String { #"{"topic":"midi","source":"piano","type":"note","sessionId":"\#(session)","data":{}}"# }
+        live.connectionReceived(sockets[1], text: heard(id.uuidString.lowercased()))
+        precondition(live.isOn && live.carrying() == .sending, "Repeated by the station")
+        precondition(live.carrying(at: .now.addingTimeInterval(10)) == .ready)
+        live.connectionReceived(sockets[1], text: heard("2026-12-27 18.20.38"))
+        precondition(!live.isOn && live.state == .off && live.problem == LiveNotes.otherSender && sockets[1].closed)
+        precondition(sockets[1].sent.last?.data == message(0xB0, 64, 0).data, "The pedal is let go")
+        live.start()
+        precondition(live.state == .off && live.carrying() == .off)
+        var status = Recorder.Status()
+        status.written = day
+        let folder = RecorderJob.Mode(folder: URL(filePath: "/Music"))
+        func sign(_ mode: RecorderJob.Mode, _ playing: Bool, _ later: Double = 1) -> String { PianoSigns.recording(mode, status, isPlaying: playing, now: day.addingTimeInterval(later)).text }
+        precondition(sign(folder, false) == "Not connected" && sign(folder, true, 30) == "Listener stopped")
+        status.input = "Piano"
+        precondition(sign(folder, true) == "Recording" && sign(folder, false) == "Ready to record" && sign(.init(folder: nil), true) == "Not recording")
     }
 
     /// With a stand-in for launchctl, in a folder of its own.
