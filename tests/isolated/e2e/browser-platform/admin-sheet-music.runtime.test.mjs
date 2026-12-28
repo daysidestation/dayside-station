@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -35,7 +36,7 @@ test('Admin Sheet Music library opens the score through its wildcard route', asy
     if (pathname === '/api/v1/admin/apps/piano/config') {
       return route.fulfill({ json: { parsed: {} } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/admin/content/sheet-music');

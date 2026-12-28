@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -26,7 +27,7 @@ test('a pending revoke remains exclusive after reopening Sessions and refreshes 
       sessions = [current];
       return route.fulfill({ json: { revoked: true, id: phone.id } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   const phoneRow = page.getByRole('row').filter({ hasText: 'iPhone' });
   const signOut = phoneRow.getByRole('button', { name: 'Sign out', exact: true });

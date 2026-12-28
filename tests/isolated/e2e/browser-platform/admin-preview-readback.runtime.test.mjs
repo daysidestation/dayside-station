@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 const film = '/api/v1/content-filter/77';
 // A synthetic 16×16 black WebM clip keeps this decoder on the same timeline in each browser.
@@ -45,7 +46,7 @@ test('Admin retries the saved bleep settings readback before replaying the cue',
   await page.route('**/api/**', route => {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === film + '/review') {
       return route.fulfill({ json: review('Fixture film', writes.at(-1)?.settings.bleepLevel ?? null) });
     }
@@ -100,7 +101,7 @@ test('Admin refreshes the reopened film after its earlier settings write is ackn
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/content-filter/library') {
       return route.fulfill({ json: { films: [
         { ratingKey: '77', title: first, stage: 'parent' },

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 const settings = '/api/v1/admin/notifications';
 const ledger = settings + '/ledger';
@@ -29,7 +30,7 @@ for (const [scenario, endpoint, label] of [
       await page.route('**/api/**', route => {
         const request = route.request();
         const { pathname, search } = new URL(request.url());
-        if (!(pathname in data)) return route.fulfill({ json: { enabled: false } });
+        if (!(pathname in data)) return route.fulfill({ json: shellAnswer(pathname) });
         requests.push({ path: pathname + search, method: request.method() });
         if (pathname !== endpoint) return route.fulfill({ json: data[pathname] });
         if (requests.filter(call => call.path === pathname + search).length === 1) {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, hasTouch: true, serviceWorkers: 'block' });
 
@@ -54,7 +55,7 @@ for (const fixture of dialogs) {
         writes.push(request.postDataJSON());
       }
       if (pathname === `${schedulerPath}/${job.id}`) return route.fulfill({ json: { job } });
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(fixture.route);
@@ -92,7 +93,7 @@ test('the member type list consumes Escape before the dialog closes', async ({ p
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.goto('/admin/household/members');
   const opener = page.getByRole('button', { name: 'Add Member' });

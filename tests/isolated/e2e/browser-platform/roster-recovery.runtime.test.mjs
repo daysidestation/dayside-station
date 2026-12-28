@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -79,7 +80,7 @@ for (const width of [390, 1440]) {
           const request = route.request();
           const { pathname, search } = new URL(request.url());
           if (pathname !== fixture.roster && !(pathname === fixture.create && request.method() !== 'GET')) {
-            return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+            return route.fulfill({ json: shellAnswer(pathname) });
           }
           requests.push([request.method(), pathname + search]);
           if (requests.length === 1) return route.fulfill({ status: 409, json: { error: 'Initial roster unavailable' } });
@@ -144,7 +145,7 @@ for (const width of [390, 1440]) {
             pendingRetry = route;
             return;
           }
-          return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+          return route.fulfill({ json: shellAnswer(pathname) });
         });
 
         await page.goto(fixture.route);
@@ -247,7 +248,7 @@ for (const width of [390, 1440]) {
           await releaseRetry;
           return route.fulfill({ json: { devices: { replacement: { name: 'Replacement screen', fleet: true } } } });
         }
-        return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+        return route.fulfill({ json: shellAnswer(pathname) });
       });
 
       await page.goto('/media');
@@ -289,7 +290,7 @@ test('Media Fleet reads its configured roster once when the tab returns to the f
       reads++;
       return route.fulfill({ json: { devices: { [screen]: { name: `${screen} screen`, fleet: true } } } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/media');
@@ -328,7 +329,7 @@ test('Admin Devices leaves a slow enforcement poll alone while the visible statu
       if (statusReads.length === 1) return route.fulfill({ json: status(now.getTime()) });
       return;
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/admin/household/devices');
@@ -375,7 +376,7 @@ for (const [fixture, removing] of [...adminCases.map(fixture => [fixture, false]
         requests.push('GET');
         return route.fulfill({ json: roster });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(fixture.name === 'Device' ? '/admin/household/sessions' : '/admin/household/devices');

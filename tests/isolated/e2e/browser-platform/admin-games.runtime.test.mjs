@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -51,7 +52,7 @@ test('Admin Games recovers its schedule and the Console retries only its launch 
   await page.route('**/api/**', route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (!(path in responses) && path !== syncPath && path !== schedulePath && path !== rosterPath) {
       return route.fulfill({ json: {} });
     }

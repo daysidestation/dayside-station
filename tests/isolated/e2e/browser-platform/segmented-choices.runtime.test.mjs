@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', hasTouch: true, viewport: { width: 390, height: 850 } });
 
@@ -36,7 +37,7 @@ async function installChoices(page, baseURL) {
       } });
     }
     let json = {};
-    if (pathname.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(pathname)) json = shellAnswer(pathname);
     if (pathname.endsWith('/health/context')) json = { userId: 'fixture' };
     if (pathname.endsWith('/health/nutrition/templates')) json = { templates: [{
       id: 'lunch', name: 'Fixture meal', components: [

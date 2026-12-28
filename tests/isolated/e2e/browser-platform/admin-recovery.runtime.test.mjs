@@ -5,6 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: { needsSetup: false } }));
 });
 
 test('Admin Virtual Console completes a dispatched scan without refreshing a departed view', async ({ page }) => {
