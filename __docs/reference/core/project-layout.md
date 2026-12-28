@@ -107,8 +107,21 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
 
 ## Configure a StationApp
 
-Pass the resolved layout to `useStationConfig(kind, deviceId, layout)` in
-`__capabilities/screen-host/browser/station/`. The portable resolver applies
+Mount `StationApp` from `__capabilities/screen-host/browser/station.mjs` inside
+the existing access gates. Pass `config` with a stable `kind`, the verified
+`deviceId` (null for a browser trial), resolved layout, input requirements
+and any domain `ports`. Read geometry, settings, input and controls through
+`useStation()`. Nested mounts inherit the outer owner. Keep one mix, input
+manager and publication lifecycle per station. School opts in on standalone
+learner routes. Layout widgets and previews stay embedded. The teacher
+console and Dayside Station launcher stay outside this shell.
+
+Keep physical bindings in device configuration. Check authorization for
+the exact target before exposing controls. Never infer access from a route
+or configured ID, issue automatic power commands or end a session solely
+on a remote request. Missing snapshot access must leave local input usable.
+
+The shell calls `useStationConfig(kind, deviceId, layout)`. The portable resolver applies
 these layers in order. Later settings win by leaf, including zero and false.
 Arrays replace earlier arrays.
 

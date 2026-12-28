@@ -87,6 +87,7 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
 
   const appProps = { clear, ...launchProps, ...appPropsFromOpen(entry, open) };
 
+  if (app === 'school') appProps.standalone = standalone && !preview;
   const activityId = app === 'school' ? 'school:workspace' : `app:${app}`;
   const mounted = <Component {...appProps} />;
   return (

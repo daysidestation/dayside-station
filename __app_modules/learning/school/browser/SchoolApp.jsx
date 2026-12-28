@@ -1,3 +1,4 @@
+import { StationApp } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import {MyLessons} from '../../../../frontend/src/composition/learning.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
 import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
@@ -1875,4 +1876,10 @@ function SchoolAppInner({
 }
 
 // Page heartbeat is owned by main.jsx SupervisedRoutes, above both supervision and shutdown gates.
-export default function SchoolApp(props) { return <SchoolShutdownGate {...props} />; }
+// Native keypad and typing handlers keep their keys. Browser trials have no device grants.
+const browserStation = { kind: 'school', deviceId: null, input: { type: 'touch' } };
+
+export default function SchoolApp({ standalone = false, ...props }) {
+  const learner = <SchoolShutdownGate {...props} />;
+  return standalone ? <StationApp config={browserStation}>{learner}</StationApp> : learner;
+}
