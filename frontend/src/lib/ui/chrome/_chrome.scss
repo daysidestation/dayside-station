@@ -41,7 +41,7 @@
   > .ds-chrome__nav { grid-row: 5; }
 
   @include bp.tablet-up {
-    &[data-navigation='sidebar']:has(> .ds-chrome__nav) {
+    &[data-navigation='sidebar']:has(> .ds-chrome__nav:not([hidden])) {
       --chrome-rail: 200px;
       --chrome-gap: var(--chrome-gutter, 16px);
       > .ds-chrome__nav { grid-area: 3 / content-start / 4 / 3; }

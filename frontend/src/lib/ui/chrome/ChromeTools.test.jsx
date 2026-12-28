@@ -83,3 +83,16 @@ it('places notifications in the header and counts them toward the action cap', (
   expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Alerts' })).toBeVisible();
   expect(() => rerender(<AppChrome app="Life" tools={tools} headerActions={[1, 2, 3]} />)).toThrow(/at most 3/);
 });
+
+it('preserves notification state across focus mode toggles', () => {
+  function Notifications() {
+    const [read, setRead] = useState(false);
+    return <button onClick={() => setRead(true)}>{read ? 'All read' : 'Mark read'}</button>;
+  }
+  mount({ view: 'Draft', tools: { notifications: <Notifications /> } });
+  fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+  expect(screen.getByRole('button', { name: 'All read' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
+  expect(screen.getByRole('button', { name: 'All read' })).toBeVisible();
+});

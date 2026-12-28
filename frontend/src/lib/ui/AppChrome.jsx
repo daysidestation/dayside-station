@@ -28,7 +28,7 @@ export function AppChrome({
   return (
     <AppFrame
       hideNavigation={focused}
-      layout={app ? { width, navigation: focused ? 'none' : navigation, mobileNavigation } : undefined}
+      layout={app ? { width, navigation, mobileNavigation } : undefined}
       mainRef={mainRef}
       expandedContext={sidebarActive}
       header={<>
