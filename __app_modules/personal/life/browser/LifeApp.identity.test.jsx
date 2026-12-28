@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
+import { invalidateApiResources } from '@/lib/hooks/useApiResource.js';
 import LifeApp from './LifeApp.jsx';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
@@ -115,4 +116,60 @@ it('clears the previous member during a switch and waits for the resolved identi
   await act(async () => resolveSam({ username: 'sam', displayName: 'Samuel' }));
   expect(await screen.findByText('If Sam')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Switch household member' })).toHaveTextContent('Samuel');
+});
+
+it('ignores a late response for A', async () => {
+  localStorage.setItem('life.username', 'A');
+  const pending = new Map();
+  const member = username => ({ username, displayName: username });
+  DaysideAPI.mockImplementation(async path => {
+    if (path === 'api/v1/life/users') return { users: ['A', 'B'].map(member) };
+    const username = path.split('username=')[1];
+    if (path.startsWith('api/v1/life/user?')) return new Promise(resolve => pending.set(username, resolve));
+    return { beliefs: [{ id: 'b', if: username + ' only', then: 'Outcome' }] };
+  });
+  render(<MemoryRouter initialEntries={['/life/plan/beliefs']}><Routes>
+    <Route path="/life/*" element={<LifeApp />} />
+  </Routes></MemoryRouter>);
+  async function selectMember(username) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch household member' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: username }));
+  }
+  async function resolveIdentity(username) {
+    await waitFor(() => expect(pending.has(username)).toBe(true));
+    await act(async () => pending.get(username)(member(username)));
+  }
+  await selectMember('B');
+  await resolveIdentity('B');
+  await resolveIdentity('A');
+  expect(await screen.findByText('If B only')).toBeVisible();
+  expect(screen.queryByText('If A only')).toBeNull();
+});
+
+it('keeps the settled page mounted when its identity refresh fails', async () => {
+  localStorage.setItem('life.username', 'bob');
+  const identityPath = 'api/v1/life/user?username=bob';
+  const member = { username: 'bob', displayName: 'Bob' };
+  let identityReads = 0;
+  let rejectRefresh;
+  DaysideAPI.mockImplementation(async path => {
+    if (path === 'api/v1/life/users') return { users: [member] };
+    if (path === identityPath) {
+      if (++identityReads === 2) return new Promise((_, reject) => { rejectRefresh = reject; });
+      return member;
+    }
+    return { beliefs: [{ id: 'b', if: 'Bob only', then: 'Outcome' }] };
+  });
+  render(<MemoryRouter initialEntries={['/life/plan/beliefs']}><Routes>
+    <Route path="/life/*" element={<LifeApp />} />
+  </Routes></MemoryRouter>);
+  const marker = await screen.findByText('If Bob only');
+  act(() => invalidateApiResources(path => path === identityPath));
+  await waitFor(() => expect(marker.closest('[aria-busy="true"]')).toBeTruthy());
+  await act(async () => rejectRefresh(new Error('Offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Refresh failed');
+  expect(marker.isConnected).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(screen.getByText('If Bob only')).toBe(marker);
 });

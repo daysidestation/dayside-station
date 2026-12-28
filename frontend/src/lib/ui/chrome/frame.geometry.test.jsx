@@ -155,3 +155,20 @@ it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => 
     expect(await customFrame(app,width)).toMatchObject({left:24,rightInset:24,overflow:0,mounts:1})
   }
 }, 30000)
+
+it('keeps the sibling stationary throughout a rejected refresh', async () => {
+  const page = await browser.newPage();
+  try {
+    await render(page, 'standard', 'region');
+    const marker = page.getByText('Following content');
+    const top = (await marker.boundingBox()).y;
+    for (const action of ['Resolve', 'Refresh', 'Reject']) {
+      await page.getByRole('button', { name: action, exact: true }).click();
+      const settled = { Resolve: 'Refresh', Refresh: 'Reject', Reject: 'Retry' };
+      await page.getByRole('button', { name: settled[action], exact: true }).waitFor();
+      expect(Math.abs((await marker.boundingBox()).y - top)).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    await page.close();
+  }
+});

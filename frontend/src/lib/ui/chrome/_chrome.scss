@@ -102,3 +102,12 @@
     &[data-inline-tabs] .ds-chrome__actions { order: 1; }
   }
 }
+
+.ds-chrome-region__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  color: var(--ds-text-mid);
+}
+
+.life-app-root > .ds-chrome-region:only-child { height: inherit; }

@@ -17,6 +17,7 @@ export async function buildFrameFixture() {
         import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
         import AppChrome, { DaysideWordmark } from './src/lib/ui/AppChrome.jsx';
         import { AppFrame, PlaybackFrame } from './src/lib/ui/AppFrame.jsx';
+        import { ChromeRegion } from './src/lib/ui/chrome/ChromeRegion.jsx';
         import AdminHeader from './src/modules/Admin/AdminHeader.jsx';
         import adminCss from './src/modules/Admin/Admin.scss?inline';
         import { MantineProvider } from '@mantine/core';
@@ -56,6 +57,28 @@ export async function buildFrameFixture() {
             {content}
           </PlaybackFrame>;
         }
+        function RegionFixture() {
+          const [phase, setPhase] = useState('loading');
+          const [rejectRefresh, setRejectRefresh] = useState(null);
+          async function refresh() {
+            setPhase('refreshing');
+            try {
+              await new Promise((_, reject) => setRejectRefresh(() => reject));
+            } catch {
+              setPhase('failed');
+            }
+          }
+          return <main><section>
+            {phase === 'loading' && <button onClick={() => setPhase('ready')}>Resolve</button>}
+            {phase === 'ready' && <button onClick={refresh}>Refresh</button>}
+            {phase === 'refreshing' && <button onClick={() => rejectRefresh(new Error('Offline'))}>Reject</button>}
+            {phase === 'failed' && <button disabled>Offline</button>}
+            <ChromeRegion owner="A" resourceKey="now" phase={phase} minBlockSize={240} retry={refresh}>
+              <div style={{ height: 200 }}>Current content</div>
+            </ChromeRegion>
+            <div>Following content</div>
+          </section></main>;
+        }
         function Admin() {
           const [opened, setOpened] = useState(false);
           return <AppFrame className={opened ? 'admin-layout admin-layout--menu-open' : 'admin-layout'}
@@ -81,7 +104,7 @@ export async function buildFrameFixture() {
           document.head.appendChild(document.createElement('style')).textContent = dsRootCss() + mantineCss + styles[navigation];
         }
         createRoot(document.getElementById('root')).render(
-          styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
+          navigation === 'region' ? <RegionFixture /> : styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
           navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><MantineProvider>
             <Admin />
           </MantineProvider></MemoryRouter> : navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>
