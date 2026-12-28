@@ -22,16 +22,13 @@ curl -fsS {env.log_store_url}/select/logsql/query \
   -d 'query=_msg:"iam.outcome" AND _time:15m' > /tmp/iam-window.jsonl
 ```
 
-Run from the checkout root. For a file containing the logger's nested `data` object, use it directly. For log-store JSONL with flattened data fields, project the required fields before counting.
+Run from the checkout root. The report reads the log store's rows and the logger's own nested events alike.
 
 ```bash
-jq -c 'if (.data | type) == "object" then .
-       else {event, data: {mode: ."data.mode", effect: ."data.effect",
-                          reason: ."data.reason", durationMs: (try (."data.durationMs" | tonumber) catch null)}}
-       end' /tmp/iam-window.jsonl | node scripts/access/iam-health.mjs
+node scripts/access/iam-health.mjs < /tmp/iam-window.jsonl
 ```
 
-The report includes totals for unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only. Stale revisions are reported separately. A nonzero exit indicates an unmapped operation, drift, unavailable outcome or audit failure in the supplied window. An empty window has zero counts and no alert.
+The report includes totals for unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only. Stale revisions are reported separately. Exit 1 indicates an unmapped operation, drift, unavailable outcome or audit failure in the supplied window. Exit 2 means the input held no outcome at all, which says nothing about health: check the query and the window. An empty window has zero counts and no alert.
 
 To follow an individual request, query by the UUID returned in its response header, for example:
 
