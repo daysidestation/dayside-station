@@ -196,6 +196,28 @@ it('preserves simulation effects and revisions from the evaluator', async () => 
   expect(invoke).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['throws', () => { throw Error('log store gone'); }], ['rejects', async () => { throw Error('log store gone'); }],
+])('decides the same when the log %s: a refusal stays one, and a permitted action runs once', async (_how, info) => {
+  const householdId = 'home', resource = { householdId, type: 'note', id: 'n1' };
+  const catalog = new ActionCatalog([{ id: 'notes.edit', scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] }]);
+  const member = personId => ({ householdId, accountId: personId, personId, active: true, ageClass: 'adult', roles: ['member'] });
+  const logger = { info: vi.fn(info), warn: vi.fn(info), error: vi.fn(info) };
+  const service = new AccessService({ catalog, clock: Date.now, logger,
+    memberships: { forAccount: (_home, id) => member(id), member: (_home, id) => member(id) },
+    policies: { read: () => ({ householdId, revision: 1, grants: [{ id: 'g1', action: 'notes.edit', scope: 'household', effect: 'allow',
+      grantee: { kind: 'account', id: 'pat' } }] }) } });
+  const run = (id, effect) => service.runAuthorized({ action: 'notes.edit', resource, ctx: { householdId, surface: 'browser',
+    actor: { kind: 'account', id }, membership: member(id), session: { id: 'session' },
+    evidence: [{ kind: 'session', expiresAt: Date.now() + 60_000 }] } }, effect);
+  const refused = vi.fn(), allowed = vi.fn(() => 'saved');
+  await expect(run('ada', refused)).rejects.toMatchObject({ accessDecision: { effect: 'deny' } });
+  expect(refused).not.toHaveBeenCalled();
+  expect(await run('pat', allowed)).toBe('saved');
+  expect(allowed).toHaveBeenCalledTimes(1);
+  expect(logger.info).toHaveBeenCalled();
+});
+
 it('strips trigger payloads even outside a request and tolerates rejected log promises', async () => {
   const events = [];
   const logger = correlateTriggerLogger({ info: async (event, data, options) => {

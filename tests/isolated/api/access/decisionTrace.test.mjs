@@ -65,12 +65,13 @@ beforeAll(async () => {
     await step('simulated', await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {}, roleId: 'mechanic' }));
     const [, one] = Object.entries(catalog.body.openApi.paths).find(([path, item]) => path.startsWith('/api/v1/automotive/') && path.includes('{') && item.delete);
     seen.named = await send(explorer + '/explain', { operationId: one.delete['x-dayside-iam'].registeredOperationId ?? one.delete.operationId, variant: '', params: {} });
-    // A denial of one action stands above the role that grants it. Only this
+    // A mandatory limit stands above the owner's role and above a personal exception. Only this
     // installation's disposable copy names it, and it is taken out again.
     const rules = join(house.dataDir, 'household/auth/access.yml'), granted = readFileSync(rules, 'utf8');
     const denial = yaml.load(granted);
-    denial.grants = [...denial.grants ?? [], { id: 'deny.admin.automotive', action: 'automotive.read', scope: 'household',
-      effect: 'deny', grantee: { kind: 'person', id: 'admin' } }];
+    denial.grants = [...denial.grants ?? [], { id: 'limit.automotive', action: 'automotive.read', scope: 'household',
+      effect: 'deny', mandatory: true, grantee: { kind: 'person', id: 'admin' } }, { id: 'exception.automotive', action: 'automotive.read',
+      scope: 'household', effect: 'allow', mandatory: false, grantee: { kind: 'person', id: 'admin' } }];
     try {
       writeFileSync(rules, yaml.dump(denial));
       seen.deniedMatrix = await send(access + '/effective', target);
@@ -139,7 +140,8 @@ it('refuses the same denied owner in Admin, Explorer and dispatch', () => {
   expect(seen.mandatory.response.status).toBe(403);
   expect(decision).toMatchObject({ operationId: seen.operationId, effect: 'deny', mode: 'live', policyRevision: seen.revision });
   expect(seen.deniedMatrix.status).toBe(200);
-  expect(seen.deniedMatrix.body).toMatchObject({ effect: 'deny', reason: decision.reason, policyRevision: seen.revision, conditional: false });
+  expect(seen.deniedMatrix.body).toMatchObject({ effect: 'deny', reason: decision.reason, policyRevision: seen.revision, conditional: false,
+    mandatoryLimits: [{ id: 'limit.automotive', effect: 'deny' }] });
   // Explorer does not describe an operation its caller is denied.
   expect(seen.deniedCatalog.status).toBe(200);
   expect(seen.deniedCatalog.body.openApi.paths[vehicles]).toBeUndefined();
