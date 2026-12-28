@@ -306,3 +306,97 @@ test('prevents cancellation until the sign-in request settles', async ({ page, c
   await cancel.click();
   await expectPublicDirectory(page);
 });
+
+test('keeps the switcher clickable across wide headers until the mouse leaves', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const brand = app => page.getByRole('button', { name: 'Dayside ' + app });
+  const menu = page.getByRole('dialog', { name: 'Dayside Station' });
+  const link = app => menu.getByRole('link', { name: app, exact: true });
+  const position = app => brand(app).evaluate(button => {
+    const { x, y } = button.getBoundingClientRect();
+    return [Math.round(x), Math.round(y)];
+  });
+  await page.goto('/');
+  const station = await position('Station');
+  await brand('Station').press('Enter');
+  await link('Feed').press('Enter');
+  await expect(page.locator('.feed-app[data-width="fluid"]')).toBeVisible();
+  const feed = await position('Feed');
+  expect(Math.abs(feed[0] - station[0])).toBeGreaterThan(100);
+
+  await brand('Feed').click();
+  await link('Station').click();
+  expect(await position('Station')).toEqual(feed);
+  // Travel back through the closed menu and gap, then click at the old coordinates.
+  await page.mouse.move(feed[0] + 20, feed[1] + 20, { steps: 15 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await link('Feed').click({ timeout: 3000 });
+  await expect(page.locator('.feed-app[data-width="fluid"]')).toBeVisible();
+  expect(await position('Feed')).toEqual(feed);
+
+  await brand('Feed').click();
+  await link('Station').click();
+  expect(await position('Station')).toEqual(feed);
+  await page.mouse.move(1800, 800);
+  expect(await brand('Station').evaluate(button => button.getAnimations().some(animation =>
+    animation.effect.getTiming().duration === 180))).toBe(true);
+  await expect.poll(() => position('Station')).toEqual(station);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await brand('Station').click();
+  await link('Feed').click();
+  await expect(page.locator('.feed-app[data-width="fluid"]')).toBeVisible();
+  expect(await position('Feed')).toEqual(station);
+  const button = await brand('Feed').boundingBox();
+  const modes = await page.locator('.feed-tabs__modes').boundingBox();
+  expect(button.x + button.width).toBeLessThanOrEqual(modes.x);
+  await page.mouse.move(1800, 800);
+  expect(await position('Feed')).toEqual(feed);
+});
+
+for (const width of [1920, 390]) {
+  test.describe('Showtime switcher at ' + width, () => {
+    const touch = width === 390;
+    test.use({ viewport: { width, height: 844 }, hasTouch: touch });
+    test('switches both ways without overflowing the viewport', async ({ page, context }) => {
+      await installStationFixtures(context);
+      const brand = app => page.getByRole('button', { name: 'Dayside ' + app });
+      const select = target => touch ? target.tap() : target.click();
+      const position = app => brand(app).evaluate(el => {
+        const { x, y } = el.getBoundingClientRect();
+        return [x, y];
+      });
+      const switchTo = async (from, to) => {
+        await select(brand(from));
+        const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
+        await expect(dialog).toBeInViewport({ ratio: 1 });
+        await select(dialog.getByRole('link', { name: to, exact: true }));
+        await expect(brand(to)).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      };
+      await page.goto('/showtime');
+      const showtime = await position('Showtime');
+      const natural = await brand('Showtime').boundingBox();
+      await page.goto('/');
+      const station = await position('Station');
+      await switchTo('Station', 'Showtime');
+      expect(await position('Showtime')).toEqual(touch ? showtime : station);
+      const held = await brand('Showtime').boundingBox();
+      expect(held.height).toEqual(natural.height);
+      for (const name of ['Live', 'Shows', 'Games']) {
+        const tab = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name });
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        const bounds = await tab.boundingBox();
+        expect(bounds.x >= held.x + held.width || bounds.y >= held.y + held.height).toBe(true);
+      }
+      if (!touch) await page.mouse.move(1800, 700);
+      await expect.poll(() => position('Showtime')).toEqual(showtime);
+      await switchTo('Showtime', 'Station');
+      expect(await position('Station')).toEqual(touch ? station : showtime);
+      if (!touch) await page.mouse.move(1800, 700);
+      await expect.poll(() => position('Station')).toEqual(station);
+    });
+  });
+}

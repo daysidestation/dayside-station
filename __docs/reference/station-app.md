@@ -8,6 +8,8 @@ Open `/` or choose **Explore Dayside Station** in Admin → Household → App se
 
 Click or tap the Dayside name in a shared header to open or close the app switcher. With the keyboard, focus the name and press Enter or Space. Tab to a destination and press Enter. Escape closes the switcher and restores focus. Choose **Station** to return to the directory.
 
+After you choose an app with a mouse, the Dayside name stays in place so you can reopen the switcher. Move the pointer outside the name and menu area to let it settle into the new header.
+
 Select the highlighted app or double-click the Dayside name to return to the current app’s home. Opening the switcher leaves drafts alone. Both ways home use the app’s normal navigation checks, so you can cancel if prompted and keep editing.
 
 The switcher and the directory share the same app catalog and access checks. Only the switcher includes Station itself. Disabled pages and apps requiring further verification stay out of the switcher. Each destination checks access when opened.

@@ -4,6 +4,7 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import { AppThemeVars } from '../AppThemeProvider.jsx';
 import { useViewOverlaysActive } from '../AppFrame.jsx';
 import { useDismissLayer } from '../dismiss/useDismissLayer.js';
+import { handOffWordmark, useWordmarkHandoff } from './useWordmarkHandoff.js';
 import { useAppLauncher } from './useAppLauncher.js';
 
 function Brand({ app }) {
@@ -29,7 +30,9 @@ function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNaviga
   const [opened, setOpened] = useState(false);
   const trigger = useRef(null);
   const currentLink = useRef(null);
+  const pointerType = useRef(null);
   const enabled = !!(theme && home && switcher.length && active);
+  useWordmarkHandoff(trigger, enabled ? home : null);
   const columns = launcherColumns(switcher.length);
 
   useEffect(() => {
@@ -41,11 +44,14 @@ function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNaviga
   });
 
   function navigate(event, href) {
-    setOpened(false);
     if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       onBrandNavigate?.(event, href);
       if (href === home && !event.defaultPrevented) onHome?.(event);
+      if (href !== home && !event.defaultPrevented && !event.currentTarget.target) {
+        handOffWordmark(event, trigger.current, href, pointerType.current);
+      }
     }
+    setOpened(false);
   }
 
   if (!enabled) return <span className={className}><Brand app={app} /></span>;
@@ -62,7 +68,8 @@ function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNaviga
       </button>
     </Popover.Target>
     <Popover.Dropdown className="ds-launcher" style={vars} aria-labelledby={null} aria-label="Dayside Station">
-      <div className="ds-launcher__apps" style={{ '--launcher-columns': columns }}>
+      <div className="ds-launcher__apps" onPointerDown={event => { pointerType.current = event.pointerType; }}
+        style={{ '--launcher-columns': columns }}>
         {switcher.map(({ id, label, href, icon: Icon }) =>
           <AppLink key={id} to={href} ref={href === home ? currentLink : undefined}
             aria-current={href === home ? 'page' : undefined} onClick={event => navigate(event, href)}>

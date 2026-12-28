@@ -166,6 +166,9 @@
 }
 
 button.ds-wordmark {
+  // Move adjacent controls along with the trigger while switching apps.
+  margin-left: var(--launcher-offset, 0px);
+  translate: var(--launcher-rise, none);
   appearance: none;
   border: 0;
   padding: 0;
