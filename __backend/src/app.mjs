@@ -1766,6 +1766,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     reportPlaybackSession,
     playLedger,
     isKnownSpotDevice: createSpotDevicePolicy({ configService, householdId, logger: rootLogger.child({ module: 'content' }) }),
+    spotNameOf: id => (id.startsWith('fleet:') ? `fleet:${deviceScreens.deviceOf(id.slice(6))}` : id),
     logger: rootLogger.child({ module: 'content' })
   });
   // Search indexes (media file names, sing-along titles) build now, in the

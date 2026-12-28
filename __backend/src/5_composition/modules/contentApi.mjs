@@ -63,7 +63,7 @@ import { createWatchCompletionRules } from "#shared/contracts/media/watchComplet
  * @returns {Object} Router configuration
  */
 export function createApiRouters(config) {
-  const { viewerForRequest, registry, sequenceStore = null, mediaProgressMemory, progressSyncService, progressSyncSources, menuMemoryRepository, cacheBasePath, dataPath, mediaBasePath, proxyService, retroarchProxy, composePresentationUseCase, configService, prefixAliases = {}, savedQueryService = null, eventBus = null, lessonGoodFaithGateway = null, searchIntentGateway = null, genreWordsGateway = null, presenceLadderNotifier = null, economyService = null, reportPlaybackSession = null, playLedger = null, isKnownSpotDevice = null, playbackRiskMemory = null, releasedStreamSessions = null, logger = console } = config;
+  const { viewerForRequest, registry, sequenceStore = null, mediaProgressMemory, progressSyncService, progressSyncSources, menuMemoryRepository, cacheBasePath, dataPath, mediaBasePath, proxyService, retroarchProxy, composePresentationUseCase, configService, prefixAliases = {}, savedQueryService = null, eventBus = null, lessonGoodFaithGateway = null, searchIntentGateway = null, genreWordsGateway = null, presenceLadderNotifier = null, economyService = null, reportPlaybackSession = null, playLedger = null, isKnownSpotDevice = null, spotNameOf, playbackRiskMemory = null, releasedStreamSessions = null, logger = console } = config;
 
   const { contentCatalog, contentIdResolver, aliasResolver, contentQueryService, siblingsService } = createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory, searchIntentGateway, genreWordsGateway });
 
@@ -103,7 +103,7 @@ export function createApiRouters(config) {
     readConfig: () => configService?.getHouseholdAppConfig?.(null, 'media')?.watch_completion,
     logger,
   });
-  const { updateContentProgress, recordPlaybackProgress, markContentWatched } = createPlaybackProgressOperations({ contentCatalog, mediaProgressMemory, progressSyncSources, progressSyncService, reportPlaybackSession, playLedger, isKnownSpotDevice, completionRules, eventBus, userVideoProgressStore, economyService, logger });
+  const { updateContentProgress, recordPlaybackProgress, markContentWatched } = createPlaybackProgressOperations({ contentCatalog, mediaProgressMemory, progressSyncSources, progressSyncService, reportPlaybackSession, playLedger, isKnownSpotDevice, spotNameOf, completionRules, eventBus, userVideoProgressStore, economyService, logger });
 
   // Playback settings context: rate/quality/auto-adjust per person x collection x intent.
   const playbackSettings = createPlaybackSettingsOperations({ contentCatalog, configService, logger });

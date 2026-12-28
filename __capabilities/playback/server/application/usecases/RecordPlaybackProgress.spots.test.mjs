@@ -243,4 +243,18 @@ describe('spot device policy', () => {
     await use.execute(heartbeat({ spotDeviceId: 'fleet:livingroom-tv' }));
     expect(memory.saved[1].spots['fleet:livingroom-tv']).toBeTruthy();
   });
+
+  it('files a second screen of a device under the device, in the spot and the ledger', async () => {
+    const memory = memoryWith();
+    const playLedger = { observe: vi.fn(async () => {}), start: vi.fn(async () => {}), record: vi.fn(async () => {}), end: vi.fn(async () => {}) };
+    const use = new RecordPlaybackProgress({
+      contentCatalog: { resolveSource: () => null }, mediaProgressMemory: memory, playLedger,
+      spotNameOf: (id) => (id === 'fleet:office-monitor' ? 'fleet:office-tv' : id),
+      createMediaProgress: (p) => new MediaProgress(p), nowTimestamp: () => 't', logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+    });
+    const { response } = await use.execute(heartbeat({ spotDeviceId: 'fleet:office-monitor' }));
+    expect(Object.keys(memory.saved[0].spots)).toEqual(['fleet:office-tv']);
+    expect(memory.saved[0].lastDevice).toBe('fleet:office-tv');
+    expect(response.deviceId).toBe('fleet:office-tv');
+  });
 });

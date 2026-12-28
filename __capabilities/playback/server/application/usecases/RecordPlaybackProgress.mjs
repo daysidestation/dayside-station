@@ -37,6 +37,9 @@ export class RecordPlaybackProgress {
     // (deviceId) => boolean. Composition answers from devices.yml for fleet
     // ids; absent = every well-formed id is accepted.
     isKnownSpotDevice = null,
+    // (deviceId) => the id a screen's plays are filed under. A device with two screens keeps one place and one
+    // history, so both of its pages are filed under the device.
+    spotNameOf = (id) => id,
     // { ruleFor(namespace, duration) } from household media config (watch_completion).
     // Absent = the default movie-mode rule for every library.
     completionRules = null,
@@ -58,6 +61,7 @@ export class RecordPlaybackProgress {
     this.progressSyncService = progressSyncService;
     this.playbackPublications = playbackPublications;
     this.userVideoProgressStore = userVideoProgressStore;
+    this.spotNameOf = spotNameOf;
     this.economyService = economyService;
     this.reportPlaybackSession = reportPlaybackSession;
     this.playLedger = playLedger;
@@ -206,6 +210,7 @@ export class RecordPlaybackProgress {
       this.logger.warn?.('play.log.spot_device_unknown', { assetId, spotDeviceId: spotDevice });
       spotDevice = null;
     }
+    if (spotDevice) spotDevice = this.spotNameOf(spotDevice);
     // With two screens on one item the shared playhead jumps between them, so
     // the "how far did this report move" reference is this screen's own spot.
     const ownSpot = spotDevice ? existingState?.spots?.[spotDevice] : null;
