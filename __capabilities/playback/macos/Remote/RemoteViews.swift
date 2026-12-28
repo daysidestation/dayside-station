@@ -68,7 +68,7 @@ struct MediaPage: View {
             } else if search.text.isEmpty {
                 if house.playing.isEmpty { BeforeSearch(search: search, house: house) }
                 // The document row is the reader's own, and draws nothing when no document is open.
-                ForEach(HomeSection.items.filter { $0.id == "reading" }) { $0.view() }
+                ForEach(HomeSection.items.filter { $0.id == "reading" }) { $0.view(false) }
                 if let screen = house.remote {
                     RemotePanel(house: house, screen: screen)
                 } else {

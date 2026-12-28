@@ -137,6 +137,10 @@ study-mac:
 
 The app asks the station whose Mac it is, and keeps the sign-in it gets in the Keychain. It shows the form when the row names nobody, and after **Sign Out**, until you choose **Connect**. Whoever can use this account on the Mac can then do what its owner can. Removing the pairing, or the name, ends the sign-in. See [who a device belongs to](../../__docs/reference/devices/ownership.md#a-computer-signs-in-with-its-pairing).
 
+### What comes first on each monitor
+
+The panel knows which monitor it opened on. On the MacBook's own screen, which has the camera, calls come first. On any other, media does. **Show First on This Screen** in the panel's menu changes it for that monitor, and the choice survives unplugging it. Only the order changes.
+
 ### Control a document on any screen
 
 While a household screen shows a document, Home has a row with its title, the screen it is on and the page, such as "126 / 128". The row has the controls that screen takes: previous and next page, zoom out, zoom in and close. It works for this Mac and for any other screen. If two screens are reading, it stays with the one it has, then prefers this Mac.

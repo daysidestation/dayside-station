@@ -1,6 +1,7 @@
 import DesktopCore
-import DesktopShell
+@testable import DesktopShell
 import Foundation
+import SwiftUI
 @testable import FoodCapture
 @testable import HomeLine
 @testable import Remote
@@ -338,6 +339,22 @@ enum PanelChecks {
         HomeLine.Registration.install()
         precondition(AppSection.items.map(\.id) == ["media", "calls", "this-mac", "devices"], "Menu order, not install order")
         precondition(HomeSection.items.contains { $0.id == "media" })
+        let suite = "lead-checks.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let item = { (id: String, title: String?, camera: Bool) in HomeSection.Item(id: id, title: title, usesCamera: camera) { _ in AnyView(EmptyView()) } }
+        let items = [item("media", "Media", false), item("reading", nil, false), item("calls", "Calls", true)]
+        let lead = HomeLead(defaults: defaults)
+        precondition(lead.ordered(items).map(\.id) == ["reading", "media", "calls"], "Media leads where the monitor is unknown")
+        lead.monitor = .init(id: "built-in", isBuiltIn: true)
+        precondition(lead.ordered(items).map(\.id) == ["reading", "calls", "media"], "Calls lead beside the camera")
+        lead.choose("media")
+        precondition(lead.first(of: items) == "media")
+        lead.monitor = .init(id: "wide", isBuiltIn: false)
+        lead.choose("calls")
+        let again = HomeLead(defaults: defaults)
+        again.monitor = .init(id: "wide", isBuiltIn: false)
+        precondition(again.first(of: items) == "calls" && again.first(of: Array(items.prefix(2))) == "media", "Remembered for each monitor")
+        precondition(StationWindow.ring("a\"b") == #"window.daysideCallTarget = "a\"b";"#)
     }
 
     final class HouseStation: URLProtocol {

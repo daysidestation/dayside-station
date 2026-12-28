@@ -38,6 +38,12 @@ tokens can never match. A refusal is logged as `homeline.join.denied` with the
 declared value; until 2026-09-08 it was recorded nowhere, and no TV had ever
 joined because every screen still declared a browser token.
 
+## Calls from the Mac app
+
+The app's own window opens `/call`. When the person already pressed a room in its panel, the app sets
+`window.daysideCallTarget` to that device's id before the page loads, and the page rings it once the camera is ready.
+There is no URL form, so a link cannot start a call.
+
 ## The phone surface
 
 `/call` is a fixed phone UI: it occupies the viewport exactly, does not scroll,

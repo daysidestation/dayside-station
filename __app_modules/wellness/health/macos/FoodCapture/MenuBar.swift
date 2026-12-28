@@ -80,6 +80,7 @@ struct PopoverRequest: Equatable {
     private var item: NSStatusItem?
     private let popover = NSPopover()
     private let presentation = PopoverPresentation()
+    private let lead = HomeLead()
     private var nextPresentationID: UInt64 = 0
     private var pendingRequest: PopoverRequest?
     private var model: CompanionModel?
@@ -139,7 +140,7 @@ struct PopoverRequest: Equatable {
                 if actionID == "voice-intake" { self?.resetVoiceHoldRegistration() }
             }
             let controller = NSHostingController(rootView: CompanionView(
-                model: model, shortcuts: shortcuts, presentation: presentation,
+                model: model, shortcuts: shortcuts, presentation: presentation, lead: lead,
                 openCapture: { [weak self] kind, origin in self?.requestCapture(kind, origin: origin) },
                 close: { [weak self] in self?.popover.performClose(nil) },
                 retryHeldIntake: { [weak self] in self?.retryHeldIntake() },
@@ -459,6 +460,8 @@ struct PopoverRequest: Equatable {
 
     private func updateAvailableSize() {
         guard let screen = item?.button?.window?.screen ?? NSScreen.main else { return }
+        let monitor = HomeLead.Monitor(screen)
+        if monitor != lead.monitor { lead.monitor = monitor }
         let frame = screen.visibleFrame
         let availableSize = CGSize(width: max(1, frame.width - 32), height: max(1, frame.height - 32))
         if availableSize != presentation.availableSize { presentation.availableSize = availableSize }

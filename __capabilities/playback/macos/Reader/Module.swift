@@ -18,7 +18,7 @@ public enum Registration {
         for action in ReadingAction.allCases {
             DesktopShortcuts.contribute(id: action.id, label: action.label) { control.press(action, from: "shortcut") }
         }
-        HomeSection.contribute(id: "reading") { AnyView(ReadingRow(control: control)) }
+        HomeSection.contribute(id: "reading") { _ in AnyView(ReadingRow(control: control)) }
         control.followPopover(.default)
         SessionWatch.watch { session in
             ReaderFeature.sessionChanged(session)
