@@ -18,6 +18,12 @@ it('distinguishes collisions from children', () => {
   expect(() => resolve([...records,...records],options)).toThrow(/owner/)
 })
 
+it('rejects repeated leading slashes that would bypass a reserved path', () => {
+  const manifest = fixture();
+  manifest.experiences[0].routes.push({path:'//demo/foo'});
+  expect(() => run(manifest, [{path:'/demo/foo'}])).toThrow(/invalid path .*demo.*foo/);
+});
+
 it.each([['/DEMO/', '/demo'], ['/demo/:X/*','/Demo/:name/*/'], ['/demo*','/demo/*']])('protects reserved %s', (path, reserved) => {
   const manifest = fixture();
   manifest.experiences[0].routes.unshift({path});

@@ -17,7 +17,7 @@ function claim(index, key, field, value = key) {
 
 function pattern(path, field) {
   if (path === '*') return '/*';
-  if (!path.startsWith('/') || path.includes('\\') || path.split('/').some(s => s === '..' || s === '.'))
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.split('/').some(s => s === '..' || s === '.'))
     throw new Error(field + ' invalid path ' + path);
   return path.toLowerCase().replace(/\/+$/, '').replace(/\/*\*$/, '/*').replace(/\/:[\w-]+/g, '/:') || '/';
 }
