@@ -40,4 +40,10 @@ describe('buildDrillData', () => {
     const allNames = [...topData.map(d => d.name), ...drillSeries.flatMap(s => s.data.map(d => d.name))];
     expect(allNames).not.toContain('Other2');
   });
+
+  test('a real Other tag does not replace the folded category breakdown', () => {
+    const { topData, drillSeries } = buildDrillData([mk('Other', 100), mk('Small', 1)]);
+    expect(topData.find(point => !point.drilldown).valueReal).toBe(100);
+    expect(drillSeries[0].data.map(point => point.name)).toEqual(['Small']);
+  });
 });

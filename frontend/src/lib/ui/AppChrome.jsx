@@ -8,7 +8,7 @@ import { AppFrame } from './AppFrame.jsx';
 export function DaysideWordmark({ app, className = '' }) {
   return (
     <span className={['ds-wordmark', className].filter(Boolean).join(' ')}>
-      <img src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>{app}</strong>
+      <img draggable={false} src="/icon.svg" alt="" width="27" height="27" />Dayside <strong>{app}</strong>
     </span>
   );
 }

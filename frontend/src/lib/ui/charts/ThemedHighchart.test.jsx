@@ -84,7 +84,9 @@ it('keeps treemap and drill-down currency and transaction callbacks', () => {
   expect(setTransactionFilter).toHaveBeenCalledWith({ tags: ['Books'] })
   const drill = optionsFor('Spending by category')
   const point = drill.series[0].data[0]
-  expect(drill.tooltip.formatter.call({ point })).toContain('$25')
-  drill.plotOptions.pie.point.events.click.call(point)
-  expect(setTransactionFilter).toHaveBeenLastCalledWith('Books')
+  expect(Highcharts.format(drill.tooltip.pointFormat, { point })).toContain('$25')
+  for (const series of drill.series) {
+    drill.plotOptions.series.point.events.click.call({ ...series.data[0], index: 0 })
+    expect(setTransactionFilter).toHaveBeenLastCalledWith('Books')
+  }
 })

@@ -1,5 +1,5 @@
 import moment from "moment";
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import HighchartsTreeMap from "highcharts/modules/treemap";
 import HC_More from "highcharts/highcharts-more";
@@ -8,7 +8,6 @@ import { TextInput } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
 import { formatAsCurrency, formatCompactCurrency, PALETTE } from "./lib/format.mjs";
 import { matchesTransactionFilter } from "./lib/transactionFilter.mjs";
-import { pressable } from "./lib/a11y.mjs";
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { useFinanceReload } from "./useFinanceReload.js";
 import { buildTreemapData, buildDrillData } from "./drawerCharts.js";
@@ -541,222 +540,109 @@ export function DrawerTreeMapChart({ transactions, setTransactionFilter }) {
   );
 }
 
-
-
-
-
-
 export function SpendingPieDrilldownChart({ transactions, setTransactionFilter }) {
-  const [drillStack, setDrillStack] = useState([transactions || []]);
-  const [crumbs, setCrumbs] = useState([]);
-  const [grandTotal, setGrandTotal] = useState(0);
-
-  // Re-initialize drillStack and crumbs whenever transactions change.
-  useEffect(() => {
-    const { grandTotal } = buildDrillData(transactions || []);
-    setGrandTotal(grandTotal);
-    setDrillStack([transactions || []]);
-    setCrumbs([`Total: ${formatCompactCurrency(grandTotal)}`]);
-  }, [transactions]);
-
-  const currentTransactions = drillStack[drillStack.length - 1];
-  const { topData, drillSeries } = useMemo(() => buildDrillData(currentTransactions), [currentTransactions]);
-
-  const buildCrumbLabel = useCallback((point) => {
-    const percentOfTop = (point.valueReal / grandTotal) * 100;
-    if (point.drilldown) {
-      return `${formatCompactCurrency(point.valueReal)} (${percentOfTop.toFixed(1)}%)`;
-    }
-    return point.name;
-  }, [grandTotal]);
-
-  const handleClick = useCallback((point, e) => {
-    if (e) { e.stopPropagation(); e.preventDefault(); }
-    const drillId = point.drilldown;
-    if (drillId) {
-      const subset = drillSeries.find((s) => s.id === drillId);
-      if (!subset) return;
-      // Level-1 "Other": its txList lives on the topData entry itself.
-      // Level-2 "Other" (drilldown id "Other2"): its txList lives on the
-      // folded point inside the "Other breakdown" series (level-2 data).
-      const source = drillId === 'Other'
-        ? topData.find((d) => d.drilldown === 'Other')
-        : drillSeries.find((s) => s.id === 'Other')?.data.find((d) => d.drilldown === 'Other2');
-      const txList = source?.txList || [];
-      if (txList.length) {
-        setDrillStack([...drillStack, txList]);
-        setCrumbs([...crumbs, buildCrumbLabel(source)]);
-      }
-    } else {
-      setTransactionFilter(point.name);
-    }
-  }, [drillSeries, topData, drillStack, crumbs, setTransactionFilter, buildCrumbLabel]);
-
-  const chartOptions = useMemo(() => ({
-    chart: { type: "column", marginLeft: 20 },
-    title: { text: "" },
-    credits: { enabled: false },
-    legend: { enabled: false },
-    xAxis: {
-      // Reserve the right quarter for the pie, including when every bar is tall.
-      width: "73%",
-      type: "category",
-      labels: {
-        rotation: -25,
-        y: 15,
-        x: 5,
-        style: { fontSize: "14px", fontFamily: "Roboto Condensed, sans-serif" }
-      }
-    },
-    yAxis: { title: null, labels: { enabled: false }, gridLineWidth: 0 },
-    tooltip: {
-      useHTML: true,
-      borderWidth: 1,
-      style: { textAlign: "center" },
-      followPointer: true,
-      shared: false,
-      formatter() {
-        const p = this.point;
-        const pct = (p.pctOfGrand || 0).toFixed(1) + "%";
-        const amt = formatCompactCurrency(p.valueReal || 0);
-        return `<div style="line-height:1.2"><strong>${pct}</strong><br/>${p.name}<br/><em>${amt}</em></div>`;
-      }
-    },
-    plotOptions: {
-      animation: false,
-      series: {
-        stickyTracking: false,
-        states: { hover: { brightness: 0 } }
-      },
-      column: {
-        cursor: "pointer",
-        dataLabels: {
-          enabled: true,
-          format: "{point.valueFormatted}",
-          style: {
-            fontSize: "14px",
-            fontFamily: "Roboto Condensed, sans-serif"
-          }
-        },
-        point: {
-          events: {
-            mouseOver(e) {
-              const chart = this.series.chart;
-              const pieSeries = chart.series.find((s) => s?.type === "pie");
-              if (pieSeries && pieSeries.data[this.index]) {
-                pieSeries.data[this.index].setState("hover");
-              }
-              chart.tooltip.refresh(this, e);
-            },
-            mouseOut() {
-              const chart = this.series.chart;
-              const pieSeries = chart.series.find((s) => s?.type === "pie");
-              if (pieSeries && pieSeries.data[this.index]) {
-                pieSeries.data[this.index].setState();
-              }
-            },
-            click(e) {
-              handleClick(this,e);
-            }
-          }
-        }
-      },
-      pie: {
-
-        animation: false,
-        center: ["87%", "45%"],
-        size: "23%",
-        showInLegend: false,
-        dataLabels: { enabled: false },
-        cursor: "pointer",
-        point: {
-          events: {
-            mouseOver(e) {
-              const chart = this.series.chart;
-              this.setState("hover");
-              const colSeries = chart.series.find((s) => s.type === "column");
-              if (colSeries && colSeries.data[this.index]) {
-                colSeries.data[this.index].setState("hover");
-              }
-              chart.tooltip.refresh(this, e);
-            },
-            mouseOut() {
-              const chart = this.series.chart;
-              this.setState();
-              const colSeries = chart.series.find((s) => s.type === "column");
-              if (colSeries && colSeries.data[this.index]) {
-                colSeries.data[this.index].setState();
-              }
-            },
-            click() {
-              handleClick(this);
-            }
-          }
-        }
-      }
-    },
-    series: [
-      {
-        name: "Categories",
-        type: "column",
-
-      animation: false,
-        colorByPoint: true,
-        data: topData.map((pt) => ({
-          name: pt.name,
-          y: pt.valueReal,
-          pctOfGrand: pt.pctOfGrand,
-          valueReal: pt.valueReal,
-          valueFormatted: formatCompactCurrency(pt.valueReal),
-          drilldown: pt.drilldown
-        }))
-      },
-      {
-        name: "Categories",
-        type: "pie",
-        colorByPoint: true,
-        data: topData.map((pt) => ({
-          name: pt.name,
-          y: pt.y,
-          pctOfGrand: pt.pctOfGrand,
-          valueReal: pt.valueReal,
-          valueFormatted: formatCompactCurrency(pt.valueReal),
-          drilldown: pt.drilldown
-        }))
-      }
-    ]
-  }), [topData, handleClick]);
-
-  function renderBreadcrumbs(handleBackClick) {
-    return crumbs.map((c, i) => {
-      const separator = i < crumbs.length - 1 ? " > " : "";
-
-      return (
-        <span key={i}>
-          <span
-        {...pressable(() => handleBackClick(i), {
-          className: i === crumbs.length - 1 ? 'drill-crumb drill-crumb--current' : 'drill-crumb'
-        })}
-          >
-        {c}
-          </span>
-          {separator}
-        </span>
-      );
-    });
+  const [depth, setDepth] = useState(0);
+  const { topData, drillSeries, grandTotal } = useMemo(() => buildDrillData(transactions), [transactions]);
+  // Both plots use the same points and the same path, even when a drawer refreshes the budget.
+  const levels = [topData, ...drillSeries.map(series => series.data)];
+  const current = Math.min(depth, levels.length - 1);
+  const points = levels[current];
+  const crumbs = [`Total: ${formatCompactCurrency(grandTotal)}`];
+  for (const parent of levels.slice(0, current)) {
+    const folded = parent.find(point => point.drilldown);
+    crumbs.push(`Other: ${formatCompactCurrency(folded.valueReal)} (${folded.pctOfGrand.toFixed(1)}%)`);
   }
 
-  const handleBackClick = (i) => {
-    setDrillStack(drillStack.slice(0, i + 1));
-    setCrumbs(crumbs.slice(0, i + 1));
-  };
+  const chartOptions = useMemo(() => {
+    const data = points.map(({ name, valueReal, pctOfGrand }) => ({
+      name, y: valueReal, pctOfGrand, valueFormatted: formatCompactCurrency(valueReal)
+    }));
+    // Keep the axis full width. Only columns under the inset need extra clearance.
+    const axisMax = insetScale => Math.max(0, ...data.map(({ y }, i) =>
+      y * ((i + 0.8) / data.length > 0.68 ? insetScale : 1.16))) || undefined;
+    return {
+      chart: { type: 'column', animation: false },
+      title: { text: '' },
+      legend: { enabled: false },
+      credits: { enabled: false },
+      xAxis: {
+        type: 'category',
+        labels: {
+          rotation: -30,
+          style: { fontSize: '0.85rem', textOverflow: 'ellipsis' }
+        }
+      },
+      yAxis: { title: null, min: 0, max: axisMax(2), endOnTick: false, labels: { enabled: false }, gridLineWidth: 0 },
+      // Value labels occupy a larger fraction of the plot in a three-row dashboard.
+      responsive: { rules: [{
+        condition: { maxHeight: 210 },
+        chartOptions: { yAxis: { max: axisMax(2.5) } }
+      }] },
+      tooltip: {
+        headerFormat: '<b>{point.name}</b><br/>',
+        pointFormat: '{point.valueFormatted} · {point.pctOfGrand:.1f}% of total',
+      },
+      plotOptions: {
+        series: {
+          animation: false,
+          colorByPoint: true,
+          stickyTracking: false,
+          cursor: 'pointer',
+          point: {
+            events: {
+              mouseOver() {
+                this.series.chart.series[1 - this.series.index]?.data[this.index]?.setState('hover');
+              },
+              mouseOut() {
+                this.series.chart.series[1 - this.series.index]?.data[this.index]?.setState();
+              },
+              click() {
+                const point = points[this.index];
+                if (point.drilldown) setDepth(current + 1);
+                else setTransactionFilter(point.name);
+                return false;
+              }
+            }
+          }
+        },
+        column: {
+          borderWidth: 0,
+          groupPadding: 0.12,
+          maxPointWidth: 64,
+          dataLabels: {
+            enabled: true,
+            format: '{point.valueFormatted}',
+            style: { color: 'var(--ds-text-high)', textOutline: 'none', fontSize: '0.85rem' }
+          }
+        },
+        pie: {
+          center: ['84%', '17%'],
+          size: '28%',
+          slicedOffset: 0,
+          borderColor: 'var(--ds-surface)',
+          dataLabels: { enabled: false },
+        }
+      },
+      series: [
+        { name: 'Categories', type: 'column', data },
+        { name: 'Categories', type: 'pie', data: data.map(point => ({ ...point })) }
+      ]
+    };
+  }, [points, current, setTransactionFilter]);
 
   return (
     <div className="drill-chart-wrap">
       <div className="drill-crumb-row">
-        <span className="drill-crumbs">{renderBreadcrumbs(handleBackClick)}</span>
+        <div className="drill-crumbs">
+          {crumbs.map((label, index) => index === current
+            ? <span className="drill-crumb drill-crumb--current" key={index} aria-current="step">{label}</span>
+            : <React.Fragment key={index}>
+                <Button bare className="drill-crumb" onClick={() => setDepth(index)}>{label}</Button>
+                <span aria-hidden="true">›</span>
+              </React.Fragment>)}
+        </div>
       </div>
-      <ThemedHighchart label="Spending by category" options={chartOptions} />
+      <ThemedHighchart key={current} label="Spending by category" options={chartOptions} />
     </div>
   );
 }

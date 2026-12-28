@@ -29,7 +29,6 @@ export const PALETTE = {
   spentDone: '#023e8a',
   over: '#c1121f',
   overDark: '#82000A',
-  remaining: '#AAAAAA',
   gain: '#759c82',
   projectionOk: '#2a9d8f',
   projectionOver: '#780000',

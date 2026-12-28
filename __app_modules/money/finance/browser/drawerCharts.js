@@ -66,7 +66,7 @@ export function buildTreemapData(transactions) {
 
 const MAX_ITEMS = 10;
 
-function safeGetTag(tx) {
+export function spendingTag(tx) {
   if (!tx || !Array.isArray(tx.tagNames) || !tx.tagNames[0]) return "Other";
   return tx.tagNames[0];
 }
@@ -78,7 +78,7 @@ export function buildDrillData(transactions) {
   let grandTotal = 0;
   const byTag = {};
   transactions.forEach((tx) => {
-    const tag = safeGetTag(tx);
+    const tag = spendingTag(tx);
     const amount = Number(tx?.amount) || 0;
     byTag[tag] = (byTag[tag] || 0) + amount;
     grandTotal += amount;
@@ -91,7 +91,7 @@ export function buildDrillData(transactions) {
     tag,
     value,
     pctOfGrand: (value / grandTotal) * 100,
-    txList: transactions.filter((t) => safeGetTag(t) === tag)
+    txList: transactions.filter((t) => spendingTag(t) === tag)
   }));
 
   const { kept: lvl1Kept, other: lvl1Other } = groupSmall(all, { minShare: 0.02, maxItems: MAX_ITEMS });
@@ -122,12 +122,12 @@ export function buildDrillData(transactions) {
   }
 
   const series = [];
-  const otherEntry = top.find((x) => x.name === "Other");
+  const otherEntry = top.find((x) => x.drilldown === "Other");
   if (otherEntry && Array.isArray(otherEntry.txList) && otherEntry.txList.length > 0) {
     const otherVal = otherEntry.valueReal;
     const groupedMinorByTag = {};
     otherEntry.txList.forEach((tx) => {
-      const tag = safeGetTag(tx);
+      const tag = spendingTag(tx);
       const amt = Number(tx.amount) || 0;
       groupedMinorByTag[tag] = (groupedMinorByTag[tag] || 0) + amt;
     });
@@ -137,7 +137,7 @@ export function buildDrillData(transactions) {
       value,
       pctOfGrand: (value / grandTotal) * 100,
       pctOfOther: (value / otherVal) * 100,
-      txList: otherEntry.txList.filter((t) => safeGetTag(t) === tag)
+      txList: otherEntry.txList.filter((t) => spendingTag(t) === tag)
     }));
 
     const { kept: lvl2Kept, other: lvl2Other } = groupSmall(otherItems, { cumulativeShare: 0.9, maxItems: 10 });
@@ -185,7 +185,7 @@ export function buildDrillData(transactions) {
       if (other2Val > 0) {
         const d3ByTag = {};
         other2Entry.txList.forEach((tx) => {
-          const tag = safeGetTag(tx);
+          const tag = spendingTag(tx);
           const amt = Number(tx.amount) || 0;
           d3ByTag[tag] = (d3ByTag[tag] || 0) + amt;
         });

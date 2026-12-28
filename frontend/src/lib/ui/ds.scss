@@ -397,6 +397,8 @@ html[data-browser-app-viewport] {
 }
 
 .ds-wordmark {
+  -webkit-user-select: none;
+  user-select: none;
   white-space: nowrap;
   color: var(--ds-text-high);
   img { vertical-align: middle; margin-inline-end: .4rem; }

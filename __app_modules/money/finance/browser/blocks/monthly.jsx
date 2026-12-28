@@ -2,54 +2,7 @@ import moment from "moment";
 import React from "react";
 import { formatAsCurrency } from "../lib/format.mjs";
 import { EmptyState } from "../EmptyState.jsx";
-import { Menu, Button, Group } from '@mantine/core';
 import { pressable } from "../lib/a11y.mjs";
-
-export const MonthTabs = ({ monthKeys, activeMonth, setActiveMonth }) => {
-  const recentMonths = monthKeys.slice(-6); // Get the most recent 6 months
-  const olderMonths = monthKeys.slice(0, -6); // Get the rest
-
-  return (
-    <div className="month-header">
-      {olderMonths.length > 0 && (
-        <Menu>
-          <Menu.Target>
-            <Button
-              style={{ padding: "0", width: "100%" }}
-              variant="outline"
-              className="month-dropdown"
-            >{olderMonths.length} Previous Months</Button>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {[...olderMonths].reverse().map((month) => {
-              const monthLabel = moment(month, "YYYY-MM").format("MMM ‘YY");
-              return (
-                <Menu.Item key={month} onClick={() => setActiveMonth(month)}>
-                  {monthLabel}
-                </Menu.Item>
-              );
-            })}
-          </Menu.Dropdown>
-        </Menu>
-      )}
-      <Group style={{ marginLeft: "auto", display: "flex", flexWrap: "nowrap", gap: "0.5rem", justifyContent: "space-around" , width: "100%"}}>
-        {recentMonths.map((month) => {
-          const monthLabel = moment(month, "YYYY-MM").format("MMM ‘YY");
-          return (
-            <Button
-            style={{ padding: "1ex" }}
-              key={month}
-              onClick={() => setActiveMonth(month)}
-              variant={activeMonth === month ? "filled" : "outline"}
-            >
-              {monthLabel}
-            </Button>
-          );
-        })}
-      </Group>
-    </div>
-  );
-};
 
   // BudgetCashFlow.jsx
   export function BudgetCashFlow({ setDrawerContent, budget }) {

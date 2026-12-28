@@ -119,7 +119,7 @@ export async function siteSettings(root, browser) {
       if (!await store(next)) return;
       if (before) await giveBack(before);
       close();
-      say(allowed ? `Saved. Open something at ${mapping.pattern.host} and press Share.` : 'Saved. Without Chrome’s access, it reads a page only when you press the toolbar button or right-click there.');
+      say(allowed ? `Saved. Open something at ${mapping.pattern.host} and press the Dispatch button.` : 'Saved. Without Chrome’s access, it reads a page only when you press the Dispatch button or right-click there.');
     } });
     const test = el('button', { type: 'button', className: 'plain', textContent: 'Test', onclick: async () => {
       const mapping = typed();
@@ -168,7 +168,7 @@ export async function siteSettings(root, browser) {
     const page = tab.title || tab.url;
     const unused = Object.keys(mapping.read).filter(name => !found[name] || found[name].several);
     results.replaceChildren(
-      el('p', { textContent: steps.play.value ? `On “${page}”, Share would use this. Nothing was sent.` : `Nothing to play was found on “${page}”. Start the video there and test again, or change what the mapping reads.` }),
+      el('p', { textContent: steps.play.value ? `On “${page}”, Dispatch would play this. Nothing was sent.` : `Nothing to play was found on “${page}”. Start the video there and test again, or change what the mapping reads.` }),
       el('dl', {},
         ...Object.entries(steps).flatMap(([field, { value, rule }]) => (value ? row(NAMES[field], field === 'play' ? value.replace(/^url:/, '') : value, by(field, rule))
           : row(NAMES[field], 'Nothing found', field === 'play' ? 'Your station would look at the page itself' : 'Your station looks for one itself'))),
@@ -195,7 +195,7 @@ export async function siteSettings(root, browser) {
     const origins = [...new Set(mappings.filter(readsPage).flatMap(mapping => siteAccess(mapping).origins))];
     const allowed = !origins.length || await browser.permissions.request({ origins }).catch(() => false);
     if (await store([...sites.filter(text => !incoming.has(siteOf(text))), ...texts]))
-      say(`Added ${texts.length === 1 ? mappings[0].pattern.host : `${texts.length} sites`}. ${allowed ? 'Open a page there and press Share.' : 'Without Chrome’s access, it reads a page only when you press the toolbar button or right-click there.'}`);
+      say(`Added ${texts.length === 1 ? mappings[0].pattern.host : `${texts.length} sites`}. ${allowed ? 'Open a page there and press the Dispatch button.' : 'Without Chrome’s access, it reads a page only when you press the Dispatch button or right-click there.'}`);
   }
   file.addEventListener('change', async () => { await add(file.files[0]); file.value = ''; });
   // Dropped beside the box, a file would replace this page with itself.

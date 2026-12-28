@@ -63,8 +63,9 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
         },
         {
             name: 'remaining',
+            dataLabels: { style: { color: 'var(--ds-text-high)' } },
             data: processedData.map((item) => item.remaining),
-            color: PALETTE.remaining,
+            color: 'var(--fin-remaining)',
             stack: 'shortTerm'
         },
     ];
@@ -86,7 +87,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
                 <div class="category-label-stack">
                   <b class="category-label">${item.category}</b>
                   <small class="category-label">
-                    ${formatAsCurrency(item.budget)}${item.credits > 0 ? ` <b class='green' style="color:${PALETTE.gain}">+ ${formatAsCurrency(item.credits)}</b>` : ''}
+                    ${formatAsCurrency(item.budget)}${item.credits > 0 ? ` <b class='green'>+ ${formatAsCurrency(item.credits)}</b>` : ''}
                   </small>
                 </div>`),
             labels: { useHTML: true },
@@ -100,7 +101,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
             gridLineWidth: 0,
             tickWidth: 0,
             plotLines: [{
-                color: '#EEEEEE', // data-color: Highcharts label ink on bars
+                color: 'var(--ds-text-mid)',
                 value: (1 - progress) * 100,
                 width: 1.5,
                 dashStyle: 'dash',
@@ -138,6 +139,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
             series: {
                 animation: false,
                 stacking: 'percent',
+                borderWidth: 0,
                 pointPadding: 0,
                 groupPadding: 0.05,
                 dataLabels: {
@@ -145,7 +147,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
                     style: {
                         fontFamily: 'Roboto Condensed',
                         fontSize: '0.8em',
-                        textOutline: '2px #00000077', // data-color: Highcharts label outline
+                        textOutline: 'none',
                         color: '#FFFFFF' // data-color: Highcharts label ink on bars
                     },
                     formatter: function () {
@@ -211,7 +213,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
                 <div className="status-badge-row">
                     {statusBadge}
                 </div>
-                <ThemedHighchart label="Short term savings" options={options} />
+                <ThemedHighchart className="finance-panel-chart" label="Short term savings" options={options} />
             </div>
         </div>
     );

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import moment from "moment";
 import { SpendingPieDrilldownChart } from "./drawer.jsx";
 import { EmptyState } from "./EmptyState.jsx";
@@ -56,7 +57,7 @@ import { collectSpendingTransactions } from "./spendingTransactions.js";
 
     const budgetStartDate = new Date(activeBudget.startDate);
 
-    const allTransactionsFromAllMonths = collectSpendingTransactions(activeBudget);
+    const allTransactionsFromAllMonths = useMemo(() => collectSpendingTransactions(activeBudget), [activeBudget]);
 
     const setTransactionFilter = (filterString) => {
       setDrawerContent({ type: 'spending-tag', title: `Spending: ${filterString}`, tag: filterString });

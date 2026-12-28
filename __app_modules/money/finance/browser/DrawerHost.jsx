@@ -3,6 +3,7 @@ import { MortgageDrawer } from "./blocks/mortgage.jsx";
 import { PayrollSyncContent } from "./PayrollSync.jsx";
 import { loadCellTransactions, getPeriodData } from "./blocks/monthlyData.js";
 import { gatherShortTermTransactions } from "./blocks/shortTermTransactions.js";
+import { spendingTag } from "./drawerCharts.js";
 import { collectSpendingTransactions } from "./spendingTransactions.js";
 
 /**
@@ -38,7 +39,7 @@ export default function DrawerHost({ descriptor, budget, mortgage }) {
     }
     case 'spending-tag': {
       const transactions = collectSpendingTransactions(budget)
-        .filter((txn) => txn.tagNames?.includes(descriptor.tag));
+        .filter((txn) => spendingTag(txn) === descriptor.tag);
       return <TransactionsDrawer transactions={transactions} />;
     }
     case 'transfers': {
