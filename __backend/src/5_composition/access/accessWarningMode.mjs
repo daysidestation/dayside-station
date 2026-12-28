@@ -27,7 +27,7 @@ import { nativeWarningRules, previewNativePermission } from './nativeWarningRule
 import { matchingAction, mountedPermissions } from './contractCatalog.mjs';
 import { publicPlatform } from './inheritedHttp.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
-import { installedOperationIds } from './warningOperations.mjs';
+import { installedOperationIds, operationIdFor } from './warningOperations.mjs';
 import { inventory } from './operationInventory.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
@@ -126,6 +126,19 @@ export function installedWarningBindings(manifests, { configService, dataService
   };
 }
 
+/**
+ * A digest of the operations and permissions that Warn judges by. Its prefix
+ * keeps it apart from the enforced catalog's version, which also covers mounted
+ * routes and documentation. The two are never equal and are not to be compared.
+ */
+export function declaredCatalogVersion(manifests) {
+  const canonical = value => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(name => [name, canonical(value[name])])) : value;
+  const rows = manifests.flatMap(({ operations = [], permissions = [] }) => [...operations, ...permissions])
+    .map(row => JSON.stringify(canonical(row))).sort();
+  return 'warn-' + createHash('sha256').update(rows.join('\n')).digest('hex').slice(0, 16);
+}
+
 export function createJudgeRuntime({ configService, dataService, clock }) {
   const primary = configService.getDefaultHouseholdId();
   const foundation = createAccessFoundation({ configService, dataService, clock, logger: null,
@@ -154,6 +167,7 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
   });
   const session = Object.freeze({ id: 'warning-mode', authMethod: 'passkey', credentialRevision: null });
   let bindings;
+  let catalogVersion = null;
   return {
     ...foundation, directory, policies, accessService, primary,
     /**
@@ -178,8 +192,11 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
         if (!catalog.action(permission.id)) catalog.registerAction(matchingAction(catalog, permission));
       }
       catalog.permissions = () => permissions;
+      catalogVersion = declaredCatalogVersion(manifests);
       bindings = installedWarningBindings(manifests, { configService, dataService, clock, readMounts });
     },
+    /** The declarations judged by, or null before they are read and for live updates alone. */
+    catalogVersion: () => catalogVersion,
     nativeWarningFor: (rule, operation) => bindings?.nativeWarningFor(rule, operation),
     targetRoleExists: roleId => bindings?.targetRoleExists(catalog, policies.readForDecision(primary), roleId),
     withoutContract: routesWithoutContract({ dataService, clock }),
@@ -295,7 +312,8 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     };
     if (row.unavailable) return null;
     const selected = runtime.nativeWarningFor?.(rule, about.route)?.select(copy);
-    if (selected) about.permission = selected.entry.action;
+    // One address can carry several operations. Name the one this request asked for.
+    if (selected) Object.assign(about, { permission: selected.entry.action, operationId: operationIdFor(selected.entry) });
     // No contract will cover this route, so enforcement refuses it whoever asks.
     if (runtime.withoutContract?.(row.mountedOperation ?? row.operation)) return { ...about, effect: 'refuse', reason: 'no_rule_for_route' };
     // Public platform handlers outside the API (such as build metadata) run before
@@ -569,7 +587,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
   const operationIdOf = installedOperationIds;
   // What each warning says beside the request: its operation, the policy it was judged by and the live switch.
   const warningsFor = runtime => new AccessWarnings({ logger, clock, operationIdOf,
-    policyRevision: () => runtime.policies.read(runtime.primary)?.revision ?? null,
+    policyRevision: () => runtime.policies.read(runtime.primary)?.revision ?? null, catalogVersion: runtime.catalogVersion,
     live: () => liveSetting(dataService.system.readStrictEntry('auth/iam-rollout').value) });
   function start(scope) {
     // Read the contracts' operation ids now, with the rest of the start, and not on the first refusal.
@@ -596,7 +614,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
     active = { scope, warnings, trySeed, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
-    logger?.info?.('iam.warning.started', { routes: routes.size,
+    logger?.info?.('iam.warning.started', { routes: routes.size, catalogVersion: runtime.catalogVersion(),
       policy: runtime.policies.read(runtime.primary).grants.length ? 'ready' : 'empty', members: runtime.directory.snapshot(runtime.primary)?.members.length ?? 0 });
   }
   function check() {

@@ -31,7 +31,7 @@ it('reports that it looked even when nothing would be refused', () => {
   warnings.summarize();
   expect(logger.warn).not.toHaveBeenCalled();
   expect(logger.info).toHaveBeenCalledWith('iam.warning.summary',
-    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, alreadyRefused: 0, kinds: 0, listIsFull: false, live: null, policyRevision: null });
+    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, alreadyRefused: 0, kinds: 0, listIsFull: false, live: null, policyRevision: null, catalogVersion: null });
 });
 
 it('drops labels that could carry anything else, and says when its list is full', () => {
@@ -100,6 +100,22 @@ it('takes a member id only: a display name, or anything else on the outcome, nev
   expect(all).not.toMatch(/canary/i);
   expect(logged(logger).map(row => [row.callerKind, row.callerId])).toEqual([['person', null], ['screen', null]]);
   expect(callerOf({ caller: 'member', memberId: 'member-a', device: 'fleet:unpaired' })).toEqual({ callerKind: 'person', callerId: 'member-a' });
+});
+
+it('says which catalog it was judged by, without starting a kind again when that changes', () => {
+  let version = 'warn-aaaa';
+  const { logger, warnings } = setup({ catalogVersion: () => version });
+  warnings.record(refusal);
+  version = 'warn-bbbb';
+  warnings.record(refusal);
+  warnings.summarize();
+  expect(logged(logger)).toHaveLength(1);
+  expect(logged(logger)[0].catalogVersion).toBe('warn-aaaa');
+  expect(logger.warn).toHaveBeenCalledWith('iam.warning.repeated', expect.objectContaining({ catalogVersion: 'warn-bbbb', count: 1 }));
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ catalogVersion: 'warn-bbbb' }));
+  const broken = setup({ catalogVersion: () => { throw new Error('unreadable'); } });
+  broken.warnings.record(refusal);
+  expect(logged(broken.logger)[0].catalogVersion).toBeNull();
 });
 
 it('carries the operation id and the policy revision, and the revision follows the policy', () => {
