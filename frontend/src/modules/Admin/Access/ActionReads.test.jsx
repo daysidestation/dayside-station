@@ -50,7 +50,7 @@ const expectStatus = value => waitFor(() => expect(status()).toBe(value));
 const retry = () => screen.findByRole('button', { name: 'Again' }, { timeout: 1500 });
 
 it('reads the full outline once and one batch per channel, independent of permission count', async () => {
-  const more = Array.from({ length: 350 }, (_, i) => ({ ...fixture.tree.permissions[0], id: 'tags.' + i }));
+  const more = Array.from({ length: 350 }, (_, i) => ({ ...fixture.tree.permissions[0], id: 'tags.' + i, extra: 0 }));
   fixture.tree.permissions.push(...more);
   fixture.tree.groups[1].permissions += more.length;
   fixture.model.counts.permissions += more.length;
@@ -66,6 +66,7 @@ it('reads the full outline once and one batch per channel, independent of permis
 
 it('splits a large HTTP group into its services and checks their totals', async () => {
   const items = Array.from({ length: 1001 }, (_, i) => ({ ...fixture.entries[0], id: 'tags.' + i, area: i ? 'a' : 'b' }));
+  fixture.tree.permissions[0].extra = items.length;
   fixture.model.counts.apis += 997;
   read.mockImplementation(path => {
     if (!path.includes('channel=http')) return fixture.read(path);
@@ -95,6 +96,87 @@ it.each(['truncated', 'missing group', 'missing channel', 'wrong partition'])('r
   expect(await retry()).toBeTruthy();
   expect(status()).toBe('unknown');
   expect(screen.getByTestId('count').textContent).toBe('');
+});
+
+it.each([
+  ['missing condition', row => { delete row.additionalActionConditions; }],
+  ['missing secondary', row => { delete row.alsoNeeds; }],
+  ['missing both', row => { delete row.alsoNeeds; delete row.additionalActionConditions; }],
+  ['duplicate secondary', row => { row.alsoNeeds.push('nfc.tags.read'); }],
+  ['primary as secondary', row => { row.alsoNeeds = [row.action]; row.additionalActionConditions = { [row.action]: 'tag_lookup' }; }],
+  ['malformed secondary list', row => { row.alsoNeeds = 'nfc.tags.read'; }],
+  ['unknown secondary', row => { row.alsoNeeds = ['missing.read']; row.additionalActionConditions = { 'missing.read': 'tag_lookup' }; }],
+  ['unknown condition', row => { row.additionalActionConditions = { 'nfc.tags.read': 'unreviewed' }; }],
+  ['condition on an unrelated action', row => { row.additionalActionConditions = { 'nfc.tags.remove': 'tag_lookup' }; }],
+  ['empty condition map', row => { row.additionalActionConditions = {}; }],
+  ['malformed condition map', row => { row.additionalActionConditions = ['tag_lookup']; }],
+  ['missing primary', row => { row.action = 'missing.tap'; }],
+  ['missing conditional count', (_row, permission) => { delete permission.conditionalExtra; }],
+  ['wrong conditional count', (_row, permission) => { permission.conditionalExtra = 2; }],
+  ['negative conditional count', (_row, permission) => { permission.conditionalExtra = -1; }],
+  ['wrong mandatory count', (_row, permission) => { permission.extra = 0; }],
+])('withholds coverage for a lookup with %s until a complete Retry', async (_issue, damage) => {
+  const permission = fixture.tree.permissions[0];
+  const entry = fixture.entries[0];
+  Object.assign(permission, { extra: 1, conditionalExtra: 1 });
+  entry.additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
+  const answer = fixture.coverage();
+  answer.permissions[0] = { id: permission.id, status: 'covered' };
+  answer.permissions[1] = { id: 'nfc.tags.read', status: 'not_covered' };
+  answer.operations = [];
+  let damaged = true;
+  read.mockImplementation(path => {
+    if (path.includes('/coverage/')) return answer;
+    const data = fixture.read(path);
+    if (!damaged) return data;
+    if (path.endsWith('/permission-tree')) {
+      const tree = structuredClone(data);
+      damage(structuredClone(entry), tree.permissions[0]);
+      return tree;
+    }
+    if (path.includes('channel=http') && data.items) {
+      const batch = structuredClone(data);
+      damage(batch.items.find(row => row.id === entry.id), { ...permission });
+      return batch;
+    }
+    return data;
+  });
+  open();
+  expect(await retry()).toBeTruthy();
+  expect(status()).toBe('unknown');
+  expect(screen.getByTestId('entry').textContent).toBe('unknown');
+  expect(screen.getByTestId('count').textContent).toBe('');
+  expect(screen.getByTestId('review').textContent).toBe('');
+  damaged = false;
+  fireEvent.click(await retry());
+  await expectStatus('covered');
+  expect(screen.getByTestId('entry').textContent).toBe('covered');
+  expect(screen.getByTestId('review').textContent).toBe(person.id);
+  expect(calls('/coverage/')).toHaveLength(2);
+});
+
+it('keeps complete older rows without optional condition or outline counts', async () => {
+  for (const row of fixture.tree.permissions) delete row.extra;
+  open();
+  await expectStatus('depends');
+  expect(screen.getByTestId('entry').textContent).toBe('not_covered');
+  expect(screen.queryByRole('button', { name: 'Again' })).toBeNull();
+});
+
+it('retains a separate mandatory check beside a lookup on the same request', async () => {
+  const entry = fixture.entries[0];
+  entry.alsoNeeds.push('nfc.tags.remove');
+  entry.additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
+  fixture.tree.permissions[0].conditionalExtra = 1;
+  const answer = fixture.coverage();
+  answer.permissions[0] = { id: 'nfc.tags.map', status: 'covered' };
+  answer.permissions[1] = { id: 'nfc.tags.read', status: 'not_covered' };
+  answer.operations[0].missing = ['nfc.tags.remove'];
+  read.mockImplementation(path => path.includes('/coverage/') ? answer : fixture.read(path));
+  open();
+  await expectStatus('covered');
+  expect(screen.getByTestId('entry').textContent).toBe('not_covered');
+  expect(screen.queryByRole('button', { name: 'Again' })).toBeNull();
 });
 
 it.each(['short', 'different', 'duplicate', 'wrong caller', 'wrong target'])('hides every decision for a %s answer', async issue => {

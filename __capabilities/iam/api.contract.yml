@@ -773,7 +773,7 @@ operations:
           description: List operations and views
           content:
             application/json:
-              schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: &actionConditions {type: object, required: [nfc.tags.read], properties: {nfc.tags.read: {const: tag_lookup}}, additionalProperties: false}}}}}}
+              schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}, alsoNeeds: {type: array, items: {type: string}}, additionalActionConditions: &actionConditions {type: object, minProperties: 1, maxProperties: 16, propertyNames: {pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, additionalProperties: {type: string, minLength: 1, maxLength: 64, pattern: '^[a-z][a-z0-9_]*$'}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}

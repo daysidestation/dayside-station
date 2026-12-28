@@ -46,6 +46,35 @@ function withPageName(row) {
   return { ...row, name };
 }
 
+// An incomplete secondary link can turn a missing permission into a positive
+// answer. Check both halves of the catalog before using any coverage result.
+function completeRequirements(permissions, operations) {
+  const counts = new Map(permissions.map(row => [row.id, { extra: 0, conditional: 0 }]));
+  for (const row of operations) {
+    const { alsoNeeds = [], additionalActionConditions: conditions } = row;
+    if (!Array.isArray(alsoNeeds) || new Set(alsoNeeds).size !== alsoNeeds.length) return false;
+    if (!alsoNeeds.length && conditions === undefined) continue;
+    const count = counts.get(row.action);
+    if (!count || row.access !== 'protected' || row.invalid
+      || alsoNeeds.some(id => id === row.action || !counts.has(id))) return false;
+    if (conditions === undefined) {
+      count.extra += 1;
+      continue;
+    }
+    if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions)) return false;
+    const checks = Object.entries(conditions);
+    if (!checks.length || checks.some(([id, condition]) => !alsoNeeds.includes(id)
+      || typeof condition !== 'string' || !Object.hasOwn(ACTIONS.alsoWhen, condition))) return false;
+    count.conditional += 1;
+    if (alsoNeeds.length > checks.length) count.extra += 1;
+  }
+  return permissions.every(row => {
+    const count = counts.get(row.id);
+    return (row.extra === undefined || row.extra === count.extra)
+      && (row.conditionalExtra === undefined ? count.conditional === 0 : row.conditionalExtra === count.conditional);
+  });
+}
+
 function join(model, tree, outline, batches, parts) {
   const rows = tree.permissions;
   if (!distinct(rows) || !distinct(tree.groups) || rows.length !== model.counts?.permissions
@@ -58,6 +87,7 @@ function join(model, tree, outline, batches, parts) {
   const pages = valid.filter(row => row.channel === 'spa').length;
   if (!distinct(operations) || pages !== model.counts.views || valid.length - pages !== model.counts.apis
     || operations.length - valid.length !== model.invalid) return null;
+  if (!completeRequirements(rows, operations)) return null;
   const groups = new Map([...tree.groups, ...outline.groups].map(group => [group.id, group]));
   for (const row of operations) {
     if (!groups.has(row.group)) groups.set(row.group, { id: row.group });

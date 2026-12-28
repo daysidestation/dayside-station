@@ -169,6 +169,7 @@ describe('the access model routes', () => {
     const get = async path => (await client.get('/admin/access' + path).set('Cookie', administrator).expect(200)).body;
     const tap = { id: 'nfc.taps', alsoNeeds: ['nfc.tags.read'], additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } };
     for (const [path, endpoint, field] of [
+      ['/operations?query=nfc.taps', 'operations', 'items'],
       ['/operations/nfc.taps', 'operation', null],
       ['/permissions/nfc.taps.submit', 'permission', 'operations'],
       ['/permissions/nfc.tags.read', 'permission', 'alsoNeededFor'],
@@ -179,8 +180,13 @@ describe('the access model routes', () => {
       expect(row).toMatchObject(tap);
       const validate = responseSchema('iam.model.' + endpoint);
       expect(validate(body)).toBe(true);
-      row.additionalActionConditions = { 'nfc.tags.read': 'misspelled' };
-      expect(validate(body)).toBe(false);
+      row.additionalActionConditions = { 'fixture.read': 'fixture_condition' };
+      expect(validate(body)).toBe(true);
+      for (const malformed of [null, [], {}, { '': 'tag_lookup' }, { 'fixture.read': true }, { 'fixture.read': '' },
+        { 'fixture.read': 'x'.repeat(500) }, { ['x'.repeat(500)]: 'lookup' }]) {
+        row.additionalActionConditions = malformed;
+        expect(validate(body)).toBe(false);
+      }
     }
     const tree = await get('/permission-tree');
     const row = tree.permissions.find(entry => entry.id === 'nfc.taps.submit');

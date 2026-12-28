@@ -298,8 +298,24 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     // Last, because compiling changes the catalog: under enforcement the model's declarations
     // match the routes as they are registered, with nothing left to review.
     if (enforce) {
-      expect(compileContracts({ catalog: runtime.catalog, rows: observed, resolvers: iamContracts.resolvers, manifests: [{ ...declared,
-        permissions: declared.permissions.filter(row => row.id === 'access.policy.read'), operations: modelOperations }] }).issues).toEqual([]);
+      const pilot = nativePilotContract(declared);
+      const modelManifest = { ...pilot, permissions: [...pilot.permissions, declared.permissions.find(row => row.id === 'access.policy.read')],
+        operations: [...pilot.operations, ...modelOperations] };
+      expect(compileContracts({ catalog: runtime.catalog, rows: observed, resolvers: { ...iamContracts.resolvers,
+        'nfc.tags.map': resolve, 'nfc.tags.read': resolve, 'nfc.tags.submit': () => null, 'nfc.install': () => null },
+        manifests: [modelManifest, { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }] }).issues).toEqual([]);
+      const current = runtime.policies.read(householdId);
+      runtime.policies.activate(householdId, current.revision, { ...current, grants: [...current.grants,
+        { id: 'deny.nfc.read', action: 'nfc.tags.read', scope: 'household', effect: 'deny', grantee: { kind: 'person', id: identity.membership.personId } }] });
+      const filtered = await request(app).get(explorerPath + '/catalog').expect(200);
+      const paths = filtered.body.openApi.paths;
+      for (const endpoint of ['operations', 'operations/{id}', 'permissions/{id}', 'operation-tree']) {
+        const schema = paths[path + '/' + endpoint].get.responses[200].content['application/json'].schema;
+        expect(JSON.stringify(schema)).toContain('additionalActionConditions');
+      }
+      expect(paths['/fixture/nfc.tags.map']).toBeTruthy();
+      expect(paths['/fixture/nfc.tags.read']).toBeUndefined();
+      expect(filtered.text).not.toMatch(/nfc\.tags\.read|tag_lookup/);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
