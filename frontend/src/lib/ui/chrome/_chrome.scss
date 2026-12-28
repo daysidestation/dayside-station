@@ -116,4 +116,11 @@
   left: auto;
   margin: 0;
   .ds-toast { animation: none; overflow-wrap: anywhere; }
+  &:has(.ds-chrome-status:empty) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    .ds-toast { pointer-events: none; }
+  }
 }

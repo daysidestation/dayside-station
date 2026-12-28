@@ -182,23 +182,24 @@ it.each([320, 1920])('keeps the focused control clear during status changes at %
     await save.focus();
     const top = (await main.boundingBox()).y;
     const status = page.getByRole('status');
+    const live = await status.elementHandle();
+    expect(await live.textContent()).toBe('');
     for (const [change, message] of [
       ['disconnect()', 'Reconnecting'],
       ['failSave("Save failed")', 'Save failed'],
       ['recover()', 'Save failed'],
-      ['failSave()', ''],
     ]) {
       await page.evaluate(change);
-      if (message) {
-        await status.getByText(message).waitFor();
-        const [toast, control] = await Promise.all([status.boundingBox(), save.boundingBox()]);
-        expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
-      } else {
-        await status.waitFor({ state: 'hidden' });
-      }
+      await status.getByText(message).waitFor();
+      const [toast, control] = await Promise.all([status.boundingBox(), save.boundingBox()]);
+      expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
       expect((await main.boundingBox()).y).toBe(top);
       expect(await save.evaluate(button => button === document.activeElement)).toBe(true);
     }
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByText('Save failed').waitFor({ state: 'hidden', timeout: 2000 });
+    expect(await live.evaluate(node => node.isConnected && node.textContent === '')).toBe(true);
+    expect((await main.boundingBox()).y).toBe(top);
   } finally {
     await page.close();
   }

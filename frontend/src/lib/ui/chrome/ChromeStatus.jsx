@@ -7,11 +7,12 @@ function StatusMessage({ anchor, children }) {
   const label = useRef(null);
   useLayoutEffect(() => {
     const main = anchor.current.closest('main');
-    if (!main || typeof ResizeObserver === 'undefined') return;
+    if (!children || !main || typeof ResizeObserver === 'undefined') return;
     const toast = label.current.closest('.ds-toasts');
     function position() {
       const pane = main.getBoundingClientRect();
       const focus = document.activeElement;
+      if (toast.contains(focus)) return;
       const control = focus.getBoundingClientRect();
       const bottom = pane.bottom - 8;
       const overlaps = main.contains(focus) && control.bottom > bottom - toast.offsetHeight - 4;
@@ -31,7 +32,7 @@ function StatusMessage({ anchor, children }) {
       document.removeEventListener('focusin', position);
       document.removeEventListener('scroll', position, true);
     };
-  }, [anchor]);
+  }, [anchor, children]);
 
   return <span ref={label} className="ds-chrome-status">{children}</span>;
 }
@@ -54,10 +55,10 @@ export function ChromeStatus({ status: { pending, dirty, failed, retry, update }
   return <>
     <span ref={anchor} hidden />
     <ToastRegion label="App status">
-      {message && <Toast role="status" tone={failed ? 'error' : 'info'}
+      <Toast role="status" tone={failed ? 'error' : 'info'}
         message={<StatusMessage anchor={anchor}>{message}</StatusMessage>}>
         {action}
-      </Toast>}
+      </Toast>
     </ToastRegion>
   </>;
 }
