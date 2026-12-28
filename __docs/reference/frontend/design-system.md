@@ -718,3 +718,20 @@ the view becomes inactive. This closes stale drafts immediately and prevents
 Back/Forward navigation or retained tabs from reviving an action against a
 different resource. Keep the owner with the overlay state instead of inferring
 it from a row whose payload may be incomplete.
+
+### Dashboard grid
+
+Import `DashboardGrid` from `frontend/src/lib/dashboard/DashboardGrid.jsx`. Supply the app's
+`tab`, stable `namespace`, household or member `owner`, `catalog`, and `renderTile(id, tile, frame)`.
+The catalog maps each type in `tileTypes` to its label, supported column spans, minimum width
+in pixels, and phone half-width eligibility (`phoneHalf`). Its `canSwap(tab, row)` checks whether
+both tiles can occupy either width.
+
+The grid measures its container and arranges rows on six tracks. Below 768px it uses the
+tab's phone rows or stacks tiles in desktop order. A half-width phone tile needs 128px.
+From 960px a compatible 2:1 row with `swapWidths: true` can exchange widths. Tile renderers
+receive measured width, wide, compact and visible flags. Collapse and width preferences use
+session storage scoped by namespace, owner, tab, tile and layout definition.
+
+Health supplies its medical tile definitions, YAML validation, drag editor and revision-checked
+save API. Keep editing and persistence in the owning app until a second app needs the editor.
