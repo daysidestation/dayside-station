@@ -104,50 +104,76 @@ final class DeviceActivities {
         return text.toString();
     }
 
-    private String render(JSONObject row, boolean detail, long now) {
+    /** What an activity is, in a few words, as every other viewer says it (activityTitle.js). A kind from a later version gives its label. */
+    static String title(JSONObject row) {
         String label = row.optString("label","Activity");
         JSONObject p = row.optJSONObject("payload");
         if (p == null || row.optInt("version") != 1) return label;
-        StringBuilder out = new StringBuilder(label);
+        StringBuilder out = new StringBuilder();
         switch (row.optString("schema")) {
             case "media.playback":
                 JSONObject item = p.optJSONObject("currentItem");
-                if (item != null) append(out,item.optString("title"));
-                append(out,p.optString("state"));
-                if (detail) {
-                    append(out,p.optString("sessionId"));
-                    if (ActivityProgress.words(ActivityProgress.of(row)).isEmpty() && p.opt("position") instanceof Number) {
-                        append(out,ActivityProgress.clock(p.optDouble("position")));
-                    }
-                }
+                if (item != null) append(out,item.optString("title",item.optString("contentId")));
                 break;
-            case "fitness.workout":
+            case "piano.practice":
+                append(out,p.optString("instrument"));
+                append(out,p.optString("voice"));
                 append(out,p.optString("exercise"));
-                if (detail && !stale) participants(out,row,p.optJSONArray("participants"),now);
+                if (p.optBoolean("performing")) append(out,"Performing");
                 break;
-            case "piano.studio": if (p.optBoolean("recording")) append(out,"Recording"); break;
-            case "agenda.session": append(out,p.optString("step")); break;
-            case "piano.practice": append(out,p.optString("exercise")); break;
-            case "reading.session": append(out,p.optString("title")); break;
-            case "game.session":
-            case "media.slideshow":
+            case "piano.studio":
+                append(out,"Studio");
+                if (p.optBoolean("recording")) append(out,"Recording");
+                break;
+            case "fitness.workout": append(out,label); append(out,p.optString("exercise")); break;
+            case "agenda.session": append(out,label); append(out,p.optString("step")); break;
+            case "reading.session": case "game.session": case "media.slideshow": append(out,p.optString("title")); break;
             case "art.display":
-                append(out,p.optString("title"));
-                append(out,p.optString("phase"));
+                append(out,p.optString("title",label));
+                append(out,p.optString("artist"));
                 break;
             default: break;
         }
-        // Everything sends one progress; a workout still sends several, and its detail lists them.
-        JSONArray all = detail && "fitness.workout".equals(row.optString("schema")) ? row.optJSONArray("progress") : null;
-        if (all == null) all = new JSONArray().put(ActivityProgress.of(row));
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject step = all.optJSONObject(i);
-            if (step == null) continue;
-            append(out,ActivityProgress.words(step));
-            append(out,step.optString("label"));
-            if (detail && step.has("next")) append(out,"Next: " + step.optString("next"));
-        }
+        return out.length() == 0 ? label : out.toString();
+    }
+
+    /** What stands below the title: its state, how far it is, and the part of it that is on (activityLine, activityTitle.js). */
+    static String line(JSONObject row) {
+        StringBuilder out = new StringBuilder();
+        if (playback(row)) append(out,row.optJSONObject("payload").optString("state"));
+        step(out,ActivityProgress.of(row));
         return out.toString();
+    }
+
+    /** What comes after it, by name; "" when it does not say. */
+    static String next(JSONObject row) {
+        JSONObject after = playback(row) ? row.optJSONObject("payload").optJSONObject("upNext") : null, step = ActivityProgress.of(row);
+        String title = after == null ? "" : after.optString("title");
+        return title.isEmpty() && step != null ? step.optString("next") : title;
+    }
+
+    private static boolean playback(JSONObject row) {
+        return row.optInt("version") == 1 && "media.playback".equals(row.optString("schema"));
+    }
+
+    private static void step(StringBuilder out, JSONObject progress) {
+        if (progress == null) return;
+        append(out,ActivityProgress.words(progress));
+        append(out,progress.optString("label"));
+    }
+
+    private String render(JSONObject row, boolean detail, long now) {
+        StringBuilder out = new StringBuilder(title(row));
+        if (!detail || row.optInt("version") != 1 || !"fitness.workout".equals(row.optString("schema"))) {
+            append(out,line(row));
+        } else {
+            // Everything sends one progress; a workout still sends several, and its detail lists them.
+            JSONArray all = row.optJSONArray("progress");
+            for (int i = 0; all != null && i < all.length(); i++) step(out,all.optJSONObject(i));
+            if (!stale) participants(out,row,row.optJSONObject("payload").optJSONArray("participants"),now);
+        }
+        String next = detail ? next(row) : "";
+        return next.isEmpty() ? out.toString() : out + "\nUp next · " + next;
     }
 
     /**
@@ -180,14 +206,17 @@ final class DeviceActivities {
         return out.put("actions", actions == null ? new JSONArray() : actions);
     }
 
-    /** What can be done now to what plays in this session (a film, a song, a slideshow's pictures); null when it does not say. */
+    /**
+     * What a player's buttons may do now (offeredActions, activityActions.js): the session that is on says so itself, also
+     * under a slideshow or behind a score; else what is on says it. An open document has its own ({@link #document}).
+     * Null when nothing says.
+     */
     JSONArray playbackActions(String sessionId) {
         for (int i = 0; i < activities.length(); i++) {
             JSONObject row = activities.optJSONObject(i);
-            if (row.optInt("version") == 1 && "media.playback".equals(row.optString("schema"))
-                    && row.optJSONObject("payload").optString("sessionId").equals(sessionId)) return actions(row);
+            if (playback(row) && row.optJSONObject("payload").optString("sessionId").equals(sessionId)) return actions(row);
         }
-        return null;
+        return primary == null || "reading.session".equals(primary.optString("schema")) && primary.optInt("version") == 1 ? null : actions(primary);
     }
 
     private static JSONObject context(JSONObject row, String schema) {

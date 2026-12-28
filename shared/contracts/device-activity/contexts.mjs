@@ -104,6 +104,8 @@ export const progressKinds = [
 ];
 export const validProgress = values => list(v => progressKinds.some(d => d.kind === v?.kind && d.validate(v)))(values)
   && new Set(values.map(v => v.key)).size === values.length && values.filter(v => v.preferred).length <= 1;
+/** The progress a reader knows: one counted in a way that came later is left out, as a later context is. */
+export const knownProgress = values => values.filter(v => !text(v?.kind) || progressKinds.some(d => d.kind === v.kind));
 
 /** How far along an activity is: its one progress. Older pages can send several; the preferred one counts, else the first. */
 export const progressOf = entry => entry?.progress?.find(p => p.preferred) ?? entry?.progress?.[0];

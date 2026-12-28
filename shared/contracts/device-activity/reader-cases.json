@@ -947,5 +947,163 @@
     "expectedIds": ["a-player", "document"],
     "expectedPrimaryId": "document",
     "labels": {}
+  },
+  {
+    "name": "every viewer describes a song alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"session","state":"playing","currentItem":{"contentId":"files:/song.mp3","format":"audio","title":"A small tune","duration":250,"thumbnail":"/api/v1/song.jpg"},"position":102.4,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"progress":[{"key":"p","kind":"elapsed","unit":"seconds","direction":"up","current":102.4,"rate":1,"advancing":true,"total":250}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"song","actions":["pause","skipNext","skipPrev","move"]}}]}
+      ]
+    },
+    "expectedIds": ["song"],
+    "expectedPrimaryId": "song",
+    "labels": {},
+    "says": {
+      "song": {"title":"A small tune","line":"playing · 1:42 of 4:10","picture":"/api/v1/song.jpg"}
+    },
+    "actions": {"player":["pause","skipNext","skipPrev","move"]}
+  },
+  {
+    "name": "every viewer describes a film alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"film","schema":"media.playback","version":1,"label":"Playback","primary":true,"payload":{"sessionId":"session","state":"paused","currentItem":{"contentId":"files:/film.mp4","format":"video","title":"The long film","duration":5400,"thumbnail":"/api/v1/film.jpg"},"position":3723,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"},"upNext":{"contentId":"files:/next.mp4","title":"The short film"}},"progress":[{"key":"p","kind":"elapsed","unit":"seconds","direction":"up","current":3723,"rate":0,"advancing":false,"total":5400}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"film","actions":["play","skipNext","move"]}}]}
+      ]
+    },
+    "expectedIds": ["film"],
+    "expectedPrimaryId": "film",
+    "labels": {},
+    "says": {
+      "film": {"title":"The long film","line":"paused · 1:02:03 of 1:30:00","next":"The short film","picture":"/api/v1/film.jpg"}
+    },
+    "actions": {"player":["play","skipNext","move"]}
+  },
+  {
+    "name": "every viewer describes a magazine alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"doc","schema":"reading.session","version":1,"label":"Reading","primary":true,"focused":true,"payload":{"workId":"komga:book","page":90,"title":"August 2010","cover":"/api/v1/cover.jpg"},"progress":[{"key":"p","kind":"pages","unit":"pages","direction":"up","current":90,"rate":0,"advancing":false,"to":91,"total":128,"contentId":"komga:book","label":"Kaziranga","next":"Lost Giants"}],"contexts":[{"schema":"view","version":1,"payload":{"zoom":1,"fit":"page","layout":"double"}},{"schema":"controlTarget","version":1,"payload":{"activityId":"doc","actions":["turn","zoom","move"]}}]},
+        {"id":"player","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"paused","currentItem":{"contentId":"komga:book","format":"readable_paged","title":"August 2010","thumbnail":"/api/v1/small.jpg"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"player","actions":["move"]}}]}
+      ]
+    },
+    "expectedIds": ["doc","player"],
+    "expectedPrimaryId": "doc",
+    "labels": {},
+    "says": {
+      "doc": {"title":"August 2010","line":"Pages 90–91 of 128 · Kaziranga","next":"Lost Giants","picture":"/api/v1/cover.jpg"}
+    },
+    "actions": {"player":["move"],"document":["turn","zoom","move"]}
+  },
+  {
+    "name": "every viewer describes a score alike",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"score","schema":"piano.practice","version":1,"label":"Piano practice","primary":true,"focused":true,"payload":{"instrument":"Piano","exercise":"A small tune","performing":false},"progress":[{"key":"p","kind":"sequence","unit":"items","direction":"up","current":5,"rate":0,"advancing":false,"to":8,"total":32,"noun":"measure","contentId":"files:/tune.musicxml","label":"Step two","next":"Step three"}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"score","actions":[]}}]}
+      ]
+    },
+    "expectedIds": ["score"],
+    "expectedPrimaryId": "score",
+    "labels": {},
+    "says": {
+      "score": {"title":"Piano · A small tune","line":"Measures 5–8 of 32 · Step two","next":"Step three","picture":null}
+    },
+    "actions": {"player":[]}
+  },
+  {
+    "name": "a song behind a score keeps its own buttons",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"score","schema":"piano.practice","version":1,"label":"Piano practice","primary":true,"focused":true,"payload":{"instrument":"Piano","exercise":"A small tune","performing":false},"progress":[{"key":"p","kind":"sequence","unit":"items","direction":"up","current":5,"rate":0,"advancing":false,"to":8,"total":32,"noun":"measure","contentId":"files:/tune.musicxml","label":"Step two","next":"Step three"}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"score","actions":[]}}]},
+        {"id":"song","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"playing","currentItem":{"contentId":"files:/song.mp3","format":"audio","title":"A small tune","duration":250,"thumbnail":"/api/v1/song.jpg"},"position":102.4,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"progress":[{"key":"p","kind":"elapsed","unit":"seconds","direction":"up","current":102.4,"rate":1,"advancing":true,"total":250}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"song","actions":["pause","skipNext","skipPrev","move"]}}]}
+      ]
+    },
+    "expectedIds": ["score","song"],
+    "expectedPrimaryId": "score",
+    "labels": {},
+    "says": {
+      "score": {"title":"Piano · A small tune","line":"Measures 5–8 of 32 · Step two","next":"Step three","picture":null},
+      "song": {"title":"A small tune","line":"playing · 1:42 of 4:10","picture":"/api/v1/song.jpg"}
+    },
+    "actions": {"player":["pause","skipNext","skipPrev","move"]}
+  },
+  {
+    "name": "a slideshow is worked by the player that shows it",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"show","schema":"media.slideshow","version":1,"label":"Slideshow","primary":true,"focused":true,"payload":{"queryId":"files:/summer","title":"Summer"},"progress":[{"key":"p","kind":"sequence","unit":"items","direction":"up","current":3,"rate":0,"advancing":false,"total":40,"noun":"photo"}]},
+        {"id":"visual","schema":"media.playback","version":1,"label":"Playback","primary":false,"payload":{"sessionId":"session","state":"playing","currentItem":{"contentId":"files:/photo.jpg","format":"image","title":"Photo","thumbnail":"/api/v1/photo.jpg"},"position":0,"queue":{"items":[],"currentIndex":-1,"upNextCount":0},"config":{"shuffle":false,"repeat":"off","shader":null,"volume":40},"meta":{"ownerId":"device","updatedAt":"2026-01-01T00:00:00Z"}},"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"visual","actions":["pause","skipNext","move"]}}]}
+      ]
+    },
+    "expectedIds": ["show","visual"],
+    "expectedPrimaryId": "show",
+    "labels": {},
+    "says": {
+      "show": {"title":"Summer","line":"Photo 3 of 40","picture":null}
+    },
+    "actions": {"player":["pause","skipNext","move"]}
+  },
+  {
+    "name": "a kind nobody has seen keeps its name, progress and actions",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"new","schema":"puzzle.session","version":1,"label":"Puzzle","primary":true,"focused":true,"payload":{"title":"unread"},"progress":[{"key":"p","kind":"rounds","unit":"rounds","direction":"up","current":2,"rate":0,"advancing":false,"total":5,"label":"Corners"}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"new","actions":["pause","skipNext"]}},{"schema":"later","version":1,"payload":{}},{"schema":"source","version":1,"payload":{"contentId":"x"}}]}
+      ]
+    },
+    "expectedIds": ["new"],
+    "expectedPrimaryId": "new",
+    "labels": {},
+    "says": {
+      "new": {"title":"Puzzle","line":"Round 2 of 5 · Corners","picture":null}
+    },
+    "actions": {"player":["pause","skipNext"]}
+  },
+  {
+    "name": "a progress nobody has seen never costs the row",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"new","schema":"reading.session","version":2,"label":"Reading aloud","primary":true,"payload":{},"progress":[{"key":"p","kind":"laps","unit":"laps","direction":"up","current":2,"rate":0,"advancing":false}],"contexts":"later"},
+        {"id":"known","schema":"reading.session","version":1,"label":"Reading","primary":false,"payload":{"workId":"book","title":"August 2010"},"progress":[{"key":"p","kind":"laps","unit":"laps","direction":"up","current":2,"rate":0,"advancing":false}]}
+      ]
+    },
+    "expectedIds": ["new","known"],
+    "expectedPrimaryId": "new",
+    "labels": {"new":"Reading aloud"},
+    "says": {
+      "new": {"title":"Reading aloud","line":"","picture":null},
+      "known": {"title":"August 2010","line":"","picture":null}
+    },
+    "actions": {"player":null}
   }
 ]

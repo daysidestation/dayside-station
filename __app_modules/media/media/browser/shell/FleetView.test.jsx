@@ -3,6 +3,8 @@
 // inline FleetPlayPicker open/closed, and the picker's onClose collapses it.
 // Existing card testids (fleet-card-*, fleet-peek-*, fleet-state-*) stay put.
 import React from 'react';
+import readerCases from '../../../../../shared/contracts/device-activity/reader-cases.json';
+import { readSnapshot } from '../../../../../shared/contracts/device-activity/registry.mjs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -97,6 +99,21 @@ describe('FleetView Play… affordance', () => {
     renderFleet();
     expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
     expect(screen.queryByTestId('fleet-takeover-office-tv')).toBeNull();
+  });
+
+  it.each(readerCases.filter(c => c.actions))('offers the buttons the shared case names: $name', ({ snapshot, actions }) => {
+    getController.mockReturnValue({ reading: { turn: vi.fn() }, transport: {} });
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'playing' }];
+    fleet.entries = { 'office-tv': { snapshot: { sessionId: 'session', state: 'playing', currentItem: { contentId: 'x', title: 'X' } } } };
+    fleet.activities = new Map([['office-tv', { ...readSnapshot(snapshot), status: {}, lastContactAt: Date.now() }]]);
+    renderFleet();
+    const card = within(screen.getByTestId('fleet-card-office-tv'));
+    const { player, document } = actions;
+    const has = name => card.queryByRole('button', { name }) !== null;
+    expect({ pause: has('Pause'), next: has('Next'), previous: has('Previous'), page: has('Next page'), move: card.queryByTestId('fleet-takeover-office-tv') !== null })
+      .toEqual({ pause: !player || player.includes('pause') || player.includes('play'), next: player?.includes('skipNext') ?? false,
+        previous: player?.includes('skipPrev') ?? false, page: document?.includes('turn') ?? false,
+        move: (document ?? player)?.includes('move') ?? true });
   });
 
   it('says nothing about a screen whose activities it may not read, and shows what its session has', () => {

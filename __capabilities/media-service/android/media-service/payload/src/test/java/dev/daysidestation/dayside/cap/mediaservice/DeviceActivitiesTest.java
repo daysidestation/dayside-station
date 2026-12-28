@@ -45,6 +45,46 @@ public class DeviceActivitiesTest {
         }
     }
 
+    /** The web runs the same cases (tests/unit/deviceActivity/viewers.test.mjs): both must say and offer the same. */
+    @Test public void aScreenReadsTheSameHereAndOnTheWeb() throws Exception {
+        File file = new File("../../../../../shared/contracts/device-activity/reader-cases.json");
+        JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath())));
+        int run = 0;
+        for (int i=0; i<cases.length(); i++) {
+            JSONObject c = cases.getJSONObject(i), says = c.optJSONObject("says");
+            if (says == null) continue;
+            run++;
+            String name = c.getString("name");
+            JSONObject page = c.getJSONObject("snapshot"), session = null;
+            JSONArray rows = DeviceActivities.read(page).report(0).getJSONArray("activities");
+            for (int k=0; k<rows.length(); k++) {
+                JSONObject row = rows.getJSONObject(k), said = says.optJSONObject(row.getString("id"));
+                if ("media.playback".equals(row.getString("schema"))) session = row.getJSONObject("payload");
+                if (said == null) continue;
+                assertEquals(name,said.getString("title"),DeviceActivities.title(row));
+                assertEquals(name,said.getString("line"),DeviceActivities.line(row));
+                assertEquals(name,said.optString("next"),DeviceActivities.next(row));
+            }
+            // What the remote is given: the picture and the buttons, beside the session the screen sends.
+            String playing = (session == null ? new JSONObject().put("sessionId","session").put("state","playing") : session).toString();
+            java.util.List<Runnable> aside = new java.util.ArrayList<>();
+            Wire wire = new Wire() {
+                @Override public Reply get(String path) { return new Reply(200,path.contains("/session?") ? playing : page.toString()); }
+            };
+            ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "",() -> "id",() -> 0).withAside(aside::add);
+            remote.session("device");
+            aside.remove(0).run();
+            JSONObject shown = remote.session("device").getJSONObject("snapshot"), offered = c.getJSONObject("actions");
+            JSONObject reading = shown.optJSONObject("reading");
+            assertEquals(name,String.valueOf(offered.optJSONArray("player")),String.valueOf(shown.optJSONArray("actions")));
+            assertEquals(name,String.valueOf(offered.optJSONArray("document")),
+                    String.valueOf(reading == null ? null : reading.optJSONArray("actions")));
+            JSONObject top = says.getJSONObject(c.getString("expectedPrimaryId"));
+            if (!top.isNull("picture")) assertEquals(name,top.getString("picture"),shown.getJSONObject("currentItem").getString("thumbnail"));
+        }
+        assertTrue(run >= 8);
+    }
+
     @Test public void anOpenDocumentSaysItsPagesAndWhatCanBeDoneToIt() throws Exception {
         File file = new File("../../../../../shared/contracts/device-activity/reader-cases.json");
         JSONArray cases = new JSONArray(new String(Files.readAllBytes(file.toPath())));
@@ -53,8 +93,8 @@ public class DeviceActivitiesTest {
             if (cases.getJSONObject(i).getString("name").startsWith("an open document")) page = cases.getJSONObject(i).getJSONObject("snapshot");
         }
         DeviceActivities doc = DeviceActivities.read(page);
-        assertEquals("Reading · August 2010 · Pages 90–91 of 128 · Kaziranga",doc.summary());
-        assertTrue(doc.lines(0).contains("Next: Lost Giants"));
+        assertEquals("August 2010 · Pages 90–91 of 128 · Kaziranga",doc.summary());
+        assertTrue(doc.lines(0).contains("\nUp next · Lost Giants"));
         JSONObject open = doc.document();
         assertEquals(90,open.getInt("page"));
         assertEquals(128,open.getInt("pageCount"));
@@ -193,7 +233,7 @@ public class DeviceActivitiesTest {
         JSONObject page = new JSONObject().put("version",1).put("activities",new JSONArray());
         assertNull(DeviceActivities.read(page).primary);
         JSONObject a = entry("media.playback"), b = entry("media.playback").put("primary",false).put("id","film");
-        b.getJSONObject("payload").put("sessionId","film");
+        b.getJSONObject("payload").put("sessionId","second").getJSONObject("currentItem").put("title","A film");
         JSONObject workout = entry("fitness.workout").put("primary",false);
         JSONArray riders = workout.getJSONObject("payload").getJSONArray("participants");
         riders.getJSONObject(0).put("cadenceRpm",0).put("sampledAt",100000);
@@ -208,7 +248,8 @@ public class DeviceActivitiesTest {
         assertEquals(110000,rows.measurementsExpireAt(100000));
         assertFalse(rows.lines(110000).contains("RPM"));
         String detail = rows.lines(100000);
-        assertTrue(detail.contains("music") && detail.contains("film"));
+        assertTrue(detail.contains("song") && detail.contains("A film"));
+        assertFalse("a session's id is nothing to read",detail.contains("music") || detail.contains("second"));
         assertTrue(detail.contains("0 RPM"));
         assertFalse(detail.contains("17 RPM") || detail.contains("rider-a"));
         workout.put("version",2);
@@ -389,7 +430,7 @@ public class DeviceActivitiesTest {
         assertEquals(0,response.getJSONArray("devices").length());
         assertTrue(response.getJSONObject("activities").getString("tv").contains("Running"));
         String detail = remote.detail("tv").getString("lines");
-        assertTrue(detail.contains("Running") && detail.contains("music"));
+        assertTrue(detail.contains("Running") && detail.contains("song"));
         assertFalse(remote.detail("tv").has("lines"));
         assertFalse(remote.playing().has("activities"));
     }
@@ -414,7 +455,7 @@ public class DeviceActivitiesTest {
             }
         };
         String detail = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile").detail("tv").getString("lines");
-        assertTrue(detail.contains("Running") && detail.contains("music"));
+        assertTrue(detail.contains("Running") && detail.contains("song"));
         assertEquals("summary, first page, second page",3,asked.size());
     }
 

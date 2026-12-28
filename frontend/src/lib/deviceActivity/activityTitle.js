@@ -1,3 +1,6 @@
+import { progressOf } from '../../../../shared/contracts/device-activity/contexts.mjs';
+import { progressText } from './progress.js';
+
 export const joinParts = parts => parts.filter(value => value != null && value !== '').join(' · ');
 const renderers = {
   'call.session@1': (p,label) => joinParts([label,p.phase,p.audio && 'Audio' || null,p.video && 'Video' || null]),
@@ -24,3 +27,14 @@ export function activityTitle(entry) {
   const render = renderers[entry.schema + '@' + entry.version];
   return render ? render(entry.payload, entry.label) : entry.label;
 }
+
+const playback = entry => entry.schema === 'media.playback' && entry.version === 1;
+
+/** What stands beside or below the title: its state, how far it is, and the part of it that is on. `at` is where it is now. */
+export function activityLine(entry, at) {
+  const progress = progressOf(entry);
+  return joinParts([playback(entry) ? entry.payload.state : null, progressText(progress, at), progress?.label]);
+}
+
+/** What comes after it, by name: the next item, article or step. Null when it does not say. */
+export const activityNext = entry => (playback(entry) ? entry.payload.upNext?.title : null) ?? progressOf(entry)?.next ?? null;
