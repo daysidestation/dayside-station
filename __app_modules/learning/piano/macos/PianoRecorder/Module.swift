@@ -14,7 +14,8 @@ public enum Registration {
             let piano = PianoRecording(job: RecorderJob(bundleID: bundleID, program: program), state: state(bundleID))
             let played = PlayedSessions(notes: SessionNotes(folder: state(bundleID).appending(path: "sessions")))
             let live = LiveNotes(defaults: UserDefaults(suiteName: bundleID) ?? .standard, file: LiveWay.file(bundleID))
-            if InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) == nil {
+            // The recorder is this program too, and must never take the app's end of the way between them.
+            if !InstallerCommand.isAsked(in: Array(CommandLine.arguments.dropFirst())) {
                 SessionWatch.watch { session in
                     played.sessionChanged(session)
                     if session == nil { live.stop() } else { live.start() }

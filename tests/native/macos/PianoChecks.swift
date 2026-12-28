@@ -1,5 +1,6 @@
 import CoreMIDI
 import DesktopCore
+import DesktopShell
 import Foundation
 @testable import MidiBridge
 @testable import PianoRecorder
@@ -226,11 +227,14 @@ enum PianoChecks {
         live.listen()
         live.start()
         precondition(!live.isOn && live.state == .off && live.carrying() == .off, "Off until a person turns it on")
-        // The light blinks and goes dark again, with nothing sent.
+        // The light needs no station.
         let near = LiveWay.Out(file: file)
         near.send(press)
-        try await settle("The light goes on") { live.isLit && live.isPlaying }
-        try await settle("and off") { !live.isLit }
+        for _ in 0..<9 { near.send(press); near.send(message(0x81, 60, 0)) }
+        near.send(message(0xB0, 64, 127))
+        try await settle("Every key struck lights it, however fast, and nothing else does") { live.strikes == 10 && live.isPlaying }
+        // The recorder is the same program. It must not take the app's end of the way, or the app goes deaf.
+        precondition(InstallerCommand.isAsked(in: ["--piano-recorder", "/Music"]) && !InstallerCommand.isAsked(in: []) && !InstallerCommand.isAsked(in: ["-NSQuitAlways", "NO"]))
         live.turn(true)
         try await settle("A Mac that is not paired says so and asks again") { live.state == .unpaired && waits > 2 }
         precondition(sockets.isEmpty)
@@ -262,7 +266,12 @@ enum PianoChecks {
         func heard(_ session: String) -> String { #"{"topic":"midi","source":"piano","type":"note","sessionId":"\#(session)","data":{}}"# }
         live.connectionReceived(sockets[1], text: heard(id.uuidString.lowercased()))
         precondition(live.isOn && live.carrying() == .sending, "Repeated by the station")
-        precondition(live.carrying(at: .now.addingTimeInterval(10)) == .ready)
+        precondition(live.carrying(at: .now.addingTimeInterval(10)) == .sending, "Through a pause in the take")
+        out.send(message(0x90, 67, 70))
+        try await settle("A note the station does not repeat") { live.carrying(at: .now.addingTimeInterval(3)) == .lost }
+        precondition(live.carrying() == .sending, "It gets a moment to")
+        live.connectionReceived(sockets[1], text: heard(id.uuidString.lowercased()))
+        precondition(live.carrying(at: .now.addingTimeInterval(10)) == .sending)
         live.connectionReceived(sockets[1], text: heard("2026-12-27 18.20.38"))
         precondition(!live.isOn && live.state == .off && live.problem == LiveNotes.otherSender && sockets[1].closed)
         precondition(sockets[1].sent.last?.data == message(0xB0, 64, 0).data, "The pedal is let go")
@@ -274,7 +283,7 @@ enum PianoChecks {
         func sign(_ mode: RecorderJob.Mode, _ playing: Bool, _ later: Double = 1) -> String { PianoSigns.recording(mode, status, isPlaying: playing, now: day.addingTimeInterval(later)).text }
         precondition(sign(folder, false) == "Not connected" && sign(folder, true, 30) == "Listener stopped")
         status.input = "Piano"
-        precondition(sign(folder, true) == "Recording" && sign(folder, false) == "Ready to record" && sign(.init(folder: nil), true) == "Not recording")
+        precondition(sign(folder, true) == "Recording" && sign(folder, false) == "Ready" && sign(.init(folder: nil), true) == "Not recording")
     }
 
     /// With a stand-in for launchctl, in a folder of its own.

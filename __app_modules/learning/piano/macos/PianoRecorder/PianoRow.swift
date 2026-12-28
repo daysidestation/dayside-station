@@ -12,8 +12,9 @@ struct PianoRow: View {
         Group {
             if piano.mode != nil {
                 HStack(spacing: 10) {
-                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), isLit: live.isLit)
-                    VStack(alignment: .leading, spacing: 2) {
+                    // As wide as the covers above, so the names line up.
+                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), strikes: live.strikes, size: 18).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("Piano").font(.body.weight(.medium))
                         PianoSignsView(piano: piano, live: live)
                     }
@@ -36,18 +37,36 @@ struct PianoRow: View {
     }
 }
 
-/// Green while the piano is connected, bright with every note. An empty ring while it is not.
+/// A lamp that every key lights, and that fades after it. Dark green while nobody plays, an empty ring with no piano.
 struct PianoLight: View {
     let isConnected: Bool
-    let isLit: Bool
+    let strikes: Int
+    var size: CGFloat = 12
 
     var body: some View {
-        Circle()
-            .fill(isConnected ? Color.green.opacity(isLit ? 1 : 0.4) : .clear)
-            .overlay { if !isConnected { Circle().strokeBorder(.secondary, lineWidth: 1.5) } }
-            .shadow(color: .green.opacity(isLit ? 0.9 : 0), radius: 5)
-            .frame(width: 10, height: 10)
-            .accessibilityLabel(isConnected ? "Piano connected" : "Piano not connected")
+        Group {
+            if isConnected {
+                Circle().fill(Color(red: 0.09, green: 0.33, blue: 0.18))
+                    // Each key starts it again from full, so a fast run flickers and none is skipped.
+                    .keyframeAnimator(initialValue: 0.0, trigger: strikes) { lamp, glow in Self.lit(lamp, glow, size) } keyframes: { _ in
+                        MoveKeyframe(1)
+                        LinearKeyframe(1, duration: 0.04)
+                        CubicKeyframe(0, duration: 0.32)
+                    }
+            } else {
+                Circle().strokeBorder(.secondary, lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(isConnected ? "Piano connected" : "Piano not connected")
+    }
+
+    static func lit(_ lamp: some View, _ glow: Double, _ size: CGFloat) -> some View {
+        lamp
+            .overlay { Circle().fill(Color(red: 0.36, green: 1, blue: 0.52)).opacity(glow) }
+            .shadow(color: .green.opacity(glow), radius: size * 0.45 * glow)
+            .scaleEffect(1 + 0.12 * glow)
     }
 }
 
@@ -61,42 +80,38 @@ enum PianoSigns {
         if status.input == nil { return ("Not connected", false) }
         if mode?.folder == nil { return ("Not recording", false) }
         if status.state == .degraded { return ("Recording problem", false) }
-        return isPlaying || status.state == .recording ? ("Recording", true) : ("Ready to record", false)
+        return isPlaying || status.state == .recording ? ("Recording", true) : ("Ready", false)
     }
 
     static func sending(_ carrying: LiveNotes.Carrying) -> (text: String, isActive: Bool) {
         switch carrying {
-        case .off: ("Screens off", false)
+        case .off: ("not sent to screens", false)
         case .unpaired: ("Mac not paired", false)
-        case .connecting: ("Station offline", false)
-        case .ready: ("Station ready", false)
-        case .sending: ("Live on station", true)
-        case .lost: ("Not getting through", false)
+        case .connecting: ("station offline", false)
+        case .ready: ("station connected", false)
+        case .sending: ("live on station", true)
+        case .lost: ("not reaching the station", false)
         }
     }
 }
 
+/// One line in plain words: recorded or not, then carried or not.
 struct PianoSignsView: View {
     @ObservedObject var piano: PianoRecording
     @ObservedObject var live: LiveNotes
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            HStack(spacing: 12) {
-                let recording = PianoSigns.recording(piano.mode, piano.status, isPlaying: live.isPlaying, now: .now)
-                sign(recording, "record.circle", .red)
-                sign(PianoSigns.sending(live.carrying()), "dot.radiowaves.left.and.right", .green)
+            let recording = PianoSigns.recording(piano.mode, piano.status, isPlaying: live.isPlaying, now: .now)
+            let sending = PianoSigns.sending(live.carrying())
+            HStack(spacing: 5) {
+                if recording.isActive { Circle().fill(.red).frame(width: 7, height: 7).accessibilityHidden(true) }
+                (Text(recording.text).foregroundStyle(recording.isActive ? .primary : .secondary)
+                    + Text(", " + sending.text).foregroundStyle(sending.isActive ? .primary : .secondary))
             }
+            .font(.caption)
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
         }
-    }
-
-    private func sign(_ sign: (text: String, isActive: Bool), _ symbol: String, _ color: Color) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).foregroundStyle(sign.isActive ? color : .secondary)
-            Text(sign.text).foregroundStyle(sign.isActive ? .primary : .secondary)
-        }
-        .font(.caption)
-        .lineLimit(1)
-        .accessibilityElement(children: .combine)
     }
 }
