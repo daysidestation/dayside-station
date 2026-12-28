@@ -24,7 +24,7 @@ const css = readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8') +
   [
     '../../../../../__capabilities/agent-runtime/browser/chat/AgentChatSurface.scss',
     '../../../../../frontend/src/lib/ui/ds.scss', '../health.scss', '../today/mealWorkflow.scss', './history.scss',
-    '../dashboard/dashboard.scss',
+    '../../../../../frontend/src/lib/ui/dashboard/dashboard.scss', '../dashboard/dashboard.scss',
   ]
     .map(path => sass.compile(fileURLToPath(new URL(path, import.meta.url))).css).join('');
 const today = '2026-12-26';
@@ -57,6 +57,9 @@ for (const scheme of ['light', 'dark']) {
       await page.locator('details').evaluateAll(list => list.forEach(el => { el.open = true; }));
       const summary = page.getByRole('button', { name: 'Expand body composition' });
       expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      const days = page.locator('.health-weekstrip__cell');
+      expect(await days.count()).toBe(7);
+      for (const day of await days.all()) expect((await day.boundingBox()).height).toBeGreaterThanOrEqual(48);
       await page.keyboard.press('Tab');
       expect(await summary.evaluate(node => node.matches(':focus-visible') &&
         getComputedStyle(node).outlineStyle !== 'none')).toBe(true);
@@ -67,7 +70,14 @@ for (const scheme of ['light', 'dark']) {
         const controls = page.locator(row).locator('input:visible, textarea:visible, [contenteditable=true]:visible, button:visible');
         const [input, ...buttons] = await controls.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()));
         expect(buttons.length, row).toBeGreaterThan(0);
-        expect(input.height, row).toBe(width === 390 ? 44 : 36);
+        const weekNav = row === '.health-weekstrip__nav';
+        expect(input.height, row).toBe(width === 390 || weekNav ? 44 : 36);
+        if (weekNav) {
+          for (const target of [input, ...buttons]) {
+            expect(target.height, row).toBeGreaterThanOrEqual(44);
+            expect(target.width, row).toBeGreaterThanOrEqual(44);
+          }
+        }
         for (const button of buttons) expect(Math.abs(input.height - button.height), row).toBeLessThanOrEqual(1);
       }
       // Read the actual browser colors, including Mantine's filled and disabled states.

@@ -85,7 +85,7 @@ describe('Today layout stylesheet', () => {
   it('draws the calorie budget as one bar: net by zone, exercise band, goal and break-even marks', () => {
     expect(rule('.health-budget__track')).toContain('position: relative');
     expect(css).toMatch(/\.health-budget__net \{\s*background: var\(--ds-success\)/);
-    expect(css).toMatch(/\.health-budget__over-goal \{\s*background: var\(--ds-warning\)/);
+    expect(rule('.health-budget__over-goal')).toContain('background: var(--ds-chart-warning, var(--ds-warning))');
     expect(css).toMatch(/\.health-budget__surplus-fill \{\s*background: var\(--ds-danger\)/);
     expect(css).toMatch(/\.health-budget__mark \{/);
     expect(rule('.health-macro-meter__fill')).toContain('background: var(--health-macro-color)');
@@ -186,19 +186,17 @@ describe('month block stylesheet', () => {
 
 describe('week strip stylesheet', () => {
   it('makes selection and week navigation visually explicit', () => {
-    expect(rule('.health-weekstrip__paging')).toContain(
-      'grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target)',
-    );
-    expect(rule('.health-weekstrip__cell--active')).toMatch(/border-color: var\(--ds-accent\)/);
-    expect(rule('.health-weekstrip__cell--month-start')).toMatch(/border-left-color: var\(--ds-border\)/);
+    expect(css).toContain('.health-weekstrip__paging { grid-template-columns: 44px 1fr 44px;');
+    expect(rule('.health-weekstrip__cell--active')).toContain('box-shadow: inset 0 0 0 1.5px var(--ds-accent)');
+    expect(rule('.health-weekstrip__cell--month-start')).toContain('border-left: 1px solid var(--ds-border)');
   });
 
   it('fits seven touch targets on narrow containers without scrolling the dates', () => {
-    const days = rule('.health-weekstrip__days');
+    const days = rule('.health-weekstrip__days, .health-weekstrip__stats > div > div:last-child');
     expect(days).toContain('grid-template-columns: repeat(7, minmax(0, 1fr))');
     expect(days).not.toContain('overflow-x');
     expect(css).not.toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
-    expect(rule('.health-weekstrip__cell')).toContain('min-height: 48px');
+    expect(rule('.health-weekstrip__cell')).toContain('block-size: 4.5rem');
     expect(rule('.health-weekstrip__cell')).toContain('min-width: 0');
     expect(rule('.health-diary-overview')).toContain('repeat(2, minmax(0, 1fr))');
     expect(css).toContain('minmax(0, 36rem)');
