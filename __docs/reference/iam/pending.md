@@ -34,7 +34,7 @@ The Architecture workflow runs `api-contracts` on every push to `main`. It check
 | A content limit that hides something before `enforce` | Limits are saved in `warn` and apply only under scoped sign-in |
 | Renaming a policy group | A group keeps its original ID. To [create a group or change its members and roles](administration.md#managing-policy-groups), open **Access → People → Groups**. |
 | A background service's call list, and issuing service keys | Code, and the [workload routes](administration.md#policy-operations) |
-| Sending a live request from an API's page | The API Explorer, linked from the page where the catalog is installed |
+| Sending a live request from an API's page | With scoped sign-in, follow the [exact API link in Actions](administration.md#finding-a-decision) when the viewer’s Explorer catalog includes that variant. Sending is a separate step. |
 | Giving a role on one device or to a service or agent | [Scoped Assignments](administration.md#assigning-a-role-to-one-phone) lists eligible targets once the contract is installed. |
 | An administrator's own roles | Another administrator |
 

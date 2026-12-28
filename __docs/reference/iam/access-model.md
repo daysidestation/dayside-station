@@ -1,9 +1,9 @@
 # The access model, read-only
 
-The read-only routes under `/api/v1/admin/access/` show who can use each API
-operation and UI view. Admin's Access view reads the permission each needs,
-the roles that grant it, the people, shared screens and background services
-that can call it, and what full enforcement would refuse today.
+The read-only routes under `/api/v1/admin/access/` describe the declared
+permissions and the saved policy. **Actions** combines them with each API,
+page, live topic, command and scheduled job. In Warn, the route’s existing
+checks still decide whether a request succeeds.
 
 They answer in every mode (`off`, `warn`, `enforce`), with or without scoped
 sign-in, and whether or not the API contracts are installed.
@@ -50,7 +50,7 @@ A grant on a named resource needs a check against that specific resource.
 The summary marks person-scoped permissions with `own: true`. The relationship
 and any delegation determine whose records the person may use.
 
-The **Needs** section shows the operation's main permission. `alsoNeeds` lists
+The **Main permission** row shows the operation’s primary requirement. `alsoNeeds` lists
 the other permissions for that exact variant, including the contract's
 `additionalActions` and the `admin.enter` check on Admin requests. Each appears
 once. `additionalActionConditions` gives the condition for a secondary
@@ -65,8 +65,8 @@ tag first also needs `nfc.tags.read` (`tag_lookup`). This includes inspection,
 running an inspected revision and reading tag details. An admin-enabled
 phone can run an action sticker without read and return a generic receipt.
 It refuses a fresh lookup of a non-action tag without read. The page for
-`nfc.tags.read` links to all three uses under **Also needed for**. Its **Opens**
-count includes only the read operation.
+`nfc.tags.read` links to all three uses under **Also needed for**.
+Only the read operation counts as a primary use.
 
 Only `protected` operations list callers. A `public` operation is open and a
 `refused` one is closed; `access` says which.
@@ -124,8 +124,8 @@ Members shows after the next start: the names come from the running configuratio
 
 The Access pages share one read of the summary. A save has it read again once, and
 with it every open part that reads the policy or its history for itself.
-After a 401 or 403 a page shows nothing of what that read gave before. Any other
-failure leaves it on screen.
+A 401 or 403 locks Access. Actions checks that the answer belongs to the
+selected caller and current revision.
 
 ## Routes
 
@@ -472,8 +472,8 @@ kind. `offset` and `limit` choose the page; `total` counts every match.
 
 ### Trees
 
-Permissions, APIs and UI views are browsed as trees with the same first level:
-the group.
+The permission and operation trees share a first level. Actions uses these
+groups to organize the catalog.
 
 | Group | Holds |
 |---|---|
@@ -564,60 +564,60 @@ through the [policy operations](administration.md#policy-operations).
 | Address | Shows |
 |---|---|
 | `/admin/access` | Overview with the [mode](access-mode.md), search and links to the lists |
-| `/admin/access/people`, `/admin/access/screens`, `/admin/access/services`, `/admin/access/roles` | People and their groups, shared screens, services and roles |
+| `/admin/access/people`, `/admin/access/screens`, `/admin/access/services` | People and their groups, shared screens and services |
 | `/admin/access/people#groups`, `/admin/access/groups/new`, `/admin/access/group/<id>` | [Create a group, manage membership and roles](administration.md#managing-policy-groups), or read a group’s changes and warnings |
-| `/admin/access/permissions`, `/admin/access/apis`, `/admin/access/views` | [Trees](#the-trees-in-admin) for permissions, APIs and UI views |
+| `/admin/access/actions` | [Actions](#actions-in-admin) with permissions, APIs, pages and roles |
+| `/admin/access/permissions`, `/admin/access/apis`, `/admin/access/views` | Actions with **All**, **APIs** or **Pages** selected |
+| `/admin/access/roles` | Actions with **All roles** selected |
 | `/admin/access/warnings` | [Warnings and coverage](#what-enforce-would-refuse-in-admin) for the selected period |
-| `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
-| `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
-| `/admin/access/role/<id>` | One role: the patterns it holds, its permissions by how it has them, its content limits with where each comes from, and its holders |
+| `/admin/access/operation/<id>` | Actions with the exact entry, its requirements, callers and warnings |
+| `/admin/access/permission/<id>` | Actions with the permission, its sources, primary uses and extra checks |
+| `/admin/access/role/<id>` | Actions with the role, its sources, limits and holders |
 | `/admin/access/person/<id>`, `/admin/access/screen/<id>`, `/admin/access/service/<id>` | How the person, screen or service gets access, its warnings and what it can do in each service |
-| `/admin/access/roles/new` | A new custom role: name, parent roles, the patterns it holds and content limits |
+| `/admin/access/roles/new`, `/admin/access/new-role` | Actions with the new role editor |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
 | `/admin/access/system` | What runs without a person, read-only: the services' call lists, the scheduled jobs and the test roles |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
-Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
-`frontend/src/modules/Admin/Access/accessLinks.js`. People, screens, services
-and roles are listed a page of 25 at a time, mixed results a page of 50 at a
-time from `search`, and longer lists on a page are filtered and paged in place.
+### Actions in Admin
 
-### The trees, in Admin
+Use **All** to search for a permission by name or ID. Open it to see
+**Roles that give it** and the entries that use it. **Extra rules** includes
+both mandatory and conditional checks. Under **APIs**, choose the type
+and search by address. HTTP methods sharing a path keep their own permissions
+and variants. **Pages** shows browser entries and their opening rules.
+**Open pages** takes you to the page list. The [groups](#trees) come from the
+server. Station core and Shared services appear first.
 
-The three trees share `TreeRows` in `AccessTree.jsx`. The server determines
-which groups exist. The presentation weights and decorative icons in
-`catalogGroups.js` put Station core and Shared services first. New groups
-remain visible. Adding a permission or role does not require a UI change.
+**Looking at → All roles** includes unused roles. The **Actions** column
+counts the role definition, including what it inherits. Group counts also
+include separate grants to the role. Selecting a role changes the view only.
 
-| Tree | Branches | Selection |
-|---|---|---|
-| Permissions | Group and dotted parts of the permission id. A chain without siblings becomes one row. | Choose a permission to see the operations it opens, default grants and current holders. |
-| APIs and Views | Group, service and path prefix. A service with one operation links straight to it. Expandable branches precede direct links. | Choose a method or view to see its permission and callers. |
+Choose a person, screen or service under **Looking at** to check the
+[saved policy](#looking-at-one-person-screen-or-service). Choose **Target**
+or choose **Check a different target**, enter the type and ID and select
+**Check target**. The station checks one caller and target at a time. **Depends** shows the limits. Missing,
+partial or stale answers leave affected results **Unknown**. Use **Retry**
+when offered. A verified target still needs any proof the request requires.
 
-`treeShapes.js` builds the rows. `endpoints.js` groups methods only when
-their exact HTTP paths and services match. Each method keeps its operation
-id, link, permission and state. Counts refer to individual operations.
-The shorter label drops only the default `/api/v1` prefix at a path boundary.
-The full request remains available in search, the link name and the detail
-page.
+[The catalog reader](../../../frontend/src/modules/Admin/Access/useActionCatalog.js)
+matches the summary and permission tree by policy revision, checks the
+operation batches and joins by exact IDs. It reads HTTP entries by group
+or service and the other channels separately. One coverage read supplies
+the selected caller’s results. The role list has its own **Filter roles** search. Browser
+**Back** restores the filter, branch, focus and scroll position.
 
-On a wide screen the tree and its summary share one outline for the visit.
-A direct link to a view waits for its channel before opening a tree. A new
-selection in the same tree keeps the filter, focus and scroll position while
-the detail loads. On smaller screens the tree is a page of its own, with
-large trees initially collapsed. Back restores the filter and scroll.
-`useOpenRows` remembers expanded branches in `sessionStorage`. It also
-serves the role permission picker.
+The [link reader](../../../frontend/src/modules/Admin/Access/actionMapLinks.js)
+also accepts `role`, `permission` and `operation` as list addresses under
+`/admin/access/`. Bookmarks keep `q`, `at`, `show`, `type`, `edit=1` and
+`give` where applicable. Overview links such as `/admin/access?kind=view&q=admin`
+open the matching selection. Encode each complete ID once, including any
+`~variant`. For example, `/admin/access/operation/nfc.household~map` opens
+the map command. The Actions query form is
+`/admin/access/actions?mode=apis&operation=nfc.household%7Emap`.
 
-Permission search matches the id, group, effects and the word “sensitive”.
-The API and view filters run on the server. **Expand groups** opens the
-first level. A service loads its operations when opened. A filter with up
-to 150 matches opens matching services automatically. Broader results wait
-for the administrator to choose a service.
-
-People, roles and services request their list details alongside the
-summary. The people and groups on one list share a policy read. Role and
-group names from the policy appear only alongside the matching summary
+People and services request their list details alongside the summary. People
+and groups on one list share a policy read. Role and group names from the policy appear only alongside the matching summary
 revision. If the two answers differ, the page asks for the older one once.
 If they still differ, **Retry** reads both together. An unavailable group
 list and a revision mismatch have separate messages. A refused read still
@@ -655,16 +655,15 @@ revision on the warning before deciding whether the change worked.
 
 ### Editing
 
-The policy is read once per page from `GET /api/v1/admin/access`. Every change
-is one candidate: preview, a summary in plain words built from the preview's
-own `diff` and `changes` (what is changed, then who gains or loses which
-permission), then publish. The page and the summary are read again after a
-publish, and once more when the five-second copy of the model has expired.
+The editor reads `GET /api/v1/admin/access`. Review the proposed change
+and who gains or loses each permission before publishing. The preview
+supplies `diff` and `changes`. After publication, Actions refreshes the
+summary, policy and selected role or caller.
 
 | Page | What is edited |
 |---|---|
 | Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | A custom role's name, parent roles, patterns and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
+| Role | Edit a custom role’s name, parent roles, patterns and content limits. Retire it when nobody holds it and no role inherits from it. Built-in roles have no editor. Open the group under People to remove its assignment (`revoke`). |
 | Group | Create a group or change its membership with `saveGroup`. Assign or remove a role in a separate policy revision. |
 | Shared screen | Its areas, through the [pairing routes](shared-screens.md#pair-a-screen-with-a-code), not the policy. |
 | New role | The id is made from the name and never collides with an existing role. |
@@ -681,8 +680,9 @@ saved. A background service has nothing to edit here.
 **Patterns.** A role is saved with the [patterns](permission-matrix.md) it
 holds (`patterns: ['school.*', { pattern: 'media.*', effects: ['read'] }]`).
 The preview's `diff.roleChanges[].addedPatterns` and `removedPatterns` say, for
-each, what it covers today by service (`covers`), and in `text` that it also
-covers what is declared under it later. `added` and `removed` list the
+each, what it covers today by service (`covers`). The `text` explains whether
+the selection reaches future matching actions or names just one permission.
+`added` and `removed` list the
 permissions the role gains and loses. A whole-service selection saved earlier
 is shown as an ordinary-only pattern.
 
@@ -705,5 +705,8 @@ replacing and unpairing stay on the Screens page, which the page links to.
 
 On a station without scoped sign-in, `/admin/household/access` and
 `/admin/developer/api-explorer` lead here. With it, the role editors and the
-API Explorer open at those addresses as before, and an API's page links to the
-Explorer with `?operation=<id>`.
+API Explorer open at those addresses. Actions links to Explorer only for an
+eligible HTTP entry whose ID, method, path and permission match the viewer’s
+filtered catalog. The link uses `?operation=<id>` with the whole encoded ID.
+For example, `tags/one%2F~wide` becomes `tags%2Fone%252F~wide`. Opening the
+link selects that variant without submitting a request.
