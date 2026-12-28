@@ -47,6 +47,8 @@ const DEFAULT_OFFLINE_TIMEOUT_MS = 45000;
  */
 
 export class DeviceLivenessService {
+  /** DeviceScreens, for the devices with several. */
+  #screens;
   #presenceGateway;
   #logger;
   #clock;
@@ -84,10 +86,11 @@ export class DeviceLivenessService {
     this.#logger = deps.logger || console;
     this.#clock = deps.clock || Date;
     this.#scheduler = deps.scheduler;
+    this.#screens = deps.screens ?? null;
     this.activityService = deps.activityService ?? new DeviceActivityService({
       clock:this.#clock, scheduler:this.#scheduler, canonicalize:deps.canonicalize,
       acceptsPublisher:deps.acceptsPublisher,
-      capabilitiesFor:deps.capabilitiesFor, logger:this.#logger,
+      capabilitiesFor:deps.capabilitiesFor, screens:deps.screens, logger:this.#logger,
     });
     this.#offlineTimeoutMs =
       typeof deps.offlineTimeoutMs === 'number' && deps.offlineTimeoutMs > 0
@@ -204,7 +207,7 @@ export class DeviceLivenessService {
    * @returns {string[]}
    */
   knownDeviceIds() {
-    return [...this.#entries.keys()];
+    return [...this.#entries.keys()].filter(id => !this.#screens?.isInside(id));
   }
 
   // ---------------------------------------------------------------------------
@@ -238,7 +241,8 @@ export class DeviceLivenessService {
     }
 
     try {
-      this.activityService.observeLegacy(state);
+      // Heard once under the screen's address already; the device reads that record.
+      if (!this.#screens?.mainOf(deviceId) || this.#screens.isInside(deviceId)) this.activityService.observeLegacy(state);
     } catch {
       this.#logger.warn?.('device-liveness.invalid-legacy-observation', { deviceId });
     }

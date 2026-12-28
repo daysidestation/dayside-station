@@ -9,6 +9,8 @@ import {
 import { HEARTBEAT_MS as PHONE_INTERVAL } from './PhoneInboxService.mjs';
 
 const TTL = 15000;
+/** Every device is one page, and its record is its own (DeviceScreens). */
+const ONE_PAGE_EACH = {deviceOf:id => id,addressOf:id => id,mainOf:() => null,isInside:() => false};
 
 // Called only after authorizing the activity for an extended read. A new
 // playback tick can advance independently of an unchanged queue.
@@ -42,20 +44,45 @@ export class DeviceActivityService {
   #scheduler;
   #capabilitiesFor;
   #logger;
+  #screens;
+  #revision = 0;
+  // A device whose screens are changing over, by id: its record as it was.
+  #frozen = new Map();
 
-  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], logger = console} = {}) {
+  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], screens = ONE_PAGE_EACH, logger = console} = {}) {
     this.#clock = clock;
     this.#canonicalize = canonicalize;
     this.#acceptsPublisher = acceptsPublisher;
     this.#scheduler = scheduler;
     this.#capabilitiesFor = capabilitiesFor;
     this.#logger = logger;
+    this.#screens = screens;
+  }
+
+  // A device with several screens has one record a screen, under the screen's address. The device's own id
+  // means its main screen.
+  #key(id) {
+    const deviceId = this.#canonicalize(id);
+    return (!this.#screens.isInside(deviceId) && this.#screens.mainOf(deviceId)) || deviceId;
+  }
+
+  /** Keeps what a device reports as it is, until `thaw`: something is moving between its screens. */
+  freeze(id) {
+    const d = this.#fresh(id);
+    this.#frozen.set(id,{...d,reports:new Map(d.reports)});
+  }
+
+  /** The device reports its main screen again, and whoever waits on it is told. */
+  thaw(id) {
+    this.#frozen.delete(id);
+    const d = this.#devices.get(this.#key(id));
+    if (d) this.#commit(d,d.reports);
   }
 
   #device(id) {
-    const deviceId = this.#canonicalize(id);
+    const deviceId = this.#key(id);
     if (!text(deviceId)) throw new TypeError('Invalid device');
-    if (!this.#acceptsPublisher(deviceId)) return;
+    if (!this.#acceptsPublisher(this.#screens.deviceOf(deviceId))) return;
     if (!this.#devices.has(deviceId)) this.#devices.set(deviceId,{
       deviceId, revision:0, reports:new Map(), slots:new Map(), epochs:new Map(), bootAt:new Map(),
       playback:new Map(), retired:new Map(), retiredInstances:new Map(),
@@ -65,7 +92,7 @@ export class DeviceActivityService {
 
   acceptsPublisher(id) { return this.#acceptsPublisher(this.canonicalId(id)); }
   canonicalId(id) { return this.#canonicalize(id); }
-  knownDeviceIds() { return [...new Set([...this.#devices.keys()].map(id => this.canonicalId(id)))]; }
+  knownDeviceIds() { return [...new Set([...this.#devices.keys()].map(id => this.#screens.deviceOf(this.canonicalId(id))))]; }
 
   // Only the native media slot represents the phone player. A browser,
   // foreground window or second output cannot take its controls.
@@ -154,7 +181,7 @@ export class DeviceActivityService {
     const now = this.#clock.now();
     if (report.observedAt < owner.observedAt || report.observedAt > now || now - report.observedAt >= owner.ttl
       || (report.revision !== undefined && report.revision !== revision)
-      || (report.deviceId && this.#canonicalize(report.deviceId) !== d.deviceId)) {
+      || (report.deviceId && ![this.#key(report.deviceId),this.#screens.addressOf(this.#canonicalize(report.deviceId))].includes(d.deviceId))) {
       throw new Error('Invalid observation');
     }
     this.#expire(d,now);
@@ -314,7 +341,8 @@ export class DeviceActivityService {
       d.reachable = true;
     }
     if (observedAt !== undefined) d.observedAt = Math.max(d.observedAt ?? 0,observedAt);
-    d.revision++;
+    // One count for all records: a device that goes over to another screen's record never counts back.
+    d.revision = ++this.#revision;
     d.cancel?.();
     let deadline = d.reachable ? d.contactDeadline : Infinity;
     for (const report of reports.values()) {
@@ -324,8 +352,10 @@ export class DeviceActivityService {
     if (Number.isFinite(deadline)) {
       d.cancel = this.#scheduler?.after(Math.max(0,deadline-this.#clock.now()),() => this.#expire(d,this.#clock.now()));
     }
-    for (const listener of this.#listeners) {
-      try { listener(d.deviceId); }
+    const deviceId = this.#screens.deviceOf(d.deviceId);
+    const shown = deviceId !== d.deviceId && this.#screens.mainOf(deviceId) === d.deviceId && !this.#frozen.has(deviceId);
+    for (const id of shown ? [d.deviceId,deviceId] : [d.deviceId]) for (const listener of this.#listeners) {
+      try { listener(id); }
       catch { this.#logger.warn?.('device-activity.listener-failed'); }
     }
   }
@@ -369,10 +399,11 @@ export class DeviceActivityService {
 
   #fresh(id) {
     const deviceId = this.#canonicalize(id);
-    const d = this.#devices.get(deviceId);
+    if (this.#frozen.has(deviceId)) return this.#frozen.get(deviceId);
+    const d = this.#devices.get(this.#key(id));
     if (!d) return {deviceId,revision:0,reports:new Map()};
     this.#expire(d,this.#clock.now());
-    return d;
+    return d.deviceId === deviceId ? d : {...d,deviceId};
   }
 
   revision(id) { return this.#fresh(id).revision; }
