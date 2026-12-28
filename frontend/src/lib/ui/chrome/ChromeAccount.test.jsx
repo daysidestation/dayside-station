@@ -14,12 +14,13 @@ it('keeps the draft when a switch is cancelled', async () => {
   </AppChrome></MantineProvider>);
   const trigger = screen.getByRole('button', { name: 'Switch household member' });
   fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sam' }));
+  await screen.findByRole('menuitem', { name: 'Sam' });
+  expect(screen.queryByText('Settings')).toBeNull();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Sam' }));
   await screen.findByRole("button", { name: "Cancel" });
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}))
   expect(requestSwitch).not.toHaveBeenCalled()
   expect(screen.getByDisplayValue('unfinished')).toBeVisible()
-  expect(screen.queryByText('Settings')).toBeNull()
   expect(trigger).toHaveFocus();
 });
 
@@ -28,4 +29,25 @@ it('offers a roster retry', () => {
   render(<MantineProvider><AppChrome title="Life" account={{ members: [], retry }} /></MantineProvider>);
   fireEvent.click(screen.getByRole('button',{name:'Retry household members'}))
   expect(retry).toHaveBeenCalledTimes(1)
+});
+
+it('keeps identity and authorized settings during roster failure', async () => {
+  const settings = vi.fn();
+  const retry = vi.fn();
+  render(<MantineProvider><AppChrome title="Life" account={{
+    currentId: 'bob', currentName: 'Bob', members: [], settings, retry,
+  }} /></MantineProvider>);
+  expect(screen.getByText('Bob')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeVisible();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Retry household members' }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it('shows a single member’s name and an opt-in appearance action', () => {
+  render(<MantineProvider><AppChrome title="Life" appearance account={{
+    currentId: 'bob', members: [{ id: 'bob', name: 'Bob' }],
+  }} /></MantineProvider>);
+  expect(screen.getByText('Bob')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Appearance' })).toBeVisible();
 });

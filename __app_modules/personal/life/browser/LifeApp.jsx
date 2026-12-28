@@ -4,6 +4,7 @@ import { Routes, Route, Link, Navigate, useNavigate, useLocation, useParams } fr
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
+import { PACKS } from '@/lib/theme/packs.mjs';
 import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
@@ -176,7 +177,7 @@ function LifeAppShell() {
     <LifePlanSubmissionProvider>
     <LifeUserContext.Provider value={lifeUser}>
       <AppChrome
-        app="Life" navigation="tabs"
+        app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
         mainRef={mainRef}
         tabs={tabs}
         activeTab={activeTab}

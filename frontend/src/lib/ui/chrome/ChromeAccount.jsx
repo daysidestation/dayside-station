@@ -43,31 +43,32 @@ export function ChromeAccount({ account }) {
 
   const target = members.find(member => member.id === choice);
   const retryMember = members.find(member => member.id === failed && member.id !== currentId);
-  if (retry) {
-    return <Button variant="subtle" loading={account.retrying} onClick={retry}>Retry household members</Button>;
-  }
-
-  const avatar = name && <span aria-hidden="true">
+  const avatar = name && <span aria-hidden="true" style={{ display: 'inline-flex' }}>
     <ProfileAvatar id={currentId} name={name} size={64} showInitialsWhileLoading />
   </span>;
-  if (!settings && !members.some(member => member.id !== currentId)) {
-    return name ? <span title={name}>{avatar}</span> : null;
+  const canSwitch = !retry && members.some(member => member.id !== currentId);
+  if (!settings && !canSwitch) {
+    return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+      {avatar}{name}
+      {retry && <Button variant="subtle" loading={account.retrying} onClick={retry}>Retry household members</Button>}
+    </span>;
   }
 
   return <>
     <ActionMenu position="bottom-end" disabled={pending} trigger={(
       <Button ref={trigger} variant="subtle" className="ds-touch-target"
-        aria-label="Switch household member" title={name} leftSection={avatar}>
+        aria-label={canSwitch ? "Switch household member" : "Account"} title={name} leftSection={avatar}>
         {name}
       </Button>
     )}>
-      {members.map(member => (
+      {canSwitch && members.map(member => (
         <Menu.Item key={member.id} disabled={member.id === currentId}
           aria-current={member.id === currentId || undefined} onClick={() => choose(member)}>
           {member.name}
         </Menu.Item>
       ))}
-      {retryMember && <Menu.Item onClick={() => choose(retryMember)}>Retry switch</Menu.Item>}
+      {retry && <Menu.Item disabled={account.retrying} onClick={retry}>Retry household members</Menu.Item>}
+      {canSwitch && retryMember && <Menu.Item onClick={() => choose(retryMember)}>Retry switch</Menu.Item>}
       {settings && <Menu.Item onClick={settings}>Settings</Menu.Item>}
     </ActionMenu>
     <ConfirmModal opened={!!target} onClose={dismiss} onConfirm={() => select(target)}
