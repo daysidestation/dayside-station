@@ -33,7 +33,7 @@ async function interceptPower(page, endpoint, respond) {
     return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto(start);
-  await expect(page.getByRole('heading', { name: 'App Container' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'There is no app here' })).toBeVisible();
   return { calls, errors };
 }
 
@@ -76,7 +76,7 @@ for (const { app, endpoint, target } of actions) {
     await openRoute(page, `/app/${app}`);
     const alert = page.getByRole('alert');
     await expect(alert).toContainText(`Couldn’t turn off ${target}`);
-    await expect(alert).toContainText('Fixture power command refused');
+    await expect(alert).toContainText(app === 'office_off' ? 'The home controller is not connected' : 'Fixture power command refused');
     await expect(alert).toHaveCSS('background-color', 'rgb(28, 34, 41)');
     const retry = alert.getByRole('button', { name: 'Retry' });
     await expect.poll(() => calls.length).toBe(1);

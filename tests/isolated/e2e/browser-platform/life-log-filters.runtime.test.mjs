@@ -34,6 +34,7 @@ for (const { label, scope, title, route: url, request } of logRetryCases) {
         await pending.promise;
         return route.fulfill({ json: { days: {}, summaries: [] } });
       }
+      if (pathname.endsWith('/location')) return route.fulfill({ status: 404, json: { error: 'No location history' } });
       const json = pathname.endsWith('/life/users') ? { users: [member] }
         : pathname.endsWith('/life/user') ? member
         : shellAnswer(pathname);
@@ -94,6 +95,7 @@ test('Life Log applies selected categories across day and period views without r
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/life/users') return route.fulfill({ json: { users: [member] } });
     if (path === '/api/v1/life/user') return route.fulfill({ json: member });
+    if (path.endsWith('/location')) return route.fulfill({ status: 404, json: { error: 'No location history' } });
     if (path.startsWith(`${base}/`)) {
       reads.push(path);
       return route.fulfill({ json: path === `${base}/${date}` ? day : { days } });
@@ -246,10 +248,10 @@ test('Life Log restores a history visit after its period loads and isolates the 
   await expect(health).toBeChecked();
   await expect.poll(scroll).toBe(savedPosition);
 
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
   await switcher.click();
-  await page.getByRole('option', { name: 'Bob' }).click();
-  await expect(switcher).toHaveValue('Bob');
+  await page.getByRole('menuitem', { name: 'Bob' }).click();
+  await expect(switcher).toContainText('Bob');
   await expect(week).toBeChecked();
   await expect(health).not.toBeChecked();
   await expect.poll(scroll).toBe(0);

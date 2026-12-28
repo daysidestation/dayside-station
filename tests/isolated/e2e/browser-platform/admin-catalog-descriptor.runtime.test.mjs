@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead } from './appShell.fixture.mjs';
 import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
@@ -21,7 +22,7 @@ async function openFolder(page, serveDescriptor) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const method = request.method();
-    requests.push([method, pathname]);
+    if (!isShellRead(pathname)) requests.push([method, pathname]);
     if (pathname === descriptorPath) return serveDescriptor(route);
     if (pathname === '/api/v1' + folder) {
       return route.fulfill({ json: {
@@ -51,7 +52,7 @@ async function expectDescriptorInListAndDrawer(page, drawer) {
   await expect(drawer).toBeHidden();
   const row = page.getByTestId('item-row-0-0');
   await expect(row.getByText(descriptor.title, { exact: true })).toBeVisible();
-  await expect(row.getByRole('alert').filter({ hasText: /Play needs a playable source/ })).toBeVisible();
+  await expect(row.getByRole('alert').filter({ hasText: /Play needs a playable or queueable source/ })).toBeVisible();
 }
 
 test('Admin row and Item Details share one held descriptor read', async ({ page }) => {
@@ -106,7 +107,7 @@ test('Admin Item Details revalidates a warm descriptor on open', async ({ page }
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(row.getByText(payload.title, { exact: true })).toBeVisible();
-  await expect(row.getByRole('alert').filter({ hasText: /Play needs a playable source/ })).toHaveCount(0);
+  await expect(row.getByRole('alert').filter({ hasText: /Play needs a playable or queueable source/ })).toHaveCount(0);
   expect(requests.filter(([, path]) => path === descriptorPath)).toEqual([['GET', descriptorPath], ['GET', descriptorPath]]);
 });
 

@@ -46,6 +46,7 @@ test('Admin kiosk keeps the latest status and cancels device reads when leaving'
       return route.fulfill({ json: { settings: [] } });
     }
     if (endpoint === '/actions/screen-on' && request.method() === 'POST') return route.fulfill({ json: { ok: true } });
+    if (endpoint === '/session' && request.method() === 'GET') return route.fulfill({ json: {} });
     if (endpoint === '/screenshot' && request.method() === 'GET') return route.fulfill({ status: 404, json: {} });
     return route.fulfill({ status: 405 });
   });
@@ -67,7 +68,7 @@ test('Admin kiosk keeps the latest status and cancels device reads when leaving'
   await expect(page).toHaveURL('/admin/household/devices');
   await expect.poll(() => [...canceled].sort()).toEqual(['command status', 'route settings', 'route status']);
   expect(calls.filter(call => call.startsWith('GET ')).sort()).toEqual([
-    ...Array(4).fill('GET /status'), ...Array(3).fill('GET /settings'), 'GET /screenshot',
+    ...Array(4).fill('GET /status'), ...Array(3).fill('GET /settings'), 'GET /screenshot', 'GET /session',
   ].sort());
   expect(calls.filter(call => !call.startsWith('GET '))).toEqual(['POST /actions/screen-on']);
 });

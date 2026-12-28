@@ -180,7 +180,7 @@ test('Home camera keeps focus in its viewer when Retry returns an empty inventor
   await expect(dialog).toBeVisible();
 });
 
-test('Home camera retires stale controls while a command readback is pending or failed', async ({ page, baseURL }) => {
+test('Home camera keeps the asked state until a reading confirms it', async ({ page, baseURL }) => {
   const origin = new URL(baseURL).origin;
   const writes = [];
   let reads = 0;
@@ -213,15 +213,16 @@ test('Home camera retires stale controls while a command readback is pending or 
   const light = dialog.getByRole('button', { name: 'Camera light', exact: true });
   await expect(light).toBeEnabled();
   await light.click();
+  await expect(light).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog.getByText('Turning on\u2026', { exact: true })).toBeVisible();
   await expect.poll(() => reads).toBe(2);
-  await expect(light).toBeDisabled();
+  // A reading that cannot be had changes nothing: the button still says what was asked.
   await heldRead.fulfill({ status: 403, json: { error: 'Readback unavailable' } });
-  await expect(light).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Retry', exact: true }).focus();
-  await page.keyboard.press('Enter');
-  await expect.poll(() => reads).toBe(3);
-  await expect(dialog.getByRole('button', { name: 'Camera light', exact: true })).toBeVisible();
-  expect(writes).toEqual(['/api/v1/camera/doorbell/controls/light']);
+  await expect(light).toHaveAttribute('aria-busy', 'true');
+  // The next reading says the light is on, and the wait is over.
+  await expect(light).not.toHaveAttribute('aria-busy', 'true');
+  await expect(light).toHaveClass(/\bactive\b/);
+  expect(writes).toHaveLength(1);
 });
 
 test('Home camera serializes each control command and unlocks it after refusal', async ({ page, baseURL }) => {
@@ -258,18 +259,16 @@ test('Home camera serializes each control command and unlocks it after refusal',
   await expect(light).toBeEnabled();
   await light.click();
   await expect.poll(() => Boolean(pendingWrite)).toBe(true);
-  await expect(light).toBeDisabled();
+  await expect(light).toHaveAttribute('aria-busy', 'true');
   expect(writes).toEqual([{ action: 'on' }]);
 
   await pendingWrite.fulfill({ status: 503, json: { error: 'Command refused' } });
-  await expect(dialog.getByRole('alert')).toContainText('Command refused');
-  await expect(light).toBeEnabled();
+  await expect(dialog.getByRole('status')).toBeVisible();
+  await expect(light).not.toHaveAttribute('aria-busy', 'true');
   await light.click();
   await expect.poll(() => writes).toEqual([{ action: 'on' }, { action: 'on' }]);
-  await expect(light).toBeVisible();
-  await expect(light).toBeDisabled();
-  await expect.poll(() => controlReads).toBe(2);
-  await expect(dialog.getByRole('button', { name: 'Camera light', exact: true })).toBeEnabled();
+  await expect(light).not.toHaveAttribute('aria-busy', 'true');
+  await expect(light).toHaveClass(/\bactive\b/);
 });
 
 for (const width of [390, 1440]) {

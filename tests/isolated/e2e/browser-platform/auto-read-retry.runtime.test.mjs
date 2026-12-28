@@ -210,8 +210,8 @@ for (const view of [
     await page.route('**/api/**', async route => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (request.method() !== 'GET') writes.push(request.method());
       if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
+      if (request.method() !== 'GET') writes.push(request.method());
       if (pathname === `${root}/vehicles`) return route.fulfill({ json: vehicles });
       if (pathname === overviewPath) {
         overviewReads.push(route);

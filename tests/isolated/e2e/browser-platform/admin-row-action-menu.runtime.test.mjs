@@ -20,8 +20,8 @@ async function openList(page) {
     if (!path.startsWith('/api/')) return route.fallback();
     const method = request.method();
     const section = searchParams.get('section');
-    if (method !== 'GET') writes.push({ method, path, section, body: request.postDataJSON() });
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
+    if (method !== 'GET') writes.push({ method, path, section, body: request.postDataJSON() });
     if (path === '/api/v1' + index) {
       return route.fulfill({ json: { lists: [{ name: 'family-picks', active: true }] } });
     }

@@ -41,7 +41,7 @@ test('Admin Games recovers its schedule and the Console retries only its launch 
   });
 
   const responses = {
-    [consolesPath]: { items: [{ id: 'retroarch:gb', localId: 'gb', title: 'Game Boy', metadata: { gameCount: 2 } }] },
+    [consolesPath]: { items: [{ id: 'retroarch:gb', localId: 'gb', title: 'Game Boy', childCount: 2 }] },
     [syncStatusPath]: { itemCount: 2, lastSynced: null },
     [consolePath]: { items: [
       { id: allowedId, title: 'Super Mario Land', metadata: { parentTitle: 'Game Boy' } },
@@ -110,7 +110,7 @@ test('Admin Games recovers its schedule and the Console retries only its launch 
   const { x, y, width, height } = await excluded.boundingBox();
   await page.mouse.click(x + width / 2, y + height / 2);
   await launch.click();
-  await expect.poll(() => launches).toEqual([{ topic: 'kiosk.launch', deviceId, contentId: allowedId }]);
+  await expect.poll(() => launches).toEqual([{ topic: 'kiosk.launch', deviceId, contentId: allowedId, attemptId: expect.any(String) }]);
   resultSocket.send(JSON.stringify({ topic: 'kiosk.launch.result', deviceId, contentId: allowedId, ok: true }));
   await expect(page.getByText('Launched.', { exact: true })).toBeVisible();
   expect([...reads].sort()).toEqual(requested([...recoveredIndexReads, consolePath, labelsPath, rosterPath, rosterPath]));

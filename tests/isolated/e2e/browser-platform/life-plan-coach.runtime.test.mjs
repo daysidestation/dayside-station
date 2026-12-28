@@ -77,10 +77,10 @@ test('Life Coach aborts the previous member stream and keeps the new member repl
   };
   await send('Amy question');
   const held = await firstStream.promise;
-  const switcher = page.getByRole('textbox', { name: 'Switch household member' });
+  const switcher = page.getByRole('button', { name: 'Switch household member' });
   await switcher.click();
-  await page.getByRole('option', { name: 'BOB', exact: true }).click();
-  await expect(switcher).toHaveValue('BOB');
+  await page.getByRole('menuitem', { name: 'BOB', exact: true }).click();
+  await expect(switcher).toContainText('BOB');
   await expect.poll(() => page.evaluate(() => window.lifeCoachSignals[0]?.aborted)).toBe(true);
   await expect(page.getByText('Amy question', { exact: true })).toHaveCount(0);
   await send('Bob question');
