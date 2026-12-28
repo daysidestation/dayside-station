@@ -120,7 +120,7 @@ describe('a device with several screens', () => {
 
 describe('a measured temperature', () => {
   it('is shown in whole degrees', () => {
-    const device = { id: 'office', connection: { state: 'connected' }, software: { state: 'none' }, vitals: { temperatureC: 88.625 } };
+    const device = { id: 'office', connection: { state: 'connected', detail: '' }, software: { state: 'none' }, vitals: { temperatureC: 88.625 } };
     expect(facts(device, {}, new Date()).find(f => f.label === 'Temperature').value).toBe('89 °C');
   });
 });
