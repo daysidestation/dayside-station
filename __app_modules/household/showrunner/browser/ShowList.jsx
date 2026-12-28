@@ -36,10 +36,8 @@ export function ShowList({ show }) {
     else if (current) setAsking(item);
     else show.openShow(item.id);
   };
-  return <main className="sr-list">
-    <header className="sr-list__head">
-      <h1>Shows</h1>
-    </header>
+  return <section className="sr-list">
+    <h2 className="sr-list__head">Shows</h2>
     {offline && <Reason>Can&apos;t reach home. Trying again.</Reason>}
     {list && !list.shows.length && <p className="sr-empty">No shows yet. Shows are files in the household data folder.</p>}
     <ul>
@@ -60,5 +58,5 @@ export function ShowList({ show }) {
     <ConfirmSheet open={Boolean(asking)} title={`Open ${asking?.title}?`} confirm={`Open ${asking?.title}`}
       message={`${current?.title} closes, and its place and check marks are forgotten.`}
       onClose={() => setAsking(null)} onConfirm={() => show.openShow(asking.id)} />
-  </main>;
+  </section>;
 }

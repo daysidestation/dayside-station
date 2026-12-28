@@ -139,6 +139,14 @@ android.devices:
   profile: compact
   targets: [screen]
   source: __capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java
+mac.remote:
+  profile: full
+  targets: [screen, browser, speaker]
+  source: __capabilities/playback/macos/Remote/RemotePanel.swift
+mac.playing-now:
+  profile: compact
+  targets: [screen, browser, speaker]
+  source: __capabilities/playback/macos/Remote/RemoteViews.swift
 admin.speaker:
   profile: standard
   targets: [speaker]

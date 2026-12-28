@@ -433,8 +433,8 @@
   max-inline-size: 40rem;
   margin-inline: auto;
   overflow-y: auto;
-  padding: calc(0.5rem + var(--browser-safe-area-top)) 1rem calc(1.5rem + var(--browser-safe-area-bottom));
-  &__head { display: flex; align-items: center; min-block-size: var(--sr-control); h1 { font-size: 1.75rem; } }
+  padding-block: 0.5rem 1.5rem;
+  &__head { display: flex; align-items: center; min-block-size: var(--sr-control); font-size: 1.75rem; }
 }
 .sr-show {
   & + & { border-block-start: 1px solid var(--ds-border); }

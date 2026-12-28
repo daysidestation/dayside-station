@@ -141,13 +141,12 @@ enum LiveWay {
     static let otherSender = "Something else is already sending the piano’s notes, so this is off. Turn that off first."
 
     @Published private(set) var state = State.off
-    /// Blinks with what is played, whether or not it is sent.
-    @Published private(set) var isLit = false
+    /// Goes up with every key struck, whether or not it is sent.
+    @Published private(set) var strikes = 0
     /// Someone is in the middle of a take.
     @Published private(set) var isPlaying = false
-    /// When a note last came from the piano, and when the station last repeated one of them to its screens.
-    private(set) var heard = Date.distantPast, repeated = Date.distantPast
-    private var blink: Task<Void, Never>?
+    /// When the first note the station has not yet repeated to its screens was played, and whether it repeated any.
+    private var unanswered: Date?, isRepeated = false
     @Published private(set) var problem: String?
     private let defaults: UserDefaults
     private let file: URL
@@ -195,21 +194,11 @@ enum LiveWay {
     }
 
     private func hear(_ message: LiveMessage) {
-        isPlaying = message.data.event != "session_end"
-        if message.type != "session" { heard = .now; light() }
+        let playing = message.data.event != "session_end"
+        if playing != isPlaying { isPlaying = playing }
+        if message.data.event == "note_on" { strikes += 1 }
+        if message.type != "session", unanswered == nil { unanswered = .now }
         pass(message)
-    }
-
-    /// Short and always followed by dark, so that fast playing still blinks.
-    private func light() {
-        guard blink == nil else { return }
-        isLit = true
-        blink = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(90))
-            self?.isLit = false
-            try? await Task.sleep(for: .milliseconds(60))
-            self?.blink = nil
-        }
     }
 
     func stop() {
@@ -253,6 +242,7 @@ enum LiveWay {
     func connectionOpened(_ source: LiveConnection) {
         guard source === connection else { return }
         isOpen = true
+        unanswered = nil; isRepeated = false
         schedule.reset()
         state = .sending
         source.send(#"{"type":"bus_command","action":"subscribe","topics":["midi"]}"#)
@@ -270,7 +260,7 @@ enum LiveWay {
         struct Heard: Decodable { let topic: String?; let source: String?; let sessionId: String? }
         guard source === connection, let heard = try? JSONDecoder().decode(Heard.self, from: Data(text.utf8)),
               heard.topic == "midi", heard.source == "piano" else { return }
-        if own.contains(heard.sessionId ?? "") { repeated = .now; return }
+        if own.contains(heard.sessionId ?? "") { unanswered = nil; isRepeated = true; return }
         turn(false)
         problem = Self.otherSender
         Diagnostics.app.error("piano.live_other_sender")
@@ -320,9 +310,10 @@ enum LiveWay {
         case .unpaired: return .unpaired
         case .connecting: return .connecting
         case .sending:
-            guard now.timeIntervalSince(heard) < 4 else { return .ready }
-            if heard.timeIntervalSince(repeated) < 2 { return .sending }
-            return .lost
+            // For the whole take, through its pauses.
+            guard isPlaying else { return .ready }
+            if let unanswered, now.timeIntervalSince(unanswered) > 2 { return .lost }
+            return isRepeated ? .sending : .ready
         }
     }
 

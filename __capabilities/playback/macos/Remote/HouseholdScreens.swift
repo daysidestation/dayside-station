@@ -5,11 +5,12 @@ import Foundation
 
 /// A screen or speaker as the station lists it.
 struct HouseholdScreen: Decodable, Identifiable, Equatable {
-    struct Capabilities: Decodable, Equatable { let transport: [String]?; let config: [String]? }
+    struct Capabilities: Decodable, Equatable { let transport, config, queue, input: [String]? }
     let id: String
     let screenId: String?
     let name: String?
     let room: String?
+    let type: String?
     let online: Bool?
     /// Nil when it has never said what it takes.
     let capabilities: Capabilities?
@@ -18,66 +19,15 @@ struct HouseholdScreen: Decodable, Identifiable, Equatable {
     var title: String { name ?? device }
     /// A browser that is not connected is a tab somebody closed, not a device to look after.
     var isListed: Bool { online == true || !id.hasPrefix("browser:") }
-    func takes(_ action: String) -> Bool { capabilities?.transport?.contains(action) ?? ["play", "pause"].contains(action) }
-    var takesVolume: Bool { capabilities?.config?.contains("volume") ?? false }
-}
-
-/// What a screen is playing.
-struct PlayingSession: Decodable, Equatable {
-    struct Item: Decodable, Equatable {
-        let title: String?
-        let subtitle: String?
-        let parentTitle: String?
-        let grandparentTitle: String?
-        let duration: Double?
-        let format: String?
-    }
-    struct Config: Decodable, Equatable { let volume: Double? }
-    let state: String
-    let currentItem: Item?
-    let position: Double?
-    let config: Config?
-
-    var isPlaying: Bool { ["playing", "buffering", "loading", "stalled"].contains(state) }
-    var title: String { currentItem?.title ?? "Untitled" }
-    var detail: String? { currentItem?.grandparentTitle ?? currentItem?.parentTitle ?? currentItem?.subtitle }
-    /// Something is on. A document has its own row, with page controls.
-    var isMedia: Bool { currentItem != nil && !["idle", "ready", "ended", "error"].contains(state) && currentItem?.format?.hasPrefix("readable") != true }
-}
-
-struct Playing: Identifiable, Equatable {
-    let screen: HouseholdScreen
-    let session: PlayingSession
-    var id: String { screen.id }
+    /// Whether something can be started on it.
+    var takesPlay: Bool { allows(\.transport, "play") }
+    /// One that has never said what it takes, as a speaker, is not held back here: what it plays decides.
+    func allows(_ kind: KeyPath<Capabilities, [String]?>, _ word: String) -> Bool { capabilities.map { $0[keyPath: kind]?.contains(word) ?? false } ?? true }
+    /// Arrows, OK and Back.
+    var takesKeys: Bool { online == true && allows(\.input, "navigate") && !["speaker", "phone", "browser"].contains(type) }
 }
 
 private struct Accepted: Decodable {}
-
-enum TransportAction: Equatable {
-    case play, pause, stop, next, previous
-    case seek(to: Double)
-    case skip(Double)
-
-    var word: String {
-        switch self {
-        case .play: "play"
-        case .pause: "pause"
-        case .stop: "stop"
-        case .next: "skipNext"
-        case .previous: "skipPrev"
-        case .seek: "seekAbs"
-        case .skip: "seekRel"
-        }
-    }
-
-    var value: Double? {
-        switch self {
-        case .seek(let to): to
-        case .skip(let by): by
-        default: nil
-        }
-    }
-}
 
 /// Follows the household's screens while the panel is open and sends them one command per press.
 @MainActor final class HouseholdScreens: ObservableObject {
@@ -113,12 +63,15 @@ enum TransportAction: Equatable {
     var targets: [HouseholdScreen] {
         let last = defaults.string(forKey: Self.lastKey)
         func rank(_ screen: HouseholdScreen) -> Int { screen.id == last ? 0 : screen.online == true ? 1 : 2 }
-        return screens.filter { $0.takes("play") && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
+        return screens.filter { $0.takesPlay && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
             .enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
     /// The screen something was started on last comes first next time.
     func startedOn(_ screen: HouseholdScreen) { defaults.set(screen.id, forKey: Self.lastKey) }
+
+    /// The screen the remote is for: the one picked, playing or not, else the first that plays.
+    var remote: HouseholdScreen? { screens.first { $0.id == picked } ?? shown?.screen }
 
     var shown: Playing? {
         playing.first { $0.id == picked } ?? playing.first { $0.session.isPlaying } ?? playing.first
@@ -128,6 +81,8 @@ enum TransportAction: Equatable {
         self.session = session
         screens = []
         playing = []
+        asks = [:]
+        pictures.removeAllObjects()
         loaded = false
         problem = nil
         trouble = nil
@@ -183,7 +138,7 @@ enum TransportAction: Equatable {
             }
             guard !Task.isCancelled, self.session == session else { return }
             screens = listed.sorted { ($0.room ?? "~", $0.title) < ($1.room ?? "~", $1.title) }
-            playing = found.sorted { $0.screen.title < $1.screen.title }
+            playing = found.map(settle).sorted { $0.screen.title < $1.screen.title }
             loaded = true
             problem = nil
         } catch {
@@ -193,18 +148,139 @@ enum TransportAction: Equatable {
         }
     }
 
-    @discardableResult func press(_ action: TransportAction, on screen: HouseholdScreen) -> Task<Void, Never>? {
-        guard screen.takes(action.word) else { return nil }
-        struct Command: Encodable { let commandId: String; let action: String; let value: Double? }
-        return send(Command(commandId: UUID().uuidString, action: action.word, value: action.value),
-                    "session/transport", "POST", to: screen, as: action.word)
+    // MARK: What was asked
+
+    /// What a press asked for. It shows at once and stays until the screen reports it or has had its time.
+    private struct Ask {
+        let key: String
+        let until: Date
+        let isMet: (PlayingSession) -> Bool
+        let apply: (inout PlayingSession) -> Void
+    }
+    static let patience: TimeInterval = 6
+    private var asks: [String: [Ask]] = [:]
+
+    private func settle(_ found: Playing) -> Playing {
+        var session = found.session
+        let open = (asks[found.id] ?? []).filter { $0.until > .now && !$0.isMet(session) }
+        asks[found.id] = open
+        for ask in open { ask.apply(&session) }
+        return Playing(screen: found.screen, session: session)
     }
 
-    @discardableResult func setVolume(_ level: Int, on screen: HouseholdScreen) -> Task<Void, Never>? {
-        guard screen.takesVolume else { return nil }
-        struct Command: Encodable { let commandId: String; let level: Int }
-        return send(Command(commandId: UUID().uuidString, level: min(100, max(0, level))),
-                    "session/volume", "PUT", to: screen, as: "volume")
+    private func ask(_ key: String, on playing: Playing, isMet: @escaping (PlayingSession) -> Bool, apply: @escaping (inout PlayingSession) -> Void) {
+        asks[playing.id] = (asks[playing.id] ?? []).filter { $0.key != key } + [Ask(key: key, until: .now.addingTimeInterval(Self.patience), isMet: isMet, apply: apply)]
+        self.playing = self.playing.map { $0.id == playing.id ? settle($0) : $0 }
+    }
+
+    // MARK: Commands
+
+    @discardableResult func press(_ action: TransportAction, on playing: Playing) -> Task<Void, Never>? {
+        guard playing.takes(action) else { return nil }
+        var action = action
+        let session = playing.session
+        // Previous goes back to the start first, as on the phone.
+        if action == .previous, playing.isSeekable, session.position(at: .now) > 3 || playing.neighbour(-1) == nil { action = .seek(to: 0) }
+        switch action {
+        case .play, .pause:
+            let wanted = action == .play
+            ask("play", on: playing, isMet: { $0.isPlaying == wanted }) { $0.hold(); $0.state = wanted ? "playing" : "paused" }
+        case .next, .previous:
+            if let entry = playing.neighbour(action == .next ? 1 : -1) { askItem(entry, on: playing) }
+        case .seek(let to):
+            ask("seek", on: playing, isMet: { abs($0.position(at: .now) - to) < 8 }) { $0.hold(at: to) }
+        case .skip(let by):
+            let to = min(max(0, session.position(at: .now) + by), session.currentItem?.duration ?? .infinity)
+            ask("seek", on: playing, isMet: { abs($0.position(at: .now) - to) < 5 }) { $0.hold(at: to) }
+        case .rate(let rate):
+            ask("rate", on: playing, isMet: { $0.config?.playbackRate == rate }) { $0.hold(); $0.config?.playbackRate = rate }
+        case .stop: break
+        }
+        struct Command: Encodable { let commandId: String; let action: String; let value: Double? }
+        return send(Command(commandId: UUID().uuidString, action: action.word, value: action.value),
+                    "session/transport", "POST", to: playing.screen, as: action.word)
+    }
+
+    private func askItem(_ entry: PlayingSession.Entry, on playing: Playing) {
+        ask("item", on: playing, isMet: { $0.current?.queueItemId == entry.queueItemId }) { session in
+            guard let index = session.queue?.items.firstIndex(where: { $0.queueItemId == entry.queueItemId }) else { return }
+            session.queue?.currentIndex = index
+            session.currentItem = .init(entry)
+            session.state = "playing"
+            session.hold(at: 0)
+        }
+    }
+
+    enum QueueEdit { case jump, remove, clear, move(before: PlayingSession.Entry) }
+
+    @discardableResult func queue(_ edit: QueueEdit, _ entry: PlayingSession.Entry? = nil, on playing: Playing) -> Task<Void, Never>? {
+        struct Command: Encodable { let commandId = UUID().uuidString; var queueItemId: String?; var from: String?; var to: String?; var items: [String]? }
+        func go(_ command: Command, _ word: String) -> Task<Void, Never>? { send(command, "session/queue/" + word, "POST", to: playing.screen, as: "queue-" + word) }
+        switch edit {
+        case .jump:
+            guard playing.takesJump, let entry else { return nil }
+            askItem(entry, on: playing)
+            return go(.init(queueItemId: entry.queueItemId), "jump")
+        case .remove:
+            guard playing.takesEdit("remove"), let entry else { return nil }
+            ask("remove." + entry.queueItemId, on: playing, isMet: { $0.queue?.items.contains(entry) != true }) { $0.remove(entry) }
+            return go(.init(queueItemId: entry.queueItemId), "remove")
+        case .clear:
+            return playing.takesEdit("clear") ? go(.init(), "clear") : nil
+        case .move(let before):
+            guard playing.takesEdit("reorder"), let entry, entry != before, var items = playing.session.queue?.items else { return nil }
+            items.removeAll { $0 == entry }
+            guard let place = items.firstIndex(of: before) else { return nil }
+            items.insert(entry, at: place)
+            let order = items.map(\.queueItemId)
+            ask("order", on: playing, isMet: { $0.queue?.items.map(\.queueItemId) == order }) { $0.reorder(order) }
+            return go(.init(items: order), "reorder")
+        }
+    }
+
+    @discardableResult func setShuffle(_ on: Bool, on playing: Playing) -> Task<Void, Never>? {
+        guard playing.takesShuffle else { return nil }
+        struct Command: Encodable { let commandId = UUID().uuidString; let enabled: Bool }
+        ask("shuffle", on: playing, isMet: { $0.config?.shuffle == on }) { $0.config?.shuffle = on }
+        return send(Command(enabled: on), "session/shuffle", "PUT", to: playing.screen, as: "shuffle")
+    }
+
+    @discardableResult func setRepeat(_ mode: String, on playing: Playing) -> Task<Void, Never>? {
+        guard playing.takesRepeat else { return nil }
+        struct Command: Encodable { let commandId = UUID().uuidString; let mode: String }
+        ask("repeat", on: playing, isMet: { $0.config?.repeat == mode }) { $0.config?.repeat = mode }
+        return send(Command(mode: mode), "session/repeat", "PUT", to: playing.screen, as: "repeat")
+    }
+
+    @discardableResult func setVolume(_ level: Int, on playing: Playing) -> Task<Void, Never>? {
+        guard playing.takesVolume else { return nil }
+        let level = min(100, max(0, level))
+        struct Command: Encodable { let commandId = UUID().uuidString; let level: Int }
+        ask("volume", on: playing, isMet: { $0.config?.volume == Double(level) }) { $0.config?.volume = Double(level) }
+        return send(Command(level: level), "session/volume", "PUT", to: playing.screen, as: "volume")
+    }
+
+    enum Key: String { case up, down, left, right, select, escape, home }
+
+    /// One press of the screen's own remote. Works with nothing playing, to find something.
+    @discardableResult func key(_ key: Key, on screen: HouseholdScreen) -> Task<Void, Never>? {
+        guard screen.takesKeys else { return nil }
+        struct Command: Encodable { let commandId = UUID().uuidString; let action: String; let direction: String? }
+        let moves = [.up, .down, .left, .right].contains(key)
+        return send(Command(action: moves ? "navigate" : key.rawValue, direction: moves ? key.rawValue : nil), "input", "POST", to: screen, as: "key")
+    }
+
+    // MARK: Pictures
+
+    private let pictures = NSCache<NSString, NSImage>()
+
+    /// A cover from the station. Nothing is fetched from anywhere else.
+    func picture(_ path: String) async -> NSImage? {
+        if let had = pictures.object(forKey: path as NSString) { return had }
+        guard let session, let data = try? await client.file(session.server, path, token: session.token), let image = NSImage(data: data),
+              self.session == session else { return nil }
+        pictures.setObject(image, forKey: path as NSString)
+        return image
     }
 
     /// Commands go out in order, one at a time, and are never repeated.
@@ -221,14 +297,22 @@ enum TransportAction: Equatable {
                 Diagnostics.app.notice("remote.sent", ["action": word])
             } catch {
                 guard self.session == session else { return }
+                // It did not happen, so what was asked no longer shows.
+                asks[screen.id] = nil
                 trouble = switch (error as? APIError)?.status {
                 case 409: "\(screen.title) is not connected."
                 case 502: "\(screen.title) did not answer."
+                case 422: "\(screen.title) cannot do that."
                 default: ConnectionFailure.message(error)
                 }
                 Diagnostics.app.error("remote.failed", ["action": word, "reason": Diagnostics.failure(error)])
             }
             await refresh()
+            // A screen often reports a change a moment after it took the command.
+            if asks[screen.id]?.isEmpty == false {
+                try? await pause(0.8)
+                await refresh()
+            }
         }
         presses = task
         return task

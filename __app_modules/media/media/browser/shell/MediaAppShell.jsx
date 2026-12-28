@@ -123,7 +123,7 @@ function ShellInner() {
           {searchOpen && <SearchMode restoreSearchFocus={restoreSearchFocus} addTo={searchAddTo} keepScope={searchReturned} onClose={() => { setSearchOpen(false); setSearchAddTo(null); setSearchReturned(false); }} />}
         </>}
       >
-        <div className="media-shell-body">
+        <div className="media-shell-body ds-playback-body">
           <NavRail />
           <Canvas destinationControlRef={destinationControlRef} />
         </div>

@@ -238,19 +238,8 @@
 
 /* ---- widening ------------------------------------------------------- */
 
-// Tablet and up: content stops running full-bleed.
-@media (min-width: 48rem) {
-  .auto-app .ds-chrome__main {
-    max-width: 46rem;
-    margin: 0 auto;
-    width: 100%;
-  }
-}
-
 // Desktop: two columns, so the overview stops being a long scroll.
 @media (min-width: 72rem) {
-  .auto-app .ds-chrome__main { max-width: 64rem; }
-
   .auto-panel {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

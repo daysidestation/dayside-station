@@ -11,6 +11,10 @@ import Foundation
         commands[name] = run
     }
 
+    /// Whether this start is for a command and never becomes the app. Known before any command is contributed, so a
+    /// module can ask while it installs.
+    package static func isAsked(in arguments: [String]) -> Bool { arguments.first?.hasPrefix("--") ?? false }
+
     /// Nil when the arguments name no command, and the app starts as usual.
     package static func named(in arguments: [String]) -> ((Profile, String) async throws -> String)? {
         guard let name = arguments.first, let run = commands[name] else { return nil }

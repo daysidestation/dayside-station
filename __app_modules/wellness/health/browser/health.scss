@@ -573,55 +573,28 @@
   &__macros { font-size: 0.8rem; color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
 }
 
-// Keep AppChrome's bottom tabs through tablet widths. On desktop the
-// header children and navigation occupy separate tracks in the same row.
 .health-shell {
   display: contents;
 
-  .ds-chrome {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "header" "notices" "main" "footer" "nav";
-  }
-  .ds-chrome__main {
-    scrollbar-gutter: stable;
+  // Reserve scrollbar space outside the diary, including when Settings is short.
+  .ds-chrome { container-type: inline-size; }
+  .ds-chrome[data-width][data-navigation] > .ds-chrome__main {
+    grid-column: 1 / -1;
+    scrollbar-gutter: stable both-edges;
     background: linear-gradient(var(--ds-background), var(--ds-background)) center /
-      min(100%, calc(#{health.$reading-width} + 2 * var(--ds-space-lg))) 100% no-repeat var(--health-margin);
+      min(100%, calc(var(--chrome-cap) + 2 * var(--ds-space-lg))) 100% no-repeat var(--health-margin);
+    > * {
+      max-inline-size: min(var(--chrome-cap), 100cqi - 2 * var(--chrome-gutter, 16px));
+      margin-inline: auto;
+    }
   }
-  .ds-chrome__header, .ds-chrome__nav { background: var(--health-header); }
-  .ds-chrome__header { min-height: 56px; padding-inline: var(--ds-chrome-inset); }
-  .ds-chrome__nav {
-    flex-direction: row; justify-content: space-around;
-    gap: 0; padding: 0;
-    border-right: 0; border-top: 1px solid var(--health-rule, var(--ds-border));
+  .ds-chrome__header, .ds-chrome__bar, .ds-chrome__nav {
+    background: var(--health-header);
+    border-color: var(--health-seam);
   }
   .ds-chrome__tab { min-height: 44px; justify-content: center; }
+  .ds-chrome__tab--active { background: var(--ds-surface-alt); }
   .ds-chrome__actions button { min-width: var(--ds-control-touch-target); min-height: var(--ds-control-touch-target); }
-
-  @media (min-width: 900px) {
-    .ds-chrome {
-      container-type: inline-size;
-      --health-gutter: max(var(--ds-space-lg), (100cqi - #{health.$reading-width}) / 2);
-      grid-template-columns: minmax(11rem, 1fr) auto minmax(11rem, 1fr);
-      grid-template-rows: auto auto minmax(0, 1fr) auto;
-      grid-template-areas: "title nav actions" "notices notices notices" "main main main" "footer footer footer";
-    }
-    .ds-chrome__main {
-      scrollbar-gutter: stable both-edges;
-      > * { max-inline-size: health.$reading-width; margin-inline: auto; }
-    }
-    .ds-chrome__notices, .ds-chrome__footer { padding-inline: var(--health-gutter); }
-    .ds-chrome__header { display: contents; }
-    .ds-chrome__title { grid-area: title; display: flex; align-items: center; padding-left: var(--ds-header-container-inset); }
-    // Fill the grid track so the header surface and seam reach the tabs.
-    .ds-chrome__actions { grid-area: actions; margin-inline-start: 0; align-items: center; justify-content: flex-end; padding-right: var(--ds-header-container-inset); }
-    .ds-chrome__nav { padding: 0.35rem; border-top: 0; }
-    .ds-chrome__title, .ds-chrome__actions, .ds-chrome__nav {
-      min-height: 56px;
-      background: var(--health-header); border-bottom: 1px solid var(--health-seam);
-    }
-    .ds-chrome__tab--active { background: var(--ds-surface-alt); }
-  }
 }
 .health-account-badge {
   position: absolute; bottom: 1px; right: 1px;
@@ -1852,7 +1825,7 @@
 }
 
 .health-weekstrip .health-calendar {
-  max-width: calc(100vw - 16px); padding: .65rem;
+  max-width: calc(100vw - 2 * var(--chrome-gutter, 16px) - 1rem); padding: .65rem;
   max-height: 75dvh; overflow-y: auto;
   background: var(--ds-surface); color: var(--ds-text-high);
   border: 1px solid var(--ds-border); border-radius: .75rem;

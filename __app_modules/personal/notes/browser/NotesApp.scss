@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: var(--notes-rail-width) var(--notes-list-width) minmax(0, 1fr);
   // Bleed to the chrome's edges: the panes carry their own padding and scroll.
-  margin: calc(-1 * var(--ds-space-md)) calc(-1 * var(--ds-space-lg));
+  margin-block: calc(-1 * var(--ds-space-md));
   block-size: calc(100% + 2 * var(--ds-space-md));
   min-block-size: 0;
   background: var(--ds-background);

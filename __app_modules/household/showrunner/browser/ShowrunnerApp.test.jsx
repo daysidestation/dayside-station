@@ -55,10 +55,14 @@ describe('opening a show', () => {
     server.post.mockImplementation(async () => { server.live = sampleLive(); return server.live; });
     mount();
     const tonight = await screen.findByRole('button', { name: /Tonight/ });
+    expect(screen.getByRole('banner')).toHaveTextContent('Dayside Showrunner');
+    expect(screen.getByRole('main')).toContainElement(tonight);
     expect(button(/Old/)).toBeEnabled();
     expect(posts('open')).toEqual([]);
     fireEvent.click(tonight);
     await screen.findByRole('navigation', { name: 'Scenes' });
+    expect(document.querySelector('.ds-chrome')).toBeNull();
+    expect(button('All shows')).toBeVisible();
     expect(posts('open')).toEqual([{ showId: 'a' }]);
   });
 

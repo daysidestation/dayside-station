@@ -4,6 +4,21 @@
   :root { --chrome-gutter: 24px; }
 }
 
+.ds-playback-frame > .ds-playback-header {
+  box-sizing: border-box;
+  min-height: 56px;
+  padding-inline: var(--ds-chrome-inset, var(--chrome-gutter, 16px));
+}
+
+// On phones the canvas owns its own touch gutters. From tablet up, line up
+// the rail or reader with the dock without constraining overlays or playback.
+@include bp.tablet-up {
+  .ds-playback-frame > .ds-playback-body {
+    margin-inline: var(--ds-chrome-inset, var(--chrome-gutter, 16px));
+    min-width: 0;
+  }
+}
+
 .ds-chrome[data-width][data-navigation] {
   --chrome-cap: 100%;
   --chrome-default-inset: max(var(--chrome-gutter, 16px), (100% - var(--chrome-cap)) / 2);
@@ -14,6 +29,7 @@
   --chrome-gap: 0px;
 
   &[data-width='standard'] { --chrome-cap: 1360px; --chrome-inset: var(--ds-chrome-inset, var(--chrome-default-inset)); }
+  &[data-width='compact'] { --chrome-cap: 40rem; }
   &[data-width='wide'] { --chrome-cap: 1600px; }
 
   padding-inline: 0;
@@ -23,6 +39,8 @@
     [main-start] minmax(0, 1fr) [content-end] var(--chrome-right);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 
+  .ds-wordmark { white-space: normal; }
+  .ds-chrome__actions { max-width: 100%; flex-wrap: wrap; align-items: center; }
   > .ds-chrome__header {
     grid-area: 1 / 1 / 2 / -1;
     min-height: 56px;
@@ -66,9 +84,6 @@
     background: var(--ds-surface);
     border-bottom: 1px solid var(--ds-border);
   }
-
-  .ds-wordmark { white-space: normal; }
-  .ds-chrome__actions { max-width: 100%; flex-wrap: wrap; }
 
   > .ds-chrome__nav {
     grid-area: 5 / content-start / 6 / content-end;

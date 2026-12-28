@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconAlertTriangle, IconChevronLeft, IconDotsVertical, IconFlag, IconRefresh, IconWifiOff } from '@tabler/icons-react';
-import { AppThemeProvider, BootSurface, Button, Sheet } from '@/lib/ui';
+import { AppChrome, AppThemeProvider, BootSurface, Button, Sheet } from '@/lib/ui';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ActionButton, Reason } from './ActionButton.jsx';
@@ -143,8 +143,9 @@ function Page() {
     <h1>Only an admin can run a show.</h1>
     <Button bare className="sr-button sr-button--primary" onClick={() => show.setAccess('sign-in')}>Sign in as an admin</Button>
   </main>;
+  // Live operation takes the full viewport. All shows restores the browsing shell.
   if (live?.show && !show.choosing) return <RunningShow show={show} />;
-  if (list || show.choosing) return <ShowList show={show} />;
+  if (list || show.choosing) return <AppChrome app="Showrunner" width="compact"><ShowList show={show} /></AppChrome>;
   if (offline) return <main className="sr-gate"><IconWifiOff size={40} aria-hidden="true" /><h1>Can&apos;t reach home. Trying again.</h1></main>;
   return <BootSurface tone="app" />;
 }

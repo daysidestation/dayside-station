@@ -323,7 +323,7 @@ it.each(widths)('holds the diary in place and shares page margins through hydrat
     const diary = await position('.health-today');
     expect(diary.width).toBeLessThanOrEqual(1360);
     if (width >= 1440) {
-      const logo = await position('.health-wordmark');
+      const logo = await position('.ds-chrome__header .ds-wordmark');
       const settings = await position('[aria-label="Health settings"]');
       expect(diary.width).toBe(1360);
       expect(Math.abs(logo.x - diary.x)).toBeLessThan(1);
