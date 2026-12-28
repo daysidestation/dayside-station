@@ -18,24 +18,25 @@ public enum Registration {
             }
             AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played)) })
         }
-        // The page's switch, for an installer: a folder turns recording on, `off` turns it off.
+        // The page's switch, for an installer: a folder turns recording on, `sessions` listens without
+        // keeping recordings, `off` turns both off.
         InstallerCommand.contribute("--piano-recording") { arguments, _, bundleID in
-            guard let program = Bundle.main.executableURL, let to = arguments.first, to == "off" || to.hasPrefix("/") else {
-                throw Refused(errorDescription: "Name the folder for recordings, or off.")
+            guard let program = Bundle.main.executableURL, let to = arguments.first, to == "off" || RecorderJob.Mode(argument: to) != nil else {
+                throw Refused(errorDescription: "Name the folder for recordings, sessions or off.")
             }
             let job = RecorderJob(bundleID: bundleID, program: program)
-            if to == "off" { try job.turnOff() } else { try job.turnOn(URL(filePath: to)) }
+            if let mode = RecorderJob.Mode(argument: to) { try job.turnOn(mode) } else { try job.turnOff() }
             return to == "off" ? "off" : "on"
         }
         InstallerCommand.contribute("--piano-recorder") { arguments, _, bundleID in
-            guard let folder = arguments.first, folder.hasPrefix("/") else { throw Refused(errorDescription: "Name the folder for recordings.") }
+            guard let mode = arguments.first.flatMap(RecorderJob.Mode.init(argument:)) else { throw Refused(errorDescription: "Name the folder for recordings, or sessions.") }
             let state = state(bundleID)
             try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             // Two recorders would save everything twice. The lock goes when the program ends, however it ends.
             let lock = Darwin.open(state.appending(path: "lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Refused(errorDescription: "The recorder is already running.") }
             defer { Darwin.close(lock) }
-            let recorder = Recorder(folder: URL(filePath: folder), state: state)
+            let recorder = Recorder(folder: mode.folder, state: state)
             try recorder.start()
             await stopped()
             recorder.stop()

@@ -5,7 +5,8 @@ import SwiftUI
 
 /// What the recorder last wrote about itself, and the switch that turns it on.
 @MainActor final class PianoRecording: ObservableObject {
-    @Published private(set) var folder: URL?
+    /// Nil while it is off.
+    @Published private(set) var mode: RecorderJob.Mode?
     @Published private(set) var status: Recorder.Status?
     @Published private(set) var isChanging = false
     @Published private(set) var problem: String?
@@ -19,19 +20,19 @@ import SwiftUI
     }
 
     func look() {
-        folder = job.folder
+        mode = job.mode
         status = (try? Data(contentsOf: state.appending(path: "status.json"))).flatMap { try? JSONDecoder().decode(Recorder.Status.self, from: $0) }
     }
 
-    /// Nil turns recording off.
-    func record(to folder: URL?) async {
+    /// Nil turns it off.
+    func change(to mode: RecorderJob.Mode?) async {
         guard !isChanging else { return }
         isChanging = true
         problem = nil
         let job = job
         do {
-            try await Task.detached { if let folder { try job.turnOn(folder) } else { try job.turnOff() } }.value
-            Diagnostics.app.notice(folder == nil ? "piano.recording_off" : "piano.recording_on")
+            try await Task.detached { if let mode { try job.turnOn(mode) } else { try job.turnOff() } }.value
+            Diagnostics.app.notice(mode == nil ? "piano.listening_off" : mode?.folder == nil ? "piano.recording_off" : "piano.recording_on")
         } catch {
             problem = error.localizedDescription
             Diagnostics.app.error("piano.recording_change_failed", ["reason": Diagnostics.failure(error)])
@@ -42,11 +43,11 @@ import SwiftUI
 
     /// One line on how it is going. A status that is no longer written means nothing is recording.
     static func line(_ status: Recorder.Status?, now: Date) -> String {
-        guard let status, now.timeIntervalSince(status.written) < 20 else { return "The recorder is not running." }
+        guard let status, now.timeIntervalSince(status.written) < 20 else { return "The piano listener is not running." }
         switch status.state {
         case .waiting: return "Waiting for the piano to be connected"
         case .listening: return "Listening to \(status.input ?? "the piano")"
-        case .recording: return "Recording"
+        case .recording: return "Someone is playing"
         case .degraded: return status.problem ?? "Something is wrong."
         }
     }
@@ -58,27 +59,26 @@ struct PianoPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Record what is played").font(.headline)
-                    Text(piano.folder == nil ? "Off" : PianoRecording.line(piano.status, now: .now)).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+            setting("Listen to the piano", piano.mode == nil ? "Keeps track of when someone plays and for how long" : PianoRecording.line(piano.status, now: .now)) {
                 if piano.isChanging { ProgressView().controlSize(.small) }
-                Button(piano.folder == nil ? "Turn On…" : "Turn Off") {
-                    if piano.folder == nil { pick() } else { Task { await piano.record(to: nil) } }
+                Button(piano.mode == nil ? "Turn On" : "Turn Off") {
+                    Task { await piano.change(to: piano.mode == nil ? .init(folder: nil) : nil) }
                 }
-                .disabled(piano.isChanging)
+            }
+            if let mode = piano.mode {
+                setting("Save recordings", mode.folder.map { "In " + $0.lastPathComponent } ?? "Off") {
+                    if mode.folder == nil { Button("Choose Folder…") { pick() } }
+                    else { Button("Stop Saving") { Task { await piano.change(to: .init(folder: nil)) } } }
+                }
             }
             if let problem = piano.problem { Text(problem).font(.callout).foregroundStyle(.secondary) }
-            if let folder = piano.folder {
+            if let folder = piano.mode?.folder {
                 Divider()
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
                     row("Last played", date(piano.status?.lastPlayed))
                     row("Last saved", date(piano.status?.lastSaved))
                     if let count = piano.status?.pending, count > 0 { row("Waiting for the folder", "\(count)") }
                     if let count = piano.status?.unrendered, count > 0 { row("Without an MP3 yet", "\(count)") }
-                    row("Folder", folder.lastPathComponent)
                 }
                 Button("Show in Finder") { Panel.close(); NSWorkspace.shared.open(folder) }
             }
@@ -122,6 +122,17 @@ struct PianoPage: View {
         }
     }
 
+    private func setting(_ title: String, _ line: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.headline)
+                Text(line).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            control().disabled(piano.isChanging)
+        }
+    }
+
     private func row(_ name: String, _ value: String) -> some View {
         GridRow { Text(name).foregroundStyle(.secondary); Text(value) }
     }
@@ -138,6 +149,6 @@ struct PianoPage: View {
         panel.prompt = "Record Here"
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let folder = panel.url else { return }
-        Task { await piano.record(to: folder) }
+        Task { await piano.change(to: .init(folder: folder)) }
     }
 }

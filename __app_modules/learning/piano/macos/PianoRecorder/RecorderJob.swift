@@ -2,8 +2,21 @@ import DesktopCore
 import Foundation
 
 /// Keeps the recorder running from login on, whether or not the menu bar app is open: a launchd job of this user that
-/// starts this app's own program. It exists only while recording is turned on.
+/// starts this app's own program. It exists only while listening is turned on.
 struct RecorderJob {
+    /// Nil keeps no recordings: only that someone played, and for how long.
+    struct Mode: Equatable {
+        static let noRecordings = "sessions"
+        var folder: URL?
+
+        init(folder: URL?) { self.folder = folder }
+        init?(argument: String) {
+            guard argument == Self.noRecordings || argument.hasPrefix("/") else { return nil }
+            folder = argument == Self.noRecordings ? nil : URL(filePath: argument)
+        }
+        var argument: String { folder?.path ?? Self.noRecordings }
+    }
+
     struct Failed: LocalizedError { let errorDescription: String? }
 
     let label: String
@@ -23,18 +36,18 @@ struct RecorderJob {
     private var file: URL { agents.appending(path: label + ".plist") }
     private var domain: String { "gui/\(getuid())" }
 
-    /// The folder it records to. Nil while recording is off.
-    var folder: URL? {
+    /// What it does now. Nil while it is off.
+    var mode: Mode? {
         guard let data = try? Data(contentsOf: file),
               let job = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let arguments = job["ProgramArguments"] as? [String], arguments.count == 3 else { return nil }
-        return URL(filePath: arguments[2])
+        return Mode(argument: arguments[2])
     }
 
-    func turnOn(_ folder: URL) throws {
+    func turnOn(_ mode: Mode) throws {
         let job: [String: Any] = [
             "Label": label,
-            "ProgramArguments": [program.path, "--piano-recorder", folder.path],
+            "ProgramArguments": [program.path, "--piano-recorder", mode.argument],
             "RunAtLoad": true,
             "KeepAlive": true,
             // A recorder that cannot start is not started over and over.

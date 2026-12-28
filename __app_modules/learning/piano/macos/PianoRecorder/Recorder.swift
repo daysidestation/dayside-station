@@ -21,7 +21,8 @@ final class Recorder: @unchecked Sendable {
     }
 
     private let queue = DispatchQueue(label: "dev.daysidestation.desktop.piano-recorder", qos: .userInitiated)
-    private let takes: TakeFolder
+    /// Nil keeps no recordings.
+    private let takes: TakeFolder?
     private let journal: TakeJournal
     private let sessions: SessionNotes
     private let statusFile: URL
@@ -39,10 +40,10 @@ final class Recorder: @unchecked Sendable {
     private var status = Status()
     private var renderer: TakeRenderer?
 
-    init(folder: URL, state: URL, rules: TakeRecorder = TakeRecorder(),
+    init(folder: URL?, state: URL, rules: TakeRecorder = TakeRecorder(),
          tools: @escaping () -> TakeRenderer.Tools? = TakeRenderer.Tools.installed,
          choose: @escaping ([MidiSource]) -> MidiSource? = Recorder.keyboard) {
-        takes = TakeFolder(root: folder)
+        takes = folder.map { TakeFolder(root: $0) }
         journal = TakeJournal(folder: state.appending(path: "takes"))
         sessions = SessionNotes(folder: state.appending(path: "sessions"))
         statusFile = state.appending(path: "status.json")
@@ -148,6 +149,11 @@ final class Recorder: @unchecked Sendable {
         // What was played is told whether or not the file can be saved.
         if let session = PlayedSession(take, instrument: status.input ?? lastInput) {
             do { try sessions.add(session) } catch { Diagnostics.app.error("piano.session_not_kept", ["reason": Diagnostics.failure(error)]) }
+        }
+        guard let takes else {
+            try? journal.remove(take.id)
+            Diagnostics.app.notice("piano.session_noted", ["seconds": "\(Int(take.duration))", "notes": "\(take.presses)"])
+            return report()
         }
         do {
             renderer?.add(try takes.save(take))

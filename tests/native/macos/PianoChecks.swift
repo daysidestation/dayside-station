@@ -134,8 +134,18 @@ enum PianoChecks {
         try await wait("The waiting take is saved") { files().count == 2 && status()?.pending == 0 }
         next.stop()
         precondition(TakeJournal(folder: state.appending(path: "takes")).pending().isEmpty)
+        // With recordings off, the session is noted and no file is made.
+        let listener = Recorder(folder: nil, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3), tools: { nil }) { $0.first { $0.name == name } }
+        try listener.start()
+        try await wait("The keyboard is found") { status()?.input == name && status()?.state == .listening }
+        play(0x2090_3C40)
+        try await Task.sleep(for: .milliseconds(400))
+        play(0x2090_3C00)
+        try await wait("Playing is noted") { SessionNotes(folder: state.appending(path: "sessions")).all().count == 3 }
+        listener.stop()
+        precondition(files().count == 2 && TakeJournal(folder: state.appending(path: "takes")).pending().isEmpty)
         let told = SessionNotes(folder: state.appending(path: "sessions")).all()
-        precondition(told.count == 2 && told.allSatisfy { !$0.isSent && $0.player == nil && $0.instrument != nil }, "Each take is one session, and nobody's")
+        precondition(told.count == 3 && told.allSatisfy { !$0.isSent && $0.player == nil && $0.instrument != nil }, "Each take is one session, and nobody's")
     }
 
     /// With stand-ins for the two tools: the first writes a file, the second copies it.
@@ -168,8 +178,9 @@ enum PianoChecks {
         try await wait { FileManager.default.fileExists(atPath: tried.path) }
         precondition(left(failing) == 1 && (try? FileManager.default.contentsOfDirectory(atPath: folder.path).count) == 3, "A failure leaves nothing behind")
         let working = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
-        working.again()
+        // Added first, so the list is empty only when both are done.
         working.add(had)
+        working.again()
         try await wait { (try? String(contentsOf: state.appending(path: "to-render.json"), encoding: .utf8)) == "[]" }
         precondition(left(working) == 0, "The next start makes what is missing")
         let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
@@ -186,18 +197,20 @@ enum PianoChecks {
             if arguments[0] == "bootstrap", busy > 0 { busy -= 1; return 5 }
             return 0
         }
-        precondition(job.folder == nil)
-        try job.turnOn(URL(filePath: "/Music/Sessions"))
-        precondition(job.folder?.path == "/Music/Sessions" && asked == ["bootout", "bootstrap", "bootstrap"], "One that is still ending is waited for")
+        precondition(job.mode == nil)
+        try job.turnOn(.init(folder: URL(filePath: "/Music/Sessions")))
+        precondition(job.mode?.folder?.path == "/Music/Sessions" && asked == ["bootout", "bootstrap", "bootstrap"], "One that is still ending is waited for")
+        try job.turnOn(.init(folder: nil))
+        precondition(job.mode == .init(folder: nil), "On, with no recordings")
         try job.turnOff()
         try job.turnOff()
-        precondition(job.folder == nil && asked.last == "bootout")
+        precondition(job.mode == nil && asked.last == "bootout")
         var status = Recorder.Status()
         status.state = .listening
         status.input = "Piano"
         status.written = day
         precondition(PianoRecording.line(status, now: day.addingTimeInterval(10)) == "Listening to Piano")
-        precondition(PianoRecording.line(status, now: day.addingTimeInterval(21)) == "The recorder is not running.")
+        precondition(PianoRecording.line(status, now: day.addingTimeInterval(21)) == "The piano listener is not running.")
     }
 
     /// Sessions are kept without a sign-in, sent once, and marked only by the person who says so.
