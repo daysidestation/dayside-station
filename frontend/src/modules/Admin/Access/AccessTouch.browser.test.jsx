@@ -636,23 +636,38 @@ it.each([[320, 'dark', 'sticky'], [1440, 'light', 'static']])(
   }, 60000,
 );
 
-const room = select => select.evaluate(el => {
-  const style = getComputedStyle(el);
-  const ruler = document.createElement('canvas').getContext('2d');
-  ruler.font = style.font;
-  const text = ruler.measureText(el.selectedOptions[0].textContent).width;
-  return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - text;
-});
+async function expectFilterFit(select) {
+  const { name, room, size, inset, hit } = await select.evaluate(el => {
+    const style = getComputedStyle(el);
+    const ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = style.font;
+    const text = el.selectedOptions[0].textContent;
+    const field = el.getBoundingClientRect();
+    const caret = el.parentElement.querySelector('svg').getBoundingClientRect();
+    return {
+      name: `${el.labels[0].textContent} (${text})`,
+      room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ruler.measureText(text).width,
+      size: Math.min(caret.width, caret.height),
+      inset: Math.min(caret.left - field.left, field.right - caret.right, caret.top - field.top, field.bottom - caret.bottom),
+      hit: document.elementFromPoint(caret.left + caret.width / 2, caret.top + caret.height / 2) === el,
+    };
+  });
+  expect.soft(room, name).toBeGreaterThanOrEqual(0);
+  expect.soft(size, `${name} caret size`).toBeGreaterThanOrEqual(10);
+  expect.soft(inset, `${name} caret inside select`).toBeGreaterThan(0);
+  expect.soft(hit, `${name} caret targets select`).toBe(true);
+}
 
 it.each(phones)('Actions keeps the selected Pages rule readable with Clear filters at %i px in %s', async (width, scheme) => {
   const page = await openMap('/views', width, scheme);
   try {
     const rules = page.getByRole('combobox', { name: 'Rules', exact: true });
     const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+    await expectFilterFit(rules);
     await rules.selectOption('refused');
     await clear.waitFor();
     expect(await rules.locator('option:checked').textContent()).toBe('Refused for everyone');
-    expect.soft(await room(rules)).toBeGreaterThanOrEqual(0);
+    await expectFilterFit(rules);
     const rule = await rules.boundingBox();
     const button = await clear.boundingBox();
     expect.soft(Math.min(rule.height, button.height, rule.width, button.width)).toBeGreaterThanOrEqual(44);
@@ -699,8 +714,8 @@ it.each(phones)('Actions keeps the NFC search and selected API labels visible wh
     expect.soft(first.x + first.width).toBeLessThan(looking.x);
     expect.soft(api.y).toBeCloseTo(filter.y);
     expect.soft(api.x + api.width).toBeLessThan(filter.x);
-    expect.soft(await room(type), 'Over HTTP').toBeGreaterThanOrEqual(0);
-    expect.soft(await room(rules), 'All').toBeGreaterThanOrEqual(0);
+    await expectFilterFit(type);
+    await expectFilterFit(rules);
 
     await variant.focus();
     await page.keyboard.press('/');
@@ -726,11 +741,11 @@ it.each(phones)('Actions keeps the NFC search and selected API labels visible wh
 
     for (const value of ['live', 'command', 'job', 'http']) {
       await type.selectOption(value);
-      expect.soft(await room(type), value).toBeGreaterThanOrEqual(0);
+      await expectFilterFit(type);
     }
     for (const value of ['open', 'refused', 'uncovered']) {
       await rules.selectOption(value);
-      expect.soft(await room(rules), value).toBeGreaterThanOrEqual(0);
+      await expectFilterFit(rules);
     }
     expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   } finally { await page.close(); }

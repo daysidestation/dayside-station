@@ -612,7 +612,7 @@
     align-items: end;
     gap: 10px;
     > * { flex: 1 1 auto; max-width: 100%; }
-    select { width: auto; field-sizing: content; }
+    select { field-sizing: content; }
   }
   .access-map__heading {
     display: flex;
