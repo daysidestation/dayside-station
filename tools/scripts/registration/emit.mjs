@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { renderRoutes } from './routes.mjs';
 import { posix } from 'node:path';
 
@@ -26,11 +25,11 @@ function loader(entry) {
   return '() => import(' + JSON.stringify(browserEntry(entry).file) + ')' + select;
 }
 
-function iconImport(imports, icon) {
-  if (!icon) return 'null';
-  const name = 'Icon' + imports.length;
-  imports.push('import { ' + JSON.stringify(icon.exported) + ' as ' + name + ' } from ' +
-    JSON.stringify(browserEntry(icon).file) + ';');
+function namedImport(imports, entry, prefix = 'Icon') {
+  if (!entry) return 'null';
+  const name = prefix + imports.length;
+  imports.push('import { ' + JSON.stringify(entry.exported) + ' as ' + name + ' } from ' +
+    JSON.stringify(browserEntry(entry).file) + ';');
   return name;
 }
 
@@ -38,7 +37,7 @@ function directory(webApps) {
   const imports = [];
   const rows = webApps.map(({id, label, home, description, order, icon}) =>
     '  { ...' + JSON.stringify({id, label, href: home, description, order}) +
-      ', icon: ' + iconImport(imports, icon) + ' },');
+      ', icon: ' + namedImport(imports, icon) + ' },');
   const metadata = webApps.map(({entry, icon, ...app}) => ({
     ...app, icon: browserEntry(icon), entry: browserEntry(entry),
   }));
@@ -67,9 +66,13 @@ function loaders(experiences) {
 
 function launchEntries(launches) {
   const imports = [], rows = [];
-  for (const {label, icon, launch} of launches) {
-    const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + iconImport(imports, icon) +
-      ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + ' }';
+  const order = app => app.launch.browserOrder ?? app.launch.order;
+  for (const {label, icon, launch} of [...launches].sort((a, b) => order(a) - order(b))) {
+    const participant = launch.participant && namedImport(imports, launch.participant, 'Participant');
+    const contract = participant ? ', participantLaunch: { consumer: ' + participant +
+      '.consumer, outputSchema: ' + participant + '.outputSchema }' : '';
+    const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + namedImport(imports, icon) +
+      ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + contract + ' }';
     for (const key of [launch.key, ...(launch.aliases ?? [])])
       rows.push('  ' + JSON.stringify(key) + ': ' + value + ',');
   }
@@ -78,13 +81,13 @@ function launchEntries(launches) {
 
 function widgetEntries(experiences) {
   const imports = [], rows = [];
-  for (const {widget, order} of experiences) {
+  for (const {widget} of experiences) {
     if (!widget || widget.entry.file === fitnessFacade) continue;
     const name = 'Widget' + imports.length;
     const entry = browserEntry(widget.entry);
     imports.push('import { ' + JSON.stringify(entry.exported) + ' as ' + name + ' } from ' +
       JSON.stringify(entry.file) + ';');
-    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', null, ' + JSON.stringify(order) + '],');
+    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', null],');
   }
   return [warning.trim(), ...imports,
     "import { bindWidgets } from './widgetGroups.mjs';",
@@ -99,10 +102,8 @@ export function bindWidgets(group, bindings) {
   groups.set(group, bindings);
 }
 
-export function installWidgets(registry, group, legacy = []) {
-  const entries = [...groups.get(group) ?? [], ...legacy];
-  if (legacy.length) entries.sort((a, b) => a[3] - b[3]);
-  for (const [key, component, meta] of entries) {
+export function installWidgets(registry, group) {
+  for (const [key, component, meta] of groups.get(group) ?? []) {
     if (!registry.has(key)) registry.register(key, component, meta);
   }
 }
@@ -145,15 +146,12 @@ export function emit({experiences, features}, operations) {
 
   const stationPreviews = Object.fromEntries(launches.filter(app => app.launch.stationPreview)
     .map(({launch}) => [launch.key, launch.stationPreview]));
-  const launchOrder = Object.fromEntries(launches.flatMap(({launch}) =>
-    [launch.key, ...(launch.aliases ?? [])].map(key => [key, launch.order])));
   const files = new Map([
-    [portable + '/legacy.mjs', warning + readFileSync(new URL('./legacy.mjs', import.meta.url), 'utf8')],
     [browser + '/loaders.mjs', loaders(experiences)],
     [browser + '/widgetGroups.mjs', widgetGroups],
     [browser + '/widgets.mjs', widgetEntries(experiences)],
     [browser + '/launches.mjs', launchEntries(launches)],
-    [portable + '/catalog.mjs', data({launchDefinitions, launchOrder, stationTypes, stationPreviews, capabilities})],
+    [portable + '/catalog.mjs', data({launchDefinitions, stationTypes, stationPreviews, capabilities})],
     [browser + '/directory.mjs', directory(webApps)],
     [backend + '/features.mjs', data({FEATURES: features})],
   ]);

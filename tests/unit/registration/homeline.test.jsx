@@ -1,7 +1,6 @@
 // @vitest-environment dayside-dom
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { mergeRows } from '../../../shared/registration/generated/legacy.mjs'
 import { screenApplicationsFromSource } from '../../../frontend/scripts/browser-route-inventory.mjs'
 import { expect, it } from 'vitest'
 import { observe } from './observe.mjs'
@@ -22,8 +21,8 @@ it('maps native and web calls to one identity', async () => {
 })
 
 it('rejects overlapping registrations', () => {
-  const row = { id: 'connect', order: 3 }
-  expect(() => mergeRows([row], [row], app => app.id, app => app.order)).toThrow(/connect/)
+  const source = 'export const APP_REGISTRY = { videocall: {}, videocall: {} }'
+  expect(screenApplicationsFromSource(source).opaque).toEqual([{ reason: 'dynamic_screen_app' }])
 })
 
 it('observes the actual browser launch module and rejects substituted imports', () => {
@@ -32,7 +31,6 @@ it('observes the actual browser launch module and rejects substituted imports', 
   const seen = screenApplicationsFromSource(source, file)
   expect(seen.ids).toContain('videocall')
   expect(seen.opaque).toEqual([])
-  for (const path of ['generated/launches.mjs', 'generated/legacy.mjs']) {
-    expect(screenApplicationsFromSource(source.replace(path, 'other.mjs'), file).opaque).not.toEqual([])
-  }
+  expect(screenApplicationsFromSource(source.replace('generated/launches.mjs', 'other.mjs'), file).opaque).not.toEqual([])
+  expect(screenApplicationsFromSource(source.replace('= launches;', '= other;'), file).opaque).not.toEqual([])
 })

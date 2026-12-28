@@ -59,6 +59,12 @@ const shellFiles = {
 };
 
 export function shellTarget(path, file, role) {
+  if (path === '__app_modules/learning/school/manifest.mjs') {
+    if (role === 'launch.entry' && file === '@shell/participants/LessonApp.jsx')
+      return 'frontend/src/composition/participants/LessonApp.jsx';
+    if (role === 'launch.participant' && file === '@shell/lesson-participant')
+      return '__capabilities/learning/portable/participantConsumer.mjs';
+  }
   if (path === '__app_modules/learning/piano/manifest.mjs' && role === 'widget.entry'
       && file === '@shell/screens/widgets/OwnedPiano.jsx')
     return 'frontend/src/composition/screens/widgets/OwnedPiano.jsx';

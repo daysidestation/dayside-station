@@ -9,7 +9,6 @@
     "frontend/src/composition/generated/loaders.mjs",
     "frontend/src/composition/generated/widgetGroups.mjs",
     "frontend/src/composition/generated/widgets.mjs",
-    "shared/registration/generated/catalog.mjs",
-    "shared/registration/generated/legacy.mjs"
+    "shared/registration/generated/catalog.mjs"
   ]
 }

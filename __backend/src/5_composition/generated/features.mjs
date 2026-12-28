@@ -120,6 +120,21 @@ export const FEATURES = [
     "screenApps": []
   },
   {
+    "order": 4,
+    "id": "nutribot",
+    "title": "Food chat",
+    "group": "Health",
+    "description": "Logging food by message or photo",
+    "api": [
+      "nutribot"
+    ],
+    "usedBy": [
+      "Quick food entry on the phone"
+    ],
+    "pages": [],
+    "screenApps": []
+  },
+  {
     "id": "life",
     "title": "Life",
     "group": "Personal",
@@ -139,6 +154,27 @@ export const FEATURES = [
     "pages": [
       "/life"
     ],
+    "screenApps": []
+  },
+  {
+    "order": 6,
+    "id": "triage",
+    "title": "Triage",
+    "group": "Personal",
+    "description": "Sorting incoming tasks and messages",
+    "api": [
+      "triage"
+    ],
+    "jobs": [
+      "triage:pass"
+    ],
+    "services": [
+      "triage"
+    ],
+    "usedBy": [
+      "Life"
+    ],
+    "pages": [],
     "screenApps": []
   },
   {
@@ -162,6 +198,51 @@ export const FEATURES = [
     "screenApps": []
   },
   {
+    "order": 8,
+    "id": "journalist",
+    "title": "Journal chat",
+    "group": "Personal",
+    "description": "Journaling by message or voice",
+    "api": [
+      "journalist"
+    ],
+    "jobs": [
+      "journalist:morning-debrief"
+    ],
+    "services": [
+      "journalist"
+    ],
+    "usedBy": [
+      "Quick journal entry on the phone"
+    ],
+    "pages": [],
+    "screenApps": []
+  },
+  {
+    "order": 9,
+    "id": "gratitude",
+    "title": "Gratitude & Hope",
+    "group": "Personal",
+    "description": "Family gratitude and hope lists",
+    "api": [
+      "gratitude"
+    ],
+    "admin": [
+      "/admin/apps/gratitude"
+    ],
+    "services": [
+      "gratitude"
+    ],
+    "usedBy": [
+      "Family Selector",
+      "Agenda"
+    ],
+    "pages": [],
+    "screenApps": [
+      "gratitude"
+    ]
+  },
+  {
     "id": "weekly-review",
     "title": "Weekly Review",
     "group": "Personal",
@@ -173,6 +254,53 @@ export const FEATURES = [
     "pages": [],
     "screenApps": [
       "weekly-review"
+    ]
+  },
+  {
+    "order": 11,
+    "id": "calendar",
+    "title": "Calendar",
+    "group": "Personal",
+    "description": "Family calendar and reminders",
+    "api": [
+      "calendar"
+    ],
+    "jobs": [
+      "gcal",
+      "calendar-reminders"
+    ],
+    "services": [
+      "calendar"
+    ],
+    "pages": [],
+    "screenApps": []
+  },
+  {
+    "order": 12,
+    "id": "economy",
+    "title": "Economy",
+    "group": "Money",
+    "description": "Coins, gems, the bank and the market",
+    "api": [
+      "economy",
+      "earnings"
+    ],
+    "admin": [
+      "/admin/economy"
+    ],
+    "services": [
+      "economy",
+      "earnings"
+    ],
+    "usedBy": [
+      "School",
+      "Piano",
+      "Fitness"
+    ],
+    "note": "Weekly payouts keep running, so nobody misses coins already earned.",
+    "pages": [],
+    "screenApps": [
+      "bank"
     ]
   },
   {
@@ -204,6 +332,50 @@ export const FEATURES = [
     "screenApps": []
   },
   {
+    "order": 14,
+    "id": "party-games",
+    "title": "Party games",
+    "group": "Games",
+    "description": "Charades and other group games on the TV",
+    "api": [
+      "gaming"
+    ],
+    "pages": [
+      "/party-games"
+    ],
+    "admin": [
+      "/admin/content/games"
+    ],
+    "services": [
+      "gaming",
+      "party-games"
+    ],
+    "screenApps": [
+      "party-games"
+    ]
+  },
+  {
+    "order": 15,
+    "id": "emulator",
+    "title": "Emulator",
+    "group": "Games",
+    "description": "Classic console games",
+    "api": [
+      "emulator"
+    ],
+    "pages": [
+      "/games/play"
+    ],
+    "services": [
+      "emulator"
+    ],
+    "usedBy": [
+      "Fitness",
+      "Phone and tablet games"
+    ],
+    "screenApps": []
+  },
+  {
     "id": "feed",
     "title": "Feed",
     "group": "Media",
@@ -220,6 +392,41 @@ export const FEATURES = [
     ],
     "pages": [
       "/feed"
+    ],
+    "screenApps": []
+  },
+  {
+    "order": 17,
+    "id": "newsreporter",
+    "title": "News reports",
+    "group": "Media",
+    "description": "Printed and scheduled news reports",
+    "api": [
+      "newsreporter"
+    ],
+    "services": [
+      "newsreporter"
+    ],
+    "usedBy": [
+      "Feed"
+    ],
+    "pages": [],
+    "screenApps": []
+  },
+  {
+    "order": 18,
+    "id": "livestream",
+    "title": "Channels",
+    "group": "Media",
+    "description": "Household audio channels",
+    "api": [
+      "livestream"
+    ],
+    "pages": [
+      "/media/channels"
+    ],
+    "services": [
+      "livestream"
     ],
     "screenApps": []
   },
@@ -244,6 +451,29 @@ export const FEATURES = [
     "screenApps": []
   },
   {
+    "order": 20,
+    "id": "camera",
+    "title": "Cameras",
+    "group": "Home",
+    "description": "Live cameras and the recording archive",
+    "api": [
+      "camera"
+    ],
+    "jobs": [
+      "camera-ledger",
+      "camera-archive"
+    ],
+    "services": [
+      "camera"
+    ],
+    "usedBy": [
+      "Home",
+      "Doorbell view on screens"
+    ],
+    "pages": [],
+    "screenApps": []
+  },
+  {
     "id": "homeline",
     "title": "Home line",
     "group": "Home",
@@ -264,5 +494,23 @@ export const FEATURES = [
       "videocall",
       "screen-view"
     ]
+  },
+  {
+    "order": 22,
+    "id": "donow",
+    "title": "Do Now",
+    "group": "Home",
+    "description": "Launching the next activity by tag or button",
+    "api": [
+      "donow"
+    ],
+    "services": [
+      "donow"
+    ],
+    "usedBy": [
+      "School"
+    ],
+    "pages": [],
+    "screenApps": []
   }
 ];

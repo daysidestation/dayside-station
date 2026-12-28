@@ -16,6 +16,10 @@ export const launchDefinitions = {
       "name": "device"
     }
   },
+  "gratitude": {
+    "label": "Gratitude & Hope",
+    "param": null
+  },
   "wrapup": {
     "label": "Wrap Up",
     "param": null
@@ -51,24 +55,32 @@ export const launchDefinitions = {
     "label": "Weekly Review",
     "param": null
   },
+  "party-games": {
+    "label": "Party Games",
+    "param": {
+      "name": "definitionId"
+    }
+  },
+  "lesson": {
+    "label": "Lesson",
+    "param": {
+      "name": "lessonPath"
+    }
+  },
   "school": {
     "label": "School",
     "param": null
+  },
+  "controllers": {
+    "label": "Controllers",
+    "param": null
+  },
+  "bank": {
+    "label": "Bank",
+    "param": {
+      "name": "person"
+    }
   }
-};
-
-export const launchOrder = {
-  "webcam": 0,
-  "videocall": 1,
-  "screen-view": 2,
-  "wrapup": 4,
-  "office_off": 5,
-  "keycode": 6,
-  "family-selector": 7,
-  "glympse": 8,
-  "websocket": 9,
-  "weekly-review": 10,
-  "school": 13
 };
 
 export const stationTypes = {
@@ -399,6 +411,15 @@ export const capabilities = {
       "inputs": []
     }
   },
+  "camera": {
+    "feature": "camera",
+    "widget": {
+      "key": "camera",
+      "requires": [],
+      "optional": [],
+      "inputs": []
+    }
+  },
   "fitness:skyline-invaders-spike": {
     "feature": "fitness",
     "launch": {
@@ -421,6 +442,26 @@ export const capabilities = {
       "modes": [
         "fitness"
       ]
+    }
+  },
+  "party-games": {
+    "feature": "party-games",
+    "launch": {
+      "key": "party-games",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "layout",
+        "remote"
+      ]
+    },
+    "widget": {
+      "key": "party-games",
+      "requires": [],
+      "optional": [],
+      "inputs": []
     }
   },
   "fitness:dance-party": {
@@ -634,6 +675,34 @@ export const capabilities = {
       ]
     }
   },
+  "bank": {
+    "feature": "economy",
+    "launch": {
+      "key": "bank",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "layout",
+        "remote"
+      ]
+    }
+  },
+  "controllers": {
+    "feature": null,
+    "launch": {
+      "key": "controllers",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "layout",
+        "remote"
+      ]
+    }
+  },
   "family-selector": {
     "feature": null,
     "launch": {
@@ -662,10 +731,38 @@ export const capabilities = {
       ]
     }
   },
+  "gratitude": {
+    "feature": "gratitude",
+    "launch": {
+      "key": "gratitude",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "layout",
+        "remote"
+      ]
+    }
+  },
   "keycode": {
     "feature": null,
     "launch": {
       "key": "keycode",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "layout",
+        "remote"
+      ]
+    }
+  },
+  "lesson": {
+    "feature": null,
+    "launch": {
+      "key": "lesson",
       "requires": [],
       "optional": [],
       "modes": [

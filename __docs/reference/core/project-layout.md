@@ -79,3 +79,28 @@ workspace is [under `__docs/`](../../DaysideStation.code-workspace), and the
 main Docker build uses [`Dockerfile.dockerignore`](../../../tools/docker/Dockerfile.dockerignore).
 That image holds no device code. When a page needs a file from a device folder, such as `<owner>/chromium/`, admit that one
 file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device input" check. The build stops on any other.
+
+## Register an application or feature
+
+1. Add a literal default export in `__app_modules/<category>/<app>/manifest.mjs`.
+   Use `frontend/src/composition/manifest.mjs` for shell entries. Declare the owner,
+   experiences and features. A feature-only owner can leave `experiences` empty.
+   Reference public exports by file and name. Keep household settings in configuration.
+2. Give each experience a stable ID and feature ID, or `null` for an always available
+   experience. Declare launch and widget presentations together when they share an ID.
+   Enable `launch.appContainer` only for public screen apps. Set `launch.order` for
+   portable lists and use `launch.browserOrder` only when browser search differs.
+   The compiler derives screen keys and route prefixes. List only extra pages on a feature.
+3. Keep persisted IDs when changing a label. For a renamed entry, retain the old launch
+   key in `launch.aliases` or keep an additional route. Use `redirectTo` only when
+   navigation should change the URL. Before removal, migrate saved references and
+   check menus, layouts, deep links and feature settings.
+4. Review each route independently in `frontend/api.contract.yml` following the
+   [API contract playbook](../../runbooks/api-contract-playbook.md). Confirm the
+   installed route, gate and activity ID. A manifest grants no access.
+5. Run `npm run registration:generate` from the repository root after every change,
+   including deletions. Review and commit the generated changes with the manifest.
+   Check `shared/registration/generated/inventory.json` for output paths.
+   Run `npm run registration:check` and
+   `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
+   Review any deliberate compatibility changes against the observed baseline.

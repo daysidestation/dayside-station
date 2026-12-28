@@ -5,10 +5,8 @@ export function bindWidgets(group, bindings) {
   groups.set(group, bindings);
 }
 
-export function installWidgets(registry, group, legacy = []) {
-  const entries = [...groups.get(group) ?? [], ...legacy];
-  if (legacy.length) entries.sort((a, b) => a[3] - b[3]);
-  for (const [key, component, meta] of entries) {
+export function installWidgets(registry, group) {
+  for (const [key, component, meta] of groups.get(group) ?? []) {
     if (!registry.has(key)) registry.register(key, component, meta);
   }
 }

@@ -1,22 +1,4 @@
-import { mergeRows } from '../../../shared/registration/generated/legacy.mjs';
-import { launchDefinitions, launchOrder } from '../../../shared/registration/generated/catalog.mjs';
+import { launchDefinitions } from '../../../shared/registration/generated/catalog.mjs';
 
-/**
- * What the server needs to know about each screen app: its label and, for an
- * app that takes one, its parameter. The browser registry
- * (`frontend/src/lib/appRegistry.js`) adds the component and icon; a test keeps
- * the two in step with `SCREEN_APP_IDS`.
- */
-const legacy = {
-  gratitude: { order: 3, label: 'Gratitude & Hope', param: null },
-  'party-games': { order: 11, label: 'Party Games', param: { name: 'definitionId' } },
-  lesson: { order: 12, label: 'Lesson', param: { name: 'lessonPath' } },
-  controllers: { order: 14, label: 'Controllers', param: null },
-  bank: { order: 15, label: 'Bank', param: { name: 'person' } },
-};
-
-const rows = mergeRows(Object.entries(legacy), Object.entries(launchDefinitions),
-  ([id]) => id, ([id, row]) => row.order ?? launchOrder[id]);
-export const SCREEN_APP_DEFINITIONS = Object.freeze(Object.fromEntries(
-  rows.map(([id, {order, ...definition}]) => [id, definition]),
-));
+/** Public screen labels and parameters shared with the browser registry. */
+export const SCREEN_APP_DEFINITIONS = Object.freeze(launchDefinitions);

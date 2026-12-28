@@ -1,23 +1,8 @@
-import { mergeLaunches } from '../../../shared/registration/generated/legacy.mjs';
 import { launches } from '../composition/generated/launches.mjs';
-import {LESSON_PARTICIPANT_KEY} from '../../../__capabilities/learning/portable/participantConsumer.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
 import { DaysideAPI, DaysideMediaPath } from './api.mjs';
-import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../__app_modules/games/party-games/portable/participantConsumer.mjs';
 
-// App icon SVGs (Vite resolves these to hashed URLs)
-import { gratitudeIcon } from '../../../__app_modules/personal/gratitude/browser/assets.mjs';
-
-// Optional participantLaunch: {consumer:{id,version}, outputSchema}; only an
-// exact matching ready result is forwarded by AppContainer to that app.
-export const APP_REGISTRY = mergeLaunches({
-  'gratitude':       { label: 'Gratitude & Hope', icon: gratitudeIcon,      param: null, component: () => import('../../../__app_modules/personal/gratitude/browser/public.mjs') },
-  lesson: { participantLaunch:LESSON_PARTICIPANT_KEY, label:'Lesson', icon:null, param:{name:'lessonPath'}, component:()=>import('../composition/participants/LessonApp.jsx') },
-  'party-games':      { participantLaunch:{consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,outputSchema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
-  // The garage kid Bank on its own page, for testing: /app/bank, /app/bank/<child id>.
-  'bank':            { label: 'Bank',             icon: null,               param: { name: 'person' }, component: () => import("../../../__app_modules/money/economy/browser/public.mjs").then((m) => ({ default: m.StandaloneBank })) },
-  'controllers':     { label: 'Controllers',      icon: null,               param: null, component: () => import("../../../__app_modules/games/emulator/browser/bluetooth.mjs").then((m) => ({ default: m.ControllersApp })) },
-}, launches, SCREEN_APP_IDS);
+export const APP_REGISTRY = launches;
 
 /**
  * Lookup an app by ID.

@@ -2,6 +2,16 @@ export default {
   owner: 'school',
   experiences: [
     {
+      id: 'lesson', label: 'Lesson', feature: null,
+      launch: {
+        key: 'lesson', order: 12, browserOrder: 11, appContainer: true,
+        param: {name: 'lessonPath'},
+        entry: {file: '@shell/participants/LessonApp.jsx', exported: 'default'},
+        participant: {file: '@shell/lesson-participant', exported: 'LESSON_PARTICIPANT_KEY'},
+        modes: ['standalone', 'agenda', 'layout', 'remote'], requires: [], optional: [],
+      },
+    },
+    {
       id: 'school', order: 14, label: 'School', kind: 'station', feature: 'school',
       home: '/school', routes: [
         {path: '/school'}, {path: '/school/teacher'}, {path: '/school/teacher/*'},

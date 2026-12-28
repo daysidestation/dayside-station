@@ -357,27 +357,21 @@ export function screenApplicationsFromSource(source, file) {
   const registry = registration(ast, 'APP_REGISTRY');
   const opaque = [];
   const ids = [];
-  const objects = [];
-  if (registry?.type === 'ObjectExpression') objects.push(registry);
-  else if (file && registry?.type === 'CallExpression') {
+  let entries = registry;
+  if (file && registry?.type === 'Identifier' && registry.name === 'launches') {
     traverse(ast, {
-      CallExpression(path) {
-        if (path.node !== registry || registry.callee.name !== 'mergeLaunches') return;
-        const [legacy, generated, screenIds] = registry.arguments;
+      VariableDeclarator(path) {
         const module = '../composition/generated/launches.mjs';
-        if (registry.arguments.length !== 3 || generated.name !== 'launches' || screenIds.name !== 'SCREEN_APP_IDS'
-            || !imported(path, 'mergeLaunches', null, null, '../../../shared/registration/generated/legacy.mjs', 'mergeLaunches')
-            || !imported(path, 'launches', null, null, module, 'launches')
-            || !imported(path, 'SCREEN_APP_IDS', null, null, '../../../__capabilities/screen-host/portable/appIds.mjs', 'SCREEN_APP_IDS')) return;
+        if (path.node.init !== registry || !imported(path, 'launches', null, null, module, 'launches')) return;
         const generatedFile = resolve(dirname(file), module);
         if (existsSync(generatedFile))
-          objects.push(legacy, registration(parse(readFileSync(generatedFile, 'utf8')), 'launches'));
+          entries = registration(parse(readFileSync(generatedFile, 'utf8')), 'launches');
       },
     });
   }
-  if (!objects.length || objects.some(node => node?.type !== 'ObjectExpression'))
+  if (entries?.type !== 'ObjectExpression')
     return { ids, opaque: [{ reason: 'screen_app_inventory_unavailable' }] };
-  for (const property of objects.flatMap(node => node.properties)) {
+  for (const property of entries.properties) {
     const key = property.key;
     const id = literal(key) ?? (key?.type === 'Identifier' ? key.name : null);
     if (property.type !== 'ObjectProperty' || property.computed || !id || ids.includes(id)) {
