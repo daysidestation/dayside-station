@@ -38,6 +38,21 @@ it('shares the outer grid', async () => {
   expect((await measure(320, 'standard', 'none')).logo).toBe(16)
 }, 30000);
 
+it('opens the compact Admin drawer over the main pane', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await render(page, 'wide', 'admin');
+    const main = page.locator('main');
+    const drawer = page.getByRole('navigation', { name: 'Primary' });
+    await page.getByRole('button', { name: 'Toggle admin navigation' }).click();
+    await drawer.waitFor();
+    expect(await main.isVisible()).toBe(false);
+    expect(await drawer.boundingBox()).toEqual(await main.boundingBox());
+  } finally {
+    await page.close();
+  }
+}, 30000);
+
 it('keeps five links reachable and preserves history', async () => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 720 } })
   try {
@@ -70,14 +85,17 @@ it('keeps five links reachable and preserves history', async () => {
     expect((await nav.boundingBox()).y).toBeGreaterThan(360)
     expect(await page.getByRole('banner').count()).toBe(1)
     await nav.getByText('Review').click()
+    await nav.locator('[aria-current=page]').filter({ hasText: 'Review' }).waitFor()
     await nav.evaluate(el => { el.scrollLeft = 0 })
     await page.setViewportSize({width:360,height:720})
     await expect.poll(async () => (await nav.boundingBox()).width).toBe(328)
-    await page.setViewportSize({width:320,height:720})
-    await expect.poll(async () => {
+    const activeTabVisible = async () => {
       const [active, viewport] = await Promise.all([nav.locator('[aria-current=page]').boundingBox(), nav.boundingBox()])
       return active.x >= viewport.x && active.x + active.width <= viewport.x + viewport.width
-    }).toBe(true)
+    }
+    await expect.poll(activeTabVisible).toBe(true)
+    await page.setViewportSize({width:320,height:720})
+    await expect.poll(activeTabVisible).toBe(true)
     await page.setViewportSize({width:768,height:720})
     const [brand,links] = await Promise.all([page.locator('.ds-wordmark').boundingBox(), nav.boundingBox()])
     expect(links.y >= brand.y + brand.height || links.x >= brand.x + brand.width).toBe(true)

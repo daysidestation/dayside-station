@@ -49,11 +49,10 @@
 
     > .ds-chrome__nav {
       display: none;
-      grid-row: 3;
       z-index: var(--admin-z-sticky);
     }
 
-    &--menu-open > .ds-chrome__nav { display: block; }
+    &--menu-open.ds-chrome[data-mobile-navigation='drawer'] > .ds-chrome__nav { display: block; grid-row: 3; }
     &--menu-open > .ds-chrome__main { visibility: hidden; }
   }
 
