@@ -1,5 +1,5 @@
 /** The whole retake with the container's own scripts, around a server that only answers and saves. */
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -152,9 +152,13 @@ describe('what is refused leaves the demo running as it was', () => {
 
   it('an unknown moment, or one that needs a program that is missing', async () => {
     await untouched(run('start', 'no-such-moment'), /no moment called/);
-    // Only node on the path: no ffmpeg.
+    // Keep ffmpeg off the path while allowing the Linux writer lock to run.
     fs.mkdirSync(path.join(app, 'bin'));
     fs.symlinkSync(process.execPath, path.join(app, 'bin/node'));
+    if (process.platform === 'linux') {
+      const flock = execFileSync('sh', ['-c', 'command -v flock'], { env, encoding: 'utf8' });
+      fs.symlinkSync(path.resolve(flock.trim()), path.join(app, 'bin/flock'));
+    }
     env = { ...env, PATH: path.join(app, 'bin') };
     await untouched(run('start', 'episode-paused'), /needs ffmpeg/);
     expect(fs.readdirSync(path.join(app, 'data/.demo-retake')).filter((name) => /^\d/.test(name))).toEqual([]);
