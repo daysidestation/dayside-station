@@ -42,7 +42,7 @@ The rules are in [screenPair.mjs](../../../__backend/src/2_domains/devices/scree
 
 ## What is playing goes along
 
-The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops and lets go of its queue.
+The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops, lets go of its queue and closes its player.
 Something paused stays paused. Hymns and read-alongs move like music and video. If the TV does not take it, the monitor
 stays in charge and goes on playing; the TV takes charge once that item is gone from the monitor, or after it has been
 switched off and on. All of it carries one `moveId`, and the log lines start with `screen-pair.`.
