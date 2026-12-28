@@ -18,8 +18,9 @@ public enum Registration {
         SessionWatch.watch { session in
             ReaderFeature.sessionChanged(session)
             control.sessionChanged(session, ownScreen: ReaderFeature.shared?.screenID)
+            ThisScreen.id = ReaderFeature.shared?.screenID
         }
-        ReaderFeature.screenChanged = { control.ownScreen = $0 }
+        ReaderFeature.screenChanged = { control.ownScreen = $0; ThisScreen.id = $0 }
     }
 }
 

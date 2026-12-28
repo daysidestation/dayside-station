@@ -144,11 +144,11 @@ public final class SessionClient {
 
     public func request<T: Decodable>(_ server: URL, _ path: String, method: String = "GET",
                                token: String? = nil, body: Data? = nil, contentType: String? = nil,
-                               inputID: String? = nil) async throws -> T {
+                               inputID: String? = nil, timeout: TimeInterval? = nil) async throws -> T {
         guard let url = ServerOrigin.link(path, at: server) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        if method == "GET" { request.timeoutInterval = 10 }
+        if let timeout { request.timeoutInterval = timeout } else if method == "GET" { request.timeoutInterval = 10 }
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("DaysideDesktop/0.1", forHTTPHeaderField: "User-Agent")

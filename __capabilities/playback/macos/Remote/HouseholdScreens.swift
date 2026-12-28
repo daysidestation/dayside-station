@@ -1,5 +1,6 @@
 import AppKit
 import DesktopCore
+import DesktopShell
 import Foundation
 
 /// A screen or speaker as the station lists it.
@@ -99,6 +100,11 @@ enum TransportAction: Equatable {
          pause: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.client = client
         self.pause = pause
+    }
+
+    /// Where something can be started: everything set up in the house, and browsers that are open now. Never this Mac.
+    var targets: [HouseholdScreen] {
+        screens.filter { $0.takes("play") && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
     }
 
     var shown: Playing? {

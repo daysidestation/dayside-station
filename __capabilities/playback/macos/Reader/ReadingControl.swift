@@ -140,8 +140,11 @@ struct ReadingPlace: Equatable {
     var ownScreen: String?
     private var shown: Screen?
     private var checked: Date?
-    /// Screens that are not there, or whose activities this user may not read. Not asked again until the popover next opens.
+    /// Screens that are not there. Not asked again until the popover next opens.
     private var away: Set<String> = []
+    /// Screens whose activities this user may not read, and when they said so. Not asked again for a while.
+    private var refused: [String: Date] = [:]
+    static let refusalLasts: TimeInterval = 15 * 60
     private var polling: Task<Void, Never>?
     private var presses: Task<Void, Never>?
 
@@ -155,6 +158,7 @@ struct ReadingPlace: Equatable {
     func sessionChanged(_ session: Session?, ownScreen: String?) {
         self.session = session
         self.ownScreen = ownScreen
+        refused = [:]
         forget()
         problem = nil
     }
@@ -220,7 +224,8 @@ struct ReadingPlace: Equatable {
     private func search(_ session: Session) async throws -> (Screen, Document)? {
         struct Reply: Decodable { let screens: [Screen] }
         let reply: Reply = try await client.request(session.server, "/api/v1/media/screens", token: session.token)
-        let candidates = reply.screens.filter { $0.mayRead && !away.contains($0.id) }
+        refused = refused.filter { now().timeIntervalSince($0.value) < Self.refusalLasts }
+        let candidates = reply.screens.filter { $0.mayRead && !away.contains($0.id) && refused[$0.id] == nil }
         let order = [shown?.id, ownScreen].compactMap { $0 }
         let first = order.compactMap { id in candidates.first { $0.id == id } }
         for screen in first + candidates.filter({ !order.contains($0.id) }) {
@@ -237,7 +242,7 @@ struct ReadingPlace: Equatable {
             let snapshot: Snapshot? = try await client.request(session.server, path, token: session.token)
             return snapshot?.document
         } catch let error as APIError where error.status == 403 || error.status == 404 {
-            away.insert(screen.id)
+            if error.status == 403 { refused[screen.id] = now() } else { away.insert(screen.id) }
             return nil
         } catch let error as APIError where error.status != 401 && screen.id != shown?.id {
             // The row stays while the screen it shows cannot be read. Another one that fails is passed over.

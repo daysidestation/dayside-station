@@ -6,14 +6,15 @@ import SwiftUI
 public enum Registration {
     @MainActor public static func install() {
         let house = HouseholdScreens(client: SessionClient())
-        HomeSection.contribute(id: "playing") { AnyView(PlayingRow(house: house)) }
-        AppSection.contribute(.init(id: "now", title: "Now Playing", symbol: "play.fill", order: 10) {
-            AnyView(NowPlayingPage(house: house))
+        let search = MediaSearch(client: SessionClient())
+        HomeSection.contribute(id: "media") { AnyView(MediaHome(house: house, search: search)) }
+        AppSection.contribute(.init(id: "media", title: "Media", symbol: "play.fill", order: 10) {
+            AnyView(MediaPage(house: house, search: search))
         })
         AppSection.contribute(.init(id: "devices", title: "Devices", symbol: "macbook.and.iphone", order: 50) {
             AnyView(DevicesPage(house: house))
         })
         house.followPopover(.default)
-        SessionWatch.watch { house.sessionChanged($0) }
+        SessionWatch.watch { house.sessionChanged($0); search.sessionChanged($0) }
     }
 }
