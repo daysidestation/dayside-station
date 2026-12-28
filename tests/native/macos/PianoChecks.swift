@@ -223,8 +223,14 @@ enum PianoChecks {
             for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
             precondition(done(), what)
         }
+        live.listen()
         live.start()
-        precondition(!live.isOn && live.state == .off && !FileManager.default.fileExists(atPath: file.path), "Off until a person turns it on")
+        precondition(!live.isOn && live.state == .off && live.carrying() == .off, "Off until a person turns it on")
+        // The light blinks and goes dark again, with nothing sent.
+        let near = LiveWay.Out(file: file)
+        near.send(press)
+        try await settle("The light goes on") { live.isLit && live.isPlaying }
+        try await settle("and off") { !live.isLit }
         live.turn(true)
         try await settle("A Mac that is not paired says so and asks again") { live.state == .unpaired && waits > 2 }
         precondition(sockets.isEmpty)
@@ -255,13 +261,20 @@ enum PianoChecks {
         // Its own notes come back from the station. Another sender's turn this off, for good.
         func heard(_ session: String) -> String { #"{"topic":"midi","source":"piano","type":"note","sessionId":"\#(session)","data":{}}"# }
         live.connectionReceived(sockets[1], text: heard(id.uuidString.lowercased()))
-        precondition(live.isOn)
+        precondition(live.isOn && live.carrying() == .sending, "Repeated by the station")
+        precondition(live.carrying(at: .now.addingTimeInterval(10)) == .ready)
         live.connectionReceived(sockets[1], text: heard("2026-12-27 18.20.38"))
         precondition(!live.isOn && live.state == .off && live.problem == LiveNotes.otherSender && sockets[1].closed)
         precondition(sockets[1].sent.last?.data == message(0xB0, 64, 0).data, "The pedal is let go")
         live.start()
-        precondition(live.state == .off && !FileManager.default.fileExists(atPath: file.path))
-        out.send(press)
+        precondition(live.state == .off && live.carrying() == .off)
+        var status = Recorder.Status()
+        status.written = day
+        let folder = RecorderJob.Mode(folder: URL(filePath: "/Music"))
+        func sign(_ mode: RecorderJob.Mode, _ playing: Bool, _ later: Double = 1) -> String { PianoSigns.recording(mode, status, isPlaying: playing, now: day.addingTimeInterval(later)).text }
+        precondition(sign(folder, false) == "Not connected" && sign(folder, true, 30) == "Listener stopped")
+        status.input = "Piano"
+        precondition(sign(folder, true) == "Recording" && sign(folder, false) == "Ready to record" && sign(.init(folder: nil), true) == "Not recording")
     }
 
     /// With a stand-in for launchctl, in a folder of its own.

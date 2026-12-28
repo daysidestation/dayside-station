@@ -51,6 +51,8 @@ Each take of 30 seconds or more is also noted as a session in `piano/sessions`: 
 
 **Show on screens** on the Piano page sends what is played to the station as it is played, so the household's screens can follow. It is off until a person turns it on. The recorder hands each note to the menu bar app through a socket file only this user can reach, and never waits for it. The app sends the notes signed in as this Mac's own paired screen, never as a person, so a Mac that is not paired sends nothing. Notes played while the station cannot be reached are not sent later; only the release of a key or pedal a screen still holds is. Only one program may send the piano's notes: when the app hears another one, it turns itself off and says so.
 
+While listening is on, Home has a **Piano** row. Its light is green while the piano is connected and blinks with every note, sent or not. Beside it are whether a take is being recorded and whether the station carries the notes: **Live on station** shows only after the station has repeated a note to its screens, and **Not getting through** when notes are played and it has not. The **…** opens the Piano page.
+
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
 ## Add a feature

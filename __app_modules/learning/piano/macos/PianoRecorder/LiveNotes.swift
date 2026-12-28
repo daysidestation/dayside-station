@@ -141,6 +141,13 @@ enum LiveWay {
     static let otherSender = "Something else is already sending the piano’s notes, so this is off. Turn that off first."
 
     @Published private(set) var state = State.off
+    /// Blinks with what is played, whether or not it is sent.
+    @Published private(set) var isLit = false
+    /// Someone is in the middle of a take.
+    @Published private(set) var isPlaying = false
+    /// When a note last came from the piano, and when the station last repeated one of them to its screens.
+    private(set) var heard = Date.distantPast, repeated = Date.distantPast
+    private var blink: Task<Void, Never>?
     @Published private(set) var problem: String?
     private let defaults: UserDefaults
     private let file: URL
@@ -172,13 +179,37 @@ enum LiveWay {
         if on { start() } else { stop() }
     }
 
-    /// On again at every start of the app and every sign-in, if it was on.
+    /// Hears the recorder from here on. Nothing leaves this Mac by it.
+    func listen() {
+        guard way == nil else { return }
+        way = LiveWay.In(file: file) { [weak self] in self?.hear($0) }
+        if way == nil { Diagnostics.app.error("piano.live_unavailable") }
+    }
+
+    /// Sends again at every start of the app and every sign-in, if it was on.
     func start() {
         stop()
         guard isOn else { return }
-        way = LiveWay.In(file: file) { [weak self] in self?.pass($0) }
-        guard way != nil else { state = .unavailable; Diagnostics.app.error("piano.live_unavailable"); return }
+        guard way != nil else { state = .unavailable; return }
         connect()
+    }
+
+    private func hear(_ message: LiveMessage) {
+        isPlaying = message.data.event != "session_end"
+        if message.type != "session" { heard = .now; light() }
+        pass(message)
+    }
+
+    /// Short and always followed by dark, so that fast playing still blinks.
+    private func light() {
+        guard blink == nil else { return }
+        isLit = true
+        blink = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(90))
+            self?.isLit = false
+            try? await Task.sleep(for: .milliseconds(60))
+            self?.blink = nil
+        }
     }
 
     func stop() {
@@ -186,7 +217,6 @@ enum LiveWay {
         // Nothing stays on at a screen when this stops.
         if isOpen { settle() }
         connection?.close(); connection = nil
-        way?.close(); way = nil
         isOpen = false
         holding = []; owed = [:]
         schedule.reset()
@@ -195,7 +225,7 @@ enum LiveWay {
 
     /// The old socket may be dead without saying so.
     func wake() {
-        guard way != nil else { return }
+        guard state != .off, state != .unavailable else { return }
         schedule.reset()
         connect()
     }
@@ -239,7 +269,8 @@ enum LiveWay {
     func connectionReceived(_ source: LiveConnection, text: String) {
         struct Heard: Decodable { let topic: String?; let source: String?; let sessionId: String? }
         guard source === connection, let heard = try? JSONDecoder().decode(Heard.self, from: Data(text.utf8)),
-              heard.topic == "midi", heard.source == "piano", !own.contains(heard.sessionId ?? "") else { return }
+              heard.topic == "midi", heard.source == "piano" else { return }
+        if own.contains(heard.sessionId ?? "") { repeated = .now; return }
         turn(false)
         problem = Self.otherSender
         Diagnostics.app.error("piano.live_other_sender")
@@ -277,6 +308,21 @@ enum LiveWay {
                   let event = MidiEvent(time: 0, bytes: [(parts[0] == "note" ? 0x80 : 0xB0) | channel, number, 0]),
                   let message = LiveMessage(event, in: take, at: .now) else { continue }
             send(message)
+        }
+    }
+
+    enum Carrying: Equatable { case off, unpaired, connecting, ready, sending, lost }
+
+    /// `sending` only when the station has repeated what was just played, which is what the screens hear.
+    func carrying(at now: Date = .now) -> Carrying {
+        switch state {
+        case .off, .unavailable: return .off
+        case .unpaired: return .unpaired
+        case .connecting: return .connecting
+        case .sending:
+            guard now.timeIntervalSince(heard) < 4 else { return .ready }
+            if heard.timeIntervalSince(repeated) < 2 { return .sending }
+            return .lost
         }
     }
 

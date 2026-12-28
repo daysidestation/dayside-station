@@ -20,10 +20,12 @@ public enum Registration {
                     if session == nil { live.stop() } else { live.start() }
                 }
                 played.start()
+                live.listen()
                 _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
                     MainActor.assumeIsolated { live.wake() }
                 }
             }
+            HomeSection.contribute(id: "piano") { AnyView(PianoRow(piano: piano, live: live)) }
             AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played, live: live)) })
         }
         // The page's switch, for an installer: a folder turns recording on, `sessions` listens without

@@ -60,6 +60,12 @@ struct PianoPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            if piano.mode != nil {
+                HStack(spacing: 10) {
+                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), isLit: live.isLit)
+                    PianoSignsView(piano: piano, live: live)
+                }
+            }
             setting("Listen to the piano", piano.mode == nil ? "Keeps track of when someone plays and for how long" : PianoRecording.line(piano.status, now: .now)) {
                 if piano.isChanging { ProgressView().controlSize(.small) }
                 Button(piano.mode == nil ? "Turn On" : "Turn Off") {
