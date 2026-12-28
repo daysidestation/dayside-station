@@ -44,9 +44,12 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     storageKey: device.owner, active: true, revision: 1, roles: ['teacher'], ageClass: 'adult' };
   const browser = {...member,roles:['admin'],personId:'web',accountId:'browser',storageKey:'web'};
   const keeper = {...member,roles:['owner'],personId:'keeper',accountId:'keeper',storageKey:'keeper'};
+  // The owner of a second household on the same installation.
+  const stranger = {...keeper,householdId:'away',roles:['owner','admin'],personId:'stranger',accountId:'stranger',storageKey:'stranger'};
   let sessionActive = true;
   const session = {id:'session',authMethod:'passkey',proofAt:Date.now()};
   const phoneOwnerSession = { ...session, id: 'phone-owner' };
+  const strangerSession = { ...session, id: 'stranger' };
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const deviceProofs = createDeviceTrustModule({ ownerOf: id => id === 'phone' ? device.owner : null,
     checkDeviceToken: () => true, now: () => NOW, adapters: { keys: new MemoryKeyStore([bioKey]) }, logger });
@@ -75,7 +78,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   let configuredToken = 'legacy-token';
   let configuredOtherToken = '';
   const configService = { getDataDir: () => root, getHouseholdPath: (key, id) => join(root, id, key),
-    getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home', getDefaultHouseholdId: () => 'home',
+    getAllHouseholdIds: () => ['home', 'away'], householdExists: id => ['home', 'away'].includes(id), getDefaultHouseholdId: () => 'home',
     getHouseholdAuth: (_ref, householdId) => householdId === 'home' ? { phone: { token: configuredToken }, 'other-phone': { token: configuredOtherToken } } : null,
     getHouseholdDevices: () => ({ devices: { phone: { ...device, content_control: { provider: 'phone-inbox' } } } }) };
 
@@ -87,11 +90,13 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
       commitHouseholdAuth: (service, _, value) => { auth[service] = value; return true; } }, getProfile: () => ({ active: true }) });
   const dataService = new DataService({ configService });
   dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1,
-    homes: [{ householdId: 'home', primary: true, personIds: [member.personId, browser.personId, keeper.personId] }] });
+    homes: [{ householdId: 'home', primary: true, personIds: [member.personId, browser.personId, keeper.personId] },
+      { householdId: 'away', primary: false, personIds: [stranger.personId] }] });
   const choose = (enabled = true) => selectInstalledContracts({ enabled, configService, dataService, scopedHouseholds: ['home'] });
   expect(choose().owners).not.toContain('__capabilities/device-dispatch');
   const legacyRuntime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
   legacyRuntime.memberships.write('home', { householdId: 'home', schema: 'household-memberships/v1', revision: 1, members: [member,browser,keeper] });
+  legacyRuntime.memberships.write('away', { householdId: 'away', schema: 'household-memberships/v1', revision: 1, members: [stranger] });
   legacyRuntime.routes = { enabledFor: () => true, isCurrent: () => true };
   legacyRuntime.eligibilityConflicts = () => false;
   const registry = new ServiceCredentialRegistry({
@@ -125,7 +130,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const captureRuntime = runtime => {
     runtime.sessionStore = { resolve: ({ sid }) => {
       if (!sessionActive) return null;
-      return sid === phoneOwnerSession.id ? phoneOwnerSession : session;
+      return [phoneOwnerSession, strangerSession].find(row => row.id === sid) ?? session;
     } };
 
     const administration = createPolicyAdministration({ runtime, dataService,
@@ -135,10 +140,12 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
       const router = express.Router();
       router.use(express.json(), (req, res, next) => { req.householdId = 'home';
         if (req.headers.cookie) {
-          const caller = req.headers.cookie === 'sid=phone-owner' ? member : browser;
-          const signedIn = caller === member ? phoneOwnerSession : session;
-          const membership = runtime.directory.forAccount('home', caller.accountId);
-          req.authIdentity={householdId:'home',membership,actor:{kind:'account',id:caller.accountId},
+          const caller = { 'sid=phone-owner': member, 'sid=stranger': stranger }[req.headers.cookie] ?? browser;
+          const signedIn = caller === member ? phoneOwnerSession : caller === stranger ? strangerSession : session;
+          const { householdId } = caller;
+          req.householdId = householdId;
+          const membership = runtime.directory.forAccount(householdId, caller.accountId);
+          req.authIdentity={householdId,membership,actor:{kind:'account',id:caller.accountId},
             session: signedIn,
             evidence:[{kind:'session',ref:signedIn.id,expiresAt:Date.now()+60000}]};
           req.roles=membership.roles;
@@ -782,10 +789,59 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const lessonDisk = structuredClone(h.disk);
   await post('admin', { op: 'remove', uid: '04fb0011', requestId: 'req-lesson-remove', lockState: 'unlocked' }).expect(403);
   await post('admin', { ...lessonMap, requestId: 'req-lesson-other' }, otherIssue.credential, 'other-phone').expect(403);
-  // Another household cannot be changed from here.
-  await send('/preview?household=elsewhere', { candidate: { householdId: 'elsewhere', kind: 'revoke', assignmentId: 'lesson-phone' },
-    revision: runtime.policies.read('home').revision }).expect(res => expect([400, 403, 404]).toContain(res.status));
   expect(h.disk).toEqual(lessonDisk);
+  // The grant survives a restart, which reads everything from the saved files.
+  const restart = async () => {
+    const next = createAccessFoundation({ configService, dataService, contractRegistry: choose(false) });
+    next.routes = runtime.routes;
+    next.eligibilityConflicts = () => false;
+    const mounted = await captureRuntime(next);
+    next.installContracts(observedWithSpa(mounted));
+    return express().use(mounted.result);
+  };
+  const restarted = await restart(), again = phonePost(restarted, issue.credential);
+  await again({ ...lessonMap, uid: '04fb0022', requestId: 'req-lesson-restart' }).expect(200);
+  await again({ op: 'remove', uid: '04fb0022', requestId: 'req-lesson-restart-remove', lockState: 'unlocked' }).expect(403);
+  // The other household's owner has the same rights at home, and none here.
+  const strangers = runtime.policies.read('away');
+  runtime.policies.activate('away', strangers.revision, { ...strangers,
+    grants: ['admin.enter', 'grants.change', 'explorer.view', 'explorer.simulate',
+      'nfc.household.read', 'nfc.household.map', 'nfc.household.remove'].map(action => ({
+      id: 'stranger.' + action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'owner' } })) });
+  const beforeStranger = structuredClone(h.disk), homePolicy = runtime.policies.read('home');
+  // At home they really do hold the right they are about to be refused here.
+  const inHousehold = (person, householdId) => runtime.accessService.authorize({ householdId, surface: 'browser',
+    actor: { kind: 'account', id: person.accountId }, membership: runtime.directory.forAccount(person.householdId, person.accountId),
+    session: strangerSession, evidence: [{ kind: 'session', ref: strangerSession.id, expiresAt: Date.now() + 60000 }] },
+  'nfc.household.map', { type: 'household', id: householdId, householdId });
+  expect(await inHousehold(stranger, 'away')).toMatchObject({ effect: 'allow' });
+  expect(await inHousehold(stranger, 'home')).toMatchObject({ effect: 'deny' });
+  for (const server of [app, restarted]) {
+    const asStranger = (method, url, payload) => request(server)[method]('/api/v1/admin' + url).set('Cookie', 'sid=stranger').send(payload);
+    // Enforcement refuses at the router, which serves one household. Without it,
+    // administration answers for the stranger's own household only.
+    const inspected = await asStranger('get', '/access').expect(enforce ? 403 : 200);
+    for (const secret of ['lesson-phone', 'teacher', member.personId, 'other-phone']) expect(inspected.text).not.toContain(secret);
+    await asStranger('post', '/access/effective', { subject: { kind: 'person', id: member.personId }, action: 'nfc.tags.map',
+      resource: { type: 'device', id: 'phone', householdId: 'home' }, revision: homePolicy.revision }).expect(403);
+    await asStranger('post', '/api-explorer/explain', { operationId: 'nfc.admin', variant: 'map', params: { deviceId: 'phone' } }).expect(404);
+    const ownRole = { candidate: { householdId: 'away', kind: 'saveRole', role: { id: 'helper', name: 'Helper', direct: ['nfc.tags.read'], parents: [], selectors: [] } },
+      revision: runtime.policies.read('away').revision };
+    await asStranger('post', '/access/preview', ownRole).expect(enforce ? 403 : 200);
+    // Their own current revision, so only the household can be the reason.
+    await asStranger('post', '/access/preview', { candidate: { householdId: 'home', kind: 'revoke', assignmentId: 'lesson-phone' },
+      revision: runtime.policies.read('away').revision }).expect(403);
+    const listed = await asStranger('post', '/household/nfc', { op: 'read', uid: '04fb0011' });
+    expect([listed.status, listed.text.includes('Synthetic')]).toEqual([403, false]);
+    for (const command of [{ op: 'map', contentId: 'plex:2' }, { op: 'remove' }]) await asStranger('post', '/household/nfc',
+      { ...command, uid: '04fb0011', revision: h.repo.revisionFor('04fb0011') }).expect(403);
+  }
+  expect(h.disk).toEqual(beforeStranger);
+  expect(runtime.policies.read('home')).toEqual(homePolicy);
+  // Nor can this household change the other one.
+  await send('/preview?household=away', { candidate: { householdId: 'away', kind: 'revoke', assignmentId: 'lesson-phone' },
+    revision: runtime.policies.read('home').revision }).expect(403);
+  expect(h.disk).toEqual(beforeStranger);
   await publish({ kind: 'revoke', assignmentId: 'lesson-phone' });
   const revoked = (await reviewPhoneOwner('map').expect(200)).body;
   expect(revoked).toMatchObject({ effect: 'deny', policyRevision: runtime.policies.read('home').revision });
@@ -795,7 +851,8 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   liveDecisions.length = 0;
   await post('admin', { ...lessonMap, requestId: 'req-lesson-again' }).expect(403);
   expect(liveDecisions.map(verdict)).toContainEqual(expect.objectContaining({ effect: 'deny', policyRevision: revoked.policyRevision }));
-  expect(h.disk).toEqual(lessonDisk);
+  await phonePost(await restart(), issue.credential)({ ...lessonMap, requestId: 'req-lesson-revoked-restart' }).expect(403);
+  expect(h.disk).toEqual(beforeStranger);
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key', expectedVersion: 1 });
   await post('admin', body).expect(403);
   await post('taps', tap).expect(403);

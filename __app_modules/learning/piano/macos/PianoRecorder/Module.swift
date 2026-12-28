@@ -1,6 +1,7 @@
 import DesktopCore
 import DesktopShell
 import Foundation
+import SwiftUI
 
 /// Records the piano. The recorder is this same program started with `--piano-recorder <folder>`, so it runs whether
 /// or not the menu bar app does.
@@ -8,9 +9,22 @@ public enum Registration {
     struct Refused: LocalizedError { let errorDescription: String? }
 
     @MainActor public static func install() {
+        if let bundleID = Bundle.main.bundleIdentifier, let program = Bundle.main.executableURL {
+            let piano = PianoRecording(job: RecorderJob(bundleID: bundleID, program: program), state: state(bundleID))
+            AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano)) })
+        }
+        // The page's switch, for an installer: a folder turns recording on, `off` turns it off.
+        InstallerCommand.contribute("--piano-recording") { arguments, _, bundleID in
+            guard let program = Bundle.main.executableURL, let to = arguments.first, to == "off" || to.hasPrefix("/") else {
+                throw Refused(errorDescription: "Name the folder for recordings, or off.")
+            }
+            let job = RecorderJob(bundleID: bundleID, program: program)
+            if to == "off" { try job.turnOff() } else { try job.turnOn(URL(filePath: to)) }
+            return to == "off" ? "off" : "on"
+        }
         InstallerCommand.contribute("--piano-recorder") { arguments, _, bundleID in
             guard let folder = arguments.first, folder.hasPrefix("/") else { throw Refused(errorDescription: "Name the folder for recordings.") }
-            let state = URL.applicationSupportDirectory.appending(path: bundleID).appending(path: "piano")
+            let state = state(bundleID)
             try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             // Two recorders would save everything twice. The lock goes when the program ends, however it ends.
             let lock = Darwin.open(state.appending(path: "lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
@@ -22,6 +36,10 @@ public enum Registration {
             recorder.stop()
             return "stopped"
         }
+    }
+
+    private static func state(_ bundleID: String) -> URL {
+        URL.applicationSupportDirectory.appending(path: bundleID).appending(path: "piano")
     }
 
     /// Until macOS or a person asks the program to end.

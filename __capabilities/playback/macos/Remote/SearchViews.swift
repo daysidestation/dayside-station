@@ -7,12 +7,17 @@ struct MediaSearchView: View {
     @ObservedObject var house: HouseholdScreens
     /// How many results fit where this is shown.
     let limit: Int
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Search movies, shows and music", text: $search.text).textFieldStyle(.plain)
+                TextField("Search movies, shows and music", text: $search.text).textFieldStyle(.plain).focused($isTyping)
+                    // Opening the panel puts the cursor here, unless another field has it.
+                    .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
+                        if !(NSApp.keyWindow?.firstResponder is NSTextView) { isTyping = true }
+                    }
                 if !search.text.isEmpty {
                     Button { search.text = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear search").help("Clear search")

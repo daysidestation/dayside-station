@@ -84,6 +84,25 @@ it('rejects unknown operations even without CI', async () => {
 });
 
 
+it('does not run a generated stub before somebody has decided its access', async () => {
+  const catalog = new ActionCatalog();
+  const stub = { surfaceId: 'http.fixture', channel: 'http', operation: 'POST /fixture', variant: '', action: null,
+    access: 'unresolved', reason: 'pending review', operationId: 'fixture.stub', http: { responses: { 200: { description: 'OK' } } } };
+  const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/device-dispatch', permissions: [], operations: [stub] }],
+    rows: [{ ...stub, observed: true }], resolvers: {} });
+  expect(compiled.issues.length).toBeGreaterThan(0);
+  const invoke = vi.fn(), accessService = { runAuthorized: vi.fn(async (_request, effect) => effect()) };
+  const ctx = { actor: { kind: 'service', id: 'fixture' }, householdId: 'home', surface: 'service' };
+  // As the catalog knows it, and with the stub itself handed to the dispatcher.
+  const { surfaceId, channel, operation, variant } = stub;
+  for (const key of [{ surfaceId, channel, operation, variant }, stub]) {
+    const refusal = await dispatchContract({ key, ctx, input: {}, catalog, accessService, invoke }).then(() => null, error => error);
+    expect(refusal?.accessDecision).toMatchObject({ effect: 'deny' });
+  }
+  expect(invoke).not.toHaveBeenCalled();
+  expect(accessService.runAuthorized).not.toHaveBeenCalled();
+});
+
 it('dispatches actual mounted variants once against the compiled action and refuses an unknown selector', async () => {
   const catalog = new ActionCatalog();
   const actor = { kind: 'service', id: 'fixture' };

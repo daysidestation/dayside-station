@@ -8,6 +8,7 @@ enum PianoChecks {
     @MainActor static func run() async throws {
         checkTakes()
         try checkStore()
+        try checkJob()
         try await checkRecorder()
         try await checkRenderer()
     }
@@ -136,7 +137,7 @@ enum PianoChecks {
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             return file
         }
-        let synth = try tool("synth", "cp \"$1\" \"$4\""), broken = try tool("broken", "exit 1")
+        let synth = try tool("synth", "cp \"$1\" \"$4\""), broken = try tool("broken", "touch \"$(dirname \"$0\")/tried\"; exit 1")
         let encoder = try tool("encoder", "while [ $# -gt 1 ]; do [ \"$1\" = -i ] && in=\"$2\"; shift; done; cp \"$in\" \"$1\"")
         let take = folder.appending(path: "one.mid"), had = folder.appending(path: "two.mid"), kept = folder.appending(path: "two.mp3")
         try Data("take".utf8).write(to: take)
@@ -146,17 +147,44 @@ enum PianoChecks {
             renderer.stop()
             return (try? JSONDecoder().decode([String].self, from: Data(contentsOf: state.appending(path: "to-render.json"))))?.count ?? -1
         }
-        func settle(_ renderer: TakeRenderer) async throws { try await Task.sleep(for: .milliseconds(700)) }
+        func wait(_ done: () -> Bool) async throws {
+            for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        let tried = place.appending(path: "tried")
         let failing = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: broken) }) { _ in }
         failing.add(take)
-        try await settle(failing)
+        try await wait { FileManager.default.fileExists(atPath: tried.path) }
         precondition(left(failing) == 1 && (try? FileManager.default.contentsOfDirectory(atPath: folder.path).count) == 3, "A failure leaves nothing behind")
         let working = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
         working.again()
         working.add(had)
-        try await settle(working)
+        try await wait { (try? String(contentsOf: state.appending(path: "to-render.json"), encoding: .utf8)) == "[]" }
         precondition(left(working) == 0, "The next start makes what is missing")
         let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
         precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
+    }
+
+    /// With a stand-in for launchctl, in a folder of its own.
+    @MainActor static func checkJob() throws {
+        let place = scratch()
+        defer { try? FileManager.default.removeItem(at: place) }
+        var asked: [String] = [], busy = 1
+        let job = RecorderJob(bundleID: "test.app", program: URL(filePath: "/Apps/Test"), agents: place) { arguments in
+            asked.append(arguments[0])
+            if arguments[0] == "bootstrap", busy > 0 { busy -= 1; return 5 }
+            return 0
+        }
+        precondition(job.folder == nil)
+        try job.turnOn(URL(filePath: "/Music/Sessions"))
+        precondition(job.folder?.path == "/Music/Sessions" && asked == ["bootout", "bootstrap", "bootstrap"], "One that is still ending is waited for")
+        try job.turnOff()
+        try job.turnOff()
+        precondition(job.folder == nil && asked.last == "bootout")
+        var status = Recorder.Status()
+        status.state = .listening
+        status.input = "Piano"
+        status.written = day
+        precondition(PianoRecording.line(status, now: day.addingTimeInterval(10)) == "Listening to Piano")
+        precondition(PianoRecording.line(status, now: day.addingTimeInterval(21)) == "The recorder is not running.")
     }
 }
