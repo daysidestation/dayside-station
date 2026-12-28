@@ -84,9 +84,35 @@ it('keeps the saved member and their screen available when the optional switcher
   expect(localStorage.getItem('life.username')).toBe('bob');
 
   await act(async () => resolveRosterRetry({ users: [member, { username: 'amy', displayName: 'Amy' }] }));
-  const switcher = await screen.findByRole('textbox', { name: 'Switch household member' });
-  expect(switcher).toHaveValue('Bob');
+  const switcher = await screen.findByRole('button', { name: 'Switch household member' });
+  expect(switcher).toHaveTextContent('Bob');
   expect(identityReads).toBe(1);
   expect(contentReads).toBe(1);
   expect(rosterReads).toBe(2);
+});
+
+it('clears the previous member during a switch and waits for the resolved identity', async () => {
+  localStorage.setItem('life.username', 'bob');
+  let resolveSam;
+  DaysideAPI.mockImplementation(async path => {
+    if (path === 'api/v1/life/users') return { users: [
+      { username: 'bob', displayName: 'Bob' }, { username: 'sam', displayName: 'Sam' },
+    ] };
+    if (path === 'api/v1/life/user?username=bob') return { username: 'bob', displayName: 'Bob' };
+    if (path === 'api/v1/life/user?username=sam') return new Promise(resolve => { resolveSam = resolve; });
+    return { beliefs: [{ id: 'b', if: path.endsWith('bob') ? 'Bob' : 'Sam', then: 'Outcome' }] };
+  });
+  render(<MemoryRouter initialEntries={['/life/plan/beliefs']}><Routes>
+    <Route path="/life/*" element={<LifeApp />} />
+  </Routes></MemoryRouter>);
+  expect(await screen.findByText('If Bob')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Switch household member' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sam' }));
+  await waitFor(() => expect(resolveSam).toBeTypeOf('function'));
+  expect(localStorage.getItem('life.username')).toBe('sam');
+  expect(screen.queryByText('If Bob')).toBeNull();
+  await act(async () => resolveSam({ username: 'sam', displayName: 'Samuel' }));
+  expect(await screen.findByText('If Sam')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Switch household member' })).toHaveTextContent('Samuel');
 });

@@ -1,11 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Select } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { Routes, Route, Link, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
-import { AppThemeProvider, AppChrome, Button, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
+import { AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { ErrorState } from './components/ErrorState.jsx';
@@ -160,24 +159,18 @@ function LifeAppShell() {
     focusLifePage();
     return retryRoster();
   }, [focusLifePage, retryRoster]);
-  const memberAction = lifeUsers.length > 1 ? (
-    <Select
-      size="xs"
-      w={150}
-      aria-label="Switch household member"
-      allowDeselect={false}
-      data={lifeUsers.map((u) => ({ value: u.username, label: u.displayName }))}
-      value={lifeUser?.username || null}
-      onChange={(val) => { if (val) setUsername(val); }}
-    />
-  ) : (rosterError || rosterRetrying) ? (
-    <Button density="compact" variant="secondary" busy={rosterLoading || rosterRetrying} onClick={retryRosterFromHeader}>
-      Retry household members
-    </Button>
-  ) : null;
-  const headerActions = memberAction ? [(
-    <div key="member-action">{memberAction}</div>
-  )] : undefined;
+  const account = {
+    currentId: owner,
+    currentName: lifeUser?.displayName,
+    members: lifeUsers.map(({ username, displayName }) => ({ id: username, name: displayName })),
+    requestSwitch: async id => {
+      if (!lifeUsers.some(member => member.username === id)) return false;
+      setUsername(id);
+      return true;
+    },
+    retry: rosterError || rosterRetrying ? retryRosterFromHeader : undefined,
+    retrying: rosterLoading || rosterRetrying,
+  };
 
   return (
     <LifePlanSubmissionProvider>
@@ -187,7 +180,7 @@ function LifeAppShell() {
         mainRef={mainRef}
         tabs={tabs}
         activeTab={activeTab}
-        headerActions={headerActions}
+        account={account}
         notices={<Notifications
           withinPortal={false}
           position="top-right"

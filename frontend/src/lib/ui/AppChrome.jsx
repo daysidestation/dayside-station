@@ -1,3 +1,4 @@
+import { ChromeAccount } from './chrome/ChromeAccount.jsx';
 import { AppNavigation } from './chrome/AppNavigation.jsx';
 import { AppFrame } from './AppFrame.jsx';
 export function DaysideWordmark({ app, className = '' }) {
@@ -10,9 +11,9 @@ export function DaysideWordmark({ app, className = '' }) {
 
 export function AppChrome({
   app, width = 'standard', tabs = [], navigation = tabs.length ? 'tabs' : 'none',
-  mobileNavigation = 'bottom', brand, title, activeTab, onTabChange, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
+  mobileNavigation = 'bottom', brand, title, activeTab, onTabChange, account, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
-  if (actions.length > 3) {
+  if (actions.length + Number(!!account) > 3) {
     throw new Error('AppChrome allows at most 3 header actions — quiet chrome is the contract');
   }
   return (
@@ -23,7 +24,7 @@ export function AppChrome({
       header={<>
         {app ? title != null && <DaysideWordmark app={app} /> : brand}
         <h1 className="ds-chrome__title">{title ?? (app && <DaysideWordmark app={app} />)}</h1>
-        {actions.length ? <div className="ds-chrome__actions">{actions}</div> : null}
+        {actions.length || account ? <div className="ds-chrome__actions">{actions}{account && <ChromeAccount account={account} />}</div> : null}
       </>}
       navigation={(!app || navigation !== 'none') && tabs.length > 0 && <AppNavigation tabs={tabs} activeTab={activeTab} onTabChange={onTabChange} />}
       context={sidebarRef && <div ref={sidebarRef} className="ds-chrome__context" hidden={!sidebarActive} />}
