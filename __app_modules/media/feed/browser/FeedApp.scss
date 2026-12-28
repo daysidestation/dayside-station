@@ -64,6 +64,7 @@
 
 .feed-tabs {
   --feed-tabs-gutter: 1rem;
+  min-height: 56px;
   position: relative;
   display: flex;
   flex: none;

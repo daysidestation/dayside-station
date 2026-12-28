@@ -113,10 +113,20 @@ async function customFrame(app, width) {
     return await page.evaluate(async () => {
       await document.fonts.ready;
       const logo = document.querySelector('.ds-wordmark img').getBoundingClientRect();
+      const health = document.querySelector('.health-shell');
+      const healthRow = health?.querySelector(innerWidth >= 900 ? '.ds-chrome__title' : '.ds-chrome__header');
+      const feed = document.querySelector('.feed-tabs');
+      const regularHeight = feed?.getBoundingClientRect().height;
+      feed?.classList.add('feed-tabs--compact');
+      const compactHeight = feed?.getBoundingClientRect().height;
+      feed?.classList.remove('feed-tabs--compact');
       const action = document.querySelector('button').getBoundingClientRect();
       return {
         left: Math.round(logo.left),
         top: logo.top,
+        healthHeight: healthRow?.getBoundingClientRect().height,
+        regularHeight,
+        compactHeight,
         rightInset: Math.round(innerWidth - action.right),
         overflow: document.documentElement.scrollWidth - innerWidth,
         mounts: window.mounts,
@@ -128,9 +138,19 @@ async function customFrame(app, width) {
 }
 
 it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => {
-  expect(await customFrame(app,1920)).toMatchObject({left:280,rightInset:280,overflow:0,mounts:1})
-  expect((await customFrame(app,1920)).top).toBeLessThan(56)
-  expect(await customFrame(app,320)).toMatchObject({overflow:0,left:16,rightInset:16})
+  const desktop = await customFrame(app,1920)
+  expect(desktop).toMatchObject({left:280,rightInset:280,overflow:0,mounts:1})
+  expect(desktop.top).toBeLessThan(56)
+  if (app === 'Feed') {
+    expect(desktop.regularHeight).toBeGreaterThanOrEqual(56)
+    expect(desktop.compactHeight).toBeGreaterThanOrEqual(56)
+  }
+  const mobile = await customFrame(app,320)
+  expect(mobile).toMatchObject({overflow:0,left:16,rightInset:16})
+  if (app === 'Health') {
+    expect(desktop.healthHeight).toBeGreaterThanOrEqual(56)
+    expect(mobile.healthHeight).toBeGreaterThanOrEqual(56)
+  }
   for (const width of [768, 1200]) {
     expect(await customFrame(app,width)).toMatchObject({left:24,rightInset:24,overflow:0,mounts:1})
   }

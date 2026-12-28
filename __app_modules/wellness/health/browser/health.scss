@@ -589,7 +589,7 @@
       min(100%, calc(#{health.$reading-width} + 2 * var(--ds-space-lg))) 100% no-repeat var(--health-margin);
   }
   .ds-chrome__header, .ds-chrome__nav { background: var(--health-header); }
-  .ds-chrome__header { padding-inline: var(--ds-header-inset); }
+  .ds-chrome__header { min-height: 56px; padding-inline: var(--ds-header-inset); }
   .ds-chrome__nav {
     flex-direction: row; justify-content: space-around;
     gap: 0; padding: 0;
@@ -616,6 +616,7 @@
     .ds-chrome__actions { grid-area: actions; align-items: center; justify-content: flex-end; padding-right: var(--ds-header-container-inset); }
     .ds-chrome__nav { padding: 0.35rem; border-top: 0; }
     .ds-chrome__title, .ds-chrome__actions, .ds-chrome__nav {
+      min-height: 56px;
       background: var(--health-header); border-bottom: 1px solid var(--health-seam);
     }
     .ds-chrome__tab--active { background: var(--ds-surface-alt); }
