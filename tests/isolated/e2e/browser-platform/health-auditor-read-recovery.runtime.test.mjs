@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const cleanup = '/api/v1/health/nutrition/cleanup';
 const journal = cleanup + '/journal';
@@ -50,7 +51,7 @@ async function mountWithFailedRead(page, endpoint, { path = '/health/auditor', r
       pending = route;
       return;
     }
-    const payload = await (responses[key] ?? defaults[key] ?? { enabled: false });
+    const payload = await (responses[key] ?? defaults[key] ?? shellAnswer(pathname));
     return route.fulfill({ json: payload });
   });
   await page.goto(path);

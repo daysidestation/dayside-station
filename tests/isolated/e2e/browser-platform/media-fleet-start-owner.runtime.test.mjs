@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -25,7 +26,7 @@ test('Media Fleet retires start-status reads on reconnect and Back while local a
   page.on('requestfailed', request => aborted.push(request));
   await page.route('**/api/**', route => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) {
       return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', fleet: true } } } });
     }

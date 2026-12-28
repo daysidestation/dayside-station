@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 import { signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
@@ -23,7 +24,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
       const request = route.request();
       const { pathname, searchParams } = new URL(request.url());
       const send = json => route.fulfill({ json });
-      if (pathname.endsWith('/supervision/bootstrap')) return send({ enabled: false });
+      if (isShellRead(pathname)) return send(shellAnswer(pathname));
       if (pathname.endsWith('/workspace')) return send({ preferencesStored: true, preferences: { theme } });
       if (pathname.endsWith('/reader/feeds')) return send([{ id: lead.feedId, title: lead.feedTitle }]);
       if (pathname.endsWith('/reader/stream')) return send({ items: [{ ...lead, content: '<p>Source copy</p>' }], exhausted: true });

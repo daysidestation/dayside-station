@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedToken as token } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -39,7 +40,7 @@ test('Feed keeps focus in Headlines while retrying an unavailable edition', asyn
       retryRead = route;
       return;
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/feed/headlines/local?view=briefing');
@@ -67,7 +68,7 @@ test('Feed Briefing shows its empty state after archiving the last visible story
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/workspace')) return route.fulfill({ json: { preferencesStored: true } });
     if (pathname.endsWith('/items/state/summary')) return route.fulfill({ json: { readerUnread: 1, pendingSync: 0 } });
     if (pathname.endsWith('/items/state')) {
@@ -103,7 +104,7 @@ test('Feed keeps an acknowledged headline read when an earlier save fails', asyn
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/workspace')) return route.fulfill({ json: { preferencesStored: true } });
     if (pathname.endsWith('/items/state/summary')) return route.fulfill({ json: { readerUnread: 1, pendingSync: 0 } });
     if (pathname.endsWith('/items/state')) {
@@ -144,7 +145,7 @@ test('Feed links to the first configured edition and keeps a usable default when
         ? route.fulfill({ json: [{ id: 'local', label: 'Local news' }, { id: 'world', label: 'World' }] })
         : route.fulfill({ status: 404, json: { error: 'unavailable' } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto('/feed/search');
   const headlines = page.getByRole('link', { name: 'Headlines' });
@@ -167,7 +168,7 @@ test('Feed entry redirects replace their history entries and share the main regi
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/headlines/pages')) return route.fulfill({ json: [{ id: 'mainstream', label: 'Mainstream' }] });
     if (pathname.endsWith('/scroll/sessions')) return route.fulfill({ json: { items: [], hasMore: false } });
     return route.fulfill({ json: {} });
@@ -250,7 +251,7 @@ for (const refresh of [
         const title = local ? (harvested ? 'Updated local headline' : 'Local headline') : 'World headline';
         return route.fulfill({ json: editionResponse(edition, title) });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto('/feed/headlines/local');
@@ -325,7 +326,7 @@ test('Feed opens headlines while badge counts load and keeps counts from the lat
   await page.route('**/api/**', async route => {
     const req = route.request();
     const { pathname } = new URL(req.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/workspace')) return route.fulfill({ json: { preferencesStored: true } });
     if (pathname.endsWith('/items/state/summary')) {
       reads.push(pathname);
@@ -394,7 +395,7 @@ test('Feed reads headline editions and Reader subscriptions for the replacement 
       return route.fulfill({ json: { preferencesStored: true } });
     }
     if (pathname.endsWith('/reader/stream')) return route.fulfill({ json: { items: [], exhausted: true } });
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await context.route('**/edition-test-tab', route => route.fulfill({ contentType: 'text/html', body: '<title>Account switch</title>' }));

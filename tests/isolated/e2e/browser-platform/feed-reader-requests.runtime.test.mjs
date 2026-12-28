@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     const json = path.endsWith('/reader/feeds') ? []
-      : path.endsWith('/supervision/bootstrap') ? { enabled: false } : {};
+      : shellAnswer(path);
     return route.fulfill({ json });
   });
 });
@@ -261,7 +262,7 @@ test('two Readers replay one queued item change and reconcile both open inboxes'
           ? { items: [{ ...article('story', 'Shared item'), state: { isRead: !saved, isSaved: saved } }], exhausted: true }
           : { items: [article('intro', 'First page item')], continuation: 'next' } });
       }
-      const json = path.endsWith('/supervision/bootstrap') ? { enabled: false } : path.endsWith('/reader/feeds') ? [] : path.endsWith('/state/summary') ? { pendingSync: 0, saved: Number(saved) } : {};
+      const json = isShellRead(path) ? shellAnswer(path) : path.endsWith('/reader/feeds') ? [] : path.endsWith('/state/summary') ? { pendingSync: 0, saved: Number(saved) } : {};
       return route.fulfill({ json });
     });
     await reader.goto('/feed/reader?view=all');

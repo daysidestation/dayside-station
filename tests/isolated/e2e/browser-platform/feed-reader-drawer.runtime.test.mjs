@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -9,7 +10,7 @@ test.beforeEach(async ({ page }) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/reader/feeds')) return route.fulfill({ json: [{ id: 'fixture', title: 'Fixture Feed' }] });
     if (path.endsWith('/reader/stream')) return route.fulfill({ json: { items: [], continuation: null } });
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     return route.fulfill({ json: {} });
   });
 });

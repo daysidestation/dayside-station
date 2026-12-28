@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createAdminContentRouter } from '../../../../__capabilities/content-catalog/server/api/admin/content.mjs';
 import { ListConfigCodec } from '../../../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs';
 import { ListManagementService } from '../../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -45,7 +46,7 @@ test('Admin list commands use confirmed positions through search, split, reorder
     const incoming = route.request();
     const { pathname, search } = new URL(incoming.url());
     if (pathname !== path && !pathname.startsWith(`${path}/`)) {
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     const method = incoming.method();
     const body = method === 'GET' ? null : incoming.postDataJSON();
@@ -138,7 +139,7 @@ test('Admin list deletion Undo restores schedule fields through the list service
     const incoming = route.request();
     const { pathname, search } = new URL(incoming.url());
     if (pathname !== path && !pathname.startsWith(`${path}/`)) {
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     const method = incoming.method();
     const body = method === 'GET' ? null : incoming.postDataJSON();
@@ -183,7 +184,7 @@ test('Admin list editor retries a moved item by UID after its field update fails
     const incoming = route.request();
     const { pathname, search } = new URL(incoming.url());
     if (pathname !== path && !pathname.startsWith(`${path}/`)) {
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     const method = incoming.method();
     const body = method === 'GET' ? null : incoming.postDataJSON();
@@ -246,7 +247,7 @@ test('Admin Menu editor keeps the newest snapshot across overlapping item saves'
       writes.push([index, label]);
       return route.fulfill({ json: {} });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto(menuRoute);
@@ -278,7 +279,7 @@ test('Admin Program editor retires its pending detail read when leaving', async 
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === path && route.request().method() === 'GET') { held = route; return; }
     if (pathname === `/api/v1${root}/menus`) return route.fulfill({ json: { lists: [{ name: 'fixture-menu' }] } });
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.goto(programRoute);
   await expect.poll(() => Boolean(held)).toBe(true);
@@ -330,7 +331,7 @@ for (const draft of [null, 'row label', 'section title']) {
         Object.assign(saved.sections[0], payload);
         return route.fulfill({ json: { ok: true } });
       }
-      return route.fulfill({ json: url.pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(url.pathname) });
     });
     await page.goto(menuRoute);
     const add = page.getByRole('button', { name: 'Add Section' });

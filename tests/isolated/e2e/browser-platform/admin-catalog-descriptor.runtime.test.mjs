@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -28,7 +29,7 @@ async function openFolder(page, serveDescriptor) {
         sections: [{ title: 'Tonight', items: [{ uid: 'sample', label: 'Fixture row', action: 'Play', input: 'plex:foo' }] }],
       } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.goto(folder);
   await expect(page.getByRole('button', { name: 'Actions for Fixture row' })).toBeVisible();

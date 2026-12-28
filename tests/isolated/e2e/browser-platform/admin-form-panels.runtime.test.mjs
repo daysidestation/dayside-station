@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
-import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -35,7 +35,7 @@ async function expectPanelSurface(card) {
 async function expectTitledPanel(page, name) {
   const heading = page.getByRole('heading', { name, exact: true });
   await expect(heading).toHaveCSS('font-size', '13px');
-  await expect(heading).toHaveCSS('font-family', /JetBrains Mono/);
+  await expect(heading).toHaveCSS('font-family', /Roboto Condensed/);
   await expect(heading.locator('..')).toHaveCSS('margin-bottom', '16px');
   await expectPanelSurface(heading.locator('xpath=ancestor::section[1]'));
 }
@@ -292,14 +292,14 @@ test('an Admin Party Games preview refreshes its active projection from the shar
   await page.route('**/api/v1/admin/content/lists/menus/party-game-fixture', route => route.fulfill({
     json: {
       name: 'party-game-fixture',
-      sections: [{ title: 'Games', items: [{ uid: 'dice-preview', label: 'Dice preview', action: 'Open', input: 'app:party-games/dice:fixture?autostart=true&participants=alice' }] }],
+      sections: [{ title: 'Games', items: [{ uid: 'dice-preview', label: 'Dice preview', action: 'Open', input: 'app:party-games/dice:fixture' }] }],
     },
   }));
   await page.route('**/api/v1/gaming/environments/party-games/profile', route => route.fulfill({
     json: { household_members: [{ id: 'alice', name: 'Alice' }], team_presets: [] },
   }));
   await page.route('**/api/v1/gaming/environments/party-games/catalog', route => route.fulfill({
-    json: { entries: [{ content_id: 'dice:fixture', definition_id: 'dice:fixture', experience_id: 'polyhedral-dice', presenter_id: 'polyhedral-dice', setup: 'individuals', setup_profile: { kind: 'individuals' }, launch: { autostart: true, participants: ['alice'] }, valid: true }] },
+    json: { entries: [{ content_id: 'dice:fixture', definition_id: 'dice:fixture', experience_id: 'polyhedral-dice', presenter_id: 'polyhedral-dice', setup: 'individuals', setup_profile: { kind: 'individuals' }, valid: true }] },
   }));
   const stateForRead = (read) => ({
     header: { session_id: 'game:fixture', revision: read, experience: { id: 'polyhedral-dice' }, seats: [{ id: 'alice', name: 'Alice' }] },
@@ -331,6 +331,9 @@ test('an Admin Party Games preview refreshes its active projection from the shar
   await page.getByTitle('Preview app', { exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Dice preview' });
   await expect(dialog).toBeVisible();
+  // Players are picked in the lobby.
+  await dialog.getByRole('button', { name: 'Alice' }).click();
+  await dialog.getByRole('button', { name: 'Start with 1 player' }).click();
   await expect(dialog.getByRole('status')).toContainText('7');
   expect(reads).toBeGreaterThanOrEqual(2);
   expect(gamingSocket).toBeTruthy();
@@ -716,6 +719,8 @@ test('Admin Gratitude preview retries bootstrap reads and retires them when clos
   const dialog = page.getByRole('dialog', { name: 'Gratitude retry fixture' });
   await expect.poll(() => bootstrapReads).toBe(1);
   await expect(dialog.getByRole('alert')).toContainText('valid roster');
+  // What went wrong in full is folded away in front of Retry.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('button', { name: 'Retry' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -805,5 +810,6 @@ test('Admin list parameter lookup keeps the latest app, retries its read, and co
     method: 'POST',
     body: expect.objectContaining({ input: 'app:family-selector/alice' }),
   }]);
-  await expect.poll(() => familyReads).toBe(3);
+  // The new card reads the names once more, to show the person and not the id.
+  await expect.poll(() => familyReads).toBe(4);
 });

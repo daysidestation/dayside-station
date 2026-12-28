@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -13,7 +14,7 @@ for (const width of [390, 1440]) {
     await page.route('**/fixture-audio.wav', route => route.fulfill({ contentType: 'audio/wav', body: audio }));
     await page.route('**/api/**', route => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname);
-      if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
       if (path.endsWith('/play/plex:42')) return route.fulfill({
         json: {
           id: 'plex:42', contentId: 'plex:42', title: 'Rename playback fixture',

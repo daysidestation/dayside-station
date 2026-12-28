@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -46,7 +47,7 @@ async function installReads(page, key, { unenrolled, warm = false } = {}) {
       const json = resource === 'triage' && unenrolled ? { enrolled: false } : reads[resource];
       return route.fulfill({ json });
     }
-    const json = pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+    const json = isShellRead(pathname) ? shellAnswer(pathname)
       : pathname.endsWith('/life/users') ? { users: [person] }
       : pathname.endsWith('/life/user') ? person : {};
     return route.fulfill({ json });

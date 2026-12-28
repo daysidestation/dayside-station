@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -9,7 +10,7 @@ test('Media Browse keeps focus within the results during a first-page retry', as
   const release = Promise.withResolvers();
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname !== '/api/v1/list/plex/fixture/expand') return route.fulfill({ json: {} });
     reads.push(searchParams.get('skip'));
     if (reads.length === 1) return route.fulfill({ status: 503, json: { error: 'Unavailable' } });
@@ -49,7 +50,7 @@ test('Media Browse keeps loaded titles and retries the failed offset once', asyn
   }));
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname !== '/api/v1/list/plex/fixture/expand') return route.fulfill({ json: {} });
     const skip = searchParams.get('skip');
     reads.push(skip);

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { startSseServer, streamItem } from '../../../live/flow/media/lib/sseServer.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/reader/feeds')) return route.fulfill({ json: [] });
     if (path.endsWith('/reader/stream')) return route.fulfill({ json: { items: [], continuation: null } });
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 });
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -32,7 +33,7 @@ async function interceptHealth(page, handleRead) {
     const url = new URL(route.request().url());
     const resource = progressRead(url);
     if (resource !== null) return handleRead(route, resource, url);
-    const json = url.pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+    const json = isShellRead(url.pathname) ? shellAnswer(url.pathname)
       : url.pathname.endsWith('/health/context') ? { userId: 'alice' } : {};
     return route.fulfill({ json });
   });

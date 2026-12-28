@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', hasTouch: true });
 
@@ -21,7 +22,7 @@ test('Home camera departure does not stop a stream still used by another tab', a
     await page.routeWebSocket('**/*', () => {});
     await page.route('**/api/**', async route => {
       const { pathname } = new URL(route.request().url());
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname === '/api/v1/camera') return route.fulfill({ json: { cameras: [{ id: 'porch' }] } });
       if (pathname === '/api/v1/camera/porch/live/stream.m3u8') {
         active = true;
@@ -95,7 +96,7 @@ test('Home camera controls offer keyboard-accessible retry after the inventory r
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/camera/doorbell/controls')) {
       reads.push(request.method());
       if (reads.length === 1) return route.fulfill({ status: 403, json: { error: 'Not authorized' } });
@@ -130,7 +131,7 @@ test('Home camera treats an empty controls inventory as a valid empty result', a
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/camera/doorbell/controls')) return route.fulfill({ json: { controls: [] } });
     return route.fulfill({ json: pathname === '/api/v1/camera' ? { cameras: [{ id: 'doorbell' }] } : {} });
   });
@@ -154,7 +155,7 @@ test('Home camera keeps focus in its viewer when Retry returns an empty inventor
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/camera/doorbell/controls')) {
       if (++reads === 1) return route.fulfill({ status: 403, json: { error: 'Not authorized' } });
       return route.fulfill({ json: { controls: [] } });
@@ -191,7 +192,7 @@ test('Home camera retires stale controls while a command readback is pending or 
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/camera/doorbell/controls')) {
       if (++reads === 1) return route.fulfill({ json: { controls: [{ id: 'light', type: 'light', label: 'Camera light', state: 'off' }] } });
       if (reads === 2) { heldRead = route; return; }
@@ -235,7 +236,7 @@ test('Home camera serializes each control command and unlocks it after refusal',
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/camera/doorbell/controls')) {
       controlReads += 1;
       return route.fulfill({ json: { controls: [{ id: 'light', type: 'light', label: 'Camera light', state: controlReads > 2 ? 'on' : 'off' }] } });
@@ -284,7 +285,7 @@ for (const width of [390, 1440]) {
       const request = route.request();
       const { pathname } = new URL(request.url());
       if (request.method() !== 'GET' && pathname.startsWith('/api/v1/camera')) writes.push(pathname);
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname.endsWith('/camera/doorbell/controls')) {
         return route.fulfill({ json: { controls: [{ id: 'light', type: 'light', label: 'Camera light', state: 'off' }] } });
       }
@@ -368,7 +369,7 @@ test('Home camera replaces a held detection read on foreground return', async ({
       }
       return route.fulfill({ json: { detections: [{ type: 'motion', active: true }] } });
     }
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     return route.fulfill({ json: pathname === '/api/v1/camera' ? { cameras: [{ id: 'doorbell' }] } : {} });
   });
 

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
 import { emptyRegistry, roomAdjacencyView, setRoomNeighbours } from '../../../../__app_modules/media/media/server/domain/screenRegistry.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -22,7 +23,7 @@ async function installMedia(page, baseURL, save) {
   let roomRegistry = emptyRegistry();
   await page.route('**/api/**', async route => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens, roomAdjacency: roomAdjacencyView(roomRegistry) } });
     if (path === '/api/v1/media/screens/rooms/adjacency' && route.request().method() === 'PUT') {
       const input = route.request().postDataJSON();

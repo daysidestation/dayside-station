@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 650 }, timezoneId: 'UTC' });
 
@@ -11,6 +12,7 @@ async function setup(page, items = []) {
   await page.routeWebSocket('**/*', () => {});
   await installHealthFixtures(page, { items });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.route(cleanupApi, route => route.fulfill({ json: {
     settings: { enabled: true, model: 'Fixture model' },
     options: { models: ['Fixture model'], triggers: [], permissions: [], minGapMinutes: [0] },

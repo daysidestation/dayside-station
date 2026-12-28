@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -21,7 +22,7 @@ async function openService(page, baseURL, { failFirst = false } = {}) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     let json = {};
-    if (pathname.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(pathname)) json = shellAnswer(pathname);
     if (pathname.endsWith('/automotive/vehicles')) json = { vehicles: [{ id: 'sample', label: 'Sample' }] };
     if (pathname.endsWith('/vehicles/sample')) {
       json = { odometer: { km: 123 }, fuel: { needsMoreData: true, fillCount: 0 }, trip_count: 0, reminders: [] };

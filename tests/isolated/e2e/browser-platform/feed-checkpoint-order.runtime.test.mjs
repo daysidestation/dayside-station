@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedToken as token } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -12,7 +13,7 @@ test('rapid Reader visits keep the latest local visit while earlier checkpoint w
       writes.push(route);
       return;
     }
-    const json = path.endsWith('/supervision/bootstrap') ? { enabled: false }
+    const json = isShellRead(path) ? shellAnswer(path)
       : path.endsWith('/workspace') ? { preferencesStored: true }
       : path.endsWith('/reader/feeds') ? []
         : path.endsWith('/reader/stream') ? { items: [], exhausted: true } : {};
@@ -47,7 +48,7 @@ test('accepting an invite in another tab replaces the open Reader workspace and 
     const path = new URL(request.url()).pathname;
     const owner = request.headers().authorization === 'Bearer ' + token('bob') ? 'bob' : 'amy';
     let json = {};
-    if (path.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(path)) json = shellAnswer(path);
     if (path.endsWith('/workspace')) {
       workspaces.push(owner);
       json = { preferencesStored: true };

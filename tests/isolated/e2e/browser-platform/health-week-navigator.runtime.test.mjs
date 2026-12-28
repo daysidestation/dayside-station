@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({
   hasTouch: true, locale: 'en-US', serviceWorkers: 'block', timezoneId: 'UTC',
@@ -10,6 +11,7 @@ test('Health keeps the last day of a week reachable without scrolling the page s
   await page.routeWebSocket('**/*', () => {});
   await installHealthFixtures(page);
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.clock.setFixedTime(new Date('2026-11-22T18:00:00Z'));
 
   await page.goto('/health?date=2026-11-18');
@@ -51,6 +53,7 @@ test('Health dismisses a food editor when browser Back changes the viewed day', 
     mealTime: 'morning', calories: 120, grams: 100, version: 1,
   }] });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.clock.setFixedTime(new Date('2026-11-22T18:00:00Z'));
 
   await page.goto(`/health?date=${previous}`);
@@ -79,6 +82,7 @@ test('Health dismisses a pending food deletion when browser Back changes the vie
     mealTime: 'morning', calories: 120, grams: 100, version: 1,
   }] });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.clock.setFixedTime(new Date('2026-11-22T18:00:00Z'));
 
   await page.goto(`/health?date=${previous}`);
@@ -119,6 +123,7 @@ for (const status of [200, 500]) {
       return route.fulfill({ status, json: status === 200 ? { affectedIds: ['next-day-entry'] } : { error: 'Delete refused' } });
     });
     await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+    await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
     await page.clock.setFixedTime(new Date('2026-11-22T18:00:00Z'));
 
     await page.goto(`/health?date=${previous}`);

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { feedToken, signIn } from './feed-session.fixture.mjs';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -24,7 +25,7 @@ async function installPlaybackFixture(page, items = [item]) {
     if (path.endsWith('/device/config')) return route.fulfill({ json: {
       devices: { fixture: { name: 'Fixture screen', fleet: true, content_control: { type: 'websocket' } } },
     } });
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/scroll/sessions')) return route.fulfill({ json: { items, sessionId: 'fixture', hasMore: false } });
     if (path.endsWith('/reader/feeds')) return route.fulfill({ json: [] });
     if (path.endsWith('/reader/stream') || path.endsWith('/feed/search')) return route.fulfill({ json: { items: [item], exhausted: true } });

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const CONFIG_PATH = '/api/v1/device/config';
 const cameras = {
@@ -51,7 +52,7 @@ test('VideoCall selects the current device from a pending full roster across rou
       joining.push(path.split('/').at(-2));
       return route.fulfill({ status: 204 });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   try {
@@ -84,7 +85,7 @@ test('Webcam uses the first configured camera from a legacy flat device roster',
       configReads += 1;
       return route.fulfill({ json: { printer: { type: 'printer' }, ...cameras } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto('/app/webcam');
   await expect.poll(captureAttempts).toContain('old-camera');

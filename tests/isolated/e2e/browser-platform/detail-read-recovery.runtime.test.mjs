@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const integrationsPath = '/admin/system/integrations';
 const integrationsEndpoint = '/api/v1/admin/integrations';
@@ -41,7 +42,7 @@ async function openFailedRead(page, fixture) {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
     if (pathname !== fixture.endpoint) return route.fulfill({
-      json: pathname === integrationsEndpoint ? { integrations: [] } : { enabled: false },
+      json: pathname === integrationsEndpoint ? { integrations: [] } : shellAnswer(pathname),
     });
     calls.push([request.method(), pathname + search]);
     if (calls.length === 1) return route.fulfill({ status: 409, json: { error: 'Fixture unavailable' } });

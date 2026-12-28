@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -58,7 +59,7 @@ for (const { noun, section, read, fields, result, row } of forms) {
           saved.push(item);
           return route.fulfill({ status: 201, json: item });
         }
-        return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+        return route.fulfill({ json: shellAnswer(pathname) });
       });
 
       await page.goto('/life/plan/' + section);
@@ -137,7 +138,7 @@ test('Life Values returns focus to the page while a submitted create remains loc
       saved.push(value);
       return route.fulfill({ status: 201, json: value });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/life/plan/values');

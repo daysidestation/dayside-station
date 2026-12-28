@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -33,7 +34,7 @@ for (const editor of [
         }
         return route.fulfill({ json: editor.payload });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(path) });
     });
     await page.goto(editor.path);
     const field = page.getByLabel(editor.label, { exact: true });

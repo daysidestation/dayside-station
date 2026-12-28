@@ -2385,9 +2385,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // The command-handler tracker is built further down; the screen list reads what its handlers advertised through this.
-  const handlerCapabilities = { of: () => null };
+  const handlerCapabilities = { of: () => null, leftAt: () => null };
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
-    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
+    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
     // A series as an occasion list, named by the agenda's own content id.
@@ -3739,6 +3739,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   commandHandlerLivenessService.start();
   sessionControlService.setHandlerLiveness(commandHandlerLivenessService);
   handlerCapabilities.of = (id) => commandHandlerLivenessService.capabilitiesOf(id);
+  handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
 
   const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,

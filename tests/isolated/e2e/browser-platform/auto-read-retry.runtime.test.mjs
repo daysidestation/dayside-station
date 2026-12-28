@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -33,7 +34,7 @@ for (const { label, path, tab, width, response, result } of cases) {
         await pending.promise;
         return route.fulfill({ json: response });
       }
-      const json = pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+      const json = isShellRead(pathname) ? shellAnswer(pathname)
         : pathname.endsWith('/vehicles') ? vehicles
         : pathname.endsWith('/vehicles/sample') ? overview : {};
       return route.fulfill({ json });
@@ -75,7 +76,7 @@ async function openCar(page, { responses = {}, held = [] } = {}) {
     const { pathname, search } = new URL(request.url());
     const root = '/api/v1/automotive';
     if (!pathname.startsWith(root + '/')) {
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     const path = pathname.slice(root.length) + search;
     requests.push({ path, request, route });
@@ -210,7 +211,7 @@ for (const view of [
       const request = route.request();
       const { pathname } = new URL(request.url());
       if (request.method() !== 'GET') writes.push(request.method());
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname === `${root}/vehicles`) return route.fulfill({ json: vehicles });
       if (pathname === overviewPath) {
         overviewReads.push(route);
@@ -284,7 +285,7 @@ test('Auto Docs offers retry for an empty overview response and accepts a valid 
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === `${root}/vehicles`) return route.fulfill({ json: vehicles });
     if (pathname === `${root}/vehicles/sample`) {
       overviewReads.push(request);
@@ -340,7 +341,7 @@ test('Auto Car retries a malformed reminder list without hiding the vehicle over
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === `${root}/vehicles`) return route.fulfill({ json: vehicles });
     if (pathname === `${root}/vehicles/sample`) {
       overviewReads.push(request);
@@ -379,7 +380,7 @@ test('Auto Car retries an empty overview response in place', async ({ page }) =>
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === `${root}/vehicles`) return route.fulfill({ json: vehicles });
     if (pathname === `${root}/vehicles/sample`) {
       overviewReads.push(request);

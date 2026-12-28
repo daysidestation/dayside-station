@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -19,6 +20,7 @@ test('Home retires old doorbell clip reads and keeps the accessible recordings i
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.route('**/home-dashboard/entities', route => route.fulfill({ json: {
     entities: [entity], rooms: [room], types: [{ id: 'presence', label: 'Motion & presence' }],
     summary: { power: { wholeHouse: null }, on: [], open: [], motion: [], lowBattery: [], unavailable: [] },

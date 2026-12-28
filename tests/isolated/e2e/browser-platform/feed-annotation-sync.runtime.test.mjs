@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 import { feedStorageKeys, feedToken as token, signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     const json = path.endsWith('/reader/feeds') ? []
-      : path.endsWith('/supervision/bootstrap') ? { enabled: false } : {};
+      : shellAnswer(path);
     return route.fulfill({ json });
   });
 });
