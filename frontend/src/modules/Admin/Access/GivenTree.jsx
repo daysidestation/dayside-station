@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Checkbox, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
@@ -43,9 +43,13 @@ export function tickState(ids, ticked) {
  *
  * `plain` counts the permissions alone, for the page of a household group: there "groups" are people.
  */
+export const RoleOutline = createContext(null);
+
 export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
   // Only what a permission is called and where it stands is shown of it, which no save changes.
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions, { follows: false });
+  const outline = useContext(RoleOutline);
+  const read = useAccessRead(outline ? null : `${ACCESS_API}/permission-tree`, LOG_NAME.permissions, { follows: false });
+  const { data, error, reload } = outline ?? read;
   const [query, setQuery] = useState('');
   const words = useMemo(() => wordsOf(query), [query]);
   const shown = useMemo(() => new Set(pick ? pick.shown : ids), [ids, pick?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,7 +121,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           : <Checkbox size="xs" className="access-tree__tick" aria-label={row.id} data-state={ticked.has(row.id) ? 'all' : 'none'}
             checked={ticked.has(row.id)} disabled={pick.disabled || Boolean(locked) || Boolean(covered)}
             onChange={() => pick.onId(row.id, !held?.named)} />)}
-        <Link className="access-tree__leaf-name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>
+        <Link className="access-tree__leaf-name access__id" to={outline?.permissionLink?.(row.id) ?? linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>
           {prefix && <><span className="access-tree__prefix">{softId(under)}.</span><wbr /></>}{softId(row.id.slice(prefix.length))}</Link>
         <span className="access-tree__effect">{(row.effects ?? []).join(', ')}{row.sensitive ? `, ${TREE.sensitiveWord}` : ''}</span>
         <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? null : ROLE_EDIT.neverThroughRole)

@@ -1,6 +1,6 @@
-import { ACCESS_HOME, API_TYPES, LIST_PATH, NEW_ROLE_PATH } from './accessLinks.js';
+import { ACTIONS_PATH, ACCESS_HOME, API_TYPES, LIST_PATH, NEW_ROLE_PATH } from './accessLinks.js';
 
-export const ACTIONS_PATH = ACCESS_HOME + '/actions';
+export { ACTIONS_PATH };
 
 const defaults = {
   mode: 'all', type: 'http', q: '', at: '', show: '', group: '', scope: '',
@@ -47,7 +47,10 @@ export function readMapLocation({ pathname = ACTIONS_PATH, search = '' } = {}) {
     const [, kind, raw] = entity;
     const id = entityId(raw);
     if (kind === 'role') state.who = 'role:' + id;
-    else state[kind] = id;
+    else {
+      state[kind] = id;
+      if (kind === 'operation') state.mode = 'apis';
+    }
   } else if (path === NEW_ROLE_PATH || path === ACCESS_HOME + '/new-role') {
     state.who = 'new';
   } else if (path === LIST_PATH.role || path === ACCESS_HOME + '/role' || overview === 'role') {

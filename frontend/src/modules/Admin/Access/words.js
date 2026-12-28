@@ -310,7 +310,7 @@ export const PERSON = {
 
 /** The role editor. */
 export const ROLE_EDIT = {
-  limits: 'Content limits', setLimits: 'Set limits',
+  duplicate: 'Duplicate', limits: 'Content limits', setLimits: 'Set limits',
   noLimits: 'None. People with the role are shown everything their permissions reach.',
   disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
   dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
@@ -1044,6 +1044,8 @@ export const BAR = {
 export const ACTIONS = {
   title: 'Actions', action: 'Action', rules: 'Rules', groups: 'Groups', pages: 'Pages', openPages: 'Open pages',
   search: 'Find an action, API or page', prompt: 'Name, ID or address', show: 'Show', all: 'All',
+  leaveRole: 'Discard the unsaved changes to this role?',
+  copy: name => name + ' copy',
   looking: 'Looking at', everyone: 'Everyone', allRoles: 'All roles', extra: 'Extra rules',
   target: 'Target', anyTarget: 'No target selected', custom: 'Check a different target', targetType: 'Target type',
   targetId: 'Target ID', verify: 'Check target', unverified: 'The station could not verify this target.',

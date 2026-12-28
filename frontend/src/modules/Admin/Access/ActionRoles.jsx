@@ -1,0 +1,208 @@
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, Routes, UNSAFE_NavigationContext, useLocation, useNavigationType } from 'react-router-dom';
+import { Button, Checkbox, NativeSelect, TextInput } from '@mantine/core';
+import { nextId } from '../Household/RoleEditor.jsx';
+import { RoleChanges, useAccessShell } from './accessShell.js';
+import { IndexRows, KindSummary, indexFacts } from './AccessLists.jsx';
+import { RoleEditor } from './RolePage.jsx';
+import { NewRoleEditor } from './RoleEditing.jsx';
+import { useAccessEntity } from './useAccessModel.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
+import { RoleOutline } from './GivenTree.jsx';
+import { pathOf, reachable } from './rolePatterns.js';
+import { AdminNavigationType } from '../shared/heldRoute.js';
+import { isActionsPath } from './accessLinks.js';
+import { mapTo, readMapLocation } from './actionMapLinks.js';
+import { ACTIONS, COMMON, INDEX, ROLE_EDIT, TREE } from './words.js';
+
+function sameRole(before, after) {
+  if (!isActionsPath(after.pathname)) return false;
+  const from = readMapLocation(before);
+  const to = readMapLocation(after);
+  return from.who === to.who && (!to.give || to.give === from.give);
+}
+
+/**
+ * The Admin router keeps the last checked location while sign-in is pending.
+ * Hold that same location during a Back or Forward decision too. A cancelled
+ * POP must restore the original history entry, including its key and scroll.
+ */
+export function RoleRoutes({ route, children }) {
+  const location = useLocation();
+  const type = useNavigationType();
+  const next = route ?? { location, type };
+  const navigation = useContext(UNSAFE_NavigationContext);
+  const { navigator } = navigation;
+  const changes = useRef(null);
+  const index = navigator.index ?? window.history.state?.idx;
+  const [shown, setShown] = useState({ ...next, index });
+  const held = changes.current && !sameRole(shown.location, next.location);
+  const current = held ? shown : next;
+  useLayoutEffect(() => {
+    if (shown.location === next.location || shown.location.key === next.location.key) return;
+    if (held && !window.confirm(ACTIONS.leaveRole)) {
+      const delta = shown.index - index;
+      if (delta) navigator.go(delta);
+      else navigator.replace(shown.location, shown.location.state);
+      return;
+    }
+    setShown({ ...next, index });
+  }, [held, index, navigator, next.location, next.type, shown]);
+
+  // A push or replace can be stopped before it touches browser history.
+  const guarded = useMemo(() => {
+    const check = (method, to, ...args) => {
+      const draft = changes.current;
+      if (draft && !sameRole(draft, to)) {
+        if (!window.confirm(ACTIONS.leaveRole)) return;
+        changes.current = null;
+      }
+      navigator[method](to, ...args);
+    };
+    return { ...navigation, navigator: {
+      ...navigator,
+      push: (...args) => check('push', ...args),
+      replace: (...args) => check('replace', ...args),
+    } };
+  }, [navigation, navigator]);
+  return <RoleChanges.Provider value={changes}>
+    <UNSAFE_NavigationContext.Provider value={guarded}>
+      <AdminNavigationType.Provider value={current.type}>
+        <Routes location={current.location}>{children}</Routes>
+      </AdminNavigationType.Provider>
+    </UNSAFE_NavigationContext.Provider>
+  </RoleChanges.Provider>;
+}
+
+
+/** One policy supplies the names, the list and the editor. A stale policy
+ * cannot fill a gap in a new summary, even while a retry is outstanding. */
+export function useActionRoles(map) {
+  const { state, selection, model, blocked } = map;
+  const { lock, openings, saves, reloadModel, summary } = useAccessShell();
+  const requested = ['roles', 'role', 'new'].includes(selection.kind) || Boolean(state.at && state.mode === 'all');
+  const checking = lock?.reason === 'checking';
+  const enabled = requested && (!lock || checking) && !summary?.error;
+  const revision = model?.policyRevision;
+  const [attempt, setAttempt] = useState(0);
+  const round = [saves, openings, attempt].join('/');
+  const [checked, setChecked] = useState(null);
+  const [refused, setRefused] = useState(null);
+  const projection = { generation: round, follows: false, reopens: false, paused: !enabled };
+  const editing = usePolicyEditing({ enabled, projection });
+  // A 403 in a role's history, warnings or catalog can reopen the frame
+  // automatically. Do not remount the denied reader until an explicit retry.
+  useEffect(() => {
+    if (checking && selection.kind === 'role' && !editing.busy && !editing.failure) setRefused(round);
+  }, [checking, selection.kind, editing.busy, editing.failure, round]);
+  const mismatch = enabled && model && editing.policy && editing.policy.revision !== revision;
+  useEffect(() => {
+    if (!mismatch || checked === round) return;
+    setChecked(round);
+    if (editing.policy.revision > revision) reloadModel();
+    else editing.reload();
+  }, [mismatch, checked, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const policy = enabled && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
+  const names = useMemo(() => new Map(policy?.roles?.map(row => [row.id, row.name])), [policy]);
+  const retry = () => {
+    setAttempt(value => value + 1);
+    reloadModel();
+  };
+  return { editing: { ...editing, policy }, nameOf: id => names.get(id), retry, round, enabled,
+    unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
+}
+
+function RolesList({ map, roles, change }) {
+  const { state, nameOf, model } = map;
+  const { editing } = roles;
+  const rows = (model.index?.roles ?? []).map(row => ({
+    ...row, name: nameOf('role', row.id), facts: indexFacts('role', row, editing.policy),
+  }));
+  const toRole = (id, edit = false) => mapTo({ ...state, who: 'role:' + id, edit });
+  return <div className="access access--list access--index">
+    <header className="access-list__head">
+      <h2 className="access__title">{ACTIONS.allRoles}</h2>
+      <span className="access__count">{rows.length}</span>
+      <TextInput size="xs" type="search" aria-label={INDEX.filter('role')} placeholder={INDEX.filter('role')}
+        value={state.roleQuery} onChange={event => change({ roleQuery: event.target.value }, true)} />
+      {!editing.lock && <Link className="access-list__new" to={mapTo({ ...state, who: 'new' })}>{ROLE_EDIT.newRole}</Link>}
+    </header>
+    <div className="access-index__frame">
+      <div className="access-index__table">
+        <IndexRows kind="role" rows={rows} words={state.roleQuery.toLowerCase().split(/\s+/).filter(Boolean)}
+          href={({ id }) => toRole(id)} editHref={id => toRole(id, true)} />
+      </div>
+      {rows.length > 0 && <KindSummary kind="role" rows={rows} href={({ id }) => toRole(id)} />}
+    </div>
+  </div>;
+}
+
+function GiveBranch({ map, roles }) {
+  const { state, catalog } = map;
+  const path = state.at.split('/')[1];
+  const [chosen, setChosen] = useState('');
+  if (!path || state.mode !== 'all' || !catalog || !roles.editing.policy || roles.editing.lock) return null;
+  const canGive = catalog.permissions.some(row => reachable(row) && (pathOf(row) === path || pathOf(row).startsWith(path + '.')));
+  if (!canGive) return <p>{TREE.giveNone}</p>;
+  const custom = roles.editing.policy.roles.filter(role => role.definition);
+  const id = custom.find(role => role.id === chosen)?.id ?? custom[0]?.id;
+  const to = who => mapTo({ ...state, give: path, who, edit: false });
+  return <div className="access-give">
+    <p>{TREE.giveJob(path)}</p>
+    {id && <>
+      <NativeSelect aria-label={TREE.giveRole} value={id} data={custom.map(row => ({ value: row.id, label: row.name ?? row.id }))}
+        onChange={event => setChosen(event.currentTarget.value)} />
+      <Link to={to('role:' + id)}>{TREE.giveOpen}</Link>
+    </>}
+    <Link to={to('new')}>{TREE.giveNew}</Link>
+  </div>;
+}
+
+function mark(pick, permission) {
+  const id = permission.id;
+  const held = pick.held.get(id);
+  const inherited = pick.locked(id);
+  if (!pick.nameable.has(id) && !held && !inherited) return null;
+  return <Checkbox className="access-map__tick" aria-label={permission.label ?? id}
+    checked={Boolean(held || inherited)} disabled={pick.disabled || Boolean(inherited || (held?.by && !held.named))}
+    onChange={() => pick.onId(id, !held?.named)} />;
+}
+
+export function ActionRoles({ map, roles, change, children }) {
+  const { state, selection, catalog, model } = map;
+  const { editing, enabled, round, unavailable, retry } = roles;
+  const { kind, id } = selection;
+  const [copy, setCopy] = useState(null);
+  const resource = useAccessEntity('role', kind === 'role' && enabled && model && editing.policy ? id : null, {
+    generation: [round, id, model?.policyRevision].join('/'), paused: !enabled, follows: false, reopens: false,
+  });
+  const ready = Boolean(editing.policy && enabled && catalog);
+  const role = resource.data && { ...resource.data, name: map.nameOf('role', id) ?? id };
+  const renderRows = pick => children(pick ? ({ permission }) => mark(pick, permission) : null);
+  const duplicate = draft => {
+    const { parents, direct, patterns, content } = draft;
+    setCopy({ id: nextId(editing.policy.roles, draft.id + '-copy'), name: ACTIONS.copy(draft.name), parents, direct, patterns,
+      ...(content ? { content } : {}) });
+    change({ who: 'new', give: '', edit: false });
+  };
+  useEffect(() => {
+    if (kind !== 'new') setCopy(null);
+    editing.cancel();
+    if (editing.published?.candidate?.role?.id !== id) editing.dismiss();
+  }, [state.who]); // eslint-disable-line react-hooks/exhaustive-deps
+  const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
+  const outline = { data: catalog, error: null, reload: map.retry, round,
+    permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };
+  return <RoleOutline.Provider value={outline}>
+    {problem && <p role="alert">{ACTIONS.incomplete} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}
+    {kind === 'roles' && ready && <RolesList map={map} roles={roles} change={change} />}
+    {kind === 'role' && <RoleEditor key={id} id={id} editing={editing} resource={{ ...resource, data: role }}
+      ready={ready && Boolean(resource.data?.id === id)} onDuplicate={duplicate} renderRows={renderRows} />}
+    {kind === 'new' && <NewRoleEditor key={state.give} editing={editing} copy={copy} ready={ready} renderRows={renderRows}
+      onReturn={() => change({ who: 'roles', give: '' })} />}
+    {!['role', 'new'].includes(kind) && <>
+      <GiveBranch map={map} roles={roles} />
+      {children(null)}
+    </>}
+  </RoleOutline.Provider>;
+}

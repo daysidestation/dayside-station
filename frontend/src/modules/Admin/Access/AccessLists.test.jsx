@@ -148,8 +148,8 @@ it('keeps the list of a kind beside the page that is open, the open one marked, 
 
 it('offers a new role from the list of roles, and from no other list', () => {
   const { container } = open('/admin/access/roles');
-  expect(within(page()).getByRole('link', { name: 'New role' }).getAttribute('href')).toBe('/admin/access/roles/new');
-  expect(hrefs(container)).toContain(linkTo({ kind: 'role', id: 'member' }));
+  expect(within(page()).getByRole('link', { name: 'New role' }).getAttribute('href')).toBe('/admin/access/actions?who=new');
+  expect(hrefs(container)).toContain('/admin/access/actions?who=role%3Amember');
   cleanup();
   open('/admin/access/services');
   expect(within(page()).queryByRole('link', { name: 'New role' })).toBeNull();
@@ -163,31 +163,34 @@ it('does not list a kind whose count could not be computed as if there were none
 
 it('shows the permissions as one tree, filtered by what the address says', () => {
   open('/admin/access/permissions');
-  expect(within(page()).getByRole('status').textContent).toBe(`${fixtureModel.counts.permissions} permissions in 6 groups`);
-  expect(within(page()).queryByRole('button', { name: 'Next' })).toBeNull();
-  const closed = within(page()).getAllByRole('button', { expanded: false });
-  expect(closed.filter(button => button.classList.contains('access-tree__name'))).toHaveLength(6);
-  expect(closed.filter(button => button.classList.contains('access-tree__toggle'))).toHaveLength(6);
+  const map = document.querySelector('.access-map');
+  expect(map.querySelector('.access-map__heading').textContent).toContain(`${fixtureModel.counts.permissions} actions in 6 groups`);
+  expect(within(map).queryByRole('button', { name: 'Next' })).toBeNull();
+  const groups = [...map.querySelectorAll('.access-map__group')];
+  expect(groups).toHaveLength(7);
+  expect(groups.filter(button => button.getAttribute('aria-expanded') === 'true')).toHaveLength(1);
   expect(asked()).toContain('api/v1/admin/access/permission-tree');
-  expect(within(page()).getByRole('searchbox').getAttribute('placeholder')).toBe('Filter permissions');
+  expect(within(map).getByRole('searchbox').getAttribute('placeholder')).toBe('Name, ID or address');
   cleanup();
   open('/admin/access/permissions?q=queue');
-  expect(within(page()).getByRole('searchbox').value).toBe('queue');
+  expect(screen.getByRole('searchbox').value).toBe('queue');
 });
 
-it('shows the APIs as a tree of one type at a time, the type kept in the address, and the views on their own page', () => {
+it('shows one type of API at a time, keeps the type in the address and opens Views as Pages', () => {
   open('/admin/access/apis?type=job');
-  expect(within(page()).getByRole('status').textContent).toBe('6 scheduled jobs, in 6 groups');
-  expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=job');
-  // The type is one short choice, sized to its words, not a strip across the page.
-  expect(within(page()).getByRole('combobox', { name: 'Type of API' }).value).toBe('job');
-  fireEvent.change(within(page()).getByRole('combobox', { name: 'Type of API' }), { target: { value: 'http' } });
-  expect(screen.getByTestId('address').textContent).toBe('/admin/access/apis');
+  const map = document.querySelector('.access-map');
+  expect(map.querySelector('.access-map__heading').textContent).toContain('6 results');
+  expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=job&rows=1');
+  const select = within(map).getByRole('combobox', { name: 'Type of API' });
+  expect(select.value).toBe('job');
+  fireEvent.change(select, { target: { value: 'http' } });
+  expect(screen.getByTestId('address').textContent).toBe('/admin/access/actions?mode=apis');
   expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=http');
   cleanup();
   open('/admin/access/views');
-  expect(within(page()).getByRole('status').textContent).toMatch(/^\d+ views, in 6 groups$/);
-  expect(within(page()).queryByRole('combobox', { name: 'Type of API' })).toBeNull();
+  expect(document.querySelector('.access-map__heading').textContent).toContain(`${fixtureModel.counts.views} results`);
+  expect(screen.getByRole('button', { name: 'Pages' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByRole('combobox', { name: 'Type of API' })).toBeNull();
 });
 
 it('shows the server’s count of roles when it names none of them, and never calls a role unused on a count it could not read', () => {
@@ -210,7 +213,7 @@ it('opens what can be changed already in Edit from its row, and offers that for 
   expect(screen.queryByRole('link', { name: 'Edit Panel C' })).toBeNull();
   cleanup();
   open('/admin/access/roles');
-  expect(screen.getByRole('link', { name: 'Edit Helper' }).getAttribute('href')).toBe('/admin/access/role/helper?edit=1');
+  expect(screen.getByRole('link', { name: 'Edit Helper' }).getAttribute('href')).toBe('/admin/access/actions?who=role%3Ahelper&edit=1');
   expect(screen.queryByRole('link', { name: 'Edit Member' })).toBeNull();
   cleanup();
   open('/admin/access/services');

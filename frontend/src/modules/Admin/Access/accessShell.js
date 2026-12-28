@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useUnsavedGuard } from '../shared/useUnsavedGuard.js';
 import { sendAccess } from './accessLock.js';
 
 /**
@@ -11,6 +13,19 @@ export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () =
   lock: null, openings: 0, write: sendAccess, refused() {}, leave() {}, moved() {}, retry() {}, typed: { current: new Set() }, fresh: null });
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
 export const useAccessShell = () => useContext(Shell);
+export const RoleChanges = createContext(null);
+
+export function useRoleGuard(dirty) {
+  const changes = useContext(RoleChanges);
+  const location = useLocation();
+  useUnsavedGuard(Boolean(changes && dirty), { label: 'access-role', onDiscard: () => { if (changes) changes.current = null; } });
+  useLayoutEffect(() => {
+    if (!changes || !dirty) return undefined;
+    changes.current = location;
+    return () => { changes.current = null; };
+  }, [changes, dirty, location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** Told by every editor: true while it holds something entered and not yet saved, which a page must not lose when the sign-in ends. */
 export function useTyped(holds) {
   const { typed } = useContext(Shell);

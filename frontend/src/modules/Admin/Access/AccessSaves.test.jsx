@@ -103,7 +103,9 @@ it('opens the page of a new role at once, and lists it', async () => {
   await click(button('Review'));
   await click(button('Publish'));
   expect(at()).toBe('/admin/access/role/gardener');
-  expect(inPane('Roles', 'gardener')).toContain('Gardener');
+  const picker = screen.getByRole('combobox', { name: 'Looking at' });
+  expect(picker.value).toBe('role:gardener');
+  expect(within(picker).getByRole('option', { name: 'Gardener' })).toBeTruthy();
 });
 
 it('takes the answer of the last of two quick saves, and reads nothing late after the page is left', async () => {
@@ -246,7 +248,7 @@ it('keeps a person’s changes on screen when their history could not be read ag
   expect(changes().querySelectorAll('li')).toHaveLength(rows);
 });
 
-it('asks for the whole policy in place of a role’s history only on a server without that address', async () => {
+it('reuses the policy already read for role details on a server without a history address', async () => {
   const reads = async status => {
     cleanup();
     api.mockClear();
@@ -257,7 +259,7 @@ it('asks for the whole policy in place of a role’s history only on a server wi
   };
   const usual = await reads(null);
   for (const status of [401, 403, 503]) expect(await reads(status), String(status)).toBe(usual);
-  expect(await reads(404)).toBe(usual + 1);
+  expect(await reads(404)).toBe(usual);
 });
 
 /** Holds the next publish before the server has it: what is read meanwhile is the state before the save. */
@@ -320,8 +322,9 @@ it('follows it on the page of a role opened before it was saved', async () => {
   await removeHelper();
   const release = slowly();
   await click(button('Publish'));
-  await click(bar('Roles'));
-  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  await click(bar('Actions'));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Looking at' }), { target: { value: 'role:helper' } });
+  await settle();
   const holders = () => screen.getByRole('region', { name: 'Who has it' }).textContent;
   expect(holders()).toContain('adult-three');
   await release();
@@ -559,7 +562,7 @@ it.each(EDITORS)('opens %s after a 401 only when the read that Retry asked for s
 });
 
 it('stays locked, with what was typed, when an older read of the policy arrives', async () => {
-  await open('/admin/access/roles/new');
+  await open('/admin/access/roles/new?permission=school.items.write');
   await typeName('Garden crew');
   const real = respond.getMockImplementation();
   let late;
@@ -568,8 +571,11 @@ it('stays locked, with what was typed, when an older read of the policy arrives'
   await click(button('Review'));
   await click(button('Close'));
   respond.mockImplementation(real);
-  refuse(401);
-  await click(button('Review'));
+  // A 409 hides the editor while a fresh policy is pending. Trigger the
+  // refusal from the open action instead of submitting the old revision again.
+  expect(screen.queryByRole('button', { name: 'Review' })).toBeNull();
+  forced[POLICY + '/permissions/school.items.write'] = () => { throw refusal(401); };
+  await click(button(/Who has it/));
   isLocked();
   await act(async () => { late(); });
   await settle();
@@ -585,8 +591,9 @@ it.each([[401, 401], [403, 403], [403, 503]])('closes the place too when a role 
   expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Hand over ownership' })).toBeNull();
   // And on the next page opened, until a fresh read allows it.
-  await click(bar('Roles'));
-  await click(document.querySelector('.access-index a[href="/admin/access/role/helper"]'));
+  await click(bar('Actions'));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Looking at' }), { target: { value: 'role:helper' } });
+  await settle();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
 });
 
@@ -637,7 +644,7 @@ it('offers no Edit and nothing new on any list once this sign-in has ended', asy
   await click(button('Edit'));
   refuse(401);
   await click(button('Remove role helper'));
-  for (const [name, path] of [['Roles', '/admin/access/roles'], ['Screens', '/admin/access/screens'], ['People', '/admin/access/people'], ['Permissions', '/admin/access/permissions']]) {
+  for (const [name, path] of [['Actions', '/admin/access/actions'], ['Screens', '/admin/access/screens'], ['People', '/admin/access/people']]) {
     await click(bar(name));
     expect(at()).toBe(path);
     expect([...document.querySelectorAll('.access-shell a')].filter(link => /[?&](edit|give)=|\/new$/.test(link.getAttribute('href'))).map(link => link.getAttribute('href'))).toEqual([]);
@@ -645,7 +652,7 @@ it('offers no Edit and nothing new on any list once this sign-in has ended', asy
 });
 
 // Every page of Access. What each of them reads is found by opening it, so a read added to one of them is in the spec below by itself.
-const PAGES = ['', '/people', '/screens', '/services', '/roles', '/roles/new', '/groups/new', '/permissions', '/apis', '/views', '/warnings', '/history', '/system',
+const PAGES = ['', '/people', '/screens', '/services', '/actions', '/roles', '/roles/new', '/groups/new', '/permissions', '/apis', '/views', '/warnings', '/history', '/system',
   '/person/adult-three', '/screen/screen-a', '/service/relay-one', '/role/helper', '/role/reader', '/group/policy.weekend-helpers', '/permission/school.items.write', '/operation/media.queue.post',
   '/permissions?at=school', '/apis?at=school', '?q=adult'].map(url => '/admin/access' + url);
 const endpoint = path => path.replace(/\?.*/, '').replace(/^(.*\/(?:person|screen|service|roles|permissions|operations))\/.+$/, '$1/:id');
@@ -767,28 +774,40 @@ it('reads nothing of Access past the one function that tells the lock', () => {
   expect([...seenReads]).toContain('/api/v1/admin/household');
 });
 
-it('locks a role being made when only the search is answered 401', async () => {
-  await open('/admin/access/roles/new');
+it.each([401, 403])('protects a group being made when Search access answers %i', async status => {
+  await open('/admin/access/groups/new');
   await typeName('Garden crew');
   expect(button('Review').disabled).toBe(false);
   const real = api.getMockImplementation();
-  api.mockImplementation(async path => { if (path.startsWith(`${POLICY}/search`)) throw refusal(401); return real(path); });
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
-  await settle(1000);
-  isLocked();
-  expect(button('Review').disabled).toBe(true);
-});
-
-it('asks for the policy when only the search is answered 403, and locks nothing when that is fine', async () => {
-  await open('/admin/access/roles/new');
-  await typeName('Garden crew');
-  const real = api.getMockImplementation();
-  api.mockImplementation(async path => { if (path.startsWith(`${POLICY}/search`)) throw refusal(403); return real(path); });
+  api.mockImplementation(async path => { if (path.startsWith(`${POLICY}/search`)) throw refusal(status); return real(path); });
   const before = respond.mock.calls.length;
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
   await settle(1000);
-  expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
-  isOpen();
+  expect(api.mock.calls.filter(([path]) => path.startsWith(`${POLICY}/search`))).toHaveLength(1);
+  if (status === 401) {
+    isLocked();
+    expect(button('Review').disabled).toBe(true);
+  } else {
+    expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
+    isOpen();
+  }
+});
+
+it.each([401, 403])('protects a role being made when an action detail answers %i', async status => {
+  await open('/admin/access/roles/new?permission=school.items.write');
+  await typeName('Garden crew');
+  expect(button('Review').disabled).toBe(false);
+  forced[POLICY + '/permissions/school.items.write'] = () => { throw refusal(status); };
+  const before = respond.mock.calls.length;
+  await click(button(/Who has it/));
+  await settle(1000);
+  if (status === 401) {
+    isLocked();
+    expect(button('Review').disabled).toBe(true);
+  } else {
+    expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
+    isOpen();
+  }
 });
 
 it('sends every change of Access through the one function that goes by the lock', () => {
@@ -911,13 +930,13 @@ it.each([
 });
 
 it.each([['a refusal of one change', 403], ['a save that failed', 503]])('keeps %s until it is closed, also when Retry opens Access after another refusal', async (_what, status) => {
-  await open('/admin/access/roles/new');
+  await open('/admin/access/roles/new?permission=school.items.write');
   await typeName('Garden crew');
   refuse(status, 200);
   await click(button('Review'));
   const said = screen.getByRole('alert').textContent;
   api.mockImplementationOnce(async () => { throw refusal(401); });
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search access' }), { target: { value: 'adult' } });
+  await click(button(/Who has it/));
   await settle(1000);
   isLocked();
   await click(button('Retry'));

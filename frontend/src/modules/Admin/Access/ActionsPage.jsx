@@ -4,11 +4,12 @@ import { useHotkeys } from '@mantine/hooks';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
-import { API_TYPES, LIST_PATH, NEW_ROLE_PATH } from './accessLinks.js';
+import { API_TYPES } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
 import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
 import { DomainIcon } from './catalogGroups.js';
+import { ActionRoles, useActionRoles } from './ActionRoles.jsx';
 import { ActionRows, EntryDetail, useRecords } from './ActionRows.jsx';
 import { roleOrder } from './ActionRules.jsx';
 import { useActionCatalog } from './useActionCatalog.js';
@@ -127,7 +128,7 @@ function Picker({ map, switchTo }) {
       {missing && <option value={state.who}>{selection.id}</option>}
       {kinds.map(kind => <optgroup key={kind} label={KIND[kind].many}>
         {labels[kind]?.map(row => <option key={row.id} value={kind + ':' + row.id}>
-          {nameOf(kind, row.id) || row.name || row.label || row.id}
+          {nameOf(kind, row.id) || (kind !== 'role' && (row.name || row.label)) || row.id}
         </option>)}
       </optgroup>)}
   </NativeSelect>;
@@ -334,8 +335,9 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const targetKey = JSON.stringify([state.who, state.targetType, state.targetId]);
   const custom = draft === targetKey || Boolean(state.invalidTarget);
   const setCustom = on => setDraft(on ? targetKey : null);
-  const nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roleName?.(id) : null);
-  const map = { ...useActionCatalog(selection), state, selection, nameOf, custom, setCustom };
+  const map = { ...useActionCatalog(selection), state, selection, custom, setCustom };
+  const roles = useActionRoles(map);
+  map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) : null);
   map.records = useRecords(map);
   if (custom) map.coverage = projectCoverage(null);
   const { catalog, blocked, model } = map;
@@ -358,8 +360,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   };
   const switchTo = who => {
     setDraft(null);
-    if (!renderRole && who === 'roles') return navigate(LIST_PATH.role);
-    if (!renderRole && who === 'new') return navigate(NEW_ROLE_PATH);
+    if (who === state.who) return;
     change({ ...noTarget, who, edit: false, give: '', roleQuery: '' });
   };
   const navigation = {
@@ -367,7 +368,8 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     permission: id => mapTo({ ...state, ...(state.operation ? { ...noFilters, mode: 'all' } : {}),
       operation: '', permission: id, group: catalog.byPermission.get(id)?.group ?? active?.id }),
     operation: id => mapTo({ ...state, operation: id }),
-    list: () => mapTo({ ...state, operation: '' }),
+    list: () => mapTo({ ...state, operation: '', mode: entry?.channel === 'spa' ? 'pages' : state.mode,
+      type: API_TYPES.find(item => item.channel === entry?.channel)?.type ?? state.type }),
     role: id => mapTo({ ...state, ...noTarget, who: 'role:' + id, edit: false, give: '' }),
     pages: id => mapTo({ ...state, ...noFilters, group: '', mode: 'pages', scope: id }),
   };
@@ -383,12 +385,14 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     {!blocked && !catalog && map.pending && <p role="status">{ACTIONS.loading}</p>}
     {catalog && <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count} />}
     {renderRole?.({ state, catalog, model: blocked ? null : model, navigate, blocked })}
-    {catalog && <>
+    <ActionRoles roles={roles} map={map} change={change}>
+      {mark => catalog && <>
       {missing && <p role="alert">{ACTIONS.missing} <UnstyledButton unstyled type="button" onClick={() => change(noDetail)}>{ACTIONS.back}</UnstyledButton></p>}
       {!missing && entry && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
       {!missing && !entry && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}
-        navigation={navigation} renderMark={renderMark} />}
+        navigation={navigation} renderMark={renderMark ?? mark} />}
       {!missing && !entry && !groups.length && <p role="status">{ACTIONS.noMatches}</p>}
     </>}
+    </ActionRoles>
   </div>;
 }

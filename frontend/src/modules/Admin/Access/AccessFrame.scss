@@ -1,4 +1,4 @@
-// The frame around every Access page: one bar with the ten places, the search
+// The frame around every Access page: one bar with the seven places, the search
 // and the mode. The bar is text on the page's own ground with one rule under
 // it: the place you are in is the only thing marked. Three runs (who, what,
 // what happened) are told apart by a gap, not by boxes.
@@ -61,6 +61,7 @@
 .access-bar__found-none { margin: 0; padding: 8px 14px; color: var(--ds-text-mid); }
 
 .access-bar__mode {
+  margin-left: auto;
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   min-height: 44px; font-size: inherit;
   color: var(--ds-text-high); font-weight: 600; white-space: nowrap;
@@ -71,7 +72,7 @@
 .access-bar__mode--warn .access-bar__mode-dot { background: var(--mantine-color-yellow-5); }
 .access-bar__mode--enforce .access-bar__mode-dot { background: var(--mantine-color-green-5); }
 
-// Ten words do not fit under about a thousand pixels: one control holds the same ten places.
+// Ten words do not fit under about a thousand pixels: one control holds the same seven places.
 @container (max-width: 1040px) {
   .access-bar__places { display: none; }
   .access-bar__picker { display: block; }
@@ -548,4 +549,21 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     &::after { content: none; }
   }
   .access-tree__names { grid-column: 1 / -1; }
+}
+
+.access-map__item:has(.access-map__tick) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  > .access-map__details { grid-column: 1 / -1; }
+}
+.access-map__tick {
+  display: grid;
+  place-content: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+.access-map .access--entity, .access-map .access--index {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

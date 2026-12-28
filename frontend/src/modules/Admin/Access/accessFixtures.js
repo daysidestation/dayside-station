@@ -740,7 +740,7 @@ export function permissionTreeFixture({ reasons = {} } = {}) {
       defaultRoles: row.defaultRoles, operations: needing.length,
       holders: { people: reasons.people ? null : peopleHolding(row.id).length, screens: reasons.screens ? null : count(needing.map(screensCalling)), services: count(needing.map(servicesCalling)) } };
   }).sort((a, b) => a.id.localeCompare(b.id));
-  return { groups: GROUPS.map(({ services: _services, ...group }) => ({ ...group, permissions: rows.filter(row => row.group === group.id).length })), permissions: rows, reasons };
+  return { policyRevision: revision, groups: GROUPS.map(({ services: _services, ...group }) => ({ ...group, permissions: rows.filter(row => row.group === group.id).length })), permissions: rows, reasons };
 }
 
 /** What `operation-tree` answers: the outline of a channel, or with `rows` the operations of one service. */

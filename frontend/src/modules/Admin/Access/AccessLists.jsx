@@ -177,7 +177,7 @@ const wordsOf = text => text.toLowerCase().split(/\s+/).filter(Boolean);
 const shownName = row => row.name ?? row.id;
 
 /** One kind as a table: the name and its id, then the facts that tell the rows apart, each a column that sorts. */
-function IndexRows({ kind, rows, words }) {
+export function IndexRows({ kind, rows, words, href = linkTo, editHref }) {
   const { lock } = useAccessShell();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(null);
@@ -208,7 +208,7 @@ function IndexRows({ kind, rows, words }) {
         {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}
         {editable && <td role="cell" className="access-index__edit" />}</tr></thead>
       <tbody role="rowgroup">{ordered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id} role="row">
-        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind, id: row.id })}>{shownName(row)}</Link>
+        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={href({ kind, id: row.id })}>{shownName(row)}</Link>
           {row.name && <span className="access__id access-index__id">{row.id}</span>}</th>
         {columns.map(column => {
           const text = column.text(row.facts, now);
@@ -221,7 +221,7 @@ function IndexRows({ kind, rows, words }) {
         })}
         {/* What can be changed opens already in Edit: one step fewer on the way to a change. */}
         {editable && <td role="cell" className="access-index__edit">{CAN_EDIT[kind](row.facts)
-          && <Link to={`${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
+          && <Link to={editHref ? editHref(row.id) : `${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
       </tr>)}</tbody>
     </table>
     <Pager page={current} pages={pages} total={ordered.length} pageSize={PAGE_SIZE} onPage={setPage} label={lower(KIND[kind].many)} />
@@ -259,7 +259,7 @@ export function summaryOf(kind, rows, now = Date.now()) {
  * how many stand in each state, the few that want somebody's eye, and where a
  * new one is made. Everything is counted from the rows of the table beside it.
  */
-function KindSummary({ kind, rows }) {
+export function KindSummary({ kind, rows, href = linkTo }) {
   const { states, needs } = summaryOf(kind, rows);
   const wanting = needs.filter(([, list]) => list.length);
   const made = INDEX.made[kind];
@@ -269,7 +269,7 @@ function KindSummary({ kind, rows }) {
     <h2>{INDEX.attention}</h2>
     {wanting.length ? <ul className="access-about__needs">{wanting.map(([say, list]) => <li key={say(list)}>
       <span className="access-about__who">{list.slice(0, 3).map((row, index) => <React.Fragment key={row.id}>{index > 0 && (index === list.length - 1 ? ' and ' : ', ')}
-        <Link to={linkTo({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
+        <Link to={href({ kind, id: row.id })}>{shownName(row)}</Link></React.Fragment>)}{list.length > 3 && INDEX.andMore(list.length - 3)}</span>
       <span className="access-about__what">{say(list)}</span>
     </li>)}</ul> : <p className="access__none">{INDEX.nothingNeeds}</p>}
     <p className="access-about__made">

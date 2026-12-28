@@ -83,6 +83,18 @@ function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInsta
   return { catalog, result, mounts };
 }
 
+it('mounts Actions behind the same Admin entry check with a session proof', () => {
+  const { result, mounts } = compileBrowser();
+  expect(mounts.mounted.find(row => row.operation === '/admin/access/actions')).toMatchObject({
+    surfaceId: 'admin', browserRender: 'ActionsPage', browserParent: '/admin/*', developmentOnly: false,
+  });
+  expect(result.operations.find(row => row.operation === '/admin/access/actions')).toMatchObject({
+    operationId: 'browser.admin.access.actions', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
+    permissionRef: { owner: '__capabilities/iam', action: 'admin.enter' },
+    browserEntry: { render: 'ActionsPage', resourceType: 'app', scope: 'household', proof: ['session'] },
+  });
+});
+
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);

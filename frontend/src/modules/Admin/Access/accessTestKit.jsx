@@ -1,17 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
-import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { RoleRoutes } from './ActionRoles.jsx';
+import ActionsPage from './ActionsPage.jsx';
 import AccessHome from './AccessHome.jsx';
 import AccessLayout, { ToList } from './AccessLayout.jsx';
-import { CatalogPage, IndexPage } from './AccessLists.jsx';
+import { IndexPage } from './AccessLists.jsx';
 import AccessNotFound from './AccessNotFound.jsx';
-import OperationPage from './OperationPage.jsx';
-import PermissionPage from './PermissionPage.jsx';
 import PolicyHistory from './PolicyHistory.jsx';
 import SystemPage from './SystemPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
-import RolePage from './RolePage.jsx';
-import { NewRolePage } from './RoleEditing.jsx';
 import GroupPage, { NewGroupPage } from './GroupPage.jsx';
 import WarningsPage from './WarningsPage.jsx';
 import { AccessLock } from './ChangeReview.jsx';
@@ -31,11 +29,14 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
     if (!errors.has(key)) errors.set(key, Object.assign(new Error(`HTTP ${status}`), { status }));
     return errors.get(key);
   };
-  return path => {
-    if (!path) return { data: null, loading: false, error: null, reload };
+  // A resource retains the same answer until it is explicitly reread.
+  const answers = new Map();
+  return (path, options) => {
+    if (!path || options?.enabled === false) return { data: null, loading: false, error: null, reload };
     const forced = (Object.entries(overrides).find(([key]) => key === '=' + path)
       ?? Object.entries(overrides).find(([prefix]) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?')))?.[1];
-    const result = typeof forced === 'number' ? { status: forced, body: null } : forced ? { status: 200, body: forced } : answer(path);
+    if (!answers.has(path)) answers.set(path, answer(path));
+    const result = typeof forced === 'number' ? { status: forced, body: null } : forced ? { status: 200, body: forced } : answers.get(path);
     return result.status === 200 ? { data: result.body, loading: false, error: null, reload }
       : { data: null, loading: false, error: errorFor(path, result.status), reload };
   };
@@ -60,40 +61,42 @@ export function inAdmin(element, { at = '/admin/access', path = '/admin/access' 
  * The whole view as the Admin app mounts it: the frame, and every address under
  * `/admin/access`. `Where` shows the address reached, so a spec can read a redirect.
  */
-export function inAccess(at = '/admin/access') {
+export function inAccess(at = '/admin/access', { Router = MemoryRouter } = {}) {
   const Where = () => { const { pathname, search, hash } = useLocation(); return <output data-testid="address">{pathname}{search}{hash}</output>; };
-  return <MemoryRouter initialEntries={[at]}><MantineProvider>
+  return <Router initialEntries={[at]}><MantineProvider>
     <Where />
-    <Routes>
+    <RoleRoutes>
       <Route element={<AccessLayout />}>
         <Route path="/admin/access" element={<AccessHome />} />
         <Route path="/admin/access/people" element={<IndexPage key="person" kind="person" />} />
         <Route path="/admin/access/screens" element={<IndexPage key="screen" kind="screen" />} />
         <Route path="/admin/access/services" element={<IndexPage key="service" kind="service" />} />
-        <Route path="/admin/access/roles" element={<IndexPage key="role" kind="role" />} />
-        <Route path="/admin/access/roles/new" element={<NewRolePage />} />
+        <Route path="/admin/access/actions" element={<ActionsPage />} />
+        <Route path="/admin/access/roles" element={<ActionsPage />} />
+        <Route path="/admin/access/roles/new" element={<ActionsPage />} />
         <Route path="/admin/access/groups" element={<ToList kind="group" />} />
         <Route path="/admin/access/groups/new" element={<NewGroupPage />} />
         <Route path="/admin/access/group/:id" element={<GroupPage />} />
-        <Route path="/admin/access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
-        <Route path="/admin/access/apis" element={<CatalogPage key="operation" kind="operation" />} />
-        <Route path="/admin/access/views" element={<CatalogPage key="view" kind="view" />} />
+        <Route path="/admin/access/permissions" element={<ActionsPage />} />
+        <Route path="/admin/access/apis" element={<ActionsPage />} />
+        <Route path="/admin/access/views" element={<ActionsPage />} />
         <Route path="/admin/access/warnings" element={<WarningsPage />} />
         <Route path="/admin/access/history" element={<PolicyHistory />} />
         <Route path="/admin/access/system" element={<SystemPage />} />
-        <Route path="/admin/access/operation/:id" element={<OperationPage />} />
-        <Route path="/admin/access/permission/:id" element={<PermissionPage />} />
-        <Route path="/admin/access/role/:id" element={<RolePage />} />
+        <Route path="/admin/access/operation/:id" element={<ActionsPage />} />
+        <Route path="/admin/access/permission/:id" element={<ActionsPage />} />
+        <Route path="/admin/access/role/:id" element={<ActionsPage />} />
         <Route path="/admin/access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
         <Route path="/admin/access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
         <Route path="/admin/access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
-        {['operation', 'permission', 'role', 'person', 'screen', 'service', 'group'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ToList kind={kind} />} />)}
-        <Route path="/admin/access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
+        {['operation', 'permission', 'role'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ActionsPage />} />)}
+        {['person', 'screen', 'service', 'group'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ToList kind={kind} />} />)}
+        <Route path="/admin/access/new-role" element={<ActionsPage />} />
         <Route path="/admin/access/*" element={<AccessNotFound />} />
       </Route>
       <Route path="*" element={<p>elsewhere</p>} />
-    </Routes>
-  </MantineProvider></MemoryRouter>;
+    </RoleRoutes>
+  </MantineProvider></Router>;
 }
 
 export const hrefs = container => [...container.querySelectorAll('a[href]')].map(link => link.getAttribute('href'));

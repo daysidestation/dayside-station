@@ -3,14 +3,14 @@ import { Button } from '@mantine/core';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EntityPage, { EditSlot, EntityLink, LinkRun, PagedRows, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, lockWord } from './ChangeReview.jsx';
-import { GivesEditing, MadeOfFields, draftChange, useRoleDraft } from './RoleEditing.jsx';
+import { GivesEditing, LockedRoleDraft, MadeOfFields, draftChange, givePath, useRoleDraft, useRolePick } from './RoleEditing.jsx';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useNameOf, useTyped } from './accessShell.js';
+import { useNameOf, useRoleGuard, useTyped } from './accessShell.js';
 import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -138,7 +138,7 @@ function Gives({ data, stored }) {
   </Section>;
 }
 
-export function RoleView({ data, model = null, editing = null, state = null, edit = false }) {
+export function RoleView({ data, model = null, editing = null, state = null, edit = false, picker }) {
   // Limits and older selections are part of the stored role, which the policy read carries. Built-in roles have neither.
   const stored = data.builtIn ? null : editing?.policy?.roles?.find(row => row.id === data.id) ?? null;
   const editingNow = edit && Boolean(state?.draft);
@@ -148,7 +148,7 @@ export function RoleView({ data, model = null, editing = null, state = null, edi
     <MadeOf data={data} stored={stored} editing={editing} state={state} edit={edit} />
     {/* Reading, who has the role stands beside what it gives, so both answer in one screen. Editing, the picker has the width. */}
     <div className={editingNow ? undefined : 'access__beside'}>
-      {editingNow ? <GivesEditing draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
+      {editingNow ? <GivesEditing picker={picker} draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
         : <Gives data={data} stored={stored} />}
       <Section title={HEADING.whoHas} count={data.holders.length}>
         <PagedRows rows={data.holders} label={WHO.listed.people} none={ROLE_PAGE.nobody} textOf={row => row.id}
@@ -160,7 +160,7 @@ export function RoleView({ data, model = null, editing = null, state = null, edi
     </div>
     <RefusalsFor key={data.id} kind="role" id={data.id} model={model} published={editing?.published?.revision ?? null} />
     {/* A built-in role has the part too: the server is asked, and one line says there is nothing. */}
-    <EntityChanges kind="role" id={data.id} />
+    <EntityChanges kind="role" id={data.id} history={editing?.policy?.history} />
   </>;
 }
 
@@ -168,12 +168,19 @@ export default function RolePage() {
   const { id } = useParams();
   const resource = useAccessEntity('role', id);
   const editing = usePolicyEditing();
+  return <RoleEditor id={id} editing={editing} resource={resource} />;
+}
+
+export function RoleEditor({ id, editing, resource, ready = true, onDuplicate, renderRows, giveRequest }) {
   const state = useRoleDraft(editing, id);
-  useTyped(state.count > 0);
+  const dirty = state.count > 0;
+  useTyped(dirty);
+  useRoleGuard(dirty);
   const [edit, setEdit] = useState(false);
   // A publish ends the edit, unless changes not yet reviewed are still in the draft: those stay on screen, in Edit.
   const shownId = useRef(id);
   useEffect(() => {
+    if (!editing.policy) return;
     const same = shownId.current === id;
     shownId.current = id;
     if (!same || !(state.draft && state.count > 0)) setEdit(false);
@@ -182,33 +189,41 @@ export default function RolePage() {
   useEffect(() => { if (state.dropped > 0) setEdit(false); }, [state.dropped]);
   // Sent here from a branch of the permissions (`?give=<path>`): Edit opens with that pattern ticked, for review like any other change.
   const [params, setParams] = useSearchParams();
-  const give = params.get('give');
-  const ready = Boolean(give && state.can && resource.data && !resource.data.builtIn);
+  const give = givePath(giveRequest ?? params.get('give'));
+  const canGive = Boolean(ready && give && state.can && resource.data && !resource.data.builtIn);
   useEffect(() => {
-    if (!ready) return;
+    if (!canGive) return;
     setEdit(true);
     state.setDraft(tickPath(state.stored, give, true));
-    setParams(previous => { const next = new URLSearchParams(previous); next.delete('give'); return next; }, { replace: true });
-  }, [ready, give]); // eslint-disable-line react-hooks/exhaustive-deps
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete('give'); next.delete('edit'); return next; }, { replace: true });
+  }, [canGive, give]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sent here to change the role (`?edit=1`, from the list's Edit): Edit opens as soon as the role may be edited.
   const wanted = params.get('edit') === '1';
-  const asked = wanted && Boolean(state.can && resource.data && !resource.data.builtIn);
+  const asked = ready && !give && wanted && Boolean(state.can && resource.data && !resource.data.builtIn);
   // A role that cannot be edited (it is locked, or it comes with a place) drops the request, so Edit never opens later unasked.
-  const refused = wanted && Boolean(resource.data && (resource.data.builtIn || editing.lock || (editing.policy && !state.stored)));
+  const refused = ready && wanted && Boolean(resource.data && (resource.data.builtIn || editing.lock || (editing.policy && !state.stored)));
   useEffect(() => {
     if (!asked && !refused) return;
-    if (asked) { setEdit(true); state.start(); }
+    if (asked && !state.draft) { setEdit(true); state.start(); }
     setParams(previous => { const next = new URLSearchParams(previous); next.delete('edit'); return next; }, { replace: true });
   }, [asked, refused]); // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = useNameOf();
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
-  return <EntityPage kind="role" id={id} resource={resource}
+  const picker = useRolePick({ draft: ready && edit ? state.draft : null, onChange: state.setDraft, policy: editing.policy, disabled: Boolean(editing.lock) || editing.held });
+  if (!ready) return <>
+    {dirty && editing.lock && <LockedRoleDraft editing={editing} name={state.draft.name !== state.stored?.name ? state.draft.name : null} />}
+    {renderRows?.(null)}
+  </>;
+  return <><EntityPage kind="role" id={id} resource={resource}
     dock={<ReviewDock change={change.dock} />}
     head={data => ({ ...roleHead(data, nameOf),
-      edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
+      edit: <>{onDuplicate && !edit && state.can && !data.builtIn && <Button size="xs" variant="default" disabled={editing.held} onClick={() => onDuplicate(state.stored)}>{ROLE_EDIT.duplicate}</Button>}
+        <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
         onEdit={() => { setEdit(true); if (!data.builtIn) state.start(); }} onCancel={() => { setEdit(false); state.leave(); }}
-        reason={data.builtIn ? capital(INDEX.builtIn) : lockWord(editing.lock) ?? (!state.stored && editing.policy ? ROLE_PAGE.notInPolicy : null)} /> })}>
-    {(data, model) => <RoleView data={data} model={model} editing={editing} state={state} edit={edit} />}
-  </EntityPage>;
+        reason={data.builtIn ? capital(INDEX.builtIn) : lockWord(editing.lock) ?? (!state.stored && editing.policy ? ROLE_PAGE.notInPolicy : null)} /></> })}>
+    {(data, model) => <RoleView data={data} model={model} editing={editing} state={state} edit={edit} picker={picker} />}
+  </EntityPage>
+    {renderRows?.(picker.pick)}
+  </>;
 }

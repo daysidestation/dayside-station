@@ -73,7 +73,7 @@ it('keeps the frame on a move inside Access, reads the summary once, and starts 
   const kept = bar(), main = screen.getByRole('main');
   await waitFor(() => expect(document.querySelector('.access-index a[href="/admin/access/person/adult-three"]')).toBeTruthy());
   expect(summaries()).toBe(1);
-  for (const [name, title] of [['Roles', 'Roles'], ['Overview', 'Access'], ['History', 'History']]) {
+  for (const [name, title] of [['Actions', 'Actions'], ['Overview', 'Access'], ['History', 'History']]) {
     main.scrollTop = 400;
     await click(within(bar()).getByRole('link', { name }));
     await heading(title);
@@ -86,6 +86,24 @@ it('keeps the frame on a move inside Access, reads the summary once, and starts 
   expect(bar()).toBe(kept);
   expect(screen.getByRole('main')).toBe(main);
   expect(summaries()).toBe(1);
+});
+
+it('uses the shared draft confirmation once on a sidebar move', async () => {
+  const prompt = vi.fn(() => false);
+  vi.stubGlobal('confirm', prompt);
+  await open('/admin/access/role/helper');
+  await press('Edit');
+  const field = await screen.findByRole('textbox', { name: 'Name' });
+  fireEvent.change(field, { target: { value: 'Unsaved role' } });
+  const menus = screen.getByRole('link', { name: 'Menus' });
+  await click(menus);
+  const dialog = await screen.findByRole('dialog');
+  await click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(field.value).toBe('Unsaved role');
+  await click(menus);
+  await click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
+  expect(prompt).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByTestId('address').textContent).toBe('/admin/content/lists/menus'), { timeout: 1500 });
 });
 
 it('stays where it was scrolled to when only the search or the hash of the address changes', async () => {
@@ -146,7 +164,7 @@ it('shows no old owner on the list of people opened before a handover was answer
 
 // One address for each route the Admin app has under Access. A route without one here fails the first of these.
 const EXAMPLES = {
-  '': '', people: '/people', screens: '/screens', services: '/services', roles: '/roles', 'roles/new': '/roles/new', groups: '/groups', 'groups/new': '/groups/new',
+  '': '', people: '/people', screens: '/screens', services: '/services', actions: '/actions', roles: '/roles', 'roles/new': '/roles/new', groups: '/groups', 'groups/new': '/groups/new',
   permissions: '/permissions', apis: '/apis', views: '/views', warnings: '/warnings', history: '/history', system: '/system',
   'operation/:id': '/operation/browser.admin.access', 'permission/:id': '/permission/finance.reports.read', 'role/:id': '/role/helper', 'group/:id': '/group/policy.weekend-helpers',
   'person/:id': '/person/adult-one', 'screen/:id': '/screen/screen-a', 'service/:id': '/service/relay-one',

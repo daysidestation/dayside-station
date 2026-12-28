@@ -5,10 +5,10 @@ import { useClickOutside, useHotkeys } from '@mantine/hooks';
 import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
+import { ACTIONS_PATH, isActionsPath, ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
 import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
 import { TreeOutline, useTreeOutline } from './treeReads.js';
-import { BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
+import { ACTIONS, BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
 import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
 import { AccessLock } from './ChangeReview.jsx';
@@ -20,13 +20,12 @@ export { useAccessShell, useNameOf } from './accessShell.js';
 import './Access.scss';
 import './AccessFrame.scss';
 
-/** The ten places of the view, in three runs: who, what, what happened. The Overview stands before them. */
+/** The seven places of the view, in three runs: who, what, what happened. The Overview stands before them. */
 export const DESTINATIONS = [
   [{ to: ACCESS_HOME, label: BAR.overview, end: true }],
   [{ to: LIST_PATH.person, label: KIND.person.many, kind: 'person' }, { to: LIST_PATH.screen, label: KIND.screen.many, kind: 'screen' },
     { to: LIST_PATH.service, label: KIND.service.many, kind: 'service' }],
-  [{ to: LIST_PATH.role, label: KIND.role.many, kind: 'role' }, { to: LIST_PATH.permission, label: KIND.permission.many, kind: 'permission' },
-    { to: LIST_PATH.operation, label: KIND.operation.many, kind: 'operation' }, { to: LIST_PATH.view, label: KIND.view.many, kind: 'view' }],
+  [{ to: ACTIONS_PATH, label: ACTIONS.title, kind: 'actions' }],
   [{ to: WARNINGS_PATH, label: HEADING.warnings }, { to: HISTORY_PATH, label: HISTORY.title }],
 ];
 const FLAT = DESTINATIONS.flat();
@@ -37,12 +36,13 @@ const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service',
 
 /** Which destination an address belongs to: its own list, or the list of the entity it shows. */
 export function destinationOf(pathname) {
+  if (isActionsPath(pathname)) return FLAT.find(entry => entry.kind === 'actions');
   const rest = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1);
   if (!rest) return FLAT[0];
   const [first] = rest.split('/');
   const kind = ENTITY_SEGMENT[first];
   return FLAT.find(entry => entry.to === `${ACCESS_HOME}/${first}`) ?? (kind ? FLAT.find(entry => entry.kind === kind) : null)
-    ?? (first === 'new-role' || first === 'system' ? FLAT.find(entry => entry.kind === 'role') : null);
+    ?? (first === 'system' ? FLAT.find(entry => entry.kind === 'actions') : null);
 }
 
 /** `nameOf`, and the read it rests on. */
@@ -142,7 +142,7 @@ function ModeMenu({ model }) {
   </Menu>;
 }
 
-/** The bar inside the Access view: the ten places, the search, the mode. */
+/** The bar inside the Access view: the seven places, the search, the mode. */
 export function AccessBar({ model, treeKind }) {
   const { lock } = useAccessShell();
   const { pathname } = useLocation();
@@ -156,11 +156,11 @@ export function AccessBar({ model, treeKind }) {
           aria-current={current === entry ? 'page' : undefined}>{entry.label}</Link>)}
       </span>)}
     </nav>
-    {/* A narrow screen has one control for the same ten places. */}
+    {/* A narrow screen has one control for the same seven places. */}
     <NativeSelect className="access-bar__picker" size="xs" aria-label={BAR.picker} value={current?.to ?? ''}
       data={[...(current ? [] : [{ value: '', label: OVERVIEW.title }]), ...FLAT.map(entry => ({ value: entry.to, label: entry.label }))]}
       onChange={event => { if (event.currentTarget.value) navigate(event.currentTarget.value); }} />
-    {!lock?.handover && <SearchBox key={pathname} />}
+    {!lock?.handover && !isActionsPath(pathname) && <SearchBox key={pathname} />}
     {!lock && <ModeMenu model={model} />}
   </div>;
 }
@@ -190,6 +190,7 @@ function useCrumbs() {
   useBreadcrumbLabel(`${ACCESS_HOME}/person`, KIND.person.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/screen`, KIND.screen.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/service`, KIND.service.many);
+  useBreadcrumbLabel(ACTIONS_PATH, ACTIONS.title);
   useBreadcrumbLabel(`${ACCESS_HOME}/role`, KIND.role.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/permission`, KIND.permission.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/operation`, KIND.operation.many);
@@ -246,8 +247,9 @@ function AccessBody({ wide }) {
   const { model, lock, retry } = useAccessShell();
   const left = Boolean(lock?.handover);
   const stays = !left || lock.at === location.pathname;
-  const beside = left ? null : besideOf(location.pathname);
-  const tree = left ? null : treeBesideOf(location.pathname);
+  const map = isActionsPath(location.pathname);
+  const beside = left || map ? null : besideOf(location.pathname);
+  const tree = left || map ? null : treeBesideOf(location.pathname);
   const operation = tree?.kind === 'operation' ? tree.leaf : null;
   const resource = useAccessEntity('operation', operation);
   const previous = useRef(null);
@@ -270,7 +272,7 @@ function AccessBody({ wide }) {
           {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
           {treed && <TreePane key={kind} kind={kind} leaf={tree.leaf} channel={channel} service={service} />}
           {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
-          <div key={location.pathname} className="access-shell__page">
+          <div key={map ? ACTIONS_PATH : location.pathname} className="access-shell__page">
             <AccessLock lock={lock} onRetry={retry} alone={!stays} />
             {stays && <Outlet context={operation ? { operation, resource } : null} />}
           </div>

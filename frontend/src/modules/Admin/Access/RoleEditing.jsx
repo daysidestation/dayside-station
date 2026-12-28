@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useTyped } from './accessShell.js';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useRoleGuard, useTyped } from './accessShell.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
@@ -7,7 +7,7 @@ import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import GivenTree from './GivenTree.jsx';
+import GivenTree, { RoleOutline } from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
@@ -15,6 +15,11 @@ import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
 import { COMMON, HEADING, KIND, LOG_NAME, ROLE_EDIT, capital } from './words.js';
 import './Access.scss';
+
+export function givePath(value) {
+  const path = value?.replace(/\.\*$/, '');
+  return path && /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(path) ? path : '';
+}
 
 const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 const same = (a = [], b = []) => a.length === b.length && a.every(item => b.includes(item));
@@ -52,14 +57,16 @@ export function useRoleDraft(editing, roleId) {
   const [draft, setDraft] = useState(null);
   const { policy } = editing;
   const role = policy?.roles?.find(row => row.id === roleId) ?? null;
-  const stored = useMemo(() => (role?.definition ? draftOf(role.definition) : null), [role?.definition]);
+  const saved = useMemo(() => (role?.definition ? draftOf(role.definition) : null), [role?.definition]);
   // A draft is made from the role as it is saved. Another publish on the page (a group, a person's role) leaves that as it was,
   // so the draft stays. When the role itself is saved differently the draft no longer fits: it goes, and the page says how much went.
   const storedKey = role?.definition ? JSON.stringify(role.definition) : null;
-  const was = useRef({ roleId, storedKey, stored, revision: policy?.revision });
+  const was = useRef({ roleId, storedKey, stored: saved, revision: policy?.revision });
+  const stored = policy ? saved : was.current.roleId === roleId ? was.current.stored : null;
   const [dropped, setDropped] = useState(0);
   const [kept, setKept] = useState(false);
   useEffect(() => {
+    if (!policy) return;
     const before = was.current;
     was.current = { roleId, storedKey, stored, revision: policy?.revision };
     if (before.roleId !== roleId) { setDraft(null); setDropped(0); setKept(false); return; }
@@ -149,11 +156,13 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
  * picker. A tick on an app or a row under it holds a pattern; a tick on a
  * permission names it.
  */
-export function GivesEditing({ draft, onChange, policy, disabled = false }) {
-  const { data: catalog, error, reload } = useAccessRead(`${ACCESS_API}/catalog`, LOG_NAME.catalog);
+export function useRolePick({ draft, onChange, policy, disabled = false }) {
+  const outline = useContext(RoleOutline);
+  const { data: catalog, error, reload } = useAccessRead(draft && policy ? `${ACCESS_API}/catalog` : null, LOG_NAME.catalog,
+    { generation: outline?.round, follows: false, reopens: false });
   const rows = catalog?.permissions;
   const pick = useMemo(() => {
-    if (!rows) return null;
+    if (!rows || !draft || !policy) return null;
     const nameable = new Set(policy.roleActions ?? []);
     const reach = new Set(rows.filter(reachable).map(row => row.id));
     const held = heldBy(draft, rows);
@@ -171,6 +180,12 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
       onId: (id, on) => onChange(tickId(draft, id, on)),
     };
   }, [rows, draft, policy, disabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { rows, pick, error, reload };
+}
+
+export function GivesEditing({ draft, onChange, policy, disabled = false, picker }) {
+  const own = useRolePick({ draft: picker ? null : draft, onChange, policy, disabled });
+  const { rows, pick, error, reload } = picker ?? own;
   const stuck = draft.direct.filter(id => rows && !(policy.roleActions ?? []).includes(id));
   return <Section title={HEADING.gives}>
     <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} stuck={stuck} />
@@ -186,17 +201,31 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
   </Section>;
 }
 
+// A refusal hides the saved policy and its names. Show only this editor's own text.
+export function LockedRoleDraft({ name, editing }) {
+  return <div className="access__form access__form--role">
+    {name && <TextInput label={ROLE_EDIT.name} value={name} disabled />}
+    <ReviewDock change={editing.failure ? policyChange(editing).dock : { state: 'pending', label: ROLE_EDIT.aNewRole, blocked: COMMON.refused }} />
+  </div>;
+}
+
 /** `/admin/access/roles/new`: a role, made and published in one review. */
 export function NewRolePage() {
   const editing = usePolicyEditing();
+  return <NewRoleEditor editing={editing} />;
+}
+
+export function NewRoleEditor({ editing, copy, ready = true, renderRows, onReturn }) {
   const navigate = useNavigate();
   // Sent here from a branch of the permissions (`?give=<path>`): the new role starts with that pattern.
   const [params] = useSearchParams();
-  const [draft, setDraft] = useState(() => { const empty = draftOf(blank('', '')); const give = params.get('give'); return give ? tickPath(empty, give, true) : empty; });
+  const [draft, setDraft] = useState(() => { const empty = copy ?? draftOf(blank('', '')); const give = givePath(params.get('give')); return give ? tickPath(empty, give, true) : empty; });
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;
   const first = useRef(draft);
-  useTyped(draft !== first.current && !madeId);
+  const dirty = Boolean((copy || draft !== first.current || draft.patterns.length) && !madeId);
+  useTyped(dirty);
+  useRoleGuard(dirty);
   // The server lists the new role as soon as it is saved, so its page opens at once.
   useEffect(() => { if (madeId) navigate(linkTo({ kind: 'role', id: madeId })); }, [madeId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The id is free in the policy on screen. One read again may have taken it, so it is made again.
@@ -208,10 +237,15 @@ export function NewRolePage() {
     draft: madeId ? null : draft, count: 1, setDraft, stored: null,
     blocked: !draft.name.trim() || !draft.id ? ROLE_EDIT.needsName : disagree.length ? ROLE_EDIT.disagreeShort(disagree) : null,
     review: () => editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } }),
-    leave: () => navigate(LIST_PATH.role),
+    leave: () => { if (onReturn) onReturn(); else navigate(LIST_PATH.role); },
   }, editing, { creating: true });
   const put = next => setDraft(next.name === draft.name ? next : named(next.name));
-  return <div className="access access--entity">
+  const picker = useRolePick({ draft: !madeId ? draft : null, onChange: put, policy, disabled: blocked });
+  if (!ready) return <>
+    {dirty && (editing.lock || editing.failure) && <LockedRoleDraft name={draft.name} editing={editing} />}
+    {renderRows?.(null)}
+  </>;
+  return <><div className="access access--entity">
     <div className="access__page">
       <header className="access__head access-head">
         <p className="access__kind">{KIND.role.one}</p>
@@ -225,11 +259,13 @@ export function NewRolePage() {
         <EditingLock editing={editing} />
         {!madeId && policy && (!editing.lock || editing.lock.kept) && <>
           <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
-          <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} />
+          <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} picker={picker} />
         </>}
         <ReviewDock change={editing.lock && !editing.lock.kept ? null : change.dock} />
       </>}
     </div>
-  </div>;
+  </div>
+    {renderRows?.(picker.pick)}
+  </>;
 }
 

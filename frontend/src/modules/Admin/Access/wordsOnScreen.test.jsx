@@ -18,6 +18,7 @@ const PAGES = [
   ['the people', '/admin/access/people'],
   ['the screens', '/admin/access/screens'],
   ['the services', '/admin/access/services'],
+  ['the actions', '/admin/access/actions'],
   ['the roles', '/admin/access/roles'],
   ['the permissions', '/admin/access/permissions'],
   ['the APIs', '/admin/access/apis'],
