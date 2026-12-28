@@ -193,6 +193,20 @@ enum PianoChecks {
         precondition(left(working) == 0, "The next start makes what is missing")
         let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
         precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
+
+        // In a station's media folder the sound has a place of its own.
+        func sound(_ path: String) -> String { TakeRenderer.sound(for: URL(filePath: path)).path }
+        precondition(sound("/m/midi/piano/log/office/2026-12/a.mid") == "/m/audio/piano/office/2026-12/a.mp3")
+        precondition(sound("/m/midi/piano/a.mid") == "/m/midi/piano/a.mp3", "Only the log folder moves")
+        let log = folder.appending(path: "midi/piano/log/office")
+        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
+        let kept2 = log.appending(path: "three.mid")
+        try Data("take".utf8).write(to: kept2)
+        let placing = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
+        placing.add(kept2)
+        let there = folder.appending(path: "audio/piano/office/three.mp3")
+        try await wait { FileManager.default.fileExists(atPath: there.path) }
+        precondition(left(placing) == 0 && FileManager.default.fileExists(atPath: there.path), "Made in its own place")
     }
 
     /// What the screens are told, and what they are not. With a stand-in for the socket: nothing reaches a station.

@@ -1,7 +1,7 @@
 import DesktopCore
 import Foundation
 
-/// Makes an MP3 beside each saved take, one at a time and apart from the recording. What is still to do is remembered,
+/// Makes an MP3 of each saved take, one at a time and apart from the recording. What is still to do is remembered,
 /// so a failed one is tried again later. Files this recorder did not save are left alone.
 final class TakeRenderer: @unchecked Sendable {
     struct Tools {
@@ -77,8 +77,22 @@ final class TakeRenderer: @unchecked Sendable {
         changed(waiting.count)
     }
 
+    /// Where a take's MP3 goes. A station's media folder keeps takes under `midi/piano/log` and their sound under
+    /// `audio/piano`, in folders of the same names, and the station looks there before making one itself. Any other
+    /// folder gets the MP3 beside the take.
+    static func sound(for take: URL) -> URL {
+        let beside = take.deletingPathExtension().appendingPathExtension("mp3")
+        var parts = beside.pathComponents
+        let log = ["midi", "piano", "log"]
+        guard parts.count > log.count,
+              let at = (0...(parts.count - log.count)).last(where: { Array(parts[$0..<($0 + log.count)]) == log })
+        else { return beside }
+        parts.replaceSubrange(at..<(at + log.count), with: ["audio", "piano"])
+        return NSURL.fileURL(withPathComponents: parts) ?? beside
+    }
+
     private func render(_ take: URL, _ tools: Tools) throws {
-        let result = take.deletingPathExtension().appendingPathExtension("mp3")
+        let result = Self.sound(for: take)
         guard !FileManager.default.fileExists(atPath: result.path) else { return }
         let place = FileManager.default.temporaryDirectory.appending(path: "piano-render-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -87,6 +101,7 @@ final class TakeRenderer: @unchecked Sendable {
         try run(tools.synth, [take.path, "-Ow", "-o", wave.path])
         try run(tools.encoder, ["-nostdin", "-loglevel", "error", "-i", wave.path, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
                                 "-codec:a", "libmp3lame", "-qscale:a", "2", sound.path])
+        try FileManager.default.createDirectory(at: result.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Moving never replaces a file that has appeared since.
         try FileManager.default.moveItem(at: sound, to: result)
         Diagnostics.app.notice("piano.take_rendered")
