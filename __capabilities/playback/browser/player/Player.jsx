@@ -91,6 +91,10 @@ const REMOUNT_BACKOFF_MAX_MS = 45000;
 const REMOUNT_STORM_MAX_MOUNTS = 10;
 const REMOUNT_STORM_WINDOW_MS = 30000;
 
+// Text with its own sound (a hymn, a scripture). These renderers seek and start by themselves and take no part in a
+// renderer operation, so an adoption starts them as any item.
+const SELF_STARTING_TEXT = new Set(['singalong', 'readalong']);
+
 const prepareRendererBoundaryOperation = (request = {}) => {
   const expectedContentId = request.expectedContentId == null
     ? null
@@ -2874,7 +2878,15 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     const observerIds = Array.isArray(options.requiredObserverIds)
       ? options.requiredObserverIds
       : [...mountedOperationObserversRef.current.keys()];
-    const boundaryRequest = adoptedCurrent?.contentId == null || adoptsLive ? null : {
+    // A handoff insists on its proof (`requireObserver`), which this text cannot give: it is refused as before.
+    const adoptsText = SELF_STARTING_TEXT.has(adoptedCurrent?.format) && options.requireObserver !== true;
+    // The place and the pause go with the item, as when a phone hands one over (lib/queueStart).
+    if (adoptsText) {
+      Object.assign(adoptedCurrent, {
+        seconds: adopted.position, resume: false, handedOff: true, loadPaused: options.autoplay === false,
+      });
+    }
+    const boundaryRequest = adoptedCurrent?.contentId == null || adoptsLive || adoptsText ? null : {
       operationId: options.operationId ?? options.transferId,
       expectedContentId: adoptedCurrent.contentId,
       targetSeconds: adopted.position,

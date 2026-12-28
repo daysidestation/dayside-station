@@ -7,6 +7,7 @@ export const ExtractorCategory = {
   SOCIAL: 'social',
   JOURNAL: 'journal',
   FINANCE: 'finance',
+  MUSIC: 'music',
 };
 
 export class ILifelogExtractor {

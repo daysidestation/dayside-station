@@ -37,6 +37,8 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
         onRegisterMediaAccess={props.onRegisterMediaAccess}
         onMediaRef={publishNode ? props.onMediaRef : undefined}
         onPlaybackMetrics={props.onPlaybackMetrics}
+        seekToIntentSeconds={props.seekToIntentSeconds}
+        onSeekRequestConsumed={props.onSeekRequestConsumed}
       />
     ),
   };
@@ -109,6 +111,46 @@ describe('Player session port: readalong content renderer', () => {
     } finally {
       bridge.stop();
     }
+  });
+
+  it('logs every stop, also when it is closed while it plays', async () => {
+    // The log is read by the millisecond: the closing of the test before this one must not fall into this one's.
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+    const mark = Date.now();
+    const said = () => ['started', 'paused', 'resumed', 'ended'].flatMap((name) => loggedSince(mark, `playback.${name}`)
+      .filter((e) => e.data?.payload?.mediaKey === CONTENT_ID).map((e) => [name, e.data.payload.source ?? null]));
+    const { bridge, audio } = await mountReadalong();
+    try {
+      act(() => { audio.dispatchEvent(new Event('playing')); }); // after a wait for data: nothing new
+      expect(said()).toEqual([['started', null]]);
+      act(() => { audio.dispatchEvent(new Event('pause')); });
+      act(() => { audio.dispatchEvent(new Event('playing')); });
+      cleanup();
+      expect(said()).toEqual([['started', null], ['paused', null], ['paused', 'closed'], ['resumed', null]]);
+    } finally {
+      bridge.stop();
+    }
+  });
+
+  it.each([[true, 0], [false, 1]])('goes on where another screen was (playing: %s)', async (autoplay, pauses) => {
+    const ref = createRef();
+    const view = render(<Player ref={ref} play={[]} />);
+    await waitFor(() => expect(ref.current).toBeTruthy());
+    const item = { queueItemId: 'a', contentId: CONTENT_ID, title: 'One', format: 'readalong', priority: 'queue' };
+    act(() => {
+      expect(ref.current.adoptSessionSnapshot({
+        sessionId: 'moved', state: 'playing', position: 42, currentItem: item,
+        queue: { items: [item], currentIndex: 0, upNextCount: 0, executionOrder: ['a'] },
+        config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 },
+        meta: { ownerId: 'source', updatedAt: '2026-12-27T00:00:00.000Z' },
+      }, { autoplay })).toEqual({ ok: true });
+    });
+    await waitFor(() => expect(view.container.querySelector('.content-scroller audio')).toBeTruthy());
+    const audio = view.container.querySelector('.content-scroller audio');
+    await waitFor(() => expect(audio.currentTime).toBe(42));
+    HTMLMediaElement.prototype.pause.mockClear();
+    act(() => { audio.dispatchEvent(new Event('playing')); });
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
   });
 
   it('without the node published, the same playing audio reads as buffering at 0:00 (the incident)', async () => {

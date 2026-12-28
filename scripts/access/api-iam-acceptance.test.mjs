@@ -39,6 +39,27 @@ it('requires both the Admin controls and decisions that enforce their scope', ()
   }
 });
 
+// Each of these can be deleted, fail or be skipped while the rest stays green.
+it.each(['staleEdit', 'failedSave', 'policyRestore', 'roleRetirement', 'selfElevation', 'ownerAuthority',
+  'lastOwner', 'futureGrants', 'assumption', 'metrics', 'tokenForwarding',
+  'effectsNotMethod', 'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {
+  const [file, title] = requiredChecks[id];
+  const results = (...rows) => proofResults([{ name: resolve(file), assertionResults: rows.map(status => ({ title, status })) }])[id];
+  const run = status => (status ? results(status) : results());
+  expect(run('passed')).toBe(true);
+  for (const status of ['failed', 'skipped', 'pending', 'todo', null]) {
+    expect(run(status), String(status)).toBe(false);
+    const row = evidence();
+    row.observations.checks[id] = run(status);
+    expect(assessRelease(row), String(status)).toEqual({ ready: false, failures: [id], summary: null });
+  }
+  // Two results under one name do not say which of them was meant.
+  expect(results('passed', 'passed')).toBe(false);
+  const row = evidence();
+  delete row.observations.checks[id];
+  expect(assessRelease(row).ready).toBe(false);
+});
+
 it('rejects a partial or substituted rehearsal even when the aggregate says it passed', () => {
   for (const scenarios of [1, 9, { 'meal-capture': true }, { ...evidence().journeys.scenarios, 'shared-tv': false }]) {
     const row = evidence();

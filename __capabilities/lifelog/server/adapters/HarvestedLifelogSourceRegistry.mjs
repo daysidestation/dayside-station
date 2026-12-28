@@ -1,6 +1,7 @@
 import moment from 'moment-timezone';
 import { mergeWorkActivity } from './mergeWorkActivity.mjs';
 import { extractors } from "./extractors/index.mjs";
+import { PianoExtractor } from "./extractors/PianoExtractor.mjs";
 import { ILifelogSourceRegistry } from "../application/ports/ILifelogSourceRegistry.mjs";
 function project(extractor, data, date) {
   const observation = extractor.extractForDate(data, date);
@@ -19,11 +20,13 @@ export class HarvestedLifelogSourceRegistry extends ILifelogSourceRegistry {
   #logger;
   #work;
   #timezone;
+  #piano;
   constructor({
     dataService,
     userLoadFile,
     logger = console,
     workActivityReader = null,
+    pianoSessionReader = null,
     userTimezone = () => 'UTC'
   } = {}) {
     super();
@@ -34,9 +37,10 @@ export class HarvestedLifelogSourceRegistry extends ILifelogSourceRegistry {
     this.#logger = logger;
     this.#work = workActivityReader;
     this.#timezone = userTimezone;
+    this.#piano = pianoSessionReader;
   }
   availableSources() {
-    return [...extractors.map(extractor => extractor.source), ...(this.#work ? ['work'] : [])];
+    return [...extractors.map(extractor => extractor.source), ...(this.#work ? ['work'] : []), ...(this.#piano ? ['piano'] : [])];
   }
   async readDay(username, date) {
     return (await this.readRange(username, [date])).days[date];
@@ -56,6 +60,19 @@ export class HarvestedLifelogSourceRegistry extends ILifelogSourceRegistry {
           source: extractor.source,
           error: error.message
         });
+      }
+    }
+    if (this.#piano && dates.length) {
+      try {
+        const sorted = [...dates].sort(), timezone = this.#timezone(username);
+        const raw = await this.#piano.read({
+          username,
+          from: moment.tz(sorted[0], timezone).startOf('day').valueOf(),
+          to: moment.tz(sorted.at(-1), timezone).endOf('day').valueOf()
+        });
+        if (raw?.length) loaded.push({ extractor: new PianoExtractor({ timezone }), raw });
+      } catch (error) {
+        this.#logger.warn?.('lifelog.source.read-failed', { username, source: 'piano', error: error.message });
       }
     }
     let canonical = [];

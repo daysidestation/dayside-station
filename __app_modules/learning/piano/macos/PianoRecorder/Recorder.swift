@@ -14,6 +14,8 @@ final class Recorder: @unchecked Sendable {
         var lastSaved: Date?
         /// Takes that are finished and not in the folder yet.
         var pending = 0
+        /// Saved takes without an MP3 yet.
+        var unrendered = 0
         var problem: String?
         var written = Date.distantPast
     }
@@ -21,6 +23,7 @@ final class Recorder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.daysidestation.desktop.piano-recorder", qos: .userInitiated)
     private let takes: TakeFolder
     private let journal: TakeJournal
+    private let sessions: SessionNotes
     private let statusFile: URL
     private let choose: ([MidiSource]) -> MidiSource?
     private var recorder: TakeRecorder
@@ -32,15 +35,22 @@ final class Recorder: @unchecked Sendable {
     /// Finished takes whose folder could not be reached.
     private var waiting: [Take] = []
     private var ticks = 0
+    private var lastInput: String?
     private var status = Status()
+    private var renderer: TakeRenderer?
 
     init(folder: URL, state: URL, rules: TakeRecorder = TakeRecorder(),
+         tools: @escaping () -> TakeRenderer.Tools? = TakeRenderer.Tools.installed,
          choose: @escaping ([MidiSource]) -> MidiSource? = Recorder.keyboard) {
         takes = TakeFolder(root: folder)
         journal = TakeJournal(folder: state.appending(path: "takes"))
+        sessions = SessionNotes(folder: state.appending(path: "sessions"))
         statusFile = state.appending(path: "status.json")
         recorder = rules
         self.choose = choose
+        renderer = TakeRenderer(state: state, tools: tools) { [weak self] count in
+            self?.queue.async { self?.status.unrendered = count }
+        }
     }
 
     /// The piano by name. Anything else plugged in is left alone.
@@ -56,6 +66,7 @@ final class Recorder: @unchecked Sendable {
             for var take in journal.pending() { take.release(); finish(take) }
         }
         try input.open()
+        renderer?.again()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 1, repeating: 1)
         timer.setEventHandler { [weak self] in self?.tick() }
@@ -69,15 +80,16 @@ final class Recorder: @unchecked Sendable {
         queue.sync {
             timer?.cancel()
             interrupt()
-            report()
         }
+        renderer?.stop()
+        queue.sync { report() }
     }
 
     private func take(_ event: MidiInput.Event) {
         switch event {
         case .source(let name):
             // Unplugged: what was held is let go, and the take ends there.
-            if name == nil { interrupt() }
+            if name == nil { interrupt() } else { lastInput = name }
             status.input = name
             Diagnostics.app.notice(name == nil ? "piano.input_lost" : "piano.input_found")
             report()
@@ -100,6 +112,7 @@ final class Recorder: @unchecked Sendable {
             waiting = []
             for take in again { finish(take) }
         }
+        if ticks % 600 == 0, status.unrendered > 0 { renderer?.again() }
     }
 
     /// Puts what was just played on the disk.
@@ -132,8 +145,12 @@ final class Recorder: @unchecked Sendable {
 
     private func finish(_ take: Take) {
         guard recorder.keeps(take) else { try? journal.remove(take.id); return }
+        // What was played is told whether or not the file can be saved.
+        if let session = PlayedSession(take, instrument: status.input ?? lastInput) {
+            do { try sessions.add(session) } catch { Diagnostics.app.error("piano.session_not_kept", ["reason": Diagnostics.failure(error)]) }
+        }
         do {
-            _ = try takes.save(take)
+            renderer?.add(try takes.save(take))
             try? journal.remove(take.id)
             status.lastSaved = Date()
             if waiting.isEmpty, status.problem == Self.folderProblem { status.problem = nil }

@@ -45,7 +45,11 @@ An app with `piano-recorder` can also run as a recorder, apart from the menu bar
 
 It listens to the first source named Digital Keyboard or Yamaha, and finds it again after it was unplugged. 30 seconds without a note end a take, and a take shorter than 30 seconds is dropped. Takes go to `YYYY-MM/YYYY-MM-DD/YYYY-MM-DD HH.MM.SS.mid` in the folder, and nothing there is replaced. The folder has to exist: while it cannot be reached, finished takes wait on this Mac and are tried again each minute. A take being played is on this Mac's disk within a second or so, so a stopped recorder saves it at its next start.
 
-`~/Library/Application Support/<bundle ID>/piano/status.json` says whether it is `waiting`, `listening`, `recording` or `degraded`. It is written every five seconds, so an old one means the recorder has stopped. A second recorder refuses to start. Nothing starts it at login yet, and it makes no MP3 files.
+`~/Library/Application Support/<bundle ID>/piano/status.json` says whether it is `waiting`, `listening`, `recording` or `degraded`. It is written every five seconds, so an old one means the recorder has stopped. A second recorder refuses to start. **Turn On…** on the Piano page asks for the folder and adds a launchd job of this user, `<bundle ID>.piano-recorder`, that runs it from login on. Quitting the menu bar app does not stop it. **Turn Off** saves the take being played and removes the job. An installer does the same with `--piano-recording "<folder>"` or `--piano-recording off`. After an update, restart it with `launchctl kickstart -k gui/$UID/<bundle ID>.piano-recorder`.
+
+Each take kept is also noted as a session in `piano/sessions`: its start, last played time, note count and instrument, never the notes themselves. The menu bar app sends these to the station while someone is signed in, and tries again later when it cannot. A session belongs to nobody until a person ticks **I played this** on the Piano page. See [Piano sessions](../../__docs/reference/piano/sessions.md).
+
+With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
 ## Add a feature
 

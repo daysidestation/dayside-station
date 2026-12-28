@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import yaml from 'js-yaml';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { harnessHousehold } from '../../../../scripts/harness/household.mjs';
 import { createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation } from '../../../../scripts/harness/installations.mjs';
@@ -64,6 +65,20 @@ beforeAll(async () => {
     await step('simulated', await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {}, roleId: 'mechanic' }));
     const [, one] = Object.entries(catalog.body.openApi.paths).find(([path, item]) => path.startsWith('/api/v1/automotive/') && path.includes('{') && item.delete);
     seen.named = await send(explorer + '/explain', { operationId: one.delete['x-dayside-iam'].registeredOperationId ?? one.delete.operationId, variant: '', params: {} });
+    // A denial of one action stands above the role that grants it. Only this
+    // installation's disposable copy names it, and it is taken out again.
+    const rules = join(house.dataDir, 'household/auth/access.yml'), granted = readFileSync(rules, 'utf8');
+    const denial = yaml.load(granted);
+    denial.grants = [...denial.grants ?? [], { id: 'deny.admin.automotive', action: 'automotive.read', scope: 'household',
+      effect: 'deny', grantee: { kind: 'person', id: 'admin' } }];
+    try {
+      writeFileSync(rules, yaml.dump(denial));
+      seen.deniedMatrix = await send(access + '/effective', target);
+      seen.deniedCatalog = await client.app(explorer + '/catalog', { token: admin });
+      seen.deniedExplain = await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {} });
+      await step('mandatory', await client.app(vehicles, { token: admin }));
+    } finally { writeFileSync(rules, granted); }
+    await step('mandatoryLifted', await client.app(vehicles, { token: admin }));
     await change({ kind: 'assign', assignment: { id: 'm1', roleId: 'mechanic', subject: { kind: 'person', id: 'parent' }, resource: null } });
     await step('allowed', await read());
     // An earlier allow cannot substitute for reading the policy on the next
@@ -117,6 +132,19 @@ it('reports the same decision for the same owner in Admin, Explorer and dispatch
   expect(seen.explained.response.body).toMatchObject({ ...expected, conditional: false, mode: 'simulation' });
   expect(outcome('explained')).toMatchObject({ ...expected, mode: 'simulation', catalogVersion: decision.catalogVersion });
   expect(seen.foreign.status).toBe(403);
+});
+
+it('refuses the same denied owner in Admin, Explorer and dispatch', () => {
+  const decision = outcome('mandatory');
+  expect(seen.mandatory.response.status).toBe(403);
+  expect(decision).toMatchObject({ operationId: seen.operationId, effect: 'deny', mode: 'live', policyRevision: seen.revision });
+  expect(seen.deniedMatrix.status).toBe(200);
+  expect(seen.deniedMatrix.body).toMatchObject({ effect: 'deny', reason: decision.reason, policyRevision: seen.revision, conditional: false });
+  // Explorer does not describe an operation its caller is denied.
+  expect(seen.deniedCatalog.status).toBe(200);
+  expect(seen.deniedCatalog.body.openApi.paths[vehicles]).toBeUndefined();
+  expect(seen.deniedExplain.status).toBe(404);
+  expect(seen.mandatoryLifted.response.status).toBe(200);
 });
 
 it('keeps opposite decisions separate when the same operation is requested concurrently', () => {

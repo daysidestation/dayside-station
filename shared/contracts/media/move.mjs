@@ -10,7 +10,9 @@
  *   - the load / queue `play-now` on the TARGET: `moveId`, `moveFrom`
  *     (the source screen's device id) and `moveFromName` (its display name);
  *   - the transport `pause` on the SOURCE: `moveId`, `moveTo` (the target's
- *     device id) and `moveToName`.
+ *     device id) and `moveToName`;
+ *   - the transport `stop` on the SOURCE, with the same keys, when the sender has
+ *     seen the target take it: the source closes its player and goes home.
  * Every key is optional except `moveId`; a screen without names words its card
  * from the ids.
  *
