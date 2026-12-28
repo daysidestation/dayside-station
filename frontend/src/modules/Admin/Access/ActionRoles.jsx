@@ -4,6 +4,8 @@ import { Button, Checkbox, NativeSelect } from '@mantine/core';
 import { nextId } from '../Household/RoleEditor.jsx';
 import { MapVisits, RoleChanges, useAccessShell } from './accessShell.js';
 import { AccessSessionContext, scopedSessionKey } from '../../Auth/useAccessSession.js';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { IndexRows } from './AccessLists.jsx';
 import { RoleEditor } from './RolePage.jsx';
 import { NewRoleEditor } from './RoleEditing.jsx';
@@ -28,6 +30,35 @@ function sameRole(before, after) {
     && (!to.give || to.give === from.give);
 }
 
+// A scoped pathname check unmounts all of Admin. Only its router survives.
+// Carry the bounded visit coordinates across that gap for one verified viewer.
+const detachedVisits = new WeakMap();
+
+function useMapVisits(navigator, key) {
+  const session = useContext(AccessSessionContext);
+  const auth = useContext(PublicAuthContext)?.data;
+  const viewer = auth?.sessionMode === 'scoped' && session?.state === 'signed-in'
+    && session.householdId && auth.householdId === session.householdId && session.accountId && session.personId && session.sessionId
+    ? scopedSessionKey(session) : null;
+  const entries = useMemo(() => {
+    const saved = detachedVisits.get(navigator);
+    return viewer && saved?.viewer === viewer ? saved.entries : new Map();
+  }, [navigator, viewer]);
+  useLayoutEffect(() => {
+    detachedVisits.delete(navigator);
+    if (!viewer) return;
+    return () => {
+      detachedVisits.set(navigator, { viewer, entries, inputs: inputCount() });
+    };
+  }, [navigator, viewer, entries]);
+  // Count input from the start of the check, or from the navigation itself
+  // when Admin stays mounted. Keys used in Explorer before Back don't count.
+  return useMemo(() => {
+    const saved = detachedVisits.get(navigator);
+    return { current: entries, inputs: saved?.entries === entries ? saved.inputs : inputCount() };
+  }, [entries, navigator, key]);
+}
+
 /**
  * The Admin router keeps the last checked location while sign-in is pending.
  * Hold that same location during a Back or Forward decision too. A cancelled
@@ -40,14 +71,11 @@ export function RoleRoutes({ route, children }) {
   const navigation = useContext(UNSAFE_NavigationContext);
   const { navigator } = navigation;
   const changes = useRef(null);
-  const session = useContext(AccessSessionContext);
-  const viewer = session?.state === 'signed-in' ? scopedSessionKey(session) : null;
-  // Keep only navigation coordinates while routing between Actions and Explorer.
-  const visits = useMemo(() => ({ current: new Map() }), [viewer]);
   const index = navigator.index ?? window.history.state?.idx;
   const [shown, setShown] = useState({ ...next, index });
   const held = changes.current && !sameRole(shown.location, next.location);
   const current = held ? shown : next;
+  const visits = useMapVisits(navigator, current.location.key);
   useLayoutEffect(() => {
     // The gate may still hold the rejected address when history.go restores
     // the original entry. Wait for the checked route to catch up with history.

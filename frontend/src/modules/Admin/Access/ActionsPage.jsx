@@ -4,6 +4,7 @@ import { useHotkeys } from '@mantine/hooks';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
+import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { API_TYPES } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
@@ -105,18 +106,30 @@ function useRestoration(ref, location, ready) {
   const local = useRef(new Map());
   const history = mapVisits ?? local;
   const restored = useRef(null);
+  // The map and its independently authorized Explorer link arrive separately.
+  // Keep the original position until the link mounts, even on a short page.
+  useLayoutEffect(() => {
+    const previous = pop && history.current.get(location.key);
+    if (!previous?.focus?.startsWith('explorer:')) return;
+    history.pending = { ...previous, key: location.key, inputs: history.inputs ?? inputCount() };
+    return () => { history.pending = null; };
+  }, [history, location.key, pop]);
   useLayoutEffect(() => {
     if (restored.current === location.key) return;
     if (ready) restored.current = location.key;
     const root = ref.current;
     const scroller = root.closest('.ds-chrome__main') ?? document.scrollingElement;
-    const previous = ready && pop && history.current.get(location.key);
+    const previous = ready && pop && !history.pending && history.current.get(location.key);
     if (previous) {
       const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
       control?.focus({ preventScroll: true });
       if (scroller) scroller.scrollTop = previous.top;
     }
     const remember = event => {
+      if (history.pending) {
+        if (event.type === 'scroll' && !scroller.scrollTop) return;
+        history.pending = null;
+      }
       if (event.type === 'focusin') revealFocus(root, scroller, event.target);
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
       const old = history.current.get(location.key);
@@ -125,7 +138,7 @@ function useRestoration(ref, location, ready) {
     };
     // Opening a row can keep the very same button focused. Save this visit
     // even if neither a focus nor a scroll event follows the navigation.
-    if (ready) remember({ target: document.activeElement });
+    if (ready && !history.pending) remember({ target: document.activeElement });
     root.addEventListener('click', remember, true);
     root.addEventListener('focusin', remember);
     scroller?.addEventListener('scroll', remember);

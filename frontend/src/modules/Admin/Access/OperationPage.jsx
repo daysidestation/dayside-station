@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { httpRequest } from './endpoints.js';
 import EntityPage, { EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
@@ -37,9 +38,12 @@ export function TryIt({ row }) {
   const focus = 'explorer:' + row.id;
   // On Back the map can be ready before its independently verified link.
   useLayoutEffect(() => {
-    const previous = mapVisits?.current.get(key);
+    const previous = mapVisits?.pending;
     const control = link.current;
-    if (!control || previous?.focus !== focus || document.activeElement !== document.body) return;
+    if (!control || previous?.key !== key || previous.focus !== focus) return;
+    mapVisits.pending = null;
+    const active = document.activeElement;
+    if (previous.inputs !== inputCount() || (active !== document.body && active !== control.closest('.admin-content'))) return;
     control.focus({ preventScroll: true });
     const scroller = control.closest('.ds-chrome__main') ?? document.scrollingElement;
     if (scroller) scroller.scrollTop = previous.top;

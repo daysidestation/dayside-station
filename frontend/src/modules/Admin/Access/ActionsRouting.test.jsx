@@ -1,14 +1,22 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom';
 import { actionFixture, currentModel, policyNow } from './accessFixtures.js';
 import { inAccess } from './accessTestKit.jsx';
-import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import AccessLayout from './AccessLayout.jsx';
+import ActionsPage from './ActionsPage.jsx';
+import { RoleRoutes } from './ActionRoles.jsx';
+import AdminLayout from '../AdminLayout.jsx';
+import { useHeldRoute } from '../shared/heldRoute.js';
+import AuthGate from '../../Auth/AuthGate.jsx';
+import { PublicAuthContext, SetupCheck } from '../../Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../Auth/useAccessSession.js';
 
 const read = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: vi.fn() }));
+const check = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: check }));
 const session = { state: 'signed-in', householdId: 'home', accountId: 'account', personId: 'person', sessionId: 'session' };
 const filtered = variant => ({ openApi: { paths: { '/api/v1/tags/{id}': { post: {
   operationId: 'tags/one%2F', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }],
@@ -49,6 +57,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   read.mockReset();
+  check.mockReset();
   catalogRead.mockReset();
   sessionStorage.clear();
 });
@@ -222,6 +231,123 @@ it('discards the prior viewer’s position on returning from Explorer', async ()
   fireEvent.click(button('Browser back'));
   expect(await screen.findByRole('link', { name: /explorer/i })).not.toHaveFocus();
   expect(scroller.scrollTop).toBe(0);
+});
+
+// The scoped gate drops the entire Admin tree while each pathname is checked.
+// In a persistent frame the fallback focus can instead land on .admin-content.
+function AdminJourney() {
+  const route = useHeldRoute();
+  const { pathname } = useLocation();
+  React.useLayoutEffect(() => {
+    // Model a short page until Explorer authorizes the last link. Browsers
+    // clamp scrollTop to the height that is available at the time of writing.
+    const main = document.querySelector('.ds-chrome__main');
+    let top = 0;
+    Object.defineProperty(main, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: value => { top = Math.min(value, main.querySelector('[data-focus^="explorer:"]') ? 300 : 40); },
+    });
+  }, [pathname]);
+  return <RoleRoutes route={route}>
+    <Route element={<AdminLayout />}>
+      <Route element={<AccessLayout />}><Route path="/admin/access/actions" element={<ActionsPage />} /></Route>
+      <Route path="/admin/developer/api-explorer" element={<p>Explorer destination</p>} />
+    </Route>
+  </RoleRoutes>;
+}
+
+async function backToPendingLink({ persistent = false, change, duringCheck } = {}) {
+  const pending = Promise.withResolvers();
+  const context = { needsSetup: false, sessionMode: 'scoped', householdId: session.householdId, demo: true };
+  let identity = session;
+  let returning = false;
+  check.mockImplementation(async () => Response.json(context));
+  catalogRead.mockImplementation(async path => {
+    if (path === '/api/v1/auth/me') {
+      if (returning) duringCheck?.();
+      return Response.json({ ...identity, apps: ['admin'] });
+    }
+    if (path === '/api/v1/admin/api-explorer/catalog') {
+      return returning ? pending.promise : Response.json(filtered('wide'));
+    }
+    throw new Error('Unexpected request');
+  });
+  const at = base + '/actions?mode=apis&q=tags&who=person%3Alee&at=services%2Fnfc&operation=tags%2Fone%252F~wide';
+  render(<MantineProvider><MemoryRouter initialEntries={[at]}><Back />
+    {persistent ? <PublicAuthContext.Provider value={{ data: context, demo: true }}>
+      <AccessSessionContext.Provider value={session}><AdminJourney /></AccessSessionContext.Provider>
+    </PublicAuthContext.Provider> : <SetupCheck><AuthGate app="admin"><AdminJourney /></AuthGate></SetupCheck>}
+  </MemoryRouter></MantineProvider>);
+  const requestLink = () => screen.findByText('Open this request in the API Explorer', { selector: 'a' });
+  const link = await requestLink();
+  const original = link.closest('.ds-chrome__main');
+  const frame = original.closest('.admin-layout');
+  if (change === 'unscoped') check.mockResolvedValueOnce(Response.json({
+    needsSetup: false, demo: true, browserAccess: { signedIn: true, apps: ['admin'] },
+  }));
+  link.focus();
+  original.scrollTop = 170;
+  fireEvent.scroll(original);
+  expect(fireEvent.keyDown(link, { key: 'Enter' })).toBe(true);
+  // The DOM test environment doesn't generate a link's default click.
+  fireEvent.click(link, { detail: 0 });
+  await screen.findByText('Explorer destination');
+  expect(original.isConnected).toBe(false);
+  expect(frame.isConnected).toBe(persistent);
+  if (change && change !== 'unscoped') {
+    identity = { ...session, [change]: 'another' };
+    context.householdId = identity.householdId;
+  }
+  returning = true;
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true });
+  fireEvent.click(button('Browser back'));
+  const picker = await looking();
+  const main = screen.getByRole('main');
+  expect(main).not.toBe(original);
+  expect(within(main).queryByRole('link', { name: /explorer/i })).toBeNull();
+  expect(search().value).toBe('tags');
+  expect(picker.value).toBe('person:lee');
+  const release = async () => {
+    await act(async () => pending.resolve(Response.json(filtered('wide'))));
+    return requestLink();
+  };
+  return { main, release };
+}
+
+it.each([false, true])('restores the authorized link and unclamped position after Back (persistent Admin %s)', async persistent => {
+  const { main, release } = await backToPendingLink({ persistent });
+  expect(document.activeElement).toBe(persistent ? main.querySelector('.admin-content') : document.body);
+  fireEvent.scroll(main);
+  expect.soft(await release()).toHaveFocus();
+  expect(main.scrollTop).toBe(170);
+});
+
+it.each([
+  ['presses a key', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+  ['uses a pointer', () => fireEvent.pointerDown(document.body)],
+  ['chooses another field', () => search().focus()],
+  ['scrolls', main => { main.scrollTop = 23; fireEvent.scroll(main); }],
+])('leaves focus and scroll alone if someone %s while Explorer checks the link', async (_what, interact) => {
+  const { main, release } = await backToPendingLink();
+  interact(main);
+  const focused = document.activeElement;
+  const position = main.scrollTop;
+  expect(await release()).not.toHaveFocus();
+  expect(document.activeElement).toBe(focused);
+  expect(main.scrollTop).toBe(position);
+});
+
+it('respects keyboard input during the scoped session check after Back', async () => {
+  const { main, release } = await backToPendingLink({ duringCheck: () => fireEvent.keyDown(document.body, { key: 'Escape' }) });
+  expect(await release()).not.toHaveFocus();
+  expect(main.scrollTop).toBe(0);
+});
+
+it.each(['householdId', 'accountId', 'personId', 'sessionId', 'unscoped'])('drops the previous position across a %s transition', async change => {
+  const { main, release } = await backToPendingLink({ change });
+  expect(await release()).not.toHaveFocus();
+  expect(main.scrollTop).toBe(0);
 });
 
 it('never reads another household’s Explorer catalog', async () => {
