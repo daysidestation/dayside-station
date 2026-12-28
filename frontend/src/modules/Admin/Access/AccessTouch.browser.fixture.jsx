@@ -10,6 +10,7 @@ import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
 import { actionFixture, answer, changeAreasFixture, currentModel, policyNow, previewFixture, seedGroups } from './accessFixtures.js';
 import AccessLayout from './AccessLayout.jsx';
+import { IndexPage } from './AccessLists.jsx';
 import ActionsPage from './ActionsPage.jsx';
 import { ACTIONS_PATH } from './actionMapLinks.js';
 import { RoleRoutes } from './ActionRoles.jsx';
@@ -119,6 +120,7 @@ const routes = actions ? <MemoryRouter initialEntries={[address]}><Routes>
 </Routes></MemoryRouter> : inAccess(address);
 const frame = <BrowserRouter><RoleRoutes>
   <Route element={<AdminLayout />}><Route element={<AccessLayout />}>
+    <Route path="/admin/access/people" element={<IndexPage kind="person" />} />
     <Route path="/admin/access/*" element={<ActionsPage />} />
   </Route></Route>
 </RoleRoutes></BrowserRouter>;

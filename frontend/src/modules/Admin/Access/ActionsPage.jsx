@@ -25,6 +25,7 @@ const noDetail = { permission: '', operation: '' };
 const noFilters = { ...noDetail, scope: '', at: '', q: '', show: '', extra: false };
 const pages = { id: 'pages', label: ACTIONS.openPages };
 const memory = 'access.actions.group';
+const searchFocus = 'actions:search';
 
 function selectionOf(state) {
   const colon = state.who.indexOf(':');
@@ -73,7 +74,8 @@ function movement(event) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,select')) return;
   const current = event.target.closest('[data-focus]');
   if (!current) return;
-  const items = [...event.currentTarget.querySelectorAll('[data-focus]')].filter(el => !el.closest('.access-index__edit'));
+  const items = [...event.currentTarget.querySelectorAll('a[data-focus], button[data-focus]')]
+    .filter(el => !el.closest('.access-index__edit'));
   const at = items.indexOf(current);
   if (at < 0) return;
   const index = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
@@ -94,11 +96,14 @@ function revealFocus(root, scroller, target) {
   const mode = root.querySelector('.access-map__mode');
   const controls = root.querySelector('.access-map__controls');
   const heading = controls?.querySelector('.access-map__heading');
-  const sticky = [mode, controls, heading].filter(el => el && !el.contains(target) && getComputedStyle(el).position === 'sticky');
-  const edge = Math.max(...sticky.map(el => el.getBoundingClientRect().bottom));
   // The search label sits above the input that actually receives focus.
-  const field = target.closest('.access-map__search') ?? target;
-  const hidden = edge - field.getBoundingClientRect().top;
+  const field = (target.closest('.access-map__search') ?? target).getBoundingClientRect();
+  const sticky = [mode, controls, heading]
+    .filter(el => el && !el.contains(target) && getComputedStyle(el).position === 'sticky')
+    .map(el => el.getBoundingClientRect())
+    .filter(box => box.left < field.right && box.right > field.left);
+  const edge = Math.max(...sticky.map(box => box.bottom));
+  const hidden = edge - field.top;
   if (hidden > 0) scroller.scrollTop -= hidden + 6;
 }
 
@@ -111,10 +116,15 @@ function useRestoration(ref, location, ready) {
   const restored = useRef(null);
   const opening = useRef(null);
   const afterLayout = useRef(null);
+  const pendingSearch = useRef(null);
   // The map and its independently authorized Explorer link arrive separately.
   // Keep the original position until the link mounts, even on a short page.
   useLayoutEffect(() => {
     const previous = pop && history.current.get(location.key);
+    if (previous?.focus === searchFocus) {
+      pendingSearch.current = { active: document.activeElement, inputs: history.inputs ?? inputCount() };
+      return () => { pendingSearch.current = null; };
+    }
     if (!previous?.focus?.startsWith('explorer:')) return;
     history.pending = { ...previous, key: location.key, inputs: history.inputs ?? inputCount() };
     return () => { history.pending = null; };
@@ -127,15 +137,22 @@ function useRestoration(ref, location, ready) {
     const row = opening.current;
     const sameRow = row && row.visits === history.current && row.key !== location.key && row.inputs === inputCount()
       && document.activeElement?.dataset.focus === row.focus;
-    const previous = ready && !history.pending && (pop ? history.current.get(location.key) : sameRow && row);
+    // The Access bar can keep its focus across the move. A different control
+    // chosen during the read takes precedence over the saved search.
+    const pending = pendingSearch.current;
+    const active = document.activeElement;
+    const interrupted = pending && (pending.inputs !== inputCount()
+      || (active !== pending.active && active !== document.body && active !== root.closest('.admin-content')));
+    const previous = ready && !history.pending && !interrupted && (pop ? history.current.get(location.key) : sameRow && row);
     if (ready) opening.current = null;
     if (previous) {
       const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
       control?.focus({ preventScroll: true });
       if (scroller && Number.isFinite(previous.top)) {
         scroller.scrollTop = previous.top;
+        if (previous.focus === searchFocus && control) revealFocus(root, scroller, control);
         if (sameRow || location.pathname !== ACTIONS_PATH) {
-          afterLayout.current = { scroller, top: previous.top, inputs: inputCount() };
+          afterLayout.current = { scroller, top: scroller.scrollTop, inputs: inputCount() };
         }
       }
     }
@@ -307,7 +324,7 @@ function Controls({ map, change, switchTo, wide, count }) {
         to={mapTo({ ...state, ...noTarget, who: 'roles', edit: false, give: '', roleQuery: '' })}>{ACTIONS.allRoles}</Link>}
     </div>
     <TextInput unstyled className="access-map__search" label={ACTIONS.search}
-      leftSection={<IconSearch size={18} aria-hidden />} ref={search} type="search" value={state.q}
+      leftSection={<IconSearch size={18} aria-hidden />} ref={search} type="search" data-focus={searchFocus} value={state.q}
       placeholder={ACTIONS.prompt} onChange={event => change({ ...noDetail, q: event.target.value }, true)} />
     {wide ? <div className="access-map__modes" role="group" aria-label={ACTIONS.show}>
       <span>{ACTIONS.show}</span>

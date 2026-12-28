@@ -191,6 +191,58 @@ function Journey({ children }) {
   </MemoryRouter>;
 }
 
+async function backToSearch(viewer = session) {
+  const { rerender } = render(scoped(session, 'scoped', Journey));
+  const variant = await screen.findByRole('link', { name: /wide/ });
+  variant.focus();
+  fireEvent.keyDown(variant, { key: '/' });
+  fireEvent.change(search(), { target: { value: 'tags/one' } });
+  const result = await screen.findByRole('link', { name: /wide/ });
+  result.focus();
+  fireEvent.keyDown(result, { key: '/' });
+  expect(search()).toHaveFocus();
+  const people = () => within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name: 'People' });
+  people().focus();
+  fireEvent.click(people());
+  await screen.findByRole('table');
+  rerender(scoped(viewer, 'scoped', Journey));
+  const pending = Promise.withResolvers();
+  const original = read.getMockImplementation();
+  const tree = 'api/v1/admin/access/permission-tree';
+  read.mockImplementation(path => path === tree ? pending.promise : original(path));
+  fireEvent.click(button('Browser back'));
+  await waitFor(() => expect(read.mock.calls.filter(([path]) => path === tree)).toHaveLength(2));
+  expect(screen.queryByRole('searchbox', { name: /Find an action/ })).toBeNull();
+  const release = async () => {
+    await act(async () => pending.resolve(original(tree)));
+    await looking();
+    expect(search().value).toBe('tags/one');
+  };
+  return release;
+}
+
+it('restores typed search focus after a delayed return from People', async () => {
+  const release = await backToSearch();
+  await release();
+  expect(search()).toHaveFocus();
+});
+
+it('respects a deliberate focus change while the Actions search waits for its tree', async () => {
+  const release = await backToSearch();
+  const services = within(screen.getByRole('navigation', { name: 'Access' })).getByRole('link', { name: 'Services' });
+  services.focus();
+  expect(services).toHaveFocus();
+  await release();
+  expect(services).toHaveFocus();
+});
+
+it('leaves search and results unfocused on Back after the viewer changes', async () => {
+  const release = await backToSearch({ ...session, personId: 'another' });
+  await release();
+  expect(search()).not.toHaveFocus();
+  expect(screen.getByRole('link', { name: /wide/ })).not.toHaveFocus();
+});
+
 it('returns from Explorer with the selected address, branch, search, focus and scroll', async () => {
   catalogRead.mockImplementation(async () => new Response(JSON.stringify(filtered('wide'))));
   render(scoped(session, 'scoped', Journey));

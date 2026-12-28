@@ -571,6 +571,71 @@ it.each([320, 390])('Actions keeps the filtered group and its tapped row in plac
 
 const phones = [[320, 'light'], [320, 'dark'], [390, 'light'], [390, 'dark']];
 
+async function expectSearchVisible(search) {
+  expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
+  const bounds = await search.evaluate(el => {
+    const heading = document.querySelector('.access-map__heading');
+    const strip = getComputedStyle(heading).position === 'sticky' ? heading : document.querySelector('.access-map__mode');
+    const edge = strip.getBoundingClientRect().bottom;
+    const label = el.labels[0].getBoundingClientRect();
+    const field = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const main = el.closest('.ds-chrome__main').getBoundingClientRect();
+    return { label: label.top - edge, border: field.top - edge,
+      outline: field.top - ring - edge, below: main.bottom - field.bottom - ring,
+      left: field.left - ring - main.left, right: main.right - field.right - ring,
+      visible: el.matches(':focus-visible'), ring: style.outlineStyle };
+  });
+  expect.soft(bounds.visible).toBe(true);
+  expect.soft(bounds.ring).toBe('solid');
+  for (const edge of ['label', 'border', 'outline', 'below', 'left', 'right']) {
+    expect.soft(bounds[edge], edge).toBeGreaterThanOrEqual(0);
+  }
+}
+
+it.each([[320, 'dark', 'sticky'], [1440, 'light', 'static']])(
+  'Actions restores the typed search on native Back from People at %i px in %s with a %s heading',
+  async (width, scheme, position) => {
+    const page = await openMap('/actions', width, scheme);
+    try {
+      await page.setViewportSize({ width, height: 540 });
+      const search = page.getByRole('searchbox', { name: /Find an action/ });
+      const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+      await search.pressSequentially('nfc.tags');
+      await row.waitFor();
+      await row.focus();
+      await page.keyboard.press('/');
+      await expectSearchVisible(search);
+      const heading = page.locator('.access-map__heading');
+      expect(await heading.evaluate(el => getComputedStyle(el).position)).toBe(position);
+      const before = await positionOf(search);
+      await page.mouse.move(width / 2, 450);
+      await page.mouse.wheel(0, 140);
+      await page.waitForFunction(top => document.querySelector('.ds-chrome__main').scrollTop > top, before.scroll);
+      const scrolled = await positionOf(search);
+      expect(scrolled.scroll).toBeGreaterThan(before.scroll);
+      expect(scrolled.focused).toBe(true);
+      // The narrow Access bar uses a native page picker in place of its links.
+      if (position === 'sticky') {
+        await page.getByRole('combobox', { name: 'Access page' }).press('p');
+      } else {
+        const people = page.getByRole('navigation', { name: 'Access' }).getByRole('link', { name: 'People', exact: true });
+        await people.press('Enter');
+      }
+      await page.locator('.access-index--person').waitFor();
+      await page.goBack();
+      await row.waitFor();
+      expect(await search.inputValue()).toBe('nfc.tags');
+      await expectSearchVisible(search);
+      expect(await row.getAttribute('aria-expanded')).toBe('false');
+      await row.focus();
+      await page.keyboard.press('Home');
+      expect(await page.locator('.access-map__group').first().evaluate(el => el === document.activeElement)).toBe(true);
+    } finally { await page.close(); }
+  }, 60000,
+);
+
 it.each(phones)('Actions reveals the whole search field after keyboard return at %i px in %s', async (width, scheme) => {
   const page = await openMap('/permissions?permission=nfc.tags.map', width, scheme);
   try {
@@ -591,24 +656,7 @@ it.each(phones)('Actions reveals the whole search field after keyboard return at
         return label.top < document.querySelector('.access-map__heading').getBoundingClientRect().bottom;
       });
       await page.keyboard.press('/');
-      expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
-      const bounds = await search.evaluate(el => {
-        const heading = document.querySelector('.access-map__heading').getBoundingClientRect();
-        const label = el.labels[0].getBoundingClientRect();
-        const field = el.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-        const main = el.closest('.ds-chrome__main').getBoundingClientRect();
-        return { label: label.top - heading.bottom, border: field.top - heading.bottom,
-          outline: field.top - ring - heading.bottom, below: main.bottom - field.bottom - ring,
-          left: field.left - ring - main.left, right: main.right - field.right - ring,
-          visible: el.matches(':focus-visible'), ring: style.outlineStyle };
-      });
-      expect.soft(bounds.visible).toBe(true);
-      expect.soft(bounds.ring).toBe('solid');
-      for (const edge of ['label', 'border', 'outline', 'below', 'left', 'right']) {
-        expect.soft(bounds[edge], edge).toBeGreaterThanOrEqual(0);
-      }
+      await expectSearchVisible(search);
     };
     await returnToSearch(row);
     await page.getByRole('combobox', { name: 'Looking at' }).selectOption('person:lee');
