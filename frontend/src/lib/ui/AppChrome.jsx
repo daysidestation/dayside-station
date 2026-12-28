@@ -1,4 +1,5 @@
 import { ColorSchemeMenu } from './ColorSchemeMenu.jsx';
+import { ChromeStatus } from './chrome/ChromeStatus.jsx';
 import { ChromeAccount } from './chrome/ChromeAccount.jsx';
 import { AppNavigation } from './chrome/AppNavigation.jsx';
 import { AppFrame } from './AppFrame.jsx';
@@ -12,7 +13,7 @@ export function DaysideWordmark({ app, className = '' }) {
 
 export function AppChrome({
   app, width = 'standard', tabs = [], navigation = tabs.length ? 'tabs' : 'none',
-  mobileNavigation = 'bottom', brand, title, activeTab, onTabChange, account, appearance = false, headerActions, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
+  mobileNavigation = 'bottom', brand, title, activeTab, onTabChange, account, appearance = false, headerActions, status, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
   const actionCount = actions.length + Number(!!account) + Number(!!appearance);
   if (actionCount > 3) {
@@ -38,6 +39,7 @@ export function AppChrome({
       footer={footer}
     >
       {children}
+      {status && <ChromeStatus status={status} />}
     </AppFrame>
   );
 }

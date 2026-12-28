@@ -13,6 +13,9 @@ export async function buildFrameFixture() {
       resolveId: id => id === entry ? entry : null,
       load: id => id === entry ? `
         import { useLayoutEffect, useState } from 'react';
+        import { noteFailure, noteSuccess } from './src/lib/backendAvailability.mjs';
+        window.disconnect = () => noteFailure({ status: 503 });
+        window.recover = noteSuccess;
         import { createRoot } from 'react-dom/client';
         import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
         import AppChrome, { DaysideWordmark } from './src/lib/ui/AppChrome.jsx';
@@ -33,6 +36,15 @@ export async function buildFrameFixture() {
           document.head.appendChild(document.createElement('style')).textContent = mantineCss + adminCss;
         }
         const tabs = navigation === 'sidebar' ? [{ id: 'study', label: 'Study', href: '/study' }] : [];
+        function StatusFixture() {
+          const [failed, setFailed] = useState();
+          window.failSave = setFailed;
+          return <AppChrome app="Study" status={{ pending: 0, dirty: false, failed, retry: () => setFailed() }}>
+            <section style={{ display: 'flex', height: '100%', alignItems: 'end', justifyContent: 'end' }}>
+              <button>Save</button>
+            </section>
+          </AppChrome>;
+        }
         function Player() {
           useLayoutEffect(() => { window.mounts += 1; }, []);
           return <div hidden />;
@@ -104,7 +116,7 @@ export async function buildFrameFixture() {
           document.head.appendChild(document.createElement('style')).textContent = dsRootCss() + mantineCss + styles[navigation];
         }
         createRoot(document.getElementById('root')).render(
-          navigation === 'region' ? <RegionFixture /> : styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
+          navigation === 'status' ? <StatusFixture /> : navigation === 'region' ? <RegionFixture /> : styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
           navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><MantineProvider>
             <Admin />
           </MantineProvider></MemoryRouter> : navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>

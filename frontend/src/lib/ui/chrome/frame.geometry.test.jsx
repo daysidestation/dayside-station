@@ -172,3 +172,34 @@ it('keeps the sibling stationary throughout a rejected refresh', async () => {
     await page.close();
   }
 });
+
+it.each([320, 1920])('keeps the focused control clear during status changes at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 720 } });
+  try {
+    await render(page, 'standard', 'status');
+    const main = page.locator('main');
+    const save = page.getByRole('button', { name: 'Save' });
+    await save.focus();
+    const top = (await main.boundingBox()).y;
+    const status = page.getByRole('status');
+    for (const [change, message] of [
+      ['disconnect()', 'Reconnecting'],
+      ['failSave("Save failed")', 'Save failed'],
+      ['recover()', 'Save failed'],
+      ['failSave()', ''],
+    ]) {
+      await page.evaluate(change);
+      if (message) {
+        await status.getByText(message).waitFor();
+        const [toast, control] = await Promise.all([status.boundingBox(), save.boundingBox()]);
+        expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
+      } else {
+        await status.waitFor({ state: 'hidden' });
+      }
+      expect((await main.boundingBox()).y).toBe(top);
+      expect(await save.evaluate(button => button === document.activeElement)).toBe(true);
+    }
+  } finally {
+    await page.close();
+  }
+}, 30000);

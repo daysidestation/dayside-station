@@ -111,3 +111,9 @@
 }
 
 .life-app-root > .ds-chrome-region:only-child { height: inherit; }
+
+.ds-toasts:has(.ds-chrome-status) {
+  left: auto;
+  margin: 0;
+  .ds-toast { animation: none; overflow-wrap: anywhere; }
+}
