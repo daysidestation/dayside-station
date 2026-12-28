@@ -235,8 +235,18 @@ test('one extension carries every feature, and the build decides which', async (
     await type('j Kept')
     const kept = await opened
     await expect(kept.getByLabel('Text to send')).toHaveValue('j Kept')
+    await expect(kept.getByRole('status')).toContainText('needs your station’s address first')
+    await expect(kept.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+    await expect(kept.getByRole('button', { name: 'Send to Dayside' })).toBeHidden()
     await kept.setViewportSize({ width: 340, height: 330 })
     await kept.screenshot({ path: info.outputPath('unsent.png') })
+    // A station is saved: the same page can send it, and says why when it cannot.
+    await worker.evaluate(station => chrome.storage.local.set({ station }), origin)
+    await expect(kept.getByRole('button', { name: 'Send to Dayside' })).toBeVisible()
+    await expect(kept.getByRole('button', { name: 'Open Settings' })).toBeHidden()
+    await kept.getByLabel('Text to send').fill('x'.repeat(16385))
+    await kept.getByRole('button', { name: 'Send to Dayside' }).click()
+    await expect(kept.getByRole('status')).toHaveText('Not sent. It is too long to send this way.')
     expect(await worker.evaluate(async () => { const all = await chrome.permissions.getAll(); return { origins: all.origins, permissions: all.permissions.sort() } })).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
       permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage', 'webRequest'] })
     expect(errors).toEqual([])
