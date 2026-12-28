@@ -76,7 +76,7 @@ function tapAreas({ least = 44, include = '' } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, special = null, mapFrame = false) {
+async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -92,6 +92,7 @@ async function open(at, width, tight = false, special = null, mapFrame = false) 
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:${mapFrame ? 0 : 16}px"></div><script type="module" src="/${js}"></script>` });
   });
   if (mapFrame) await page.addInitScript(() => { window.mapFrame = true; });
+  if (roleLayout) await page.addInitScript(() => { window.roleLayout = true; });
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (['light', 'dark'].includes(special)) await page.addInitScript(scheme => localStorage.setItem('ds-color-scheme', scheme), special);
   else if (special) await page.addInitScript(name => { window[name] = true; }, special);
@@ -626,6 +627,56 @@ it.each([[900, 'light'], [390, 'dark'], [320, 'light']])('Actions layout keeps l
   } finally { await page.close(); }
 }, 60000);
 
+it.each([[1440, 'dark'], [320, 'dark']])('Actions layout fits nine roles with a long name and a custom Admin color at %i px in %s', async (width, scheme) => {
+  const long = 'WeekendHelper'.repeat(8);
+  const page = await open('/roles', width, [['Helper', long]], scheme, true, true);
+  try {
+    const table = page.getByRole('table');
+    const link = table.getByRole('link', { name: long, exact: true });
+    await link.waitFor();
+    expect(await table.locator('tbody tr').count()).toBe(9);
+    expect(await table.getByRole('columnheader').allTextContents()).toEqual(['Role', 'People', 'Screens', 'Actions']);
+    expect((await link.locator('xpath=ancestor::tr').getByRole('cell').allTextContents()).slice(0, 3))
+      .toEqual(['2 people', 'Unknown', 'Unknown']);
+    expect(await page.getByRole('searchbox', { name: 'Filter roles' }).isVisible()).toBe(true);
+    expect(await page.locator('.access-map__body, .access-map__modes, .access-map__search').count()).toBe(0);
+    const geometry = await link.evaluate(el => {
+      const box = node => node.getBoundingClientRect();
+      const heading = document.querySelector('.access-map h1');
+      const table = el.closest('table');
+      const cells = [...table.querySelectorAll('th, td, a')];
+      const main = document.querySelector('.ds-chrome__main');
+      return {
+        color: getComputedStyle(heading).color,
+        height: box(el).height,
+        overflow: cells.filter(cell => cell.scrollWidth > cell.clientWidth + 1 && cell.clientWidth).map(cell => cell.textContent),
+        width: main.scrollWidth - main.clientWidth,
+        gap: box(heading).top - box(document.querySelector('.access-map__mode')).bottom,
+      };
+    });
+    expect.soft(geometry.color).toBe('rgb(96, 165, 250)');
+    expect.soft(geometry.height).toBeGreaterThanOrEqual(44);
+    expect.soft(geometry.overflow).toEqual([]);
+    expect.soft(geometry.width).toBeLessThanOrEqual(0);
+    expect.soft(geometry.gap).toBeGreaterThanOrEqual(10);
+    const hit = await page.evaluate(tapAreas, { include: '.access-map table a, .access-map table button' });
+    expect.soft(hit.small).toEqual([]);
+    expect.soft(hit.meeting).toEqual([]);
+    expect.soft(hit.missed).toEqual([]);
+    expect.soft(hit.sideways).toEqual([]);
+    await link.focus();
+    await page.keyboard.press('ArrowDown');
+    const next = table.locator('tbody th a:focus');
+    expect(await next.count()).toBe(1);
+    expect(await next.innerText()).not.toBe(long);
+    await link.click();
+    await page.locator('.access-map__body').waitFor();
+    await page.goBack();
+    await link.waitFor();
+    expect(await link.evaluate(el => el === document.activeElement)).toBe(true);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([[1440, 'dark'], [320, 'light']])('Actions layout keeps the New role picker square and tappable at %i px in %s', async (width, scheme) => {
   const page = await openMap('/actions', width, scheme);
   try {
@@ -641,6 +692,29 @@ it.each([[1440, 'dark'], [320, 'light']])('Actions layout keeps the New role pic
     const gap = await field.evaluate(el => el.getBoundingClientRect().top
       - document.getElementById(el.getAttribute('aria-describedby')).getBoundingClientRect().bottom);
     expect.soft(gap).toBeGreaterThanOrEqual(6);
+    const form = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const fields = [...document.querySelectorAll('.access__form--role > .mantine-InputWrapper-root')];
+      const controls = fields.map(el => box(el.querySelector('.mantine-Input-wrapper')));
+      const labels = fields.map(el => box(el.querySelector('label')));
+      const head = document.querySelector('.access__head');
+      const main = document.querySelector('.ds-chrome__main');
+      return { heights: controls.map(el => el.height), tops: controls.map(el => el.top),
+        labels: labels.map(el => el.top), gap: box(head).top - box(document.querySelector('.access-map__controls')).bottom,
+        width: main.scrollWidth - main.clientWidth };
+    });
+    expect.soft(form.heights).toHaveLength(2);
+    expect.soft(Math.min(...form.heights)).toBeGreaterThanOrEqual(44);
+    expect.soft(form.heights[0]).toBeCloseTo(form.heights[1]);
+    if (width === 1440) {
+      expect.soft(form.tops[0]).toBeCloseTo(form.tops[1]);
+      expect.soft(form.labels[0]).toBeCloseTo(form.labels[1]);
+    } else {
+      expect.soft(form.labels[1]).toBeGreaterThanOrEqual(form.tops[0] + form.heights[0]);
+    }
+    expect.soft(form.gap).toBeGreaterThanOrEqual(10);
+    expect.soft(form.width).toBeLessThanOrEqual(0);
+    expect.soft(await page.getByText('Gives 0 of 6 actions', { exact: true }).count()).toBe(1);
     const branch = page.locator('.access-map__group[data-focus=services]');
     if (await branch.getAttribute('aria-expanded') === 'false') await branch.click();
     const tick = page.locator('.access-map__tick input').first();

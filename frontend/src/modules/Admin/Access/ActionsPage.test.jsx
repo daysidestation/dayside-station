@@ -90,7 +90,12 @@ it('explains a subject restriction, additional authority, and a separate persona
 
 it('opens the links, inherited pattern, alternatives, and page list from the permission', async () => {
   await open();
+  expect(row('Map a tag').textContent).toContain('A role alone isn’t enough');
+  expect(row('Map a tag').textContent).toContain('The phone’s owner or the phone itself');
+  expect(row('Map a tag').textContent).toContain('Requires phone proof or a valid session');
+  expect(row('Map a tag').textContent).toContain('Limited assignment');
   fireEvent.click(row('Map a tag'));
+  expect(screen.queryByText('A role alone does not establish access for a person.')).toBeNull();
   expect(screen.getByText('nfc.*').closest('dd').textContent).toMatch(/reader.*nfc\.\*.*new/i);
   expect(screen.getByText(/phone proof or a valid session/i)).toBeTruthy();
   expect(screen.getByText(/also needs/i, { selector: 'h4' })).toBeTruthy();
@@ -453,7 +458,7 @@ it('states ordinary sign-in once in the row and its detail even when a household
   fireEvent.click(row('Map a tag'));
   expect(screen.getByText(/Within this household · A signed-in person · Through a browser/)).toBeTruthy();
   expect(screen.queryByText(/Requires a valid session/)).toBeNull();
-  expect(screen.getByText('The policy must also give access.')).toBeTruthy();
+  expect(screen.getByText('The policy must allow this action.')).toBeTruthy();
 });
 
 it.each([

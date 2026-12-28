@@ -28,7 +28,8 @@ function readTarget(params, state) {
 
 /** Read the raw pathname so a literal %2F inside an ID survives exactly one decode. */
 export function readMapLocation({ pathname = ACTIONS_PATH, search = '' } = {}) {
-  const path = pathname.replace(/\/+$/, '');
+  const rawPath = pathname.replace(/\/+$/, '');
+  const path = rawPath.toLowerCase();
   const params = new URLSearchParams(search);
   const state = { ...defaults };
   for (const key of Object.keys(defaults)) {
@@ -42,9 +43,10 @@ export function readMapLocation({ pathname = ACTIONS_PATH, search = '' } = {}) {
   readTarget(params, state);
 
   const overview = path === ACCESS_HOME ? params.get('kind') : '';
-  const entity = path.match(/^\/admin\/access\/(role|permission|operation)\/(.+)$/);
+  const entity = rawPath.match(/^\/admin\/access\/(role|permission|operation)\/(.+)$/i);
   if (entity) {
-    const [, kind, raw] = entity;
+    const kind = entity[1].toLowerCase();
+    const raw = entity[2];
     const id = entityId(raw);
     if (kind === 'role') state.who = 'role:' + id;
     else {

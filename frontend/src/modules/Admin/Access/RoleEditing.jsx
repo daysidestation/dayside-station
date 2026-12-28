@@ -13,7 +13,7 @@ import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
-import { COMMON, HEADING, KIND, LOG_NAME, ROLE_EDIT, capital } from './words.js';
+import { ACTIONS, COMMON, HEADING, KIND, LOG_NAME, ROLE_EDIT, capital } from './words.js';
 import './Access.scss';
 
 export function givePath(value) {
@@ -119,7 +119,9 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
 
 /** What the role being edited holds: its patterns, each with the way to narrow or drop it, and how many permissions it names. */
 function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
+  const outline = useContext(RoleOutline);
   const patterns = draft.patterns ?? [];
+  if (outline && !patterns.length && !draft.direct.length) return null;
   return <div role="group" aria-label={ROLE_EDIT.holds}>
     <h3>{ROLE_EDIT.holds}</h3>
     {/* What the role names and may no longer: said once, here, with the one way out. */}
@@ -144,7 +146,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
         </li>;
       })}
       {draft.direct.length > 0 && <li className="access-through__row">
-        <span className="access-through__value">{ROLE_EDIT.byName(draft.direct.length)}</span>
+        <span className="access-through__value">{outline ? ACTIONS.byName(draft.direct.length) : ROLE_EDIT.byName(draft.direct.length)}</span>
         <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
       </li>}
     </ul>
@@ -168,29 +170,37 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
     const held = heldBy(draft, rows);
     // What arrives through a parent role is held already, and is changed on that role.
     const from = new Map();
+    let complete = true;
     for (const parent of draft.parents ?? []) {
       const summary = (policy.roles ?? []).find(role => role.id === parent);
+      if (!Array.isArray(summary?.direct) || !Array.isArray(summary?.inherited)) complete = false;
       for (const id of [...summary?.direct ?? [], ...(summary?.inherited ?? []).map(row => row.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
     }
+    const declared = outline?.data?.byPermission;
+    const available = declared && new Set(rows.map(row => row.id));
+    const actions = complete && declared && [...declared.keys()].every(id => available.has(id))
+      ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
-      shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled,
+      shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions,
       locked: id => (from.has(id) && !held.has(id) ? ROLE_EDIT.fromRole(from.get(id)) : null),
       blanket: path => { const entry = blanketAt(draft, path); return entry ? patternLabel(entry) : null; },
       onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, rows), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),
     };
-  }, [rows, draft, policy, disabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, draft, policy, disabled, outline?.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return { rows, pick, error, reload };
 }
 
 export function GivesEditing({ draft, onChange, policy, disabled = false, picker }) {
+  const outline = useContext(RoleOutline);
   const own = useRolePick({ draft: picker ? null : draft, onChange, policy, disabled });
   const { rows, pick, error, reload } = picker ?? own;
   const stuck = draft.direct.filter(id => rows && !(policy.roleActions ?? []).includes(id));
-  return <Section title={HEADING.gives}>
+  const title = outline ? ACTIONS.gives(pick?.actions, outline.data.byPermission.size) : HEADING.gives;
+  return <Section title={title}>
     <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} stuck={stuck} />
-    <div role="group" aria-label={ROLE_EDIT.coversToday}>
-      <h3>{ROLE_EDIT.coversToday}<span className="access__count">{pick ? pick.held.size : null}</span></h3>
+    <div role="group" aria-label={outline ? title : ROLE_EDIT.coversToday}>
+      {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{pick ? pick.held.size : null}</span></h3>}
       <p className="access__job">{ROLE_EDIT.coversJob}</p>
       {error && <AccessProblem error={error} what={capital(COMMON.thing.catalog)} onRetry={reload} />}
       {!error && !pick && <LoadingState label={COMMON.thing.catalog} rows={3} />}

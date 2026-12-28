@@ -137,9 +137,63 @@
   padding-block: 2px;
   > span { display: block; color: var(--ds-text-mid); font-size: .875rem; margin-top: 4px; }
 }
-.access-map__search {
+.access-map__search, .access-map__role-search {
   input { padding-left: 37px; }
   input::placeholder { color: var(--ds-text-mid); }
+}
+.access-map__controls.access-map__role-controls {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) minmax(135px, 260px);
+  max-width: 1080px;
+  .access-map__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 20px;
+    a { display: inline-flex; align-items: center; min-height: 44px; }
+    a::after { inset: 0; }
+  }
+}
+.access-map .access-index.access-index--role {
+  table-layout: fixed;
+  max-width: 1080px;
+  thead { display: table-header-group; }
+  th, td {
+    padding: 0 8px 0 0;
+    vertical-align: middle;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  th:nth-child(2) { width: 18%; }
+  .access-index__number { width: 15%; padding-right: 8px; }
+  td.access-index__edit { width: 50px; padding: 0; }
+  :is(a, .access-index__sort) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    text-align: start;
+  }
+  a::after { inset: 0; }
+  .access-index__edit a { justify-content: flex-end; }
+  .access-index__name { width: 100%; }
+  .access-index__id { display: block; margin: 0 0 6px; }
+}
+@container (max-width: 680px) {
+  .access-map__controls.access-map__role-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    > button { justify-self: start; }
+  }
+  .access-map .access-index.access-index--role {
+    font-size: .8125rem;
+    th, td, .access-index__number { padding: 0 4px 0 0; }
+    th:nth-child(2), .access-index__number { width: 19%; }
+    td.access-index__edit { width: 44px; padding: 0; }
+    .access-index__id { display: none; }
+    .access-index__sort { gap: 1px; }
+    .access-index__sort svg { display: none; }
+  }
 }
 .access-map__modes > div {
   display: grid;
@@ -411,7 +465,15 @@
 
 // Keep the artwork at Mantine's size and extend the active area around it.
 .access.access-map {
+  .access--entity > .access__page { padding-top: 14px; }
   .access__form--role .mantine-InputWrapper-description { margin-bottom: 6px; }
+  .access__form--role {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 320px));
+    > .mantine-InputWrapper-root { min-width: 0; }
+    .mantine-Input-input { min-height: 46px; }
+    .mantine-MultiSelect-input input { min-height: 0; padding: 0; }
+    .mantine-Pill-label { overflow-wrap: anywhere; }
+  }
   :is(.access-map__tick, .access-tree--pick .access-tree__tick) .mantine-Checkbox-input {
     min-height: 0;
     padding: 0;

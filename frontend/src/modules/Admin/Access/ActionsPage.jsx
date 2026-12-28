@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { API_TYPES } from './accessLinks.js';
@@ -13,7 +13,7 @@ import { ActionRoles, useActionRoles } from './ActionRoles.jsx';
 import { ActionRows, EntryDetail, useRecords } from './ActionRows.jsx';
 import { roleOrder } from './ActionRules.jsx';
 import { useActionCatalog } from './useActionCatalog.js';
-import { ACTIONS, COMMON, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
+import { ACTIONS, COMMON, INDEX, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
 import './ActionMap.scss';
 
 const principals = ['person', 'screen', 'service'];
@@ -121,7 +121,8 @@ function useRestoration(ref, location, ready) {
 function Picker({ map, switchTo }) {
   const { state, model, selection, nameOf } = map;
   const index = model.index ?? {};
-  const labels = { person: index.people, screen: index.screens, service: index.services, role: index.roles?.slice().sort(roleOrder) };
+  const labels = { person: index.people, screen: index.screens, service: index.services,
+    role: Array.isArray(index.roles) ? index.roles.slice().sort(roleOrder) : [] };
   const missing = kinds.includes(selection.kind) && !labels[selection.kind]?.some(row => row.id === selection.id);
   return <NativeSelect unstyled rightSection={caret} label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
       <option value="everyone">{ACTIONS.everyone}</option>
@@ -200,6 +201,33 @@ function Target({ map, change }) {
     </form>}
     {invalidTarget && <span role="alert">{ACTIONS.malformed}</span>}
     {answer?.target?.verified === false && <span>{ACTIONS.unverified}</span>}
+  </div>;
+}
+
+function RoleControls({ map, roles, change, switchTo }) {
+  const { state, model } = map;
+  const [expanded, setExpanded] = useState(false);
+  const search = useRef(null);
+  const show = expanded || Boolean(state.roleQuery) || model.index?.roles?.length > 8;
+  const focus = () => {
+    if (show) search.current?.focus();
+    else setExpanded(true);
+  };
+  useHotkeys([['/', focus]]);
+  useLayoutEffect(() => {
+    if (expanded) search.current?.focus();
+  }, [expanded]);
+  return <div className="access-map__controls access-map__role-controls">
+    <div className="access-map__heading">
+      <h1 className="access__title">{ACTIONS.allRoles}</h1>
+      {roles.editing.policy && !roles.editing.lock && <Link className="access-list__new"
+        to={mapTo({ ...state, who: 'new', edit: false })}>{ROLE_EDIT.newRole}</Link>}
+    </div>
+    <Picker map={map} switchTo={switchTo} />
+    {show ? <TextInput unstyled ref={search} type="search" className="access-map__role-search"
+      aria-label={INDEX.filter('role')} placeholder={INDEX.filter('role')} value={state.roleQuery}
+      leftSection={<IconSearch size={18} aria-hidden />} onChange={event => change({ roleQuery: event.target.value }, true)} />
+      : <UnstyledButton unstyled onClick={focus}><IconSearch size={18} aria-hidden />{INDEX.filter('role')}</UnstyledButton>}
   </div>;
 }
 
@@ -283,7 +311,7 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
   const { state } = map;
   const list = group => <ActionRows group={group} rows={group.rows} detail={state.permission}
     map={map} navigation={navigation} renderMark={renderMark} />;
-  return <div className="access-map__body" onKeyDown={movement}>
+  return <div className="access-map__body">
     <nav aria-label={ACTIONS.groups}>
       <div className="access-map__filter">
         <strong>{ACTIONS.groups}</strong>
@@ -346,9 +374,10 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   if (custom) map.coverage = projectCoverage(null);
   const { catalog, blocked, model } = map;
   useStickyHeader(root, Boolean(catalog));
-  const history = useRestoration(root, location, Boolean(catalog));
-  const groups = catalog ? outlineOf(map) : [];
-  const active = catalog && preferred(groups, state, catalog, wide, history.current.get(location.key)?.group);
+  const listing = selection.kind === 'roles';
+  const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)));
+  const groups = catalog && !listing ? outlineOf(map) : [];
+  const active = catalog && !listing && preferred(groups, state, catalog, wide, history.current.get(location.key)?.group);
   useLayoutEffect(() => {
     if (active) {
       const previous = history.current.get(location.key);
@@ -380,14 +409,15 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const count = isDefaultList(state)
     ? ACTIONS.count(catalog?.permissions.length ?? 0, groups.length - 1)
     : ACTIONS.results(groups.reduce((sum, group) => sum + group.rows.length, 0));
-  return <div className="access access-map" ref={root}>
+  return <div className="access access-map" ref={root} onKeyDown={movement}>
     {map.readers}
     {model && !blocked && <div className="access-map__mode" data-mode={model.mode}>{MODE.means[model.mode] ?? MODE.unread}</div>}
     {map.incomplete && <div className="access-map__problem" role="alert">
       {catalog ? ACTIONS.unknown : ACTIONS.incomplete}<UnstyledButton unstyled onClick={map.retry}>{COMMON.retry}</UnstyledButton>
     </div>}
     {!blocked && !catalog && map.pending && <p role="status">{ACTIONS.loading}</p>}
-    {catalog && <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count} />}
+    {catalog && (listing ? <RoleControls map={map} roles={roles} change={change} switchTo={switchTo} />
+      : <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count} />)}
     {renderRole?.({ state, catalog, model: blocked ? null : model, navigate, blocked })}
     <ActionRoles roles={roles} map={map} change={change}>
       {mark => catalog && <>

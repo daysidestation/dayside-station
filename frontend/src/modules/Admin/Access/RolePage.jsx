@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button } from '@mantine/core';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EntityPage, { EditSlot, EntityLink, LinkRun, PagedRows, Section } from './EntityPage.jsx';
@@ -7,11 +7,11 @@ import { GivesEditing, LockedRoleDraft, MadeOfFields, draftChange, givePath, use
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
-import GivenTree from './GivenTree.jsx';
+import GivenTree, { RoleOutline } from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf, useRoleGuard, useTyped } from './accessShell.js';
-import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
+import { ACTIONS, COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
@@ -25,11 +25,13 @@ export function holdsOf(data, stored = null) {
   return selectorPatterns(stored?.definition?.selectors).map(entry => ({ ...parsePattern(entry), label: patternLabel(entry), from: data.id, inherited: false }));
 }
 
-export function roleHead(data, nameOf = () => null) {
-  const total = data.covers?.total ?? allOf(data).length;
+export function roleHead(data, nameOf = () => null, map = false) {
   const people = data.holders.length;
+  const states = [data.builtIn ? INDEX.builtIn : INDEX.custom, people ? ROLE_PAGE.people(people) : ROLE_PAGE.nobodyHas];
+  if (map) return { states };
+  const total = data.covers?.total ?? allOf(data).length;
   return {
-    states: [data.builtIn ? INDEX.builtIn : INDEX.custom, people ? ROLE_PAGE.people(people) : ROLE_PAGE.nobodyHas],
+    states,
     summary: !total ? ROLE_PAGE.givesNothing : [ROLE_PAGE.summary(total, people),
       data.inherited?.length && data.parents?.length ? ROLE_PAGE.sources(total - data.inherited.length, data.inherited.length, data.parents.map(parent => nameOf('role', parent) ?? PLACE[parent] ?? parent)) : null].filter(Boolean).join(' '),
   };
@@ -88,6 +90,7 @@ function MadeOf({ data, stored, editing, state, edit }) {
 
 /** "Gives": what the role holds, then what that covers today as the one tree. */
 function Gives({ data, stored }) {
+  const outline = useContext(RoleOutline);
   const nameOf = useNameOf();
   const holds = holdsOf(data, stored);
   const ids = allOf(data);
@@ -108,8 +111,9 @@ function Gives({ data, stored }) {
     return parent ? { word: nameOf('role', parent) ?? parent, node: <>{ROLE_PAGE.from} <EntityLink kind="role" id={parent} /></> } : null;
   };
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
-  return <Section title={HEADING.gives}>
-    <div role="group" aria-label={ROLE_EDIT.holds}>
+  const title = outline ? ACTIONS.gives(outline.counts.get(data.id), outline.data.byPermission.size) : HEADING.gives;
+  return <Section title={title}>
+    {(!outline || holds.length > 0 || data.direct.length > 0) && <div role="group" aria-label={ROLE_EDIT.holds}>
       <h3>{ROLE_EDIT.holds}</h3>
       {!holds.length && !data.direct.length && <p className="access__none">{data.builtIn ? ROLE_PAGE.noPattern : ROLE_PAGE.nothingOwn}</p>}
       <ul className="access-through access-through--holds">
@@ -120,14 +124,14 @@ function Gives({ data, stored }) {
           {entry.inherited && <span className="access-through__edit">{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></span>}
         </li>)}
         {data.direct.length > 0 && <li className="access-through__row">
-          <span className="access-through__value">{ROLE_EDIT.byName(data.direct.length)}</span>
+          <span className="access-through__value">{outline ? ACTIONS.byName(data.direct.length) : ROLE_EDIT.byName(data.direct.length)}</span>
           <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
         </li>}
       </ul>
-    </div>
-    <div role="group" aria-label={ROLE_EDIT.coversToday}>
-      <h3>{ROLE_EDIT.coversToday}<span className="access__count">{ids.length}</span></h3>
-      <GivenTree name={`role.${data.id}`} ids={ids} through={through} none={COMMON.nothing} />
+    </div>}
+    <div role="group" aria-label={outline ? title : ROLE_EDIT.coversToday}>
+      {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{ids.length}</span></h3>}
+      {(!outline || ids.length > 0) && <GivenTree name={`role.${data.id}`} ids={ids} through={through} none={COMMON.nothing} />}
       {kept.length > 0 && <p className="access__row-note">{ROLE_PAGE.kept(kept.map(([reason, count]) => `${count.toLocaleString()} ${WITHHELD[reason] ?? reason}`).join(', '))}</p>}
     </div>
     {data.denied?.length > 0 && <div role="group" aria-label={ROLE_PAGE.denied}>
@@ -217,7 +221,7 @@ export function RoleEditor({ id, editing, resource, ready = true, onDuplicate, r
   </>;
   return <><EntityPage kind="role" id={id} resource={resource}
     dock={<ReviewDock change={change.dock} />}
-    head={data => ({ ...roleHead(data, nameOf),
+    head={data => ({ ...roleHead(data, nameOf, Boolean(renderRows)),
       edit: <>{onDuplicate && !edit && state.can && !data.builtIn && <Button size="xs" variant="default" disabled={editing.held} onClick={() => onDuplicate(state.stored)}>{ROLE_EDIT.duplicate}</Button>}
         <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
         onEdit={() => { setEdit(true); if (!data.builtIn) state.start(); }} onCancel={() => { setEdit(false); state.leave(); }}

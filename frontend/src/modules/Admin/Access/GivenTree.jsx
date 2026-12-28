@@ -9,7 +9,7 @@ import { TreeControls, TreeRows, useOpenRows } from './AccessTree.jsx';
 import { buildPermissionTree, openableKeys, wordsOf } from './treeShapes.js';
 import { useAccessRead } from './useAccessModel.js';
 import { pathOf } from './rolePatterns.js';
-import { COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
+import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
 
 const leavesUnder = node => (node.leaf ? [node.leaf.id] : node.children.flatMap(leavesUnder));
 // A tree this short is read open; a longer one opens by its groups.
@@ -130,7 +130,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     } };
   return <div className={`access-tree access-tree--given${pick ? ' access-tree--pick' : ''}`}>
     <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
-      summary={pick ? ROLE_EDIT.heldOf(ticked.size, total)
+      summary={outline ? (words.length ? ACTIONS.listed(total) : null) : pick ? ROLE_EDIT.heldOf(ticked.size, total)
         : words.length ? WHO.match(total, rows.length, label)
           : plain ? counted(rows.length, KIND.permission.one.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(label)} placeholder={TREE.filter(label)}

@@ -24,6 +24,12 @@ function framedActions() {
   const policy = policyNow();
   policy.revision = model.policyRevision;
   policy.roleActions.push(...tree.permissions.map(row => row.id));
+  if (window.roleLayout) {
+    model.index.roles = currentModel().index.roles;
+    model.counts.roles = model.index.roles.length;
+    model.index.roles.find(row => row.id === 'helper').screenCount = null;
+    delete policy.roles.find(row => row.id === 'helper').inherited;
+  }
   const operation = entries[0].operation.replace('/tags/:id', '/device/:deviceId/nfc/admin');
   const base = { ...entries[0], operation, unchecked: true };
   entries.push(
@@ -96,7 +102,8 @@ const frame = <BrowserRouter><RoleRoutes>
   </Route></Route>
 </RoleRoutes></BrowserRouter>;
 if (window.realHistory || window.mapFrame) window.history.replaceState(null, '', address);
-createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
+const pack = window.roleLayout ? { ...ADMIN_PACK, colors: { ...ADMIN_PACK.colors, textHigh: ADMIN_PACK.status.info } } : ADMIN_PACK;
+createRoot(document.getElementById('root')).render(<AppThemeProvider pack={pack} className="admin-theme" scopeId="admin-theme">
   {window.mapFrame ? <div className={['App', 'admin-app'].join(' ')}>{frame}</div> : <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
     {window.realHistory ? <BrowserRouter>{routes.props.children}</BrowserRouter> : routes}
   </div>}

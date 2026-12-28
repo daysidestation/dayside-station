@@ -35,6 +35,13 @@ it.each([
   ['permission/unknown.item', { permission: 'unknown.item' }],
   ['operation/unknown%2Fid~v2', { operation: 'unknown/id~v2' }],
   ['role/unknown%25', { who: 'role:unknown%' }],
+  ['RoLe%2Ffoo', { who: 'everyone' }],
+  ['RoLe/School%2FStaff%252F%25?edit=1', { who: 'role:School/Staff%2F%', edit: true }],
+  ['RoLeS?q=Helper', { who: 'roles', roleQuery: 'Helper', q: '' }],
+  ['ROLES/NEW?give=school.*', { who: 'new', give: 'school.*' }],
+  ['New-Role', { who: 'new' }],
+  ['oPeRaTiOn/Tags%2FOne%252F~wide', { mode: 'apis', operation: 'Tags/One%2F~wide' }],
+  ['PeRmIsSiOn/Note.Write', { permission: 'Note.Write' }],
   ['?kind=role&q=help', { who: 'roles', roleQuery: 'help', q: '' }],
   ['?kind=permission&page=2&q=read', { mode: 'all', q: 'read' }],
   ['?kind=operation&channel=ws&q=send', { mode: 'apis', type: 'live', q: 'send' }],
@@ -49,6 +56,7 @@ it.each([
 });
 
 it('decodes each whole id once, including a literal encoded slash and a variant', () => {
+  expect(read('/ADMIN/Access/RoLe/TeAcHeR').who).toBe('role:TeAcHeR');
   const id = 'media/raw%2Fv2+100%~wide';
   for (const kind of ['view', 'operation']) {
     const state = read(linkTo({ kind, id }));

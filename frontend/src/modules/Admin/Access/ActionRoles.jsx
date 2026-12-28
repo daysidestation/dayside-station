@@ -1,9 +1,9 @@
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Routes, UNSAFE_NavigationContext, useLocation, useNavigationType } from 'react-router-dom';
-import { Button, Checkbox, NativeSelect, TextInput } from '@mantine/core';
+import { Button, Checkbox, NativeSelect } from '@mantine/core';
 import { nextId } from '../Household/RoleEditor.jsx';
 import { RoleChanges, useAccessShell } from './accessShell.js';
-import { IndexRows, KindSummary, indexFacts } from './AccessLists.jsx';
+import { IndexRows } from './AccessLists.jsx';
 import { RoleEditor } from './RolePage.jsx';
 import { NewRoleEditor } from './RoleEditing.jsx';
 import { useAccessEntity } from './useAccessModel.js';
@@ -14,7 +14,7 @@ import { buildPermissionTree, permissionBranch } from './treeShapes.js';
 import { AdminNavigationType } from '../shared/heldRoute.js';
 import { isActionsPath } from './accessLinks.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
-import { ACTIONS, COMMON, INDEX, ROLE_EDIT, TREE } from './words.js';
+import { ACTIONS, COMMON, TREE } from './words.js';
 
 // Creation links with different seed patterns open distinct drafts.
 const draftKey = state => state.who === 'new' ? state.give : state.who;
@@ -83,6 +83,15 @@ export function RoleRoutes({ route, children }) {
 }
 
 
+// The policy expands patterns in direct and supplies every parent's actions
+// in inherited. Only IDs in the current permission tree count as actions.
+function savedActions(role, declared) {
+  if (!Array.isArray(role.direct) || !Array.isArray(role.inherited)) return null;
+  const ids = [...role.direct, ...role.inherited.map(entry => entry?.action)];
+  if (ids.some(id => typeof id !== 'string' || !id)) return null;
+  return new Set(ids.filter(id => declared.has(id))).size;
+}
+
 /** One policy supplies the names, the list and the editor. A stale policy
  * cannot fill a gap in a new summary, even while a retry is outstanding. */
 export function useActionRoles(map) {
@@ -112,36 +121,28 @@ export function useActionRoles(map) {
   }, [mismatch, checked, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const policy = enabled && catalog && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
   const names = useMemo(() => new Map(policy?.roles?.map(row => [row.id, row.name])), [policy]);
+  const counts = useMemo(() => new Map(policy?.roles?.map(role => [role.id, savedActions(role, catalog.byPermission)])), [policy, catalog]);
   const retry = () => {
     setAttempt(value => value + 1);
     reloadModel();
   };
-  return { editing: { ...editing, policy }, nameOf: id => names.get(id), retry, round, enabled,
+  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, retry, round, enabled,
     unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
 }
 
-function RolesList({ map, roles, change }) {
+function RolesList({ map, roles }) {
   const { state, nameOf, model } = map;
-  const { editing } = roles;
-  const rows = (model.index?.roles ?? []).map(row => ({
-    ...row, name: nameOf('role', row.id), facts: indexFacts('role', row, editing.policy),
+  const rows = model.index.roles.map(row => ({
+    ...row, name: nameOf('role', row.id),
+    facts: {
+      builtIn: row.builtIn, people: row.peopleCount, screens: row.screenCount,
+      unused: row.peopleCount === 0 && row.screenCount === 0, actions: roles.counts.get(row.id),
+    },
   }));
   const toRole = (id, edit = false) => mapTo({ ...state, who: 'role:' + id, edit });
   return <div className="access access--list access--index">
-    <header className="access-list__head">
-      <h2 className="access__title">{ACTIONS.allRoles}</h2>
-      <span className="access__count">{rows.length}</span>
-      <TextInput size="xs" type="search" aria-label={INDEX.filter('role')} placeholder={INDEX.filter('role')}
-        value={state.roleQuery} onChange={event => change({ roleQuery: event.target.value }, true)} />
-      {!editing.lock && <Link className="access-list__new" to={mapTo({ ...state, who: 'new' })}>{ROLE_EDIT.newRole}</Link>}
-    </header>
-    <div className="access-index__frame">
-      <div className="access-index__table">
-        <IndexRows kind="role" rows={rows} words={state.roleQuery.toLowerCase().split(/\s+/).filter(Boolean)}
-          href={({ id }) => toRole(id)} editHref={id => toRole(id, true)} />
-      </div>
-      {rows.length > 0 && <KindSummary kind="role" rows={rows} href={({ id }) => toRole(id)} />}
-    </div>
+    <IndexRows kind="role" actionRoles rows={rows} words={state.roleQuery.toLowerCase().split(/\s+/).filter(Boolean)}
+      href={({ id }) => toRole(id)} editHref={id => toRole(id, true)} />
   </div>;
 }
 
@@ -202,19 +203,23 @@ export function ActionRoles({ map, roles, change, children }) {
     editing.cancel();
     if (editing.published?.candidate?.role?.id !== id) editing.dismiss();
   }, [state.who]); // eslint-disable-line react-hooks/exhaustive-deps
+  const index = model?.index?.roles;
+  const missingList = kind === 'roles' && ready && (!Array.isArray(index) || index.length !== model.counts?.roles
+    || index.some(row => typeof row?.id !== 'string' || !row.id) || new Set(index.map(row => row.id)).size !== index.length);
   const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
-  const outline = { data: catalog, error: null, reload: map.retry, round,
+  const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts,
     permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };
   return <RoleOutline.Provider value={outline}>
     {problem && <p role="alert">{ACTIONS.incomplete} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}
-    {kind === 'roles' && ready && <RolesList map={map} roles={roles} change={change} />}
+    {missingList && <p role="alert">{ACTIONS.roleUnknown} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}
+    {kind === 'roles' && ready && !missingList && <RolesList map={map} roles={roles} />}
     {kind === 'role' && <RoleEditor key={id} id={id} editing={editing} resource={{ ...resource, data: role }}
       ready={ready && Boolean(resource.data?.id === id)} onDuplicate={duplicate} renderRows={renderRows} />}
     {kind === 'new' && <NewRoleEditor key={draftKey(state)} editing={editing} copy={copy} ready={ready} renderRows={renderRows}
       onReturn={() => change({ who: 'roles', give: '' })} />}
     {!['role', 'new'].includes(kind) && <>
       <GiveBranch map={map} roles={roles} />
-      {children(null)}
+      {kind !== 'roles' && children(null)}
     </>}
   </RoleOutline.Provider>;
 }

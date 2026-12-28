@@ -886,7 +886,13 @@ it('keeps a successful disclosure available after a rejected preview and success
 
 it.each(['roles', 'new'])('uses the newer policy after a 403 on an action while looking at %s', async who => {
   const url = '/admin/access/actions?who=' + who + '&permission=school.items.write';
-  await open(url);
+  await open(who === 'roles' ? url + '&at=learning' : url);
+  if (who === 'roles') {
+    expect(screen.queryByRole('button', { name: /Who has it/ })).toBeNull();
+    expect(within(screen.getByRole('table')).getByRole('link', { name: 'Tutor' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Looking at' }), { target: { value: 'everyone' } });
+    await settle();
+  }
   if (who === 'new') await typeName('Garden crew');
   expect(screen.getByRole('combobox', { name: 'Looking at' }).textContent).toContain('Tutor');
   const grant = POLICY + '/permissions/school.items.write';
@@ -901,7 +907,11 @@ it.each(['roles', 'new'])('uses the newer policy after a 403 on an action while 
   expect(picker.textContent).not.toContain('Tutor');
   expect(screen.queryByRole('link', { name: 'Tutor' })).toBeNull();
   if (who === 'new') isOpen();
-  else expect(within(screen.getByRole('table')).getByRole('link', { name: 'Reading tutor' })).toBeTruthy();
+  else {
+    fireEvent.change(picker, { target: { value: 'roles' } });
+    await settle(1000);
+    expect(within(screen.getByRole('table')).getByRole('link', { name: 'Reading tutor' })).toBeTruthy();
+  }
   expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
   expect(asked(MODEL)).toBe(2);
   expect(asked(grant)).toBe(1);

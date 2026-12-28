@@ -50,7 +50,7 @@ it('offers seven places and one search shortcut on the map, and full Access sear
 });
 
 it.each([
-  ['roles', 'All', 'roles'],
+  ['roles', null, 'roles'],
   ['permissions', 'All', 'everyone'],
   ['apis', 'APIs', 'everyone'],
   ['views', 'Pages', 'everyone'],
@@ -60,7 +60,11 @@ it.each([
   const link = document.querySelector(`.access-over__kinds a[href="${base}/${alias}"]`);
   fireEvent.click(link);
   expect((await looking()).value).toBe(who);
-  expect(button(mode).getAttribute('aria-pressed')).toBe('true');
+  if (mode) expect(button(mode).getAttribute('aria-pressed')).toBe('true');
+  else {
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: /Find an action/ })).toBeNull();
+  }
 });
 
 it.each([

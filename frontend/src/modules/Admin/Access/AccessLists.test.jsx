@@ -7,7 +7,7 @@ vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resourc
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
 import { FIXTURE_NOW, fixtureModel } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess } from './accessTestKit.jsx';
-import { SYSTEM_PATH, linkTo } from './accessLinks.js';
+import { linkTo } from './accessLinks.js';
 import { besideOf } from './AccessLayout.jsx';
 
 afterEach(() => { cleanup(); resource.mockReset(); vi.useRealTimers(); });
@@ -51,10 +51,10 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   expect(table().querySelector('tbody').textContent).not.toContain('–');
   cleanup();
   open('/admin/access/roles');
-  expect(heads()).toEqual(['Role', 'Kind', 'People', 'Patterns', 'Gives']);
-  expect(cells('Helper')).toEqual(['Helperhelper', 'custom', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/), 'Edit']);
-  expect(cells('Member')[1]).toBe('built in');
-  expect(cells('Tutor')[2]).toBe('nobody');
+  expect(heads()).toEqual(['Role', 'People', 'Screens', 'Actions']);
+  expect(cells('Helper')).toEqual(['Helperhelper', '2 people', '0', '50', 'Edit']);
+  expect(cells('Member')[0]).toContain('Member');
+  expect(cells('Tutor')[1]).toBe('nobody');
   cleanup();
   open('/admin/access/screens');
   expect(heads().slice(0, 4)).toEqual(['Screen', 'Pairing', 'Areas', 'Last seen']);
@@ -108,8 +108,9 @@ it('says beside the list what the kind comes to: what these are, how many in eac
   expect(about.getByRole('link', { name: 'Screens' }).getAttribute('href')).toBe('/admin/household/screens');
   cleanup();
   open('/admin/access/roles');
-  expect(within(screen.getByRole('complementary', { name: 'About roles' })).getByRole('link', { name: 'System and test' }).getAttribute('href')).toBe(SYSTEM_PATH);
-  expect(document.querySelector('.access-about__needs').textContent).toMatch(/^Tutor, Tag keeper, Coach and 1 moreGiven to nobody and to no screen/);
+  expect(screen.queryByRole('complementary', { name: 'About roles' })).toBeNull();
+  expect(document.querySelector('.access-about__needs')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Tutor' })).toBeTruthy();
 });
 
 it('falls back to the saved policy for a server whose summary carries no facts, and leaves out what neither says', () => {
@@ -148,7 +149,7 @@ it('keeps the list of a kind beside the page that is open, the open one marked, 
 
 it('offers a new role from the list of roles, and from no other list', () => {
   const { container } = open('/admin/access/roles');
-  expect(within(page()).getByRole('link', { name: 'New role' }).getAttribute('href')).toBe('/admin/access/actions?who=new');
+  expect(within(container.querySelector('.access-map__heading')).getByRole('link', { name: 'New role' }).getAttribute('href')).toBe('/admin/access/actions?who=new');
   expect(hrefs(container)).toContain('/admin/access/actions?who=role%3Amember');
   cleanup();
   open('/admin/access/services');
@@ -203,8 +204,9 @@ it('shows the server’s count of roles when it names none of them, and never ca
   open('/admin/access/roles', model({ index }));
   const marked = [...table().querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent);
   expect(marked).toEqual(['Older reader']);
-  expect(cells('Tutor').slice(2, 4)).toEqual(['nobody', '1']);
-  expect(cells('Coach')[2]).toBe('');
+  expect(cells('Tutor').slice(1, 3)).toEqual(['nobody', '1']);
+  expect(cells('Coach')[1]).toBe('Unknown');
+  expect(cells('Tag keeper')[2]).toBe('Unknown');
 });
 
 it('opens what can be changed already in Edit from its row, and offers that for nothing that cannot be', () => {

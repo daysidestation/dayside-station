@@ -44,7 +44,8 @@ beforeEach(() => {
     }
     if (path === api + '/model') {
       const { index, policyRevision } = currentModel();
-      return { ...fixture.model, policyRevision, index: { ...fixture.model.index, roles: index.roles } };
+      return { ...fixture.model, policyRevision, counts: { ...fixture.model.counts, roles: index.roles.length },
+        index: { ...fixture.model.index, roles: index.roles } };
     }
     if (path === api + '/permission-tree') return { ...fixture.tree, policyRevision: currentModel().policyRevision };
     return fixture.read(path);
@@ -68,7 +69,9 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it.each(['/roles?q=tutor', '/role?q=tutor', '?kind=role&q=tutor'])('searches roles on %s and opens an unused role', async path => {
+const roleCells = name => [...screen.getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
+
+it.each(['/roles?q=tutor', '/role?q=tutor', '?kind=role&q=tutor', '/RoLeS?q=tutor'])('searches roles on %s and opens an unused role', async path => {
   open(path);
   const search = await screen.findByRole('searchbox', { name: 'Filter roles' });
   expect(search.value).toBe('tutor');
@@ -81,9 +84,224 @@ it.each(['/roles?q=tutor', '/role?q=tutor', '?kind=role&q=tutor'])('searches rol
   expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(1);
 });
 
+it('shows just one table and a compact role filter for eight roles, including unused and built-in roles', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/model') {
+      result.index.roles.pop();
+      result.counts.roles -= 1;
+    }
+    return result;
+  });
+  policy.roles.pop();
+  open('/roles');
+  const table = await screen.findByRole('table');
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('roles');
+  expect(screen.getByRole('heading', { level: 1, name: 'All roles' })).toBeTruthy();
+  expect(screen.getAllByRole('table')).toEqual([table]);
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Role', 'People', 'Screens', 'Actions']);
+  expect(within(table).getAllByRole('rowheader')).toHaveLength(8);
+  expect(screen.queryByRole('complementary', { name: 'About roles' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Edit Member' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Edit Tutor' })).toBeTruthy();
+  expect(read.mock.calls.some(([path]) => path.startsWith(api + '/roles/'))).toBe(false);
+  fireEvent.click(button('Filter roles'));
+  const search = screen.getByRole('searchbox', { name: 'Filter roles' });
+  expect(document.activeElement).toBe(search);
+  fireEvent.change(search, { target: { value: 'tag-keeper' } });
+  expect(within(table).getAllByRole('rowheader')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Tag keeper' })).toBeTruthy();
+});
+
+it('retains the map search and branch alongside a separate role filter, including the give shortcut', async () => {
+  for (const row of fixture.tree.permissions) row.effects = ['read'];
+  open('/actions?who=roles&roleQuery=tu&q=tag&at=services%2Fnfc.tags&group=services');
+  const tutor = await screen.findByRole('link', { name: 'Tutor' });
+  expect(screen.getByRole('searchbox', { name: 'Filter roles' }).value).toBe('tu');
+  expect(screen.queryByRole('searchbox', { name: /Find an action/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Map a tag/ })).toBeNull();
+  const give = screen.getByRole('link', { name: 'New role with this' });
+  expect(new URL(give.href).searchParams.get('give')).toBe('nfc.tags');
+  const params = new URL(tutor.href).searchParams;
+  expect(params.get('q')).toBe('tag');
+  expect(params.get('at')).toBe('services/nfc.tags');
+  expect(params.get('group')).toBe('services');
+  fireEvent.click(tutor);
+  expect(await screen.findByRole('button', { name: /^Map a tag/ })).toBeTruthy();
+  expect(screen.getByRole('searchbox', { name: /Find an action/ }).value).toBe('tag');
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('role:tutor');
+});
+
+it('uses the same keyboard cursor, sort and filter shortcuts on the role table', async () => {
+  open('/roles');
+  const table = await screen.findByRole('table');
+  const links = () => [...table.querySelectorAll('tbody th a')];
+  links()[0].focus();
+  fireEvent.keyDown(links()[0], { key: 'End' });
+  expect(document.activeElement).toBe(links().at(-1));
+  fireEvent.keyDown(links().at(-1), { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(links().at(-2));
+  fireEvent.keyDown(links().at(-2), { key: 'Home' });
+  expect(document.activeElement).toBe(links()[0]);
+  const sort = within(table).getByRole('button', { name: 'Sort by actions' });
+  fireEvent.click(sort);
+  expect(sort.closest('th').getAttribute('aria-sort')).toBe('ascending');
+  fireEvent.click(sort);
+  expect(sort.closest('th').getAttribute('aria-sort')).toBe('descending');
+  fireEvent.click(sort);
+  expect(sort.closest('th').getAttribute('aria-sort')).toBe('none');
+  fireEvent.keyDown(document.body, { key: '/' });
+  const filter = screen.getByRole('searchbox', { name: 'Filter roles' });
+  expect(document.activeElement).toBe(filter);
+  fireEvent.change(filter, { target: { value: 'nonexistent' } });
+  expect(screen.getByText('Nothing matches.')).toBeTruthy();
+  fireEvent.change(filter, { target: { value: '' } });
+  expect(screen.getAllByRole('rowheader')).toHaveLength(9);
+});
+
+it('treats missing person and screen counts as unknown, even with a policy that has no assignments for that role', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/model') {
+      const tutor = result.index.roles.find(role => role.id === 'tutor');
+      delete tutor.peopleCount;
+      delete tutor.screenCount;
+    }
+    return result;
+  });
+  open('/roles');
+  await screen.findByRole('table');
+  expect(roleCells('Tutor').slice(1, 3)).toEqual(['Unknown', 'Unknown']);
+  expect(screen.getByRole('link', { name: 'Tutor' }).closest('tr').querySelector('.access-index__needs')).toBeNull();
+});
+
+it('keeps a missing roster unknown until the server returns the list on Retry', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/model') {
+      delete result.index.roles;
+      result.counts.roles = null;
+    }
+    return result;
+  });
+  open('/roles');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByText('None')).toBeNull();
+  read.mockImplementation(original);
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: 'Tutor' })).toBeTruthy();
+});
+
+it('does not show stale saved counts on a mismatched role list read', async () => {
+  policy = { ...policy, revision: 3 };
+  open('/roles');
+  await waitFor(() => expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(2));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(document.body.textContent).not.toContain('Tutor');
+  policy = { ...policy, revision: 4 };
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: 'Tutor' }, { timeout: 3500 })).toBeTruthy();
+});
+
+it('counts the server expansion once per declared action, including parents and patterns, on the table and the role', async () => {
+  const tutor = policy.roles.find(role => role.id === 'tutor');
+  Object.assign(tutor, { direct: ['nfc.tags.map', 'nfc.tags.map', 'old.id'], inherited: [
+    { action: 'nfc.tags.read', path: ['tutor', 'reader'] }, { action: 'nfc.tags.map', path: ['tutor', 'reader'] },
+  ] });
+  const coach = policy.roles.find(role => role.id === 'coach');
+  coach.direct = ['nfc.tags.read', 'nfc.tags.remove'];
+  delete policy.roles.find(role => role.id === 'helper').inherited;
+  open('/roles');
+  const link = await screen.findByRole('link', { name: 'Tutor' });
+  expect(roleCells('Tutor')[3]).toBe('2');
+  expect(roleCells('Coach')[3]).toBe('2');
+  expect(roleCells('Helper')[3]).toBe('Unknown');
+  expect(read.mock.calls.some(([path]) => path.startsWith(api + '/roles/'))).toBe(false);
+  fireEvent.click(link);
+  expect(await screen.findByText('Gives 2 of 6 actions')).toBeTruthy();
+  expect(screen.queryByText(/Gives 2 permissions/)).toBeNull();
+  expect(read.mock.calls.filter(([path]) => path.startsWith(api + '/roles/')).map(([path]) => path)).toEqual([api + '/roles/tutor']);
+  pick('role:helper');
+  expect(await screen.findByText('Action count unavailable')).toBeTruthy();
+});
+
+it('counts a draft’s inherited and patterned actions once, including overlap with an explicitly named action', async () => {
+  const parent = policy.roles.find(role => role.id === 'reader');
+  parent.direct = ['nfc.tags.map', 'notes.mine'];
+  parent.inherited = [{ action: 'nfc.tags.map', path: ['reader', 'member'] }];
+  open('/roles/new?give=nfc');
+  expect(await screen.findByText('Gives 3 of 6 actions')).toBeTruthy();
+  fireEvent.click(screen.getByRole('textbox', { name: 'Parent roles' }));
+  fireEvent.click(within(screen.getByRole('listbox', { hidden: true })).getByRole('option', { name: 'Reader', hidden: true }));
+  expect(screen.getByText('Gives 4 of 6 actions')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'notes.mine' }).disabled).toBe(true);
+  expect(screen.getByText('from Reader')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('nfc.*')).toBeTruthy();
+  expect(screen.queryByText(/permissions held, of/)).toBeNull();
+  expect(screen.queryByText('Covers today')).toBeNull();
+});
+
+it('keeps a failed picker unknown until Retry without losing the draft', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    if (path === api + '/catalog') throw Object.assign(new Error('Unavailable'), { status: 503 });
+    return original(path);
+  });
+  open('/roles/new');
+  await changeName('Night watch');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByText(/Gives 0 of/)).toBeNull();
+  read.mockImplementation(original);
+  fireEvent.click(retry);
+  expect(await screen.findByText('Gives 0 of 6 actions')).toBeTruthy();
+  expect((await name()).value).toBe('Night watch');
+});
+
+it('hides the table and its saved counts when policy access fails, then restores the fresh names on Retry', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    if (path === api) throw Object.assign(new Error('Unavailable'), { status: 503 });
+    return original(path);
+  });
+  open('/roles');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(document.body.textContent).not.toContain('Tutor');
+  policy.roles.find(role => role.id === 'tutor').name = 'New tutor';
+  read.mockImplementation(original);
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: 'New tutor' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Tutor' })).toBeNull();
+});
+
+it('keeps a dirty draft on a cancelled return to All roles', async () => {
+  open('/role/tutor?edit=1');
+  await changeName('New draft');
+  pick('roles');
+  expect(window.confirm).toHaveBeenCalledTimes(1);
+  expect((await name()).value).toBe('New draft');
+  expect(screen.queryByRole('table')).toBeNull();
+  window.confirm.mockReturnValue(true);
+  pick('roles');
+  expect(await screen.findByRole('table')).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+});
+
 it('explains how to assign a new role and how its ID stays fixed', async () => {
   open('/roles/new');
   const field = await name();
+  expect(await screen.findByText('Gives 0 of 6 actions')).toBeTruthy();
+  expect(screen.queryByText('Holds')).toBeNull();
+  expect(screen.queryByText('Covers today')).toBeNull();
+  expect(screen.queryByText(/permissions held, of/)).toBeNull();
   expect(screen.getByText('Save the role, then assign it from a person’s page.')).toBeTruthy();
   expect(screen.getByText('The ID is made from the name.')).toBeTruthy();
   fireEvent.change(field, { target: { value: 'Night watch' } });
@@ -92,12 +310,13 @@ it('explains how to assign a new role and how its ID stays fixed', async () => {
 
 it('lists a role without permissions or people and distinguishes unknown counts', async () => {
   const empty = { id: 'empty', name: 'Spare', parents: [], direct: [], patterns: [] };
-  policy.roles.push({ ...empty, definition: empty });
+  policy.roles.push({ ...empty, inherited: [], definition: empty });
   const original = read.getMockImplementation();
   read.mockImplementation(path => {
     if (path !== api + '/model') return original(path);
     const model = original(path);
     model.index.roles.push({ id: 'empty', peopleCount: 0, screenCount: 0, patternCount: 0 });
+    model.counts.roles += 1;
     model.index.roles.find(row => row.id === 'tutor').peopleCount = null;
     return model;
   });
@@ -106,7 +325,9 @@ it('lists a role without permissions or people and distinguishes unknown counts'
   expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(0);
   pick('roles');
   const spare = within(await screen.findByRole('table')).getByRole('link', { name: 'Spare' });
-  expect(spare.closest('tr').textContent).toMatch(/Nobody.*0 permissions/i);
+  expect(spare.closest('tr').textContent).toMatch(/Nobody/i);
+  expect(roleCells('Spare').slice(1, 4)).toEqual(['nobody', '0', '0']);
+  expect(roleCells('Tutor')[1]).toBe('Unknown');
   expect(within(screen.getByRole('table')).getByRole('link', { name: 'Tutor' }).closest('tr').textContent).not.toMatch(/Nobody/i);
   expect(within(screen.getByRole('table')).getByRole('link', { name: 'Helper' }).closest('tr').textContent).toMatch(/2 people/i);
   expect(screen.getByRole('link', { name: 'New role' })).toBeTruthy();
@@ -139,6 +360,7 @@ it('keeps the role definition, assignment links, warnings and history beside the
 it('keeps a built-in role read-only even with edit and give in the address', async () => {
   open('/role/admin?edit=1&give=school.*');
   expect(await screen.findByText('Built in', { selector: '.access-head__fixed' })).toBeTruthy();
+  expect(screen.getByText('Gives 0 of 6 actions')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Retire this role' })).toBeNull();
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
@@ -389,6 +611,7 @@ it('hides stale role names and the editor when a policy revision does not match 
   await waitFor(() => expect(read.mock.calls.filter(([path]) => path === api).length).toBeGreaterThanOrEqual(2));
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
   expect(document.body.textContent).not.toContain('Tutor');
+  expect(screen.queryByText(/Gives \d+ of/)).toBeNull();
 });
 
 it('locks the editor after a refused policy read', async () => {

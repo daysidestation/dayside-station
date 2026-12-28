@@ -9,7 +9,7 @@ import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
 import { GroupsInPane, GroupsPart } from './GroupPage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
+import { ACTIONS, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
@@ -171,21 +171,30 @@ function useIndex(kind, model) {
   }, [kind, model, policy, system.data, nameOf]);
   return { rows, groups };
 }
-const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
-const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
+const actionRoleColumns = [
+  { ...COLUMNS.role.find(column => column.key === 'people'),
+    text: facts => facts.people == null ? ACTIONS.statuses.unknown : facts.people ? counted(facts.people, 'person', 'people') : COMMON.nobody },
+  { key: 'screens', label: INDEX.column.screens, number: true, text: facts => facts.screens?.toLocaleString() ?? ACTIONS.statuses.unknown,
+    order: facts => -(facts.screens ?? -1) },
+  { key: 'actions', label: ACTIONS.title, number: true, text: facts => facts.actions?.toLocaleString() ?? ACTIONS.statuses.unknown,
+    order: facts => -(facts.actions ?? -1) },
+];
+const rowText = (kind, row, now, columns = COLUMNS[kind]) => `${row.id} ${row.name ?? ''} ${columns.map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
+const matching = (kind, rows, words, now, columns) => rows.filter(row => { const text = rowText(kind, row, now, columns); return words.every(word => text.includes(word)); });
 const wordsOf = text => text.toLowerCase().split(/\s+/).filter(Boolean);
 const shownName = row => row.name ?? row.id;
 
 /** One kind as a table: the name and its id, then the facts that tell the rows apart, each a column that sorts. */
-export function IndexRows({ kind, rows, words, href = linkTo, editHref }) {
+export function IndexRows({ kind, rows, words, href = linkTo, editHref, actionRoles = false }) {
   const { lock } = useAccessShell();
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(null);
   const now = Date.now();
-  const found = matching(kind, rows, words, now);
+  const available = actionRoles ? actionRoleColumns : COLUMNS[kind];
+  const found = matching(kind, rows, words, now, available);
   if (!found.length) return <p className="access__none">{rows.length ? INDEX.nothingMatches : COMMON.none}</p>;
   // A column nobody has a value for is not drawn.
-  const columns = COLUMNS[kind].filter(column => found.some(row => column.text(row.facts, now) != null));
+  const columns = available.filter(column => found.some(row => column.text(row.facts, now) != null));
   const by = sort && (sort.key === 'name' ? { order: null } : columns.find(column => column.key === sort.key));
   const ordered = !by ? found : [...found].sort((a, b) => {
     const [x, y] = by.order ? [by.order(a.facts), by.order(b.facts)] : [shownName(a).toLowerCase(), shownName(b).toLowerCase()];
@@ -208,7 +217,8 @@ export function IndexRows({ kind, rows, words, href = linkTo, editHref }) {
         {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}
         {editable && <td role="cell" className="access-index__edit" />}</tr></thead>
       <tbody role="rowgroup">{ordered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id} role="row">
-        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={href({ kind, id: row.id })}>{shownName(row)}</Link>
+        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'}
+          data-focus={actionRoles ? 'role:' + row.id : undefined} to={href({ kind, id: row.id })}>{shownName(row)}</Link>
           {row.name && <span className="access__id access-index__id">{row.id}</span>}</th>
         {columns.map(column => {
           const text = column.text(row.facts, now);
