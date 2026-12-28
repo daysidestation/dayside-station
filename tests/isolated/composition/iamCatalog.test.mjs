@@ -253,6 +253,18 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     const explained = await request(app).post(path + '/effective').send(selection).expect(200);
     expect(explained.body).toMatchObject({ effect: 'allow', reason: 'granted', conditional: false, policyRevision: selection.revision });
     expect(explained.headers['cache-control']).toBe('no-store');
+    // The example each review shows can be sent by whoever may read it, and names nothing but its own permission.
+    const shown = (await request(app).get(explorerPath + '/catalog').expect(200)).body.openApi.paths;
+    const examplesOf = route => Object.values(shown[route].post.requestBody.content['application/json'].examples).map(row => row.value);
+    const [[reviewed, ...moreReviews], [simulated, ...moreSimulations]] = [path + '/effective', explorerPath + '/explain'].map(examplesOf);
+    expect([...moreReviews, ...moreSimulations]).toEqual([]);
+    const review = await request(app).post(path + '/effective')
+      .send({ ...reviewed, subject: { ...reviewed.subject, id: 'home-alice' }, revision: selection.revision });
+    const simulation = await request(app).post(explorerPath + '/explain').send(simulated);
+    expect([review.status, simulation.status]).toEqual([200, 200]);
+    expect(review.body).toMatchObject({ effect: 'allow', conditional: false, policyRevision: selection.revision });
+    expect(simulation.body).toMatchObject({ effect: 'allow', mode: 'simulation', policyRevision: selection.revision });
+    expect([reviewed.action, simulated.operationId]).toEqual(['admin.enter', 'explorer.operation.explain']);
     active = false;
     await request(app).post(path + '/effective').send(selection).expect(403);
     const expired = await request(app).get(`${path}/catalog`);

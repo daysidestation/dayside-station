@@ -211,6 +211,7 @@ export function project(snapshot,principal,view='summary',cursor='0',queueFor=()
   for (const key of ['speaker','hub']) {
     if (status[key]) base.status[key] = pick(status[key],['reachable']);
   }
+  if (status.screens) base.status.screens = status.screens.map(row => pick(row,['id','name','power','role']));
   if (status.browserId) base.status.browserId = status.browserId;
   if (status.display) base.status.display = pick(status.display,['mode','power','brightness']);
   if (status.audio) base.status.audio = pick(status.audio,['route','muted','volume','channels']);

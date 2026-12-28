@@ -206,3 +206,30 @@ export function facts(device, names, now) {
     ['Wi-Fi', v.signalDbm != null && `${NETWORK(v.signalDbm)}, ${v.signalDbm} dBm`],
   ].filter(([, value]) => value).map(([label, value]) => ({ label, value }));
 }
+
+const POWER = { on: 'on', off: 'off', 'no-picture': 'no picture' };
+const UNHEARD = { quiet: 'not connected', offline: 'not connected', unknown: 'not heard from yet' };
+
+/** One screen of a device in a few words. Its power is only said while its page can be heard. */
+export function screenLine({ role, power, connection }) {
+  const line = [role === 'main' && 'main screen', UNHEARD[connection] ?? POWER[power]].filter(Boolean).join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** The picture in a screenshot's answer, or null when there is none to show. */
+export function screenshotSource(result) {
+  return /^image\/(png|jpeg|webp)$/.test(result?.type) && result.data ? `data:${result.type};base64,${result.data}` : null;
+}
+
+/** Why a screen did not do as told, in a sentence. `inUse` can be answered with "anyway". */
+export function commandRefusal({ status, body }) {
+  if (status === 401) return { text: 'Sign in as an administrator to do this.' };
+  switch (body?.state) {
+    case 'in_use': return { text: `${body.reason}.`, inUse: true };
+    case 'offline': return { text: 'It isn\'t connected now, so nothing was sent.' };
+    case 'no_answer': return { text: 'It didn\'t answer. It may have done it all the same.' };
+    case 'unsupported': return { text: 'This screen can\'t do that.' };
+    case 'failed': return { text: body.error ? `It didn't work: ${body.error}` : 'It didn\'t work.' };
+    default: return { text: 'Station didn\'t answer. Try again in a moment.' };
+  }
+}

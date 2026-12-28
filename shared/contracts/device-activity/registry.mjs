@@ -3,7 +3,7 @@ import { validateSessionSnapshot } from '../media/shapes.mjs';
 import { isMixChannel } from '../audio-mix/channels.mjs';
 import {
   defaults, fields, object, text, bool, count, ordinal, number, list, audience,
-  link, contextFor, validContexts, validProgress,
+  link, contextFor, validContexts, validProgress, knownProgress,
 } from './contexts.mjs';
 
 const condition = v => ['none','dismissed','timeout-or-dismiss','end-or-dismiss'].includes(v);
@@ -138,6 +138,18 @@ export function selectPrimary(entries) {
   return entries.map(e => ({...e,primary:e === winner}));
 }
 
+/**
+ * An activity of a kind, or a version, this reader has never seen: its name, how far it is and what may be done to it
+ * are said the same way by every kind, so they stay. Its payload is not read.
+ */
+function unfamiliar({id,schema,version,label,primary = false,progress,contexts}) {
+  const known = Array.isArray(progress) ? knownProgress(progress) : [];
+  const actions = Array.isArray(contexts) ? contexts.filter(c => c?.schema === 'controlTarget' && contextFor(c)?.validate(c.payload)) : [];
+  return {id,schema,version,label,primary,payload:{},
+    ...(known.length && validProgress(known) && {progress:known}),
+    ...(actions.length && {contexts:actions})};
+}
+
 export function readSnapshot(json) {
   const s = typeof json === 'string' ? JSON.parse(json) : json;
   if (!fields({version:v => v === 1,deviceId:text,revision:count,activities:Array.isArray},
@@ -147,13 +159,14 @@ export function readSnapshot(json) {
   const accepted = new Map();
   for (const e of s.activities) {
     if (!envelope(e) || accepted.has(e.id)) continue;
-    const {id,schema,version,label,primary = false} = e;
+    const {id,primary = false} = e;
     if (!definitionFor(e)) {
-      accepted.set(id,{id,schema,version,label,primary,payload:{}});
+      accepted.set(id,unfamiliar(e));
       continue;
     }
     const entry = {...e,primary};
     if (Array.isArray(e.contexts)) entry.contexts = e.contexts.filter(contextFor);
+    if (Array.isArray(e.progress)) entry.progress = knownProgress(e.progress);
     if (validate(entry)) accepted.set(id,entry);
   }
   const entries = [...accepted.values()];

@@ -179,6 +179,8 @@ public class NowPlayingActivity extends Activity {
     private ListenableFuture<MediaController> pending;
     private MediaController controller;
     private String remoteStatus = "";
+    /** The screens of a device with several ("TV on, Desk off"): said where the status line has nothing else. Only words. */
+    private String remoteScreens = "";
     /** The screen's reach as its session last said (IDLE, OFF, NOT_ON, …); empty for this phone. */
     private String remoteReach = "";
     /** The service's extras that came before the controller was ours (see onExtrasChanged). */
@@ -192,6 +194,7 @@ public class NowPlayingActivity extends Activity {
                     dev.daysidestation.dayside.shellkit.FailureWords.networkValidated(this));
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
+        remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         remoteLocked = extras.getString(RemoteControlService.EXTRA_LOCKED, "");
         remoteNextSong = extras.getBoolean(RemoteControlService.EXTRA_NEXT_SONG, false);
@@ -736,7 +739,7 @@ public class NowPlayingActivity extends Activity {
             return;
         }
         setIntent(intent);
-        String asked = intent == null ? "" : intent.getStringExtra(EXTRA_TARGET);
+        String asked = intent == null ? "" : dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, intent.getStringExtra(EXTRA_TARGET));
         if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), null);
         else if (controller == null && pending == null && started) connect();
         if (!takeShare(intent)) takeStarting(intent);
@@ -765,7 +768,7 @@ public class NowPlayingActivity extends Activity {
         String source = intent == null ? null : intent.getStringExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_MOVE);
         if (source == null || source.isEmpty()) return;
         String name = intent.getStringExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_NAME);
-        String on = intent.getStringExtra(EXTRA_TARGET);
+        String on = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, intent.getStringExtra(EXTRA_TARGET));
         intent.removeExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_MOVE);
         intent.removeExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_NAME);
         main.post(() -> moveIntake(source, name == null || name.isEmpty() ? "the phone" : name, on == null ? "" : on));
@@ -1565,6 +1568,7 @@ public class NowPlayingActivity extends Activity {
         String asked = saved != null ? saved.getString(EXTRA_TARGET) : null;
         if (asked == null || asked.isEmpty()) asked = intent == null ? null : intent.getStringExtra(EXTRA_TARGET);
         if (asked == null || asked.isEmpty()) asked = prefs().getString(EXTRA_TARGET, LOCAL);
+        asked = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, asked);
         target = asked;
         targetName = LOCAL.equals(asked) ? "This phone" : namedIn(intent, asked);
     }
@@ -1604,6 +1608,7 @@ public class NowPlayingActivity extends Activity {
         reconnectMs = 1000;
         connectionLine = "";
         remoteStatus = "";
+        remoteScreens = "";
         remoteReach = "";
         remoteLocked = "";
         remoteNextSong = false;
@@ -1638,10 +1643,11 @@ public class NowPlayingActivity extends Activity {
     private void loadScreens() {
         io.execute(() -> {
             List<Screen> found = new ArrayList<>();
-            String problem = "";
+            String problem = "", list = null;
             try {
                 JSONObject reply = new JSONObject(media.screens(6000));
                 JSONArray items = reply.optJSONArray("items");
+                if (items != null && items.length() > 0) list = items.toString();
                 for (int i = 0; items != null && i < items.length(); i++) {
                     JSONObject s = items.getJSONObject(i);
                     // wakeable is there whenever home's screen list was read for it: then power and volume are said too.
@@ -1662,7 +1668,7 @@ public class NowPlayingActivity extends Activity {
             } catch (Exception unavailable) {
                 problem = "Can't reach home";
             }
-            String p = problem;
+            String p = problem, fresh = list;
             main.post(() -> {
                 screens.clear();
                 screens.addAll(found);
@@ -1680,6 +1686,12 @@ public class NowPlayingActivity extends Activity {
                 }
                 e.apply();
                 screensProblem = p;
+                dev.daysidestation.dayside.shellkit.ScreenAliases.save(this, fresh);
+                String merged = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, target);
+                if (!merged.equals(target)) {
+                    switchTo(merged, nameOf(merged), null);
+                    return;
+                }
                 if (!LOCAL.equals(target)) {
                     String named = nameOf(target);
                     // The pick was sent before the names were known: send it again, named.
@@ -4084,6 +4096,8 @@ public class NowPlayingActivity extends Activity {
         if (line.isEmpty() && !remote() && hasItem && textStage.notKept() && textStage.id().equals(c.getCurrentMediaItem().mediaId)) {
             line = TextStage.Rules.statusLine(true);
         }
+        boolean screensSaid = line.isEmpty() && remote() && c != null && !remoteScreens.isEmpty();
+        if (screensSaid) line = remoteScreens;
         // A kept track says where it plays from (the spec's offline mark).
         boolean offlineMark = false;
         if (line.isEmpty() && !remote() && hasItem && fromPhone(c.getCurrentMediaItem())) {
@@ -4097,7 +4111,7 @@ public class NowPlayingActivity extends Activity {
         status.setVisibility(line.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         status.setContentDescription(line);
         // A failure or a volume change still speaks on a bare deck; the idle state itself is the title's.
-        boolean quietStatus = bareDeck && failedStart == null && volumeLine.isEmpty();
+        boolean quietStatus = bareDeck && failedStart == null && volumeLine.isEmpty() && !screensSaid;
         if (quietStatus) status.setVisibility(View.GONE);
         // A screen's zone keeps its height with nothing loaded: the D-pad opens in it (DeviceSurface.autoFace), and
         // a pad it opened by itself goes back to the player when something loads. This phone and a speaker have no

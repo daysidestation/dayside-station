@@ -19,7 +19,13 @@ const RESTART_FAILED = 'The game could not be restarted. Retry to see where the 
 export default function PartyGamesHost() {
   const [search] = useSearchParams();
   const fromShow = search.get('back') === 'show';
-  return <>{fromShow && <nav className="gp-host-back"><Link to="/showrunner">Back to the show</Link></nav>}<HostPage suffix={fromShow ? '?back=show' : ''} /></>;
+  const fromHub = search.get('back') === 'showtime';
+  return <>
+    <nav className="gp-host-back">
+      {fromShow ? <Link to="/showrunner">Back to the show</Link> : <Link to="/showtime">Dayside Showtime</Link>}
+    </nav>
+    <HostPage suffix={fromShow ? '?back=show' : fromHub ? '?back=showtime' : ''} />
+  </>;
 }
 
 function HostPage({ suffix }) {
@@ -71,6 +77,15 @@ function HostPage({ suffix }) {
     inFlight.current = false; setSession(null); setError(null); setPending(false);
     setConfirmRestart(false); setWagerDraft(100); setPrintStatus(null);
     refresh();
+  }, [refresh]);
+  useEffect(() => {
+    const resume = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, [refresh]);
   // Initial connection and reconnect both reconcile recoverable server metadata.
   useEffect(() => { if (connected && !wasConnected.current) refresh(); wasConnected.current = connected; }, [connected, refresh]);

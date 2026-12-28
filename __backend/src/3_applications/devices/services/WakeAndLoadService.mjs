@@ -147,6 +147,9 @@ const OBSERVED_STATE_LIMIT = 100;
 const CONTENT_PROVEN = new Set(['item-action', 'candidate', 'queue-overlap']);
 const UNWATCHED = Object.freeze({ claim: () => null, release: () => {} });
 
+/** How long after a load its screen is given to report what it plays. */
+const REPORTED_MS = 5000;
+
 export class WakeAndLoadService {
   #deviceService;
   #readinessPolicy;
@@ -154,6 +157,7 @@ export class WakeAndLoadService {
   #prewarmService;
   #sessionControlService;
   #sendPush;
+  #deviceScreens;
   #commandHandlerLivenessService;
   #deviceLivenessService;
   #logger;
@@ -211,6 +215,7 @@ export class WakeAndLoadService {
     // ({title, message, data, haNotifyService}) => Promise — a push through
     // NotificationService (the Android app, else HA), wired at composition.
     this.#sendPush = deps.sendPush || null;
+    this.#deviceScreens = deps.deviceScreens ?? null;
     this.#commandHandlerLivenessService = deps.commandHandlerLivenessService || null;
     this.#hubSpeakerLoad = deps.hubSpeakerLoad || null;
     this.#deviceLivenessService = deps.deviceLivenessService || null;
@@ -245,6 +250,8 @@ export class WakeAndLoadService {
    * @returns {Promise<Object>} - Result with per-step outcomes + dispatchId
    */
   async execute(deviceId, query = {}, options = {}) {
+    // A further screen's page id, saved somewhere before the two were one device, means the device.
+    if (this.#deviceScreens && !this.#deviceScreens.isInside(deviceId)) deviceId = this.#deviceScreens.deviceOf(deviceId);
     const ambient = typeof options.guardAmbience === 'function';
     if (ambient && this.#inflight.has(deviceId)) {
       return { ok: false, error: 'load already in flight', deviceId, dispatchId: options.dispatchId ?? null };
@@ -345,6 +352,9 @@ export class WakeAndLoadService {
     // 8.5 s before the URL-ack wait ended), and the outcome watchdog replays
     // what was seen here when it arms. Only a dispatch the watchdog can arm
     // for is watched: one naming content, or a hand-off that plays on arrival.
+    // The screens of a device do not change places during a load, so all of it goes to one of them.
+    while (this.#deviceScreens?.settled(deviceId)) await this.#deviceScreens.settled(deviceId);
+    const loaded = this.#deviceScreens?.loading(deviceId) ?? null;
     const adopt = options.adoptSnapshot ?? null;
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
@@ -354,6 +364,8 @@ export class WakeAndLoadService {
       return await this.#runDispatch(deviceId, query, options, observer);
     } finally {
       observer.release();
+      // The page says what it plays shortly after it took it; only then can it be moved.
+      if (loaded) this.#scheduler.after(REPORTED_MS, loaded);
     }
   }
 
@@ -418,7 +430,9 @@ export class WakeAndLoadService {
     const commandOrigin = options.origin && typeof options.origin === 'object'
       ? options.origin : AUTOMATION_ORIGIN;
     const isAdopt = !!adoptSnapshot;
-    const device = this.#deviceService.get(deviceId);
+    // On a device with several screens it is the main one that loads: with the TV off that is the one beside it,
+    // which has nothing to switch on.
+    const device = this.#deviceService.get(this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(deviceId)) ?? deviceId);
 
     if (!device) {
       if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {

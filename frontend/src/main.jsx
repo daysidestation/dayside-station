@@ -107,7 +107,7 @@ const ROUTE_CHUNKS = [
   [/^\/study\/?$/, loadStudyApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
   [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
-  [/^\/showrunner\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
+  [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
 ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
@@ -253,6 +253,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
+          <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />

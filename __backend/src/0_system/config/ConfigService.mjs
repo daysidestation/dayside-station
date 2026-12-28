@@ -15,6 +15,7 @@ import { ConfigurationError } from '#system/utils/errors/index.mjs';
 import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
 import { appConfigRelPath } from '#shared/contracts/householdConfig.mjs';
 import { resolveAppConfigRefs } from './resolveYamlRefs.mjs';
+import { devicesWithScreens, screenPages } from './deviceScreens.mjs';
 
 export class ConfigService {
   #config;
@@ -427,14 +428,28 @@ export class ConfigService {
   }
 
   /**
-   * Get a specific device config
+   * Get a specific device config, or the settings of a device's further screen by its page id
    * @param {string} deviceId - Device ID (e.g., 'office-tv', 'piano')
    * @param {string|null} householdId - Household ID, defaults to default household
    * @returns {object|null}
    */
   getDeviceConfig(deviceId, householdId = null) {
-    const devices = this.getHouseholdDevices(householdId);
-    return devices?.devices?.[deviceId] ?? null;
+    return this.getHouseholdDevices(householdId).devices?.[deviceId] ?? this.getScreenPages(householdId)[deviceId] ?? null;
+  }
+
+  /** The devices with several screens (deviceScreens.mjs). */
+  getDevicesWithScreens(householdId = null) {
+    return devicesWithScreens(this.getHouseholdDevices(householdId).devices);
+  }
+
+  /** Everything that signs in as a screen: the devices, and every further screen of one. For pairing, not for a list of devices. */
+  getDevicePages(householdId = null) {
+    return { devices: { ...this.getHouseholdDevices(householdId).devices, ...this.getScreenPages(householdId) } };
+  }
+
+  /** Settings of the pages that are a further screen of a device, by page id. They are in no list of devices. */
+  getScreenPages(householdId = null) {
+    return screenPages(this.getHouseholdDevices(householdId).devices);
   }
 
   // ─── Paths ─────────────────────────────────────────────────

@@ -28,6 +28,7 @@ const DEVICES = {
 function app() {
   const fleetService = {
     configuration: () => DEVICES,
+    pageConfiguration: (id) => DEVICES.devices[id] ?? null,
     list: () => [],
     state: async () => ({ kind: 'not_found' }),
   };

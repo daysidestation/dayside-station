@@ -33,7 +33,7 @@ function requireHost(req) {
  * ruleModuleErrors), `{ <code>: { status, refusal?, ruleset } }`. A declared start
  * refusal is logged as `gaming.start.refused` with the session's experience id.
  */
-export function createGamingRouter({ gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource, ruleErrors = {} }) {
+export function createGamingRouter({ hostScreens = () => [], gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource, ruleErrors = {} }) {
   if (!gamingApplication) throw new Error('createGamingRouter: gamingApplication required');
   const router = express.Router();
   const applicationFor = (sessionId) => {
@@ -87,6 +87,11 @@ export function createGamingRouter({ gamingApplication, gamingDiagnostics = null
   router.get('/environments/party-games/profile', handle((req, res) => {
     if (req.screen?.appId === 'party-games') return res.json({ teams: [], members: [] });
     requireHost(req);
+    if (req.query.view === 'screens') {
+      // A trusted network host can have games.host without a person session.
+      // A shared station's room-only host grant cannot list other screens.
+      return res.json({ screens: req.screen?.shared && !req.user ? [] : hostScreens() });
+    }
     return res.json(gamingApplication.getEnvironmentProfile());
   }));
 

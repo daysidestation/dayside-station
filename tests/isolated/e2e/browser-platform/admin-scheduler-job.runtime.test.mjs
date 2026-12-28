@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -14,7 +15,7 @@ async function installJobs(page, holdRun) {
       reads.push(id);
       return route.fulfill({ json: { id, name: 'Fixture ' + id, schedule: '* * * * *', runtime: null } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   return reads;
@@ -80,7 +81,7 @@ for (const [action, destination] of [['edit', 'roster'], ['edit', 'job'], ['dele
         }
         return route.fulfill({ json: request.method() === 'GET' ? job : { ok: true, job } });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(path) });
     });
     await page.goto('/admin/system/scheduler');
     await page.getByText('Original job', { exact: true }).click();
@@ -129,7 +130,7 @@ async function installHeldJobWrite(page, method) {
         return route.fulfill({ json: { ok: true } });
       }
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.goto('/admin/system/scheduler/a');
   return { started, release, calls, payloads };
@@ -284,7 +285,7 @@ for (const detail of [false, true]) {
         }
         return route.fulfill({ json: pathname === endpoint ? [job] : job });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     try {
@@ -350,7 +351,7 @@ test('A cold Scheduler job failure keeps keyboard Back and recovers with the sam
       await release.promise;
       return route.fulfill({ json: { id: 'a', name: 'Recovered job', runtime: null } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   try {
@@ -399,7 +400,7 @@ test('Scheduler restores roster focus when the focused Run row disappears in rea
       await release.promise;
       return route.fulfill({ json: [{ ...job, id: 'b', name: 'Replacement job' }] });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   try {
     await page.goto('/admin/system/scheduler');
@@ -437,7 +438,7 @@ test('A refused Scheduler Run keeps focus and schedules no runtime read', async 
       methods.push(request.method());
       return route.fulfill({ json: { id: 'a', name: 'Fixture job' } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   try {
     await page.clock.install();
@@ -497,7 +498,7 @@ test('A Scheduler Run stays pending when a departed detail edit replaces the ros
       }
       return route.fulfill({ json: snapshot }).catch(() => {});
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   try {

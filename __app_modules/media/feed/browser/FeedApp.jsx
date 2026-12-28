@@ -1,4 +1,4 @@
-import { DaysideWordmark } from '@/lib/ui/AppChrome.jsx';
+import { PlaybackHeader } from '@/lib/ui/AppChrome.jsx';
 import { subscribeToken } from '@/lib/auth.js';
 import { feedQueueOwner } from './offline/feedOfflineStore.js';
 import { Select } from '@/lib/ui/Select.jsx';
@@ -247,8 +247,7 @@ function FeedLayout() {
     >
       {/* Persistent nav on every mode so Reader/Headlines stay discoverable
           from Scroll; compact modifier keeps it unobtrusive while scrolling. (F-12) */}
-      <nav ref={tabsRef} className={isScroll ? 'feed-tabs feed-tabs--compact' : 'feed-tabs'} aria-label="Feed modes">
-        <DaysideWordmark app="Feed" />
+      <PlaybackHeader app="Feed" as="nav" ref={tabsRef} className={isScroll ? 'feed-tabs feed-tabs--compact' : 'feed-tabs'} aria-label="Feed modes">
         {/* The mode links scroll sideways as one rail on a phone, so the
             controls to the right keep their row instead of wrapping. */}
         <div ref={modesRef} className="feed-tabs__modes">
@@ -279,8 +278,8 @@ function FeedLayout() {
         )}
         <ReadingAppearance pathname={location.pathname} />
         {(summary.pendingSync + pendingMutations) > 0 && <Button variant="secondary" density="inline" tone="warning" wrapLabel={false} className="feed-sync-status" onClick={retrySync} title="Retry synchronization" aria-label={`Retry ${summary.pendingSync + pendingMutations} pending change${summary.pendingSync + pendingMutations === 1 ? '' : 's'}`}><UiIcon name="refresh" size={14} /><span className="feed-sync-status__label">{summary.pendingSync + pendingMutations}<span className="feed-sync-status__word"> pending</span></span></Button>}
-      </nav>
-      <main className="feed-content" ref={scrollRef} tabIndex={-1} aria-label="Feed">
+      </PlaybackHeader>
+      <main className="feed-content ds-playback-body" ref={scrollRef} tabIndex={-1} aria-label="Feed">
         {workspaceReady ? (
           <FeedErrorBoundary route={location.pathname}>
             <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback }} /></Suspense>

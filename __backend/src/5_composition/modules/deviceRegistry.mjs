@@ -118,7 +118,7 @@ export function heldOn(activityService, deviceId) {
  * `readReport(deviceId)` (a terminal's last report) and `readCommands(deviceId)` are asked when the registry is read, so they may be set up later than this.
  */
 export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
-  readAndroidStatus = null, readScreen = () => null, readNow = () => null, isPhonePresent = null, readLock, readReport = null, readDisplays = () => [], readCommands }) {
+  readAndroidStatus = null, readScreen = () => null, readNow = () => null, isPhonePresent = null, readLock, readReport = null, readDisplays = () => [], readScreens = () => [], readCommands }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
@@ -351,8 +351,14 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
     }
   }
 
+  // A further screen of a device has a terminal of its own, which speaks for that device.
+  for (const [page, { pageOf, label }] of Object.entries(configService?.getScreenPages?.() ?? {})) {
+    const its = { device: pageOf.device, name: label, listed: false };
+    if (readReport) sources.push({ id: `${page}:terminal`, ...its, get ours() { return readReport(page) !== null; }, read: reportRead(page, readReport, () => []) });
+  }
+
   logger?.info?.('devices.registry.sources', { count: sources.length, logStore: Boolean(queryLogs) });
-  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices, readLock, readCommands,
+  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices, readLock, readCommands, readScreens,
     readBuilds: () => readHousehold(dataService, 'hardware/device-builds')?.targets,
     store: new YamlDeviceHeardStore({ dataService }) });
 }

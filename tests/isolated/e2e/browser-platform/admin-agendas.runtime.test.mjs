@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -37,7 +38,7 @@ test('Admin Agendas cancels its pending series list when leaving the index, and 
       }
       return route.fulfill({ json: responses[path] });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/content/agendas');

@@ -1037,6 +1037,7 @@ export function createCameraServices(config) { return owned_createCameraServices
 export async function createDeviceServices(config) {
   const {
     devicesConfig,
+    screenPages,
     haGateway,
     httpClient,
     wsBus,
@@ -1084,7 +1085,7 @@ export async function createDeviceServices(config) {
   );
 
   // Initialize devices from config
-  await deviceService.initialize(devicesConfig);
+  await deviceService.initialize(devicesConfig, screenPages);
 
   logger.info?.('devices.bootstrap.complete', {
     deviceCount: deviceService.listDevices().length
@@ -1111,7 +1112,7 @@ export async function createDeviceServices(config) {
  */
 export function createWakeAndLoadService(config) {
   const {
-    deviceService, haGateway, devicesConfig, broadcast, eventBus,
+    deviceService, haGateway, devicesConfig, broadcast, eventBus, deviceScreens,
     prewarmService, sessionControlService, commandHandlerLivenessService, deviceLivenessService,
     sendHubCommand = null,
     playLedger = null,
@@ -1152,7 +1153,8 @@ export function createWakeAndLoadService(config) {
     deviceService,
     readinessPolicy,
     // Screen commands, acks, progress and device-state observation over the bus.
-    screenGateway: eventBus ? new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast ?? null }) : null,
+    screenGateway: eventBus ? new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast ?? null, screens: deviceScreens }) : null,
+    deviceScreens,
     prewarmService,
     sessionControlService,
     sendPush: config.sendPush ?? null,

@@ -324,6 +324,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const fleetService = new DeviceFleetControlService({ devices, logger: {}, callControl: { hasActive: () => false },
     volumeBoosts: new VolumeBoostService({ clock }), configuration: {
       householdDevices: hit('config', () => ({ devices: { 'screen-a': { bluetooth_input: { keyboards: ['fixture'] } } } })),
+      device: id => (id === 'screen-a' ? { bluetooth_input: { keyboards: ['fixture'] } } : null),
     } });
   const overrides = new ScreenOverrideService({ clock });
   const screenService = new DeviceScreenControlService({ devices, logger: {}, screenOverrides: overrides,

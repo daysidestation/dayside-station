@@ -1,7 +1,7 @@
 /**
  * ContentDispatcher — optimistic content posture: broadcast to the (likely-on)
  * screen, wait briefly for a content-ack, and fall back to the full wake-and-load
- * cycle only if the screen doesn't acknowledge. Ported from BarcodeScanService.
+ * cycle only if the screen doesn't acknowledge. A target `loadOnly` names goes straight to that cycle. Ported from BarcodeScanService.
  *
  * Layer: APPLICATION (3_applications/trigger).
  * @module applications/trigger/ContentDispatcher
@@ -9,17 +9,22 @@
 const ACK_TIMEOUT_MS = 2000;
 
 export class ContentDispatcher {
-  #screenBroadcast; #waitForAck; #loadFallback; #onContentApproved; #logger;
+  #screenBroadcast; #waitForAck; #loadFallback; #onContentApproved; #loadOnly; #logger;
 
-  constructor({ screenBroadcast, waitForAck = null, loadFallback = null, onContentApproved = null, logger = console } = {}) {
+  constructor({ screenBroadcast, waitForAck = null, loadFallback = null, onContentApproved = null, loadOnly = () => false, logger = console } = {}) {
     this.#screenBroadcast = screenBroadcast;
     this.#waitForAck = waitForAck;
     this.#loadFallback = loadFallback;
     this.#onContentApproved = onContentApproved;
+    this.#loadOnly = loadOnly;
     this.#logger = logger;
   }
 
   async optimistic(target, query, _loadOptions = {}) {
+    if (this.#loadFallback && this.#loadOnly(target)) {
+      this.#tryFallback(target, query);
+      return;
+    }
     if (this.#onContentApproved) {
       Promise.resolve(this.#onContentApproved(target)).catch(() => {});
     }

@@ -133,7 +133,7 @@ public class ButtonWidgetConfigActivity extends Activity {
         destinationChip.setPadding(Space.px(this, Space.L), Space.px(this, Space.M), 0, Space.px(this, Space.M));
         destinationChip.setOnClickListener(v -> chooseDestination());
         applySpeakers();
-        refreshSpeakers(home, cached);
+        refreshSpeakers();
         return destinationChip;
     }
 
@@ -162,7 +162,7 @@ public class ButtonWidgetConfigActivity extends Activity {
     }
 
     /** The household's speaker list, read once off the main thread; the chooser and the cache take it. */
-    private void refreshSpeakers(SharedPreferences home, String cached) {
+    private void refreshSpeakers() {
         Thread read = new Thread(() -> {
             String fresh = null;
             try {
@@ -175,7 +175,8 @@ public class ButtonWidgetConfigActivity extends Activity {
             String list = fresh;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || list == null) return;
-                if (!list.equals(cached)) home.edit().putString("screens", list).apply();
+                dev.daysidestation.dayside.shellkit.ScreenAliases.save(this, list);
+                target = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, target);
                 java.util.List<WidgetTarget.Speaker> now = WidgetTarget.refreshed(new java.util.ArrayList<>(speakers), list);
                 boolean changed = !sameSpeakers(now, speakers);
                 Log.i(TAG, "widget chooser: household list read, " + now.size() + " speakers" + (changed ? ", changed" : ""));

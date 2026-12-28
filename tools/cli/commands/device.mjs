@@ -163,7 +163,8 @@ const brief = (device, flags) => ({ id: device.id, name: device.name, role: role
 const condition = device => ({ id: device.id, name: device.name, connection: device.connection.state, lastSeenAt: device.connection.lastSeenAt,
   build: device.software.build?.id ?? null, software: device.software.state, startedAt: device.startedAt ?? null,
   now: device.now && { state: device.now.state, title: device.now.title, progress: progressText(device.now.progress) },
-  problems: (device.health ?? []).filter(row => row.state !== 'ok'), commands: device.commands ?? [] });
+  problems: (device.health ?? []).filter(row => row.state !== 'ok'), commands: device.commands ?? [],
+  ...(device.screens?.length && { screens: device.screens }) });
 
 /** The station's own answer about what each device can do, by id. */
 const flagsById = async deps => Object.fromEntries((await read(deps, '/api/v1/device')).devices.map(row => [row.id, row.capabilities]));

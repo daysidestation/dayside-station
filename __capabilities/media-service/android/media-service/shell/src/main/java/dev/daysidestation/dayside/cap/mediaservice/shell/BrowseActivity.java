@@ -6466,7 +6466,7 @@ public final class BrowseActivity extends Activity {
                             .putExtra(Starting.EXTRA_LONG, MediaKind.spoken(kind))
                             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP), mediaId, name, by, cover));
                 });
-        TargetPicker.refreshScreens(this, media, screenIo, main, home, cachedJson, targets, mine, shown);
+        TargetPicker.refreshScreens(this, media, screenIo, main, targets, mine, shown);
     }
 
     /** The picker's list, refreshed behind it: new screens are added, the cache kept. */

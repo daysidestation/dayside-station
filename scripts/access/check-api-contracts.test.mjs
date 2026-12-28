@@ -188,6 +188,84 @@ describe('contract drift', () => {
   });
 });
 
+describe('request bodies without an example', () => {
+  const http = { ...row, channel: 'http', operation: 'POST /fixture' };
+  const document = (operationId, requestBody, components) => ({ openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, ...(components && { components }),
+    paths: { '/fixture': { post: { operationId, ...(requestBody && { requestBody }), responses: { 200: { description: 'OK' } } } } } });
+  const run = (requestBody, { mode = 'ci', components, variants = [''], selector, alias } = {}) => {
+    const input = fixture();
+    const rows = variants.map(variant => ({ ...http, variant }));
+    const declared = rows.map((one, index) => ({ ...declaration, ...one, operationId: 'fixture.post' + index,
+      ...(selector && { selector: { in: 'body', name: selector, value: one.variant } }) }));
+    input.inventory.rows.push(...rows);
+    input.inventory.bindings.push(...declared);
+    input.compiled.operations.push(...declared);
+    for (const permissions of [input.compiled.permissions, input.baseline.permissions]) {
+      permissions[0].operations.push(...declared.map(({ surfaceId, channel, operation, variant, operationId }) => ({ surfaceId, channel, operation, variant, operationId })));
+    }
+    input.compiled.openApi = document('fixture.post0', requestBody, components);
+    if (alias) input.compiled.openApi.paths['/fixture/{id}'] = { post: { ...input.compiled.openApi.paths['/fixture'].post,
+      operationId: 'fixture.post0.withId', 'x-dayside-iam': { registeredOperationId: 'fixture.post0' },
+      parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }] } };
+    const result = checkApiContracts({ ...input, mode });
+    // The invented document is a valid one, so nothing else can be the reason.
+    expect(result.issues.map(issue => issue.code)).not.toContain('invalid-openapi');
+    return { ...result, named: result.issues.filter(issue => issue.code === 'missing-example') };
+  };
+  const json = value => ({ content: { 'application/json': { schema: { type: 'object' }, ...value } } });
+
+  it.each(['ci', 'local'])('names each variant as a warning and never fails the check in %s mode', mode => {
+    const result = run(json(), { mode, variants: ['map', 'remove'] });
+    expect(result.named).toEqual(['map', 'remove'].map(variant => expect.objectContaining({
+      owner, operation: http.operation, variant, source: http.source, severity: 'warning' })));
+    expect(result.issues).toHaveLength(2);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('still names the variants that a shared body shows no example of', () => {
+    const variants = ['read', 'map', 'remove'];
+    const names = body => run(body, { variants, selector: 'op', components: { examples: { Map: { value: { op: 'map' } } } } }).named.map(issue => issue.variant);
+    expect(names(json({ examples: { read: { value: { op: 'read' } } } }))).toEqual(['map', 'remove']);
+    expect(names(json({ example: { op: 'read' } }))).toEqual(['map', 'remove']);
+    expect(names(json({ examples: { read: { value: { op: 'read' } }, map: { $ref: '#/components/examples/Map' } } }))).toEqual(['remove']);
+    // Its name proves nothing. What it would send does.
+    expect(names(json({ examples: Object.fromEntries(variants.map(name => [name, { value: { op: 'read' } }])) }))).toEqual(['map', 'remove']);
+    expect(names(json({ examples: Object.fromEntries(variants.map(op => [op, { value: { op } }])) }))).toEqual([]);
+  });
+
+  it('names an operation with an optional path once', () => {
+    expect(run(json(), { alias: true }).named).toHaveLength(1);
+    expect(run(json({ example: {} }), { alias: true }).named).toEqual([]);
+  });
+
+  it('leaves a real failure in the same run a failure', () => {
+    const input = fixture();
+    input.inventory.rows.push({ ...http });
+    input.compiled.openApi = document('fixture.inspect', json());
+    const result = checkApiContracts(input);
+    expect(result.exitCode).toBe(1);
+    expect(result.issues.filter(issue => issue.severity === 'error').map(issue => issue.code)).toEqual(['missing-declaration']);
+    expect(result.issues.map(issue => issue.code)).toContain('missing-example');
+  });
+
+  it('follows references to a body, and to an example inside it', () => {
+    const components = { requestBodies: { Shown: json({ example: { op: 'map' } }), Bare: json() } };
+    expect(run({ $ref: '#/components/requestBodies/Shown' }, { components }).named).toEqual([]);
+    expect(run({ $ref: '#/components/requestBodies/Bare' }, { components }).named).toHaveLength(1);
+    expect(run(json({ examples: { one: { $ref: '#/components/examples/One' } } }), { components: { examples: { One: { value: {} } } } }).named).toEqual([]);
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['a false value as its example', json({ example: false })],
+    ['an audio upload', { content: { 'audio/mp4': { schema: { type: 'string', format: 'binary' } } } }],
+    ['a form upload', { content: { 'multipart/form-data': { schema: { type: 'object' } } } }],
+    ['raw bytes', { content: { 'application/octet-stream': {} } }],
+  ])('says nothing about %s', (_name, body) => {
+    expect(run(body).named).toEqual([]);
+  });
+});
+
 it('only permits exact reviewed legacy gaps and detects excess opaque observations', () => {
   const input = fixture();
   const missing = { ...row, operation: 'fixture.old' };

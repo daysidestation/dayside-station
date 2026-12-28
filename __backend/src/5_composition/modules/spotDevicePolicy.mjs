@@ -19,7 +19,8 @@ export function createSpotDevicePolicy({ configService, householdId = null, logg
       return true;
     }
     if (!devices || typeof devices !== 'object') return true;
-    return Object.prototype.hasOwnProperty.call(devices, deviceId.slice(6));
+    const id = deviceId.slice(6);
+    return Object.prototype.hasOwnProperty.call(devices, id) || Boolean(configService.getScreenPages?.(householdId)[id]);
   };
 }
 

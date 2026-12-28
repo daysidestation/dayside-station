@@ -32,6 +32,7 @@ export class CommandHandlerLivenessService {
   #lastSeenAt = new Map();
   #capabilities = new Map();
   #dispatch;
+  #placeOf;
   #started = false;
   #startedAt = 0;
 
@@ -42,6 +43,8 @@ export class CommandHandlerLivenessService {
     this.#presenceGateway = deps.presenceGateway;
     this.#logger = deps.logger || console;
     this.#clock = deps.clock || Date;
+    // A device with several screens is asked about by its main one (DeviceScreens.placeOf), also just after a change.
+    this.#placeOf = deps.placeOf ?? (id => id);
     this.#freshnessMs = typeof deps.freshnessMs === 'number' && deps.freshnessMs > 0
       ? deps.freshnessMs
       : DEFAULT_FRESHNESS_MS;
@@ -97,7 +100,7 @@ export class CommandHandlerLivenessService {
   }
 
   isFresh(deviceId, windowMs) {
-    const ts = this.#lastSeenAt.get(deviceId);
+    const ts = this.#lastSeenAt.get(this.#placeOf(deviceId));
     if (!ts) return false;
     const limit = typeof windowMs === 'number' && windowMs > 0 ? windowMs : this.#freshnessMs;
     return (this.#clock.now() - ts) <= limit;
@@ -109,7 +112,7 @@ export class CommandHandlerLivenessService {
    * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[], reading: string[]}|null}
    */
   capabilitiesOf(deviceId) {
-    return this.isFresh(deviceId) ? (this.#capabilities.get(deviceId) ?? null) : null;
+    return this.isFresh(deviceId) ? (this.#capabilities.get(this.#placeOf(deviceId)) ?? null) : null;
   }
 
   /**

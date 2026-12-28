@@ -86,7 +86,7 @@ it('observes browsing and browser identity through replay',async()=>{
   expect(trace.frames.map(f=>f.activities[0]?.payload.collectionId)).toEqual(['films','music',undefined]);
   expect(trace.frames[0].activities[0].payload.depth).toBe(2);
   expect(trace.frames[0].status.browserId).toBeTruthy();
-  expect(trace.detail[1]).toContain('music');
+  expect(trace.detail[1]).toBe('Browsing');
 });
 
 it('projects startup without displacing the current activity',async()=>{

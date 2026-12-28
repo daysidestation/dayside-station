@@ -121,6 +121,7 @@ final class ScreenRemote {
         JSONArray household = householdScreens();
         addLiveBrowsers(items, household);
         addHomeControls(items, household);
+        items = merged(items);
         if (includeMix) addMixAdverts(items);
         return Replies.ok().put("items", items);
     }
@@ -202,6 +203,14 @@ final class ScreenRemote {
             // What the screen's command handler said it takes (home's `capabilities`): carried as said, never made up.
             JSONObject advertised = capabilitiesOf(s.optJSONObject("capabilities"));
             if (advertised != null) controls.put("capabilities", advertised);
+            // The older ids that now mean this screen, in the form the phone knows a screen by.
+            JSONArray older = s.optJSONArray("aliases"), aliases = new JSONArray();
+            for (int j = 0; older != null && j < older.length(); j++) {
+                String was = older.optString(j, "");
+                if (was.startsWith("fleet:")) was = was.substring("fleet:".length());
+                if (ID.matcher(was).matches() || BROWSER.matcher(was).matches()) aliases.put(was);
+            }
+            if (aliases.length() > 0) controls.put("aliases", aliases);
             // A configured screen by its fleet id, a browser screen by its own ("browser:<token>").
             String id = s.optString("screenId", "");
             if (s.isNull("screenId")) id = "";
@@ -216,6 +225,21 @@ final class ScreenRemote {
                 item.put(key, controls.get(key));
             }
         }
+    }
+
+    /** The list without a row for an id that another row says it now stands for ({@code aliases}): one screen, one row. */
+    private static JSONArray merged(JSONArray items) {
+        java.util.Set<String> older = new java.util.HashSet<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            JSONArray aliases = item.optJSONArray("aliases");
+            for (int k = 0; aliases != null && k < aliases.length(); k++) {
+                if (!aliases.optString(k).equals(item.optString("id"))) older.add(aliases.optString(k));
+            }
+        }
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < items.length(); i++) if (!older.contains(items.optJSONObject(i).optString("id"))) kept.put(items.optJSONObject(i));
+        return kept;
     }
 
     /** The capability groups home's screen list names (shared/contracts/media/capabilities.mjs); others are dropped. */
@@ -675,6 +699,12 @@ final class ScreenRemote {
         }
     }
 
+    /** The screens of a device with several, in one line, from the last read {@link #addActivities} may still use. */
+    private String screensOf(String device) {
+        Followed known = followed.get(device);
+        return known == null || known.read == null || clock.getAsLong() - known.at >= KEPT_MS || known.read.doing.stale ? "" : known.read.doing.screens;
+    }
+
     /**
      * What the screen is doing now. status is the backend's: 200 with a snapshot (also for a document open with
      * nothing playing), 204 idle, 503 off (the last snapshot it sent, and when), 404 not heard from since the
@@ -707,6 +737,8 @@ final class ScreenRemote {
         } else if (r.status != 404) {
             throw new MediaApi.Refused("device session", r.status);
         }
+        String screens = r.status == 200 || r.status == 204 ? screensOf(device) : "";
+        if (!screens.isEmpty()) reply.put("screens", screens);
         return reply;
     }
 

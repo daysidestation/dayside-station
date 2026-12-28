@@ -34,3 +34,8 @@ dependencies {
     if (project.hasProperty('subscriberProbe')) debugImplementation 'androidx.media:media:1.6.0'
     testImplementation 'org.json:json:20231013'
 }
+
+// Its tests read these shared cases: a change there must run them again.
+tasks.withType(Test).configureEach {
+    inputs.dir(rootProject.file('../../shared/contracts/device-activity'))
+}

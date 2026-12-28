@@ -116,7 +116,20 @@ export class ScreenRegistryService {
   }
 
   async #state(householdId) {
-    return this.#store.load(householdId);
+    const state = await this.#store.load(householdId);
+    const configured = this.#configuredAliases(householdId);
+    return Object.keys(configured).length ? { ...state, aliases: { ...state.aliases, ...configured } } : state;
+  }
+
+  /** Ids the household's device file folds into a screen: a further screen of a device. Never written to the registry. */
+  #configuredAliases(householdId) {
+    return Object.fromEntries(this.#configuredList(householdId).flatMap(({ id, aliases = [] }) => aliases.map(alias => [alias, { into: id, mergedAt: null }])));
+  }
+
+  #save(state, householdId) {
+    const configured = this.#configuredAliases(householdId);
+    if (!Object.keys(configured).length) return this.#store.save(state, householdId);
+    return this.#store.save({ ...state, aliases: Object.fromEntries(Object.entries(state.aliases ?? {}).filter(([id]) => !Object.hasOwn(configured, id))) }, householdId);
   }
 
   // ── Reads ────────────────────────────────────────────────────────────────
@@ -139,7 +152,7 @@ export class ScreenRegistryService {
   async setRoomNeighbours({ householdId, room, neighbours } = {}) {
     return this.#write(householdId, async () => {
       const result = setRoomNeighbours(await this.#state(householdId), room, neighbours);
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.room_neighbours_set', { householdId: householdId ?? null, room, neighbours: neighbours?.length ?? 0 });
       return { roomAdjacency: result.adjacency };
     });
@@ -243,7 +256,7 @@ export class ScreenRegistryService {
         const current = await this.#state(householdId);
         const { state: next, id: touched, created } = touchScreen(current, qualified, { name: label, room, at, playing },
           { configured: this.#configuredList(householdId) });
-        await this.#store.save(next, householdId);
+        await this.#save(next, householdId);
         this.#seen.delete(key(touched));
         if (created) this.#logger.info?.('media.screens.registered', { householdId: householdId ?? null, id: touched, name: next.screens[touched]?.name ?? null });
         return touched;
@@ -272,13 +285,13 @@ export class ScreenRegistryService {
         const current = await this.#state(householdId);
         if (!current.screens[from]) current.screens[from] = { name: null, room: null, firstSeen: null, lastSeen: null };
         const result = mergeScreens(current, from, intoId, { at: this.#iso(), configured: this.#configuredList(householdId) });
-        await this.#store.save(result.state, householdId);
+        await this.#save(result.state, householdId);
         return result;
       });
       const folds = await this.#foldSpots(from, outcome.into);
       if (folds.length) {
         await this.#write(householdId, async () => {
-          await this.#store.save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
+          await this.#save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
         });
       }
       this.#logger.info?.('media.screens.previous_folded', { householdId: householdId ?? null, from, into: outcome.into, movedSpots: folds.length });
@@ -307,7 +320,7 @@ export class ScreenRegistryService {
     return this.#write(householdId, async () => {
       const result = renameScreen(await this.#state(householdId), qualified, name,
         { at: this.#iso(), configured: this.#configuredList(householdId), onCollision });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.renamed', {
         householdId: householdId ?? null, id: qualified, from: result.previousName, to: result.screen?.name, routines: routines.length,
       });
@@ -320,7 +333,7 @@ export class ScreenRegistryService {
     return this.#write(householdId, async () => {
       const result = setScreenRoom(await this.#state(householdId), qualified, room,
         { configured: this.#configuredList(householdId), at: this.#iso() });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.room_set', { householdId: householdId ?? null, id: qualified, room: room ?? null });
       return { screen: await this.get({ householdId, id: qualified }) };
     });
@@ -330,7 +343,7 @@ export class ScreenRegistryService {
     return this.#write(householdId, async () => {
       const result = addScreen(await this.#state(householdId), { name, room, at: this.#iso() },
         { configured: this.#configuredList(householdId) });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.added', { householdId: householdId ?? null, id: result.id, name: result.screen?.name });
       return { screen: await this.get({ householdId, id: result.id }) };
     });
@@ -355,13 +368,13 @@ export class ScreenRegistryService {
     const outcome = await this.#write(householdId, async () => {
       const result = mergeScreens(await this.#state(householdId), from, into,
         { at: this.#iso(), configured: this.#configuredList(householdId) });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       return result;
     });
     const folds = await this.#foldSpots(from, outcome.into);
     if (folds.length) {
       await this.#write(householdId, async () => {
-        await this.#store.save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
+        await this.#save(recordSpotFolds(await this.#state(householdId), from, folds), householdId);
       });
     }
     this.#logger.info?.('media.screens.merged', { householdId: householdId ?? null, from, into: outcome.into, movedSpots: folds.length });
@@ -377,7 +390,7 @@ export class ScreenRegistryService {
     const result = await this.#write(householdId, async () => {
       const undone = unmergeScreen(await this.#state(householdId), alias,
         { at: this.#iso(), configured: this.#configuredList(householdId) });
-      await this.#store.save(undone.state, householdId);
+      await this.#save(undone.state, householdId);
       return undone;
     });
     let restored = 0;
@@ -400,7 +413,7 @@ export class ScreenRegistryService {
     return this.#write(householdId, async () => {
       const result = retireScreen(await this.#state(householdId), qualified,
         { at: this.#iso(), configured: this.#configuredList(householdId) });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.retired', { householdId: householdId ?? null, id: qualified, routines: routines.length });
       return { screen: await this.get({ householdId, id: qualified }), routines };
     });
@@ -410,7 +423,7 @@ export class ScreenRegistryService {
     const qualified = await this.resolve(id, householdId);
     return this.#write(householdId, async () => {
       const result = restoreScreen(await this.#state(householdId), qualified, { configured: this.#configuredList(householdId), at: this.#iso() });
-      await this.#store.save(result.state, householdId);
+      await this.#save(result.state, householdId);
       this.#logger.info?.('media.screens.restored', { householdId: householdId ?? null, id: qualified });
       return { screen: await this.get({ householdId, id: qualified }) };
     });

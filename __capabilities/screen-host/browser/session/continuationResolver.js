@@ -39,7 +39,9 @@ export function createContinuationResolver({ api = DaysideAPI, ownerId, now = ()
     try {
       const config = await api('api/v1/device/config');
       const ids = Object.entries(config?.devices ?? {})
-        .filter(([id, device]) => id !== ownerId && (device?.content_control || device?.fleet))
+        .filter(([id, device]) => id !== ownerId && (device?.content_control || device?.fleet)
+          // This page can be a further screen of a device, which then is no other place.
+          && !Object.values(device.screens ?? {}).some((screen) => screen?.page === ownerId))
         .map(([id]) => id);
       const sessions = await Promise.allSettled(ids.map((id) => api(`api/v1/device/${encodeURIComponent(id)}/session`)));
       return sessions

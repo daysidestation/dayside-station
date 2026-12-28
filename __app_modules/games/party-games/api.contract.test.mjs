@@ -1,3 +1,5 @@
+import express from 'express';
+import request from 'supertest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,7 +51,7 @@ async function gaming() {
       // The admin account stands for a game host. The host role is separate from the household grant.
       app.use((req, _res, next) => { if (req.user?.sub === 'admin') req.roles = ['gaming-host']; next(); });
       const module = createGamingApiModule({ definitionStore, manifestStore, partyGamesCatalog, printer, logger, broadcastEvent, snapshotsDir: folder('snapshots'), journalsDir: folder('journals'), effectsDir: folder('effects'), drawingCheckpointsDir: folder('drawings') });
-      app.use(base, createGamingRouter({ gamingApplication: module.gamingApplication, gamingDiagnostics: module.gamingDiagnostics, gamingSessionRestarts: module.gamingSessionRestarts, ruleErrors: module.ruleErrors, gamingMediaService: new GamingMediaService({ repository: media }), broadcastEvent, logger }));
+      app.use(base, createGamingRouter({ hostScreens: () => [{ id: 'den', name: 'Den', online: true, game: null }], gamingApplication: module.gamingApplication, gamingDiagnostics: module.gamingDiagnostics, gamingSessionRestarts: module.gamingSessionRestarts, ruleErrors: module.ruleErrors, gamingMediaService: new GamingMediaService({ repository: media }), broadcastEvent, logger }));
     } });
   const asStation = request => request.set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' });
   return { ...fixture, definitionStore, manifestStore, partyGamesCatalog, media, printer, broadcastEvent, station, asStation };
@@ -74,6 +76,11 @@ it('shows games to a granted member and answers and members only to a game host'
   grant('gaming.read');
   grant('gaming.read', 'admin');
   const member = as('member'), admin = as('admin');
+  const profilePath = base + '/environments/party-games/profile';
+  await member.get(profilePath + '?view=screens').expect(403);
+  expect(valid('get', profilePath, await admin.get(profilePath + '?view=screens').expect(200))).toEqual({
+    screens: [{ id: 'den', name: 'Den', online: true, game: null }],
+  });
   for (const [url, route] of open) {
     valid('get', base + route, await member.get(base + url).expect(200));
     await member.head(base + url).expect(200);
@@ -110,6 +117,7 @@ it('gives a paired party screen game titles and no household members', async () 
   for (const url of [catalog, profile]) await asStation(as(null).get(url)).expect(403);
   expect(partyGamesCatalog.listCatalog).not.toHaveBeenCalled();
   station.current = screen('party-games');
+  expect((await asStation(as(null).get(profile + '?view=screens')).expect(200)).body).toEqual({ teams: [], members: [] });
   expect(valid('get', catalog, await asStation(as(null).get(catalog)).expect(200)).entries).toEqual([{ id: 'dice:example', definition_id: 'dice:example', content_id: 'example', experience_id: 'dice', title: 'Example dice', valid: true }]);
   expect(valid('get', profile, await asStation(as(null).get(profile)).expect(200))).toEqual({ teams: [], members: [] });
   expect(partyGamesCatalog.getConfig).not.toHaveBeenCalled();
@@ -206,4 +214,19 @@ it('changes games only with the write grant and shows a session only to its play
   await member.get(url).expect(403);
   expect(stored()).toBe(files);
   expect(broadcastEvent).not.toHaveBeenCalled();
+});
+
+it('returns only screens for a network game host without a signed-in person', async () => {
+  const hostScreens = vi.fn(() => [{ id: 'den', name: 'Den', online: true, game: null }]);
+  const app = express();
+  app.use((req, res, next) => {
+    if (req.headers.station) req.screen = { shared: true };
+    else req.roles = ['sysadmin'];
+    next();
+  });
+  app.use(base, createGamingRouter({ hostScreens, gamingApplication: {} }));
+  const path = base + '/environments/party-games/profile?view=screens';
+  await request(app).get(path).expect(200, { screens: [{ id: 'den', name: 'Den', online: true, game: null }] });
+  await request(app).get(path).set('station', 'yes').expect(200, { screens: [] });
+  expect(hostScreens).toHaveBeenCalledTimes(1);
 });

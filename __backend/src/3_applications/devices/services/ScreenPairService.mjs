@@ -41,10 +41,13 @@ export class ScreenPairService {
    * @param {{ getSnapshot, transport, queue, adoptSnapshot }} deps.sessions
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
+   * @param {(pair: object) => boolean} [deps.isLoading] something is being loaded on the device: the charge changes after it
+   * @param {(pair: object) => void} [deps.onHold] something is about to move from one screen to the other
+   * @param {(pair: object, page: string) => void} [deps.onSettled] the charge has changed, and the move is over
    */
-  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, onHold = () => {}, onSettled = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, onHold, onSettled, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -88,13 +91,17 @@ export class ScreenPairService {
     const monitor = officeLearn(activitiesOf(pair.monitor));
     const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
       open: monitor.active });
-    if (lead === pair.lead) return;
+    if (lead === pair.lead || this.#deps.isLoading(pair)) return;
     const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
     if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
   }
 
   /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
   async #hand(pair, lead, learn) {
+    try { this.#deps.onHold(pair); await this.#move(pair, lead, learn); } finally { this.#deps.onSettled(pair, pair[pair.lead]); }
+  }
+
+  async #move(pair, lead, learn) {
     const { sessions, logger, nameOf } = this.#deps;
     const was = pair.lead;
     const from = was && pair[was];
@@ -162,6 +169,15 @@ export class ScreenPairService {
     return { epoch: this.#epoch, revision: pair.revision ?? 0, ready: pair.lead !== null,
       tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
       displays: this.displays(pair.tv), companion: this.#deps.companion() };
+  }
+
+  /** Each screen of a device with two, for its report: on or off as far as known, and which one is the main one. */
+  screens(deviceId) {
+    const pair = this.#of(deviceId);
+    if (!pair) return [];
+    const role = screen => (pair.lead ? (pair.lead === screen ? 'main' : 'sidecar') : null);
+    return [{ page: pair.tv, power: pair.state ?? 'unknown', role: role('tv') },
+      { page: pair.monitor, power: this.#deps.readReport(pair.monitor)?.online ? 'on' : 'unknown', role: role('monitor') }];
   }
 
   /** The displays of a device that is the TV of a pair, with their state. */

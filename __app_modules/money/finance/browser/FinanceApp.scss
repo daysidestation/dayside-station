@@ -1,5 +1,8 @@
 .finance-theme {
   --fin-on-fill: #fff; // data-color: white ink on charcoal/blue fills
+  --fin-hover: color-mix(in srgb, var(--ds-text-high) 9%, transparent);
+  --fin-blue-tint: color-mix(in srgb, var(--ds-info) 14%, var(--ds-surface));
+  --fin-green-tint: color-mix(in srgb, var(--ds-success) 26%, var(--ds-surface));
   --fin-remaining: color-mix(in srgb, var(--ds-text-mid) 32%, var(--ds-surface));
   .ds-chrome { --chrome-gutter: var(--ds-space-sm); }
   .ds-chrome__header, .ds-chrome__bar { position: relative; gap: var(--ds-space-sm); }
@@ -21,19 +24,18 @@
   }
   .finance-year select { font-weight: 700; cursor: pointer; }
   @media (min-width: 768px) {
-    .finance-year { position: absolute; left: 50%; transform: translateX(-50%); }
+    // Dashboard tabs take priority in the center of a multi-tab header.
+    .ds-chrome[data-navigation="none"] .finance-year { position: absolute; left: 50%; transform: translateX(-50%); }
     .ds-sheet--side .ds-sheet__panel { width: 90vw; }
   }
   @media (max-width: 620px) {
-    .ds-chrome__header { flex-wrap: wrap; padding: var(--ds-space-sm); }
     .ds-wordmark { font-size: 1rem; }
-    .ds-wordmark img { display: none; }
     .ds-chrome__actions { gap: 0; margin-left: auto; }
     .finance-year select { font-size: 0.8rem; padding-left: 0.35rem; padding-right: 1.35rem; }
   }
   .ds-chrome__tab-icon { display: none; }
   .ds-chrome__tab-label { overflow-wrap: anywhere; min-width: 0; }
-  .ds-chrome__main { padding: var(--ds-space-sm); }
+  .ds-chrome__main { padding-block: var(--ds-space-sm); }
   .ds-chrome__main > div:has(> .finance-dashboard-grid) { height: 100%; }
   .finance-dashboard-tile {
     box-shadow: none;
@@ -60,13 +62,18 @@
     border-radius: var(--ds-control-compact-radius);
     overflow: auto;
 
-    h2 {
+    > h2 {
       text-align: center;
       margin: 0;
       background: var(--ds-surface-alt);
       border-bottom: 1px solid var(--ds-border);
       font-size: 1.15rem;
       line-height: 1.7;
+
+      [data-mantine-color-scheme="light"] & {
+        background: var(--fin-heading);
+        color: var(--fin-on-fill);
+      }
     }
   }
   .budget-block-content {
@@ -226,81 +233,57 @@ tr.income .amount-col{
     background-color: var(--ds-border);
 }
 .status-badge .gained{
-    background-color: color-mix(in srgb, var(--ds-success) 32%, var(--ds-surface));
+    background-color: var(--fin-green-tint);
 }
 .status-badge .spent{
-    background-color: color-mix(in srgb, var(--ds-info) 32%, var(--ds-surface));
+    background-color: var(--fin-blue-tint);
 }
 .status-badge .remaining{
     background-color: var(--fin-remaining);
 }
 
-.overviewTable
-{
-    width: 100%;
-    border-collapse: collapse;
-    height: 100%;
-}
-.overviewTable td
-{
-    padding: 0 0.3em;
-    border: 1px solid var(--ds-border);
+.overviewTable {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+
+  th, td {
+    border: 0;
+    padding: 0 0.4em;
     text-align: right;
     white-space: nowrap;
-    overflow: hidden;
-}
-.overviewTable tr:not(.sum) td:not(.surplus):hover
-{
-    filter: brightness(1.5);
-    background-color: #112d3c; // data-color: hover wash on a data cell
-    color: var(--fin-on-fill);
-}
-.overviewTable tr:not(.sum) td.surplus:hover{
-    background-color: #333!important; // data-color: surplus hover, row-state hue
-    cursor: pointer;
-    color: var(--fin-on-fill)!important;
-}
-
-
-.overviewTable tr.sum td{
-    border-top: 2px solid var(--ds-text-low);
-    background-color: var(--ds-surface-alt);
-    color: var(--ds-text-high);
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: var(--ds-surface-alt); }
+  tr.past { background: var(--fin-blue-tint); }
+  tr.present {
+    background: var(--fin-green-tint);
     font-weight: 800;
-}
-.overviewTable  td.surplus{
-    border-left: 2px solid var(--ds-border);
-}
-.overviewTable  tr:not(.sum) td.surplus.negative{
-    background-color: #9c2c34; // data-color: deficit cell red (negative surplus)
-    border-color: var(--ds-text-mid);
-    color: var(--fin-on-fill);
-    font-weight: 800;
-}
-.overviewTable  tr:not(.sum) td.surplus.positive{
-    background-color: var(--fin-remaining);
-    border-color: var(--ds-border);
-    color: var(--ds-text-high);
-}
-
-.overviewTable  tr.past{
-    background-color: color-mix(in srgb, var(--ds-info) 22%, var(--ds-surface));
-    color: var(--ds-text-high);
-}
-.overviewTable tr.past td{
-    border-color: #0b3954; // data-color: past/present row rule
-}
-.overviewTable tr.present{
-    background-color: color-mix(in srgb, var(--ds-success) 26%, var(--ds-surface));
-    outline: 2px solid #0b3954; // data-color: present row outline
-}
-.overviewTable tr.present td{
-    border-color: #0b3954; // data-color: past/present row rule
-    font-weight: 800;
-}
-.overviewTable tr.future{
-    background-color: var(--ds-surface-alt);
+  }
+  tr.future {
+    background: var(--ds-surface);
     color: var(--ds-text-mid);
+  }
+  tr.sum td {
+    border-top: 1px solid var(--ds-border);
+    background: var(--ds-surface-alt);
+    font-weight: 800;
+  }
+  tr:not(.sum) .surplus.positive {
+    background-color: var(--fin-remaining);
+    color: var(--ds-text-high);
+  }
+  td.surplus.negative {
+    background-color: color-mix(in srgb, var(--ds-danger) 22%, var(--ds-surface));
+    color: var(--ds-text-high);
+    font-weight: 800;
+  }
+  td[role="button"] {
+    cursor: pointer;
+    &:hover, &:focus-visible {
+      background-image: linear-gradient(var(--fin-hover), var(--fin-hover));
+    }
+  }
 }
 
 .txn-drawer section header h2{

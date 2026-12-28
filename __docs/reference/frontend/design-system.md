@@ -1,6 +1,28 @@
 # Webapp Design System
 
-Admin, Health, Media, Feed, Home, Life, Auto and Finance share browser layout and interaction contracts. Theme packs supply app-specific art direction. Playback engines and feature workflows stay with their apps.
+Admin, Health, Media, Feed, Home, Life, Auto, Finance, Notes, Study and Showtime share browser layout and interaction contracts. Theme packs supply app-specific art direction. Playback engines and feature workflows stay with their apps.
+
+## Browser routes
+
+Declare each route under `BrowserAppViewport` in [the shell coverage test](../../../frontend/src/lib/ui/chrome/webAppRoutes.test.js). Use `<AppChrome app="Name">` to enable the shared layout. Supply `tabs` for responsive navigation. Keep reading measures local to text. The shell owns the outer margins, header and tab placement.
+
+Admin uses the wide sidebar and a guarded drawer. Media and Feed keep playback mounted. Showtime uses a compact list and enters focus mode when a show opens. **All shows** returns to the list without ending playback. Capture, sharing, redirects and session management have dedicated routes. The School teacher console has a separate workspace and route outside this viewport.
+
+### WebApp audit
+
+| App | Navigation and width | Account and appearance |
+| --- | --- | --- |
+| Health | Standard, configurable tabs, settings on the same grid | User avatar opens settings. Appearance follows the shared preference. |
+| Life | Standard tabs | Guarded household switcher. The Life pack has one scheme. |
+| Home and Auto | Standard tabs, vehicle controls stay in the Auto header | Household controls. Each uses its own single scheme. |
+| Study | Standard, single view | Shared appearance menu. No account actions on the placeholder. |
+| Notes | Wide, three panes collapse for narrow screens | Session identity and default browser tokens. No switcher inside the editor. |
+| Finance | Fluid with 8 px gutters and a budget year selector | Owner avatar opens settings. The header includes the shared appearance menu. |
+| Admin | Wide sidebar, drawer on phones | Admin sign-in boundary and shared appearance menu. |
+| Media and Feed | Playback frame, shared header gutters, full mobile body | Media keeps a dark player. Feed exposes reading themes in reading settings. |
+| Showtime | Compact tabs, full-screen cue controls | Shows require admin access. Games check host access separately. Fixed dark stage theme. |
+
+The [browser geometry suite](../../../frontend/src/lib/ui/chrome/webApps.geometry.test.jsx) checks the header, content edges and visible controls from 320 to 1920 px. Life and Admin also have frame fixtures. Health has a dedicated dashboard geometry suite. Keep sign-in separate from account switching. Only offer switching where the app can change the data owner and protect pending edits.
 
 ## Find a pattern by task
 
@@ -21,8 +43,8 @@ Admin, Health, Media, Feed, Home, Life, Auto and Finance share browser layout an
 | Show optional numeric settings | Use nullish fallback for an optional number so a valid `0` remains visible; express invalid ranges with the input constraints. | [Health Coach configuration](../../../__app_modules/wellness/health/browser/admin/agents/HealthCoachConfigTab.jsx) |
 | Render Admin execution status | Use `statusBadgeColor(status)` from `modules/Admin/utils/constants.js` so list and detail badges share the Admin outcome palette. Keep a view-specific label such as “never run” at the view boundary. | [Scheduler list](../../../frontend/src/modules/Admin/Scheduler/SchedulerIndex.jsx) · [Scheduler detail](../../../frontend/src/modules/Admin/Scheduler/JobDetail.jsx) |
 | Keep Tab inside an open compact drawer | Use `keepTabInPanel` on the active keyboard scope. Include visible header controls when they are part of that scope. Let docked navigation follow the page’s normal Tab order. Keep Escape handling and return focus with the drawer owner. | [Admin navigation](../../../frontend/src/modules/Admin/AdminLayout.jsx) · [Feed subscriptions](../../../__app_modules/media/feed/browser/Reader/Reader.jsx) |
-| Align a branded page | Pass `app` to `AppChrome` or supply `layout` to `AppFrame`. Use `width` of `standard` (1360px), `wide` (1600px) or `fluid` (uncapped). Choose `navigation` of `none`, `sidebar` or `tabs` and use `bottom` for `mobileNavigation` by default. Only Admin currently supports `drawer`. The app must supply the drawer, opener, focus handling and dismissal. Gutters are 16px below 768px and 24px from 768px. | Health keeps its own title, navigation and action tracks. |
-| Keep a playback session mounted | Media and Feed use `PlaybackFrame` with their own main landmark and controls. Apply `--ds-chrome-inset` to the custom header inside the frame. Keep the player in its slot while switching views. | Media dock and Feed mode rail |
+| Align a branded page | Pass `app` to `AppChrome` or supply `layout` to `AppFrame`. Use `width` of `compact` (40rem), `standard` (1360px), `wide` (1600px) or `fluid` (uncapped). Choose `navigation` of `none`, `sidebar` or `tabs` and use `bottom` for `mobileNavigation` by default. Only Admin currently supports `drawer`. The app must supply the drawer, opener, focus handling and dismissal. Gutters are 16px below 768px and 24px from 768px. | Health reserves both scrollbar gutters outside its dashboard. Notes uses the wide grid for three panes. Finance uses fluid width and the small spacing token for its dense grid. |
+| Keep a playback session mounted | Media and Feed use `PlaybackFrame` with their own main landmark and controls. Use `PlaybackHeader` with `app` to align branding and controls. Mark the canvas or rail wrapper with `ds-playback-body`. Feed passes `as="nav"` and a measurement ref. Keep the player in its slot while switching views. | Media dock and Feed mode rail |
 | Keep controls inside the display safe area | `AppFrame` and `PlaybackFrame` reserve the four device insets at their outer edges. Flow content uses the remaining space. A viewport-fixed surface can use the `--browser-safe-area-*` properties for its own bounds. | [Shared frame and overlay styles](../../../frontend/src/lib/ui/ds.scss) |
 | Keep notices clear of frame controls | Pass an in-flow notice host to the `notices` slot on `AppFrame` or `AppChrome`. The row sits below the header, collapses when empty and scrolls independently of the main region for a long stack. | [Life notifications](../../../__app_modules/personal/life/browser/LifeApp.jsx) |
 | Measure or adjust the active scroll region | Inside `AppFrame` content, get the ref with `useAppMainRef()` and read `ref?.current` in an event or effect. The frame owns the element and a caller can still receive it through the `mainRef` prop. | Home Mosaic tooltip positioning, Health food selection and toast clearance |

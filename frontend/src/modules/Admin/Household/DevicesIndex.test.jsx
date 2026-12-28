@@ -16,10 +16,12 @@ const devices = [
   device('panel', 'Kitchen panel', { type: 'display', connection: { state: 'not-heard', lastSeenAt: '2026-08-23T12:00:00Z', detail: 'wakes every 15 min' } }),
   device('tablet', 'Game tablet', { type: 'android-tablet' }),
 ];
-let fleet;
+let fleet, command;
 beforeEach(() => {
   fleet = async () => ({ ok: true, at, devices });
+  command = async () => ({ ok: true, state: 'done' });
   api.mockImplementation(async (path, body) => {
+    if (path.endsWith('/commands')) return command(path, body);
     if (path === '/api/v1/fleet/devices') return fleet();
     if (path.startsWith('/api/v1/fleet/')) return { logs: { available: true, events: [{ at, level: 'info', event: 'screen.opened' }] } };
     if (path === '/api/v1/admin/household/devices') return { devices: [{ id: 'tablet', content_control: { provider: 'dayside-android' } }] };
@@ -76,4 +78,48 @@ it('keeps the last answer when Station stops answering, and offers a retry when 
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pause Red headset' })));
   expect(await screen.findByText('Devices failed to load')).toBeVisible();
   expect(screen.getByText('Game tablet')).toBeVisible();
+});
+
+const twoScreens = device('den', 'Den', { type: 'linux-pc', screens: [
+  { id: 'tv', name: 'TV', page: 'den', role: 'main', power: 'on', connection: 'online', build: 'a1b2c3d4e5', commands: ['reload', 'screenshot'] },
+  { id: 'desk', name: 'Desk monitor', page: 'den-desk', role: 'sidecar', power: 'off', connection: 'online', build: 'a1b2c3d4e5', commands: ['reload'] },
+] });
+const openDen = async () => {
+  fleet = async () => ({ ok: true, at, devices: [...devices, twoScreens] });
+  show('/?device=den');
+  return screen.findByRole('region', { name: 'Screens' });
+};
+
+it('lists a device with two screens once, and works each screen by itself', async () => {
+  const screens = await openDen();
+  expect(screen.getAllByRole('link', { name: 'Den' })).toHaveLength(1);
+  expect(within(screens).getByText('Main screen, on')).toBeVisible();
+  expect(within(screens).getByText('Off')).toBeVisible();
+  expect(within(screens).queryByRole('button', { name: 'Screenshot of Desk monitor' })).toBeNull();
+  await act(async () => fireEvent.click(within(screens).getByRole('button', { name: 'Reload Desk monitor' })));
+  expect(api).toHaveBeenCalledWith('/api/v1/fleet/den-desk/commands', { action: 'reload' }, 'POST');
+  expect(await within(screens).findByText('Reloaded.')).toBeVisible();
+  command = async () => ({ ok: true, state: 'done', result: { type: 'image/png', data: 'AAAA' } });
+  await act(async () => fireEvent.click(within(screens).getByRole('button', { name: 'Screenshot of TV' })));
+  expect(await within(screens).findByRole('img', { name: 'TV just now' })).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+});
+
+it('says why a screen in use was not reloaded, and reloads it only when told to anyway', async () => {
+  const screens = await openDen();
+  command = async (path, { interrupt }) => {
+    if (interrupt) return { ok: true, state: 'done' };
+    throw Object.assign(new Error('HTTP 409'), { status: 409, body: { state: 'in_use', reason: 'It is making sound' } });
+  };
+  await act(async () => fireEvent.click(within(screens).getByRole('button', { name: 'Reload TV' })));
+  expect(await within(screens).findByText('It is making sound.')).toBeVisible();
+  await act(async () => fireEvent.click(within(screens).getByRole('button', { name: 'Reload anyway' })));
+  expect(api).toHaveBeenCalledWith('/api/v1/fleet/den/commands', { action: 'reload', interrupt: true }, 'POST');
+  expect(await within(screens).findByText('Reloaded.')).toBeVisible();
+  expect(within(screens).queryByRole('button', { name: 'Reload anyway' })).toBeNull();
+});
+
+it('shows no screens for a device that names none', async () => {
+  show('/?device=tablet');
+  await screen.findByRole('complementary', { name: 'Game tablet' });
+  expect(screen.queryByRole('region', { name: 'Screens' })).toBeNull();
 });

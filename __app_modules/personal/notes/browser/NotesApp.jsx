@@ -275,7 +275,7 @@ export default function NotesApp() {
   const retry = () => setRevision(value => value + 1);
 
   if (loadIssue?.kind === 'setup' || loadIssue?.kind === 'auth') {
-    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Notes">
+    return <AppChrome app="Notes" width="wide"><section className="notes-app notes-app--blocked" aria-label="Notes">
       {loadIssue.kind === 'setup'
         ? <ReaderMessage title="Notes isn't connected yet" hint={`Still needed: ${missingWords(loadIssue.missing)}.`}
           action={{ label: 'Check again', onClick: retry }} />
@@ -287,7 +287,7 @@ export default function NotesApp() {
   }
 
   if (filed && notebooks?.length === 0 && !draft) {
-    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Notes">
+    return <AppChrome app="Notes" width="wide"><section className="notes-app notes-app--blocked" aria-label="Notes">
       <ReaderMessage title="Start your notes" hint="Every note lives in a notebook, and there are none yet."
         action={{ label: 'Create Inbox and write a note', onClick: createInbox, primary: true, icon: 'plus', busy: creatingInbox }}
         error={inboxError} />
@@ -317,7 +317,7 @@ export default function NotesApp() {
     logger().debug('notes.pane.back', {});
   };
 
-  return <AppChrome title="Notes"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
+  return <AppChrome app="Notes" width="wide"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
     {!compact && filed && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
     {showList && <NoteList ref={searchRef}
       title={(folder && notebookName(folder)) || 'All notes'}

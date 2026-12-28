@@ -3,7 +3,7 @@ export class IDeviceTransportGateway {
   validateCommand(_command) { throw new Error('validateCommand must be implemented'); }
   sendCommand(_deviceId, _command, _options) { throw new Error('sendCommand must be implemented'); }
   waitForStateChange(_deviceId, _predicate, _timeoutMs) { throw new Error('waitForStateChange must be implemented'); }
-  subscribeDeviceStates(_listener) { throw new Error('subscribeDeviceStates must be implemented'); }
+  subscribeDeviceStates(_listener, _options) { throw new Error('subscribeDeviceStates must be implemented'); }
   publishDeviceState(_state) { throw new Error('publishDeviceState must be implemented'); }
   subscribeHandlerActivity(_listener) { throw new Error('subscribeHandlerActivity must be implemented'); }
   subscribeScreenPresence(_listener) { throw new Error('subscribeScreenPresence must be implemented'); }
