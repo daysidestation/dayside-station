@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 // A route gets an explicit shell decision before it joins BrowserAppViewport.
 // Paths are relative to the repo root, as in the other frontend architecture checks.
 const apps = {
+  Connect: ['household/homeline', ['/connect', '/connect/call', '/connect/call/:dst', '/call']],
   Home: ['household/home', ['/home']],
   Health: ['wellness/health', ['/health', '/health/*']],
   Auto: ['household/auto', ['/auto', '/auto/*']],

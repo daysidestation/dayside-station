@@ -182,7 +182,8 @@ it('fits the launcher grid to small viewports without selecting the brand', asyn
     const brand = page.getByRole('button', { name: 'Dayside Home' });
     await brand.click({ timeout: 5000 });
     const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
-    for (const [width, columns] of [[1024, 3], [260, 2]]) {
+    // Ten public destinations use the two-column launcher layout.
+    for (const [width, columns] of [[1024, 2], [260, 2]]) {
       await page.setViewportSize({ width, height: 280 });
       await expect.poll(() => dialog.evaluate(node => {
         const rect = node.getBoundingClientRect();

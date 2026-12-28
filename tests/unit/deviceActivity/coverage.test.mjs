@@ -186,7 +186,8 @@ it('keeps summary bytes independent of queue size',async()=>{
 it('replays the actual app IDs declared by route wrappers and checks delegated hosts',async()=>{
   const main = read('frontend/src/main.jsx');
   const hosts = {AppContainer:'AppDirectRoute',MediaActivity:'MediaApp',PianoActivity:'PianoApp',
-    DeviceStatePublisher:'FitnessApp',ScreenSessionPublishers:'ScreenRenderer'};
+    DeviceStatePublisher:'FitnessApp',ScreenSessionPublishers:'ScreenRoute'};
+  expect(main).toMatch(/function ScreenRoute\(\) \{[^]*?<ScreenRenderer\b/);
   const ids = new Set();
   for (const row of rows.filter(r=>r.owner==='route' && r.emitter)) {
     const line = main.split('\n').find(l=>l.includes('"'+row.id+'"') && l.includes('<Route '));

@@ -24,7 +24,7 @@ it('offers one canonical link per enabled app, using browser page flags and lega
     featuresOff: [{ pages: ['/study', '/health/history', '/note'] }],
   });
   expect(result.current.home).toBe('/showtime');
-  expect(ids(result)).toEqual(['home', 'admin', 'auto', 'feed', 'health', 'life', 'media', 'notes', 'showrunner']);
+  expect(ids(result)).toEqual(['home', 'admin', 'auto', 'connect', 'feed', 'health', 'life', 'media', 'notes', 'showrunner']);
   for (const app of result.current.apps) expect(app.icon).toBeTruthy();
   expect(readAccessSession).not.toHaveBeenCalled();
 });
@@ -67,7 +67,7 @@ it('checks scoped grants on phone pages without using another household’s sess
 it('includes all enabled web destinations on Station', () => {
   const { result } = launcher('Station', { data: { browserAccess: { signedIn: true, apps: ['finance'] } } })
   expect(result.current.home).toBe('/')
-  expect(result.current.apps.map(a => a.id)).toEqual(['home','feed','finance','health','life','media','notes','showrunner','study'])
+  expect(result.current.apps.map(a => a.id)).toEqual(['home','connect','feed','finance','health','life','media','notes','showrunner','study'])
   expect(result.current.apps.every(a => a.description && a.icon)).toBe(true)
   expect(result.current.adminScope).toBeNull()
 })

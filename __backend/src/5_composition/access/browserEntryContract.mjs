@@ -52,7 +52,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'SetupPage': return 'setup-only';
     case 'StationEntry':
     case 'InviteAccept':
-    case 'CallApp': return 'public';
+    case 'ConnectApp': return 'public';
     case 'Blank':
     case 'NotFound': return 'unavailable';
     default: return null;

@@ -72,8 +72,8 @@ const loadStationApp = () => import('./Apps/StationApp.jsx');
 const StationApp = React.lazy(loadStationApp);
 const loadAdminApp = () => import('./Apps/AdminApp.jsx');
 const AdminApp = React.lazy(loadAdminApp);
-const loadCallApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
-const CallApp = React.lazy(loadCallApp);
+const loadConnectApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
+const ConnectApp = React.lazy(loadConnectApp);
 const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
 const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import('./composition/share.jsx');
@@ -108,7 +108,7 @@ const ROUTE_CHUNKS = [
   [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
-  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
+  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/(?:call$|connect(?:\/|$))/, loadConnectApp],
   [/^\/$/, loadStationApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
@@ -263,6 +263,11 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/" element={<StationEntry />} />
           <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
+          {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
+          <Route path="/connect" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
+          <Route path="/connect/call" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
+          <Route path="/connect/call/:dst" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
+          <Route path="/call" element={<RouteActivity appId="call"><ConnectApp /></RouteActivity>} />
           <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
@@ -322,11 +327,6 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/setup" element={<RouteActivity appId="setup"><SetupPage /></RouteActivity>} />
         <Route path="/invite/:token" element={<RouteActivity appId="invite"><InviteAccept /></RouteActivity>} />
         <Route path="/filter-poc" element={developmentRoute(<FilterPoc />)} />
-        {/* Deliberately ungated. Home Line is a tin can: no user provisioning,
-            no sign-in, no identification. It is reachable only from the house
-            network or over the VPN, and that is the access boundary. Whoever
-            picks it up can talk into it. */}
-        <Route path="/call" element={<RouteActivity appId="call"><CallApp /></RouteActivity>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </FeaturePages>

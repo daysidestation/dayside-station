@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
-  IconHeart, IconHome, IconLayoutGrid, IconMovie, IconNotes, IconPlayerPlay, IconRss,
+  IconHeart, IconHome, IconLayoutGrid, IconMessageCircle, IconMovie, IconNotes, IconPlayerPlay, IconRss,
 } from '@tabler/icons-react';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '../../../modules/Auth/useAccessSession.js';
@@ -13,6 +13,7 @@ const apps = [
   { id: 'home', label: 'Home', href: '/home', description: 'See what’s happening today.', icon: IconHome },
   { id: 'admin', label: 'Admin', href: '/admin', description: 'Manage household settings.', icon: IconAdjustmentsHorizontal },
   { id: 'auto', label: 'Auto', href: '/auto', description: 'Review vehicle activity.', icon: IconCar },
+  { id: 'connect', label: 'Connect', href: '/connect', description: 'Call a screen at home.', icon: IconMessageCircle },
   { id: 'feed', label: 'Feed', href: '/feed', description: 'Catch up on recent updates.', icon: IconRss },
   { id: 'finance', label: 'Finance', href: '/finances', description: 'Review balances and transactions.', icon: IconBuildingBank },
   { id: 'health', label: 'Health', href: '/health', description: 'Track your health and workouts.', icon: IconHeart },

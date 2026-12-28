@@ -100,7 +100,7 @@ export const FEATURES = Object.freeze([
     api: ['camera'], jobs: ['camera-ledger', 'camera-archive'], services: ['camera'], usedBy: ['Home', 'Doorbell view on screens'],
   }),
   feature('homeline', 'Home line', 'Home', 'Video calls, and a computer\'s screen, on the screens at home', {
-    api: ['homeline'], pages: ['/call', '/share/screen'], screenApps: ['videocall', 'screen-view'], services: ['homeline'],
+    api: ['homeline'], pages: ['/connect', '/call', '/share/screen'], screenApps: ['videocall', 'screen-view'], services: ['homeline'],
   }),
   feature('donow', 'Do Now', 'Home', 'Launching the next activity by tag or button', {
     api: ['donow'], services: ['donow'], usedBy: ['School'],

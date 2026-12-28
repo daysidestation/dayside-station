@@ -1,6 +1,13 @@
 # Home Line Call System
 
-Home Line is an unauthenticated, one-to-one LAN WebRTC call between `/call` and
+Open `/connect` to browse screens with video calling enabled. The directory does
+not request camera or microphone access. Choose a screen for its preview at
+`/connect/call/<device-id>`, or use `/connect/call` to preview before choosing.
+The original `/call` link remains an alias for that picker. A destination URL
+preselects a screen. Press Call to ring it. Native shortcuts can still pass
+`window.daysideCallTarget` to start a call after choosing a room in the phone app.
+
+Home Line is an unauthenticated, one-to-one LAN WebRTC call between Dayside Connect and
 the TV `videocall` screen. Media remains peer-to-peer. The backend controls an
 in-memory call lease, device wake/recovery, signaling authorization, and safe
 restoration. No STUN or other outside server is asked anything. There is no TURN service, group calling, recording, or durable
