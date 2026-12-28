@@ -554,8 +554,8 @@ struct CompanionView: View {
     private var reminderSettings: some View {
         VStack(alignment: .leading, spacing: DesktopDesign.controlGap) {
             Grid(alignment: .leading) {
-                GridRow { Text("Lunch"); TextField("HH:mm", text: $lunch) }
-                GridRow { Text("Evening"); TextField("HH:mm", text: $evening) }
+                GridRow { Text("Lunch"); ReminderTime(title: "Lunch", time: $lunch) }
+                GridRow { Text("Evening"); ReminderTime(title: "Evening", time: $evening) }
             }
             Button("Save Times") { model.setTimes(lunch: lunch, evening: evening) }
             Button(model.wantsNotifications ? "Turn Off Notifications" : "Enable Notifications") {
@@ -589,5 +589,28 @@ private struct MenuLabel: LabelStyle {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8).frame(minHeight: 30)
+    }
+}
+
+/// A time of day in the person's own clock format. It is kept as "HH:mm".
+struct ReminderTime: View {
+    let title: String
+    @Binding var time: String
+
+    var body: some View {
+        DatePicker(title, selection: Binding(get: { Self.date(time) }, set: { time = Self.text($0) }), displayedComponents: .hourAndMinute)
+            .labelsHidden().fixedSize()
+    }
+
+    // An ordinary day, so a clock change today moves nothing.
+    static func date(_ text: String) -> Date {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        let day = DateComponents(year: 2001, month: 1, day: 1, hour: parts.first ?? 12, minute: parts.count > 1 ? parts[1] : 0)
+        return Calendar.current.date(from: day) ?? .now
+    }
+
+    static func text(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

@@ -1,6 +1,7 @@
 import DesktopCore
 import DesktopShell
 import Foundation
+@testable import FoodCapture
 @testable import HomeLine
 @testable import Remote
 @testable import ThisMac
@@ -13,6 +14,7 @@ enum PanelChecks {
         try await checkHomeLine()
         checkCapture()
         checkMonitorLayout()
+        precondition(["00:05", "13:00", "23:59"].allSatisfy { ReminderTime.text(ReminderTime.date($0)) == $0 })
         checkSections()
     }
 
