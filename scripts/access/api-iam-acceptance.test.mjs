@@ -43,7 +43,7 @@ it('requires both the Admin controls and decisions that enforce their scope', ()
 it.each(['staleEdit', 'failedSave', 'policyRestore', 'roleRetirement', 'selfElevation', 'ownerAuthority',
   'lastOwner', 'futureGrants', 'assumption', 'metrics', 'tokenForwarding',
   'effectsNotMethod', 'onePolicyWriter', 'throwingLogRefuses', 'rejectingLogRefuses',
-  'undeclaredJob', 'undeclaredTopic', 'undeclaredCommand', 'undeclaredSocket', 'undeclaredPage', 'nfcUpgrade', 'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {
+  'undeclaredJob', 'undeclaredTopic', 'undeclaredCommand', 'undeclaredSocket', 'undeclaredPage', 'nfcUpgrade', 'limitedNfcAgent', 'exampleRedaction', 'credentialExamples', 'generatedFiles', 'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {
   const [file, title] = requiredChecks[id];
   const results = (...rows) => proofResults([{ name: resolve(file), assertionResults: rows.map(status => ({ title, status })) }])[id];
   const run = status => (status ? results(status) : results());
