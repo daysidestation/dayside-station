@@ -77,11 +77,11 @@ describe('useScreenCommands (structured envelope)', () => {
       expect(actionBus.emit).toHaveBeenCalledTimes(1);
     });
 
-    it('carries a move\'s id and target on a pause, and only on a pause', () => {
+    it.each(['pause', 'stop'])('carries a move\'s id and target on a %s, and not on a play', (action) => {
       mountOk();
-      act(() => capturedCallback(env('transport', { action: 'pause', moveId: 'mv-1', moveTo: 'tablet', moveToName: 'Tablet', junk: 1 })));
+      act(() => capturedCallback(env('transport', { action, moveId: 'mv-1', moveTo: 'tablet', moveToName: 'Tablet', junk: 1 })));
       expect(actionBus.emit).toHaveBeenLastCalledWith('media:playback', {
-        command: 'pause', commandId: 'c1', moveId: 'mv-1', moveTo: 'tablet', moveToName: 'Tablet',
+        command: action, commandId: 'c1', moveId: 'mv-1', moveTo: 'tablet', moveToName: 'Tablet',
       });
       act(() => capturedCallback(env('transport', { action: 'play', moveId: 'mv-1' }, { commandId: 'c2' })));
       expect(actionBus.emit).toHaveBeenLastCalledWith('media:playback', { command: 'play', commandId: 'c2' });

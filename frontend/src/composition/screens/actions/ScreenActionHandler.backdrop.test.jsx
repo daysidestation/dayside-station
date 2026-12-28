@@ -1,7 +1,7 @@
 // A picture that stays under whatever opens (`display` with `stay`): during a show, nothing
 // that closes on the TV may uncover the screen's own menu.
 import React, { useEffect } from 'react';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActionBus, resetActionBus } from '../../../../../__capabilities/screen-host/browser/input/ActionBus.js';
 import { ScreenOverlayProvider, useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx';
@@ -10,6 +10,7 @@ import { deliverPress } from '../../../../../__capabilities/screen-host/browser/
 import { getWidgetRegistry } from '../../../../../__capabilities/screen-host/browser/public.mjs';
 import { getPlayerQueueOpRegistry } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
+import { getMoveState } from '../move/moveProgress.js';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: api }));
@@ -96,6 +97,19 @@ describe('a picture that stays', () => {
     const off = getPlayerQueueOpRegistry().register(() => ({ ok: true }));
     await emit('media:playback', { command: 'stop', commandId: 's1' });
     expect(seen()).toBe('film');
+    off();
+  });
+
+  it('leaves nothing of a film that went on on another screen', async () => {
+    tv();
+    await playFilm();
+    const off = getPlayerQueueOpRegistry().register(() => ({ ok: true }));
+    const move = { moveId: 'm1', moveTo: 'den-tv', moveToName: 'Den TV' };
+    await emit('media:playback', { command: 'pause', commandId: 'p1', ...move });
+    expect(getMoveState()).toMatchObject({ role: 'sending', targetName: 'Den TV' });
+    await emit('media:playback', { command: 'stop', commandId: 's1', ...move });
+    await waitFor(() => expect(seen()).toBe('menu'));
+    expect(getMoveState()).toBeNull();
     off();
   });
 
