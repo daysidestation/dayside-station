@@ -107,6 +107,29 @@ it('opens the links, inherited pattern, alternatives, and page list from the per
   expect(row('Map a tag').getAttribute('aria-expanded')).toBe('true');
 });
 
+it('shows the scope of household, personal and system actions beside their own rules', async () => {
+  const { permissions, groups } = fixture.tree;
+  const core = groups.find(group => group.id === 'core');
+  permissions.push({
+    id: 'installation.config.read', serviceId: 'installation', group: core.id, label: 'Read configuration',
+    scope: 'system', effects: ['read'], roles: [], extra: 0, limited: 0, exceptions: { allow: 0, deny: 0 },
+    conditions: { callerKinds: ['service'], proof: ['service'] },
+  });
+  core.permissions += 1;
+  fixture.model.counts.permissions += 1;
+  await open({ permission: 'nfc.tags.map' });
+  expect(screen.getByText(/Within this household/)).toBeTruthy();
+  expect(screen.getByText('nfc.*').closest('dd').textContent).toMatch(/Inherited from reader.*nfc\.\*.*new actions/i);
+
+  fireEvent.click(row('Station core'));
+  fireEvent.click(row('Read private notes'));
+  expect(screen.getByText(/About one person’s records/)).toBeTruthy();
+  expect(screen.getByText(/The person themselves/)).toBeTruthy();
+  fireEvent.click(row('Read configuration'));
+  expect(screen.getByText(/For this installation/).textContent).toContain('Requires service credentials');
+  expect(screen.getByText('No role gives this action')).toBeTruthy();
+});
+
 it('explains a restricted API once after opening the exact variant', async () => {
   await open({ mode: 'apis', q: '/tags/:id' });
   const variant = screen.getByRole('link', { name: /wide/ });

@@ -334,6 +334,7 @@ export const ROLE_EDIT = {
   byName: count => `${counted(count, 'permission')} by name`, nothingLater: 'nothing is added later',
   coversToday: 'Covers today',
   coversJob: 'A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.',
+  clearBranchFilter: 'Clear the filter to change a whole branch.',
   nonePickable: 'No permission can be put in a role from this sign-in.',
   fromRole: name => `from ${name}`,
   everythingIn: label => `Everything in ${label}`, named: 'named', held: 'held', neverThroughRole: 'never through a role',

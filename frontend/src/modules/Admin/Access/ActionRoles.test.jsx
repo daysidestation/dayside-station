@@ -481,6 +481,81 @@ it('counts a draft’s inherited and patterned actions once, including overlap w
   expect(screen.queryByText('Covers today')).toBeNull();
 });
 
+async function openFilteredPicker() {
+  const { permissions, groups } = fixture.tree;
+  const shared = groups.find(group => group.id === 'services');
+  permissions.push({ id: 'nfc.tags.list', group: shared.id, serviceId: 'nfc', scope: 'household', roles: [], extra: 0 });
+  for (const action of ['press', 'release', 'add', 'remove', 'rename', 'save', 'reset', 'pair', 'show', 'hide', 'test']) {
+    permissions.push({ id: 'buttons.' + action, group: shared.id, serviceId: 'buttons', scope: 'household', roles: [], extra: 0 });
+  }
+  for (const row of permissions) row.effects = ['nfc.tags.read', 'nfc.tags.list'].includes(row.id) ? ['read'] : ['write'];
+  shared.permissions = 15;
+  fixture.model.counts.permissions = permissions.length;
+  policy.roleActions = permissions.filter(row => row.scope === 'household').map(row => row.id);
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog' ? { permissions } : original(path));
+
+  open('/actions?who=new&give=nfc.tags');
+  await changeName('Tag editor');
+  const filter = await screen.findByRole('searchbox', { name: 'Filter permissions' });
+  const tree = within(filter.closest('.access-tree'));
+  fireEvent.click(tree.getByRole('button', { name: 'Expand all' }));
+  const tick = name => tree.getByRole('checkbox', { name });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Reads only, for nfc.tags.*' }));
+  fireEvent.click(tick('buttons.press'));
+  return { tree, tick, search: value => fireEvent.change(filter, { target: { value } }) };
+}
+
+const tagPreview = (direct, patterns) => [{ revision: 4, candidate: { kind: 'saveRole', householdId: 'home',
+  role: { name: 'Tag editor', id: 'tag-editor', direct, parents: [], patterns } } }];
+
+it('protects hidden actions and a reads-only pattern when filtering the role picker', async () => {
+  const { tree, tick, search } = await openFilteredPicker();
+  const branches = ['Everything in nfc.tags', 'Everything in Shared services'];
+  const checkBranches = disabled => {
+    for (const [name, count] of [[branches[0], '2 of 4'], [branches[1], '3 of 15']]) {
+      const box = tick(name);
+      expect(box.getAttribute('data-state')).toBe('some');
+      expect(box.checked).toBe(false);
+      expect(box.disabled).toBe(disabled);
+      expect(box.closest('.access-tree__row').textContent).toContain(count);
+    }
+  };
+  checkBranches(false);
+  search('read');
+  expect(tree.queryByRole('checkbox', { name: 'buttons.press' })).toBeNull();
+  expect(tree.queryByRole('checkbox', { name: 'nfc.tags.map' })).toBeNull();
+  checkBranches(true);
+  expect(screen.getByText('Clear the filter to change a whole branch.')).toBeTruthy();
+  for (const name of branches) act(() => tick(name).click());
+
+  search('nfc.tags write');
+  expect(tree.queryByRole('checkbox', { name: 'nfc.tags.read' })).toBeNull();
+  checkBranches(true);
+  for (const name of branches) act(() => tick(name).click());
+  expect(tick('nfc.tags.map').disabled).toBe(false);
+  fireEvent.click(tick('nfc.tags.map'));
+  await review();
+  expect(sent('preview')).toEqual(tagPreview(['buttons.press', 'nfc.tags.map'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
+});
+
+it.each([
+  ['nfc.tags', ['buttons.press'], ['nfc.tags.*']],
+  ['Shared services', [], ['buttons.*', 'nfc.*']],
+])('restores the future grant for %s after clearing a local filter', async (branch, direct, patterns) => {
+  const { tick, search } = await openFilteredPicker();
+  search('nfc.tags.read');
+  expect(tick('Everything in ' + branch).disabled).toBe(true);
+  search('  ');
+  expect(tick('Everything in ' + branch).disabled).toBe(false);
+  search('');
+  const box = tick('Everything in ' + branch);
+  expect(box.disabled).toBe(false);
+  fireEvent.click(box);
+  await review();
+  expect(sent('preview')).toEqual(tagPreview(direct, patterns));
+});
+
 it('keeps a failed picker unknown until Retry without losing the draft', async () => {
   const original = read.getMockImplementation();
   read.mockImplementation(path => {
@@ -577,6 +652,44 @@ it('ticks the permission in the map and the same draft, preserving the filters a
   expect(window.confirm).not.toHaveBeenCalled();
   await review();
   expect(sent('preview')[0].candidate.role.direct).toEqual(['school.items.write', 'school.notes.write', 'nfc.tags.map']);
+});
+
+it('walks from a role tree to its action and exact API by keyboard', async () => {
+  const direct = ['nfc.tags.map', 'nfc.tags.read'];
+  const tutor = policy.roles.find(role => role.id === 'tutor');
+  tutor.direct = tutor.definition.direct = direct;
+  for (const row of fixture.tree.permissions) {
+    if (direct.includes(row.id)) row.roles.push({ id: tutor.id, how: 'direct' });
+  }
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/roles/tutor' ? { ...original(path), direct } : original(path));
+  open('/actions?who=role%3Atutor');
+  const group = await screen.findByRole('button', { name: 'Shared services' });
+  const key = key => fireEvent.keyDown(document.activeElement, { key });
+  group.focus();
+  key('ArrowRight');
+  expect(document.activeElement).toBe(button('nfc.tags'));
+  key('ArrowRight');
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'nfc.tags.map' }));
+  // The DOM test environment leaves native link activation to the caller.
+  fireEvent.click(document.activeElement);
+
+  const action = await screen.findByRole('button', { name: /^Map a tag/ });
+  expect(action.getAttribute('aria-expanded')).toBe('true');
+  expect(action.textContent).toContain('In this role');
+  expect(button(/^Shared services 2 of 3/)).toBeTruthy();
+  expect(button(/^Remove a tag/).textContent).toContain('Not in this role');
+  expect(screen.getByText('Named directly')).toBeTruthy();
+  action.focus();
+  key('ArrowDown');
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: /wide/ }));
+  fireEvent.click(document.activeElement);
+  const detail = within(await screen.findByRole('article'));
+  expect(detail.getByText(fixture.variant)).toBeTruthy();
+  expect(detail.getByText('/api/v1/tags/:id')).toBeTruthy();
+  expect(detail.getByRole('link', { name: /nfc.tags.map/ })).toBeTruthy();
+  expect(detail.getByText('Named directly')).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('role:tutor');
 });
 
 it('keeps the role definition, assignment links, warnings and history beside the map', async () => {

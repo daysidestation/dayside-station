@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Checkbox, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
@@ -11,7 +11,19 @@ import { useAccessRead } from './useAccessModel.js';
 import { pathOf } from './rolePatterns.js';
 import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
 
-const leavesUnder = node => (node.leaf ? [node.leaf.id] : node.children.flatMap(leavesUnder));
+const leafRows = node => (node.leaf ? [node.leaf] : (node.full ?? node).children.flatMap(leafRows));
+const leavesUnder = node => leafRows(node).map(row => row.id);
+
+// A search hides leaves, but a branch still represents its entire pattern.
+// Keep its original path even when just one child matches.
+function matchingBranches(nodes, matches) {
+  return nodes.flatMap(node => {
+    if (node.leaf) return matches.has(node.leaf.id) ? [node] : [];
+    const children = matchingBranches(node.children, matches);
+    return children.length ? [{ ...node, children, full: node }] : [];
+  });
+}
+
 // A tree this short is read open; a longer one opens by its groups.
 const OPEN_UP_TO = 14;
 
@@ -51,10 +63,16 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   const read = useAccessRead(outline ? null : `${ACCESS_API}/permission-tree`, LOG_NAME.permissions, { follows: false });
   const { data, error, reload } = outline ?? read;
   const [query, setQuery] = useState('');
+  const filterNote = useId();
   const words = useMemo(() => wordsOf(query), [query]);
+  const filteringPicker = Boolean(pick && words.length);
   const shown = useMemo(() => new Set(pick ? pick.shown : ids), [ids, pick?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => (data?.permissions ?? []).filter(row => shown.has(row.id)), [data, shown]);
-  const tree = useMemo(() => (data ? buildPermissionTree({ groups: data.groups, permissions: rows }, words) : []), [data, rows, words]);
+  const full = useMemo(() => (data ? buildPermissionTree({ groups: data.groups, permissions: rows }) : []), [data, rows]);
+  const matches = useMemo(() => (data && words.length
+    ? buildPermissionTree({ groups: data.groups, permissions: rows }, words) : full), [data, rows, words, full]);
+  const tree = useMemo(() => (filteringPicker
+    ? matchingBranches(full, new Set(matches.flatMap(leavesUnder))) : matches), [filteringPicker, full, matches]);
   const keys = useMemo(() => openableKeys(tree), [tree]);
   const short = rows.length <= OPEN_UP_TO;
   const openRows = useOpenRows(short ? null : name, { filtering: short || words.length > 0, filterKey: query });
@@ -65,7 +83,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   if (!rows.length && !undeclared.length) return <p className="access__none">{none}</p>;
   const ticked = pick ? new Set([...pick.held.keys(), ...rows.filter(row => pick.locked(row.id)).map(row => row.id)]) : null;
   const groups = new Set(rows.map(row => row.group)).size;
-  const total = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
+  const total = matches.reduce((sum, group) => sum + group.stats.permissions, 0);
   // Why each permission is there is said once: on the highest row whose permissions all come the same way.
   // Under that row nothing repeats it; a row whose permissions come several ways leaves it to the rows below.
   const says = new Map();
@@ -79,7 +97,6 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   };
   if (!pick) tree.forEach(node => settle(node, false));
   const wordsOfNode = node => says.get(node.key) ?? null;
-  const leafRows = node => (node.leaf ? [node.leaf] : node.children.flatMap(leafRows));
   // An app is the few services under it: its tick holds each of them whole.
   const pathsOf = node => (node.group ? [...new Set(leafRows(node).filter(row => !pick || pick.reach.has(row.id)).map(row => pathOf(row).split('.')[0]))] : [node.path]);
   const tick = node => {
@@ -94,7 +111,8 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     const counted = tickState(under.filter(id => pick.reach.has(id) || ticked.has(id)), ticked);
     const state = own && counted === 'none' ? 'all' : counted;
     return <Checkbox size="xs" className="access-tree__tick" aria-label={ROLE_EDIT.everythingIn(node.label)} data-state={state}
-      checked={state === 'all'} indeterminate={state === 'some'} disabled={pick.disabled || !can || above}
+      aria-describedby={filteringPicker ? filterNote : undefined}
+      checked={state === 'all'} indeterminate={state === 'some'} disabled={pick.disabled || filteringPicker || !can || above}
       onChange={() => pick.onPaths(paths, state !== 'all')} />;
   };
   const treeRows = { ...openRows, lead: tick,
@@ -135,6 +153,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           : plain ? counted(rows.length, KIND.permission.one.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(label)} placeholder={TREE.filter(label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
+    {filteringPicker && total > 0 && <p className="access__row-note" id={filterNote} role="status">{ROLE_EDIT.clearBranchFilter}</p>}
     {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}
     {undeclared.length > 0 && <p className="access__row-note">{WHO.undeclared} <span className="access__run">{undeclared.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>}
   </div>;
