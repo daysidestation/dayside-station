@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon } from '@mantine/core';
 import '@mantine/core/styles.css';
 import {
-  AppThemeProvider, AppChrome, DaysideWordmark, DismissStackProvider, SectionCard, LoadingState, ErrorState, EmptyState,
+  AppThemeProvider, AppChrome, DismissStackProvider, SectionCard, LoadingState, ErrorState, EmptyState,
   useRetryRegion, useViewScroll, UiIcon,
 } from '@/lib/ui';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
@@ -142,7 +142,7 @@ function HomeApp() {
       {/* One Escape handler for the app: it closes the topmost drawer. */}
       <DismissStackProvider>
         <div className="home-app">
-          <AppChrome title={<DaysideWordmark app="Home" />} tabs={TABS} activeTab={view} onTabChange={changeView} mainRef={mainRef}>
+          <AppChrome app="Home" navigation="tabs" tabs={TABS} activeTab={view} onTabChange={changeView} mainRef={mainRef}>
             <div className="home-app__page">
               {showCameras ? <CameraGrid contentRef={setCameraGrid} /> : <HomeView view={view} house={house} />}
             </div>

@@ -334,7 +334,8 @@ const registeredTests = {
   'tools': ['tests/isolated/api/access/scopedCli.test.mjs'],
   '__capabilities/iam': ['tests/isolated/api/access/membershipChanges.test.mjs', 'tests/isolated/composition/iamCatalog.test.mjs', 'tests/isolated/composition/accessAdministrationContract.test.mjs',
     '__backend/src/5_composition/access/accessWarningMode.test.mjs', '__backend/src/5_composition/access/nativeWarningRules.test.mjs',
-    '__backend/src/3_applications/auth/AccessWarnings.test.mjs', 'scripts/access/iam-health.test.mjs'],
+    '__backend/src/3_applications/auth/AccessWarnings.test.mjs', 'scripts/access/iam-health.test.mjs',
+    '__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'tests/isolated/composition/iamAdministration.test.mjs'],
   '__capabilities/device-dispatch': ['tests/isolated/composition/zoomJoin.test.mjs', 'tests/isolated/composition/otpEnrollment.test.mjs', 'tests/isolated/composition/nfcContract.test.mjs', 'tests/isolated/composition/phoneNfcAdmin.test.mjs', 'tests/isolated/composition/phoneNfcTaps.test.mjs',
     '__backend/src/5_composition/access/deviceWarningGuards.test.mjs'],
 };

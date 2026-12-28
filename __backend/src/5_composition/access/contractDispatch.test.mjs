@@ -32,8 +32,6 @@ it.each([
   ['a job', { surfaceId: 'delegated-job', channel: 'job', operation: 'nobody-declared-this' }],
   ['a broker topic', { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe nobody/declared/this' }],
   ['a command', { surfaceId: 'local-operator-cli', channel: 'cli', operation: 'dscli nobody declared' }],
-  ['a socket topic', { surfaceId: 'websocket', channel: 'ws', operation: 'nobody-declared-this' }],
-  ['a page', { surfaceId: 'admin', channel: 'spa', operation: '/admin/nobody-declared-this' }],
 ])('never runs %s that no contract declares, whatever the policy would answer', async (_name, key) => {
   const catalog = new ActionCatalog(), invoke = vi.fn(), runAuthorized = vi.fn(async (_input, effect) => effect({}));
   await expect(dispatchContract({ key: { ...key, variant: '' }, input: { resource: { type: 'fixture', id: 'one', householdId: 'home' } }, invoke, catalog,

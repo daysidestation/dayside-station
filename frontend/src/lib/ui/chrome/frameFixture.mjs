@@ -31,11 +31,12 @@ export async function buildFrameFixture() {
         import { ADMIN_PACK } from './src/modules/Admin/adminTheme.js';
         import mantineCss from '@mantine/core/styles.css?inline';
         import { dsRootCss } from './src/lib/theme/tokens.mjs';
+        import homeCss from '../__app_modules/household/home/browser/HomeApp.scss?inline';
         import healthCss from '../__app_modules/wellness/health/browser/health.scss?inline';
         import mediaCss from '../__app_modules/media/media/browser/shell/MediaShell.scss?inline';
         import mediaAppCss from '../__app_modules/media/media/browser/MediaApp.scss?inline';
         import feedCss from '../__app_modules/media/feed/browser/FeedApp.scss?inline';
-        const styles = { Health: healthCss, Media: mediaAppCss + mediaCss, Feed: feedCss };
+        const styles = { Home: homeCss, Health: healthCss, Media: mediaAppCss + mediaCss, Feed: feedCss };
         const { width, navigation } = window.fixture;
         if (navigation === 'admin') {
           document.head.prepend(Object.assign(document.createElement('style'), { textContent: mantineCss + adminCss }));
@@ -62,6 +63,14 @@ export async function buildFrameFixture() {
           const logo = <DaysideWordmark app={navigation} />;
           const action = <button className="mantine-ActionIcon-root" onClick={() => setView(view + 1)}>Next</button>;
           const content = <main><section>{view}</section></main>;
+          if (navigation === 'Home') {
+            const destinations = ['Today', 'Mosaic', 'Rooms', 'Cameras'].map(label => ({ id: label, label }));
+            return <AppThemeProvider pack="home"><div className="home-app">
+              <AppChrome app="Home" tabs={destinations} activeTab="Today">
+                <section className="home-app__page">Report</section>
+              </AppChrome>
+            </div></AppThemeProvider>;
+          }
           if (navigation === 'Health') {
             return <div className="health-shell"><AppChrome title={logo} headerActions={action}
               tabs={[{ id: 'home', label: 'Home' }]} activeTab="home">

@@ -39,6 +39,12 @@ it('shares the outer grid', async () => {
   expect((await measure(320, 'standard', 'none')).logo).toBe(16)
 }, 30000);
 
+it('aligns Home and Life reports to their wordmarks on wide screens', async () => {
+  for (const app of ['Home', 'tabs']) {
+    expect(await measure(1920, 'standard', app)).toMatchObject({ logo: 280, body: 280 });
+  }
+}, 30000);
+
 it('opens the compact Admin drawer over the main pane', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
@@ -132,6 +138,10 @@ async function customFrame(app, width) {
       return {
         left: Math.round(logo.left),
         top: logo.top,
+        healthGap: health && innerWidth >= 900
+          ? health.querySelector('.ds-chrome__actions').getBoundingClientRect().left
+            - health.querySelector('.ds-chrome__nav').getBoundingClientRect().right
+          : 0,
         healthHeight: healthRow?.getBoundingClientRect().height,
         regularHeight,
         compactHeight,
@@ -156,6 +166,8 @@ it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => 
   const mobile = await customFrame(app,320)
   expect(mobile).toMatchObject({overflow:0,left:16,rightInset:16})
   if (app === 'Health') {
+    expect(desktop.healthGap).toBe(0)
+    expect((await customFrame(app,1487)).healthGap).toBe(0)
     expect(desktop.healthHeight).toBeGreaterThanOrEqual(56)
     expect(mobile.healthHeight).toBeGreaterThanOrEqual(56)
   }

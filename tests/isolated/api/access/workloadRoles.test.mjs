@@ -142,29 +142,43 @@ it('limited agent loses next call with the same credential', async () => {
   await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(403);
 });
 
-it('a limited agent stays limited when a release adds an action to its service', async () => {
-  await publish(await preview(assign).expect(200)).expect(200);
-  await invoke(read).expect(200);
-  const saved = current();
-  const tune = 'lens.tune';
-  const added = { ...actions[1], id: tune, operations: [{ action: tune, resolver: 'target' }] };
-  actions.push(added);
+it.each(['lens', 'nfc'])('a limited agent stays limited when a release adds an action to its %s service', async service => {
+  const held = service + '.read', tune = service + '.tune';
+  const installed = actions.length;
+  const limited = { ...role, direct: [held] };
   try {
-    start();
+    if (held !== read) {
+      // The agent already works with this service before the release.
+      actions.push({ ...actions[0], id: held, serviceId: service, operations: [{ action: held, resolver: 'target' }] });
+      const identity = start();
+      enrollment = { ...enrollment, credentialId: service + '-agent', usages: [service], grants: [{ id: held, action: held, grantee: subject, scope: 'resource', resource }] };
+      enroll();
+      credential = (await registry.issue({ ctx: identity, householdId, credentialId: enrollment.credentialId })).credential;
+      await publish(await preview({ kind: 'saveRole', role: limited }).expect(200)).expect(200);
+    }
+    await publish(await preview(assign).expect(200)).expect(200);
+    await invoke(held).expect(200);
+    const saved = current();
+    actions.push({ ...actions[1], id: tune, serviceId: service, operations: [{ action: tune, resolver: 'target' }] });
+    const identity = start();
     // The administrator's built-in role gains it without an edit. The agent's role does not.
     const roles = (await request(app).get(path).expect(200)).body.roles;
     expect(roles.find(row => row.id === 'admin').direct).toContain(tune);
-    expect(roles.find(row => row.id === role.id).direct).toEqual([read]);
+    expect(roles.find(row => row.id === role.id).direct).toEqual([held]);
     expect(current()).toEqual(saved);
     await invoke(tune).expect(403);
     await invoke(remove).expect(403);
-    await invoke(read).expect(200);
+    await invoke(held).expect(200);
     // Even a key that lists the new action does not replace the role it lacks.
-    enroll({ ...enrollment, grants: [...enrollment.grants,
-      { id: tune, action: tune, grantee: subject, scope: 'resource', resource }] });
+    enrollment = { ...enrollment, credentialId: service + '-wider', grants: [...enrollment.grants,
+      { id: tune, action: tune, grantee: subject, scope: 'resource', resource }] };
+    enroll();
+    credential = (await registry.issue({ ctx: identity, householdId, credentialId: enrollment.credentialId })).credential;
+    const target = { ...resource, householdId };
+    expect(await workloadScope(registry, householdId, credential)(tune, target)).toBeTruthy();
     await invoke(tune).expect(403);
-    expect(effects).toEqual([read, read]);
-  } finally { actions.splice(actions.indexOf(added), 1); }
+    expect(effects).toEqual([held, held]);
+  } finally { actions.length = installed; }
 });
 
 it('refuses a scope change, stale enrollment and an unverified actor kind', async () => {

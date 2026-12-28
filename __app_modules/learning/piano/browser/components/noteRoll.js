@@ -3,7 +3,7 @@
  * Time is on a log scale. Up to about KNEE_MS it passes evenly, then ever more slowly, so old notes draw together
  * and none leaves before the cap.
  */
-export const KNEE_MS = 2000;
+export const KNEE_MS = 8000;
 export const rollPlace = (ageMs, capMs) => Math.min(1, Math.log1p(Math.max(0, ageMs) / KNEE_MS) / Math.log1p(capMs / KNEE_MS));
 
 const FADE_FROM = 0.92;

@@ -20,7 +20,9 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import request from 'supertest';
-import { inventory } from './api-inventory.mjs';
+import { inventory, inventoryOwnerIndex } from './api-inventory.mjs';
+import { scaffoldApiContract } from './scaffold-api-contract.mjs';
+import { checkApiContracts } from './check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('preserves aliases and flags unowned commands', async () => {
@@ -355,4 +357,34 @@ it('captures the profile editor and the single-household magazine agent without 
       expect(row.mountedBinding?.action).toBe(row.operation.startsWith('POST') ? 'access.policy.write' : 'access.policy.read');
     }
   }
+});
+
+it('keeps what a household configured and what its callers sent out of every generated file', async () => {
+  const canary = 'canary-household';
+  const household = { [canary + '-phone']: { label: canary + '-label', owner: canary + '-person' } };
+  const seen = [];
+  const capture = await captureExpressAssembly({ Router: express.Router, catalog: new ActionCatalog(), assemble() {
+    return express().use(express.json()).use('/api/v1/device', createDeviceRouter({
+      phoneInbox: { serves: id => Object.hasOwn(household, id), authorize: () => ({ ok: true }) },
+      phoneNfcAdmin: { handle: async input => { seen.push(JSON.stringify(input)); return { status: household[canary + '-phone'] }; } },
+    }));
+  } });
+  const answer = await request(capture.result).post(`/api/v1/device/${canary}-phone/nfc/admin?note=${canary}-query`)
+    .set('X-Device-Token', canary + '-token').send({ op: 'read', uid: canary + '-tag' }).expect(200);
+  // The request really carried household data through the captured router.
+  expect(seen.join()).toContain(canary);
+  expect(answer.text).toContain(canary);
+
+  const report = inventory(capture);
+  const generated = { ...report, ownerIndex: inventoryOwnerIndex(report.rows), bindings: [] };
+  const source = report.rows.find(row => row.operation === 'POST /api/v1/device/:deviceId/nfc/admin').source;
+  const { root } = generated.ownerIndex.find(entry => entry.source === source) ?? {};
+  const scaffold = scaffoldApiContract({ owner: root ?? '__backend', mode: 'dry-run', inventory: generated });
+  const coverage = checkApiContracts({ inventory: generated, compiled: { operations: [], permissions: [], issues: [] }, baseline: {}, mode: 'ci' });
+  for (const [name, file] of Object.entries({ generated, scaffold, coverage })) {
+    const text = JSON.stringify(file);
+    expect(text, name).toContain('/api/v1/device/:deviceId/nfc/admin');
+    expect(text, name).not.toContain(canary);
+  }
+  expect(scaffold.writes).toEqual([]);
 });

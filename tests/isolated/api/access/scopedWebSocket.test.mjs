@@ -75,6 +75,26 @@ it('delivers only the bound household projection, rechecking the session after a
   expect(received).toHaveLength(2);
 });
 
+it('never carries a topic that nobody declared, even when the policy would allow it', async context => {
+  const { bus, connect, resolveDataContext } = await setup(context);
+  const ws = connect();
+  await once(ws,'open');
+  const received = [];
+  ws.on('message', raw => received.push(JSON.parse(raw)));
+  const acknowledged = once(ws,'message');
+  ws.send(JSON.stringify({type:'bus_command',action:'subscribe',topics:['nobody-declared-this','vibration']}));
+  await acknowledged;
+  expect(received[0].currentSubscriptions).toEqual(['vibration']);
+  resolveDataContext.mockClear();
+  expect(await bus.broadcastScoped({...frame,topic:'nobody-declared-this'})).toBe(0);
+  expect(resolveDataContext).not.toHaveBeenCalled();
+  // The same frame on a declared topic arrives, and is the only one that does.
+  const next = once(ws,'message');
+  expect(await bus.broadcastScoped(frame)).toBe(1);
+  await next;
+  expect(received.slice(1).map(message => message.topic)).toEqual(['vibration']);
+});
+
 it('rejects unproven client effects, identity claims and revoked inbound sessions', async context => {
   const { bus, connect, member } = await setup(context);
   const handler = vi.fn();
