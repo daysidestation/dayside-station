@@ -87,7 +87,9 @@ public class SpeakerStartService extends Service {
     /** One tap's start. */
     private final class Job {
         final int widget;
-        final String device, name, list, title, art;
+        /** The list read before the start can say this speaker has another id now. */
+        volatile String device;
+        final String name, list, title, art;
         final boolean shuffle, anyway, cardSaidPlaying;
         final long tappedAt = SystemClock.elapsedRealtime();
         volatile boolean sent, done;
@@ -165,7 +167,7 @@ public class SpeakerStartService extends Service {
             return START_NOT_STICKY;
         }
         int widget = intent == null ? -1 : intent.getIntExtra(SpeakerStart.EXTRA_WIDGET, -1);
-        String device = intent == null ? null : intent.getStringExtra(SpeakerStart.EXTRA_DEVICE);
+        String device = intent == null ? null : dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, intent.getStringExtra(SpeakerStart.EXTRA_DEVICE));
         String list = SpeakerStart.listId(intent == null ? null : intent.getStringExtra(SpeakerStart.EXTRA_LIST));
         if (widget < 0 || !SpeakerStart.validDevice(device) || list == null) {
             Log.w(TAG, "speaker widget: tap without a widget, a speaker or a list");
@@ -199,7 +201,7 @@ public class SpeakerStartService extends Service {
 
     /** Off the main thread: still listed, then free (unless the person said play anyway), then the load. */
     private void check(Job job) {
-        if (gone(job.device)) {
+        if (gone(job)) {
             main.post(() -> settle(job, Phase.GONE, "", "gone"));
             return;
         }
@@ -233,7 +235,7 @@ public class SpeakerStartService extends Service {
      * first when it answers within SpeakerStart.LIST_MS (it also refreshes the cache), else the
      * phone home's cached list.
      */
-    private boolean gone(String device) {
+    private boolean gone(Job job) {
         SharedPreferences home = getSharedPreferences("dayside.home", MODE_PRIVATE);
         String cached = home.getString("screens", "");
         String fresh = null;
@@ -243,8 +245,9 @@ public class SpeakerStartService extends Service {
             Log.i(TAG, "speaker widget: the household list did not answer, the cached one is used: "
                     + unanswered.getClass().getSimpleName());
         }
-        if (fresh != null && !fresh.equals(cached) && !"[]".equals(fresh)) home.edit().putString("screens", fresh).apply();
-        return SpeakerStart.gone(fresh, cached, device);
+        if (!"[]".equals(fresh)) dev.daysidestation.dayside.shellkit.ScreenAliases.save(this, fresh);
+        job.device = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, job.device);
+        return SpeakerStart.gone(fresh, cached, job.device);
     }
 
     /** Main thread: the load, sent once. */

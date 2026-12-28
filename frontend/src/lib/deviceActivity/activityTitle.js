@@ -7,7 +7,7 @@ const renderers = {
   'scene.display@1': (p,label) => joinParts([label,p.paused ? 'Paused' : null]),
   'fitness.workout@1': p => {
     const n = p.riderCount ?? p.participants?.length;
-    return joinParts(['Workout', n == null ? null : n + (n === 1 ? ' rider' : ' riders'), p.exercise]);
+    return joinParts(['Workout', p.exercise || (n == null ? null : n + (n === 1 ? ' rider' : ' riders'))]);
   },
   'media.playback@1': (p, label) => p.currentItem?.title || p.currentItem?.contentId || label,
   'piano.practice@1': p => joinParts([p.instrument, p.voice, p.exercise, p.performing ? 'Performing' : null]),

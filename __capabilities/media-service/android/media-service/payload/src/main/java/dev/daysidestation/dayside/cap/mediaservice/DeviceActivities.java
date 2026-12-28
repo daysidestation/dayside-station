@@ -128,8 +128,8 @@ final class DeviceActivities {
             case "fitness.workout":
                 append(out,"Workout");
                 int riders = riders(p,now);
-                if (riders >= 0) append(out,riders + (riders == 1 ? " rider" : " riders"));
-                append(out,p.optString("exercise"));
+                if (!p.optString("exercise").isEmpty()) append(out,p.optString("exercise"));
+                else if (riders >= 0) append(out,riders + (riders == 1 ? " rider" : " riders"));
                 break;
             case "call.session":
                 append(out,label);

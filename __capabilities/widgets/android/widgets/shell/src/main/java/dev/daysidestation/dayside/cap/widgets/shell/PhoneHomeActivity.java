@@ -3023,7 +3023,7 @@ public class PhoneHomeActivity extends Activity {
             String now = items == null ? "[]" : items.toString();
             if (screensBox.getParent() == null) return;
             if (now.equals(last) && !last.isEmpty()) return;
-            cache.edit().putString("screens", now).apply();
+            dev.daysidestation.dayside.shellkit.ScreenAliases.save(this, now);
             fillRemotes(screensBox, speakersBox, remote, now);
         }, failure -> {
             if (screensBox.getParent() == null) return;

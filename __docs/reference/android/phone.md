@@ -2602,6 +2602,10 @@ and the screen remote.
   (`GET /api/v1/media/screens`) seen in the last 2 minutes or reported online, as
   `{id: "browser:<token>", name, type: "browser"}`; their session and D-pad go to the same
   device routes with the id's colon encoded.
+- **A screen that took over another's id** (`aliases` on its row in home's screen list). The list shows one row. When it
+  arrives, `ScreenAliases` corrects every choice saved under the older id: the remote's screen, the target of Now playing,
+  the last Play on pick, the watched players and the speaker widgets. Two that became one end as one. A notification or widget
+  drawn before that opens the new screen. With no list, as offline, the saved choice stays as it was.
 - **No jumps on load.** Lines that may be empty (artist, album, quality, the status
   line) keep their space from the first draw; the status line is one line that shrinks
   its text to fit; the cover box is square from the start (a video's wide still is

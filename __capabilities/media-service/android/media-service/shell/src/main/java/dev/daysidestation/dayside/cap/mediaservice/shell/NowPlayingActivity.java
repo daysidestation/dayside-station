@@ -736,7 +736,7 @@ public class NowPlayingActivity extends Activity {
             return;
         }
         setIntent(intent);
-        String asked = intent == null ? "" : intent.getStringExtra(EXTRA_TARGET);
+        String asked = intent == null ? "" : dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, intent.getStringExtra(EXTRA_TARGET));
         if (asked != null && !asked.isEmpty() && !asked.equals(target)) switchTo(asked, namedIn(intent, asked), null);
         else if (controller == null && pending == null && started) connect();
         if (!takeShare(intent)) takeStarting(intent);
@@ -765,7 +765,7 @@ public class NowPlayingActivity extends Activity {
         String source = intent == null ? null : intent.getStringExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_MOVE);
         if (source == null || source.isEmpty()) return;
         String name = intent.getStringExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_NAME);
-        String on = intent.getStringExtra(EXTRA_TARGET);
+        String on = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, intent.getStringExtra(EXTRA_TARGET));
         intent.removeExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_MOVE);
         intent.removeExtra(dev.daysidestation.dayside.shellkit.MiniPlayer.EXTRA_INTAKE_NAME);
         main.post(() -> moveIntake(source, name == null || name.isEmpty() ? "the phone" : name, on == null ? "" : on));
@@ -1565,6 +1565,7 @@ public class NowPlayingActivity extends Activity {
         String asked = saved != null ? saved.getString(EXTRA_TARGET) : null;
         if (asked == null || asked.isEmpty()) asked = intent == null ? null : intent.getStringExtra(EXTRA_TARGET);
         if (asked == null || asked.isEmpty()) asked = prefs().getString(EXTRA_TARGET, LOCAL);
+        asked = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, asked);
         target = asked;
         targetName = LOCAL.equals(asked) ? "This phone" : namedIn(intent, asked);
     }
@@ -1638,10 +1639,11 @@ public class NowPlayingActivity extends Activity {
     private void loadScreens() {
         io.execute(() -> {
             List<Screen> found = new ArrayList<>();
-            String problem = "";
+            String problem = "", list = null;
             try {
                 JSONObject reply = new JSONObject(media.screens(6000));
                 JSONArray items = reply.optJSONArray("items");
+                if (items != null && items.length() > 0) list = items.toString();
                 for (int i = 0; items != null && i < items.length(); i++) {
                     JSONObject s = items.getJSONObject(i);
                     // wakeable is there whenever home's screen list was read for it: then power and volume are said too.
@@ -1662,7 +1664,7 @@ public class NowPlayingActivity extends Activity {
             } catch (Exception unavailable) {
                 problem = "Can't reach home";
             }
-            String p = problem;
+            String p = problem, fresh = list;
             main.post(() -> {
                 screens.clear();
                 screens.addAll(found);
@@ -1680,6 +1682,12 @@ public class NowPlayingActivity extends Activity {
                 }
                 e.apply();
                 screensProblem = p;
+                dev.daysidestation.dayside.shellkit.ScreenAliases.save(this, fresh);
+                String merged = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, target);
+                if (!merged.equals(target)) {
+                    switchTo(merged, nameOf(merged), null);
+                    return;
+                }
                 if (!LOCAL.equals(target)) {
                     String named = nameOf(target);
                     // The pick was sent before the names were known: send it again, named.

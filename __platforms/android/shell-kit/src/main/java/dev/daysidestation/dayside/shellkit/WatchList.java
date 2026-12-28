@@ -68,6 +68,30 @@ public final class WatchList {
         tell();
     }
 
+    /** Each player home now knows by another id takes that id and name; two that became one are watched once. How many changed. */
+    static int correct(Context c, java.util.Map<String, JSONObject> older) {
+        synchronized (WatchList.class) {
+            List<Watched> was = all(c), now = corrected(was, older);
+            int changed = 0;
+            for (Watched w : was) if (older.containsKey(w.id)) changed++;
+            if (changed > 0) {
+                cache = now;
+                save(c);
+            }
+            return changed;
+        }
+    }
+
+    static List<Watched> corrected(List<Watched> list, java.util.Map<String, JSONObject> older) {
+        java.util.Map<String, Watched> out = new java.util.LinkedHashMap<>();
+        for (Watched w : list) {
+            JSONObject row = older.get(w.id);
+            Watched now = row == null ? w : new Watched(row.optString("id"), row.optString("name"));
+            out.putIfAbsent(now.id, now);
+        }
+        return new ArrayList<>(out.values());
+    }
+
     public static void listen(Listener l) { listeners.addIfAbsent(l); }
 
     public static void unlisten(Listener l) { listeners.remove(l); }
@@ -108,5 +132,5 @@ public final class WatchList {
 
     private static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
-    private static void tell() { for (Listener l : listeners) l.changed(); }
+    static void tell() { for (Listener l : listeners) l.changed(); }
 }

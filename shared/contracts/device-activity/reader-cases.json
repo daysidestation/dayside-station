@@ -1119,10 +1119,11 @@
         {"id":"door","schema":"camera.live","version":1,"label":"Camera","primary":false,"payload":{"feedId":"door"}},
         {"id":"app","schema":"app.running","version":1,"label":"Piano","primary":false,"payload":{"appId":"piano"}},
         {"id":"call","schema":"call.session","version":1,"label":"Call","primary":false,"payload":{"phase":"connected","audio":true,"video":true}},
-        {"id":"ride","schema":"fitness.workout","version":1,"label":"Workout","primary":false,"payload":{"sessionId":"ride","riderCount":2,"exercise":"Cycling"}}
+        {"id":"ride","schema":"fitness.workout","version":1,"label":"Workout","primary":false,"payload":{"sessionId":"ride","riderCount":2,"exercise":"Cycling"}},
+        {"id":"riders","schema":"fitness.workout","version":1,"label":"Workout","primary":false,"payload":{"sessionId":"riders","riderCount":2}}
       ]
     },
-    "expectedIds": ["menu","art","door","app","call","ride"],
+    "expectedIds": ["menu","art","door","app","call","ride","riders"],
     "expectedPrimaryId": "menu",
     "labels": {},
     "says": {
@@ -1131,7 +1132,8 @@
       "door": {"title":"Camera","line":"","picture":null},
       "app": {"title":"Piano","line":"","picture":null},
       "call": {"title":"Call · connected · Audio · Video","line":"","picture":null},
-      "ride": {"title":"Workout · 2 riders · Cycling","line":"","picture":null}
+      "riders": {"title":"Workout · 2 riders","line":"","picture":null},
+      "ride": {"title":"Workout · Cycling","line":"","picture":null}
     },
     "actions": {"player":null}
   }
