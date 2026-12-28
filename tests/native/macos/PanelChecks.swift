@@ -175,7 +175,7 @@ enum PanelChecks {
         precondition(Station.queries.isEmpty, "Coming back to the page does not search again")
         Station.refuseLoad = 409
         await search.play(search.results[0], on: den)
-        precondition(search.sending == .busy(search.results[0], den))
+        precondition(search.sending == .busy(search.results[0], den, shuffled: false))
         Station.refuseLoad = nil
         Station.answers["/api/v1/device/den/load"] = #"{"ok":true}"#
         await search.play(search.results[0], on: den, replacing: true)
@@ -186,6 +186,31 @@ enum PanelChecks {
         Station.answers["/api/v1/device/den/load"] = #"{"ok":false}"#
         await search.play(found[1], on: den)
         precondition(search.sending == .failed("Den TV did not start it."))
+
+        // What holds other things opens, and the way back is kept.
+        search.text = "a + b"
+        await search.search()
+        let show = search.results[0]
+        precondition(show.isContainer && !search.results[1].isContainer)
+        Station.answers["/api/v1/list/plex/1/expand"] = #"{"total":1,"items":[{"id":"plex:10","title":"Season 1","type":"season","itemType":"container","childCount":2}]}"#
+        Station.answers["/api/v1/list/plex/10/expand"] = #"{"total":3,"items":[{"id":"plex:11","title":"Poles","type":"episode","itemType":"leaf","duration":3200},{"title":"Broken"}]}"#
+        await search.open(show)
+        precondition(search.shelves.map(\.item.id) == ["plex:1"] && search.shelves[0].items.map(\.title) == ["Poles"], "One season goes straight to its episodes")
+        precondition(search.shelves[0].items[0].fact == "53 min" && search.shelves[0].hasMore)
+        Station.answers["/api/v1/list/plex/10/expand"] = #"{"total":3,"items":[{"id":"plex:12","title":"Caves","type":"episode","itemType":"leaf"}]}"#
+        await search.more(search.shelves[0].id)
+        precondition(search.shelves[0].items.map(\.title) == ["Poles", "Caves"] && !search.shelves[0].hasMore && Station.queries.last == "take=50&skip=2")
+        await search.search()
+        precondition(search.shelves.count == 1, "The same words on another page keep what is open")
+        await search.open(try JSONDecoder().decode(MediaResult.self, from: Data(#"{"id":"text:a/b","title":"Texts","itemType":"container"}"#.utf8)), from: search.shelves[0])
+        precondition(search.shelves.count == 2 && search.shelves[1].problem != nil && !search.shelves[1].isLoading)
+        search.back()
+        precondition(search.shelves.map(\.item.id) == ["plex:1"])
+        await search.open(show)
+        precondition(search.shelves.count == 1, "Opened from the results again, it starts over")
+        search.text = "other"
+        await search.search()
+        precondition(search.shelves.isEmpty)
         search.sessionChanged(nil)
         precondition(search.results.isEmpty && search.text.isEmpty && search.sending == nil)
     }

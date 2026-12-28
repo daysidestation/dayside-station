@@ -8,7 +8,7 @@ struct MediaHome: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            MediaSearchView(search: search, house: house, limit: 5)
+            MediaSearchView(search: search, house: house, isWide: false)
             if !house.playing.isEmpty { Text("Now Playing").font(.headline).padding(.top, 4) }
             ActiveScreens(house: house)
             Trouble(house: house)
@@ -62,8 +62,10 @@ struct MediaPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            MediaSearchView(search: search, house: house, limit: 40)
-            if search.results.isEmpty {
+            MediaSearchView(search: search, house: house, isWide: true)
+            if let shelf = search.shelves.last {
+                ShelfView(search: search, house: house, shelf: shelf).id(shelf.id)
+            } else if search.results.isEmpty {
                 // The document row is the reader's own, and draws nothing when no document is open.
                 ForEach(HomeSection.items.filter { $0.id == "reading" }) { $0.view() }
                 if let screen = house.remote {
@@ -77,27 +79,19 @@ struct MediaPage: View {
     }
 }
 
+/// Everything set up in the house, three to a row. A press opens its remote.
 struct DevicesPage: View {
     @ObservedObject var house: HouseholdScreens
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(house.screens) { screen in
-                HStack(spacing: 10) {
-                    Circle().strokeBorder(screen.online == true ? .green : .secondary, lineWidth: screen.online == true ? 4 : 1.5)
-                        .frame(width: 8, height: 8).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(screen.title).font(.body.weight(.medium))
-                        Text(detail(screen)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let playing = house.playing.first(where: { $0.id == screen.id }) {
-                        Text(playing.session.title).font(.callout).lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 7)
-                .accessibilityElement(children: .combine)
-                Divider()
+        // What plays comes first, then the rest that can be reached.
+        let on = house.screens.filter { $0.online == true }, playing = Set(house.playing.map(\.id))
+        let away = house.screens.filter { $0.online != true }
+        VStack(alignment: .leading, spacing: 14) {
+            grid(on.filter { playing.contains($0.id) } + on.filter { !playing.contains($0.id) })
+            if !away.isEmpty {
+                Text("Not Connected").font(.headline).padding(.top, 4)
+                grid(away)
             }
             if house.screens.isEmpty {
                 Text(house.loaded ? "No devices are set up." : house.problem ?? "Checking the house…").foregroundStyle(.secondary)
@@ -105,8 +99,42 @@ struct DevicesPage: View {
         }
     }
 
-    private func detail(_ screen: HouseholdScreen) -> String {
-        let state = switch screen.online { case true?: "Connected"; case false?: "Not connected"; case nil: "Not heard from" }
-        return [screen.room, state].compactMap { $0 }.joined(separator: ". ")
+    private func grid(_ screens: [HouseholdScreen]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3), alignment: .leading, spacing: 10) {
+            ForEach(screens) { tile($0) }
+        }
+    }
+
+    private func tile(_ screen: HouseholdScreen) -> some View {
+        let isOn = screen.online == true, playing = house.playing.first { $0.id == screen.id }
+        return Button { house.picked = screen.id; Panel.open("media") } label: {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(isOn ? 1 : 0.5)).frame(width: 40, height: 40)
+                    .overlay { Image(systemName: screen.symbol).font(.title3).foregroundStyle(isOn ? .primary : .tertiary) }
+                    .overlay(alignment: .bottomTrailing) {
+                        if isOn { Circle().fill(.green).frame(width: 9, height: 9).offset(x: 2, y: 2) }
+                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    ViewThatFits(in: .horizontal) {
+                        Text(screen.title).lineLimit(1)
+                        Text(screen.shortName ?? screen.title).lineLimit(1)
+                    }
+                    .font(.body.weight(.medium)).foregroundStyle(isOn ? .primary : .secondary)
+                    if let playing {
+                        HStack(spacing: 4) {
+                            Image(systemName: playing.session.isPlaying ? "play.fill" : "pause.fill").imageScale(.small).foregroundStyle(.tint)
+                            Text(playing.session.title).lineLimit(1)
+                        }
+                        .font(.caption)
+                    } else if let room = screen.room {
+                        Text(room).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!isOn).help(isOn ? "Open the remote for \(screen.title)" : "\(screen.title) is not connected")
+        .accessibilityLabel([screen.title, screen.room, playing?.session.title, isOn ? "Connected" : "Not connected"].compactMap { $0 }.joined(separator: ", "))
     }
 }
