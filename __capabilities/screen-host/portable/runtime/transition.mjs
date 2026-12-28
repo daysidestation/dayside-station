@@ -21,7 +21,7 @@ export function createSlot(host) {
 
   async function replace(request) {
     if (pending) return 'busy';
-    const attempt = {};
+    const attempt = Symbol('replacement');
     pending = attempt;
     const previous = active;
     try {
@@ -30,10 +30,9 @@ export function createSlot(host) {
       if (decision !== 'ready') return decision;
 
       if (previous) {
-        // Only the close initiated for replacement should stay inside this slot.
-        attempt.closing = previous;
-        const outcome = await previous.close();
-        attempt.closing = undefined;
+        // Coalesced closes keep the first caller's result. Only our own token
+        // authorizes continuing the replacement instead of exiting the host.
+        const outcome = await previous.close(attempt);
         if (pending !== attempt) return 'stale';
         if (outcome !== 'closed') return outcome;
 
@@ -48,7 +47,9 @@ export function createSlot(host) {
       const scope = createScope(result => {
         if (active !== scope) return;
         active = null;
-        if (pending?.closing !== scope) host.onExit(result);
+        if (pending && result === pending) return;
+        pending = undefined;
+        host.onExit(result);
       });
       active = scope;
       try {

@@ -157,3 +157,26 @@ it('holds the lock through mount and disposes late setup on revoke', async () =>
   expect(slot.current()).toBeNull();
   expect(host.onExit).not.toHaveBeenCalled();
 });
+
+it('preserves a child result when replacement joins its pending close', async () => {
+  const { host, slot } = setup();
+  await slot.replace(request);
+  const save = Promise.withResolvers();
+  const child = slot.current();
+  child.guard(() => save.promise);
+  const close = child.close('done');
+  const joined = Promise.withResolvers();
+  const originalClose = child.close;
+  vi.spyOn(child, 'close').mockImplementation(result => {
+    joined.resolve();
+    return originalClose(result);
+  });
+  const change = slot.replace(remote);
+  await joined.promise;
+  save.resolve({ allow: true });
+  expect(await close).toBe('closed');
+  expect(host.onExit).toHaveBeenCalledExactlyOnceWith('done');
+  expect(await change).toBe('stale');
+  expect(host.mount).toHaveBeenCalledTimes(1);
+  expect(slot.current()).toBeNull();
+});
