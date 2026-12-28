@@ -4,7 +4,9 @@ function budget(year) {
   const monthlyBudget = {}, dayToDayBudget = {}
   for (let i = 1; i <= 12; i++) {
     const month = year + '-' + String(i).padStart(2, '0')
-    monthlyBudget[month] = { income: 4800, monthlySpending: 2600, dayToDaySpending: 900, surplus: 1300, monthlyCategories: {}, incomeTransactions: [] }
+    monthlyBudget[month] = { income: 4800, monthlySpending: 2600, dayToDaySpending: 900, surplus: 1300, monthlyCategories: {},
+      incomeTransactions: [{ id: month + '-pay', transactionType: 'income', date: month + '-04', accountName: 'Checking',
+        description: 'Paycheck', memo: 'Direct deposit', tagNames: ['Salary'], amount: 4800, expenseAmount: -4800 }] }
     const dailyBalances = { [month + '-start']: { startingBalance: 1000 } }
     for (let d = 1; d <= 28; d++) dailyBalances[month + '-' + String(d).padStart(2, '0')] = { endingBalance: 1000 - d * 32 }
     dayToDayBudget[month] = { dailyBalances, transactions: [{ id: month, date: month + '-05', description: 'Farm stand', tagNames: [['Produce', 'Meals', 'Fuel'][i % 3]], expenseAmount: 30 + i, amount: 30 + i }] }
@@ -182,6 +184,59 @@ test('restores hidden charts, changes appearance and explores months and drawers
   expect(state.puts).toEqual([])
 })
 
+// Resolve color-mix() and other computed colors through the browser's sRGB canvas.
+async function checkContrast(locator) {
+  await expect(locator).toBeVisible()
+  const contrast = await locator.evaluate(node => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    function luminance(color) {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, channel => {
+        const value = channel / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    let surface = node
+    while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement
+    const bg = luminance(getComputedStyle(surface).backgroundColor)
+    const fg = luminance(getComputedStyle(node).color)
+    return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
+  })
+  expect.soft(contrast, locator.toString()).toBeGreaterThanOrEqual(4.5)
+}
+
+for (const theme of ['Light', 'Dark']) {
+  test('keeps income and pairing controls legible in ' + theme, async ({ page }) => {
+    await fixtures(page)
+    await page.goto('/budget')
+    await button(page, 'Appearance').click()
+    await page.getByRole('menuitem', { name: theme }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', theme.toLowerCase())
+    await button(page, 'January 2026 cash flow').click()
+    const income = page.locator('tr.income')
+    await expect(income).toContainText('Paycheck')
+    for (const selector of ['.description-col', '.memo', '.amount-col', '.txn-menu-btn']) {
+      await checkContrast(income.locator(selector))
+    }
+    await button(income, 'Transaction actions').click()
+    const pair = button(page, 'Pair')
+    await checkContrast(pair)
+    await pair.hover()
+    await checkContrast(pair)
+    await pair.click()
+    await checkContrast(page.locator('.pair-banner span').first())
+    await checkContrast(button(page, 'Cancel'))
+    await page.locator('tr.expense').getByText('Farm stand').click()
+    await expect(page.locator('.pair-notice')).toContainText('Pair saved')
+    await checkContrast(page.locator('.pair-notice span'))
+    await checkContrast(page.locator('.pair-notice-dismiss'))
+    await page.locator('.pair-notice-dismiss').click()
+    await expect(page.locator('.pair-notice')).toBeHidden()
+  })
+}
+
 test('shows loading, missing mortgage, failed refresh and compact payroll', async ({ page }) => {
   const state = await fixtures(page)
   state.mortgage = null
@@ -226,6 +281,15 @@ test('shares saved preferences across contexts and resets them', async ({ page, 
     await fixtures(other, state)
     await other.goto('/finances')
     await expect(other.locator('[data-dashboard-grid]')).toHaveAttribute('data-fit', 'false')
+    const lastTile = other.locator('[data-dashboard-tile]').last()
+    await expect(lastTile).toHaveAttribute('data-tile-id', 'transfers')
+    await expect.poll(() => other.locator('main').evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(1)
+    await lastTile.scrollIntoViewIfNeeded()
+    // Chromium rounds the last scroll offset to a physical pixel.
+    await expect(lastTile).toBeInViewport({ ratio: 0.999 })
+    await button(other, 'Open transfers').click()
+    await expect(other.getByRole('dialog')).toContainText('Savings deposit')
+    await other.keyboard.press('Escape')
     await expect(button(other, 'Sep ‘26')).toHaveAttribute('data-variant', 'filled')
     await button(other, 'Open mortgage details').click()
     await expect(other.locator('input').and(other.getByLabel('Payment Plan'))).toHaveValue('extra')

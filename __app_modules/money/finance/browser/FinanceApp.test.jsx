@@ -1,4 +1,5 @@
 import React from 'react'
+import { Button } from '@/lib/ui/Button.jsx'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,7 +11,8 @@ import FinanceApp from './FinanceApp.jsx'
 
 vi.mock('@/lib/api.mjs', async original => ({ ...await original(), DaysideAPI: vi.fn() }))
 vi.mock('./dashboard/FinanceTile.jsx', () => ({
-  FinanceTile: ({ budget, tile }) => <span>{tile.type + budget.budgetStart}</span>,
+  FinanceTile: ({ budget, tile, setDrawerContent }) =>
+    <Button bare onClick={() => setDrawerContent({ type: 'transfers', title: 'Transfers' })}>{tile.type + budget.budgetStart}</Button>,
 }))
 vi.mock('./DrawerHost.jsx', () => ({ default: () => null }))
 
@@ -75,6 +77,22 @@ it('recovers from a removed selected year and keeps the last data on refresh fai
   click('Refresh finance data')
   await screen.findByText(/Refresh failed/)
   expect(screen.getByText('cashFlow2026-01-01')).toBeVisible()
+})
+
+it('closes details on denied data access and keeps them closed after retry', async () => {
+  render(page())
+  const transfers = await screen.findByText('transfers2026-01-01')
+  let deny
+  DaysideAPI.mockResolvedValueOnce({ ok: true }).mockImplementationOnce(() => new Promise((_, reject) => { deny = reject }))
+  await act(async () => click('Refresh finance data'))
+  fireEvent.click(transfers)
+  expect(screen.getByRole('dialog', { name: 'Transfers' })).toBeVisible()
+  await act(async () => deny(Object.assign(new Error('Denied'), { status: 403 })))
+  expect(screen.queryByText('transfers2026-01-01')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  click('Retry')
+  await screen.findByText('transfers2026-01-01')
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('keeps settings and payroll reachable without budgets', async () => {

@@ -146,7 +146,7 @@ padding: 0.3ex;
 }
 .budget-drawer-content .transactions-table td .memo{
     margin-left: 1ex;
-    color: #AAA; // data-color: memo grey lighter than any text role
+    color: color-mix(in srgb, var(--ds-text-mid) 80%, var(--ds-text-high));
     font-size: 0.7rem;
 }
 
@@ -166,7 +166,8 @@ tr{
 
 
 tr.income{
-    background-color: #d8f0e4; // data-color: income row tint, finance row state
+    background-color: color-mix(in srgb, var(--ds-success) 12%, var(--ds-surface));
+    color: var(--ds-text-high);
 }
 
 tr.even:not(.income){
@@ -179,7 +180,7 @@ tr .amount-col{
     text-decoration: none;
 }
 tr.income .amount-col{
-    color: rgb(19, 95, 56); // data-color: income amount ink, finance row state
+    color: color-mix(in srgb, var(--ds-success) 60%, var(--ds-text-high));
 }
 .status-badge span{
     border-radius: 5px;
@@ -351,19 +352,13 @@ tr.income .amount-col{
     border-bottom: 2px solid var(--ds-text-mid);
 }
 
-.transactions-table tr.paired {
-  opacity: 0.5;
-}
-.transactions-table tr.paired:hover {
-  opacity: 0.8;
-}
 .pair-badge {
   margin-left: 4px;
   font-size: 0.75rem;
   cursor: help;
 }
 .txn-menu-item:hover {
-  background: #2a2a4e !important; // data-color: dark txn menu hover
+  background: color-mix(in srgb, var(--ds-accent) 15%, var(--ds-surface));
 }
 
 .mortgage-table-body tr.future-month td {
@@ -457,7 +452,8 @@ tr.income .amount-col{
 // drawer.jsx
 .pair-banner {
   padding: 8px 12px;
-  background: #1a3a5c; // data-color: pair banner navy
+  background: color-mix(in srgb, var(--ds-accent) 15%, var(--ds-surface));
+  color: var(--ds-text-high);
   border-radius: 4px;
   margin-bottom: 8px;
   display: flex;
@@ -467,14 +463,15 @@ tr.income .amount-col{
 .pair-banner-cancel {
   background: none;
   border: 1px solid var(--ds-text-mid);
-  color: var(--ds-border);
+  color: inherit;
   cursor: pointer;
   border-radius: 3px;
   padding: 2px 8px;
 }
 .pair-notice {
   padding: 8px 12px;
-  background: #2d2d3a; // data-color: pair notice slate
+  background: var(--ds-surface-alt);
+  color: var(--ds-text-high);
   border-radius: 4px;
   margin-bottom: 8px;
   display: flex;
@@ -484,7 +481,7 @@ tr.income .amount-col{
 .pair-notice-dismiss {
   background: none;
   border: none;
-  color: var(--ds-border);
+  color: inherit;
   cursor: pointer;
 }
 .th-left {
@@ -509,15 +506,16 @@ tr.income .amount-col{
   cursor: pointer;
   padding: 2px 6px;
   font-size: 0.9rem;
-  color: var(--ds-text-low);
+  color: var(--ds-text-high);
 }
 .txn-menu-dropdown {
   position: absolute;
   right: 0;
   top: 100%;
   z-index: 10;
-  background: #1a1a2e; // data-color: txn menu dropdown fill (dark)
-  border: 1px solid #333; // data-color: txn menu dropdown rule
+  background: var(--ds-surface);
+  color: var(--ds-text-high);
+  border: 1px solid var(--ds-border);
   border-radius: 4px;
   min-width: 120px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.3); // data-color: menu shadow
@@ -528,7 +526,7 @@ tr.income .amount-col{
   padding: 8px 12px;
   background: none;
   border: none;
-  color: var(--ds-border);
+  color: inherit;
   cursor: pointer;
   text-align: left;
   font-size: 0.85rem;

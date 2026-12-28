@@ -137,13 +137,13 @@ function FinanceShell({ scope }) {
   const setDrawerContent = content => setDetail(content ? { view, content } : null)
   const owner = server?.owner || scope.owner || 'Account'
   const household = server?.household || scope.household
-  const actions = <>
-    {year && <NativeSelect className="finance-year" aria-label="Budget year" value={year}
+  const actions = [
+    year && <NativeSelect key="year" className="finance-year" aria-label="Budget year" value={year}
       data={keys.map(key => ({ value: key, label: key.slice(0, 4) + ' Budget' }))}
-      onChange={event => select(event.currentTarget.value)} />}
-    <Actions {...{ finance, owner, openSettings }}
-      payroll={() => setDrawerContent({ type: 'payroll', title: 'Sync Payroll' })} />
-  </>
+      onChange={event => select(event.currentTarget.value)} />,
+    <Actions key="actions" {...{ finance, owner, openSettings }}
+      payroll={() => setDrawerContent({ type: 'payroll', title: 'Sync Payroll' })} />,
+  ]
   const notices = !settings && <div className="finance-notices">
     {finance.error && data && <div role="alert">Refresh failed. Showing the last loaded data.
       <Button variant="subtle" onClick={finance.retry}>Retry</Button></div>}
