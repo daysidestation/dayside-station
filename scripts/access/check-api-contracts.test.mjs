@@ -192,10 +192,11 @@ describe('request bodies without an example', () => {
   const http = { ...row, channel: 'http', operation: 'POST /fixture' };
   const document = (operationId, requestBody, components) => ({ openapi: '3.2.0', info: { title: 'Fixture', version: '1' }, ...(components && { components }),
     paths: { '/fixture': { post: { operationId, ...(requestBody && { requestBody }), responses: { 200: { description: 'OK' } } } } } });
-  const run = (requestBody, { mode = 'ci', components, variants = [''] } = {}) => {
+  const run = (requestBody, { mode = 'ci', components, variants = [''], selector, alias } = {}) => {
     const input = fixture();
     const rows = variants.map(variant => ({ ...http, variant }));
-    const declared = rows.map((one, index) => ({ ...declaration, ...one, operationId: 'fixture.post' + index }));
+    const declared = rows.map((one, index) => ({ ...declaration, ...one, operationId: 'fixture.post' + index,
+      ...(selector && { selector: { in: 'body', name: selector, value: one.variant } }) }));
     input.inventory.rows.push(...rows);
     input.inventory.bindings.push(...declared);
     input.compiled.operations.push(...declared);
@@ -203,6 +204,9 @@ describe('request bodies without an example', () => {
       permissions[0].operations.push(...declared.map(({ surfaceId, channel, operation, variant, operationId }) => ({ surfaceId, channel, operation, variant, operationId })));
     }
     input.compiled.openApi = document('fixture.post0', requestBody, components);
+    if (alias) input.compiled.openApi.paths['/fixture/{id}'] = { post: { ...input.compiled.openApi.paths['/fixture'].post,
+      operationId: 'fixture.post0.withId', 'x-dayside-iam': { registeredOperationId: 'fixture.post0' },
+      parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }] } };
     const result = checkApiContracts({ ...input, mode });
     // The invented document is a valid one, so nothing else can be the reason.
     expect(result.issues.map(issue => issue.code)).not.toContain('invalid-openapi');
@@ -216,6 +220,22 @@ describe('request bodies without an example', () => {
       owner, operation: http.operation, variant, source: http.source, severity: 'warning' })));
     expect(result.issues).toHaveLength(2);
     expect(result.exitCode).toBe(0);
+  });
+
+  it('still names the variants that a shared body shows no example of', () => {
+    const variants = ['read', 'map', 'remove'];
+    const names = body => run(body, { variants, selector: 'op', components: { examples: { Map: { value: { op: 'map' } } } } }).named.map(issue => issue.variant);
+    expect(names(json({ examples: { read: { value: { op: 'read' } } } }))).toEqual(['map', 'remove']);
+    expect(names(json({ example: { op: 'read' } }))).toEqual(['map', 'remove']);
+    expect(names(json({ examples: { read: { value: { op: 'read' } }, map: { $ref: '#/components/examples/Map' } } }))).toEqual(['remove']);
+    // Its name proves nothing. What it would send does.
+    expect(names(json({ examples: Object.fromEntries(variants.map(name => [name, { value: { op: 'read' } }])) }))).toEqual(['map', 'remove']);
+    expect(names(json({ examples: Object.fromEntries(variants.map(op => [op, { value: { op } }])) }))).toEqual([]);
+  });
+
+  it('names an operation with an optional path once', () => {
+    expect(run(json(), { alias: true }).named).toHaveLength(1);
+    expect(run(json({ example: {} }), { alias: true }).named).toEqual([]);
   });
 
   it('leaves a real failure in the same run a failure', () => {
