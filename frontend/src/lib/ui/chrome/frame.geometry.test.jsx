@@ -35,3 +35,33 @@ it('shares the outer grid', async () => {
   expect((await measure(1920, 'fluid', 'none')).logo).toBe(24)
   expect((await measure(320, 'standard', 'none')).logo).toBe(16)
 }, 30000);
+
+it('keeps five links reachable and preserves history', async () => {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 720 } })
+  try {
+    await render(page, 'standard', 'tabs')
+    const frame = page.locator('.ds-chrome')
+    expect(await frame.getAttribute('data-navigation')).toBe('tabs')
+    const nav = page.getByRole('navigation',{name:'Primary'})
+    const desktopBrand = await page.locator('.ds-wordmark').boundingBox()
+    const desktopNav = await nav.boundingBox()
+    expect(desktopNav.y).toBeLessThan(56)
+    expect(desktopNav.y).toBeLessThan(desktopBrand.y + desktopBrand.height)
+    expect(await nav.getByRole('link').allTextContents()).toEqual(['Now','Log','Plan','Coach','Review'])
+    expect(await nav.locator('[aria-current=page]').innerText()).toBe('Plan')
+    await nav.getByText('Log').click()
+    expect(await page.evaluate(() => history.state.usr)).toEqual({range:'week'})
+    await page.goBack()
+    expect(new URL(page.url()).pathname).toBe('/life/plan/goals')
+    await page.setViewportSize({width:320,height:720})
+    await page.evaluate(() => document.documentElement.style.fontSize='200%')
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320)
+    expect(await page.getByLabel('Switch household member').isVisible()).toBe(true)
+    expect((await nav.boundingBox()).y).toBeGreaterThan(360)
+    await page.setViewportSize({width:768,height:720})
+    const [brand,links] = await Promise.all([page.locator('.ds-wordmark').boundingBox(), nav.boundingBox()])
+    expect(links.y >= brand.y + brand.height || links.x >= brand.x + brand.width).toBe(true)
+  } finally {
+    await page.close()
+  }
+}, 30000)

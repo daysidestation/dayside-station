@@ -63,7 +63,7 @@ it('routes links, delegates local choices, and keeps header actions independent 
   const search = vi.fn();
   function Dashboard() {
     const { pathname } = useLocation();
-    return <AppChrome title="Dashboard"
+    return <AppChrome app="Dashboard" navigation="tabs"
       tabs={[{ id: 'plan', label: 'Plan', href: '/plan' }, { id: 'rooms', label: 'Rooms' }]}
       activeTab={pathname === '/plan' ? 'plan' : 'rooms'}
       onTabChange={change} headerActions={<button onClick={search}>Search</button>}>
@@ -71,6 +71,7 @@ it('routes links, delegates local choices, and keeps header actions independent 
     </AppChrome>;
   }
   const { container } = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
   const plan = screen.getByRole('link', { name: 'Plan' });
   fireEvent.click(plan);
   expect(screen.getByRole('main').textContent).toBe('/plan');

@@ -45,3 +45,46 @@
     }
   }
 }
+
+.ds-chrome[data-width][data-navigation='tabs'] > .ds-chrome__header:has(> .ds-chrome__bar) {
+  display: contents;
+
+  > .ds-chrome__bar {
+    grid-area: 1 / 1 / 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-sm);
+    min-height: 56px;
+    padding: var(--ds-space-sm) var(--chrome-right) var(--ds-space-sm) var(--chrome-left);
+    background: var(--ds-surface);
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ds-wordmark { white-space: normal; }
+  .ds-chrome__actions { max-width: 100%; flex-wrap: wrap; }
+
+  > .ds-chrome__nav {
+    grid-area: 5 / content-start / 6 / content-end;
+    min-width: 0;
+    overflow-x: auto;
+    justify-content: safe space-around;
+    padding-bottom: env(safe-area-inset-bottom);
+    > .ds-chrome__tab { flex: none; }
+  }
+
+  @include bp.tablet-up {
+    display: flex;
+    > .ds-chrome__bar { display: contents; }
+    > .ds-chrome__nav {
+      flex: 1 0 max-content;
+      max-width: 100%;
+      flex-direction: row;
+      justify-content: safe center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+    .ds-chrome__actions { order: 1; }
+  }
+}

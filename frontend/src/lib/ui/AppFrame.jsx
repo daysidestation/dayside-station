@@ -27,6 +27,13 @@ export function AppView({ active, suspendOverlays = false, children }) {
 
 /** A new `mainKey` starts the main area afresh, scrolled to its top, inside the same frame. */
 export function AppFrame({ className = '', layout, header, navigation, context, notices, footer, mainRef, mainKey, expandedContext = false, onKeyDown, children }) {
+  const headerTabs = header && layout?.navigation === 'tabs' && navigation && !context;
+  const primary = (navigation || context) && (
+    <nav className="ds-chrome__nav" aria-label="Primary">
+      {navigation}
+      {context}
+    </nav>
+  );
   const scrollRef = useRef(null);
   const setMainRef = useMergedRef(scrollRef, mainRef);
   return (
@@ -35,13 +42,10 @@ export function AppFrame({ className = '', layout, header, navigation, context, 
       data-navigation={layout?.navigation}
       data-mobile-navigation={layout?.mobileNavigation}
       className={['ds-chrome', expandedContext && 'ds-chrome--context', className].filter(Boolean).join(' ')} onKeyDown={onKeyDown}>
-      {header && <header className="ds-chrome__header">{header}</header>}
-      {(navigation || context) && (
-        <nav className="ds-chrome__nav" aria-label="Primary">
-          {navigation}
-          {context}
-        </nav>
-      )}
+      {header && <header className="ds-chrome__header">
+        {headerTabs ? <><div className="ds-chrome__bar">{header}</div>{primary}</> : header}
+      </header>}
+      {!headerTabs && primary}
       {notices && <div className="ds-chrome__notices">{notices}</div>}
       <main key={mainKey} ref={setMainRef} className="ds-chrome__main">
         <AppMainContext.Provider value={scrollRef}>{children}</AppMainContext.Provider>

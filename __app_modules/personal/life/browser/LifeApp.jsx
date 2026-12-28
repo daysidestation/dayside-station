@@ -5,7 +5,7 @@ import { Routes, Route, Link, Navigate, useNavigate, useLocation, useParams } fr
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import "./LifeApp.scss";
-import { AppThemeProvider, AppChrome, DaysideWordmark, Button, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
+import { AppThemeProvider, AppChrome, Button, DismissStackProvider, LoadingState, createAppLogger, UiIcon, useFocusRegion, useViewScroll } from '@/lib/ui';
 import { configure } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { ErrorState } from './components/ErrorState.jsx';
@@ -183,7 +183,7 @@ function LifeAppShell() {
     <LifePlanSubmissionProvider>
     <LifeUserContext.Provider value={lifeUser}>
       <AppChrome
-        title={<DaysideWordmark app="Life" />}
+        app="Life" navigation="tabs"
         mainRef={mainRef}
         tabs={tabs}
         activeTab={activeTab}

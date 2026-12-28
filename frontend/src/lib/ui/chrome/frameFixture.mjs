@@ -12,12 +12,23 @@ export async function buildFrameFixture() {
       resolveId: id => id === entry ? entry : null,
       load: id => id === entry ? `
         import { createRoot } from 'react-dom/client';
-        import { MemoryRouter } from 'react-router-dom';
+        import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
         import AppChrome from './src/lib/ui/AppChrome.jsx';
         const { width, navigation } = window.fixture;
         const tabs = navigation === 'sidebar' ? [{ id: 'study', label: 'Study', href: '/study' }] : [];
+        function Life() {
+          const { pathname } = useLocation();
+          const tabs = ['Now', 'Log', 'Plan', 'Coach', 'Review'].map(label => ({
+            id: label.toLowerCase(), label, href: '/life/' + label.toLowerCase(),
+            state: label === 'Log' ? { range: 'week' } : undefined,
+          }));
+          return <AppChrome app="Life" navigation="tabs" tabs={tabs} activeTab={pathname.split('/')[2]}
+            headerActions={<button aria-label="Switch household member">Menu</button>}>
+            <section>Content</section>
+          </AppChrome>;
+        }
         createRoot(document.getElementById('root')).render(
-          <MemoryRouter>
+          navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>
             <AppChrome app="Study" width={width} navigation={navigation} tabs={tabs}
               headerActions={<button>Menu</button>}>
               <section>Content</section>
@@ -31,6 +42,10 @@ export async function buildFrameFixture() {
   const js = output.find(file => file.isEntry).code;
   const css = output.find(file => file.fileName.endsWith('.css')).source;
   return async (page, width, navigation) => {
+    if (navigation === 'tabs') {
+      await page.route('http://fixture.test/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+      await page.goto('http://fixture.test/life/plan/goals');
+    }
     await page.setContent('<!doctype html><style>body { margin: 0 }</style><div id="root"></div>');
     await page.addStyleTag({ content: css });
     await page.evaluate(options => { window.fixture = options; }, { width, navigation });

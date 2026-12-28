@@ -32,6 +32,7 @@ it.each([['beliefs', 'beliefs'], ['ceremonies', 'cadence']])(
     render(<MemoryRouter initialEntries={['/life/plan/' + route]}><Routes>
       <Route path="/life/*" element={<LifeApp />} />
     </Routes></MemoryRouter>);
+    expect(screen.getByRole('main').closest('.ds-chrome')).toHaveAttribute('data-navigation', 'tabs');
     await waitFor(() => expect(rejectIdentity).toBeTypeOf('function'));
     expect(reads).toEqual([]);
     expect(screen.queryByRole('switch')).toBeNull();
