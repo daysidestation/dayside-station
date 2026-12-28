@@ -211,7 +211,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   background: var(--feed-canvas);
 }
 
-.reader-view .reader-hamburger { display: none; }
+.reader-view .reader-hamburger, .reader-subscriptions-label { display: none; }
 
 .reader-view-tabs {
   display: flex;
@@ -616,7 +616,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 }
 
 .reader-end {
-  padding: 1.5rem;
+  padding: 0.75rem 1rem;
   text-align: center;
   color: var(--feed-text-3);
   font-size: 0.78rem;
@@ -662,6 +662,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     gap: 8px;
     justify-content: space-between;
     button { padding-inline: 2px; min-width: 44px; min-height: 44px; }
+    button.active { padding-inline: 8px; }
   }
 
   .reader-view .ds-touch:is(.reader-hamburger, .reader-refresh) {
@@ -671,19 +672,23 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   }
 
   // Keep all five tabs in view even on very narrow phones.
-  @media (max-width: 399px) {
+  @media (max-width: 419px) {
     .reader-view:not(.reader-view--without-subscriptions) {
       --reader-toolbar-h: 105px;
       .reader-toolbar { flex-wrap: wrap; padding: 4px 8px; }
       .reader-view-tabs { order: -1; flex-basis: 100%; }
+      .reader-subscriptions-label, .reader-refresh-label { display: inline; font-size: 0.8rem; }
+      .reader-filter-count { position: static; }
+      .reader-hamburger, .reader-refresh { gap: 0.5rem; margin-inline: 0.5rem; }
     }
   }
 
-  @media (max-width: 355px) {
+  @media (max-width: 369px) {
     .reader-view--without-subscriptions:has(.reader-refresh) {
       --reader-toolbar-h: 105px;
       .reader-toolbar { flex-wrap: wrap; padding: 4px 8px; }
       .reader-view-tabs { flex-basis: 100%; }
+      .reader-refresh-label { display: inline; font-size: 0.8rem; }
     }
   }
 

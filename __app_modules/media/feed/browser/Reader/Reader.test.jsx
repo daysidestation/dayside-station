@@ -68,7 +68,9 @@ function observeSentinel() {
 }
 
 afterEach(() => {
+  delete workspaceMock.checkpoints.reader;
   delete workspaceMock.sourcePreferences;
+  workspaceMock.getSnapshot = () => null;
   delete workspaceMock.itemSyncRevision;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -198,6 +200,30 @@ describe('Reader history views', () => {
     fireEvent.click(star);
     expect(workspaceMock.setSourcePreference).toHaveBeenCalledWith('reader:feed/1', 'normal');
     expect(screen.getByRole('button', { name: 'Science' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test.each([true, false])('restores the All checkpoint via daily picks with warm rows %s', async warm => {
+    const pending = Promise.withResolvers();
+    workspaceMock.getSnapshot = () => warm
+      ? { view: 'all', feeds: '', scrollTop: 1500, articles: [article('Cached')] } : null;
+    workspaceMock.checkpoints.reader = { scrollOffset: 2200 };
+    apiMock.mockImplementation(async path => {
+      if (path.includes('/feeds')) return [];
+      if (path.includes('/search?')) return { items: [article('Pick')] };
+      return pending.promise;
+    });
+    mountReader();
+    const inbox = screen.getByRole('region', { name: 'Reader articles' });
+    await screen.findByText('Pick');
+    expect(inbox.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'all', exact: true }));
+    if (warm) {
+      expect(screen.getByText('Cached')).toBeInTheDocument();
+      expect(inbox.scrollTop).toBe(1500);
+    }
+    await act(async () => pending.resolve({ items: [article('Fresh')] }));
+    expect(screen.getByText('Fresh')).toBeInTheDocument();
+    expect(inbox.scrollTop).toBe(warm ? 1500 : 2200);
   });
 
   test('subscription failure leaves the inbox available and Retry reloads subscriptions', async () => {

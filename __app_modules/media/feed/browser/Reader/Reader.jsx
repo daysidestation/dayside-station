@@ -21,7 +21,7 @@ import "./Reader.scss";
 import { Button } from '@/lib/ui/Button.jsx';
 
 const log = getLogger().child({ app: 'feed', module: 'reader' });
-const READER_VIEWS = ['unread', 'all', 'saved', 'archived', 'offline'];
+const READER_VIEWS = ['all', 'unread', 'saved', 'archived', 'offline'];
 const HISTORY_VIEWS = new Set(['unread', 'saved', 'archived']);
 const streamTimeoutMs = 10_000;
 // How an article gets into each view, shown when that view has none.
@@ -260,11 +260,13 @@ export default function Reader() {
   const importChecks = useRef(0);
   const lastItemSync = useRef(itemSyncRevision);
   const streamFilter = useRef({
-    view: initialSnapshot.current?.view ?? 'all',
-    feeds: initialSnapshot.current?.feeds ?? '',
+    view: activeView,
+    feeds: feedsParam,
   });
   const snapshotRef = useRef(null);
-  const entryFilter = useRef({ view: activeView, feeds: feedsParam });
+  // The tab has changed but the virtual list still belongs to the previous
+  // filter until the load effect commits the matching snapshot or empty list.
+  const changingFilter = streamFilter.current.view !== activeView || streamFilter.current.feeds !== feedsParam;
   const checkpointRestoredRef = useRef(false);
   snapshotRef.current = activeView === 'offline'
     ? { view: activeView, feeds: feedsParam }
@@ -439,20 +441,26 @@ export default function Reader() {
     setImportRunning(false);
     const reconciled = lastItemSync.current !== itemSyncRevision;
     lastItemSync.current = itemSyncRevision;
+    if (streamFilter.current.view !== activeView || streamFilter.current.feeds !== feedsParam) {
+      streamFilter.current = { view: activeView, feeds: feedsParam };
+      const stored = getSnapshot('reader');
+      const warm = stored?.view === activeView && stored.feeds === feedsParam ? stored : null;
+      initialSnapshot.current = warm;
+      checkpointRestoredRef.current = false;
+      loadedPages.current = 1;
+      setArticles(applyPendingMutations(warm?.articles || []));
+      setLeadId(warm?.leadId);
+      setContinuation(warm?.continuation || null);
+      setExhausted(warm?.exhausted || false);
+      if (inboxRef.current) inboxRef.current.scrollTop = 0;
+    }
     if (activeView === 'offline') {
       inFlightEdits.current = null;
       return;
     }
-    if (streamFilter.current.view !== activeView || streamFilter.current.feeds !== feedsParam) {
-      streamFilter.current = { view: activeView, feeds: feedsParam };
-      loadedPages.current = 1;
-      setArticles([]);
-      setContinuation(null);
-      setExhausted(false);
-    }
     // Keep every loaded page mounted until its canonical replacement is ready.
     reloadStream({ pages: reconciled ? loadedPages.current : 1 });
-  }, [activeView, feedsParam, reloadStream, itemSyncRevision]);
+  }, [activeView, feedsParam, reloadStream, itemSyncRevision, getSnapshot, applyPendingMutations, inboxRef]);
 
   useEffect(() => {
     if (activeView !== 'offline') return;
@@ -654,11 +662,7 @@ export default function Reader() {
   });
 
   useLayoutEffect(() => {
-    if (checkpointRestoredRef.current) return;
-    if (entryFilter.current.view !== activeView || entryFilter.current.feeds !== feedsParam) {
-      checkpointRestoredRef.current = true;
-      return;
-    }
+    if (changingFilter || checkpointRestoredRef.current) return;
     const inbox = inboxRef.current;
     if (!inbox || !listRef.current || !readerRows.length) return;
     checkpointRestoredRef.current = true;
@@ -667,14 +671,14 @@ export default function Reader() {
       inbox.scrollTop = snapshot.scrollTop;
       return;
     }
-    // Durable Reader positions have no filter identity and belong to the default inbox.
+    // Durable Reader positions have no filter identity and belong to the unfiltered All stream.
     if (activeView !== 'all' || feedsParam) return;
     const checkpoint = initialCheckpoint.current;
     const anchor = checkpoint?.itemId && [...listRef.current.querySelectorAll('[data-feed-item-id]')]
       .find(node => node.dataset.feedItemId === checkpoint.itemId);
     if (anchor) inbox.scrollTop += anchor.getBoundingClientRect().top - inbox.getBoundingClientRect().top;
     else if (checkpoint?.scrollOffset) inbox.scrollTop = checkpoint.scrollOffset;
-  }, [activeView, feedsParam, readerRows.length]);
+  }, [activeView, feedsParam, changingFilter, readerRows.length]);
 
   // Keep the drawer open while choosing feeds so touch users can build a
   // multi-feed selection without modifier keys. The explicit close button
@@ -736,6 +740,7 @@ export default function Reader() {
         <div className="reader-toolbar">
           {supportsSubscriptionFilters && <Button variant="plain" density="compact" wrapLabel={false} ref={drawerOpenerRef} className="reader-hamburger" onClick={openDrawer} aria-label="Open subscriptions" aria-expanded={drawerActive} aria-controls="reader-subscriptions" {...openerFocusRecovery}>
             <UiIcon name="menu" size={22} />
+            <span className="reader-subscriptions-label">Subscriptions</span>
             {activeFeeds.size > 0 && <span className="reader-filter-count" title={`${activeFeeds.size} feed${activeFeeds.size > 1 ? 's' : ''} selected`}>{activeFeeds.size}</span>}
           </Button>}
           <div className="reader-view-tabs" role="group" aria-label="Article state">
