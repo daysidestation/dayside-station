@@ -600,7 +600,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                 <SessionSourceProvider source={sessionSource}>
                 <PipManager config={config.pip}>
                   <ScreenAutoplay routes={config.routes} layout={config.layout} />
-                  <ScreenActionHandler actions={config.actions} inputType={input?.type} deviceId={config.websocket?.guardrails?.device ?? null} />
+                  <ScreenActionHandler ownsVolume={!embedded} actions={config.actions} inputType={input?.type} deviceId={config.websocket?.guardrails?.device ?? null} />
                   <ScreenMoveProgress />
                   <ScreenCommandReceiver wsConfig={config.websocket} screenId={screenId} controls={sessionControls} source={sessionSource} />
                   {sessionControls && sessionSource && (

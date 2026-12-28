@@ -6,11 +6,14 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { bindControls, StationApp, useStation, useStationOwner } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import * as gamepads from '../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
+import { getActionBus } from '../../../../__capabilities/screen-host/browser/input.mjs';
+import { getWidgetRegistry } from '../../../../__capabilities/screen-host/browser/public.mjs';
+import { getMasterVolume, getMasterMuted } from '../../lib/volume/ScreenVolumeContext.js';
 import { wsService } from '../../services/WebSocketService.js';
 
 const file = vi.hoisted(() => ({ data: null }));
 vi.mock('./useScreenConfig.js', async original => ({
-  ...await original(), useScreenConfig: () => ({ data: file.data, status: 'ready', error: null, retry: () => {} }),
+  ...await original(), useScreenConfig: id => ({ data: file.data?.[id] ?? file.data, status: 'ready', error: null, retry: () => {} }),
 }));
 vi.mock('../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: vi.fn(async () => ({})) }));
 
@@ -146,4 +149,29 @@ it('serializes an explicit power command with a replacement session for the same
   expect(await press).toBe('ok');
   expect(await next.powerOff()).toMatchObject({ result: 'ok' });
   next.dispose();
+});
+
+it('applies each volume action once across nested Screen renderers', async () => {
+  file.data = {
+    outer: { screen: 'outer', layout: { children: [{ widget: 'embedded' }] } },
+    inner: { screen: 'inner', layout: { children: [{ widget: 'marker' }] } },
+  };
+  const widgets = {
+    embedded: () => <ScreenRenderer screenId="inner" />,
+    marker: () => <span>inner mounted</span>,
+  };
+  const registry = getWidgetRegistry();
+  const get = registry.get.bind(registry);
+  vi.spyOn(registry, 'get').mockImplementation(id => widgets[id] ?? get(id));
+  const view = render(<MemoryRouter><ScreenRenderer screenId="outer" /></MemoryRouter>);
+  await screen.findByText('inner mounted');
+  const bus = getActionBus();
+  const before = getMasterVolume();
+  await act(async () => { bus.emit('display:volume', { command: '+1' }); });
+  expect(getMasterVolume()).toBeCloseTo(before + 0.05);
+  await act(async () => { bus.emit('display:volume', { command: 'mute_toggle' }); });
+  expect(getMasterMuted()).toBe(true);
+  expect(bus.subscribers.get('display:volume').size).toBe(1);
+  view.unmount();
+  expect(bus.subscribers.get('display:volume')?.size ?? 0).toBe(0);
 });

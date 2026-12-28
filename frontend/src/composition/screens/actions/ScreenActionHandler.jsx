@@ -127,7 +127,7 @@ function MenuOwnershipError({retry,back}) {
   return <TVActionDialog role="alert" label="Menu error" onBack={back}><p>Unable to load menu.</p><button onClick={retry}>Retry</button><button onClick={back}>Back</button></TVActionDialog>;
 }
 
-export function ScreenActionHandler({ actions = {}, inputType = null, deviceId = null }) {
+export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType = null, deviceId = null }) {
   const sessionSource = useSessionSourceContext();
   const { artScene, artSceneActive } = useScreenScene();
   const sceneAnswers = artScene?.kind === 'active';
@@ -1352,7 +1352,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   useScreenAction('media:set-rate', handleMediaSetRate);
   useScreenAction('media:playback', handleMediaPlayback);
   useScreenAction('media:rate', handleMediaRate);
-  useScreenAction('display:volume', handleVolume);
+  useScreenAction(ownsVolume ? 'display:volume' : null, handleVolume);
   useScreenAction('display:shader', handleShader);
   useScreenAction('display:sleep', handleSleep);
   useScreenAction('display:wake', handleWake);
