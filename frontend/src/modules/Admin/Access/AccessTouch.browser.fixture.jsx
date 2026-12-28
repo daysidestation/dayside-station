@@ -39,6 +39,12 @@ function framedActions() {
   const detail = window.roleTree && longRoleTree({ model, tree, policy });
   policy.roleActions.push(...tree.permissions.map(row => row.id));
   if (window.roleLayout) {
+    // The full roster supplies the names for both the built-in and custom links.
+    tree.permissions[0].roles = [
+      { id: 'owner', how: 'default', pattern: '*' },
+      { id: 'admin', how: 'default', pattern: '*' },
+      { id: 'tutor', how: 'direct' },
+    ];
     model.index.roles = currentModel().index.roles;
     model.counts.roles = model.index.roles.length;
     model.index.roles.find(row => row.id === 'helper').screenCount = null;

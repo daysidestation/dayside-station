@@ -108,6 +108,54 @@ it('opens the page of a new role at once, and lists it', async () => {
   expect(within(picker).getByRole('option', { name: 'Gardener' })).toBeTruthy();
 });
 
+it('refreshes the selected role and its three shared reads once after a same-page save', async () => {
+  const paths = [MODEL, POLICY, POLICY + '/permission-tree', POLICY + '/roles/helper'];
+  const counts = () => paths.map(asked);
+  await open('/admin/access/role/helper?edit=1');
+  expect(counts()).toEqual([1, 1, 1, 1]);
+  await typeName('Reading helper');
+  await click(button('Review'));
+  await click(button('Publish'));
+  expect(screen.getByRole('heading', { name: 'Reading helper' })).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('role:helper');
+  expect(counts()).toEqual([2, 2, 2, 2]);
+  await settle(LONG);
+  expect(counts()).toEqual([2, 2, 2, 2]);
+});
+
+it('keeps the fresh role when a mismatched policy answer arrives after Retry', async () => {
+  const old = policyNow();
+  old.revision -= 1;
+  old.roles.find(role => role.id === 'helper').name = 'Former helper';
+  let release;
+  forced[POLICY] = () => {
+    if (asked(POLICY) === 1) return old;
+    if (asked(POLICY) === 2) return new Promise(resolve => { release = () => resolve(old); });
+    return policyNow();
+  };
+  await open('/admin/access/role/helper?edit=1');
+  const selected = () => screen.getByRole('combobox', { name: 'Looking at' }).value;
+  expect(asked(POLICY)).toBe(2);
+  expect(selected()).toBe('role:helper');
+  expect(asked(POLICY + '/roles/helper')).toBe(0);
+  expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+  expect(document.body.textContent).not.toContain('Former helper');
+  await click(button('Retry'));
+  expect(asked(POLICY)).toBe(3);
+  expect(selected()).toBe('role:helper');
+  expect(asked(POLICY + '/roles/helper')).toBe(1);
+  expect(nameField().value).toBe('Helper');
+  await typeName('Typed after Retry');
+  await act(async () => { release(); });
+  await settle(LONG);
+  expect(asked(POLICY)).toBe(3);
+  expect(nameField().value).toBe('Typed after Retry');
+  expect(selected()).toBe('role:helper');
+  expect(asked(POLICY + '/roles/helper')).toBe(1);
+  expect(document.body.textContent).not.toContain('Former helper');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
 it.each([
   ['permission', 'school.items.write'],
   ['operation', 'school.items.post'],

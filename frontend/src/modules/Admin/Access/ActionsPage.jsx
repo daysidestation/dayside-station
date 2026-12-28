@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { useAdminNavigationType } from '../shared/heldRoute.js';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { API_TYPES } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
-import { mapTo, readMapLocation } from './actionMapLinks.js';
+import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
 import { DomainIcon } from './catalogGroups.js';
 import { ActionRoles, useActionRoles } from './ActionRoles.jsx';
@@ -73,8 +73,9 @@ function movement(event) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,select')) return;
   const current = event.target.closest('[data-focus]');
   if (!current) return;
-  const items = [...event.currentTarget.querySelectorAll('[data-focus]')];
+  const items = [...event.currentTarget.querySelectorAll('[data-focus]')].filter(el => !el.closest('.access-index__edit'));
   const at = items.indexOf(current);
+  if (at < 0) return;
   const index = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
   if (items[index]) {
     event.preventDefault();
@@ -95,7 +96,9 @@ function revealFocus(root, scroller, target) {
   const heading = controls?.querySelector('.access-map__heading');
   const sticky = [mode, controls, heading].filter(el => el && !el.contains(target) && getComputedStyle(el).position === 'sticky');
   const edge = Math.max(...sticky.map(el => el.getBoundingClientRect().bottom));
-  const hidden = edge - target.getBoundingClientRect().top;
+  // The search label sits above the input that actually receives focus.
+  const field = target.closest('.access-map__search') ?? target;
+  const hidden = edge - field.getBoundingClientRect().top;
   if (hidden > 0) scroller.scrollTop -= hidden + 6;
 }
 
@@ -106,6 +109,8 @@ function useRestoration(ref, location, ready) {
   const local = useRef(new Map());
   const history = mapVisits ?? local;
   const restored = useRef(null);
+  const opening = useRef(null);
+  const afterLayout = useRef(null);
   // The map and its independently authorized Explorer link arrive separately.
   // Keep the original position until the link mounts, even on a short page.
   useLayoutEffect(() => {
@@ -119,11 +124,20 @@ function useRestoration(ref, location, ready) {
     if (ready) restored.current = location.key;
     const root = ref.current;
     const scroller = root.closest('.ds-chrome__main') ?? document.scrollingElement;
-    const previous = ready && pop && !history.pending && history.current.get(location.key);
+    const row = opening.current;
+    const sameRow = row && row.visits === history.current && row.key !== location.key && row.inputs === inputCount()
+      && document.activeElement?.dataset.focus === row.focus;
+    const previous = ready && !history.pending && (pop ? history.current.get(location.key) : sameRow && row);
+    if (ready) opening.current = null;
     if (previous) {
       const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
       control?.focus({ preventScroll: true });
-      if (scroller) scroller.scrollTop = previous.top;
+      if (scroller && Number.isFinite(previous.top)) {
+        scroller.scrollTop = previous.top;
+        if (sameRow || location.pathname !== ACTIONS_PATH) {
+          afterLayout.current = { scroller, top: previous.top, inputs: inputCount() };
+        }
+      }
     }
     const remember = event => {
       if (history.pending) {
@@ -132,6 +146,9 @@ function useRestoration(ref, location, ready) {
       }
       if (event.type === 'focusin') revealFocus(root, scroller, event.target);
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
+      if (event.type === 'click' && location.pathname !== ACTIONS_PATH && event.target.closest('.access-map__row[aria-expanded]')) {
+        opening.current = { visits: history.current, key: location.key, focus, top: scroller?.scrollTop, inputs: inputCount() };
+      }
       const old = history.current.get(location.key);
       history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop });
       if (history.current.size > 100) history.current.delete(history.current.keys().next().value);
@@ -147,8 +164,18 @@ function useRestoration(ref, location, ready) {
       root.removeEventListener('focusin', remember);
       scroller?.removeEventListener('scroll', remember);
       restored.current = null;
+      afterLayout.current = null;
     };
-  }, [ready, location.key, pop, ref, history]);
+  }, [ready, location.key, location.pathname, pop, ref, history]);
+  // A legacy address changes pathname even for an in-place row expansion.
+  // Correct only the frame's reset, once, before the next user interaction.
+  useEffect(() => {
+    const saved = afterLayout.current;
+    afterLayout.current = null;
+    if (saved && saved.inputs === inputCount() && saved.scroller.scrollTop === 0) {
+      saved.scroller.scrollTop = saved.top;
+    }
+  }, [ready, location.key, history]);
   return history;
 }
 

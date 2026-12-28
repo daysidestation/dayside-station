@@ -786,7 +786,7 @@ export const API_PAGE = {
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
-  documentation: 'Documentation only', openDocumentation: 'View this operation in the API Explorer',
+  documentation: 'Documentation only', openDocumentation: 'View the documentation in the API Explorer',
 };
 
 /** The page of one permission. */
@@ -1052,7 +1052,8 @@ export const ACTIONS = {
   listed: count => counted(count, 'action') + ' listed',
   byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
   otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
-  roleCounts: 'Counts include any separate grants.',
+  roleCounts: 'Role counts include separate grants.',
+  definitionCount: 'The Actions column counts what the role definition gives.',
   separateGrant: 'Separate grant', directOrGrant: 'By name or separate grant', sourceUnknown: 'Source unknown',
   pickerJob: 'Branch counts cover actions in this picker. A branch tick includes future actions.',
   pickerCount: (held, total) => `${held.toLocaleString()} of ${counted(total, 'action')} held`,

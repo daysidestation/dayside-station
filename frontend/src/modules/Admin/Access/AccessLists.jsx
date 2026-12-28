@@ -215,6 +215,7 @@ export function IndexRows({ kind, rows, words, href = linkTo, editHref, actionRo
     </th>;
   };
   return <>
+    {actionRoles && <small className="access-map__note">{ACTIONS.definitionCount}</small>}
     <table role="table" className={`access-index access-index--${kind}`}>
       <thead role="rowgroup"><tr role="row">{head('name', KIND[kind].one)}
         {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}
@@ -234,7 +235,8 @@ export function IndexRows({ kind, rows, words, href = linkTo, editHref, actionRo
         })}
         {/* What can be changed opens already in Edit: one step fewer on the way to a change. */}
         {editable && <td role="cell" className="access-index__edit">{CAN_EDIT[kind](row.facts)
-          && <Link to={editHref ? editHref(row.id) : `${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
+          && <Link data-focus={actionRoles ? 'edit-role:' + row.id : undefined}
+            to={editHref ? editHref(row.id) : `${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
       </tr>)}</tbody>
     </table>
     <Pager page={current} pages={pages} total={ordered.length} pageSize={PAGE_SIZE} onPage={setPage} label={lower(KIND[kind].many)} />

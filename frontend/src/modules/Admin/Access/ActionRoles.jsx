@@ -174,7 +174,7 @@ export function useActionRoles(map) {
     reloadModel();
   };
   return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, actions, canCreate, editable, roster: roleRoster(model), retry, round, enabled,
-    unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
+    unavailable: enabled && Boolean(editing.error || refused === round || (checked === round && (mismatch || editing.loading))) };
 }
 
 function RolesList({ map, roles }) {

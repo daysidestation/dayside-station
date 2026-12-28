@@ -146,13 +146,24 @@ it.each([true, false])('explains the group count once with wide layout %s', asyn
   expect(summary.textContent).toContain('Owner 40 of 80');
   expect(summary.textContent).toContain('Administrator 40 of 80');
   expect(summary.textContent).toContain('Member 1 of 80');
-  expect(screen.queryAllByText('Counts include any separate grants.')).toHaveLength(1);
+  expect(screen.queryAllByText('Role counts include separate grants.')).toHaveLength(1);
   expect(read.mock.calls.some(([path]) => path === api || path.startsWith(api + '/roles/'))).toBe(false);
   fireEvent.change(screen.getByRole('searchbox', { name: /Find an action/ }), { target: { value: 'Read my records' } });
-  expect(screen.getAllByText('Counts include any separate grants.')).toHaveLength(1);
+  expect(screen.getAllByText('Role counts include separate grants.')).toHaveLength(1);
   expect(screen.getByText(/Member 1 of 1/)).toBeTruthy();
   pick('person:lee');
-  expect(screen.queryByText('Counts include any separate grants.')).toBeNull();
+  expect(screen.queryByText('Role counts include separate grants.')).toBeNull();
+});
+
+it('explains the role definition count in All roles even when separate grants are available', async () => {
+  roleCountFixture();
+  open('/roles');
+  const table = await screen.findByRole('table');
+  expect(roleCells('Member')[3]).toBe('1');
+  expect(roleCells('Owner')[3]).toBe('271');
+  const note = within(table.parentElement).getByText('The Actions column counts what the role definition gives.');
+  expect(screen.getAllByText(note.textContent)).toHaveLength(1);
+  expect(note.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('distinguishes a separate grant when opening its action from the saved role', async () => {
@@ -162,6 +173,8 @@ it('distinguishes a separate grant when opening its action from the saved role',
   fireEvent.click(saved.getByRole('link', { name: own.id }));
   const action = await screen.findByRole('button', { name: /^Read my records/ });
   const detail = within(action.closest('.access-map__item'));
+  expect(within(action).getByText('Separate grant')).toBeTruthy();
+  expect(within(action).queryByText('In this role')).toBeNull();
   expect(detail.getByRole('link', { name: 'Member' }).closest('div').textContent).toContain('Separate grant');
   expect(detail.getByText(/The person themselves/)).toBeTruthy();
   expect(detail.queryByText('Named directly')).toBeNull();
@@ -1059,6 +1072,27 @@ it('protects hidden actions and a reads-only pattern when filtering the role pic
   fireEvent.click(tick('nfc.tags.map'));
   await review();
   expect(sent('preview')).toEqual(tagPreview(['buttons.press', 'nfc.tags.map'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
+});
+
+it('protects hidden direct actions under a fully held branch during a filtered bulk change', async () => {
+  const { tree, tick, search } = await openFilteredPicker();
+  const branch = () => tick('Everything in nfc.tags');
+  fireEvent.click(tick('nfc.tags.map'));
+  fireEvent.click(tick('nfc.tags.remove'));
+  expect(branch().checked).toBe(true);
+  expect(branch().disabled).toBe(false);
+  search('nfc.tags.read');
+  expect(tree.queryByRole('checkbox', { name: 'nfc.tags.map' })).toBeNull();
+  expect(tree.queryByRole('checkbox', { name: 'nfc.tags.remove' })).toBeNull();
+  expect(branch().checked).toBe(true);
+  expect(branch().disabled).toBe(true);
+  act(() => branch().click());
+  search('');
+  expect(tick('nfc.tags.map').checked).toBe(true);
+  expect(tick('nfc.tags.remove').checked).toBe(true);
+  await review();
+  expect(sent('preview')).toEqual(tagPreview(['buttons.press', 'nfc.tags.map', 'nfc.tags.remove'],
+    [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
 });
 
 it('shows zero held under a future reads-only wildcard over a write-only branch', async () => {

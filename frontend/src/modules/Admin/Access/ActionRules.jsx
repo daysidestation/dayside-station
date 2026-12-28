@@ -86,6 +86,7 @@ export function Outcome({ result, row, catalog }) {
 }
 
 export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, state, detail = false }) {
+  const outline = useContext(RoleOutline);
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
   const category = entry && (ACTIONS.entry[entry.access] ?? (!row && (entry.unchecked ? ACTIONS.self : ACTIONS.missingRule)));
   if (category) return <span className="access-map__rule">{category}</span>;
@@ -93,8 +94,9 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, 
   const { who, evidence, relation, authorityLine, way } = requirements(row);
   const conditionsOnly = roles?.length === 0;
   const names = roles?.map(role => nameOf('role', role.id) || role.id).join(', ');
+  const selected = selection.kind === 'role' && roles?.find(role => role.id === selection.id);
   const selectedRole = selection.kind === 'role' && (roles == null ? ACTIONS.roleUnknown
-    : roles.some(role => role.id === selection.id) ? ACTIONS.inRole : ACTIONS.outside);
+    : selected ? directSource(selected, row.id, outline) ?? ACTIONS.inRole : ACTIONS.outside);
   const result = principal && (entry ? coverage.operation(entry) : coverage.permission(row.id));
   const extra = extras(row, entry, catalog);
   const checks = join([relation, authorityLine, evidence, way]);
@@ -124,15 +126,22 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, 
   </span>;
 }
 
+// The map combines named actions and separate grants under the same source.
+function directSource(role, action, outline) {
+  if (role.how !== 'direct' || role.from || role.pattern) return null;
+  const definition = outline?.definitions?.get(role.id);
+  if (!definition) return outline?.policy ? ACTIONS.sourceUnknown : ACTIONS.directOrGrant;
+  return definition.has(action) ? null : ACTIONS.separateGrant;
+}
+
 function source(role, nameOf, action, outline) {
   const parent = role.from && (nameOf('role', role.from) || role.from);
   const via = parent && ACTIONS.inherited(parent);
   if (role.pattern) return <>{via || ACTIONS.pattern} <code>{role.pattern}</code> {ACTIONS.future}</>;
   if (via || role.how !== 'direct') return via || PERMISSION_PAGE.how[role.how];
-  // The map combines named actions and separate grants under the same source.
-  const definition = outline?.definitions?.get(role.id);
-  if (!definition) return outline?.policy ? ACTIONS.sourceUnknown : ACTIONS.directOrGrant;
-  if (!definition.has(action)) return ACTIONS.separateGrant;
+  const direct = directSource(role, action, outline);
+  if (direct) return direct;
+  const definition = outline.definitions.get(role.id);
   const summary = outline.policy.roles.find(item => item.id === role.id);
   const builtIn = outline.roster?.find(item => item.id === role.id)?.builtIn;
   const sources = roleSources(summary, definition, builtIn);

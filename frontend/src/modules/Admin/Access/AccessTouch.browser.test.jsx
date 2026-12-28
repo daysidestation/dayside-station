@@ -471,6 +471,22 @@ it.each([320, 390])('keeps the folded and expanded Actions map tappable at %i px
 const longName = 'Keeper of the garden and shed';
 const openMap = (at, width, scheme, names) => open(at, width, names, scheme, true);
 
+// Measure the active element and the actual scroll container in the same frame.
+const positionOf = target => target.evaluate(el => {
+  const main = el.closest('.ds-chrome__main');
+  const box = el.getBoundingClientRect();
+  return { x: box.x, y: box.y, width: box.width, height: box.height, scroll: main.scrollTop,
+    offset: box.top - main.getBoundingClientRect().top, focused: document.activeElement === el };
+});
+
+async function expectPosition(target, before) {
+  await target.page().evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const after = await positionOf(target);
+  expect.soft(after.focused).toBe(true);
+  expect.soft(after.scroll).toBeCloseTo(before.scroll);
+  expect.soft(after.offset).toBeCloseTo(before.offset);
+}
+
 it.each([[390, 'dark'], [320, 'light']])('Actions layout keeps the title clear of Warn when opening an action at %i px in %s', async (width, scheme) => {
   const page = await openMap('/actions', width, scheme, [['mentor', 'mentor-for-the-older-ones']]);
   try {
@@ -486,9 +502,10 @@ it.each([[390, 'dark'], [320, 'light']])('Actions layout keeps the title clear o
     await page.waitForFunction(() => document.querySelector('.ds-chrome__main').scrollTop > 0);
     // Playwright walks a partially visible target into view before dispatching a tap.
     await row.scrollIntoViewIfNeeded();
-    const before = await row.boundingBox();
+    const before = await positionOf(row);
     await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
     await page.locator('.access-map__row[aria-expanded=true]').waitFor();
+    await expectPosition(row, before);
     const bounds = await main.evaluate(el => {
       const box = selector => el.querySelector(selector).getBoundingClientRect();
       const warn = box('.access-map__mode[data-mode=warn]');
@@ -506,10 +523,12 @@ it.each([[390, 'dark'], [320, 'light']])('Actions layout keeps the title clear o
     await page.goBack();
     await row.and(page.locator('[aria-expanded=false]')).waitFor();
     expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
+    await expectPosition(row, before);
     await page.goForward();
     await page.locator('.access-map__row[aria-expanded=true]').waitFor();
     expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
     expect(await main.evaluate(el => el.scrollTop)).toBeCloseTo(bounds.scroll);
+    await expectPosition(row, before);
     await page.keyboard.press('/');
     const search = page.getByRole('searchbox', { name: 'Find an action, API or page' });
     expect(await search.evaluate(el => document.activeElement === el)).toBe(true);
@@ -528,6 +547,192 @@ it.each([[390, 'dark'], [320, 'light']])('Actions layout keeps the title clear o
     expect(await first.evaluate(el => el === document.activeElement)).toBe(true);
     expect(await first.evaluate(el => el.getBoundingClientRect().top
       - document.querySelector('.access-map__mode').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390])('Actions keeps the filtered group and its tapped row in place on Back at %i px', async width => {
+  const page = await openMap('/permissions?q=nfc.tags', width, 'dark');
+  try {
+    await page.setViewportSize({ width, height: 540 });
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    await row.scrollIntoViewIfNeeded();
+    const before = await positionOf(row);
+    expect(before.scroll).toBeGreaterThan(0);
+    await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
+    await row.and(page.locator('[aria-expanded=true]')).waitFor();
+    await expectPosition(row, before);
+    await page.goBack();
+    await row.and(page.locator('[aria-expanded=false]')).waitFor();
+    await expectPosition(row, before);
+    expect(await page.getByRole('searchbox', { name: /Find an action/ }).inputValue()).toBe('nfc.tags');
+    expect(await page.locator('.access-map__group[data-focus=services]').getAttribute('aria-expanded')).toBe('true');
+  } finally { await page.close(); }
+}, 60000);
+
+const phones = [[320, 'light'], [320, 'dark'], [390, 'light'], [390, 'dark']];
+
+it.each(phones)('Actions reveals the whole search field after keyboard return at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/permissions?permission=nfc.tags.map', width, scheme);
+  try {
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    await row.waitFor();
+    const returnToSearch = async target => {
+      await target.focus();
+      await page.mouse.move(width / 2, 500);
+      const distance = await search.evaluate(el => {
+        const label = el.labels[0].getBoundingClientRect();
+        const heading = document.querySelector('.access-map__heading').getBoundingClientRect();
+        return label.top - heading.bottom + label.height + 5;
+      });
+      await page.mouse.wheel(0, distance);
+      await page.waitForFunction(() => {
+        const label = document.querySelector('.access-map__search label').getBoundingClientRect();
+        return label.top < document.querySelector('.access-map__heading').getBoundingClientRect().bottom;
+      });
+      await page.keyboard.press('/');
+      expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
+      const bounds = await search.evaluate(el => {
+        const heading = document.querySelector('.access-map__heading').getBoundingClientRect();
+        const label = el.labels[0].getBoundingClientRect();
+        const field = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const main = el.closest('.ds-chrome__main').getBoundingClientRect();
+        return { label: label.top - heading.bottom, border: field.top - heading.bottom,
+          outline: field.top - ring - heading.bottom, below: main.bottom - field.bottom - ring,
+          left: field.left - ring - main.left, right: main.right - field.right - ring,
+          visible: el.matches(':focus-visible'), ring: style.outlineStyle };
+      });
+      expect.soft(bounds.visible).toBe(true);
+      expect.soft(bounds.ring).toBe('solid');
+      for (const edge of ['label', 'border', 'outline', 'below', 'left', 'right']) {
+        expect.soft(bounds[edge], edge).toBeGreaterThanOrEqual(0);
+      }
+    };
+    await returnToSearch(row);
+    await page.getByRole('combobox', { name: 'Looking at' }).selectOption('person:lee');
+    await row.getByText('Depends').waitFor();
+    await returnToSearch(row);
+    await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('apis');
+    await search.fill('nfc/admin');
+    const api = page.locator('.access-map__api a[data-focus="tags~map"]');
+    await api.waitFor();
+    await returnToSearch(api);
+    // Revealing the focused field must still allow a deliberate scroll away.
+    const before = await positionOf(search);
+    await page.mouse.wheel(0, 140);
+    await page.waitForFunction(top => document.querySelector('.ds-chrome__main').scrollTop > top, before.scroll);
+    const after = await positionOf(search);
+    expect(after.scroll).toBeGreaterThan(before.scroll);
+    expect(after.focused).toBe(true);
+    expect(await search.inputValue()).toBe('nfc/admin');
+    expect(await page.getByRole('combobox', { name: 'Looking at' }).inputValue()).toBe('person:lee');
+  } finally { await page.close(); }
+}, 60000);
+
+it.each(phones)('Actions keeps Administrator on one line and wraps a long custom name at %i px in %s', async (width, scheme) => {
+  const custom = 'Wochenendbetreuung'.repeat(6);
+  const page = await open('/permissions?at=services&permission=nfc.tags.map', width, [['Tutor', custom]], scheme, true, true);
+  try {
+    const sources = page.locator('.access-map__sources');
+    const admin = sources.getByRole('link', { name: 'Administrator', exact: true });
+    const role = sources.getByRole('link', { name: custom, exact: true });
+    await admin.waitFor();
+    await role.waitFor();
+    const lines = link => link.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const source = el.closest('dl').getBoundingClientRect();
+      const boxes = [...range.getClientRects()];
+      return { count: boxes.length, inside: boxes.every(box => box.left >= source.left && box.right <= source.right),
+        overflow: el.scrollWidth - el.clientWidth, clear: el.getBoundingClientRect().right <= el.parentElement.nextElementSibling.getBoundingClientRect().left };
+    });
+    expect.soft(await lines(admin)).toEqual({ count: 1, inside: true, overflow: 0, clear: true });
+    const wrapped = await lines(role);
+    expect.soft(wrapped.count).toBeGreaterThan(1);
+    expect.soft(wrapped.inside).toBe(true);
+    expect.soft(wrapped.overflow).toBe(0);
+    expect.soft(wrapped.clear).toBe(true);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390])('Actions explains role counts beside the groups and the table at %i px', async width => {
+  const page = await open('/actions', width, false, 'dark', true, true);
+  try {
+    const groups = page.getByRole('navigation', { name: 'Groups', exact: true });
+    const group = groups.getByRole('button', { name: /^Shared services/ });
+    await group.waitFor();
+    const summary = groups.getByText('Role counts include separate grants.', { exact: true });
+    expect.soft(await summary.count()).toBe(1);
+    expect(await group.innerText()).toContain('Administrator 1 of 3');
+    await page.getByRole('link', { name: 'All roles', exact: true }).tap();
+    const table = page.getByRole('table');
+    await table.waitFor();
+    const note = page.getByText('The Actions column counts what the role definition gives.', { exact: true });
+    expect.soft(await note.count()).toBe(1);
+    const box = await table.evaluate(el => {
+      const main = el.closest('.ds-chrome__main');
+      const text = el.parentElement.querySelector('.access-map__note');
+      return { gap: text && el.getBoundingClientRect().top - text.getBoundingClientRect().bottom,
+        overflow: main.scrollWidth - main.clientWidth };
+    });
+    expect.soft(box.gap).toBeGreaterThanOrEqual(0);
+    expect.soft(box.gap).toBeLessThanOrEqual(24);
+    expect.soft(box.overflow).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 1440])('Actions restores the exact Edit link on keyboard Back for two roles at %i px', async width => {
+  const prefix = 'WeekendHelper'.repeat(8);
+  const names = [prefix + ' Reader', prefix + ' Older reader'];
+  const page = await open('/roles?q=reader', width, [['Reader', names[0]], ['Older reader', names[1]]], 'dark', true, true);
+  try {
+    if (width === 320) await page.setViewportSize({ width, height: 540 });
+    const table = page.getByRole('table');
+    const name = value => table.getByRole('link', { name: value, exact: true });
+    await name(names[0]).waitFor();
+    await name(names[0]).focus();
+    await page.keyboard.press('ArrowDown');
+    expect(await name(names[1]).evaluate(el => document.activeElement === el)).toBe(true);
+    await page.keyboard.press('ArrowUp');
+    expect(await name(names[0]).evaluate(el => document.activeElement === el)).toBe(true);
+    for (const value of names) {
+      const edit = name('Edit ' + value);
+      await page.keyboard.press('Tab');
+      const before = await positionOf(edit);
+      expect(before.focused).toBe(true);
+      await page.keyboard.press('Enter');
+      const field = page.getByRole('textbox', { name: 'Name' });
+      await field.waitFor();
+      expect(await field.inputValue()).toBe(value);
+      await page.goBack();
+      await edit.waitFor();
+      await expectPosition(edit, before);
+      expect(await page.getByRole('searchbox', { name: 'Filter roles' }).inputValue()).toBe('reader');
+      await page.keyboard.press('Shift+Tab');
+      expect.soft(await name(value).evaluate(el => document.activeElement === el)).toBe(true);
+      await page.keyboard.press('ArrowDown');
+    }
+  } finally { await page.close(); }
+}, 60000);
+
+it('Actions fits a read-only built-in role at 320 px', async () => {
+  const page = await open('/role/admin?edit=1', 320, false, 'light', true, true);
+  try {
+    const head = page.locator('.access__head');
+    await head.getByText('Administrator', { exact: true }).waitFor();
+    await page.getByText(/Built in. Nothing is stored/).waitFor();
+    expect(await page.getByRole('textbox', { name: 'Name' }).count()).toBe(0);
+    expect(await head.getByRole('button', { name: 'Edit' }).count()).toBe(0);
+    const layout = await head.evaluate(el => {
+      const main = el.closest('.ds-chrome__main');
+      const fields = [...main.querySelectorAll('.access__head, .access-through__row, .access-through__value, .access__name')];
+      return { overflow: fields.filter(node => node.scrollWidth > node.clientWidth + 1 && node.clientWidth).map(node => node.textContent),
+        scroll: main.scrollWidth - main.clientWidth, width: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(layout).toEqual({ overflow: [], scroll: 0, width: 0 });
   } finally { await page.close(); }
 }, 60000);
 

@@ -162,6 +162,10 @@
     a::after { inset: 0; }
   }
 }
+.access-map .access-map__note:has(+ .access-index--role) {
+  display: block;
+  margin-block: 12px 4px;
+}
 .access-map .access-index.access-index--role {
   table-layout: fixed;
   max-width: 1080px;
@@ -389,12 +393,13 @@
   margin-bottom: 10px;
   > div {
     display: grid;
-    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+    // Give short names room for a whole word and cap longer names at half the row.
+    grid-template-columns: minmax(0, max(32%, min(48%, 8rem))) minmax(0, 1fr);
     gap: 10px;
     align-items: center;
     border-bottom: 1px solid var(--line);
   }
-  a { display: inline-flex; align-items: center; min-width: 44px; font-weight: 600; }
+  a { display: inline-flex; align-items: center; min-width: 44px; max-width: 100%; font-weight: 600; }
   dd { color: var(--ds-text-mid); padding-block: 4px; }
 }
 .access-map__needed a, .access-map__pages, .access-map__entry > a {
