@@ -8,6 +8,7 @@ enum PianoChecks {
     @MainActor static func run() async throws {
         checkTakes()
         try checkStore()
+        try checkJob()
         try await checkRecorder()
         try await checkRenderer()
     }
@@ -158,5 +159,29 @@ enum PianoChecks {
         precondition(left(working) == 0, "The next start makes what is missing")
         let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
         precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
+    }
+
+    /// With a stand-in for launchctl, in a folder of its own.
+    @MainActor static func checkJob() throws {
+        let place = scratch()
+        defer { try? FileManager.default.removeItem(at: place) }
+        var asked: [String] = [], busy = 1
+        let job = RecorderJob(bundleID: "test.app", program: URL(filePath: "/Apps/Test"), agents: place) { arguments in
+            asked.append(arguments[0])
+            if arguments[0] == "bootstrap", busy > 0 { busy -= 1; return 5 }
+            return 0
+        }
+        precondition(job.folder == nil)
+        try job.turnOn(URL(filePath: "/Music/Sessions"))
+        precondition(job.folder?.path == "/Music/Sessions" && asked == ["bootout", "bootstrap", "bootstrap"], "One that is still ending is waited for")
+        try job.turnOff()
+        try job.turnOff()
+        precondition(job.folder == nil && asked.last == "bootout")
+        var status = Recorder.Status()
+        status.state = .listening
+        status.input = "Piano"
+        status.written = day
+        precondition(PianoRecording.line(status, now: day.addingTimeInterval(10)) == "Listening to Piano")
+        precondition(PianoRecording.line(status, now: day.addingTimeInterval(21)) == "The recorder is not running.")
     }
 }
