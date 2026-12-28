@@ -109,6 +109,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/household/agenda/browser/launch-services.mjs': null,
   '__app_modules/games/party-games/browser/admin-console.mjs': null,
   '__app_modules/games/party-games/browser/host.mjs': null,
+  '__app_modules/games/party-games/browser/hosting.mjs': null,
   '__app_modules/games/party-games/browser/verifier.mjs': null,
   '__app_modules/games/party-games/browser/presenter-card-battle.mjs': null,
   '__app_modules/games/party-games/browser/activity.mjs': null,

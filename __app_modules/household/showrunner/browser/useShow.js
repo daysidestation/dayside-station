@@ -35,10 +35,10 @@ const nowOf = (live, sceneId, triggerId) => Object.values(live?.rooms ?? {})
  * the game remote, where presses wait their turn. Retry reuses the tap id only
  * when the server never answered.
  */
-export function useShow() {
+export function useShow({ browsing = false, tab = 'shows' } = {}) {
   const [live, setLive] = useState(null);
   const [list, setList] = useState(null);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(browsing);
   const [access, setAccess] = useState(null); // null | 'sign-in' | 'not-allowed'
   const [offline, setOffline] = useState(false);
   const [opening, setOpening] = useState(null);
@@ -48,7 +48,7 @@ export function useShow() {
   const tapsRef = useRef({});
   const liveRef = useRef(null);
   const offlineRef = useRef(false);
-  const choosingRef = useRef(false);
+  const choosingRef = useRef(browsing);
   const openingRef = useRef(false);
   const read = useRef(null);
   const readAgain = useRef(false);
@@ -125,6 +125,7 @@ export function useShow() {
   }, [applyLive, markOffline, refuse, writeTaps]);
 
   const refresh = useCallback(async ({ force = false } = {}) => {
+    if (tab === 'games') return;
     if (read.current) {
       // One read at a time; a change seen meanwhile is read right after.
       if (!force) { readAgain.current = true; return; }
@@ -141,7 +142,7 @@ export function useShow() {
       // A tap answered while this read was under way: its state is newer.
       if (applied.current === appliedBefore) applyLive(next);
       else readAgain.current = true;
-      if (!liveRef.current?.show || choosingRef.current) {
+      if (tab === 'shows' && (!liveRef.current?.show || choosingRef.current)) {
         const shows = await DaysideAPI(base, {}, 'GET', options);
         if (read.current !== controller) return;
         setList(shows);
@@ -158,12 +159,13 @@ export function useShow() {
         if (readAgain.current) { readAgain.current = false; void refresh(); }
       }
     }
-  }, [applyLive, markOffline, openShow, refuse]);
+  }, [applyLive, markOffline, openShow, refuse, tab]);
 
   useEffect(() => {
+    if (tab === 'games') return;
     const stop = whileDocumentVisible(() => {
       void refresh({ force: true });
-      const timer = setInterval(refresh, POLL_MS);
+      const timer = setInterval(() => { if (!access) void refresh(); }, POLL_MS);
       return () => clearInterval(timer);
     });
     return () => {
@@ -172,6 +174,12 @@ export function useShow() {
       read.current = null;
       pending?.abort();
     };
+  }, [refresh, tab, access]);
+
+  useEffect(() => {
+    const resume = () => void refresh({ force: true });
+    window.addEventListener('online', resume);
+    return () => window.removeEventListener('online', resume);
   }, [refresh]);
 
   useWebSocketSubscription('showrunner', () => { void refresh(); }, [refresh]);
@@ -284,8 +292,8 @@ export function useShow() {
     choosingRef.current = value;
     setChoosing(value);
     setOpenError(null);
-    if (value) void refresh({ force: true });
-  }, [refresh]);
+    if (value && tab === 'shows') void refresh({ force: true });
+  }, [refresh, tab]);
 
   const signedIn = useCallback(() => { setAccess(null); void refresh({ force: true }); }, [refresh]);
 
