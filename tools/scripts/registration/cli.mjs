@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { PUBLIC_OWNER_ENTRIES } from '../owner-entry-policy.mjs';
 import { discover } from './read.mjs';
 import { resolve } from './resolve.mjs';
-import { emit } from './emit.mjs';
+import { emit, fitnessFacade } from './emit.mjs';
 import { publish } from './write.mjs';
 
 const cli = fileURLToPath(import.meta.url);
@@ -45,7 +45,13 @@ function entryExports(root, records) {
           continue;
         }
         const target = posix.join(posix.dirname(path), entry.file);
-        if (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target)) continue;
+        if (target === fitnessFacade) {
+          const localLaunch = entry === app.launch?.entry && !app.launch.appContainer &&
+            app.launch.modes.length === 1 && app.launch.modes[0] === 'fitness';
+          if (manifest.owner !== 'fitness' || !app.id.startsWith('fitness:') ||
+              (!localLaunch && entry !== app.widget?.entry))
+            throw new Error(path + ' unapproved entry for Fitness facade');
+        } else if (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target)) continue;
         if (allowed.has(target)) continue;
         const file = join(root, target);
         if (realpathSync(file) !== file) throw new Error(path + ' unexpected entry symlink ' + target);

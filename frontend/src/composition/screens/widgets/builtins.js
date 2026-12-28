@@ -10,7 +10,7 @@ import OwnedPiano from './OwnedPiano.jsx';
 import MenuWidget from './MenuWidget.jsx';
 import ScreenIdentity from './ScreenIdentity.jsx';
 import ArtMode from './ArtMode.jsx';
-import WeeklyReview from "../../../../../__app_modules/personal/weekly-review/browser/widget.mjs";
+import { installWidgets } from '../../generated/widgets.mjs';
 import CameraOverlay from "../../../../../__app_modules/household/camera/browser/overlay.mjs";
 import PartyGamesApp from "../../../../../__app_modules/games/party-games/browser/widget.mjs";
 import SchoolApp from "../../../../../__app_modules/learning/school/browser/kiosk.mjs";
@@ -30,7 +30,7 @@ export function registerBuiltinWidgets() {
   registry.register('piano', OwnedPiano);
   registry.register('menu', MenuWidget);
   registry.register('art', ArtMode);
-  registry.register('weekly-review', WeeklyReview);
+  installWidgets(registry, 'builtin');
   registry.register('camera', CameraOverlay);
   registry.register('party-games', PartyGamesApp);
   // Mounted as a whole screen, not a panel among others: the Portal IS the

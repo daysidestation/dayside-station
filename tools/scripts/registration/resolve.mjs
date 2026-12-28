@@ -104,7 +104,7 @@ function deriveCoverage(experiences, features, fields) {
 
 export function resolve(records, {reserved, exports: allowed}) {
   const owners = new Map(), featureIds = new Map(), fields = new Map();
-  const launches = new Map(), widgets = new Map(), homes = new Map();
+  const launches = new Map(), fitnessAliases = new Map(), widgets = new Map(), homes = new Map();
   const features = new Map(), experiences = [];
   const routes = reserved.map((route, i) => ({route, field:'reserved[' + i + ']'}));
   for (const {path, manifest} of records) claim(owners, manifest.owner, path + ' owner');
@@ -131,7 +131,11 @@ export function resolve(records, {reserved, exports: allowed}) {
         routes.push({route, field: field + '.routes[' + j + ']'});
       if (app.launch) {
         claim(launches, app.launch.key, field + '.launch.key');
-        for (const alias of app.launch.aliases ?? []) claim(launches, alias, field + '.launch.aliases');
+        // Bare Fitness aliases like bank are local to its module bridge.
+        const local = !app.launch.appContainer && app.launch.modes.length === 1 && app.launch.modes[0] === 'fitness';
+        const aliases = local ? fitnessAliases : launches;
+        if (local) claim(aliases, app.launch.key, field + '.launch.key');
+        for (const alias of app.launch.aliases ?? []) claim(aliases, alias, field + '.launch.aliases');
         for (const mode of app.launch.modes)
           if (!modes.has(mode)) throw new Error(field + '.launch.modes ' + mode);
       }

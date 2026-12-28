@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile, link, realpath } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { backend, browser, inventory, portable, warning } from './emit.mjs';
+import { backend, browser, fitnessOutput, inventory, portable, warning } from './emit.mjs';
 
 async function existing(root, path) {
-  if (![backend, browser, portable].includes(posix.dirname(path)) ||
+  if ((path !== fitnessOutput && ![backend, browser, portable].includes(posix.dirname(path))) ||
       !/^[\w.-]+\.(mjs|jsx|json)$/.test(posix.basename(path)) || posix.normalize(path) !== path)
     throw new Error('Invalid registration artifact ' + path);
   let file = root;

@@ -61,8 +61,6 @@ const NotesApp = React.lazy(loadNotesApp);
 const StudyApp = React.lazy(loadStudyApp);
 const loadShowrunnerApp = () => import("../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
 const ShowrunnerApp = React.lazy(loadShowrunnerApp);
-const loadFitnessApp = () => import("../../__app_modules/wellness/fitness/browser/kiosk.mjs");
-const FitnessApp = React.lazy(loadFitnessApp);
 const loadFeedApp = () => import("../../__app_modules/media/feed/browser/kiosk.mjs");
 const FeedApp = React.lazy(loadFeedApp);
 // One web game, full screen, outside Fitness (phones, TVs, browsers).
@@ -104,7 +102,7 @@ const ScreenRenderer = React.lazy(() => loadScreenRenderer().then(module => ({ d
 // answered and <Routes> first renders: the two then load side by side.
 // React.lazy's later import() of the same module reuses this download.
 const ROUTE_CHUNKS = [
-  [/^\/health(\/|$)/, loadHealthApp], [/^\/fitness(\/|$)/, loadFitnessApp], [/^\/piano(\/|$)/, loadPianoApp],
+  [/^\/health(\/|$)/, loadHealthApp], [/^\/piano(\/|$)/, loadPianoApp],
   [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
@@ -306,7 +304,6 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/tv/*" element={<TVRedirect />} />
         <Route path="/tv" element={<TVRedirect />} />
         <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />
-        <Route path="/fitness/*" element={<FitnessApp />} />
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}
         <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><RouteActivity appId="games"><GamePage /></RouteActivity></PhoneServiceAuth>} />

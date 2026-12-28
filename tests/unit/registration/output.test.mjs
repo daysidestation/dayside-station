@@ -106,3 +106,26 @@ it('restores prior bytes if a later replacement fails', async () => {
   await expect(publish(root,emit({experiences:[],features:[]}),{check:false})).rejects.toThrow(/swap error/);
   await publish(root,original,{check:true});
 });
+
+it('keeps the Fitness facade local and retires its generated bindings with its owner', async () => {
+  const owner = join(root, '__app_modules/wellness/fitness');
+  mkdirSync(join(owner, 'browser'), {recursive:true});
+  writeFileSync(join(owner, 'browser/index.js'), "export const Game = {};");
+  const launch = {...fixture().experiences[2].launch, entry:{file:'./browser/index.js', exported:'Game'},
+    key:'fitness:game', modes:['fitness'], aliases:['demo-item'], appContainer:false};
+  const app = {id:'fitness:game', label:'Game', feature:null, launch};
+  const save = () => writeFileSync(join(owner, 'manifest.mjs'),
+    'export default ' + JSON.stringify({owner:'fitness', experiences:[app], features:[]}));
+  save();
+  await main(root, {check:false});
+  const local = join(owner, 'browser/generated/fitness.mjs');
+  expect(readFileSync(local, 'utf8')).toContain('fitness:game');
+  for (const file of ['launches', 'widgets', 'widgetGroups', 'loaders', 'directory'])
+    expect(readFileSync(join(root, 'frontend/src/composition/generated/' + file + '.mjs'), 'utf8')).not.toContain('fitness');
+  launch.appContainer = true;
+  save();
+  await expect(main(root, {check:false})).rejects.toThrow(/unapproved entry/);
+  rmSync(join(owner, 'manifest.mjs'));
+  await main(root, {check:false});
+  expect(existsSync(local)).toBe(false);
+});

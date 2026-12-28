@@ -6,6 +6,7 @@ import AuthGate from '../../modules/Auth/AuthGate.jsx';
 import PhoneServiceAuth from '../../modules/Auth/PhoneServiceAuth.jsx';
 
 const ConnectApp = React.lazy(() => import("../../../../__app_modules/household/homeline/browser/kiosk.mjs"));
+const FitnessApp = React.lazy(() => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs"));
 
 export function registeredRoutes({}) {
   return <>
@@ -18,5 +19,6 @@ export function registeredRoutes({}) {
 
 export function registeredStationRoutes({}) {
   return <>
+    <Route path="/fitness/*" element={<FitnessApp />} />
   </>;
 }

@@ -38,9 +38,6 @@ const legacy = [
     api: ['piano', 'piano-games'], pages: ['/piano'], admin: ['/admin/content/sheet-music'],
     jobs: ['piano-mp3', 'piano-png', 'piano-lesson-expectations', 'jamcorder'], services: ['piano', 'piano-games'], usedBy: ['Chess'],
   }),
-  feature(2, 'fitness', 'Fitness', 'Health', 'Workouts, heart rate zones and garage games', {
-    api: ['fitness'], pages: ['/fitness'], admin: ['/admin/apps/fitness'], services: ['fitness'], usedBy: ['Workout history in Health'],
-  }),
   feature(3, 'health', 'Health', 'Health', 'Food log, weight, budget and daily health', {
     api: ['health', 'health-dashboard'], pages: ['/health'], services: ['health', 'nutrition'],
     jobs: ['health', 'health:template-curation', 'health:catalog-audit', 'coaching:morning-brief', 'coaching:weekly-digest',
@@ -66,9 +63,6 @@ const legacy = [
   feature(9, 'gratitude', 'Gratitude & Hope', 'Personal', 'Family gratitude and hope lists', {
     api: ['gratitude'], screenApps: ['gratitude'], admin: ['/admin/apps/gratitude'], services: ['gratitude'],
     usedBy: ['Family Selector', 'Agenda'],
-  }),
-  feature(10, 'weekly-review', 'Weekly Review', 'Personal', 'The family week in photos and recordings', {
-    api: ['weekly-review'], screenApps: ['weekly-review'],
   }),
   feature(11, 'calendar', 'Calendar', 'Personal', 'Family calendar and reminders', {
     api: ['calendar'], jobs: ['gcal', 'calendar-reminders'], services: ['calendar'],

@@ -26,7 +26,6 @@ export const APP_REGISTRY = mergeLaunches({
   'family-selector': { label: 'Family Selector',  icon: familySelectorIcon, param: { name: 'winner', options: 'household' }, component: () => import('../../../__capabilities/household-identity/browser/public.mjs') },
   'glympse':         { label: 'Glympse',          icon: glympseIcon,        param: { name: 'id' }, component: () => import('../modules/AppContainer/Apps/Glympse/Glympse.jsx') },
   'websocket':       { label: 'WebSocket',        icon: websocketIcon,      param: { name: 'topic' }, component: () => import('../modules/AppContainer/Apps/WebSocket/WebSocket.jsx') },
-  'weekly-review':   { label: 'Weekly Review',    icon: null,               param: null, component: () => import("../../../__app_modules/personal/weekly-review/browser/widget.mjs") },
   lesson: { participantLaunch:LESSON_PARTICIPANT_KEY, label:'Lesson', icon:null, param:{name:'lessonPath'}, component:()=>import('../composition/participants/LessonApp.jsx') },
   'party-games':      { participantLaunch:{consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,outputSchema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
   'school':          { label: 'School',           icon: null,               param: null, component: () => import("../../../__app_modules/learning/school/browser/kiosk.mjs") },

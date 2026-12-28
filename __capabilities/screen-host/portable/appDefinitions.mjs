@@ -16,7 +16,6 @@ const legacy = {
   'family-selector': { order: 7, label: 'Family Selector', param: { name: 'winner', options: 'household' } },
   glympse: { order: 8, label: 'Glympse', param: { name: 'id' } },
   websocket: { order: 9, label: 'WebSocket', param: { name: 'topic' } },
-  'weekly-review': { order: 10, label: 'Weekly Review', param: null },
   'party-games': { order: 11, label: 'Party Games', param: { name: 'definitionId' } },
   lesson: { order: 12, label: 'Lesson', param: { name: 'lessonPath' } },
   school: { order: 13, label: 'School', param: null },

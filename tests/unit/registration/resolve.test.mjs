@@ -85,3 +85,14 @@ it('allows shared presentation entries and vetted icons without mutating the sou
   expect(resolved.widget.entry).toEqual(resolved.launch.entry);
   expect(item.widget.entry.file).toBe('./DemoLaunch.jsx');
 });
+
+it('scopes legacy aliases to Fitness alongside a public launch with the same name', () => {
+  const manifest = fixture();
+  const launch = {...manifest.experiences[2].launch, key:'fitness:demo', aliases:['demo-item'],
+    appContainer:false, modes:['fitness']};
+  manifest.experiences.push({id:'fitness:demo', label:'Demo', feature:'demo', launch});
+  expect(run(manifest).features[0].screenApps).toEqual(['demo-item']);
+  manifest.experiences.push({id:'fitness:other', label:'Other', feature:'demo',
+    launch:{...launch, key:'fitness:other'}});
+  expect(() => run(manifest)).toThrow(/aliases.*conflicts/);
+});

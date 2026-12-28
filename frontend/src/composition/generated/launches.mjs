@@ -3,4 +3,5 @@ import { "videocallIcon" as Icon0 } from "../../../../__app_modules/household/ho
 export const launches = {
   "videocall": { label: "Video Call", icon: Icon0, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/tv.mjs") },
   "screen-view": { label: "Shared Screen", icon: null, param: {"name":"device"}, component: () => import("../../../../__app_modules/household/homeline/browser/screen-view.mjs") },
+  "weekly-review": { label: "Weekly Review", icon: null, param: null, component: () => import("../../../../__app_modules/personal/weekly-review/browser/widget.mjs") },
 };
