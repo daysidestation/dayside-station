@@ -663,7 +663,7 @@ summary, policy and selected role or caller.
 | Page | What is edited |
 |---|---|
 | Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | Edit a custom role’s name, parent roles, patterns and content limits. Retire it when nobody holds it and no role inherits from it. Built-in roles have no editor. Open the group under People to remove its assignment (`revoke`). |
+| Role | Edit a custom role’s name, parent roles, patterns and content limits. Retire it when nobody holds it and no role inherits from it. Built-in definitions are read-only. If a group holds a built-in role and you can change the policy, open the role in **Actions**, choose **Edit** and select **Remove** beside the group under **Made of**. Review the assignment removal (`revoke`) before publishing. |
 | Group | Create a group or change its membership with `saveGroup`. Assign or remove a role in a separate policy revision. |
 | Shared screen | Its areas, through the [pairing routes](shared-screens.md#pair-a-screen-with-a-code), not the policy. |
 | New role | The id is made from the name and never collides with an existing role. |

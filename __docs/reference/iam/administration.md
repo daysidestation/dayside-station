@@ -31,6 +31,8 @@ In **Actions**, choose **All** and search by name, ID or address. Open an action
 
 Choose **Pages** for browser entries. Under **APIs**, search by full path or operation ID. Open the exact method and variant. For example, `nfc.household~map` lists `nfc.household.map` under **Main permission** and `nfc.household.read` under **Also needs**. Admin entry and a valid session are also required.
 
+**Roles that give it** describes the main permission alone. To check the exact variant, expand **Who has it, warnings and changes** and inspect the callers under **Who can use it**. A person denied `nfc.household.read` is absent from the map list even if their role gives `nfc.household.map`. The list reflects the saved policy. The request still needs its own checks.
+
 To inspect a request safely, search for `nfc.household~read` and choose **POST read** at `/api/v1/admin/household/nfc`. With scoped sign-in and the reviewed NFC contract installed, an eligible viewer can follow **Open this request in the API Explorer** to `/admin/developer/api-explorer?operation=nfc.household~read`. Check the selected **read** variant and the JSON body. Opening the link sends no NFC request. Browser **Back** returns to the same entry and search.
 
 ### Reviewing a change
