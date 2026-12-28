@@ -1514,6 +1514,45 @@ it('Actions fits a read-only built-in role at 320 px', async () => {
   } finally { await page.close(); }
 }, 60000);
 
+it('Actions layout keeps the role filter beside its controls with many services at 900 px', async () => {
+  const page = await open('/role/tutor', 900, false, 'wideRoleTree', true);
+  try {
+    for (const picker of [false, true]) {
+      if (picker) await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const tree = page.locator(picker ? '.access-tree--pick' : '.access-tree--given');
+      const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
+      await filter.waitFor();
+      const expand = tree.getByRole('button', { name: 'Expand all' });
+      const collapse = tree.getByRole('button', { name: 'Collapse all' });
+      const room = await tree.evaluate(el => {
+        const main = el.closest('.ds-chrome__main');
+        const list = el.querySelector(':scope > ul');
+        return { width: el.clientWidth, main: main.scrollWidth - main.clientWidth,
+          tree: el.scrollWidth - el.clientWidth, list: list.scrollWidth - list.clientWidth };
+      });
+      expect(room.width).toBeGreaterThan(540);
+      expect(room.width).toBeLessThanOrEqual(760);
+      expect.soft(room.main).toBeLessThanOrEqual(0);
+      expect.soft(room.tree).toBeLessThanOrEqual(0);
+      expect.soft(room.list).toBeLessThanOrEqual(0);
+      const search = await filter.boundingBox();
+      expect.soft(search.width).toBeGreaterThanOrEqual(200);
+      for (const button of [expand, collapse]) {
+        const box = await button.boundingBox();
+        expect.soft(search.x + search.width).toBeLessThan(box.x);
+        expect.soft(Math.abs(search.y - box.y)).toBeLessThan(2);
+      }
+      await expand.click();
+      const action = tree.getByRole('link', { name: 'notifications.read', exact: true });
+      await action.waitFor();
+      if (picker) expect(await tree.getByRole('checkbox', { name: 'notifications.read' }).isChecked()).toBe(true);
+      await collapse.click();
+      await filter.fill('notifications');
+      expect(await tree.getByRole('link').allTextContents()).toEqual(['notifications.read']);
+    }
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([1440, 320])('Actions layout aligns the role tree filter and keeps parent links tappable at %i px', async width => {
   const page = await open('/role/tutor', width, false, 'roleTree', true);
   try {

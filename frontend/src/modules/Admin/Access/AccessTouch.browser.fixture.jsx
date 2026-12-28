@@ -22,15 +22,22 @@ const catalog = window.mapFrame && window.fullCatalog;
 const actions = !catalog && (address.startsWith(ACTIONS_PATH) || (window.mapFrame && isActionsPath(address.split('?')[0]))) ? actionFixture() : null;
 
 function longRoleTree({ model, tree, policy }) {
+  const services = window.wideRoleTree && [
+    'calendar', 'contacts', 'documents', 'downloads', 'household', 'inventory', 'messages', 'notifications',
+    'playlists', 'recordings', 'reminders', 'schedules', 'subscriptions', 'transcripts', 'weather',
+  ];
   const rows = Array.from({ length: 15 }, (_, i) => ({
-    id: 'tags.queue.' + i, label: 'Queue ' + i, serviceId: 'tags', group: 'services', scope: 'household', roles: [], extra: 0,
+    id: services ? services[i] + '.read' : 'tags.queue.' + i, label: 'Queue ' + i,
+    serviceId: services ? services[i] : 'tags', group: 'services', scope: 'household', roles: [], extra: 0,
   }));
   tree.permissions.push(...rows);
   tree.groups.find(group => group.id === 'services').permissions += rows.length;
   model.counts.permissions += rows.length;
   const direct = rows.map(row => row.id);
   const inherited = [{ action: 'nfc.tags.map', path: ['tutor', 'older-reader', 'reader'] }];
-  Object.assign(policy.roles.find(role => role.id === 'tutor'), { direct, inherited, parents: ['older-reader'] });
+  const tutor = policy.roles.find(role => role.id === 'tutor');
+  Object.assign(tutor, { direct, inherited, parents: ['older-reader'] });
+  if (services) Object.assign(tutor.definition, { direct, parents: tutor.parents });
   return { direct, inherited: [{ id: 'nfc.tags.map', from: 'reader' }], parents: ['older-reader'], patterns: [], selected: [] };
 }
 
@@ -38,7 +45,7 @@ function framedActions() {
   const { entries, model, tree, read } = actions;
   const policy = policyNow();
   policy.revision = model.policyRevision;
-  const detail = window.roleTree && longRoleTree({ model, tree, policy });
+  const detail = (window.roleTree || window.wideRoleTree) && longRoleTree({ model, tree, policy });
   policy.roleActions.push(...tree.permissions.map(row => row.id));
   if (window.roleLayout) {
     // The full roster supplies the names for both the built-in and custom links.
