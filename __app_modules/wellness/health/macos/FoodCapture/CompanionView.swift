@@ -463,6 +463,18 @@ struct CompanionView: View {
                                       recordAgain: model.canReplaceIntakeRecording ? {
                                           Task { await model.startIntakeRecording(replacing: true) }
                                       } : nil)
+            } else if model.sending || model.hasPendingCapture {
+                // On its way, or waiting for Retry: it is read, not edited, so it does not look like a field.
+                // The same height, so nothing moves.
+                ScrollView {
+                    Text(model.captureText)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 5).padding(.horizontal, 10)
+                }
+                .frame(height: 142)
+                .accessibilityLabel(kind == .dated ? "Intake being sent" : "Entry being sent")
             } else {
                 TextEditor(text: $model.captureText)
                     .font(.body)
@@ -486,7 +498,6 @@ struct CompanionView: View {
                         }
                     }
                     .focused($captureFocused)
-                    .disabled(model.sending || model.hasPendingCapture)
                     .accessibilityLabel(kind == .dated ? "Intake description" : TextEntry.title)
             }
             if !model.recordingIntake && !model.holdingIntakeKey {
