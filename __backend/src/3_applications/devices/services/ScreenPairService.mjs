@@ -83,6 +83,8 @@ export class ScreenPairService {
       Object.assign(pair, { state, since: now, refused: null });
       this.#tell(pair);
     }
+    // What the TV could not take has gone from the monitor, so there is nothing left to wait for.
+    if (pair.refused && this.#open(pair[pair.lead])?.currentItem.contentId !== pair.refusedContent) pair.refused = null;
     const monitor = officeLearn(activitiesOf(pair.monitor));
     const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
       open: monitor.active });
@@ -100,7 +102,7 @@ export class ScreenPairService {
     const open = from && !learn ? this.#open(from) : null;
     const moveId = open ? uuid() : null;
     const move = { moveId, moveFrom: from, moveFromName: nameOf(from), moveTo: to, moveToName: nameOf(to) };
-    const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
+    const tell = (action, screen = from) => sessions.transport(screen, { action, commandId: uuid(), move });
     if (open && open.state !== 'paused') await tell('pause').catch(() => {});
     this.#select(pair, lead, moveId);
     if (!open) return;
@@ -114,8 +116,14 @@ export class ScreenPairService {
       return;
     }
     logger?.warn?.('screen-pair.move_failed', { moveId, from, to, error: taken?.error ?? null });
-    // A lit monitor keeps it, paused and in sight. A TV that is off cannot, so the monitor stays in charge.
-    if (lead === 'tv') { pair.refused = lead; this.#select(pair, was, moveId); }
+    // A lit monitor keeps it, in charge and going on as before. A TV that is off cannot, so there the monitor stays in charge.
+    if (lead !== 'tv') return;
+    Object.assign(pair, { refused: lead, refusedContent: open.currentItem.contentId });
+    this.#select(pair, was, moveId);
+    if (open.state === 'paused') return;
+    // No answer is not a no: the TV may still start it, and then it would play twice.
+    await tell('stop', to).catch(() => {});
+    await tell('play').catch(() => {});
   }
 
   #select(pair, lead, moveId) {

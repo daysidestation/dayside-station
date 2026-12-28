@@ -430,6 +430,34 @@ describe('Player session port', () => {
     expect(latestSinglePlayerProps.seekToIntentSeconds ?? 0).not.toBe(85);
   });
 
+  // A hymn that is playing on one screen of a room goes on on the other.
+  it.each([
+    ['singalong', true], ['singalong', false], ['readalong', true], ['readalong', false],
+  ])('adopts a %s where it was (playing: %s)', async (format, autoplay) => {
+    const ref = createRef();
+    render(<Player ref={ref} play={[]} />);
+    await waitFor(() => expect(ref.current).toBeTruthy());
+    const adopted = { ...adoptionSnapshot({
+      items: [{ queueItemId: 'text-a', contentId: 'text:1', title: 'One', format, priority: 'queue' }],
+      executionOrder: ['text-a'],
+    }), position: 42 };
+    expect(ref.current.adoptSessionSnapshot(adopted, { autoplay })).toEqual({ ok: true });
+    await waitFor(() => expect(latestSinglePlayerProps?.contentId).toBe('text:1'));
+    expect(latestSinglePlayerProps.seekToIntentSeconds).toBe(42);
+    expect(Boolean(ref.current.getQueueSnapshot().items[0].loadPaused)).toBe(!autoplay);
+  });
+
+  it('refuses a text to a handoff, which waits for a proof it cannot give', async () => {
+    const ref = createRef();
+    render(<Player ref={ref} play={[]} />);
+    await waitFor(() => expect(ref.current).toBeTruthy());
+    const adopted = adoptionSnapshot({
+      items: [{ queueItemId: 'text-a', contentId: 'text:1', title: 'One', format: 'singalong', priority: 'queue' }],
+      executionOrder: ['text-a'],
+    });
+    expect(ref.current.adoptSessionSnapshot(adopted, { requireObserver: true })).toEqual({ ok: false, code: 'UNSUPPORTED_RENDERER_FORMAT' });
+  });
+
   it('preserves explicit execution order when a later visit retains upNext priority', async () => {
     const ref = createRef();
     render(<Player ref={ref} play={[]} />);
