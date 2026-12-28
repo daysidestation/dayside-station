@@ -358,3 +358,13 @@ it('describes the eligible caller and proof even when a household action has no 
   fireEvent.click(row('Map a tag'));
   expect(screen.getByText('The policy must also give access.')).toBeTruthy();
 });
+
+it.each([
+  ['role:owner', 'In this role', 'Owner 1 of 1'],
+  ['person:lee', 'Covered by the policy', 'Covered 1'],
+])('includes the matching page in the group tally when searching All as %s', async (who, outcome, total) => {
+  await open({ who, q: 'tags.page', ...(who === 'person:lee' && { targetType: 'device', targetId: 'a' }) });
+  await waitFor(() => expect(row('Tags').textContent).toContain(outcome));
+  expect(row('Shared services').textContent).toContain('1 of 1');
+  expect(screen.getByText(total)).toBeTruthy();
+});

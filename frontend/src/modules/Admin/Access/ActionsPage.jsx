@@ -233,13 +233,15 @@ function Controls({ map, change, switchTo, wide, count }) {
   </div>;
 }
 
+const isDefaultList = state => state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show;
+
 function outlineOf(map) {
   const { catalog, state } = map;
   const filtered = selectActionRows(catalog, state);
   const rows = [...filtered.actions, ...filtered.pages, ...filtered.operations];
   const groups = catalog.groups.map(group => ({ ...group, label: group.label ?? capital(group.id), rows: rows.filter(row => row.group === group.id) }))
     .filter(group => group.rows.length);
-  if (state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show) {
+  if (isDefaultList(state)) {
     groups.unshift({ ...pages, rows: catalog.operations.filter(row => row.channel === 'spa') });
   }
   return groups;
@@ -249,8 +251,8 @@ function figures(group, map) {
   const { catalog, selection, coverage } = map;
   const principal = principals.includes(selection.kind);
   const rules = item => item.channel ? (item.access === 'protected' ? catalog.byPermission.get(item.action) : null) : item;
-  const actions = group.rows.filter(item => !item.channel);
-  const rows = map.state.mode === 'all' ? actions : group.rows.filter(rules);
+  const defaultList = isDefaultList(map.state);
+  const rows = defaultList ? group.rows.filter(item => !item.channel) : group.rows.filter(rules);
   const counts = summarizeGroup(rows, {
     rolesOf: item => rules(item).roles,
     statusOf: item => (item.channel ? coverage.operation(item) : coverage.permission(item.id)).status,
@@ -266,9 +268,8 @@ function figures(group, map) {
   const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
   const count = principal ? (unknown ? ACTIONS.statuses.unknown : TREE.some(covered, total))
     : selection.kind === 'role' ? (roles ? TREE.some(role?.count ?? 0, total) : ACTIONS.statuses.unknown) : group.rows.length;
-  const defaultList = map.state.mode === 'all' && !map.state.q && !map.state.scope && !map.state.show && !map.state.extra && !map.state.at;
   if (defaultList && group.id !== pages.id && !principal && selection.kind !== 'role') {
-    return { summary, count: actions.length || ACTIONS.otherApis(group.rows.length) };
+    return { summary, count: rows.length || ACTIONS.otherApis(group.rows.length) };
   }
   return { summary: group.id === pages.id ? [] : summary, count: group.id === pages.id ? group.rows.length : count };
 }
@@ -370,7 +371,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     role: id => mapTo({ ...state, ...noTarget, who: 'role:' + id, edit: false, give: '' }),
     pages: id => mapTo({ ...state, ...noFilters, group: '', mode: 'pages', scope: id }),
   };
-  const count = state.mode === 'all' && !state.q && !state.at && !state.scope && !state.extra && !state.show
+  const count = isDefaultList(state)
     ? ACTIONS.count(catalog?.permissions.length ?? 0, groups.length - 1)
     : ACTIONS.results(groups.reduce((sum, group) => sum + group.rows.length, 0));
   return <div className="access access-map" ref={root}>
