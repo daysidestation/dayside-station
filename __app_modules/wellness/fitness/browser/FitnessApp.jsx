@@ -29,7 +29,8 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
-import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { StationApp } from "../../../../__capabilities/screen-host/browser/station.mjs";
+import { getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
 import { fitnessMixLegacyImport } from "./audio/fitnessLegacyImport.js";
@@ -1724,14 +1725,13 @@ const FitnessApp = () => {
       {/* The screen's sound mix (Master + Video, Music, Background, Effects, Games),
           held by the server for this device. The toast sits top-left: clear of the
           sidebar's rider cards and the video's centre. */}
-      <MixProvider
-        deviceId={FLEET_DEVICE_ID || null}
-        app="fitness"
-        declaration={mixDeclaration}
-        legacyImport={fitnessMixLegacyImport}
-        defaults={FITNESS_MIX_DEFAULTS}
-        toast={FITNESS_MIX_TOAST}
-      >
+      <StationApp config={{
+        kind: 'fitness', deviceId: FLEET_DEVICE_ID || null, input: null,
+        deviceMix: {
+          app: 'fitness', declaration: mixDeclaration, legacyImport: fitnessMixLegacyImport,
+          defaults: FITNESS_MIX_DEFAULTS, toast: FITNESS_MIX_TOAST,
+        },
+      }}>
       <ScreenMoveProgress />
       <>
         <FitnessProvider
@@ -1994,7 +1994,7 @@ const FitnessApp = () => {
           </IdentityProvider>
       </FitnessProvider>
     </>
-      </MixProvider>
+      </StationApp>
     </MantineProvider>
   );
 };

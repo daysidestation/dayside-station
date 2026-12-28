@@ -63,7 +63,7 @@ export default function SingalongPlayer({ lecture, source, onBack, onFailed, sta
     try { playerRef.current?.getMediaElement?.()?.pause?.(); } catch { /* torn down */ }
   }, [ctrlPause]);
 
-  const { mediaLevel } = usePianoMix();
+  const { mediaLevel, mediaGain = mediaLevel } = usePianoMix();
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -172,7 +172,7 @@ export default function SingalongPlayer({ lecture, source, onBack, onFailed, sta
   }, [mediaEl]);
 
   // Apply the shared media level to the resolved element.
-  useEffect(() => { if (mediaEl) mediaEl.volume = mediaLevel; }, [mediaEl, mediaLevel]);
+  useEffect(() => { if (mediaEl) mediaEl.volume = mediaGain; }, [mediaEl, mediaGain]);
 
   const handleRestart = useCallback(() => ctrl.seek(0), [ctrl]);
   // A held/mashed skip can't fly through the song (see Videos/skipGovernor.js).

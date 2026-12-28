@@ -1,4 +1,5 @@
 import {useActivityStop} from '../../../household/supervision/browser/index.js';
+import { StationApp } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/browser/public.mjs';
 import {suspendChessSounds} from './PianoChessGame/chessSounds.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -93,16 +94,19 @@ import './PianoApp.scss';
 export const PIANO_KIOSK_LOG_APP = 'piano-kiosk';
 
 /**
- * Fleet visibility: publish this tablet's live device-state (idle / playing
- * video / karaoke) so the /media Devices view shows it. Identity comes from
- * the served config's screensaver.deviceId (yellow-room-tablet) — explicit,
- * never inferred, so a laptop opening /piano can't impersonate the tablet.
- * Mounted above the route shell so an idle or disconnected tablet still
- * reports. Player mounts register via usePlayerSessionBinding.
+ * A served piano configuration is shared by every browser. Only a matching
+ * kiosk owns this device's mix, command receiver and fleet publisher.
  */
+function pianoDevice(config) {
+  return KIOSK_DEVICE_ID && config.screensaver?.deviceId === KIOSK_DEVICE_ID ? KIOSK_DEVICE_ID : null;
+}
+
+// Keep the master at unity until the device mix arrives.
+const PIANO_MIX = { app: 'piano', declaration: { channels: [] }, defaults: { master: 100 } };
+
 function PianoFleetPublisher() {
   const { config } = usePianoKioskConfig();
-  const deviceId = config.screensaver?.deviceId;
+  const deviceId = pianoDevice(config);
   useActivityPublisher(deviceId ? null : getDeviceId());
   // Online (device-state) and controllable (command receiver: play/pause + media volume, step 5b) are one mount.
   // It sits inside PianoMixProvider because the phone's volume drives the kiosk's media level.
@@ -378,6 +382,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
 
   return (
     <ActivePianoProvider pianoId={pianoId} basePath={basePath} config={config}>
+      <StationApp config={{ kind: 'piano', deviceId: pianoDevice(config), input: null, deviceMix: PIANO_MIX }}>
       {/* Always-on keep-alive video — fixes the WebView frame-clock stall on the
           SM-T590 kiosk. It runs on every piano screen, including while the
           connection is unavailable. See KeepAliveVideo.jsx. */}
@@ -427,6 +432,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
       </ApproverUnlockProvider>
       </PianoUserProvider>
       </PianoDesignScale>
+      </StationApp>
     </ActivePianoProvider>
   );
 }
@@ -446,7 +452,11 @@ function PianoRoutes() {
     </Routes>
   ) : (
     <Routes>
-      <Route index element={<PianoPicker />} />
+      <Route index element={
+        <StationApp config={{ kind: 'piano', deviceId: null, input: null, deviceMix: PIANO_MIX }}>
+          <PianoPicker />
+        </StationApp>
+      } />
       <Route path=":pianoId/*" element={<ActivePiano />} />
     </Routes>
   );

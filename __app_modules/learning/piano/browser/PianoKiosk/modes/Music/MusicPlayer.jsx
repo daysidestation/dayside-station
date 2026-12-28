@@ -29,7 +29,7 @@ export default function MusicPlayer({ album, tracks, startIndex = 0, shuffle: sh
   const { activeNotes, noteHistory } = usePianoMidiNotes();
   const { config } = usePianoKioskConfig();
   const kb = config?.keyboard || { startNote: 21, endNote: 108 };
-  const { mediaLevel } = usePianoMix();
+  const { mediaLevel, mediaGain = mediaLevel } = usePianoMix();
 
   // Third now-playing state: PLAY-ALONG. Entered by MIDI (not touch) — the user
   // is playing the piano along to the track. The keyboard slides up, the cover
@@ -77,7 +77,7 @@ export default function MusicPlayer({ album, tracks, startIndex = 0, shuffle: sh
   }, [track?.mediaUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Apply volume to the element.
-  useEffect(() => { if (audioRef.current) audioRef.current.volume = mediaLevel; }, [mediaLevel]);
+  useEffect(() => { if (audioRef.current) audioRef.current.volume = mediaGain; }, [mediaGain]);
 
   // Report active playback to the kiosk context so the inactivity timer stays alive.
   useEffect(() => {
