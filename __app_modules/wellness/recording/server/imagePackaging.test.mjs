@@ -1,5 +1,6 @@
 // The station image leaves out most of the fitness controller. Follow every
 // import of the mounted recording station and check the image build keeps it.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, join, matchesGlob } from 'node:path/posix';
@@ -75,3 +76,13 @@ it('keeps the controller package self-contained', () => {
     }
   }
 });
+
+it('ships every folder that holds browser source', () => {
+  const sources = execFileSync('git', ['ls-files', '--', 'frontend/src', 'shared', ':(glob)__app_modules/*/*/browser/**', ':(glob)__capabilities/*/browser/**'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n')
+    .filter(file => /\.(jsx?|mjs|s?css)$/.test(file) && !/\.test\./.test(file));
+  // Folder by folder: a template line such as `**/charts` drops a whole one.
+  const folders = [...new Set(sources.map(dirname))];
+  expect(folders).toContain('frontend/src/lib/ui/charts');
+  expect(folders.filter(folder => leftOut(folder, patterns))).toEqual([]);
+}, 60000);

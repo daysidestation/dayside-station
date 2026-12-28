@@ -54,7 +54,7 @@ AGENTS.md
 !__config/templates/**/*.yml
 secrets.dev.yaml
 values.dev.yaml
-**/charts
+# No `**/charts` (a Helm template default): frontend/src/lib/ui/charts is source.
 **/docker-compose*
 # Compose's modern filenames only. This used to be `**/compose*`, which is a
 # prefix glob over EVERY path segment, not just compose files: it silently
