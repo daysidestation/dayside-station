@@ -48,10 +48,10 @@ export function PermissionView({ data, model }) {
   </>;
 }
 
-export function PermissionRecords({ data, model }) {
+export function PermissionRecords({ data, model, holderReasons }) {
   return <>
     <Section title={HEADING.whoCanUse}>
-      <CallersList callers={data.holders} />
+      <CallersList holderReasons={holderReasons} callers={data.holders} />
     </Section>
     <RefusalsFor kind="permission" id={data.id} model={model} />
     <EntityChanges kind="permission" id={data.id} />

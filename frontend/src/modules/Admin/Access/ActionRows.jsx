@@ -13,7 +13,12 @@ import { AccessProblem } from './EntityPage.jsx';
 import { ACTIONS, API_PAGE, COMMON, HEADING, KIND, capital } from './words.js';
 
 const channels = ['http', 'cli', 'job', 'ws'];
-const variantOf = row => row.id.includes('~') ? row.id.slice(row.id.indexOf('~') + 1) : '';
+// Only a registered contract guarantees that its ID and variant exclude ~.
+const variantOf = row => {
+  if (row.invalid || row.access === 'invalid') return '';
+  const split = row.id.indexOf('~');
+  return split > 0 && split === row.id.lastIndexOf('~') ? row.id.slice(split + 1) : '';
+};
 const permissionFor = (entry, catalog) => entry.access === 'protected' && !entry.invalid ? catalog.byPermission.get(entry.action) : null;
 const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
@@ -51,7 +56,7 @@ export function useRecords({ state, selection, model, catalog, blocked, inline }
   return { opened: open ? opened : null, toggle: setOpened, read: result, refuse, retry: () => setAttempt(value => value + 1) };
 }
 
-function Records({ item, kind, model, records }) {
+function Records({ item, kind, model, records, holderReasons }) {
   const { data, error, reload } = records.read;
   // The frame can reopen after checking a 403 without changing openings.
   // The refused detail still needs a deliberate new read.
@@ -62,7 +67,8 @@ function Records({ item, kind, model, records }) {
   if (error) return <AccessProblem error={error} what={KIND[kind].one} onRetry={reload} />;
   if (!data) return <p role="status">{ACTIONS.loading}</p>;
   if (data.id !== item.id) return <p role="alert">{ACTIONS.unknown}</p>;
-  return kind === 'permission' ? <PermissionRecords data={data} model={model} /> : <OperationRecords data={data} model={model} />;
+  const Detail = kind === 'permission' ? PermissionRecords : OperationRecords;
+  return <Detail data={data} model={model} holderReasons={holderReasons} />;
 }
 
 function Disclosure({ item, kind, map }) {
@@ -73,7 +79,7 @@ function Disclosure({ item, kind, map }) {
       <IconChevronRight aria-hidden size={16} />{ACTIONS.details}
     </UnstyledButton>
     {open && <DisclosureRefusal.Provider value={map.records.refuse}>
-      <Records item={item} kind={kind} model={map.model} records={map.records} />
+      <Records item={item} kind={kind} model={map.model} records={map.records} holderReasons={map.catalog.holderReasons} />
     </DisclosureRefusal.Provider>}
   </div>;
 }

@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
 import { httpRequest } from './endpoints.js';
 import EntityPage, { EditSlot, EntityLink, Section } from './EntityPage.jsx';
@@ -103,10 +103,10 @@ export function OperationView({ data, model }) {
   </>;
 }
 
-export function OperationRecords({ data, model }) {
+export function OperationRecords({ data, model, holderReasons }) {
   return <>
     {data.access === 'protected' && <Section title={HEADING.whoCanUse}>
-      <CallersList callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
+      <CallersList holderReasons={holderReasons} callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
     </Section>}
     <RefusalsFor kind="operation" id={data.id} model={model} unjudged={Boolean(data.unchecked)} quiet={data.access !== 'protected'} />
     <EntityChanges kind="operation" id={data.id} permission={data.action ?? null} />
@@ -115,10 +115,7 @@ export function OperationRecords({ data, model }) {
 
 export default function OperationPage() {
   const { id } = useParams();
-  const selection = useOutletContext();
-  const shared = selection?.operation === id ? selection.resource : null;
-  const own = useAccessEntity('operation', shared ? null : id);
-  const resource = shared ?? own;
+  const resource = useAccessEntity('operation', id);
   return <EntityPage kind={data => channelWord(data.channel)} id={id} resource={resource} title={data => data.operation}
     head={data => ({ ...operationHead(data), edit: <EditSlot reason={WORD.setInCode} /> })}>
     {(data, model) => <OperationView data={data} model={model} />}

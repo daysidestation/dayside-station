@@ -92,7 +92,8 @@ function join(model, tree, outline, batches, parts) {
   for (const row of operations) {
     if (!groups.has(row.group)) groups.set(row.group, { id: row.group });
   }
-  return buildActionCatalog({ groups: [...groups.values()], permissions: rows, operations: operations.map(withPageName) });
+  const catalog = buildActionCatalog({ groups: [...groups.values()], permissions: rows, operations: operations.map(withPageName) });
+  return { ...catalog, holderReasons: tree.reasons };
 }
 
 function coveragePath({ kind, id, target, invalidTarget }) {

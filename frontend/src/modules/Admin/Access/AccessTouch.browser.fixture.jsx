@@ -79,7 +79,7 @@ function framedActions() {
 // Use the larger invented household for the earlier browser journeys. Its
 // operation tree and individual records already share IDs and callers.
 function fullCatalog() {
-  const tree = permissionTreeFixture();
+  const tree = permissionTreeFixture({ browserLabels: true });
   for (const row of tree.permissions) {
     const data = entity('permissions', row.id);
     row.roles = data.roles;
@@ -88,7 +88,6 @@ function fullCatalog() {
       const rest = row.roles.filter(item => item.id !== role && item.id !== parent);
       row.roles = [...rest, { id: parent, how: 'default', ...pattern }, { id: role, how: 'inherited', from: parent, ...pattern }];
     }
-    if (row.id === 'media.items.read') row.label = 'Read media items';
     row.extra = 0;
     row.limited = 0;
     row.exceptions = { allow: 0, deny: 0 };

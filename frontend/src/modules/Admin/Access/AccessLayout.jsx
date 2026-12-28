@@ -6,14 +6,12 @@ import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACTIONS_PATH, isActionsPath, ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HISTORY_PATH, LIST_PATH, MODE_PATH, GROUPS_PATH, NEW_GROUP_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
-import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
-import { TreeOutline, useTreeOutline } from './treeReads.js';
+import { useAccessRead, useSummaryRead } from './useAccessModel.js';
 import { ACTIONS, BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
-import { MapVisits, Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
+import { MapVisits, Shell, useAccessShell, useNameOf } from './accessShell.js';
 import { groupName } from './groups.js';
 import { AccessLock } from './ChangeReview.jsx';
 import { isRefusal, useAccessLock } from './accessLock.js';
-import { TreePane, channelOf } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
 export { useAccessShell, useNameOf } from './accessShell.js';
@@ -31,8 +29,7 @@ export const DESTINATIONS = [
 const FLAT = DESTINATIONS.flat();
 const MODE_WORD = MODE.name;
 // An entity's address names its kind in the singular; its place in the bar is the list of that kind.
-const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', role: 'role', permission: 'permission', operation: 'operation', view: 'view',
-  group: 'person', groups: 'person' };
+const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', group: 'person', groups: 'person' };
 
 /** Which destination an address belongs to: its own list, or the list of the entity it shows. */
 export function destinationOf(pathname) {
@@ -143,11 +140,11 @@ function ModeMenu({ model }) {
 }
 
 /** The bar inside the Access view: the seven places, the search, the mode. */
-export function AccessBar({ model, treeKind }) {
+export function AccessBar({ model }) {
   const { lock } = useAccessShell();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const current = treeKind ? FLAT.find(entry => entry.kind === treeKind) : destinationOf(pathname);
+  const current = destinationOf(pathname);
   return <div className="access-bar">
     <nav className="access-bar__places" aria-label={OVERVIEW.title}>
       {DESTINATIONS.map((run, index) => <span key={index} className="access-bar__run">
@@ -165,20 +162,10 @@ export function AccessBar({ model, treeKind }) {
   </div>;
 }
 
-const LISTED = ['person', 'screen', 'service', 'role'];
-const TREED = { permissions: 'permission', apis: 'operation', views: 'view' };
-/** The tree an address belongs beside, where there is room: the tree's own page, or the page of a permission, an API or a view. */
-export function treeBesideOf(pathname) {
-  const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
-  if (TREED[first] && !rest.length) return { kind: TREED[first], leaf: null };
-  if (first === 'permission' && rest.length) return { kind: 'permission', leaf: decodeURIComponent(rest.join('/')) };
-  if (first === 'operation' && rest.length) return { kind: 'operation', leaf: decodeURIComponent(rest.join('/')) };
-  return null;
-}
-/** The list an open page belongs beside: a person, screen, service or role, and the new role being made. */
+const LISTED = ['person', 'screen', 'service'];
+/** A principal or group stands beside the list it came from. */
 export function besideOf(pathname) {
   const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
-  if ([ACCESS_HOME, first, rest.join('/')].join('/') === NEW_ROLE_PATH) return { kind: 'role', id: null };
   // A group stands with the people it is made of.
   if (first === 'group' && rest.length) return { kind: 'person', id: null, group: decodeURIComponent(rest.join('/')) };
   if ([ACCESS_HOME, first, rest.join('/')].join('/') === NEW_GROUP_PATH) return { kind: 'person', id: null, group: null };
@@ -239,51 +226,29 @@ export default function AccessLayout() {
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const shell = useMemo(() => ({ mapVisits, model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload, refresh }, saves, saved, ...held, fresh }),
     [mapVisits, data, loading, error, reload, refresh, nameOf, saves, saved, held, fresh]);
-  const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
-  return <Shell.Provider value={shell}><AccessBody wide={wide} /></Shell.Provider>;
+  return <Shell.Provider value={shell}><AccessBody /></Shell.Provider>;
 }
 
-// The URL of an API and of a browser view is the same kind of URL. Read the
-// selection once inside the lock and share the answer with the detail page.
-// Only navigation coordinates survive a pending selection, never its answer.
-function AccessBody({ wide }) {
+function AccessBody() {
   const location = useLocation();
   const { model, lock, retry } = useAccessShell();
   const left = Boolean(lock?.handover);
   const stays = !left || lock.at === location.pathname;
   const map = isActionsPath(location.pathname);
   const beside = left || map ? null : besideOf(location.pathname);
-  const tree = left || map ? null : treeBesideOf(location.pathname);
-  const operation = tree?.kind === 'operation' ? tree.leaf : null;
-  const resource = useAccessEntity('operation', operation);
-  const previous = useRef(null);
-  const channel = operation ? resource.data?.channel ?? previous.current?.channel ?? (resource.error ? 'http' : null)
-    : tree && tree.kind !== 'permission' ? channelOf(tree.kind, new URLSearchParams(location.search)) : null;
-  const service = operation ? resource.data?.serviceId ?? (resource.loading ? previous.current?.service : null) : null;
-  const kind = channel === 'spa' ? 'view' : tree?.kind;
-  useEffect(() => {
-    previous.current = channel && !lock ? { channel, service } : null;
-  }, [channel, service, lock]);
-  // A cold link waits for its channel instead of flashing the HTTP tree first.
-  const treed = wide && tree && (!operation || channel);
-  const outline = useTreeOutline(treed ? kind : null, channel);
   return (
     <div className="access-shell">
-      <AccessBar model={model} treeKind={kind} />
-      {/* With room for both, the list of a kind stays beside whichever of its pages is open. */}
-      <TreeOutline.Provider value={outline}>
-        <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
-          {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
-          {treed && <TreePane key={kind} kind={kind} leaf={tree.leaf} channel={channel} service={service} />}
-          {/* Each address has a page of its own: nothing typed, asked or published on one is carried to the next. */}
-          <div key={map ? ACTIONS_PATH : location.pathname} className="access-shell__page">
-            <AccessLock lock={lock} onRetry={retry} alone={!stays} />
-            {stays && <Outlet context={operation ? { operation, resource } : null} />}
-          </div>
+      <AccessBar model={model} />
+      <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}`}>
+        {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} group={beside.group} />}
+        {/* Actions keeps the same page across aliases so the draft and navigation state survive. */}
+        <div key={map ? ACTIONS_PATH : location.pathname} className="access-shell__page">
+          <AccessLock lock={lock} onRetry={retry} alone={!stays} />
+          {stays && <Outlet />}
         </div>
-      </TreeOutline.Provider>
+      </div>
     </div>
   );
 }

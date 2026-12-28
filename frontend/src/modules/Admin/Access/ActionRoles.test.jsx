@@ -8,7 +8,7 @@ import { useHeldRoute } from '../shared/heldRoute.js';
 import { RoleRoutes } from './ActionRoles.jsx';
 import AccessLayout from './AccessLayout.jsx';
 import ActionsPage from './ActionsPage.jsx';
-import { actionFixture, currentModel, policyNow, resetFixtures } from './accessFixtures.js';
+import { actionFixture, currentModel, policyNow, resetFixtures, seedGroups } from './accessFixtures.js';
 import { inAccess, policyServer } from './accessTestKit.jsx';
 
 const read = vi.hoisted(() => vi.fn());
@@ -359,6 +359,35 @@ it('treats missing person and screen counts as unknown, even with a policy that 
   await screen.findByRole('table');
   expect(roleCells('Tutor').slice(1, 3)).toEqual(['Unknown', 'Unknown']);
   expect(screen.getByRole('link', { name: 'Tutor' }).closest('tr').querySelector('.access-index__needs')).toBeNull();
+});
+
+it('shows group assignments and preserves unknown or screen-only holdings in All roles', async () => {
+  seedGroups();
+  policy = policyNow();
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/model') {
+      const roles = result.index.roles;
+      roles.find(row => row.id === 'reader').peopleCount = 2;
+      roles.find(row => row.id === 'coach').peopleCount = null;
+      roles.find(row => row.id === 'tag-keeper').screenCount = null;
+      roles.find(row => row.id === 'tutor').screenCount = 1;
+    }
+    return result;
+  });
+  open('/roles');
+  const table = await screen.findByRole('table');
+  expect(roleCells('Reader')[1]).toBe('2 people');
+  expect(roleCells('Tutor').slice(1, 3)).toEqual(['nobody', '1']);
+  expect(roleCells('Coach')[1]).toBe('Unknown');
+  expect(roleCells('Tag keeper')[2]).toBe('Unknown');
+  expect([...table.querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent)).toEqual(['Older reader']);
+  expect(screen.getByRole('link', { name: 'Edit Helper' }).getAttribute('href')).toBe('/admin/access/actions?who=role%3Ahelper&edit=1');
+  expect(screen.queryByRole('link', { name: 'Edit Member' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Reader' }));
+  const group = await screen.findByRole('link', { name: /Weekend helpers/ });
+  expect(group.getAttribute('href')).toBe('/admin/access/group/policy.weekend-helpers');
 });
 
 it('keeps a missing roster unknown until the server returns the list on Retry', async () => {

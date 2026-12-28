@@ -47,13 +47,17 @@ function RefreshSummary() {
   return <button onClick={reloadModel}>Refresh summary</button>;
 }
 
-async function open(state = {}) {
+function mount(state) {
   render(<MemoryRouter initialEntries={[mapTo(state)]}><MantineProvider>
     <Address />
     <Routes>
       <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<><RefreshSummary /><ActionsPage /></>} /></Route>
     </Routes>
   </MantineProvider></MemoryRouter>);
+}
+
+async function open(state = {}) {
+  mount(state);
   await screen.findByRole('combobox', { name: 'Looking at' }, { timeout: 1500 });
 }
 
@@ -201,6 +205,134 @@ it('explains a subject restriction, additional authority, and a separate persona
   expect(row('Receive a note').textContent).not.toMatch(/themselves|own records/i);
   expect(row('See a secret').textContent).toMatch(/unknown|unavailable/i);
   expect(row('See a secret').textContent).not.toMatch(/no role/i);
+});
+
+it('shows a real variant without an Explorer link and keeps an invalid tilde ID opaque', async () => {
+  const id = 'unregistered~guess';
+  fixture.entries.push({ ...fixture.entries[0], id, operation: 'GET /api/v1/unregistered',
+    action: null, alsoNeeds: [], access: 'invalid', invalid: true });
+  fixture.model.invalid = 1;
+  await open({ mode: 'apis', operation: id });
+  const detail = within(screen.getByRole('article'));
+  expect(detail.getByText(id)).toBeTruthy();
+  expect(detail.queryByRole('link', { name: /Explorer/ })).toBeNull();
+  expect(detail.queryByText('guess')).toBeNull();
+  expect(screen.getByRole('link', { name: 'GET /unregistered ' + id })).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByRole('link', { name: /POST small/ }));
+  expect(within(screen.getByRole('article')).getByText('small')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /Explorer/ })).toBeNull();
+});
+
+it.each([
+  ['nfc.* (read; ordinary only)', 'including future matching actions'],
+  ['* (without owner-only actions)', 'including future matching actions'],
+  ['nfc.tags.map', 'that one permission'],
+  ['nfc.tags.map (read)', 'that one permission'],
+])('describes the inherited source %s without promising unrestricted scope', async (pattern, wording) => {
+  const permission = fixture.tree.permissions[0];
+  permission.roles[1].pattern = pattern;
+  await open({ permission: permission.id });
+  const source = label => screen.getByText(label, { selector: 'dd code' }).closest('dd').textContent;
+  expect(source(pattern)).toContain('Inherited from reader ' + pattern + ' ' + wording);
+  expect(source('*')).toContain('includes new actions in this branch');
+});
+
+it('steps from the last matching API to the preceding method without changing the filter', async () => {
+  await open({ mode: 'apis', q: '/tags/:id' });
+  const group = row('Shared services');
+  group.focus();
+  press('End');
+  expect(screen.getByRole('link', { name: /POST small/ })).toHaveFocus();
+  press('ArrowUp');
+  expect(screen.getByRole('link', { name: /POST wide/ })).toHaveFocus();
+  expect(address()).toMatchObject({ mode: 'apis', q: '/tags/:id', operation: '' });
+  expect(group).toHaveAttribute('aria-expanded', 'true');
+});
+
+it.each([true, false])('enters Pages with Right and returns from a page to its group (wide %s)', async wide => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: wide, addEventListener() {}, removeEventListener() {} })));
+  await open();
+  const shortcut = row('Open pages');
+  shortcut.focus();
+  press('ArrowRight');
+  expect(address().mode).toBe('pages');
+  expect(shortcut.isConnected).toBe(false);
+  expect(document.activeElement).toBe(document.body);
+  const group = row('Shared services');
+  group.focus();
+  if (!wide) press('ArrowRight');
+  expect(group).toHaveAttribute('aria-expanded', 'true');
+  press('ArrowRight');
+  expect(row('Tags')).toHaveFocus();
+  press('ArrowLeft');
+  expect(group).toHaveFocus();
+});
+
+it.each(['open', 'refused', 'uncovered'])('recovers the %s filter after an unreadable HTTP group without showing zero results', async show => {
+  read.mockImplementation(path => {
+    if (path.includes('channel=http') && path.includes('group=services')) throw new Error('Unavailable');
+    return fixture.read(path);
+  });
+  for (const access of ['public', 'refused']) {
+    fixture.entries.push({ ...fixture.entries[2], id: 'tags.' + access, operation: 'GET /api/v1/' + access, action: null, access });
+    fixture.model.counts.apis += 1;
+  }
+  const state = { mode: 'apis', show, at: 'services' };
+  mount(state);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getByRole('alert').textContent).toContain('Unknown');
+  expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
+  expect(screen.queryByText(/0 results|Nothing matches/)).toBeNull();
+  read.mockImplementation(fixture.read);
+  fireEvent.click(retry);
+  expect(await screen.findByRole('navigation', { name: 'Groups' })).toBeTruthy();
+  expect(address()).toMatchObject(state);
+  const path = { open: 'public', refused: 'refused', uncovered: 'self' }[show];
+  expect(screen.getByRole('link', { name: 'GET /' + path + ' tags.' + path })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each(['cut', 'mixed'])('keeps a %s HTTP catalog unknown until the full filtered branch returns', async problem => {
+  const state = { mode: 'apis', q: 'tags', at: 'services/nfc' };
+  read.mockImplementation(path => {
+    const data = fixture.read(path);
+    if (path.includes('channel=http') && data.items) {
+      if (problem === 'mixed') throw new Error('Unavailable');
+      return { ...data, items: data.items.slice(0, 1) };
+    }
+    return data;
+  });
+  mount(state);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getByRole('alert').textContent).toContain('Unknown');
+  expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
+  expect(screen.queryByText(/0 results|Nothing matches/)).toBeNull();
+  read.mockImplementation(fixture.read);
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: /POST wide/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /POST small/ })).toBeTruthy();
+  expect(address()).toMatchObject(state);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each(['permission', 'operation'])('keeps unreadable people and screens unknown in %s records without hiding known callers', async kind => {
+  fixture.tree.reasons = { people: 'member_list_unreadable', screens: 'pairing_records_unreadable' };
+  fixture.tree.permissions[0].holders = { people: null, screens: null, services: 1 };
+  const id = kind === 'permission' ? 'nfc.tags.map' : fixture.variant;
+  const key = kind === 'permission' ? 'holders' : 'callers';
+  read.mockImplementation(path => {
+    const data = fixture.read(path);
+    if (!path.endsWith('/' + kind + 's/' + encodeURIComponent(id))) return data;
+    return { ...data, [key]: { people: [], screens: [], services: [{ id: 'mail', via: { entry: 'POST /api/v1/tags/:id' } }] } };
+  });
+  await open({ [kind]: id });
+  const records = kind === 'operation' ? within(screen.getByRole('article')) : screen;
+  fireEvent.click(records.getByRole('button', { name: 'Who has it, warnings and changes' }));
+  const list = (await screen.findByRole('link', { name: /Mail/ })).closest('.access__callers');
+  expect(within(list).getByRole('link', { name: /Mail/ }).getAttribute('href')).toBe('/admin/access/service/mail');
+  expect(list.textContent).toContain('the household’s people could not be read');
+  expect(list.textContent).toContain('the pairing records could not be read');
+  expect(list.textContent).not.toMatch(/Nobody|No people|No screens/);
 });
 
 it('opens the links, inherited pattern, alternatives, and page list from the permission', async () => {

@@ -223,51 +223,12 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-system__table td { white-space: normal; }
 .access-system__calls { li { padding: 1px 0; } em { margin-left: 10px; font-style: normal; color: var(--ds-text-low); font-size: 0.8125rem; } }
 
-// ---- A tree with the page of what is chosen beside it -------------------------
-.access-shell__body--tree { display: grid; grid-template-columns: minmax(300px, 378px) minmax(0, 1fr); gap: 0 40px; align-items: start; }
-.access-pane.access-pane--tree {
-  display: block; position: sticky; top: calc(var(--access-bar-height) + 22px);
-  max-height: calc(100vh - var(--access-bar-height) - 96px); overflow-y: auto;
-  padding-right: 18px; border-right: 1px solid var(--ds-border);
-  font-size: 0.875rem; line-height: 1.3;
-}
-:is(.access-pane--tree, .access--branch) .access__actions :is(button, a) {
-  min-width: 44px; min-height: 44px; display: inline-flex; align-items: center;
-}
-// Names and one count: no column heads, no rules between rows. The count follows the name it counts, so the eye does
-// not cross the pane to pair them; the name's button still runs the whole row, under the count.
 .access-domain-icon {
   display: inline-block; vertical-align: -0.27em; margin-inline-end: 7px;
   color: var(--ds-text-mid); pointer-events: none;
   [aria-current] &, a:hover &, button:hover & { color: var(--ds-accent); }
 }
-.access-tree.access-tree--pane {
-  --tree-columns: auto minmax(0, max-content) auto minmax(0, 1fr); --tree-indent: 14px;
-  font-size: 0.8125rem;
-  .access-tree__controls { margin-bottom: 4px; gap: 0 12px; flex-wrap: wrap; font-size: 0.75rem; }
-  .access-tree__summary { flex: 1 0 100%; margin-bottom: 2px; }
-  .access-tree__row { display: grid; grid-template-columns: var(--tree-columns); min-height: 0; padding: 3px 6px 3px 0; border-bottom: 0; border-radius: 4px; }
-  .access-tree__row--group { padding-top: 7px; padding-bottom: 3px; }
-  .access-tree__row--current { background: var(--ds-surface-alt); .access-tree__name, .access-tree__leaf-name { color: var(--ds-text-high); font-weight: 600; } }
-  .access-tree__row { column-gap: 0; }
-  .access-tree__name { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1; column-gap: 0; margin-left: 0; }
-  .access-tree__chevron { margin-right: 6px; }
-  .access-tree__names { display: none; }
-  .access-tree__figure { grid-column: 3; grid-row: 1; pointer-events: none; padding-left: 10px; color: var(--ds-text-low); font-weight: 400; &::after { content: none; } }
-  .access-tree__leaf-name { grid-column: 1 / -1; margin-left: 20px; overflow-wrap: anywhere; white-space: normal; }
-  .access-tree__part { white-space: normal; }
-  .access-tree__inside { border-bottom: 0; }
-}
-.access-branch__back { margin-bottom: 10px; font-size: 0.875rem; }
-.access-branch__table { margin-top: 4px; }
-.access-branch__table td { white-space: normal; }
 .access-give { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 10px; }
-.access-tree-about { .access__job { margin: 8px 0 18px; } }
-.access-tree-about__means { max-width: 70ch; }
-.access-tree-about .access-index { width: auto; min-width: min(100%, 520px); .access-index__number { width: auto; padding-left: 28px; padding-right: 0; } }
-.access-pane--tree .access-tree a { color: var(--ds-text-mid); text-decoration: none; &:hover, &:focus-visible { color: var(--ds-accent); } }
-.access-pane--tree .access-tree a[aria-current='page'] { color: var(--ds-text-high); }
-
 // ---- History: a timeline, one line a change, the detail beside it --------------
 .access.access--history { max-width: 1240px; }
 .access-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
@@ -320,13 +281,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-system__names { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ds-border); columns: 3 220px; column-gap: 28px; font-size: 0.8125rem;
   li { padding: 3px 0; break-inside: avoid; overflow-wrap: anywhere; } a { text-decoration: none; &:hover { text-decoration: underline; } } }
 
-// The same tree as the page of a narrow screen: no pane edge, no inner scroll, rows a finger can hit.
-.access-pane.access-pane--tree.access-pane--page {
-  position: static; max-height: none; overflow: visible; padding-right: 0; border-right: 0;
-  .access-pane__filter { max-width: 360px; }
-  .access-tree.access-tree--pane { font-size: 0.875rem; .access-tree__row { min-height: 44px; align-items: center; } }
-}
-
 .access-system__column { display: grid; gap: 34px; align-content: start; min-width: 0; }
 @container (max-width: 560px) {
   // A service's name stands over its call list where there is no room beside it.
@@ -338,7 +292,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 // ---- One colour for one job -----------------------------------------------------
 // A name that opens its page is the name: near-white, the accent only under the pointer. The accent is kept for
 // what does something (Edit, New role, Give, Restore) and for the way to another place said in words.
-.access .access-index__name, .access .access-over__rows a, .access .access-about__who a, .access .access-branch__table th a {
+.access .access-index__name, .access .access-over__rows a, .access .access-about__who a {
   color: var(--ds-text-high); &:hover { color: var(--ds-accent); }
 }
 .access .access-system__names a, .access .access-selfcheck a { color: var(--ds-text-mid); &:hover { color: var(--ds-accent); } }
@@ -348,31 +302,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 // Said only when no group listed any: the line is hidden as soon as one does.
 .access-selfcheck__none { color: var(--ds-text-low); }
 .access-selfcheck > li:not(.access-selfcheck__none) ~ .access-selfcheck__none { display: none; }
-// Without their column heads on a narrow screen, bare counts say nothing: they go with the heads.
-@container (max-width: 560px) { .access-branch__table .access-index__number { display: none; } }
-
-// ---- Round 4 -----------------------------------------------------------------
-// Size the controls to their own pane. In a wider catalog the search and
-// selectors can share a line. Each field uses the full width of its line.
-.access-pane__filters {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;
-  > * { flex: 1 1 11rem; min-width: 0; margin: 0; }
-  .access-pane__filter { flex-basis: 13rem; max-width: none; }
-  :is(input, select) { min-height: 44px; font-size: 0.875rem; }
-}
-// The rows of a tree in one state, under the group each is filed in.
-.access-shown { margin-top: 16px; }
-.access-shown__group th { padding-top: 18px; font-weight: 600; color: var(--ds-text-high); a { color: inherit; } }
-.access-shown tbody:first-of-type .access-shown__group th { padding-top: 10px; }
-.access-shown td:last-child { width: 1%; white-space: nowrap; }
-.access-tree-about tfoot th, .access-tree-about tfoot td { border-top: 1px solid var(--ds-border); border-bottom: 0; color: var(--ds-text-mid); font-weight: 400; }
-.access-tree-about__few { margin-top: 8px; }
-.access-tree-about__list li { padding: 5px 0; border-bottom: 1px solid var(--ds-border); }
-.access-tree-about__list .access-request-set { margin-left: 0; }
-.access-branch__table tr:not(.access-branch__direct) + .access-branch__direct { border-top: 2px solid var(--ds-border); }
-// A pattern shown whole: a part that opens further heads the permissions it holds.
-.access-branch__table--whole th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); }
-.access-branch__under th { padding-top: 14px; color: var(--ds-text-mid); font-weight: 400; }
 // The filters of the Warnings page: three short choices on one line.
 .access-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; > .mantine-NativeSelect-root { flex: 0 1 220px; min-width: 0; } }
 .access-filters__clear { font-size: 0.8125rem; color: var(--ds-accent); padding: 4px 2px; }
@@ -393,12 +322,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access--system .access-system__parts { grid-template-columns: minmax(0, 1fr); }
 @container (min-width: 900px) { .access--system .access-system__parts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 .access-index--service td { white-space: normal; vertical-align: top; }
-// On a phone the tree is the page: a closed group says under its name what it holds, so ten rows are not ten bare words.
-.access-pane.access-pane--page .access-tree--pane {
-  .access-tree__row { align-content: center; }
-  .access-tree__row--group:has(.access-tree__names) .access-tree__name { grid-row: 1 / span 2; grid-template-rows: subgrid; }
-  .access-tree__names { display: block; grid-column: 2 / -1; grid-row: 2; font-size: 0.75rem; }
-}
 // Words that want somebody's eye. The yellow that reads on the dark theme is 1.3:1 on white, so the light theme darkens it.
 // It is set where the theme sets its own text colour: mixed at the root it would take the root's (dark) text colour and read 2:1.
 :root, .admin-theme { --access-attention: var(--mantine-color-yellow-4); }
@@ -412,17 +335,12 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   .access-index.access-index--service tbody th { flex: 1 0 100%; }
   .access-index.access-index--service tbody td { flex: 1 1 100%; text-align: left; overflow-wrap: anywhere; }
 }
-// Every permission of a pattern, listed: the names are read down the column, so they are not all in bold.
-.access-branch__table--whole tbody th a, .access-branch__table--whole tbody th .access__id { font-weight: 400; }
-
 // ---- Long columns read down ------------------------------------------------------
 // A column of ids that each open a page is read down, not clicked across: the accent comes with the pointer or the
 // keyboard, with an underline, and is otherwise kept for what does something.
-.access .access-tree-about__list a, .access .access__rows .access__row-main > a.access__id, .access .access__rows--refusals a.access__id {
+.access .access__rows .access__row-main > a.access__id, .access .access__rows--refusals a.access__id {
   color: var(--ds-text-mid); &:hover, &:focus-visible { color: var(--ds-accent); text-decoration: underline; }
 }
-// In a table of parts the name is the row; what stands beside it is quieter. A figure that opens a list keeps its link colour.
-.access-branch__table tbody td { color: var(--ds-text-low); }
 // Sixty job names are for looking one up, under a heading that says what they are.
 .access-system__names { color: var(--ds-text-low); }
 
@@ -430,11 +348,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 // stood at a different place in every row. Each column is as wide as what is in it and they share what is left, so
 // the facts stand near the name and not at the far edge.
 @container (max-width: 560px) {
-  // Other tables of parts keep a row a line: a short name leaves the same start for what follows it.
-  .access-index.access-branch__table:not(.access-branch__table--whole) tbody th { flex: 0 1 auto; min-width: 38%; }
-  .access-index.access-shown td:last-child { width: auto; }
-  .access-index.access-shown tbody th { white-space: normal; overflow-wrap: anywhere; }
-  .access-index:is(.access-index--person, .access-index--role, .access-index--screen, .access-branch__table--whole, .access-index__areas *) {
+  .access-index:is(.access-index--person, .access-index--role, .access-index--screen, .access-index__areas *) {
     display: table;
     tbody { display: table-row-group; }
     tbody tr { display: table-row; }
@@ -443,7 +357,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     td.access-index__blank { display: table-cell; }
     td.access-index__wide { display: none; }
     td.access-index__edit { padding-left: 12px; }
-    &.access-branch__table--whole tbody th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); white-space: normal; overflow-wrap: anywhere; }
   }
 }
 // The narrowest phones: the same columns with less between them, so Edit stays on the page.
@@ -482,29 +395,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 // ---- What Enforce still needs: a short numbered list under the parts of System and test ----
 .access-system__steps { margin: 4px 0 8px; padding-left: 20px; list-style: decimal; color: var(--ds-text-high); max-width: 60ch; }
 
-// The tree stays outside the detail page on a wide screen. Shared paths have
-// individual controls because each verb can require a different permission.
-.access-tree.access-tree--pane {
-  .access-tree__control, .access-tree__name, a.access-tree__leaf-name {
-    min-height: 44px; align-items: center;
-  }
-  .access-tree__control { min-width: 44px; }
-  a.access-tree__leaf-name { display: inline-flex; flex-wrap: wrap; }
-  .access-tree__row { padding-block: 0; align-items: center; }
-  .access-tree__row--group { padding-top: 3px; }
-  .access-tree__group-name { overflow-wrap: anywhere; }
-  .access-tree__row:not(.access-tree__row--leaf, .access-tree__row--split) .access-tree__name {
-    padding-left: calc(var(--depth, 0) * var(--tree-indent));
-    .access-tree__chevron { margin-inline: 15px; }
-  }
-  .access-tree__row--current .access-request-set a:not([aria-current]) { font-weight: 400; }
-  .access-request-set:has(> :only-child) { padding-top: 0; }
-  &.access-tree--operations {
-    .access-tree__row--current:has(.access-request-set) { background: transparent; }
-    // Align a single method with the text just past a branch's disclosure.
-    a.access-tree__leaf-name { padding-left: 0; margin-left: calc(44px + var(--depth, 0) * var(--tree-indent)); }
-  }
-}
 .access-request-set {
   grid-column: 1 / -1; min-width: 0;
   margin-left: calc(30px + var(--depth, 0) * var(--tree-indent)); padding-block: 6px 0;
@@ -515,40 +405,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     a:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; border-radius: 5px; }
     .access__row-extra { overflow-wrap: anywhere; }
   }
-}
-
-// A wide touch screen shows both the tree and the summary. The summary's
-// counts open different lists, so keep each target within its own cell.
-@container (min-width: 761px) {
-  .access-tree-about {
-    .access-index :is(tbody, tfoot) :is(th, td) { padding-block: 0; height: 44px; vertical-align: middle; }
-    .access-index a, .access-tree-about__list a {
-      display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; max-width: 100%;
-    }
-    .access-index__number a { justify-content: flex-end; }
-    .access-tree-about__list li { padding-block: 0; }
-  }
-}
-
-// A branch name opens its details. The disclosure opens only the list. Place
-// them in distinct cells, including when the phone shows a second line.
-.access-tree.access-tree--pane .access-tree__row--split {
-  padding-left: calc(var(--depth, 0) * var(--tree-indent));
-  grid-template-columns: 44px minmax(0, max-content) auto minmax(0, 1fr);
-  &:has(.access-tree__names) .access-tree__toggle { grid-row: 1 / span 2; }
-  .access-tree__toggle {
-    grid-column: 1; grid-row: 1; display: grid; place-items: center;
-    width: 44px; min-height: 44px; border-radius: 5px;
-    &:hover:not(:disabled) { background: var(--ds-surface-alt); }
-    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
-    &:disabled { cursor: default; }
-    .access-tree__chevron { margin: 0; }
-  }
-  .access-tree__name {
-    grid-column: 2 / -1; padding: 0;
-    &::after { content: none; }
-  }
-  .access-tree__names { grid-column: 1 / -1; }
 }
 
 .access-map__item:has(.access-map__tick) {

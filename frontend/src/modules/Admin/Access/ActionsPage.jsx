@@ -100,7 +100,7 @@ function movement(event, wide) {
     || event.target.matches('input,select,textarea') || event.target.isContentEditable) return;
   const current = event.target.closest('[data-focus]');
   if (!current) return;
-  const items = [...event.currentTarget.querySelectorAll('a[data-focus], button[data-focus]')]
+  const items = [...event.currentTarget.querySelectorAll('a[data-focus],button[data-focus]')]
     .filter(el => !el.closest('.access-index__edit'));
   const at = items.indexOf(current);
   if (at < 0) return;

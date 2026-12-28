@@ -140,7 +140,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
         const parsed = parsePattern(entry);
         return <li key={patternKey(entry)} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{patternLabel(entry)}</span></span>
-          <span className="access-through__state">{parsed.blanket ? patternFuture(parsed, outline) : ROLE_EDIT.onePermission}</span>
+          <span className="access-through__state">{parsed.blanket ? patternFuture(parsed) : ROLE_EDIT.onePermission}</span>
           <span className="access-through__edit">
             {parsed.blanket && !parsed.ordinary && <Checkbox size="xs" label={ROLE_EDIT.readsOnly} disabled={disabled} checked={same(parsed.effects ?? [], ['read'])}
               aria-label={ROLE_EDIT.readsOnlyFor(parsed.pattern)} onChange={event => onChange(narrowPattern(draft, entry, event.currentTarget.checked))} />}
@@ -150,7 +150,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
       })}
       {future.map(entry => <li key={JSON.stringify([entry.from, entry.label])} className="access-through__row">
         <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
-        <span className="access-through__state">{patternFuture(entry, outline)}</span>
+        <span className="access-through__state">{patternFuture(entry)}</span>
         <span className="access-through__edit"><Sources paths={entry.paths} /></span>
       </li>)}
       {draft.direct.length > 0 && <li className="access-through__row">
@@ -234,7 +234,7 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
       locked: id => (from.has(id) && !held.has(id) ? ROLE_EDIT.fromRole(from.get(id)) : null),
       blanket: path => {
         const entry = blanketAt(draft, path);
-        return entry ? { label: patternLabel(entry), narrowed: patternFuture(parsePattern(entry), outline) === ACTIONS.matchingLater } : null;
+        return entry ? { label: patternLabel(entry), narrowed: patternFuture(parsePattern(entry)) === ACTIONS.matchingLater } : null;
       },
       onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, listed), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),

@@ -152,7 +152,7 @@ function Gives({ data, stored }) {
       <ul className="access-through access-through--holds">
         {holds.map(entry => <li key={`${entry.from}:${entry.label}`} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
-          <span className="access-through__state">{String(entry.pattern).endsWith('*') ? patternFuture(entry, outline) : ROLE_EDIT.onePermission}</span>
+          <span className="access-through__state">{String(entry.pattern).endsWith('*') ? patternFuture(entry) : ROLE_EDIT.onePermission}</span>
           {entry.inherited && <span className="access-through__edit">{entry.paths ? <Sources paths={entry.paths} />
             : <>{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></>}</span>}
         </li>)}

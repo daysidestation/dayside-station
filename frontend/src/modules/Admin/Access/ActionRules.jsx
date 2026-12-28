@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { IconCircleCheck, IconCircleMinus, IconHelpCircle, IconQuestionMark } from '@tabler/icons-react';
-import { ACTIONS, HEADING, PERMISSION_PAGE, TREE, andList, capital, counted, orList, quoted } from './words.js';
+import { ACTIONS, HEADING, PERMISSION_PAGE, ROLE_EDIT, TREE, andList, capital, counted, orList, quoted } from './words.js';
 import { reasonText } from './useAccessModel.js';
 import { RoleOutline, roleSources, Sources } from './GivenTree.jsx';
 
@@ -137,7 +137,13 @@ function directSource(role, action, outline) {
 function source(role, nameOf, action, outline) {
   const parent = role.from && (nameOf('role', role.from) || role.from);
   const via = parent && ACTIONS.inherited(parent);
-  if (role.pattern) return <>{via || ACTIONS.pattern} <code>{role.pattern}</code> {ACTIONS.future}</>;
+  if (role.pattern) {
+    // The server supplies a display label, including any scope qualifiers.
+    const named = role.pattern === action || role.pattern.startsWith(action + ' (');
+    const scope = named ? ROLE_EDIT.onePermission
+      : role.pattern.endsWith('*') ? ACTIONS.future : ACTIONS.matchingLater;
+    return <>{via || ACTIONS.pattern} <code>{role.pattern}</code> {scope}</>;
+  }
   if (via || role.how !== 'direct') return via || PERMISSION_PAGE.how[role.how];
   const direct = directSource(role, action, outline);
   if (direct) return direct;

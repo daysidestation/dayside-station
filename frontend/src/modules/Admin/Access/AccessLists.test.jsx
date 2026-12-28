@@ -5,12 +5,12 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
-import { FIXTURE_NOW, fixtureModel } from './accessFixtures.js';
+import { FIXTURE_NOW, fixtureModel, resetFixtures, seedGroups } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 import { besideOf } from './AccessLayout.jsx';
 
-afterEach(() => { cleanup(); resource.mockReset(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); resource.mockReset(); vi.useRealTimers(); resetFixtures(); });
 const open = (at, overrides) => {
   resource.mockImplementation(fixtureResource({ ...model(), ...overrides }));
   return render(inAccess(at));
@@ -20,7 +20,7 @@ const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, poli
 const page = () => document.querySelector('.access--list');
 const asked = () => resource.mock.calls.map(([path]) => path);
 
-it('lists people, screens, services and roles from the summary without another request', () => {
+it('lists people, screens and services from the summary without another request', () => {
   open('/admin/access/screens');
   expect(screen.getByRole('heading', { level: 1, name: 'Screens' })).toBeTruthy();
   expect(within(table()).getByRole('link', { name: 'Panel C' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
@@ -31,8 +31,8 @@ it('lists people, screens, services and roles from the summary without another r
   expect(page().querySelectorAll('.access-index tbody tr').length).toBe(fixtureModel.counts.people);
 });
 
-const table = () => page().querySelector('.access-index');
-const heads = () => [...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent);
+const table = () => document.querySelector('.access-index');
+const heads = () => [...table().querySelectorAll('thead th')].map(cell => cell.textContent);
 const cells = name => [...within(table()).getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
 const names = () => [...page().querySelectorAll('.access-index tbody th a')].map(link => link.textContent);
 // A server from before the summary's index carried the facts: each row is an id and little else.
@@ -132,7 +132,7 @@ it('falls back to the saved policy for a server whose summary carries no facts, 
 
 it('keeps the list of a kind beside the page that is open, the open one marked, and beside no other kind of page', () => {
   expect(besideOf('/admin/access/person/adult-three')).toEqual({ kind: 'person', id: 'adult-three' });
-  expect(besideOf('/admin/access/roles/new')).toEqual({ kind: 'role', id: null });
+  expect(besideOf('/admin/access/roles/new')).toBeNull();
   for (const path of ['/admin/access', '/admin/access/people', '/admin/access/permission/media.queue.write', '/admin/access/operation/media.queue.post', '/admin/access/warnings'])
     expect(besideOf(path)).toBeNull();
   open('/admin/access/person/adult-three');
@@ -194,29 +194,25 @@ it('shows one type of API at a time, keeps the type in the address and opens Vie
   expect(screen.queryByRole('combobox', { name: 'Type of API' })).toBeNull();
 });
 
-it('shows the server’s count of roles when it names none of them, and never calls a role unused on a count it could not read', () => {
+it('shows the server’s role count when it names none of them', () => {
   const index = { ...fixtureModel.index,
-    people: fixtureModel.index.people.map(row => (row.id === 'adult-one' ? { ...row, roleCount: 2 } : row)),
-    roles: fixtureModel.index.roles.map(row => (row.id === 'tutor' ? { ...row, peopleCount: 0, screenCount: 1 } : row.id === 'coach' ? { ...row, peopleCount: null } : row.id === 'tag-keeper' ? { ...row, screenCount: null } : row)) };
+    people: fixtureModel.index.people.map(row => (row.id === 'adult-one' ? { ...row, roleCount: 2 } : row)) };
   open('/admin/access/people', model({ index }));
   expect(cells('adult-one')[3]).toBe('2 roles');
-  cleanup();
-  open('/admin/access/roles', model({ index }));
-  const marked = [...table().querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent);
-  expect(marked).toEqual(['Older reader']);
-  expect(cells('Tutor').slice(1, 3)).toEqual(['nobody', '1']);
-  expect(cells('Coach')[1]).toBe('Unknown');
-  expect(cells('Tag keeper')[2]).toBe('Unknown');
+});
+
+it('names roles assigned through a group on the older People index', () => {
+  seedGroups();
+  open('/admin/access/people', model({ index: olderIndex, policyRevision: 5 }));
+  expect(cells('adult-three')[3]).toContain('Reader');
+  expect(cells('adult-four')[3]).toContain('Reader');
+  expect(cells('adult-one')[3]).not.toContain('Reader');
 });
 
 it('opens what can be changed already in Edit from its row, and offers that for nothing that cannot be', () => {
   open('/admin/access/screens');
   expect(screen.getByRole('link', { name: 'Edit Display A' }).getAttribute('href')).toBe('/admin/access/screen/screen-a?edit=1');
   expect(screen.queryByRole('link', { name: 'Edit Panel C' })).toBeNull();
-  cleanup();
-  open('/admin/access/roles');
-  expect(screen.getByRole('link', { name: 'Edit Helper' }).getAttribute('href')).toBe('/admin/access/actions?who=role%3Ahelper&edit=1');
-  expect(screen.queryByRole('link', { name: 'Edit Member' })).toBeNull();
   cleanup();
   open('/admin/access/services');
   expect(screen.queryByRole('link', { name: /^Edit / })).toBeNull();

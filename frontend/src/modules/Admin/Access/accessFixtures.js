@@ -508,13 +508,16 @@ export function previewFixture(candidate) {
     const key = row => JSON.stringify([row.serviceId, row.effects]);
     const labels = role => new Map(patternsOf(role ?? {}).map(entry => [patternLabel(entry), entry]));
     const said = (from, to, gain) => [...labels(from)].filter(([label]) => !labels(to).has(label)).map(([label, entry]) => {
-      const ids = coveredBy(entry), blanket = parsePattern(entry).blanket;
+      const ids = coveredBy(entry);
+      const { blanket, prefix, effects, ordinary } = parsePattern(entry);
+      const later = effects || ordinary ? 'matching permissions' : 'every permission';
+      const removedLater = effects || ordinary ? 'matching permissions' : 'anything';
       const where = [...new Set(ids.map(id => permission(id).serviceId))].map(serviceId => `${serviceId} ${ids.filter(id => permission(id).serviceId === serviceId).length}`).join(', ');
       const counted = ids.length === 1 ? '1 permission' : `${ids.length} permissions`;
       return { ...(typeof entry === 'string' ? { pattern: entry } : entry), label, future: blanket,
         covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] },
-        text: gain ? `Adds ${label}: covers ${counted} today (${where}).${blanket ? ` It will also cover every permission added under ${parsePattern(entry).prefix.join('.')} later.` : ''}`
-          : `Removes ${label}: the role no longer covers ${counted} (${where}) through it, or anything added under it later.` };
+        text: gain ? `Adds ${label}: covers ${counted} today (${where}).${blanket ? ` It will also cover ${later} added under ${prefix.join('.')} later.` : ''}`
+          : `Removes ${label}: the role no longer covers ${counted} (${where}) through it${blanket ? `, or ${removedLater} added under it later` : ''}.` };
     });
     const futures = (from, to) => (from?.selectors ?? []).filter(row => row.includeFuture && !(to?.selectors ?? []).some(other => other.includeFuture && key(other) === key(row)))
       .map(row => ({ path: [after.id], ...row, actions: selectedBy(row) }));
@@ -743,11 +746,12 @@ const GROUPS = [
 ];
 const groupOf = serviceId => GROUPS.find(group => group.services.includes(serviceId))?.id ?? 'core';
 /** What `permission-tree` answers for the invented household. */
-export function permissionTreeFixture({ reasons = {} } = {}) {
+export function permissionTreeFixture({ reasons = {}, browserLabels = false } = {}) {
   const rows = permissions.map(row => {
     const needing = operations.filter(operation => operation.action === row.id && !operation.invalid);
     const count = list => new Set(list.flat().map(entry => entry.id)).size;
     return { id: row.id, group: groupOf(row.serviceId), serviceId: row.serviceId, effects: row.effects, scope: row.scope, sensitive: row.sensitive,
+      ...(browserLabels && row.id === 'media.items.read' ? { label: 'Read media items' } : {}),
       defaultRoles: row.defaultRoles, operations: needing.length,
       holders: { people: reasons.people ? null : peopleHolding(row.id).length, screens: reasons.screens ? null : count(needing.map(screensCalling)), services: count(needing.map(servicesCalling)) } };
   }).sort((a, b) => a.id.localeCompare(b.id));

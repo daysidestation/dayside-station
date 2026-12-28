@@ -152,10 +152,10 @@ export function Sources({ own, paths }) {
   </span>;
 }
 
-export function patternFuture(entry, outline) {
+export function patternFuture(entry) {
   const narrowed = Boolean(entry.effects || entry.ordinary || entry.without);
   if (entry.pattern === '*') return narrowed ? ACTIONS.matchingLater : ROLE_PAGE.everything;
-  return outline && narrowed ? ACTIONS.matchingLater : ROLE_EDIT.later;
+  return narrowed ? ACTIONS.matchingLater : ROLE_EDIT.later;
 }
 
 export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {

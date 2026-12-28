@@ -255,9 +255,16 @@ it('says the group is saved and the role is not when the second change fails, an
   expect(alert.getByText(/The group “Garden crew” is saved, and it gives nothing/)).toBeTruthy();
   expect(alert.getByRole('link', { name: 'Give the role now' }).getAttribute('href')).toBe('/admin/access/group/policy.garden-crew?give=reader');
   expect(policyNow().assignments.filter(row => row.subject.kind === 'group')).toEqual([]);
+  expect(sent('activate')).toHaveLength(1);
+  expect(policyNow().revision).toBe(5);
+  // The new page reads the policy after the first publish, including this group.
+  resource.mockImplementation(fixtureResource(savedModel()));
   await click(alert.getByRole('link', { name: 'Give the role now' }));
   // A fresh review for the group itself: still nothing given until it is published.
-  expect(candidates().at(-1)).toMatchObject({ kind: 'assign', assignment: { roleId: 'reader', subject: { kind: 'group', id: 'policy.garden-crew' } } });
+  expect(sent('preview').at(-1)).toMatchObject({ revision: 5, candidate: {
+    kind: 'assign', assignment: { roleId: 'reader', subject: { kind: 'group', id: 'policy.garden-crew' } },
+  } });
+  expect(sent('activate')).toHaveLength(1);
   expect(review().getByRole('button', { name: 'Publish' })).toBeTruthy();
   expect(policyNow().assignments.filter(row => row.subject.kind === 'group')).toEqual([]);
 });

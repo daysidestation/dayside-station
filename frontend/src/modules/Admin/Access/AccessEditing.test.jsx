@@ -292,7 +292,7 @@ it('narrows a pattern to reads, drops one, and keeps what a parent role gives ti
   await click(tick('Reads only, for fitness.*'));
   await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role.patterns).toEqual([{ pattern: 'fitness.*', effects: ['read'] }]);
-  expect(review().getByText(/^Adds fitness\.\* \(read\): covers 12 permissions today/)).toBeTruthy();
+  expect(review().getByText(/^Adds fitness\.\* \(read\): covers 12 permissions today/).textContent).toContain('matching permissions');
   expect(review().getByText(/^Removes fitness\.\*: the role no longer covers 24 permissions/)).toBeTruthy();
   await click(review().getByRole('button', { name: 'Cancel' }));
   await click(screen.getByRole('button', { name: 'Stop holding fitness.* (read)' }));

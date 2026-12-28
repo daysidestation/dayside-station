@@ -27,7 +27,7 @@ afterAll(async () => { await browser?.close(); }, 60000);
  * the area lands on something else. Self-contained, so that it can be handed to `page.evaluate`.
  */
 function tapAreas({ least = 44, include = '' } = {}) {
-  const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck, .access-tree-about__list';
+  const ROWS = '.access__rows, .access-through, .access-index tbody, .access-tree__row, .access-system__names, .access-about__needs, .access-history__day, .access-over__rows, .access-over__changes, .access-selfcheck';
   const wanted = [`.access :is(${ROWS}) :is(a, button)`, '.access .access-through .mantine-SegmentedControl-label', '.access .access-tree__tick input:not(:disabled)',
     '.access .access-system__all > summary', '.access :is(.access__stuck, .access__limits, .access__retire, .access-dock, .access-head__edit) button',
     '.access :is(.access__section-link, .access-list__new, .access-filters__clear)'].join(', ');
@@ -691,6 +691,76 @@ async function expectVisibleKeyboardFocus(control) {
   expect(bounds.below).toBeLessThanOrEqual(1);
 }
 
+it.each([1440, 390])('Actions restores frame focus when Open pages changes the Permissions address at %i px', async width => {
+  const page = await openCatalog('/permissions', width);
+  try {
+    const shortcut = page.getByRole('navigation', { name: 'Groups', exact: true }).getByRole('button', { name: /^Open pages/ });
+    await shortcut.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => location.pathname === '/admin/access/actions' && new URLSearchParams(location.search).get('mode') === 'pages');
+    await shortcut.waitFor({ state: 'detached' });
+    const content = page.locator('.admin-content');
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.admin-content'));
+    expect(await content.evaluate(el => el === document.activeElement && el.isConnected)).toBe(true);
+    if (width === 1440) {
+      expect(await page.getByRole('button', { name: 'Pages', exact: true }).getAttribute('aria-pressed')).toBe('true');
+    } else {
+      expect(await page.getByRole('combobox', { name: 'Show', exact: true }).inputValue()).toBe('pages');
+    }
+    expect(await page.getByRole('article').count()).toBe(0);
+    expect(await page.locator('.access-map__row[aria-current="page"]').count()).toBe(0);
+    await page.keyboard.press('Tab');
+    const next = content.locator('.access-bar :focus');
+    expect(await next.count()).toBe(1);
+    expect(await next.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const center = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return el.matches(':focus-visible') && el.contains(center);
+    })).toBe(true);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 390])('Actions moves from Open pages into Groups by keyboard at %i px', async width => {
+  // A filter change on Actions keeps the pathname. Starting from a legacy
+  // alias also triggers the Admin frame's focus reset for a page change.
+  const page = await openCatalog('/actions', width);
+  try {
+    const groups = page.getByRole('navigation', { name: 'Groups', exact: true });
+    const shortcut = groups.getByRole('button', { name: /^Open pages/ });
+    const original = await groups.elementHandle();
+    await shortcut.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('mode') === 'pages');
+    await shortcut.waitFor({ state: 'detached' });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(await groups.evaluate((nav, before) => nav === before, original)).toBe(true);
+    await page.keyboard.press('Tab');
+    const focused = groups.locator('button:focus');
+    const active = await page.evaluate(() => ({
+      tag: document.activeElement.tagName, className: document.activeElement.className,
+      inGroups: Boolean(document.activeElement.closest('nav[aria-label="Groups"]')),
+    }));
+    expect(await focused.count(), JSON.stringify(active)).toBe(1);
+    await expectVisibleKeyboardFocus(focused);
+    // If Tab lands on the filter, continue to the first category by keyboard.
+    if (await focused.evaluate(el => el.closest('.access-map__filter') !== null)) await page.keyboard.press('Tab');
+    const group = groups.locator('button.access-map__group:focus');
+    await expectVisibleKeyboardFocus(group);
+    const key = await group.getAttribute('data-focus');
+    const selected = groups.locator('button[data-focus="' + key + '"]');
+    if (await selected.getAttribute('aria-expanded') === 'false') await page.keyboard.press('ArrowRight');
+    expect(await selected.getAttribute('aria-expanded')).toBe('true');
+    await expectVisibleKeyboardFocus(selected);
+    await page.keyboard.press('ArrowRight');
+    await expectVisibleKeyboardFocus(page.locator('.access-map__rows .access-map__row').first());
+    await page.keyboard.press('ArrowLeft');
+    await expectVisibleKeyboardFocus(selected);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([1440, 390])('Actions moves by initial and into and out of the open category at %i px', async width => {
   const page = await openCatalog('/apis?q=queue&group=media', width);
   try {
@@ -712,6 +782,14 @@ it.each([1440, 390])('Actions moves by initial and into and out of the open cate
     await expectVisibleKeyboardFocus(media);
     await page.keyboard.press('ArrowRight');
     await expectVisibleKeyboardFocus(first);
+    if (width === 1440) {
+      const methods = page.getByRole('region', { name: 'Media', exact: true }).locator('.access-map__pair > a');
+      expect(await methods.count()).toBe(7);
+      await page.keyboard.press('End');
+      await expectVisibleKeyboardFocus(methods.last());
+      await page.keyboard.press('ArrowUp');
+      await expectVisibleKeyboardFocus(methods.nth(5));
+    }
     await page.keyboard.press('ArrowLeft');
     await expectVisibleKeyboardFocus(media);
     expect(await media.getAttribute('aria-expanded')).toBe('true');

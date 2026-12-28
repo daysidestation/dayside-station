@@ -164,8 +164,9 @@ it.each([
   const paths = [MODEL, POLICY, POLICY + '/roles/helper', POLICY + '/permission-tree', detail];
   const counts = () => paths.map(asked);
   await open('/admin/access/role/helper?edit=1&' + kind + '=' + id);
-  await click(button(/Who has it/));
-  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  const records = () => kind === 'operation' ? within(screen.getByRole('article')) : screen;
+  await click(records().getByRole('button', { name: /Who has it/ }));
+  expect(records().getByRole('region', { name: 'Who can use it' })).toBeTruthy();
   expect(counts()).toEqual([1, 1, 1, 1, 1]);
   await typeName('Reading helper');
   await click(button('Review'));
@@ -175,7 +176,7 @@ it.each([
   expect(screen.queryByRole('region', { name: 'Who can use it' })).toBeNull();
   await release();
   expect(screen.getByRole('heading', { name: 'Reading helper' })).toBeTruthy();
-  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  expect(records().getByRole('region', { name: 'Who can use it' })).toBeTruthy();
   expect(counts()).toEqual([2, 2, 2, 2, 2]);
   await settle(LONG);
   expect(counts()).toEqual([2, 2, 2, 2, 2]);
