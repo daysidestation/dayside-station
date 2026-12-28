@@ -216,6 +216,8 @@ export default function AccessLayout() {
   const [saves, setSaves] = useState(0);
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
+  // Keep only navigation coordinates while a holder's page is open.
+  const mapVisits = useRef(new Map());
   const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (!asked) return; saved(); if (isRefusal(names.error?.status)) names.reload(); } });
   const { lock, refused } = held;
   // Every other read tells the lock itself (useAccessModel.js); these two are read here, outside what holds the lock.
@@ -231,7 +233,7 @@ export default function AccessLayout() {
     held.moved();
     if (!lock && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shell = useMemo(() => ({ model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload, refresh }, saves, saved, ...held, fresh }),
+  const shell = useMemo(() => ({ mapVisits, model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload, refresh }, saves, saved, ...held, fresh }),
     [data, loading, error, reload, refresh, nameOf, saves, saved, held, fresh]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;

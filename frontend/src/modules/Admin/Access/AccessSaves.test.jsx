@@ -583,18 +583,25 @@ it('stays locked, with what was typed, when an older read of the policy arrives'
 });
 
 it.each([[401, 401], [403, 403], [403, 503]])('closes the place too when a role change answers %i and the policy’s own read %i', async (status, reads) => {
-  await open('/admin/access/person/adult-three');
+  render(<MemoryRouter initialEntries={['/admin/access/role/helper', '/admin/access/person/adult-three']}>
+    <Back />{inAccess().props.children}
+  </MemoryRouter>);
+  await settle();
   await click(button('Edit'));
   expect(button('Hand over ownership')).toBeTruthy();
   refuse(status, reads);
   await click(button('Remove role helper'));
   expect(screen.queryByRole('button', { name: 'Make an administrator' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Hand over ownership' })).toBeNull();
-  // And on the next page opened, until a fresh read allows it.
-  await click(bar('Actions'));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Looking at' }), { target: { value: 'role:helper' } });
-  await settle();
+  // The picker is private while locked. A previous role address still stays locked.
+  const before = respond.mock.calls.length;
+  await click(button('Back'));
+  expect(at()).toBe('/admin/access/role/helper');
+  expect(screen.queryByRole('combobox', { name: 'Looking at' })).toBeNull();
+  expect(document.querySelector('.access__lock')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review' })).toBeNull();
+  expect(respond.mock.calls).toHaveLength(before);
 });
 
 const tick = async name => { await click(screen.getByRole('checkbox', { name })); };
@@ -661,7 +668,17 @@ it.each(PAGES)('is locked by a 401 on any one read of %s', async url => {
   seedGroups();
   await open(url);
   await settle(1000);
+  const disclose = async () => {
+    if (!url.includes('/permission/') && !url.includes('/operation/')) return;
+    const detail = screen.queryByRole('button', { name: /Who has it/ });
+    if (detail) await click(detail);
+  };
+  await disclose();
   const reads = [...new Set(api.mock.calls.map(([path]) => path))];
+  if (url.includes('/permission/') || url.includes('/operation/')) {
+    const kind = url.includes('/permission/') ? 'permissions' : 'operations';
+    expect(reads).toContain(POLICY + '/' + kind + '/' + url.split('/').at(-1));
+  }
   expect(reads).toContain(MODEL);
   for (const path of reads) {
     if (seenReads.has(endpoint(path))) continue;
@@ -669,6 +686,7 @@ it.each(PAGES)('is locked by a 401 on any one read of %s', async url => {
     forced = { [path]: () => { throw refusal(401); } };
     await open(url);
     await settle(1000);
+    await disclose();
     const lock = () => document.querySelector('.access__lock')?.textContent ?? null;
     const requests = () => api.mock.calls.length + respond.mock.calls.length;
     /** What `act` had asked: this one read, and nothing more once it is over. */
@@ -695,6 +713,7 @@ it.each(PAGES)('is locked by a 401 on any one read of %s', async url => {
     forced = { [path]: () => { throw refusal(403); } };
     const before = asked(path);
     await open(url);
+    await disclose();
     const more = await during(async () => {});
     expect([path, asked(path) - before, more]).toEqual([path, 1, 0]);
     if (path !== POLICY) expect([path, lock()]).toEqual([path, null]);
@@ -808,6 +827,32 @@ it.each([401, 403])('protects a role being made when an action detail answers %i
     expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
     isOpen();
   }
+});
+
+it.each(['roles', 'new'])('uses the newer policy after a 403 on an action while looking at %s', async who => {
+  const url = '/admin/access/actions?who=' + who + '&permission=school.items.write';
+  await open(url);
+  if (who === 'new') await typeName('Garden crew');
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).textContent).toContain('Tutor');
+  const grant = POLICY + '/permissions/school.items.write';
+  forced[grant] = () => { throw refusal(403); };
+  const definition = policyNow().roles.find(role => role.id === 'tutor').definition;
+  publishFixture({ kind: 'saveRole', role: { ...definition, name: 'Reading tutor' } });
+  const before = respond.mock.calls.length;
+  await click(button(/Who has it/));
+  await settle(1000);
+  const picker = screen.getByRole('combobox', { name: 'Looking at' });
+  expect(picker.textContent).toContain('Reading tutor');
+  expect(picker.textContent).not.toContain('Tutor');
+  expect(screen.queryByRole('link', { name: 'Tutor' })).toBeNull();
+  if (who === 'new') isOpen();
+  else expect(within(screen.getByRole('table')).getByRole('link', { name: 'Reading tutor' })).toBeTruthy();
+  expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
+  expect(asked(MODEL)).toBe(2);
+  expect(asked(grant)).toBe(1);
+  const count = api.mock.calls.length;
+  await settle(LONG);
+  expect(api.mock.calls).toHaveLength(count);
 });
 
 it('sends every change of Access through the one function that goes by the lock', () => {
@@ -975,38 +1020,40 @@ async function wideCatalog(check) {
 
 it.each([
   ['APIs', 'apis', 'media.queue', 'media.queue.get', 'media.queue.post'],
-  ['Views', 'views', 'browser.media', 'browser.media', 'browser.media.detail'],
+  ['Pages', 'views', 'browser media', 'browser.media', 'browser.media.detail'],
 ])('keeps the %s outline, query and focus while each selection is read once', (title, list, query, first, second) => wideCatalog(async () => {
-    await open('/admin/access/' + list + '?q=' + query);
-    const tree = () => screen.getByRole('navigation', { name: title }).querySelector('.access-tree');
-    const outline = tree();
-    const before = () => api.mock.calls.filter(([path]) => path.startsWith(POLICY + '/operation-tree?')).map(([path]) => path);
-    const initial = before();
-    const anchor = id => outline.querySelector('a[href="/admin/access/operation/' + id + '"]');
-    const scroll = outline.closest('nav');
+  render(<div className="ds-chrome__main">{withBack('/admin/access/' + list + '?q=' + query)}</div>);
+  await settle();
+  const before = () => api.mock.calls.filter(([path]) => path.startsWith(POLICY + '/operation-tree?')).map(([path]) => path);
+  const initial = before();
+  const outline = document.querySelector('.access-map');
+  const anchor = id => outline.querySelector(`[data-focus="${id}"]`);
+  const scroll = outline.closest('.ds-chrome__main');
+  for (const id of [first, second]) {
+    const path = POLICY + '/operations/' + id;
+    const release = holdRead(path);
+    const link = anchor(id);
+    link.focus();
     scroll.scrollTop = 187;
-    for (const id of [first, second]) {
-      const path = POLICY + '/operations/' + id;
-      let release;
-      forced[path] = () => new Promise(resolve => { release = () => resolve(structuredClone(answer(path).body)); });
-      const link = anchor(id);
-      link.focus();
-      await click(link);
-      expect(asked(path)).toBe(1);
-      expect(tree()).toBe(outline);
-      expect(document.activeElement).toBe(link);
-      expect(screen.queryByRole('heading', { name: answer(path).body.operation })).toBeNull();
-      await act(async () => { release(); });
-      await settle(1000);
-      expect(tree()).toBe(outline);
-      expect(anchor(id)).toBe(link);
-      expect(link.getAttribute('aria-current')).toBe('page');
-      expect(document.activeElement).toBe(link);
-      expect(pane(title).getByRole('searchbox').value).toBe(query);
-      expect(scroll.scrollTop).toBe(187);
-      expect(before()).toEqual(initial);
-      expect(asked(path)).toBe(1);
-    }
+    fireEvent.scroll(scroll);
+    await click(link);
+    expect(asked(path)).toBe(0);
+    expect(screen.getByRole('button', { name: title }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.access-map__entry').textContent).toContain(id);
+    await click(button(/Who has it/));
+    expect(asked(path)).toBe(1);
+    expect(document.querySelector('.access-map')).toBe(outline);
+    expect(screen.queryByRole('region', { name: 'Who can use it' })).toBeNull();
+    await release();
+    expect(document.querySelector('.access-map__entry').textContent).toContain(id);
+    await click(button('Back'));
+    expect(document.querySelector('.access-map')).toBe(outline);
+    expect(document.activeElement).toBe(anchor(id));
+    expect(screen.getByRole('searchbox', { name: /Find an action/ }).value).toBe(query);
+    expect(scroll.scrollTop).toBe(187);
+    expect(before()).toEqual(initial);
+    expect(asked(path)).toBe(1);
+  }
 }));
 
 
@@ -1027,79 +1074,79 @@ it.each([['people', POLICY], ['roles', POLICY], ['services', POLICY + '/system']
 );
 
 it('keeps the latest API selected if an earlier answer arrives last, and rereads a failed selection on Retry', () => wideCatalog(async () => {
-    const first = POLICY + '/operations/media.queue.get';
-    const second = POLICY + '/operations/media.queue.post';
-    let release;
-    forced[first] = () => new Promise(resolve => { release = () => resolve(structuredClone(answer(first).body)); });
-    forced[second] = () => { throw refusal(503); };
-    await open('/admin/access/apis?q=media.queue');
-    const nav = screen.getByRole('navigation', { name: 'APIs' });
-    const outline = nav.querySelector('.access-tree');
-    const get = within(nav).getByRole('link', { name: 'GET /api/v1/media/queue' });
-    const post = within(nav).getByRole('link', { name: 'POST /api/v1/media/queue' });
-    await click(get);
-    expect(asked(first)).toBe(1);
-    await click(post);
-    await settle(LONG);
-    expect(nav.querySelector('.access-tree')).toBe(outline);
-    const read = asked(second);
-    expect(read).toBeGreaterThan(0);
-    delete forced[second];
-    await click(button('Retry'));
-    const heading = name => screen.getByRole('heading', { name, level: 1 });
-    expect(heading('POST /api/v1/media/queue')).toBeTruthy();
-    expect(asked(second)).toBe(read + 1);
-    await act(async () => { release(); });
-    await settle(LONG);
-    expect(nav.querySelector('.access-tree')).toBe(outline);
-    expect(heading('POST /api/v1/media/queue')).toBeTruthy();
-    expect(post.getAttribute('aria-current')).toBe('page');
-    expect(get.hasAttribute('aria-current')).toBe(false);
-    expect(asked(second)).toBe(read + 1);
-    // Return to a successful read too. Its earlier answer must never be reused.
-    delete forced[first];
-    await click(get);
-    expect(asked(first)).toBe(2);
-    expect(heading('GET /api/v1/media/queue')).toBeTruthy();
+  const first = POLICY + '/operations/media.queue.get';
+  const second = POLICY + '/operations/media.queue.post';
+  const release = holdRead(first);
+  forced[second] = () => { throw refusal(503); };
+  await open('/admin/access/apis?q=media.queue');
+  const outline = document.querySelector('.access-map');
+  const choose = async id => {
+    await click(outline.querySelector(`[data-focus="${id}"]`));
+    await click(button(/Who has it/));
+  };
+  const back = () => click(screen.getByRole('link', { name: /Back/ }));
+  await choose('media.queue.get');
+  expect(asked(first)).toBe(1);
+  await back();
+  await choose('media.queue.post');
+  await settle(LONG);
+  expect(document.querySelector('.access-map')).toBe(outline);
+  const read = asked(second);
+  expect(read).toBeGreaterThan(0);
+  delete forced[second];
+  await click(button('Retry'));
+  expect(outline.querySelector('.access-map__entry').textContent).toContain('media.queue.post');
+  expect(asked(second)).toBe(read + 1);
+  await release();
+  await settle(LONG);
+  expect(document.querySelector('.access-map')).toBe(outline);
+  expect(outline.querySelector('.access-map__entry').textContent).toContain('media.queue.post');
+  expect(outline.querySelector('.access-map__entry').textContent).not.toContain('media.queue.get');
+  expect(asked(second)).toBe(read + 1);
+  delete forced[first];
+  await back();
+  await choose('media.queue.get');
+  expect(asked(first)).toBe(2);
+  expect(outline.querySelector('.access-map__entry').textContent).toContain('media.queue.get');
 }));
 
-it('waits for an operation deep link to identify its tree before fetching the outline', () => wideCatalog(async () => {
+it('identifies a deep-linked page in the shared outline and reads its detail once when opened', () => wideCatalog(async () => {
   const path = POLICY + '/operations/browser.media.detail';
-  let finish;
-  forced[path] = () => new Promise(resolve => { finish = () => resolve(structuredClone(answer(path).body)); });
+  const release = holdRead(path);
   const requests = () => api.mock.calls.map(([p]) => p).filter(p => p.startsWith(POLICY + '/operation-tree?'));
   await open('/admin/access/operation/browser.media.detail');
+  expect(asked(path)).toBe(0);
+  const initial = requests();
+  expect(initial.filter(p => p.includes('channel=spa'))).toHaveLength(1);
+  expect(document.querySelector('.access-map__entry').textContent).toContain('browser.media.detail');
+  await click(button(/Who has it/));
   expect(asked(path)).toBe(1);
-  expect(requests()).toEqual([]);
-  await act(async () => { finish(); });
-  await settle();
+  await release();
   expect(asked(path)).toBe(1);
-  expect(requests().length).toBeGreaterThan(0);
-  expect(requests().every(p => p.includes('channel=spa'))).toBe(true);
-  expect(screen.getByRole('navigation', { name: 'Views' })).toBeTruthy();
+  expect(requests()).toEqual(initial);
+  await click(screen.getByRole('link', { name: /Back/ }));
+  expect(button('Pages').getAttribute('aria-pressed')).toBe('true');
 }));
 
 it.each([
-  ['permissions', 'Permissions', 'Money', '/permission-tree'],
-  ['apis', 'APIs', 'Media', '/operation-tree?channel=http'],
-  ['views', 'Views', 'Media', '/operation-tree?channel=spa'],
-])('shares one outline between the %s tree and its summary or branch', (list, title, group, path) => wideCatalog(async () => {
+  ['permissions', 'Money', '/permission-tree'],
+  ['apis', 'Media', '/operation-tree?channel=http'],
+  ['views', 'Media', '/operation-tree?channel=spa&rows=1'],
+])('shares one outline between the %s map and its groups', (list, group, path) => wideCatalog(async () => {
   await open('/admin/access/' + list);
-  const tree = screen.getByRole('navigation', { name: title });
+  const tree = screen.getByRole('navigation', { name: 'Groups' });
   expect(asked(POLICY + path)).toBe(1);
-  await click(within(tree).getByRole('button', { name: group }));
-  expect(at()).toContain('?at=');
+  await click(within(tree).getByRole('button', { name: new RegExp('^' + group) }));
+  expect(at()).toContain('group=');
   expect(asked(POLICY + path)).toBe(1);
-  expect(screen.getByRole('navigation', { name: title })).toBe(tree);
-  for (const role of ['owner', 'admin', 'member']) {
-    expect(asked(POLICY + '/roles/' + role)).toBe(list === 'permissions' ? 1 : 0);
-  }
+  expect(screen.getByRole('navigation', { name: 'Groups' })).toBe(tree);
+  for (const role of ['owner', 'admin', 'member']) expect(asked(POLICY + '/roles/' + role)).toBe(0);
 }));
 
 it.each([
   ['permissions?q=media', '/permission-tree'],
   ['apis', '/operation-tree?channel=http'],
-  ['views?at=media', '/operation-tree?channel=spa'],
+  ['views?at=media', '/operation-tree?channel=spa&rows=1'],
 ])('offers one Retry for a single shared outline failure on %s', (page, path) => wideCatalog(async () => {
   const url = POLICY + path;
   forced[url] = () => { throw refusal(503); };
@@ -1113,13 +1160,13 @@ it.each([
 }));
 
 it.each([
-  ['apis?q=media', 'APIs', '/operation-tree?channel=http&query=media'],
-  ['permission/finance.reports.read', 'Permissions', '/permission-tree'],
-])('keeps Retry in the tree on %s when the page has a different answer', (page, title, path) => wideCatalog(async () => {
+  ['apis?q=media', '/operation-tree?channel=http'],
+  ['permission/finance.reports.read', '/permission-tree'],
+])('keeps Retry in the map on %s when the page has a different answer', (page, path) => wideCatalog(async () => {
   forced[POLICY + path] = () => { throw refusal(503); };
   await open('/admin/access/' + page);
-  const tree = screen.getByRole('navigation', { name: title });
-  expect(within(tree).getByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(within(document.querySelector('.access-map')).getByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Who can use it' })).toBeNull();
 }));
 
 it.each(['summary', 'policy'])('waits without a false group error with the %s arriving first', async first => {
@@ -1241,7 +1288,7 @@ function Back() {
 const withBack = path => <MemoryRouter initialEntries={[path]}><Back />{inAccess(path).props.children}</MemoryRouter>;
 const holdRead = path => {
   let finish;
-  forced[path] = () => new Promise(resolve => { finish = () => resolve(structuredClone(answer(path).body)); });
+  forced[path] = () => new Promise(resolve => { finish = () => resolve(structuredClone(path === MODEL ? currentModel() : answer(path).body)); });
   return async () => { await act(async () => { finish(); }); await settle(); };
 };
 
@@ -1250,12 +1297,14 @@ it('on return waits for the new callers after saving a change elsewhere', () => 
   render(withBack('/admin/access/operation/school.reports.post'));
   await settle();
   const callers = () => screen.queryByRole('region', { name: 'Who can use it' });
+  await click(button(/Who has it/));
   await click(callers().querySelector('a[href="/admin/access/person/adult-three"]'));
   await click(button('Edit'));
   await click(button('Remove role helper'));
   await click(button('Publish'));
   const release = holdRead(path);
   await click(button('Back'));
+  if (!callers() && !document.querySelector('.access-map__records [aria-expanded="true"]')) await click(button(/Who has it/));
   expect(asked(path)).toBe(2);
   expect(callers()).toBeNull();
   await release();
@@ -1263,18 +1312,19 @@ it('on return waits for the new callers after saving a change elsewhere', () => 
   expect(asked(path)).toBe(2);
 }));
 
-it.each(['permission-tree', 'roles/owner'])('on return waits for the new %s before showing permission counts', read => wideCatalog(async () => {
+it.each(['permission-tree', 'model'])('on return waits for the new %s before showing permission counts', read => wideCatalog(async () => {
   render(withBack('/admin/access/permissions'));
   await settle();
-  const tree = () => document.querySelector('.access-pane--tree .access-tree');
+  const tree = () => document.querySelector('.access-map__body');
   expect(tree()).toBeTruthy();
   await click(screen.getByRole('link', { name: 'People' }));
   const path = POLICY + '/' + read;
   const release = holdRead(path);
+  if (read === 'model') await settle(LONG);
   await click(button('Back'));
   expect(asked(path)).toBe(2);
   expect(tree()).toBeNull();
-  expect(document.querySelector('.access-tree-about table')).toBeNull();
+  expect(document.querySelector('.access-map__lead')).toBeNull();
   await release();
   expect(tree()).toBeTruthy();
   expect(asked(path)).toBe(2);
@@ -1287,29 +1337,25 @@ it.each(['service', 'grants', 'manual', 'navigation'])('on return to a phone tre
   try {
     const permissions = delay === 'grants';
     const path = '/admin/access/' + (permissions ? 'permissions' : 'apis');
-    const target = permissions ? 'permission-tree' : 'operation-tree?channel=http&group=media&service=media&rows=1';
-    const { container } = render(<div style={{ overflowY: 'auto' }}>{withBack(path)}</div>);
+    const target = permissions ? 'permission-tree' : 'operation-tree?channel=http&rows=1&group=media';
+    const { container } = render(<div className="ds-chrome__main" style={{ overflowY: 'auto' }}>{withBack(path)}</div>);
     const area = container.firstChild;
-    // A short outline fits only a fraction of the expanded list. Model the
-    // browser's clamp until the rows under the saved disclosure appear.
-    const leaf = () => area.querySelector(permissions ? '.access-tree__row--leaf' : 'a[href="/admin/access/operation/media.queue.post"]');
+    const leaf = () => area.querySelector(permissions ? '[data-focus="media.queue.read"]' : '[data-focus="media.queue.post"]');
     Object.defineProperties(area, {
       clientHeight: { value: 400 },
       scrollHeight: { get: () => leaf() ? 2000 : 520 },
     });
     area.scrollTo = ({ top }) => { area.scrollTop = Math.min(top, area.scrollHeight - area.clientHeight); };
     await settle();
-    if (permissions) await click(button('Expand all'));
-    else {
-      await click(button('Expand media'));
-      await click(button('/media/queue'));
-    }
+    await click(button(/^Media/));
     expect(leaf()).toBeTruthy();
     area.scrollTop = 1350;
     fireEvent.scroll(area);
-    await click(permissions ? leaf().querySelector('a') : leaf());
+    await click(leaf());
     area.scrollTop = 0;
-    const release = holdRead(POLICY + '/' + (permissions ? 'roles/owner' : target));
+    await click(screen.getByRole('link', { name: 'People' }));
+    const release = holdRead(POLICY + '/' + target);
+    await click(button('Back'));
     await click(button('Back'));
     expect(leaf()).toBeNull();
     if (delay === 'navigation') {

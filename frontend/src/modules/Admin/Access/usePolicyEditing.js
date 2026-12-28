@@ -47,7 +47,7 @@ export function usePolicyEditing({ enabled = true, projection } = {}) {
   const last = useRef(null);
   if (newest) last.current = newest;
   // What was typed stands on the policy it was typed against, so that stays for as long as Access is locked.
-  const data = projection ? read : newest ?? (shared ? last.current : null);
+  const data = projection ? newest : newest ?? (shared ? last.current : null);
   const stamp = data ? `${data.householdId}:${data.revision}` : null;
   const live = useRef(stamp);
   live.current = stamp;

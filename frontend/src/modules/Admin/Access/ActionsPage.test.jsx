@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { actionFixture } from './accessFixtures.js';
-import AccessLayout from './AccessLayout.jsx';
+import AccessLayout, { useAccessShell } from './AccessLayout.jsx';
 import ActionsPage from './ActionsPage.jsx';
 import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 
@@ -37,11 +37,16 @@ const button = name => screen.getByRole('button', { name });
 const pick = (name, value) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } });
 const search = value => fireEvent.change(screen.getByRole('searchbox', { name: /find an action/i }), { target: { value } });
 const row = name => screen.getByRole('button', { name: new RegExp('^' + name) });
+function RefreshSummary() {
+  const { reloadModel } = useAccessShell();
+  return <button onClick={reloadModel}>Refresh summary</button>;
+}
+
 async function open(state = {}) {
   render(<MemoryRouter initialEntries={[mapTo(state)]}><MantineProvider>
     <Address />
     <Routes>
-      <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<ActionsPage />} /></Route>
+      <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<><RefreshSummary /><ActionsPage /></>} /></Route>
     </Routes>
   </MantineProvider></MemoryRouter>);
   await screen.findByRole('combobox', { name: 'Looking at' }, { timeout: 1500 });
@@ -225,6 +230,25 @@ it('keeps the existing permission details behind a disclosure', async () => {
   expect(await screen.findByRole('heading', { name: /Who can use it/ })).toBeTruthy();
   expect(screen.getByRole('heading', { name: /Changes/ })).toBeTruthy();
   expect(screen.getByRole('heading', { name: /Warnings/ })).toBeTruthy();
+});
+
+it('refreshes the open detail when the summary advances without a local save', async () => {
+  const projection = '/permissions/nfc.tags.map';
+  const original = fixture.read;
+  read.mockImplementation(path => {
+    if (!path.endsWith(projection)) return original(path);
+    const id = fixture.model.policyRevision === 7 ? 'previous-person' : 'new-person';
+    return { ...original(path), holders: { people: [{ id, via: { kind: 'role', id: 'mentor' } }], screens: [], services: [] } };
+  });
+  await open({ permission: 'nfc.tags.map' });
+  fireEvent.click(button('Who has it, warnings and changes'));
+  expect(await screen.findByRole('link', { name: 'previous-person' })).toBeTruthy();
+  fixture.model.policyRevision += 1;
+  fixture.tree.policyRevision += 1;
+  fireEvent.click(button('Refresh summary'));
+  expect(await screen.findByRole('link', { name: 'new-person' }, { timeout: 1500 })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'previous-person' })).toBeNull();
+  expect(read.mock.calls.filter(([path]) => path.endsWith(projection))).toHaveLength(2);
 });
 
 it('shows a second requirement for the exact variant and preserves unrelated coverage', async () => {

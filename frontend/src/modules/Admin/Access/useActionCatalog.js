@@ -137,11 +137,11 @@ export function useActionCatalog(selection = {}) {
   const loading = reads.some(read => read.loading) || Boolean(parts && parts.length !== partitionReads.length);
   const current = hasRevision(model) && hasRevision(tree) && revisionOf(model) === revisionOf(tree);
   const catalog = useMemo(() => {
-    if (blocked || !current || !outline || !parts || !usable(spa) || !usable(ws) || !usable(cli) || !usable(job)) return null;
+    if (loading || blocked || !current || !outline || !parts || !usable(spa) || !usable(ws) || !usable(cli) || !usable(job)) return null;
     const batches = [spa.data, ws.data, cli.data, job.data];
     const http = parts.map(part => ({ ...part, data: received.get(part.path)?.data }));
     return join(model, tree, outline, batches, http);
-  }, [blocked, current, model, tree, outline, parts, received, spa.data, ws.data, cli.data, job.data]);
+  }, [loading, blocked, current, model, tree, outline, parts, received, spa.data, ws.data, cli.data, job.data]);
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
   const path = coveragePath(selection);
   const revision = revisionOf(tree);

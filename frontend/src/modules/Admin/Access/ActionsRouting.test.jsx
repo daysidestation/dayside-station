@@ -50,6 +50,20 @@ it('offers seven places and one search shortcut on the map, and full Access sear
 });
 
 it.each([
+  ['roles', 'All', 'roles'],
+  ['permissions', 'All', 'everyone'],
+  ['apis', 'APIs', 'everyone'],
+  ['views', 'Pages', 'everyone'],
+])('opens the Overview count for %s in the corresponding map view', async (alias, mode, who) => {
+  open('');
+  await waitFor(() => expect(document.querySelector(`.access-over__kinds a[href="${base}/${alias}"]`)).toBeTruthy());
+  const link = document.querySelector(`.access-over__kinds a[href="${base}/${alias}"]`);
+  fireEvent.click(link);
+  expect((await looking()).value).toBe(who);
+  expect(button(mode).getAttribute('aria-pressed')).toBe('true');
+});
+
+it.each([
   ['/permissions?q=tag&at=services/nfc', 'All', 'tag', /Map a tag/],
   ['/permission?q=tag', 'All', 'tag', /Map a tag/],
   ['/views?q=free&show=open&at=services/nfc', 'Pages', 'free', /Welcome/],

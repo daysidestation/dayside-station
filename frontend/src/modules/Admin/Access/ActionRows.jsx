@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
@@ -19,19 +19,30 @@ const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
 // A refused read temporarily hides the whole map. Keep the disclosure and
 // its reader above that boundary so a successful policy check can show Retry.
-export function useRecords({ state, model, catalog, blocked }) {
-  const { saves, openings } = useAccessShell();
+export function useRecords({ state, model, blocked }) {
+  const { saves, openings, lock } = useAccessShell();
   const kind = state.operation ? 'operation' : 'permission';
   const id = state.operation || state.permission;
   const key = JSON.stringify([kind, id]);
   const [opened, setOpened] = useState(null);
   const open = Boolean(id) && opened === key;
   const [attempt, setAttempt] = useState(0);
+  const [denied, setDenied] = useState(null);
+  const lastRevision = useRef(null);
+  useLayoutEffect(() => {
+    if (model) lastRevision.current = model.policyRevision;
+  }, [model]);
+  const revision = model ? model.policyRevision : lastRevision.current;
+  const visit = JSON.stringify([key, saves, openings, attempt]);
+  if (open && lock?.reason === 'checking' && denied !== visit) setDenied(visit);
+  const generation = JSON.stringify([visit, revision]);
   const read = useAccessEntity(kind, open ? id : null, {
-    generation: JSON.stringify([key, saves, openings, model?.policyRevision, attempt]),
-    paused: blocked || !catalog, follows: false, reopens: false,
+    // Only an opened detail has a reader. Keep it alive while the outline
+    // reloads so the same Retry cannot issue two requests during that gap.
+    generation, paused: blocked || denied === visit, follows: false, reopens: false,
   });
-  return { open, toggle: () => setOpened(open ? null : key), read, retry: () => setAttempt(value => value + 1) };
+  const result = denied === visit ? { ...read, error: { status: 403 }, data: null } : read;
+  return { open, toggle: () => setOpened(open ? null : key), read: result, retry: () => setAttempt(value => value + 1) };
 }
 
 function Records({ item, kind, model, records }) {

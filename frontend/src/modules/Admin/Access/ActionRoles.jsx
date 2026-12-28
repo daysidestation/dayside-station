@@ -9,17 +9,22 @@ import { NewRoleEditor } from './RoleEditing.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { RoleOutline } from './GivenTree.jsx';
-import { pathOf, reachable } from './rolePatterns.js';
+import { reachable } from './rolePatterns.js';
+import { buildPermissionTree, permissionBranch } from './treeShapes.js';
 import { AdminNavigationType } from '../shared/heldRoute.js';
 import { isActionsPath } from './accessLinks.js';
 import { mapTo, readMapLocation } from './actionMapLinks.js';
 import { ACTIONS, COMMON, INDEX, ROLE_EDIT, TREE } from './words.js';
 
+// Creation links with different seed patterns open distinct drafts.
+const draftKey = state => state.who === 'new' ? state.give : state.who;
+
 function sameRole(before, after) {
   if (!isActionsPath(after.pathname)) return false;
   const from = readMapLocation(before);
   const to = readMapLocation(after);
-  return from.who === to.who && (!to.give || to.give === from.give);
+  return from.who === to.who && draftKey(from) === draftKey(to)
+    && (!to.give || to.give === from.give);
 }
 
 /**
@@ -78,7 +83,7 @@ export function RoleRoutes({ route, children }) {
 /** One policy supplies the names, the list and the editor. A stale policy
  * cannot fill a gap in a new summary, even while a retry is outstanding. */
 export function useActionRoles(map) {
-  const { state, selection, model, blocked } = map;
+  const { state, selection, model, blocked, catalog } = map;
   const { lock, openings, saves, reloadModel, summary } = useAccessShell();
   const requested = ['roles', 'role', 'new'].includes(selection.kind) || Boolean(state.at && state.mode === 'all');
   const checking = lock?.reason === 'checking';
@@ -102,7 +107,7 @@ export function useActionRoles(map) {
     if (editing.policy.revision > revision) reloadModel();
     else editing.reload();
   }, [mismatch, checked, round]); // eslint-disable-line react-hooks/exhaustive-deps
-  const policy = enabled && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
+  const policy = enabled && catalog && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
   const names = useMemo(() => new Map(policy?.roles?.map(row => [row.id, row.name])), [policy]);
   const retry = () => {
     setAttempt(value => value + 1);
@@ -139,11 +144,15 @@ function RolesList({ map, roles, change }) {
 
 function GiveBranch({ map, roles }) {
   const { state, catalog } = map;
-  const path = state.at.split('/')[1];
+  const branch = useMemo(() => {
+    if (!catalog || !state.at || state.mode !== 'all') return null;
+    return permissionBranch(buildPermissionTree(catalog), state.at);
+  }, [catalog, state.at, state.mode]);
   const [chosen, setChosen] = useState('');
-  if (!path || state.mode !== 'all' || !catalog || !roles.editing.policy || roles.editing.lock) return null;
-  const canGive = catalog.permissions.some(row => reachable(row) && (pathOf(row) === path || pathOf(row).startsWith(path + '.')));
-  if (!canGive) return <p>{TREE.giveNone}</p>;
+  if (!branch || !roles.editing.policy || roles.editing.lock) return null;
+  const { path, leaves } = branch;
+  if (!path) return <p>{TREE.giveParts}</p>;
+  if (!leaves.some(reachable)) return <p>{TREE.giveNone}</p>;
   const custom = roles.editing.policy.roles.filter(role => role.definition);
   const id = custom.find(role => role.id === chosen)?.id ?? custom[0]?.id;
   const to = who => mapTo({ ...state, give: path, who, edit: false });
@@ -198,7 +207,7 @@ export function ActionRoles({ map, roles, change, children }) {
     {kind === 'roles' && ready && <RolesList map={map} roles={roles} change={change} />}
     {kind === 'role' && <RoleEditor key={id} id={id} editing={editing} resource={{ ...resource, data: role }}
       ready={ready && Boolean(resource.data?.id === id)} onDuplicate={duplicate} renderRows={renderRows} />}
-    {kind === 'new' && <NewRoleEditor key={state.give} editing={editing} copy={copy} ready={ready} renderRows={renderRows}
+    {kind === 'new' && <NewRoleEditor key={draftKey(state)} editing={editing} copy={copy} ready={ready} renderRows={renderRows}
       onReturn={() => change({ who: 'roles', give: '' })} />}
     {!['role', 'new'].includes(kind) && <>
       <GiveBranch map={map} roles={roles} />

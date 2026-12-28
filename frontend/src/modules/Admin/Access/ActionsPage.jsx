@@ -85,14 +85,16 @@ function movement(event) {
 // The router's history key distinguishes two visits to the same filtered list.
 function useRestoration(ref, location, ready) {
   const pop = useAdminNavigationType() === 'POP';
-  const history = useRef(new Map());
+  const { mapVisits } = useAccessShell();
+  const local = useRef(new Map());
+  const history = mapVisits ?? local;
   const restored = useRef(null);
   useLayoutEffect(() => {
-    if (!ready || restored.current === location.key) return;
-    restored.current = location.key;
+    if (restored.current === location.key) return;
+    if (ready) restored.current = location.key;
     const root = ref.current;
     const scroller = root.closest('.ds-chrome__main') ?? document.scrollingElement;
-    const previous = pop && history.current.get(location.key);
+    const previous = ready && pop && history.current.get(location.key);
     if (previous) {
       const control = [...root.querySelectorAll('[data-focus]')].find(el => el.dataset.focus === previous.focus);
       control?.focus({ preventScroll: true });
@@ -112,7 +114,7 @@ function useRestoration(ref, location, ready) {
       scroller?.removeEventListener('scroll', remember);
       restored.current = null;
     };
-  }, [ready, location.key, pop, ref]);
+  }, [ready, location.key, pop, ref, history]);
   return history;
 }
 

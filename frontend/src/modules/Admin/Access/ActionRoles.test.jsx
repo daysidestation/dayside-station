@@ -156,6 +156,20 @@ it.each(['school', 'school.*'])('opens a role with one pattern from %s, previews
   expect(await screen.findByText(/Published as revision 5/)).toBeTruthy();
 });
 
+it('shows saved and inherited limits in the role editor and reviews a change to the rating', async () => {
+  open('/role/older-reader?edit=1');
+  const limits = await screen.findByRole('group', { name: 'Content limits' });
+  expect(limits.textContent).toMatch(/Reader.*PG/);
+  expect(limits.textContent).toMatch(/warn/i);
+  const rating = within(limits).getByRole('textbox', { name: /rating/i });
+  fireEvent.click(rating);
+  fireEvent.click(screen.getByRole('option', { name: 'PG, TV-Y7, TV-PG', hidden: true }));
+  await review();
+  expect(sent('preview')[0].candidate.role).toEqual({
+    id: 'older-reader', name: 'Older reader', parents: ['reader'], direct: [], patterns: [], content: { maxRating: 'PG' },
+  });
+});
+
 it('copies an inherited role and its own limits without changing its source or copying assignments', async () => {
   open('/role/older-reader');
   fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
@@ -216,6 +230,52 @@ it('cancels browser Back with a dirty role, then accepts the same move just once
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('role:tutor'));
   expect(window.confirm).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+});
+
+it('guards Back from a new role with a branch to a new role without it', async () => {
+  window.history.replaceState({ idx: 0, key: 'plain' }, '', base + '/actions?who=new');
+  window.history.pushState({ idx: 1, key: 'branch' }, '', base + '/actions?who=new&give=school');
+  render(inAccess(base + '/actions', { Router: BrowserRouter }));
+  await changeName('Weekend teacher');
+  window.history.back();
+  await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(location.search).toContain('give=school'));
+  expect((await name()).value).toBe('Weekend teacher');
+  expect(screen.getAllByText('school.*').length).toBeGreaterThan(0);
+  window.confirm.mockReturnValue(true);
+  window.history.back();
+  await waitFor(() => expect(location.search).toBe('?who=new'));
+  expect((await name()).value).toBe('');
+  expect(screen.queryByText('school.*')).toBeNull();
+  expect(window.confirm).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['services', 'nfc.tags'],
+  ['services/nfc.tags', 'nfc.tags'],
+  ['services/notes', null],
+  ['core', null],
+])('derives the grant shortcut from the selected branch %s', async (at, path) => {
+  for (const row of fixture.tree.permissions) {
+    row.effects = ['read'];
+    row.scope = 'household';
+  }
+  // A group with two apps must offer their separate branches only.
+  fixture.tree.permissions.find(row => row.id === 'notes.secret').serviceId = 'other';
+  open('/permissions?at=' + at);
+  await screen.findByRole('combobox', { name: 'Looking at' });
+  await waitFor(() => expect(read.mock.calls.filter(([url]) => url === api)).toHaveLength(1));
+  if (!path) {
+    expect(screen.queryByRole('link', { name: 'New role with this' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open in the role editor' })).toBeNull();
+    return;
+  }
+  const create = await screen.findByRole('link', { name: 'New role with this' });
+  expect(new URL(create.href).searchParams.get('give')).toBe(path);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Role' }), { target: { value: 'tutor' } });
+  const existing = screen.getByRole('link', { name: 'Open in the role editor' });
+  expect(new URL(existing.href).searchParams.get('give')).toBe(path);
+  expect(new URL(existing.href).searchParams.get('who')).toBe('role:tutor');
 });
 
 it('keeps a dirty form through a refused catalog read and restores it on Retry', async () => {

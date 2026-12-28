@@ -8,7 +8,7 @@ import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, linkTo, listTo } from 
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
 import { endpoints } from './endpoints.js';
 import { AccessProblem, EntityLink, OperationLink, OperationLinks, Section, softId } from './EntityPage.jsx';
-import { branchesFirst, buildPermissionTree } from './treeShapes.js';
+import { branchesFirst, buildPermissionTree, permissionBranch } from './treeShapes.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
 import { useAccessRead } from './useAccessModel.js';
 import { treePath, useTreeOutline } from './treeReads.js';
@@ -16,8 +16,6 @@ import { useAccessShell, useSettled } from './accessShell.js';
 import { CHANNEL_MANY, COMMON, KIND, LOG_NAME, PLACE, TREE, WARN, capital, counted } from './words.js';
 
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
-const leavesOf = node => (node.leaf ? [node.leaf] : node.children.flatMap(leavesOf));
-const find = (nodes, key) => { for (const node of nodes) { if (node.key === key) return node; const below = node.children ? find(node.children, key) : null; if (below) return below; } return null; };
 const typeOf = params => API_TYPES.find(entry => entry.type === params.get('type')) ?? API_TYPES[0];
 export const channelOf = (kind, params) => (kind === 'view' ? 'spa' : typeOf(params).channel);
 /** The address of a branch's page: the list of its kind, at that place in the tree. */
@@ -156,15 +154,12 @@ function PermissionBranch({ at }) {
   const { given, error, reload } = useTreeOutline('permission');
   const policy = useAccessRead(ACCESS_API, LOG_NAME.policy);
   const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
-  const node = useMemo(() => find(tree, at), [tree, at]);
-  const leaves = useMemo(() => (node ? leavesOf(node) : []), [node]);
+  const { node, leaves, path } = useMemo(() => permissionBranch(tree, at) ?? { leaves: [] }, [tree, at]);
   const giving = useMemo(() => rolesGiving(policy.data?.roles, leaves), [policy.data, leaves]);
   const { model } = useAccessShell();
   if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
   if (!given) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   if (!node || node.leaf) return <p className="access__none" role="status">{TREE.noBranch}</p>;
-  // A group that holds one app is that app's pattern; one that holds several is given a part at a time.
-  const path = node.group ? (node.children.length === 1 && !node.children[0].leaf ? node.children[0].path : null) : node.path;
   const { stats } = node;
   const effects = Object.entries(stats.effects).filter(([, count]) => count);
   const allSensitive = stats.sensitive === stats.permissions;
