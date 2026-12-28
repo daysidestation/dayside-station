@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { it, vi, expect } from 'vitest';
 import { AppChrome } from '../AppChrome.jsx';
 
@@ -50,4 +50,29 @@ it('shows a single member’s name and an opt-in appearance action', () => {
   }} /></MantineProvider>);
   expect(screen.getByText('Bob')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Appearance' })).toBeVisible();
+});
+
+it('cancels a pending switch when the roster becomes unavailable', async () => {
+  const requestSwitch = vi.fn();
+  const account = {
+    currentId: 'bob', members: [{ id: 'bob', name: 'Bob' }, { id: 'sam', name: 'Sam' }],
+    dirty: true, requestSwitch, settings: vi.fn(),
+  };
+  const fixture = retry => (
+    <MantineProvider>
+      <AppChrome title="Life" account={{ ...account, retry }}>
+        <input defaultValue="unfinished" />
+      </AppChrome>
+    </MantineProvider>
+  );
+  const { rerender } = render(fixture());
+  fireEvent.click(screen.getByRole('button', { name: 'Switch household member' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sam' }));
+  const confirm = await screen.findByRole('button', { name: 'Switch' });
+  rerender(fixture(vi.fn()));
+  fireEvent.click(confirm);
+  expect(requestSwitch).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('unfinished')).toBeVisible();
+  rerender(fixture());
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });

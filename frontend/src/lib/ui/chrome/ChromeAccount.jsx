@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Menu } from '@mantine/core';
 import ProfileAvatar from '../../identity/ProfileAvatar.jsx';
 import { ActionMenu } from '../ActionMenu.jsx';
@@ -41,12 +41,15 @@ export function ChromeAccount({ account }) {
     }
   }
 
-  const target = members.find(member => member.id === choice);
+  const canSwitch = !retry && members.some(member => member.id !== currentId);
+  const target = canSwitch && members.find(member => member.id === choice && member.id !== currentId);
+  useLayoutEffect(() => {
+    if (!target) setChoice(null);
+  }, [target]);
   const retryMember = members.find(member => member.id === failed && member.id !== currentId);
   const avatar = name && <span aria-hidden="true" style={{ display: 'inline-flex' }}>
     <ProfileAvatar id={currentId} name={name} size={64} showInitialsWhileLoading />
   </span>;
-  const canSwitch = !retry && members.some(member => member.id !== currentId);
   if (!settings && !canSwitch) {
     return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
       {avatar}{name}
@@ -71,7 +74,7 @@ export function ChromeAccount({ account }) {
       {canSwitch && retryMember && <Menu.Item onClick={() => choose(retryMember)}>Retry switch</Menu.Item>}
       {settings && <Menu.Item onClick={settings}>Settings</Menu.Item>}
     </ActionMenu>
-    <ConfirmModal opened={!!target} onClose={dismiss} onConfirm={() => select(target)}
+    <ConfirmModal opened={!!target} onClose={dismiss} onConfirm={() => canSwitch && target && select(target)}
       title="Switch household member" message={`Discard unsaved changes and switch to ${target?.name}?`}
       confirmLabel="Switch" />
   </>;
