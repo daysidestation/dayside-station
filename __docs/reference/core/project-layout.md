@@ -9,6 +9,9 @@ learning, games, wellness, media, household, personal, and money. Categories hel
 contributors browse related applications; ownership and dependency checks remain
 at the application level.
 
+See the [application taxonomy and registration spec](../../../docs/superpowers/specs/2026-12-28-application-registry-design.md)
+for WebApps, StationApps, Applets, Widgets and their ownership.
+
 | Root | Responsibility |
 | --- | --- |
 | `__app_modules/` | Application features, integrations, UI, commands, and owned satellites |
