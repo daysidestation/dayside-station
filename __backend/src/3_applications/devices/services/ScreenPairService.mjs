@@ -41,10 +41,12 @@ export class ScreenPairService {
    * @param {{ getSnapshot, transport, queue, adoptSnapshot }} deps.sessions
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
+   * @param {(pair: object) => void} [deps.onHold] something is about to move from one screen to the other
+   * @param {(pair: object, page: string) => void} [deps.onSettled] the charge has changed, and the move is over
    */
-  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, onHold = () => {}, onSettled = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, onHold, onSettled, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -95,6 +97,11 @@ export class ScreenPairService {
 
   /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
   async #hand(pair, lead, learn) {
+    this.#deps.onHold(pair);
+    try { await this.#move(pair, lead, learn); } finally { this.#deps.onSettled(pair, pair[pair.lead]); }
+  }
+
+  async #move(pair, lead, learn) {
     const { sessions, logger, nameOf } = this.#deps;
     const was = pair.lead;
     const from = was && pair[was];

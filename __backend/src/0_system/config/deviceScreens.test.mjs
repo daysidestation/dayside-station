@@ -12,7 +12,7 @@ describe('a device with several screens', () => {
   });
 
   it('gives the second page its device\'s settings, without what is the device\'s own', () => {
-    expect(screenPages({ den: den(both) })).toEqual({ 'den-desk': { name: 'Den', screen_reads: ['x'],
+    expect(screenPages({ den: den(both) })).toEqual({ 'den-desk': { name: 'Den', label: 'Den desk', screen_reads: ['x'],
       content_control: { provider: 'websocket', topic: 'den-desk' }, pageOf: { device: 'den', screen: 'desk' } } });
   });
 
@@ -40,5 +40,6 @@ it('finds a page by its id, and lists only the device', async () => {
   expect(config.getDeviceConfig('den-desk', 'home').pageOf).toEqual({ device: 'den', screen: 'desk' });
   expect(config.getDeviceConfig('gone', 'home')).toBeNull();
   expect(Object.keys(config.getHouseholdDevices('home').devices)).toEqual(['den']);
+  expect(Object.keys(config.getDevicePages('home').devices)).toEqual(['den', 'den-desk']);
   expect(config.getDevicesWithScreens('home')).toHaveLength(1);
 });

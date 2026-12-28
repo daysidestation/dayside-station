@@ -442,6 +442,11 @@ export class ConfigService {
     return devicesWithScreens(this.getHouseholdDevices(householdId).devices);
   }
 
+  /** Everything that signs in as a screen: the devices, and every further screen of one. For pairing, not for a list of devices. */
+  getDevicePages(householdId = null) {
+    return { devices: { ...this.getHouseholdDevices(householdId).devices, ...this.getScreenPages(householdId) } };
+  }
+
   /** Settings of the pages that are a further screen of a device, by page id. They are in no list of devices. */
   getScreenPages(householdId = null) {
     return screenPages(this.getHouseholdDevices(householdId).devices);

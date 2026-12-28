@@ -274,7 +274,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
-  audioMix = null, screenPairs = null, screenGrants, pagesScreen } = {}) {
+  audioMix = null, screenPairs = null, deviceScreens = null, screenGrants, pagesScreen } = {}) {
   const router = express.Router();
   router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
   router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
@@ -314,6 +314,9 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (typeof id === 'string' && id.startsWith('browser:') && !BROWSER_SCREEN_ID.test(id)) {
       return res.status(400).json(buildErrorBody({ error: 'Invalid browser screen id' }));
     }
+    // A further screen of a device is no device to anybody but its own page, which signs in and reports under that id.
+    const itself = req.screen?.id === id || req.deviceId === 'fleet:' + id || /\/(pair(\/grant)?|activities)$/.test(req.path);
+    if (!itself) req.params.deviceId = deviceScreens?.deviceOf(id) ?? id;
     return next();
   });
 
@@ -358,7 +361,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       }
       if (since !== undefined && activityService.revision(id) === Number(since)) {
         await new Promise(resolve => {
-          const cancel = activityService.subscribe(changed => { if (changed === id) finish(); });
+          const cancel = activityService.subscribe(changed => { if (changed === (deviceScreens?.deviceOf(id) ?? id)) finish(); });
           const timer = setTimeout(finish,5000);
           res.once('close',finish);
           function finish() {
@@ -402,7 +405,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     try {
       if (action === 'open') {
         if (!['browser','native','native-ui'].includes(slot) || !nonEmpty(instanceId) || instanceId.length > 128) return res.sendStatus(400);
-        const token = activityService.open({deviceId,connectionId,slot,instanceId,generation:++generation});
+        const token = activityService.open({deviceId:deviceScreens?.addressOf(deviceId) ?? deviceId,connectionId,slot,instanceId,generation:++generation});
         return res.json({lease:token,serverTime:Date.now()});
       }
       if (!activityService.owns(lease,connectionId)) return res.status(403).json({code:'ACTIVITY_LEASE_LOST'});

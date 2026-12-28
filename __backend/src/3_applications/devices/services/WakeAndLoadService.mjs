@@ -154,6 +154,7 @@ export class WakeAndLoadService {
   #prewarmService;
   #sessionControlService;
   #sendPush;
+  #deviceScreens;
   #commandHandlerLivenessService;
   #deviceLivenessService;
   #logger;
@@ -211,6 +212,7 @@ export class WakeAndLoadService {
     // ({title, message, data, haNotifyService}) => Promise — a push through
     // NotificationService (the Android app, else HA), wired at composition.
     this.#sendPush = deps.sendPush || null;
+    this.#deviceScreens = deps.deviceScreens ?? null;
     this.#commandHandlerLivenessService = deps.commandHandlerLivenessService || null;
     this.#hubSpeakerLoad = deps.hubSpeakerLoad || null;
     this.#deviceLivenessService = deps.deviceLivenessService || null;
@@ -418,7 +420,9 @@ export class WakeAndLoadService {
     const commandOrigin = options.origin && typeof options.origin === 'object'
       ? options.origin : AUTOMATION_ORIGIN;
     const isAdopt = !!adoptSnapshot;
-    const device = this.#deviceService.get(deviceId);
+    // On a device with several screens it is the main one that loads: with the TV off that is the one beside it,
+    // which has nothing to switch on.
+    const device = this.#deviceService.get(this.#deviceScreens?.pageOf(deviceId) ?? deviceId);
 
     if (!device) {
       if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {

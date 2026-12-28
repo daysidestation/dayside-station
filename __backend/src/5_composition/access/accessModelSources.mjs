@@ -221,7 +221,7 @@ export function createAccessModelSources({
       return null;
     }
     try {
-      const known = pairableScreens(configService.getHouseholdDevices(householdId));
+      const known = pairableScreens((configService.getDevicePages ?? configService.getHouseholdDevices).call(configService, householdId));
       const found = await stations.registry.stations({ householdId, ids: known.map(row => row.id) });
       return { paired: found.map((row, index) => {
         const grants = row.credentialId ? row.grants ?? [] : null;

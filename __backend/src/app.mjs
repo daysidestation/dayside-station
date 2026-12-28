@@ -477,6 +477,7 @@ import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
+import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -888,6 +889,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     householdResolver because it answers the sibling question: that one says
   //     WHICH HOUSEHOLD, this one says WHICH MACHINE. The request logger above
   //     reads both at res 'finish', which is after this has run.
+  const deviceScreens = new DeviceScreens({ list: () => configService.getDevicesWithScreens() });
   const activityRollout = loadDeviceActivityRollout({configService,dataService,logger:rootLogger});
   const canonicalActivityDevice = activityDeviceResolver({configService,dataService,logger:rootLogger});
   app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
@@ -997,7 +999,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const identifyScreen = screenIdentityResolver({
     scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
     isDeclaredScreen: (id, hid) => {
-      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
+      const device = configService.getDeviceConfig(id, hid ?? null);
       return Boolean(device && (device.content_control || device.fleet === true));
     },
     logger: rootLogger.child({ module: 'auth' }),
@@ -1265,6 +1267,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // proves production. See ClientIngressService for the routing policy.
   registerClientIngress({
     eventBus,
+    deviceScreens,
     getCallLeaseService: () => callLeaseService,
     frontendLogIngestion: { ingest: ingestFrontendLogs },
     getFitnessPresence: () => donowModule?.presence?.fitness,
@@ -1312,9 +1315,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // DeviceLivenessService — caches last-known device-state snapshots and
   // synthesizes `offline` broadcasts when heartbeats stop. Also wires
   // itself into the event bus so new subscribers get a replayed snapshot.
-  const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus });
+  const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus, screens: deviceScreens });
   const { livenessService: deviceLivenessService } = createDeviceLivenessService({
     activityRollout,
+    deviceScreens,
     canonicalize:canonicalActivityDevice,
     configService, eventBus,
     presenceGateway: devicePresenceGateway,
@@ -2991,17 +2995,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // (office-tv → /screen/office) before falling back to living-room. One
   // resolver serves the barcode screen→device map below and the device
   // builder, so a scan and a load agree on which device owns which screen.
-  let deviceScreens = [];
+  let knownScreens = [];
   try {
     const { entries } = await new FilesystemScreensRepository({ householdDir, logger: rootLogger })
       .listScreenDocuments();
-    deviceScreens = entries
+    knownScreens = entries
       .filter(({ document }) => document)
       .map(({ id, document }) => ({ id: document.screen || id, route: document.route }));
   } catch (err) {
     rootLogger.warn('devices.screens.list_failed', { error: err?.message });
   }
-  const screenAddressResolver = new ScreenAddressResolver({ screens: deviceScreens });
+  const screenAddressResolver = new ScreenAddressResolver({ screens: knownScreens });
 
   let barcodeContentDispatcher = null;
   let barcodeScreenBroadcast = null;
@@ -3519,6 +3523,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const daysideHost = devicesConfig.daysideHost || devicesConfig.daylightHost || `http://localhost:${appPort}`;
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
+    screenPages: configService.getScreenPages(householdId),
     screenAddressResolver,
     haGateway: homeAutomationAdapters.haGateway,
     httpClient: axios,
@@ -3710,6 +3715,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     devicesConfig: devicesConfig.devices || {},
     broadcast: broadcastEvent,
     eventBus,
+    deviceScreens,
     prewarmService,
     sessionControlService,
     commandHandlerLivenessService,
@@ -3952,9 +3958,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
-    sessions: sessionControlService, reports: deviceReports, eventBus, logger: rootLogger.child({ module: 'screen-pair' }) });
+    sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
+    gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
+    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
@@ -6131,7 +6138,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, { sharedScreen: sharedScreenPolicy,
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)), logger: rootLogger.child({ module: 'workloads' }),
+      screensFor: hid => pairableScreens(configService.getDevicePages(hid)), logger: rootLogger.child({ module: 'workloads' }),
     }));
   }
   if (scopedAuthRuntime) {

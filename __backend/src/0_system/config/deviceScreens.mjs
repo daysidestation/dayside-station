@@ -39,10 +39,10 @@ export function devicesWithScreens(devices) {
 
 /** The settings of every page that is not a device, by page id: `pageOf` names the device and the screen. */
 export function screenPages(devices) {
-  return Object.fromEntries(devicesWithScreens(devices).flatMap(({ deviceId, screens }) => screens.slice(1).map(({ id, page }) => {
+  return Object.fromEntries(devicesWithScreens(devices).flatMap(({ deviceId, screens }) => screens.slice(1).map(({ id, name, page }) => {
     const settings = Object.fromEntries(Object.entries(devices[deviceId]).filter(([key]) => !OWN.includes(key)));
     const control = settings.content_control;
-    return [page, { ...settings, pageOf: { device: deviceId, screen: id },
+    return [page, { ...settings, label: `${settings.name ?? deviceId} ${name}`, pageOf: { device: deviceId, screen: id },
       ...(control && { content_control: { ...control, ...(control.topic && { topic: page }) } }) }];
   })));
 }
