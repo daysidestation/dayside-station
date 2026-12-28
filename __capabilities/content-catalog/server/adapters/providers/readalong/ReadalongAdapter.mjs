@@ -434,6 +434,8 @@ export class ReadalongAdapter {
         ...(Array.isArray(metadata) ? {} : metadata),
         ...readalongTextMetadata(canonicalId, metadata, title),
         ...media,
+        // A stream route exists for every text, including unrecorded chapters.
+        playbackAvailable: Boolean(mediaFile),
         ...(place ? { itemIndex: place.index, itemCount: place.count } : {}),
         relations,
         artShape: 'square',

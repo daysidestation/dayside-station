@@ -1869,3 +1869,452 @@ operationGroups:
   paths:
   - path: /api/v1/content/study/watchlists/:name/progress
     id: content-catalog.study.watchlists.name.progress
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List available Study sources.
+      responses:
+        "200":
+          description: List available Study sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        title:
+                          type: string
+                        kind:
+                          type: string
+                          enum:
+                          - scripture
+                          - media
+                        paced:
+                          type: boolean
+                      required:
+                      - name
+                      - title
+                      - kind
+                      - paced
+                required:
+                - sources
+              examples:
+                sample:
+                  value:
+                    sources: []
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/catalog
+    id: content-catalog.study.catalog
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: List available Study sources.
+      responses:
+        "200":
+          description: List available Study sources.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/catalog
+    id: content-catalog.study.catalog
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Browse lessons in a Study source.
+      responses:
+        "200":
+          description: Browse lessons in a Study source.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      title:
+                        type: string
+                      kind:
+                        type: string
+                        enum:
+                        - scripture
+                        - media
+                      paced:
+                        type: boolean
+                    required:
+                    - name
+                    - title
+                    - kind
+                    - paced
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uid:
+                          type: string
+                        title:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        available:
+                          type: boolean
+                        complete:
+                          type: boolean
+                      required:
+                      - uid
+                      - available
+                  next:
+                    anyOf:
+                    - type: object
+                      properties:
+                        uid:
+                          type: string
+                        title:
+                          type: string
+                        actions:
+                          type: array
+                          items:
+                            type: string
+                        available:
+                          type: boolean
+                        complete:
+                          type: boolean
+                      required:
+                      - uid
+                      - available
+                    - type: "null"
+                  cursor:
+                    type:
+                    - string
+                    - "null"
+                  total:
+                    type:
+                    - integer
+                    - "null"
+                required:
+                - source
+                - items
+                - next
+                - cursor
+                - total
+              examples:
+                sample:
+                  value:
+                    source:
+                      name: course
+                      title: Course
+                      kind: media
+                      paced: false
+                    items: []
+                    next: null
+                    cursor: null
+                    total: 0
+        "400":
+          description: Invalid page cursor
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist
+      security:
+      - session: []
+      - sessionCookie: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: course
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        example: "20"
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/catalog/:name
+    id: content-catalog.study.catalog.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Browse lessons in a Study source.
+      responses:
+        "200":
+          description: Browse lessons in a Study source.
+        "400":
+          description: Invalid page cursor
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist
+      security:
+      - session: []
+      - sessionCookie: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        example: course
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        example: "20"
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/catalog/:name
+    id: content-catalog.study.catalog.name
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the current Study dashboard.
+      responses:
+        "200":
+          description: Read the current Study dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner:
+                    type: string
+                  household:
+                    type: string
+                  revision:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - default
+                    - invalid
+                    - custom
+                  layout:
+                    type:
+                    - object
+                    - "null"
+                required:
+                - owner
+                - household
+                - revision
+                - status
+                - layout
+              examples:
+                sample:
+                  value:
+                    owner: member
+                    household: home
+                    revision: first
+                    status: default
+                    layout: null
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - GET
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.read
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: data
+      projectionId: content.read.response
+    http:
+      description: Read the current Study dashboard.
+      responses:
+        "200":
+          description: Read the current Study dashboard.
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+  methods:
+  - HEAD
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout
+- defaults:
+    surfaceId: http.content
+    channel: http
+    variant: ""
+    action: content.write
+    access: protected
+    registeredDispatch:
+      owner: content
+      kind: command
+      effectTarget: content.write
+    http:
+      description: Save or reset the current Study dashboard.
+      responses:
+        "200":
+          description: Save or reset the current Study dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner:
+                    type: string
+                  household:
+                    type: string
+                  revision:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - default
+                    - invalid
+                    - custom
+                  layout:
+                    type:
+                    - object
+                    - "null"
+                required:
+                - owner
+                - household
+                - revision
+                - status
+                - layout
+              examples:
+                sample:
+                  value:
+                    owner: member
+                    household: home
+                    revision: first
+                    status: default
+                    layout: null
+        "400":
+          description: Invalid request
+        "401":
+          description: Current authentication required
+        "403":
+          description: Access refused
+        "404":
+          description: Unavailable watchlist or edition
+        "409":
+          description: Revision conflict
+        "422":
+          description: Invalid layout
+        "503":
+          description: Layout storage unavailable
+      security:
+      - session: []
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revision:
+                  type: string
+                layout:
+                  type: object
+                useDefault:
+                  type: boolean
+              required:
+              - revision
+            examples:
+              sample:
+                value:
+                  revision: first
+                  useDefault: true
+  methods:
+  - PUT
+  paths:
+  - path: /api/v1/content/study/dashboard-layout
+    id: content-catalog.study.dashboard-layout

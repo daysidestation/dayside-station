@@ -21,7 +21,7 @@ import { SeriesSerialization } from '../../../__app_modules/household/agenda/ser
 import { AgendaPlanningService } from '../../../__app_modules/household/agenda/server/application/AgendaPlanningService.mjs';
 import { YamlSeriesRepository } from '../../../__app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.mjs';
 import { createAdminContentRouter } from '../../../__capabilities/content-catalog/server/api/admin/content.mjs';
-import { createStudyRouter } from '../../../__capabilities/content-catalog/server/api/study.mjs';
+import { createStudyRouter } from '../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createAdminContentSegmentsRouter } from '../../../__capabilities/content-catalog/server/api/admin/contentSegments.mjs';
 import { ListManagementService } from '../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
 import { createCatalogRouter } from '../../../__capabilities/content-catalog/server/api/catalog.mjs';
@@ -193,9 +193,14 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       });
       rooms = installRooms({ learning, householdId: 'home', actorFor: req => req.get('x-phone') !== undefined ? { token: req.get('x-phone') }
           : { id: req.user?.sub, host: req.user?.roles.includes('admin') } });
+      const layouts = new Map();
       const mounts = {
         'admin/content': createAdminContentRouter({ householdContext: { resolve: () => 'home' }, listManagementService }),
-        'content/study': createStudyRouter({ lists: listManagementService, householdId: 'home', memory: {
+        'content/study': createStudyRouter({ lists: listManagementService, householdId: 'home',
+          contentCatalog: {}, timeZone: 'UTC', dataService: { user: {
+            readStrictEntry: path => ({ found: layouts.has(path), value: layouts.get(path) }),
+            writeAtomic: (path, value) => Boolean(layouts.set(path, value)),
+          } }, memory: {
           updateStudyProgress(id, namespace, update) {
             const key = namespace + '/' + id;
             const next = update(progress[key] ?? null);
@@ -246,7 +251,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner, mediaOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(129);
+  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(136);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
   expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
   expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(152);

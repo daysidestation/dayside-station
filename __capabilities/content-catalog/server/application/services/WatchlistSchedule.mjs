@@ -104,6 +104,12 @@ export class WatchlistSchedule {
     this.now = now;
   }
 
+  visibleInStudy(list) {
+    const meta = list.metadata ?? {};
+    return meta.study !== false && meta.active !== false && meta.presentation !== 'standard'
+      && isShownNow(meta, { now: this.now(), timeZone: this.timeZone || 'UTC' });
+  }
+
   async studyLists(householdId) {
     const available = this.reader?.availableScriptureVersions() || {};
     const lists = [];
@@ -112,19 +118,19 @@ export class WatchlistSchedule {
       const current = this.store.getList('watchlists', name, householdId);
       if (!current) continue;
       const list = applyCascade(current);
-      if (!(await inspect(list, this.reader, available)).reason) lists.push(projectHeader(list, name));
+      if (this.visibleInStudy(list) && !(await inspect(list, this.reader, available)).reason) lists.push(projectHeader(list, name));
     }
     return lists;
   }
 
   async studySchedule(name, householdId, { medium = 'read' } = {}) {
-    const { schedule, revision } = await this.document(name, householdId, null, false, medium);
+    const { schedule, revision } = await this.document(name, householdId, null, false, medium, true);
     if (!schedule.eligible || schedule.presentation === 'standard')
       throw new NotFoundError('Study watchlist', name);
     return { ...schedule, revision };
   }
 
-  async document(name, householdId, draft, save = false, medium = 'listen') {
+  async document(name, householdId, draft, save = false, medium = 'listen', forStudy = false) {
     if ((save || draft != null) && (!isPlainObject(draft) || typeof draft.revision !== 'string')) {
       throw new ValidationError('Provide a watchlist draft and its revision.');
     }
@@ -133,6 +139,7 @@ export class WatchlistSchedule {
       throw new ConflictError('This watchlist changed. Reload it before saving.');
     const yaml = draft ? draft.yaml : original.yaml;
     const list = normalize(this.store.parseWatchlist(yaml), name);
+    if (forStudy && !this.visibleInStudy(list)) throw new NotFoundError('Study watchlist', name);
     const available = this.reader?.availableScriptureVersions() || {};
     const inspection = await inspect(list, this.reader, available);
     if (draft) {

@@ -5992,7 +5992,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: adminApiLogger.child?.({ submodule: 'content' }) || adminApiLogger,
   });
-  v1Routers.study = createStudyRouter({ lists: listManagementService, memory: mediaProgressMemory, householdId });
+  v1Routers.study = createStudyRouter({
+    lists: listManagementService, memory: mediaProgressMemory, householdId, dataService,
+    viewerForRequest: req => screenOrUserViewerFor(req, householdId),
+    contentCatalog: contentServices.contentCatalog, timeZone: configService.getHouseholdTimezone(householdId),
+  });
   // A player's queue saved as a household list (the phone's Queue → Save as playlist):
   // /api/v1/media/household/playlists, on the media router, through the same list service.
   await mountHouseholdPlaylists({ v1Routers, listManagementService, rootLogger });

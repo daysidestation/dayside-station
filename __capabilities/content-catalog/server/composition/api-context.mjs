@@ -195,7 +195,20 @@ export function createTextApi({ contentCatalog, mediaDescriber = null, configSer
 // The ordered-sequence capability over the content registry ("the next item").
 export { ContentSequenceService } from "../application/services/ContentSequenceService.mjs";
 // Content Segments admin: the router and its surround sidecar writer, wired by installed composition.
-export { createStudyRouter } from "../api/study.mjs";
+import { createStudyRouter as studyRouter } from '../api/study.mjs';
+import { StudyCatalog } from '../application/services/StudyCatalog.mjs';
+import { StudyLayoutService } from '../application/services/StudyLayoutService.mjs';
+import { DataServiceStudyLayoutRepository } from '../adapters/persistence/DataServiceStudyLayoutRepository.mjs';
+import { validateDashboard } from '../../../../shared/contracts/studyDashboard.mjs';
+
+export function createStudyRouter(options) {
+  const repository = new DataServiceStudyLayoutRepository(options.dataService);
+  return studyRouter({
+    ...options,
+    catalog: new StudyCatalog(options),
+    layoutService: new StudyLayoutService(repository, validateDashboard),
+  });
+}
 export { createAdminContentSegmentsRouter } from "../api/admin/contentSegments.mjs";
 export { YamlSurroundSegmentWriter } from "../adapters/persistence/YamlSurroundSegmentWriter.mjs";
 

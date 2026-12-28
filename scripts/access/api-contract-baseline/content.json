@@ -162,6 +162,9 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/:source/image/:id","variant":"","operationId":"content-catalog.content.source.image.id.get"},
+      {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/study/catalog","variant":"","operationId":"content-catalog.study.catalog.get"},
+      {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/study/catalog/:name","variant":"","operationId":"content-catalog.study.catalog.name.get"},
+      {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/study/dashboard-layout","variant":"","operationId":"content-catalog.study.dashboard-layout.get"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/study/watchlists","variant":"","operationId":"content-catalog.study.watchlists.get"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/study/watchlists/:name","variant":"","operationId":"content-catalog.study.watchlists.name.get"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/:source/image/:id","variant":"","operationId":"content-catalog.content.source.image.id.head"},
@@ -193,6 +196,9 @@
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/search","variant":"","operationId":"content-catalog.content.search.head"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/sources","variant":"","operationId":"content-catalog.content.sources.get"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/sources","variant":"","operationId":"content-catalog.content.sources.head"},
+      {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/study/catalog","variant":"","operationId":"content-catalog.study.catalog.head"},
+      {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/study/catalog/:name","variant":"","operationId":"content-catalog.study.catalog.name.head"},
+      {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/study/dashboard-layout","variant":"","operationId":"content-catalog.study.dashboard-layout.head"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/study/watchlists","variant":"","operationId":"content-catalog.study.watchlists.head"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/study/watchlists/:name","variant":"","operationId":"content-catalog.study.watchlists.name.head"}
     ],
@@ -209,7 +215,8 @@
     "operations": [
       {"surfaceId":"http.content","channel":"http","operation":"POST /api/v1/content/compose","variant":"","operationId":"content-catalog.content.compose.post"},
       {"surfaceId":"http.content","channel":"http","operation":"POST /api/v1/content/progress/:source{/*splat}","variant":"","operationId":"content-catalog.content.progress.source.splat.post"},
-      {"surfaceId":"http.content","channel":"http","operation":"POST /api/v1/content/study/watchlists/:name/progress","variant":"","operationId":"content-catalog.study.watchlists.name.progress.post"}
+      {"surfaceId":"http.content","channel":"http","operation":"POST /api/v1/content/study/watchlists/:name/progress","variant":"","operationId":"content-catalog.study.watchlists.name.progress.post"},
+      {"surfaceId":"http.content","channel":"http","operation":"PUT /api/v1/content/study/dashboard-layout","variant":"","operationId":"content-catalog.study.dashboard-layout.put"}
     ],
     "sensitive": false,
     "effects": ["read","write","execute"],

@@ -191,3 +191,10 @@ describe('Watchlist schedules', () => {
     expect(readFileSync(file, 'utf8')).toBe(external);
   });
 });
+
+it('keeps opted-out schedules in Admin only', async ctx => {
+  const { svc } = fixture(ctx, source.replace('metadata:', 'metadata:\n  study: false'));
+  expect(await svc.studyLists()).toEqual([]);
+  await expect(svc.studySchedule('example')).rejects.toThrow();
+  expect((await svc.watchlistDocument('example')).schedule.eligible).toBe(true);
+});
