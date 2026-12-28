@@ -20,7 +20,7 @@ function Shell() {
   </Routes></SetupCheck>;
 }`;
 let root;
-afterEach(() => rmSync(root, {recursive:true, force:true}));
+afterEach(() => { if (root) rmSync(root, {recursive:true, force:true}); });
 function fixture() {
   root = mkdtempSync(join(tmpdir(), 'registration-'));
   const src = join(root,'frontend/src');
@@ -71,6 +71,22 @@ it('inspects actual generated bindings and rejects opaque fragment contents', ()
   const row = operations.find(o => o.operation === '/connect');
   for (const rows of [[row,row], [{...row,action:'finance.enter'}], [{...row,browserEntry:{render:'SetupCheck>Unknown'}}]])
     expect(() => renderRoutes([connect], rows)).toThrow(/connect/);
+});
+
+it('refuses unsupported entry metadata before emitting the reviewed wrapper', () => {
+  const budget = operations.find(o => o.operation === '/budget');
+  const finance = {id:'finance', kind:'web', routes:[{path:'/budget'}],
+    entry:{file:'__app_modules/money/finance/browser/kiosk.mjs', exported:'default'}};
+  const {scope, ...missingScope} = budget.browserEntry;
+  const {retainRegistration, ...missingRetention} = budget.browserEntry;
+  for (const browserEntry of [
+    {...budget.browserEntry, proof:['open']}, missingScope, missingRetention,
+    {...budget.browserEntry, scope:'person'}, {...budget.browserEntry, resourceType:'sessions'},
+    {...budget.browserEntry, retainRegistration:false}, {...budget.browserEntry, retainRegistration:'true'},
+  ]) expect(() => renderRoutes([finance], [{...budget,browserEntry}])).toThrow(/budget/);
+  const row = operations.find(o => o.operation === '/connect');
+  expect(() => renderRoutes([connect], [{...row,surfaceId:'redirect'}])).toThrow(/connect/);
+  expect(() => renderRoutes([connect], [{...row,browserEntry:{...row.browserEntry, retainRegistration:true}}])).toThrow(/connect/);
 });
 
 it('observes gates and grants from generated JSX independently of the reviewed operation', () => {

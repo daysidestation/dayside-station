@@ -1,31 +1,32 @@
 import { posix } from 'node:path';
+import { browserRenderPolicy, validBrowserEntryMetadata } from '../../../__backend/src/5_composition/access/browserEntryContract.mjs';
 
 // Only shell templates can introduce JSX. In particular, a contract's render
 // string is a lookup key, never a snippet to insert into the browser bundle.
 const templates = new Map();
-function approve(render, action, component, gate, shell = false) {
-  templates.set('SetupCheck>' + render, {action, component, gate, shell});
+function approve(render, component, gate, shell = false) {
+  templates.set('SetupCheck>' + render, {component, gate, shell});
 }
-approve('ConnectApp', 'browser.public.view', 'ConnectApp');
-approve('PhoneServiceAuth', 'browser.personal.view', null, 'phone');
-approve('FeedApp', 'browser.personal.view', 'FeedApp');
-approve('Navigate', 'browser.redirect.view', 'Navigate');
-approve('AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp', 'admin.enter', 'AutoApp', 'auto');
-approve('AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp', 'finance.enter', 'FinanceApp', 'finance');
-approve('AuthGate:admin:scopedOnly=false:legacy=default:AdminApp', 'admin.enter', 'AdminApp', 'admin');
-approve('AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions', 'access.sessions.self', 'PersonalSessions', 'settings', true);
-approve('StationEntry', 'browser.public.view', 'StationEntry', null, true);
-for (const name of ['FitnessApp', 'PianoApp']) approve(name, 'browser.shared.view', name);
+approve('ConnectApp', 'ConnectApp');
+approve('PhoneServiceAuth', null, 'phone');
+approve('FeedApp', 'FeedApp');
+approve('Navigate', 'Navigate');
+approve('AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp', 'AutoApp', 'auto');
+approve('AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp', 'FinanceApp', 'finance');
+approve('AuthGate:admin:scopedOnly=false:legacy=default:AdminApp', 'AdminApp', 'admin');
+approve('AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions', 'PersonalSessions', 'settings', true);
+approve('StationEntry', 'StationEntry', null, true);
+for (const name of ['FitnessApp', 'PianoApp']) approve(name, name);
 for (const name of ['ScreenRoute', 'SchoolDeepLinkRedirect', 'TeacherConsoleRoute', 'TeacherNextRedirect'])
-  approve(name, 'browser.shared.view', name, null, true);
+  approve(name, name, null, true);
 
 function reviewed(path, operations) {
   const rows = operations.filter(row => row.channel === 'spa' && row.operation === path);
   const row = rows[0];
   const template = templates.get(row?.browserEntry?.render);
-  const access = ['browser.redirect.view','browser.public.view'].includes(row?.action) ? 'public' : 'protected';
   const entry = row?.browserEntry;
-  if (rows.length !== 1 || !template || row.variant !== '' || row.action !== template.action || row.access !== access
+  if (rows.length !== 1 || !template || row.variant !== ''
+      || browserRenderPolicy(entry.render) !== row.surfaceId || !validBrowserEntryMetadata(row)
       || Object.keys(entry).some(key => !['render','proof','scope','resourceType','retainRegistration'].includes(key))
       || (row.permissionRef && row.permissionRef.action !== row.action))
     throw new Error('Missing, ambiguous or unsupported SPA operation for ' + path);

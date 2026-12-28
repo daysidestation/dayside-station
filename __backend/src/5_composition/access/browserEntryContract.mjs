@@ -72,6 +72,17 @@ export function matchesBrowserRegistration(operation, binding) {
     && binding.projectionId === binding.action + '.browser' && binding.effectTarget === null);
 }
 
+// Validate review data before generation as well as during independent
+// inspection. Only the latter can verify actual mounts, grants and bindings.
+export function validBrowserEntryMetadata(operation) {
+  const review = operation.browserEntry;
+  const policy = policies[operation.surfaceId];
+  return Boolean(review && policy
+    && (!Object.hasOwn(review, 'retainRegistration') || typeof review.retainRegistration === 'boolean')
+    && Boolean(review.retainRegistration) === browserGuardSelector(operation)
+    && isDeepStrictEqual(policy, [operation.action, operation.access, review.resourceType, review.scope, review.proof]));
+}
+
 export function validBrowserEntry(operation, observation, permission, action, binding) {
   const review = operation.browserEntry;
   if (!review || operation.owner !== 'frontend' || operation.channel !== 'spa' || operation.variant
@@ -82,9 +93,7 @@ export function validBrowserEntry(operation, observation, permission, action, bi
         screenApp: observation.operation.startsWith('screen-app:'), developmentOnly: observation.developmentOnly }) !== operation.surfaceId
       || observation.developmentOnly !== (operation.surfaceId === 'development-only')
       || observation.action !== operation.action
-      || Boolean(review.retainRegistration) !== browserGuardSelector(operation)) return false;
-  const policy = policies[operation.surfaceId];
-  if (!policy || !isDeepStrictEqual(policy, [operation.action, operation.access, review.resourceType, review.scope, review.proof])
+      || !validBrowserEntryMetadata(operation)
       || !action || action.scope !== review.scope || !isDeepStrictEqual(action.proof, review.proof)) return false;
   if (operation.access === 'protected' && (!permission || permission.resourceType !== review.resourceType
       || permission.scope !== review.scope || !isDeepStrictEqual(permission.effects, ['read']))) return false;
