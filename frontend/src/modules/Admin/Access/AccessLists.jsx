@@ -179,6 +179,9 @@ const actionRoleColumns = [
   { key: 'actions', label: ACTIONS.title, number: true, text: facts => facts.actions?.toLocaleString() ?? ACTIONS.statuses.unknown,
     order: facts => -(facts.actions ?? -1) },
 ];
+// Old role links can search the kind, patterns and permission counts even
+// when those facts are no longer displayed as individual columns.
+const actionRoleSearch = [...actionRoleColumns, ...COLUMNS.role];
 const rowText = (kind, row, now, columns = COLUMNS[kind]) => `${row.id} ${row.name ?? ''} ${columns.map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
 const matching = (kind, rows, words, now, columns) => rows.filter(row => { const text = rowText(kind, row, now, columns); return words.every(word => text.includes(word)); });
 const wordsOf = text => text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -191,7 +194,7 @@ export function IndexRows({ kind, rows, words, href = linkTo, editHref, actionRo
   const [sort, setSort] = useState(null);
   const now = Date.now();
   const available = actionRoles ? actionRoleColumns : COLUMNS[kind];
-  const found = matching(kind, rows, words, now, available);
+  const found = matching(kind, rows, words, now, actionRoles ? actionRoleSearch : available);
   if (!found.length) return <p className="access__none">{rows.length ? INDEX.nothingMatches : COMMON.none}</p>;
   // A column nobody has a value for is not drawn.
   const columns = available.filter(column => found.some(row => column.text(row.facts, now) != null));

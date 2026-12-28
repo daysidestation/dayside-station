@@ -19,13 +19,14 @@ const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
 // A refused read temporarily hides the whole map. Keep the disclosure and
 // its reader above that boundary so a successful policy check can show Retry.
-export function useRecords({ state, model, catalog, blocked }) {
+export function useRecords({ state, selection, model, catalog, blocked }) {
   const { saves, openings } = useAccessShell();
   const kind = state.operation ? 'operation' : 'permission';
   const id = state.operation || state.permission;
   const key = JSON.stringify([kind, id]);
   const [opened, setOpened] = useState(null);
-  const open = Boolean(id) && opened === key;
+  // All roles keeps the address and disclosure state for the return trip.
+  const open = selection.kind !== 'roles' && Boolean(id) && opened === key;
   const [attempt, setAttempt] = useState(0);
   const [denied, setDenied] = useState(null);
   const verified = useRef(null);

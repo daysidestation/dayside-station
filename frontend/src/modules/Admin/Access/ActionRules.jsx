@@ -95,19 +95,22 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, 
   const selectedRole = selection.kind === 'role' && (roles == null ? ACTIONS.roleUnknown
     : roles.some(role => role.id === selection.id) ? ACTIONS.inRole : ACTIONS.outside);
   const result = principal && (entry ? coverage.operation(entry) : coverage.permission(row.id));
+  const extra = extras(row, entry, catalog);
+  const checks = join([relation, authorityLine, evidence, way]);
+  const more = roles?.length > 0 && (checks || extra || row.limited > 0 || row.exceptions?.deny > 0 || entry?.unchecked);
   // The full detail already names the action, links its roles and explains each check.
   if (detail) {
-    if (result) return <span className="access-map__rule"><Outcome result={result} row={row} catalog={catalog} /></span>;
-    return selectedRole && roles ? <span className="access-map__rule">{selectedRole}</span> : null;
+    if (!result && !(selectedRole && roles) && !more) return null;
+    return <span className="access-map__rule">
+      {result ? <Outcome result={result} row={row} catalog={catalog} /> : roles && selectedRole}
+      {more && <span className="access-map__note">{ACTIONS.roleOnly}</span>}
+    </span>;
   }
-  const main = roles == null ? ACTIONS.roleUnknown : names || join([relation ?? who, authorityLine]) || ACTIONS.noRole;
-  const extra = extras(row, entry, catalog);
   const expanded = !entry && state?.permission === row.id;
-  const checks = join([relation, authorityLine, evidence, way]);
-  const more = roles?.length && (checks || extra || row.limited > 0 || row.exceptions?.deny > 0 || entry?.unchecked);
+  const main = roles == null ? ACTIONS.roleUnknown : names || (!expanded && (join([relation ?? who, authorityLine]) || ACTIONS.noRole));
   const notes = join([
-    conditionsOnly && relation && who, conditionsOnly && evidence, extra,
-    settings(row), row.limited > 0 && ACTIONS.limited, entry?.unchecked && ACTIONS.self,
+    !expanded && conditionsOnly && relation && who, !expanded && conditionsOnly && evidence, extra,
+    !expanded && settings(row), !expanded && row.limited > 0 && ACTIONS.limited, entry?.unchecked && ACTIONS.self,
   ]);
   return <span className="access-map__rule">
     {entry && <span>{titleOf(row)}</span>}
@@ -115,7 +118,7 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, 
       <span>{selectedRole || main}</span>
       {selectedRole && <span className="access-map__note">{main}</span>}
     </>}
-    {more && !principal && <span className="access-map__note">{join([ACTIONS.roleOnly, !expanded && checks])}</span>}
+    {more && <span className="access-map__note">{join([ACTIONS.roleOnly, !expanded && !principal && checks])}</span>}
     {notes && <span className="access-map__note">{notes}</span>}
   </span>;
 }

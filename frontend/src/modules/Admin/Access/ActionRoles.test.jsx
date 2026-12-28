@@ -84,6 +84,16 @@ it.each(['/roles?q=tutor', '/role?q=tutor', '?kind=role&q=tutor', '/RoLeS?q=tuto
   expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(1);
 });
 
+it.each([
+  ['/roles?q=built+in', ['Owner', 'Administrator', 'Member']],
+  ['?kind=role&q=custom', ['Helper', 'Tutor', 'Tag keeper', 'Reader', 'Coach', 'Older reader']],
+])('keeps the old role-kind search on %s without another column', async (path, names) => {
+  open(path);
+  const table = await screen.findByRole('table');
+  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Role', 'People', 'Screens', 'Actions']);
+  expect([...table.querySelectorAll('tbody th a')].map(link => link.textContent)).toEqual(names);
+});
+
 it('shows just one table and a compact role filter for eight roles, including unused and built-in roles', async () => {
   const original = read.getMockImplementation();
   read.mockImplementation(path => {
@@ -197,6 +207,26 @@ it('keeps a missing roster unknown until the server returns the list on Retry', 
   read.mockImplementation(original);
   fireEvent.click(retry);
   expect(await screen.findByRole('link', { name: 'Tutor' })).toBeTruthy();
+});
+
+it.each([null, { id: 21 }])('rejects a malformed role roster item %j before sorting the picker and recovers on Retry', async item => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/model') result.index.roles[4] = item;
+    return result;
+  });
+  open('/roles');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  const picker = screen.getByRole('combobox', { name: 'Looking at' });
+  expect(picker.value).toBe('roles');
+  expect(within(picker).queryByRole('option', { name: 'Helper' })).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('Role information unavailable');
+  read.mockImplementation(original);
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: 'Tutor' })).toBeTruthy();
+  expect(within(screen.getByRole('combobox', { name: 'Looking at' })).getByRole('option', { name: 'Helper' })).toBeTruthy();
 });
 
 it('does not show stale saved counts on a mismatched role list read', async () => {

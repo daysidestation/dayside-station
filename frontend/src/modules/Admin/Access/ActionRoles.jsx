@@ -92,6 +92,15 @@ function savedActions(role, declared) {
   return new Set(ids.filter(id => declared.has(id))).size;
 }
 
+// The picker and the table must agree on the roster before either sorts it.
+function roleRoster(model) {
+  const rows = model?.index?.roles;
+  if (!Array.isArray(rows) || rows.length !== model.counts?.roles
+    || rows.some(row => typeof row?.id !== 'string' || !row.id.trim())
+    || new Set(rows.map(row => row.id)).size !== rows.length) return null;
+  return rows;
+}
+
 /** One policy supplies the names, the list and the editor. A stale policy
  * cannot fill a gap in a new summary, even while a retry is outstanding. */
 export function useActionRoles(map) {
@@ -126,17 +135,18 @@ export function useActionRoles(map) {
     setAttempt(value => value + 1);
     reloadModel();
   };
-  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, retry, round, enabled,
+  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, roster: roleRoster(model), retry, round, enabled,
     unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
 }
 
 function RolesList({ map, roles }) {
-  const { state, nameOf, model } = map;
-  const rows = model.index.roles.map(row => ({
+  const { state, nameOf } = map;
+  const rows = roles.roster.map(row => ({
     ...row, name: nameOf('role', row.id),
     facts: {
       builtIn: row.builtIn, people: row.peopleCount, screens: row.screenCount,
-      unused: row.peopleCount === 0 && row.screenCount === 0, actions: roles.counts.get(row.id),
+      unused: row.peopleCount === 0 && row.screenCount === 0, patterns: row.patternCount,
+      actions: roles.counts.get(row.id), gives: roles.counts.get(row.id),
     },
   }));
   const toRole = (id, edit = false) => mapTo({ ...state, who: 'role:' + id, edit });
@@ -203,9 +213,7 @@ export function ActionRoles({ map, roles, change, children }) {
     editing.cancel();
     if (editing.published?.candidate?.role?.id !== id) editing.dismiss();
   }, [state.who]); // eslint-disable-line react-hooks/exhaustive-deps
-  const index = model?.index?.roles;
-  const missingList = kind === 'roles' && ready && (!Array.isArray(index) || index.length !== model.counts?.roles
-    || index.some(row => typeof row?.id !== 'string' || !row.id) || new Set(index.map(row => row.id)).size !== index.length);
+  const missingList = kind === 'roles' && ready && !roles.roster;
   const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
   const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts,
     permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };

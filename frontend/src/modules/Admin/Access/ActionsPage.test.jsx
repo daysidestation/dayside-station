@@ -107,6 +107,44 @@ it('opens the links, inherited pattern, alternatives, and page list from the per
   expect(row('Map a tag').getAttribute('aria-expanded')).toBe('true');
 });
 
+it('explains a restricted API once after opening the exact variant', async () => {
+  await open({ mode: 'apis', q: '/tags/:id' });
+  const variant = screen.getByRole('link', { name: /wide/ });
+  expect(variant.parentElement.textContent).toContain('A role alone isn’t enough');
+  fireEvent.click(variant);
+  const detail = within(screen.getByRole('article'));
+  expect(detail.getAllByText(/A role alone isn’t enough/)).toHaveLength(1);
+  expect(detail.getAllByText(/Requires phone proof or a valid session/)).toHaveLength(1);
+  expect(detail.getAllByText(/The phone’s owner or the phone itself/)).toHaveLength(1);
+  expect(detail.getAllByRole('heading', { name: 'Also needs' })).toHaveLength(1);
+});
+
+it('keeps the role warning beside a principal decision without repeating proof or relationship checks', async () => {
+  await open({ who: 'person:lee' });
+  await waitFor(() => expect(row('Map a tag').textContent).toContain('Depends'));
+  expect(row('Map a tag').textContent).toContain('A role alone isn’t enough');
+  expect(row('Map a tag').textContent).toContain('Phone A');
+  fireEvent.click(row('Map a tag'));
+  const expanded = within(row('Map a tag').closest('.access-map__item'));
+  expect(expanded.getAllByText(/A role alone isn’t enough/)).toHaveLength(1);
+  expect(expanded.getAllByText(/Requires phone proof or a valid session/)).toHaveLength(1);
+  expect(expanded.getAllByText(/The phone’s owner or the phone itself/)).toHaveLength(1);
+  expect(row('Map a tag').textContent).toContain('Depends');
+});
+
+it('states the proof and relationship once when opening a restricted action with no roles', async () => {
+  fixture.tree.permissions[0].roles = [];
+  await open();
+  expect(row('Map a tag').textContent).toContain('Requires phone proof or a valid session');
+  expect(row('Map a tag').textContent).toContain('The phone’s owner or the phone itself');
+  fireEvent.click(row('Map a tag'));
+  const expanded = within(row('Map a tag').closest('.access-map__item'));
+  expect(expanded.getAllByText(/Requires phone proof or a valid session/)).toHaveLength(1);
+  expect(expanded.getAllByText(/The phone’s owner or the phone itself/)).toHaveLength(1);
+  expect(expanded.getByText('No role gives this action')).toBeTruthy();
+  expect(expanded.queryByText(/A role alone isn’t enough/)).toBeNull();
+});
+
 it('uses declared public and refused page access even with an action in the record', async () => {
   await open({ mode: 'pages' });
   expect(row('Welcome').textContent).toMatch(/open to anyone/i);
@@ -327,6 +365,37 @@ it('refreshes the open detail when the summary advances without a local save', a
   expect(read.mock.calls.filter(([path]) => path.endsWith(projection))).toHaveLength(2);
 });
 
+it.each(['permission', 'operation'])('suspends the open %s disclosure under All roles until returning to the map', async kind => {
+  const id = kind === 'permission' ? 'nfc.tags.map' : fixture.variant;
+  const path = '/' + kind + 's/' + encodeURIComponent(id);
+  const original = fixture.read;
+  const calls = () => read.mock.calls.filter(([url]) => url.endsWith(path));
+  read.mockImplementation(url => {
+    if (url === 'api/v1/admin/access') return { ...original(url), revision: fixture.model.policyRevision };
+    if (url.endsWith(path) && fixture.model.policyRevision > 7) throw Object.assign(new Error('refused'), { status: 403 });
+    return original(url);
+  });
+  await open({ [kind]: id });
+  fireEvent.click(button('Who has it, warnings and changes'));
+  await waitFor(() => expect(calls()).toHaveLength(1));
+  pick('Looking at', 'roles');
+  await screen.findByRole('table');
+  expect(address()[kind]).toBe(id);
+  expect(screen.queryByRole('button', { name: /Who has it/ })).toBeNull();
+  fixture.model.policyRevision += 1;
+  fixture.tree.policyRevision += 1;
+  fireEvent.click(button('Refresh summary'));
+  await waitFor(() => expect(read.mock.calls.filter(([url]) => url === 'api/v1/admin/access')).toHaveLength(2));
+  await screen.findByRole('table', {}, { timeout: 1500 });
+  expect(calls()).toHaveLength(1);
+  expect(check).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(address()[kind]).toBe(id);
+  pick('Looking at', 'everyone');
+  await waitFor(() => expect(calls()).toHaveLength(2));
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+});
+
 it('shows a second requirement for the exact variant and preserves unrelated coverage', async () => {
   await open({ who: 'person:lee', mode: 'apis', q: '/tags/:id' });
   const variant = screen.getByRole('link', { name: /wide/ });
@@ -468,12 +537,14 @@ it.each([
   [['device'], ['device'], 'phone proof'],
   [['device', 'account'], ['device', 'session'], 'phone proof or a valid session'],
   [['device', 'account'], ['session'], 'a valid session'],
-])('keeps the exact proof for %j with %j in the row and its detail', async (callerKinds, proof, words) => {
+])('keeps the exact proof for %j with %j in the collapsed row and its detail', async (callerKinds, proof, words) => {
   const permission = fixture.tree.permissions[0];
   permission.roles = [];
   permission.conditions = { callerKinds, proof };
-  await open({ permission: permission.id });
+  await open();
   expect(row('Map a tag').textContent).toContain('Requires ' + words);
+  fireEvent.click(row('Map a tag'));
+  expect(row('Map a tag').textContent).not.toContain('Requires ' + words);
   expect(screen.getByText(/Within this household/).textContent).toContain('Requires ' + words);
 });
 

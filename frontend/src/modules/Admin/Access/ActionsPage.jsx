@@ -122,7 +122,7 @@ function Picker({ map, switchTo }) {
   const { state, model, selection, nameOf } = map;
   const index = model.index ?? {};
   const labels = { person: index.people, screen: index.screens, service: index.services,
-    role: Array.isArray(index.roles) ? index.roles.slice().sort(roleOrder) : [] };
+    role: map.roleRoster?.slice().sort(roleOrder) };
   const missing = kinds.includes(selection.kind) && !labels[selection.kind]?.some(row => row.id === selection.id);
   return <NativeSelect unstyled rightSection={caret} label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
       <option value="everyone">{ACTIONS.everyone}</option>
@@ -205,10 +205,10 @@ function Target({ map, change }) {
 }
 
 function RoleControls({ map, roles, change, switchTo }) {
-  const { state, model } = map;
+  const { state } = map;
   const [expanded, setExpanded] = useState(false);
   const search = useRef(null);
-  const show = expanded || Boolean(state.roleQuery) || model.index?.roles?.length > 8;
+  const show = expanded || Boolean(state.roleQuery) || roles.roster?.length > 8;
   const focus = () => {
     if (show) search.current?.focus();
     else setExpanded(true);
@@ -220,7 +220,7 @@ function RoleControls({ map, roles, change, switchTo }) {
   return <div className="access-map__controls access-map__role-controls">
     <div className="access-map__heading">
       <h1 className="access__title">{ACTIONS.allRoles}</h1>
-      {roles.editing.policy && !roles.editing.lock && <Link className="access-list__new"
+      {roles.roster && roles.editing.policy && !roles.editing.lock && <Link className="access-list__new"
         to={mapTo({ ...state, who: 'new', edit: false })}>{ROLE_EDIT.newRole}</Link>}
     </div>
     <Picker map={map} switchTo={switchTo} />
@@ -369,6 +369,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const setCustom = on => setDraft(on ? targetKey : null);
   const map = { ...useActionCatalog(selection), state, selection, custom, setCustom };
   const roles = useActionRoles(map);
+  map.roleRoster = roles.roster;
   map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) : null);
   map.records = useRecords(map);
   if (custom) map.coverage = projectCoverage(null);
