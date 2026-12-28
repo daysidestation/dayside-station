@@ -5,6 +5,10 @@ import { useLocation } from 'react-router-dom';
 // The pointer can leave even while there is no header mounted.
 let pending;
 
+export function cancelWordmarkHandoff() {
+  pending?.cancel();
+}
+
 export function handOffWordmark(event, trigger, href, pointerDownType) {
   if (event.detail === 0 || (event.nativeEvent.pointerType || pointerDownType) !== 'mouse'
       || !window.matchMedia('(hover: hover)').matches) return;

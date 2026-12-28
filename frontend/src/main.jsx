@@ -20,6 +20,7 @@ import { PublicAuthContext, SetupCheck } from './modules/Auth/PublicAuthContext.
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
+import { WordmarkHost, LoadingWordmark } from './lib/ui/chrome/WordmarkHost.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { isPairedScreen, startStation } from './modules/Station/stationSession.js';
 import { getLogger } from './lib/logging/Logger.js';
@@ -207,7 +208,10 @@ const bootTone = pathname => (screenIdFromPath(pathname) ? 'screen' : 'app');
 /** The boot surface for the gates above the routes (setup check, route chunk), for this path. */
 function RouteBootSurface() {
   const { pathname } = useLocation();
-  return <BootSurface tone={bootTone(pathname)} />;
+  return <>
+    <BootSurface tone={bootTone(pathname)} />
+    {!/^\/screens?(\/|$)/.test(pathname) && <LoadingWordmark />}
+  </>;
 }
 
 /** One boundary covers nested app, screen, bank and native-game routes alike. */
@@ -249,6 +253,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
   {pairing ? <React.Suspense fallback={null}><PairPage /></React.Suspense> : <BrowserRouter>
     <RouteLeaveGuard>
+    <WordmarkHost>
     <SetupCheck fallback={<RouteBootSurface />}>
       <React.Suspense fallback={<RouteBootSurface />}>
       <SupervisedRoutes>
@@ -329,6 +334,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       </React.Suspense>
       <DemoDevices />
     </SetupCheck>
+    </WordmarkHost>
     </RouteLeaveGuard>
   </BrowserRouter>}
   </MantineProvider>,

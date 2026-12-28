@@ -413,3 +413,76 @@ for (const width of [1920, 390]) {
     });
   });
 }
+
+for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
+  test('keeps the same visible wordmark while loading ' + app, async ({ page, context }) => {
+    await installStationFixtures(context);
+    await page.goto('/');
+    const trigger = name => page.getByRole('button', { name: 'Dayside ' + name });
+    const logo = await trigger('Station').locator('img').elementHandle();
+    const label = await trigger('Station').locator('strong').elementHandle();
+    const origin = await logo.boundingBox();
+    const checkLogo = async () => {
+      await expect(page.locator('.ds-wordmark img:visible')).toHaveCount(1);
+      expect(await label.evaluate(node => node.isConnected && node.checkVisibility())).toBe(true);
+      expect(await logo.evaluate(img => img.isConnected && img.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+        && img === document.querySelector('.ds-wordmark img') && img.naturalWidth > 0)).toBe(true);
+    };
+    await trigger('Station').click();
+    const menu = page.getByRole('dialog', { name: 'Dayside Station' });
+    const asset = '**/assets/' + chunk + '-*.js';
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(asset, async route => { await pending; await route.continue(); });
+    const requested = page.waitForRequest(asset);
+    await menu.getByRole('link', { name: app, exact: true }).click();
+    try {
+      await requested;
+      await expect(page.getByRole('status', { name: 'Starting' })).toBeVisible();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await checkLogo();
+      expect(await logo.boundingBox()).toEqual(origin);
+      await expect(page.locator('.ds-wordmark:visible')).toContainText('Dayside Station');
+      await expect(menu).toBeHidden();
+      await expect(trigger('Station')).toBeHidden();
+      await expect(page.getByText('Sam')).toBeHidden();
+    } finally {
+      release();
+    }
+    await expect(trigger(app)).toBeVisible();
+    await checkLogo();
+    await trigger(app).click();
+    await menu.getByRole('link', { name: 'Station', exact: true }).click();
+    await expect(trigger('Station')).toBeVisible();
+    await checkLogo();
+    await page.getByRole('link', { name: 'Open a screen in this browser' }).click();
+    await expect(page.getByText('This browser is a screen')).toBeVisible();
+    await expect(page.locator('.ds-wordmark:visible')).toHaveCount(0);
+  });
+}
+
+test('retires the loading wordmark when a scoped app denies access', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped' });
+  await page.goto('/');
+  await expect(page.getByText('Sam')).toBeVisible();
+  const station = page.getByRole('button', { name: 'Dayside Station' });
+  const logo = await station.locator('img').elementHandle();
+  await station.click();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/auth/me', async route => {
+    await pending;
+    await route.fulfill({ status: 403, json: {} });
+  });
+  await page.getByRole('dialog', { name: 'Dayside Station' }).getByRole('link', { name: 'Admin' }).click();
+  try {
+    await expect(page.getByLabel('Loading session')).toBeVisible();
+    expect(await logo.isVisible()).toBe(true);
+    await expect(station).toBeHidden();
+    await expect(page.getByText('Sam')).toBeHidden();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  await expect(page.locator('.ds-wordmark:visible')).toHaveCount(0);
+});

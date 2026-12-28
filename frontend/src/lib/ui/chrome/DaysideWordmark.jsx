@@ -6,10 +6,7 @@ import { useViewOverlaysActive } from '../AppFrame.jsx';
 import { useDismissLayer } from '../dismiss/useDismissLayer.js';
 import { handOffWordmark, useWordmarkHandoff } from './useWordmarkHandoff.js';
 import { useAppLauncher } from './useAppLauncher.js';
-
-function Brand({ app }) {
-  return <><img draggable={false} src="/icon.svg" alt="" width="27" height="27" /><span>Dayside <strong>{app}</strong></span></>;
-}
+import { Brand, BrandSlot } from './WordmarkHost.jsx';
 
 export function DaysideWordmark({ app, className, ...props }) {
   const classes = ['ds-wordmark', className].filter(Boolean).join(' ');
@@ -64,7 +61,7 @@ function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNaviga
     <Popover.Target>
       <button type="button" ref={trigger} className={className} onClick={() => setOpened(value => !value)}
         onDoubleClick={() => currentLink.current?.click()}>
-        <Brand app={app} />
+        <BrandSlot app={app} />
       </button>
     </Popover.Target>
     <Popover.Dropdown className="ds-launcher" style={vars} aria-labelledby={null} aria-label="Dayside Station">
