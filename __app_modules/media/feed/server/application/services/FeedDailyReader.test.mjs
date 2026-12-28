@@ -18,7 +18,7 @@ function setup(rows, evaluate) {
   const history = new Map();
   const deps = {
     clock: { now: () => now }, timezone: () => 'America/Los_Angeles',
-    scheduler: new NodeApplicationScheduler(), timeoutMs: 100,
+    scheduler: new NodeApplicationScheduler(), timeoutMs: 100, fetchTimeoutMs: 25,
     decisionGateway: evaluate ? { evaluate } : null,
     logger: { warn: vi.fn(), info: vi.fn() },
     feedItemStateStore: { load: () => data, update: vi.fn(async (_, fn) => fn(data)) },
@@ -203,4 +203,40 @@ describe('FeedDailyReader', () => {
     expect(ids(result)).not.toContain('item0');
     expect(data.daily.picks.some(row => row.id === 'item0')).toBe(false);
   });
+
+  it('releases simultaneous callers on a stalled first page and lets the next request retry', async () => {
+    const { daily, deps } = setup([story('retry')], vi.fn(async () => ({ answers: {} })));
+    deps.readerGateway.getItems.mockReturnValueOnce(new Promise(() => {}));
+    const first = daily.getDaily(user);
+    expect(daily.getDaily(user)).toBe(first);
+    await expect(first).rejects.toThrow();
+    expect(deps.readerGateway.getItems.mock.calls[0][2].signal.aborted).toBe(true);
+    expect(deps.decisionGateway.evaluate).not.toHaveBeenCalled();
+    expect(deps.feedItemStateStore.update).not.toHaveBeenCalled();
+    expect(ids(await daily.getDaily(user))).toEqual(['retry']);
+  }, 500);
+
+  it('keeps earlier pages when a later page fails', async () => {
+    const { daily, deps } = setup([]);
+    deps.readerGateway.getItems.mockResolvedValueOnce({ items: many(3), continuation: 'more' })
+      .mockRejectedValueOnce(new Error('offline'));
+    expect((await daily.getDaily(user)).total).toBe(3);
+  });
+
+  it('keeps completed priority results on deadline without calling the model or accepting late arrivals', async () => {
+    const { daily, deps, data } = setup([story('first')], vi.fn());
+    data.sourcePreferences = { 'reader:quick': 'more', 'reader:slow': 'more' };
+    let finish;
+    deps.readerGateway.getItems.mockImplementation(async id => {
+      if (id === 'slow') return new Promise(resolve => { finish = resolve; });
+      return { items: [story(id)] };
+    });
+    const result = await daily.getDaily(user);
+    expect(ids(result)).toEqual(['quick', 'all']);
+    expect(deps.readerGateway.getItems.mock.calls[2][2].signal.aborted).toBe(true);
+    finish({ items: [story('late')] });
+    await Promise.resolve();
+    expect(deps.decisionGateway.evaluate).not.toHaveBeenCalled();
+    expect(data.daily.picks.map(pick => pick.id)).toEqual(ids(result));
+  }, 500);
 });

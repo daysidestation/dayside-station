@@ -34,7 +34,7 @@ export class FeedDailyReader {
 
   constructor({ readerGateway, readingList, sourceType, feedHistoryStore, dismissedItemsStore,
     feedContentService, feedStateService, feedReaderService, feedItemStateStore,
-    decisionGateway, scheduler, clock, timezone, logger = console, timeoutMs = 3000 }) {
+    decisionGateway, scheduler, clock, timezone, logger = console, timeoutMs = 3000, fetchTimeoutMs = 3500 }) {
     this.reader = readerGateway;
     this.readingList = readingList;
     this.sourceType = sourceType;
@@ -47,6 +47,8 @@ export class FeedDailyReader {
     this.clock = clock;
     this.timezone = timezone;
     this.logger = logger;
+    this.scheduler = scheduler;
+    this.fetchTimeoutMs = fetchTimeoutMs;
     this.ranking = { decisionGateway, scheduler, logger, timeoutMs };
   }
 
@@ -92,10 +94,10 @@ export class FeedDailyReader {
     });
   }
 
-  async #recent(username, data, now) {
-    const rows = new Map();
+  async #collect(username, data, now, rows, signal) {
     const dismissed = this.dismissed?.load() || new Set();
     const add = items => {
+      signal.throwIfAborted();
       for (const row of items) {
         if (!row.title || !row.published) continue;
         const item = readerItem(row, this.sourceType);
@@ -105,7 +107,14 @@ export class FeedDailyReader {
     };
     let continuation = null;
     for (let page = 0; page < 3; page++) {
-      const result = await this.reader.getItems(this.readingList, username, { count: 100, continuation });
+      let result;
+      try {
+        result = await this.reader.getItems(this.readingList, username, { count: 100, continuation, signal });
+      } catch (error) {
+        if (!page || signal.aborted) throw error;
+        this.logger.warn?.('feed.daily.partial_page', { page });
+        break;
+      }
       add(result.items);
       if (!result.continuation || result.continuation === continuation) break;
       continuation = result.continuation;
@@ -115,9 +124,10 @@ export class FeedDailyReader {
       .filter(([key, level]) => key.startsWith('reader:') && level === 'more')
       .map(([key]) => key.slice('reader:'.length))
       .filter(id => ![...rows.values()].some(row => row.feedId === id)).slice(0, 8);
-    const results = await Promise.allSettled(priority.map(id => this.reader.getItems(id, username, { count: 20 })));
-    for (const result of results) if (result.status === 'fulfilled') add(result.value.items);
-    return [...rows.values()];
+    await Promise.allSettled(priority.map(async id => {
+      const result = await this.reader.getItems(id, username, { count: 20, signal });
+      add(result.items);
+    }));
   }
 
   async #select(username, date, now) {
@@ -127,17 +137,23 @@ export class FeedDailyReader {
     const existing = await this.#restore(username, picks);
     const selected = [...existing];
     if (picks.length < LIMIT) {
-      let recent;
+      // One budget for every page and priority source. The deadline also
+      // releases shared callers if a transport fails to honor cancellation.
+      const rows = new Map();
+      const controller = new AbortController();
       try {
-        recent = await this.#recent(username, data, now);
+        await this.scheduler.withDeadline(
+          this.#collect(username, data, now, rows, controller.signal),
+          { milliseconds: this.fetchTimeoutMs },
+        );
       } catch (error) {
-        if (!picks.length) throw error;
-        this.logger.warn?.('feed.daily.refresh_failed');
-        recent = [];
+        controller.abort();
+        if (!picks.length && !rows.size) throw error;
+        this.logger.warn?.('feed.daily.refresh_failed', { count: rows.size });
       }
       const previous = new Set(today ? [] : data.daily?.picks.map(p => p.stateKey));
-      const additions = await rankDailyStories(recent, existing, previous,
-        data.sourcePreferences || {}, LIMIT - picks.length, this.ranking);
+      const additions = await rankDailyStories([...rows.values()], existing, previous,
+        data.sourcePreferences || {}, LIMIT - picks.length, controller.signal.aborted ? {} : this.ranking);
       if (additions.length) {
         // Keep network work outside the state write queue. Recheck after any
         // read or archive actions that landed while the gateway was working.
