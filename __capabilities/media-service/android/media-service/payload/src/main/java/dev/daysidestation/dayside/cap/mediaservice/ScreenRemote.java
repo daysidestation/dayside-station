@@ -699,6 +699,12 @@ final class ScreenRemote {
         }
     }
 
+    /** The screens of a device with several, in one line, from the last read {@link #addActivities} may still use. */
+    private String screensOf(String device) {
+        Followed known = followed.get(device);
+        return known == null || known.read == null || clock.getAsLong() - known.at >= KEPT_MS || known.read.doing.stale ? "" : known.read.doing.screens;
+    }
+
     /**
      * What the screen is doing now. status is the backend's: 200 with a snapshot (also for a document open with
      * nothing playing), 204 idle, 503 off (the last snapshot it sent, and when), 404 not heard from since the
@@ -731,6 +737,8 @@ final class ScreenRemote {
         } else if (r.status != 404) {
             throw new MediaApi.Refused("device session", r.status);
         }
+        String screens = r.status == 200 || r.status == 204 ? screensOf(device) : "";
+        if (!screens.isEmpty()) reply.put("screens", screens);
         return reply;
     }
 
