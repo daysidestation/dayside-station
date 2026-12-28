@@ -81,6 +81,15 @@ it.each(['/roles?q=tutor', '/role?q=tutor', '?kind=role&q=tutor'])('searches rol
   expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(1);
 });
 
+it('explains how to assign a new role and how its ID stays fixed', async () => {
+  open('/roles/new');
+  const field = await name();
+  expect(screen.getByText('Save the role, then assign it from a person’s page.')).toBeTruthy();
+  expect(screen.getByText('The ID is made from the name.')).toBeTruthy();
+  fireEvent.change(field, { target: { value: 'Night watch' } });
+  expect(screen.getByText('night-watch').parentElement.textContent).toBe('Its ID will be night-watch and never changes.');
+});
+
 it('lists a role without permissions or people and distinguishes unknown counts', async () => {
   const empty = { id: 'empty', name: 'Spare', parents: [], direct: [], patterns: [] };
   policy.roles.push({ ...empty, definition: empty });

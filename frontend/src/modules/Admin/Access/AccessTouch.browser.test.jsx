@@ -76,7 +76,7 @@ function tapAreas({ least = 44, include = '' } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, special = null) {
+async function open(at, width, tight = false, special = null, mapFrame = false) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -89,8 +89,9 @@ async function open(at, width, tight = false, special = null) {
     if (pathname.startsWith('/fonts/ui/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'font/woff2', body: await readFile(path.join(root, 'public/fonts/ui', path.basename(pathname))) });
     const found = files.find(file => '/' + file.fileName === pathname);
     if (found) return route.fulfill({ contentType: found.fileName.endsWith('.css') ? 'text/css' : 'text/javascript', body: found.code ?? found.source });
-    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:16px"></div><script type="module" src="/${js}"></script>` });
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:${mapFrame ? 0 : 16}px"></div><script type="module" src="/${js}"></script>` });
   });
+  if (mapFrame) await page.addInitScript(() => { window.mapFrame = true; });
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (['light', 'dark'].includes(special)) await page.addInitScript(scheme => localStorage.setItem('ds-color-scheme', scheme), special);
   else if (special) await page.addInitScript(name => { window[name] = true; }, special);
@@ -239,9 +240,9 @@ it.each([1440, 390, 320])('says of the id of a new role on one line at %i px, be
     const field = page.getByRole('textbox', { name: /^Name/ });
     const lines = () => page.evaluate(() => { const help = document.querySelector('.access__form--role .mantine-InputWrapper-description'); const range = document.createRange(); range.selectNodeContents(help);
       return { says: help.textContent, lines: Math.round(help.getBoundingClientRect().height / parseFloat(getComputedStyle(help).lineHeight)) }; });
-    expect(await lines()).toEqual({ says: 'The id is made from the name.', lines: 1 });
+    expect(await lines()).toEqual({ says: 'The ID is made from the name.', lines: 1 });
     await field.fill('Night watch');
-    expect(await lines()).toEqual({ says: 'Its id will be night-watch and never changes.', lines: 1 });
+    expect(await lines()).toEqual({ says: 'Its ID will be night-watch and never changes.', lines: 1 });
   } finally { await page.close(); }
 }, 60000);
 
@@ -463,5 +464,221 @@ it.each([320, 390])('keeps the folded and expanded Actions map tappable at %i px
     const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-map :is(button,select,input,a)' });
     expect(count).toBeGreaterThan(10);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+const longName = 'Keeper of the garden and shed';
+const openMap = (at, width, scheme, names) => open(at, width, names, scheme, true);
+
+it.each([[2520, 'light'], [1440, 'dark']])('Actions layout fits the initial controls and columns in Admin at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/actions', width, scheme, [['Lee', longName]]);
+  try {
+    await page.locator('.ds-chrome__nav').waitFor();
+    await page.locator('.access-map__row[data-focus="nfc.tags.map"]').waitFor();
+    const sizes = await page.evaluate(() => {
+      const one = selector => document.querySelector(selector);
+      const rect = el => el.getBoundingClientRect();
+      const box = selector => rect(one(selector));
+      const heading = box('.access-map__heading');
+      const search = box('.access-map__search input');
+      const modes = box('.access-map__modes > div');
+      const picker = one('.access-map__controls select');
+      const looking = rect(picker);
+      const ruler = document.createElement('canvas').getContext('2d');
+      ruler.font = getComputedStyle(picker).font;
+      const longest = Math.max(...[...picker.options].map(item => ruler.measureText(item.textContent).width));
+      const columns = document.querySelectorAll('.access-map__columns span');
+      const rows = [...document.querySelectorAll('button.access-map__row')];
+      const action = rect(columns[0]);
+      const rules = rect(columns[1]);
+      return {
+        menu: box('.ds-chrome__nav').width, scheme: document.documentElement.dataset.mantineColorScheme,
+        widths: [search.width, modes.width, looking.width],
+        gaps: [search.left - heading.right, modes.left - search.right, looking.left - modes.right],
+        bottoms: [search.bottom, modes.bottom, looking.bottom],
+        heights: [search.height, modes.height, looking.height],
+        pickerRoom: looking.width - longest - 45,
+        actionWidth: rules.left - action.left,
+        alignment: rows.map(row => [rect(row.firstElementChild).left - action.left, rect(row.lastElementChild).left - rules.left]),
+        scroll: one('.ds-chrome__main').scrollWidth - one('.ds-chrome__main').clientWidth,
+      };
+    });
+    expect(sizes.menu).toBeCloseTo(260);
+    expect(sizes.scheme).toBe(scheme);
+    const [search, modes, looking] = sizes.widths;
+    expect(search).toBeGreaterThanOrEqual(330);
+    expect.soft(search).toBeLessThanOrEqual(490);
+    expect(modes).toBeGreaterThanOrEqual(180);
+    expect.soft(modes).toBeLessThanOrEqual(220);
+    expect(looking).toBeGreaterThanOrEqual(200);
+    expect.soft(looking).toBeLessThanOrEqual(270);
+    expect(sizes.pickerRoom).toBeGreaterThanOrEqual(0);
+    expect(Math.min(...sizes.gaps)).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...sizes.gaps)).toBeLessThanOrEqual(36);
+    expect(new Set(sizes.bottoms).size).toBe(1);
+    expect(Math.min(...sizes.heights)).toBeGreaterThanOrEqual(44);
+    expect(sizes.actionWidth).toBeGreaterThanOrEqual(330);
+    expect.soft(sizes.actionWidth).toBeLessThanOrEqual(480);
+    expect(sizes.alignment.length).toBeGreaterThanOrEqual(3);
+    for (const offset of sizes.alignment.flat()) expect(Math.abs(offset)).toBeLessThan(1);
+    expect(sizes.scroll).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[1440, 'light'], [320, 'dark']])('Actions layout pairs each API variant with its rule at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/apis?q=nfc/admin', width, scheme);
+  try {
+    const group = page.locator('.access-map__api');
+    const links = group.getByRole('link');
+    await links.first().waitFor();
+    expect(await group.locator('code').allTextContents()).toEqual(['/device/:deviceId/nfc/admin']);
+    const rows = await group.evaluate(el => {
+      const box = node => node.getBoundingClientRect();
+      const heading = box(document.querySelector('.access-map__columns span:last-child'));
+      return [...el.querySelectorAll('a')].map(link => {
+        const rule = link.parentElement.querySelector('.access-map__rule');
+        if (!rule) return { id: link.dataset.focus, rule: null };
+        const left = box(link);
+        const right = box(rule);
+        return {
+          id: link.dataset.focus, text: rule.textContent, height: right.height, hit: [left.width, left.height],
+          follows: link.nextElementSibling === rule, gap: right.top - left.bottom, end: right.bottom, top: left.top,
+          center: (left.top + left.bottom - right.top - right.bottom) / 2, offset: right.left - heading.left,
+        };
+      });
+    });
+    expect(rows.map(row => row.id)).toEqual(['tags~map', 'tags~read', 'tags~remove']);
+    for (const [i, row] of rows.entries()) {
+      expect(row.follows).toBe(true);
+      expect(row.text).toContain(['Map a tag on a phone', 'See what a tag does', 'Remove a tag'][i]);
+      expect(row.text).toContain('Checks for itself');
+      expect(row.text.includes('Also needs')).toBe(i !== 1);
+      expect(Math.min(...row.hit)).toBeGreaterThanOrEqual(44);
+      if (width > 900) {
+        expect(Math.abs(row.center)).toBeLessThan(2);
+        expect(Math.abs(row.offset)).toBeLessThan(1);
+      } else {
+        expect(row.gap).toBeGreaterThanOrEqual(0);
+        expect(row.gap).toBeLessThanOrEqual(12);
+        if (i > 0) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].end);
+      }
+    }
+    expect(rows[2].text).toContain('phone proof');
+    expect(rows[2].text).toContain('a fingerprint');
+    expect(rows[2].text).toContain('a PIN');
+    expect(rows[2].height).toBeGreaterThan(rows[1].height);
+    await links.first().focus();
+    await page.keyboard.press('ArrowDown');
+    expect(await links.nth(1).evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await links.last().evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.press('Enter');
+    await page.getByText('/api/v1/device/:deviceId/nfc/admin', { exact: true }).waitFor();
+    expect(new URL(page.url()).searchParams.get('operation')).toBe('tags~remove');
+    await page.goBack();
+    await links.last().waitFor();
+    expect(await links.last().evaluate(el => el === document.activeElement)).toBe(true);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[900, 'light'], [390, 'dark'], [320, 'light']])('Actions layout keeps long labels, the warning and selected coverage readable at %i px in %s', async (width, scheme) => {
+  const label = 'Map a tag from the household phone while holding a second tag';
+  const page = await openMap('/permissions?who=person%3Alee&permission=nfc.tags.map', width, scheme,
+    [['Map a tag on a phone', label], ['Lee', longName], ['mentor', 'mentor-for-the-older-ones']]);
+  try {
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    await row.getByText('Depends').waitFor();
+    expect(await row.innerText()).toContain(label);
+    expect(await row.innerText()).toContain('Phone A');
+    expect(await row.getAttribute('aria-expanded')).toBe('true');
+    expect(await page.locator('.access-map__mode[data-mode=warn]').innerText()).toContain('Sign-in and pairing checks');
+    const picker = page.getByRole('combobox', { name: 'Looking at' });
+    expect(await picker.inputValue()).toBe('person:lee');
+    expect(await picker.locator('option:checked').textContent()).toBe(longName);
+    const labelRoom = await picker.evaluate(el => {
+      const style = getComputedStyle(el);
+      const ruler = document.createElement('canvas').getContext('2d');
+      ruler.font = style.font;
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - ruler.measureText(el.selectedOptions[0].textContent).width;
+    });
+    expect.soft(labelRoom).toBeGreaterThanOrEqual(0);
+    const sizes = await page.evaluate(() => {
+      const fields = [...document.querySelectorAll('.access-map__controls :is(input, select, button)')];
+      const main = document.querySelector('.ds-chrome__main');
+      const overflow = [...document.querySelectorAll('.access-map__rows :is(strong, code, a, span)')]
+        .filter(el => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0).map(el => el.textContent);
+      return { height: Math.min(...fields.map(el => el.getBoundingClientRect().height)), overflow,
+        scroll: main.scrollWidth - main.clientWidth, document: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(sizes.height).toBeGreaterThanOrEqual(44);
+    expect(sizes.overflow).toEqual([]);
+    expect(sizes.scroll).toBeLessThanOrEqual(0);
+    expect(sizes.document).toBeLessThanOrEqual(0);
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
+    await search.fill('no such entry');
+    await page.getByText(/No matches/).waitFor();
+    expect(await row.count()).toBe(0);
+    expect(await picker.inputValue()).toBe('person:lee');
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[1440, 'dark'], [320, 'light']])('Actions layout keeps the New role picker square and tappable at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/actions', width, scheme);
+  try {
+    await page.getByRole('combobox', { name: 'Looking at' }).selectOption('roles');
+    await page.getByRole('link', { name: 'New role' }).click();
+    const field = page.getByRole('textbox', { name: 'Name' });
+    await field.waitFor();
+    const help = page.locator('.access__form--role .mantine-InputWrapper-description').first();
+    expect.soft(await help.innerText()).toBe('The ID is made from the name.');
+    await field.fill('Night watch');
+    expect.soft(await help.innerText()).toBe('Its ID will be night-watch and never changes.');
+    await field.focus();
+    const gap = await field.evaluate(el => el.getBoundingClientRect().top
+      - document.getElementById(el.getAttribute('aria-describedby')).getBoundingClientRect().bottom);
+    expect.soft(gap).toBeGreaterThanOrEqual(6);
+    const branch = page.locator('.access-map__group[data-focus=services]');
+    if (await branch.getAttribute('aria-expanded') === 'false') await branch.click();
+    const tick = page.locator('.access-map__tick input').first();
+    await tick.waitFor();
+    const geometry = await tick.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const target = el.closest('.access-map__tick').getBoundingClientRect();
+      const name = el.closest('.access-map__item').querySelector('.access-map__name').getBoundingClientRect();
+      return { width: box.width, height: box.height, target: [target.width, target.height],
+        center: (box.top + box.bottom - name.top - name.bottom) / 2 };
+    });
+    expect.soft(geometry.width).toBeCloseTo(geometry.height);
+    expect(geometry.width).toBeGreaterThanOrEqual(16);
+    expect(geometry.width).toBeLessThanOrEqual(26);
+    expect(Math.min(...geometry.target)).toBeGreaterThanOrEqual(44);
+    expect.soft(Math.abs(geometry.center)).toBeLessThanOrEqual(3);
+    const tree = await page.locator('.access-tree--pick .access-tree__tick input').evaluateAll(inputs => inputs.map(el => {
+      const box = el.getBoundingClientRect();
+      const name = el.closest('.access-tree__row').querySelector('.access-tree__name, .access-tree__leaf-name').getBoundingClientRect();
+      return { width: box.width, height: box.height, center: (box.top + box.bottom - name.top - name.bottom) / 2 };
+    }));
+    expect(tree.length).toBeGreaterThan(0);
+    for (const item of tree) {
+      expect.soft(item.width).toBeCloseTo(item.height);
+      expect.soft(Math.abs(item.center)).toBeLessThanOrEqual(3);
+    }
+    const hit = await page.evaluate(tapAreas, {
+      include: '.access-map__tick input, .access-map__item:has(.access-map__tick) > .access-map__row, .access-tree--pick .access-tree__name',
+    });
+    expect.soft(hit.small).toEqual([]);
+    expect.soft(hit.meeting).toEqual([]);
+    expect.soft(hit.missed).toEqual([]);
+    expect.soft(hit.sideways).toEqual([]);
+    // Test the far corner of the hit area, beyond the artwork itself.
+    await tick.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const box = await tick.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2 - 20, box.y + box.height / 2 - 20);
+    expect(await tick.isChecked()).toBe(true);
+    expect(await tick.evaluate(el => el.closest('.access-map__item').querySelector('button').getAttribute('aria-expanded'))).toBe('false');
   } finally { await page.close(); }
 }, 60000);

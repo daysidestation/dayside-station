@@ -322,8 +322,8 @@ export const ROLE_EDIT = {
   // Why a draft cannot be reviewed yet.
   needsName: 'Give the role a name.', disagreeShort: about => `The parent roles disagree about ${andList(about)}.`,
   newRole: 'New role', aNewRole: 'A new role',
-  newJob: 'It gives nothing until it is given to a person, on that person’s page.',
-  name: 'Name', idWillBe: 'Its id will be', idStays: ' and never changes.', idFromName: 'The id is made from the name.',
+  newJob: 'Save the role, then assign it from a person’s page.',
+  name: 'Name', idWillBe: 'Its ID will be', idStays: ' and never changes.', idFromName: 'The ID is made from the name.',
   parents: 'Parent roles', parentsJob: 'The role also gets everything these roles give.',
   // What the role holds, and the picker.
   holds: 'Holds', later: 'and whatever is added under it later', onePermission: 'that one permission',
@@ -1069,7 +1069,7 @@ export const ACTIONS = {
   subject: 'The person themselves, or who they asked to help',
   personal: 'About one person’s records', household: 'Within this household', system: 'For this installation',
   relationship: 'The owner of the equipment or the equipment itself', phoneOwner: 'The phone’s owner or the phone itself',
-  admin: 'An adult administrator or an adult with a role pattern covering this action',
+  admin: 'An adult administrator or an adult with a role that includes this action',
   owner: 'The adult owner', grant: 'The policy must also give access.',
   account: 'a signed-in person', equipment: 'a phone, screen or other connected equipment', phone: 'a phone',
   service: 'a service', anonymous: 'an unidentified visitor',
@@ -1097,7 +1097,7 @@ export const ACTIONS = {
   details: 'Who has it, warnings and changes', more: count => 'Show all ' + count,
   back: 'Back to the list', section: { nfc: 'NFC tags', iam: 'Access management' },
   channel: { http: 'APIs', cli: 'Command line', job: 'Scheduled jobs', ws: 'Live topics', spa: 'Pages' },
-  actionName: (name, id) => name + ' ' + id, variant: (method, variant, id) => [method, variant, id].filter(Boolean).join(' '),
+  actionName: (name, id) => name + ' ' + id, variant: (method, variant, path, id) => [method, variant, path, id].filter(Boolean).join(' '),
   pageNames: {
     '/': 'Station start', '*': 'Page not found', '/admin/*': 'Admin pages',
     '/admin/household/nfc': 'Household NFC tags', '/admin/developer/api-explorer': 'API Explorer',

@@ -81,7 +81,7 @@ it('starts folded on a phone and opens a single full-width group with the same f
 it('explains a subject restriction, additional authority, and a separate personal rule for services', async () => {
   await open({ group: 'core' });
   expect(row('Read private notes').textContent).toContain('The person themselves, or who they asked to help');
-  expect(row('Read private notes').textContent).toMatch(/administrator/i);
+  expect(row('Read private notes').textContent).toContain('An adult administrator or an adult with a role that includes this action');
   expect(row('Receive a note').textContent).toMatch(/a service/i);
   expect(row('Receive a note').textContent).not.toMatch(/themselves|own records/i);
   expect(row('See a secret').textContent).toMatch(/unknown|unavailable/i);
@@ -442,16 +442,149 @@ it('orders the real NFC actions by task and keeps both phone and household rules
     'nfc.household.map', 'nfc.household.remove', 'nfc.household.read']);
 });
 
-it('describes the eligible caller and proof even when a household action has no role', async () => {
+it('states ordinary sign-in once in the row and its detail even when a household action has no role', async () => {
   const rowData = fixture.tree.permissions[0];
   rowData.roles = [];
   rowData.conditions = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
   await open();
   expect(row('Map a tag').textContent).toContain('A signed-in person');
-  expect(row('Map a tag').textContent).toContain('Requires a valid session');
+  expect(row('Map a tag').textContent).not.toContain('Requires a valid session');
   expect(row('Map a tag').textContent).not.toContain('No role gives this action');
   fireEvent.click(row('Map a tag'));
+  expect(screen.getByText(/Within this household · A signed-in person · Through a browser/)).toBeTruthy();
+  expect(screen.queryByText(/Requires a valid session/)).toBeNull();
   expect(screen.getByText('The policy must also give access.')).toBeTruthy();
+});
+
+it.each([
+  [['account'], ['session', 'pin'], 'a valid session or a PIN'],
+  [['account'], ['biometric_user'], 'a fingerprint'],
+  [['account'], ['pin', 'biometric_user'], 'a PIN or a fingerprint'],
+  [['device'], ['device'], 'phone proof'],
+  [['device', 'account'], ['device', 'session'], 'phone proof or a valid session'],
+  [['device', 'account'], ['session'], 'a valid session'],
+])('keeps the exact proof for %j with %j in the row and its detail', async (callerKinds, proof, words) => {
+  const permission = fixture.tree.permissions[0];
+  permission.roles = [];
+  permission.conditions = { callerKinds, proof };
+  await open({ permission: permission.id });
+  expect(row('Map a tag').textContent).toContain('Requires ' + words);
+  expect(screen.getByText(/Within this household/).textContent).toContain('Requires ' + words);
+});
+
+it('names a single link in its visible order and retains its exact ID', async () => {
+  await open({ mode: 'apis', q: '/self' });
+  const link = screen.getByRole('link', { name: 'GET /self tags.self' });
+  expect(link.dataset.focus).toBe('tags.self');
+  expect(within(link).getByText('/self')).toBeTruthy();
+  search(fixture.variant);
+  const variant = screen.getByRole('link', { name: 'POST wide /tags/:id ' + fixture.variant });
+  expect(variant.dataset.focus).toBe(fixture.variant);
+  expect(within(variant).getByText('/tags/:id')).toBeTruthy();
+});
+
+it('keeps the shared path once and reads each variant with its own rule in keyboard order', async () => {
+  await open({ mode: 'apis', q: '/tags/:id', who: 'person:lee' });
+  const path = screen.getByText('/tags/:id');
+  const group = path.closest('.access-map__api');
+  const entries = within(group).getAllByRole('link');
+  expect(path.id).toBeTruthy();
+  expect(entries.map(link => link.dataset.focus)).toEqual(['tags.read', fixture.variant, 'tags~small']);
+  const summaries = ['See what a tag does', 'Map a tag on a phone', 'Map a tag on a phone'];
+  const decisions = ['Covered by the policy', 'Not covered by the policy', 'Depends'];
+  await waitFor(() => expect(group.textContent).toContain('Depends'));
+  for (const [index, link] of entries.entries()) {
+    const pair = link.parentElement;
+    expect(link.getAttribute('aria-describedby')).toBe(path.id);
+    expect(link.getAttribute('aria-label')).toBe(['GET tags.read', 'POST wide ' + fixture.variant, 'POST small tags~small'][index]);
+    expect(pair.querySelectorAll('a')).toHaveLength(1);
+    expect(pair.textContent).toContain(summaries[index]);
+    expect(pair.textContent).toContain(decisions[index]);
+    expect(pair.querySelector('.access-map__rule')).toBeTruthy();
+    if (index) {
+      fireEvent.keyDown(entries[index - 1], { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(link);
+    }
+  }
+  expect(group.textContent).toContain('Missing');
+  expect(group.textContent).toContain('Phone A');
+});
+
+it('shares identical checks and outcomes between variants for the same person', async () => {
+  const original = fixture.read;
+  read.mockImplementation(path => {
+    const answer = original(path);
+    if (!path.includes('/coverage/')) return answer;
+    return { ...answer, operations: [...answer.operations, { ...answer.operations[0], id: 'tags~small' }] };
+  });
+  await open({ permission: 'nfc.tags.map', who: 'person:lee' });
+  const group = screen.getByText('/tags/:id').closest('.access-map__use');
+  const uses = within(group);
+  await waitFor(() => expect(uses.getByText('Not covered by the policy')).toBeTruthy());
+  expect(uses.getByRole('heading', { name: 'Also needs' })).toBeTruthy();
+  expect(uses.getByRole('link', { name: /wide/ })).toBeTruthy();
+  expect(uses.getByRole('link', { name: /small/ })).toBeTruthy();
+  expect(uses.getByText(/Missing.*See what a tag does/)).toBeTruthy();
+});
+
+it('separates outcomes on identical checks when one variant is missing an action', async () => {
+  await open({ permission: 'nfc.tags.map', who: 'person:lee' });
+  await screen.findByText(/Missing.*See what a tag does/);
+  const wide = screen.getByRole('link', { name: /wide/ });
+  const small = screen.getByRole('link', { name: /small/ });
+  expect(wide.parentElement.textContent).toContain('Not covered by the policy');
+  expect(small.parentElement.textContent).toContain('Phone A');
+  expect(wide.parentElement.textContent).toContain('Also needs');
+  expect(small.parentElement.textContent).toContain('Also needs');
+});
+
+it('keeps each variant next to its own checks and decision when expanded under an action', async () => {
+  fixture.entries[0].additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
+  Object.assign(fixture.tree.permissions[0], { extra: 1, conditionalExtra: 1 });
+  await open({ permission: 'nfc.tags.map', who: 'person:lee' });
+  const wide = screen.getByRole('link', { name: /wide/ });
+  const small = screen.getByRole('link', { name: /small/ });
+  expect(screen.getAllByText('/tags/:id')).toHaveLength(1);
+  await waitFor(() => expect(wide.closest('.access-map__use').textContent).toContain('Not covered by the policy'));
+  expect(wide.parentElement.textContent).toContain('Looking up a tag first also needs');
+  expect(wide.parentElement.textContent).toContain('Not covered by the policy');
+  expect(small.parentElement.textContent).toContain('Also needs');
+  expect(small.parentElement.textContent).not.toContain('Looking up a tag first');
+  expect(small.parentElement.textContent).toContain('Phone A');
+});
+
+it('shows the full path and linked role evidence without reprinting the list summary on an API detail', async () => {
+  await open({ mode: 'apis', q: '/tags/:id' });
+  const variant = screen.getByRole('link', { name: /wide/ });
+  expect(variant.closest('.access-map__api').textContent).toContain('Owner, mentor');
+  fireEvent.click(variant);
+  const detail = within(screen.getByRole('article'));
+  expect(detail.getByRole('heading', { level: 2, name: 'Map a tag on a phone' })).toBeTruthy();
+  expect(detail.getByText('/api/v1/tags/:id')).toBeTruthy();
+  expect(detail.getByRole('heading', { name: 'Main permission' })).toBeTruthy();
+  expect(detail.getByRole('link', { name: /Map a tag on a phone/ })).toBeTruthy();
+  expect(detail.getByRole('link', { name: /See what a tag does/ })).toBeTruthy();
+  expect(detail.getByRole('link', { name: 'Owner' })).toBeTruthy();
+  expect(detail.getByRole('link', { name: 'mentor' })).toBeTruthy();
+  expect(detail.getByText('nfc.*').closest('dd').textContent).toContain('reader');
+  expect(detail.getByText(/phone proof or a valid session/)).toBeTruthy();
+  expect(detail.queryByText('Owner, mentor')).toBeNull();
+  expect(detail.getAllByText('Map a tag on a phone')).toHaveLength(2);
+});
+
+it('keeps the selected person, role, unknown and self-check evidence on exact details', async () => {
+  fixture.entries[0].unchecked = true;
+  await open({ operation: fixture.variant, who: 'person:lee' });
+  expect(await screen.findByText(/Missing.*See what a tag does/)).toBeTruthy();
+  expect(screen.getByText('Its handler checks its own proof, so warnings say nothing about it.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Owner' })).toBeTruthy();
+  pick('Looking at', 'role:owner');
+  expect(screen.getByText('In this role')).toBeTruthy();
+  expect(screen.queryByText('Owner, mentor')).toBeNull();
+  pick('Looking at', 'person:lee');
+  pick('Target', 'custom');
+  expect(screen.getByText('Unknown')).toBeTruthy();
+  expect(screen.queryByText('Not covered by the policy')).toBeNull();
 });
 
 it.each([

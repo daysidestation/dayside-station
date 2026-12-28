@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
@@ -87,23 +87,37 @@ function Requirements({ entry, catalog, navigation, primary = false }) {
   </div>);
 }
 
-function EntryLink({ entry, navigation, method }) {
+function EntryLink({ entry, navigation, sharedPath }) {
+  const request = httpRequest(entry);
   const variant = variantOf(entry);
-  const name = method ? ACTIONS.variant(method, variant, entry.id) : ACTIONS.actionName(entry.operation, entry.id);
-  return <Link to={navigation.operation(entry.id)} data-focus={entry.id} aria-label={name} title={entry.id}>
-    {method ? <><span className="access-map__method">{method}</span>{variant && <b>{variant}</b>}</>
-      : <code>{entry.operation}</code>}
+  const path = !sharedPath && request?.path;
+  const name = request ? ACTIONS.variant(request.method, variant, path, entry.id) : ACTIONS.actionName(entry.operation, entry.id);
+  return <Link to={navigation.operation(entry.id)} data-focus={entry.id} aria-label={name}
+    aria-describedby={sharedPath} title={entry.id}>
+    {request ? <>
+      <span className="access-map__method">{request.method}</span>
+      {variant && <b>{variant}</b>}
+      {path && <code title={request.address}>{path}</code>}
+    </> : <code>{entry.operation}</code>}
   </Link>;
 }
 
-function Address({ entries, navigation }) {
-  const first = httpRequest(entries[0]);
-  if (!first) return <EntryLink entry={entries[0]} navigation={navigation} />;
-  return <div className="access-map__address">
-    <div className="access-map__methods">{entries.map(entry => <EntryLink key={entry.id}
-      entry={entry} navigation={navigation} method={httpRequest(entry).method} />)}</div>
-    <code title={first.address}>{first.path}</code>
-  </div>;
+function EntryGroup({ entries, navigation, children }) {
+  const pathId = useId();
+  const shared = entries.length > 1 && httpRequest(entries[0]);
+  return <>
+    {shared && <code id={pathId} title={shared.address}>{shared.path}</code>}
+    {entries.map(entry => <div key={entry.id} className="access-map__pair">
+      <EntryLink entry={entry} navigation={navigation} sharedPath={shared ? pathId : undefined} />
+      {children?.(entry)}
+    </div>)}
+  </>;
+}
+
+function entryRuleKey(entry, result) {
+  // Compare the displayed conditions and answer, not the operation ID.
+  return JSON.stringify([entry.action, entry.unchecked, entry.alsoNeeds, entry.additionalActionConditions,
+    result?.status, result?.reason, result?.missing, result?.limits]);
 }
 
 function UseList({ entries, navigation, map, heading, secondary }) {
@@ -112,26 +126,27 @@ function UseList({ entries, navigation, map, heading, secondary }) {
   const [all, setAll] = useState(false);
   const grouped = endpoints(entries);
   const shown = all ? grouped : grouped.slice(0, 8);
+  const resultFor = entry => principal ? coverage.operation(entry) : null;
+  const checks = entry => <div>
+    {principal && <div className="access-map__decision">
+      <Outcome result={resultFor(entry)} row={permissionFor(entry, catalog)} catalog={catalog} />
+    </div>}
+    {secondary && entry.additionalActionConditions?.[secondary] && <p>
+      {ACTIONS.alsoWhen[entry.additionalActionConditions[secondary]]} {related(secondary, catalog)}
+    </p>}
+    <Requirements entry={entry} navigation={navigation} catalog={catalog} primary={Boolean(secondary)} />
+    {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
+  </div>;
   return <section>
     <h3>{heading}<span className="access__count">{entries.length}</span></h3>
-    {shown.map(variants => <div key={variants[0].id} className="access-map__use">
-      <Address entries={variants} navigation={navigation} />
-      {principal && variants.map(entry => <div className="access-map__decision" key={entry.id}>
-        {variants.length > 1 && <b>{variantOf(entry) || entry.id}</b>}
-        <Outcome result={coverage.operation(entry)} row={permissionFor(entry, catalog)} catalog={catalog} />
-      </div>)}
-      {variants.filter((entry, index) => !variants.slice(0, index).some(prior =>
-        prior.action === entry.action && prior.unchecked === entry.unchecked && JSON.stringify(prior.alsoNeeds) === JSON.stringify(entry.alsoNeeds)
-        && JSON.stringify(prior.additionalActionConditions) === JSON.stringify(entry.additionalActionConditions)
-      )).map(entry => <React.Fragment key={entry.id}>
-        {secondary && entry.additionalActionConditions?.[secondary] && <p>
-          {ACTIONS.alsoWhen[entry.additionalActionConditions[secondary]]} {related(secondary, catalog)}
-        </p>}
-        {secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} primary />}
-        {!secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} />}
-        {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
-      </React.Fragment>)}
-    </div>)}
+    {shown.map(variants => {
+      const keys = variants.map(entry => entryRuleKey(entry, resultFor(entry)));
+      const shared = variants.length > 1 && keys.every(key => key === keys[0]);
+      return <div key={variants[0].id} className="access-map__use">
+        <EntryGroup entries={variants} navigation={navigation}>{shared ? null : checks}</EntryGroup>
+        {shared && checks(variants[0])}
+      </div>;
+    })}
     {!all && grouped.length > shown.length && <UnstyledButton unstyled type="button" onClick={() => setAll(true)}>{ACTIONS.more(entries.length)}</UnstyledButton>}
   </section>;
 }
@@ -168,7 +183,7 @@ export function EntryDetail({ entry, map, navigation }) {
     <code>{entry.id}</code>
     <div className="access-map__details">
       <div>
-        <ActionRules {...map} row={row} entry={entry} />
+        <ActionRules {...map} row={row} entry={entry} detail />
         {entry.channel === 'spa' && <p>{ACTIONS.pageNote}</p>}
         {row && <RuleDetails row={row} toRole={navigation.role} nameOf={map.nameOf} />}
       </div>
@@ -213,10 +228,10 @@ function ActionRow({ item, detail, map, navigation, renderMark }) {
 }
 
 function ApiRow({ entries, map, navigation }) {
-  return <div className="access-map__row access-map__api">
-    <Address entries={entries} navigation={navigation} />
-    <div>{entries.map(entry => <ActionRules key={entry.id} {...map}
-      row={permissionFor(entry, map.catalog)} entry={entry} />)}</div>
+  return <div className="access-map__api">
+    <EntryGroup entries={entries} navigation={navigation}>{entry =>
+      <ActionRules {...map} row={permissionFor(entry, map.catalog)} entry={entry} />
+    }</EntryGroup>
   </div>;
 }
 

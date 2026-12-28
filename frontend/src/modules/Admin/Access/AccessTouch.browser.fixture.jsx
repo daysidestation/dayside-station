@@ -3,17 +3,51 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import '@mantine/core/styles.css';
 import '../Admin.variables.scss';
+import '../../../Apps/AdminApp.scss';
+import AdminLayout from '../AdminLayout.jsx';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
-import { actionFixture, answer, changeAreasFixture, currentModel, previewFixture, seedGroups } from './accessFixtures.js';
+import { actionFixture, answer, changeAreasFixture, currentModel, policyNow, previewFixture, seedGroups } from './accessFixtures.js';
 import AccessLayout from './AccessLayout.jsx';
 import ActionsPage from './ActionsPage.jsx';
 import { ACTIONS_PATH } from './actionMapLinks.js';
+import { RoleRoutes } from './ActionRoles.jsx';
+import { isActionsPath } from './accessLinks.js';
 
 const at = new URLSearchParams(window.location.search);
 const address = at.get('at');
-const actions = address.startsWith(ACTIONS_PATH) ? actionFixture() : null;
+const actions = address.startsWith(ACTIONS_PATH) || (window.mapFrame && isActionsPath(address.split('?')[0])) ? actionFixture() : null;
+
+function framedActions() {
+  const { entries, model, tree, read } = actions;
+  const policy = policyNow();
+  policy.revision = model.policyRevision;
+  policy.roleActions.push(...tree.permissions.map(row => row.id));
+  const operation = entries[0].operation.replace('/tags/:id', '/device/:deviceId/nfc/admin');
+  const base = { ...entries[0], operation, unchecked: true };
+  entries.push(
+    { ...base, id: 'tags~map' },
+    { ...base, id: 'tags~read', action: 'nfc.tags.read', alsoNeeds: [] },
+    { ...base, id: 'tags~remove', action: 'nfc.tags.remove' },
+  );
+  model.counts.apis += 3;
+  tree.permissions[0].extra += 1;
+  tree.permissions[2].extra += 1;
+  // Give removal several proof options so its rule wraps even in a wide window.
+  tree.permissions[2].roles = [];
+  tree.permissions[2].conditions = {
+    callerKinds: ['device', 'account'], proof: ['device', 'session', 'biometric_user', 'pin'], relationship: 'device-owner',
+  };
+  const catalog = { permissions: tree.permissions.map(row => ({ ...row, effects: ['read'] })) };
+  return path => {
+    const { pathname } = new URL(path, window.location.origin);
+    if (pathname === '/api/v1/admin/access') return policy;
+    if (pathname === '/api/v1/admin/access/catalog') return catalog;
+    return read(path);
+  };
+}
+const readActions = window.mapFrame ? framedActions() : actions?.read;
 // The spec's tightest lists: people in groups, and screens that share an area, in one cell, under short names.
 const { tight } = window;
 if (tight) {
@@ -42,7 +76,7 @@ const twoRoles = body => {
 const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
-  if (actions) return json(200, actions.read(pathname + search));
+  if (readActions) return json(200, readActions(pathname + search));
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
   if (window.failList && pathname.endsWith('/operation-tree')) return json(503, { code: 'unavailable' });
   if (window.failGroup && pathname.endsWith('/operation-tree') && new URLSearchParams(search).get('group') === 'core') {
@@ -56,9 +90,14 @@ window.fetch = async (url, { method = 'GET', body } = {}) => {
 const routes = actions ? <MemoryRouter initialEntries={[address]}><Routes>
   <Route element={<AccessLayout />}><Route path={ACTIONS_PATH} element={<ActionsPage />} /></Route>
 </Routes></MemoryRouter> : inAccess(address);
-if (window.realHistory) window.history.replaceState(null, '', address);
+const frame = <BrowserRouter><RoleRoutes>
+  <Route element={<AdminLayout />}><Route element={<AccessLayout />}>
+    <Route path="/admin/access/*" element={<ActionsPage />} />
+  </Route></Route>
+</RoleRoutes></BrowserRouter>;
+if (window.realHistory || window.mapFrame) window.history.replaceState(null, '', address);
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
-  <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
+  {window.mapFrame ? <div className={['App', 'admin-app'].join(' ')}>{frame}</div> : <div style={{ background: 'var(--ds-background)', color: 'var(--ds-text-high)', fontFamily: 'var(--admin-font-body)', minHeight: '100vh' }}>
     {window.realHistory ? <BrowserRouter>{routes.props.children}</BrowserRouter> : routes}
-  </div>
+  </div>}
 </AppThemeProvider>);

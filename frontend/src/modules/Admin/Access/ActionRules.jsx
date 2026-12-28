@@ -17,7 +17,9 @@ const join = parts => parts.filter(Boolean).join(' · ');
 function requirements(row) {
   const { callerKinds, proof: proofs, relationship, authority, surfaces } = row.conditions ?? {};
   const who = callerKinds?.length && capital(orList(callerKinds.map(kind => caller(kind, row))));
-  const evidence = proofs?.length && ACTIONS.proof + ' ' + orList(proofs.map(key => proof(key, row)));
+  const ordinarySignIn = callerKinds?.length === 1 && callerKinds[0] === 'account'
+    && proofs?.length === 1 && proofs[0] === 'session';
+  const evidence = !ordinarySignIn && proofs?.length && ACTIONS.proof + ' ' + orList(proofs.map(key => proof(key, row)));
   const way = surfaces?.length && ACTIONS.by + ' ' + orList(surfaces.map(key => ACTIONS.surfaces[key] ?? key));
   const relation = relationship === 'subject' ? ACTIONS.subject
     : relationship === 'device-owner' ? (phone(row) ? ACTIONS.phoneOwner : ACTIONS.relationship) : null;
@@ -82,7 +84,7 @@ export function Outcome({ result, row, catalog }) {
   </>;
 }
 
-export function ActionRules({ row, entry, catalog, selection, coverage, nameOf }) {
+export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, detail = false }) {
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
   const category = entry && (ACTIONS.entry[entry.access] ?? (!row && (entry.unchecked ? ACTIONS.self : ACTIONS.missingRule)));
   if (category) return <span className="access-map__rule">{category}</span>;
@@ -93,6 +95,11 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf }
   const selectedRole = selection.kind === 'role' && (roles == null ? ACTIONS.roleUnknown
     : roles.some(role => role.id === selection.id) ? ACTIONS.inRole : ACTIONS.outside);
   const result = principal && (entry ? coverage.operation(entry) : coverage.permission(row.id));
+  // The full detail already names the action, links its roles and explains each check.
+  if (detail) {
+    if (result) return <span className="access-map__rule"><Outcome result={result} row={row} catalog={catalog} /></span>;
+    return selectedRole && roles ? <span className="access-map__rule">{selectedRole}</span> : null;
+  }
   const main = roles == null ? ACTIONS.roleUnknown : names || join([relation ?? who, authorityLine]) || ACTIONS.noRole;
   const notes = join([
     conditionsOnly && relation && who, conditionsOnly && evidence, extras(row, entry, catalog),
