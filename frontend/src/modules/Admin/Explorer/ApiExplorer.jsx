@@ -2,30 +2,15 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Box, Button, Checkbox, Code, Grid, Group, Paper, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title, PasswordInput } from '@mantine/core';
 import { StateMessage } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
-import { copyCurl, selectOperation, sendExample } from './request.mjs';
+import { useInRouterContext, useLocation } from 'react-router-dom';
+import { copyCurl, sendExample } from './request.mjs';
+import { operationsOf } from './operations.mjs';
 import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
-import { exampleValue, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
+import { exampleValue, requestExample, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
 
 const panel = { withBorder: true, p: 'md', radius: 'md' };
 const pretty = value => JSON.stringify(value, null, 2);
-const methods = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options'];
 const displayCode = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 360, overflow: 'auto' };
-
-function operationsOf(document) {
-  const rows = [];
-  for (const [path, item] of Object.entries(document.paths)) {
-    for (const method of methods) {
-      const entry = item[method];
-      for (const [variant, metadata] of Object.entries(entry?.['x-dayside-iam']?.variants ?? {})) {
-        try {
-          const operation = selectOperation(document, path, method, variant);
-          rows.push({ operation, metadata, key: JSON.stringify([path, method, variant]) });
-        } catch { /* Unsupported transport entries cannot be executed. */ }
-      }
-    }
-  }
-  return rows;
-}
 
 function OperationBrowser({ rows, selected, onSelect }) {
   const [groupBy, setGroupBy] = useState('service');
@@ -34,7 +19,7 @@ function OperationBrowser({ rows, selected, onSelect }) {
   for (const row of rows) {
     const { operation, metadata } = row;
     const group = groupBy === 'permission' ? metadata.action ?? 'Public' : metadata.serviceId ?? operation.tags?.[0] ?? 'Public';
-    if (![group, operation.path, operation.method, operation.summary, metadata.action, operation.operationId, operation.variant]
+    if (![group, operation.path, operation.method, operation.summary, metadata.action, row.id, operation.variant]
       .some(value => value?.toLowerCase().includes(search.trim().toLowerCase()))) continue;
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(row);
@@ -79,7 +64,9 @@ function ResultDecision({ result }) {
   </Stack>;
 }
 
-function Simulation({ allowed, result, busy, onSimulate, role, setRole }) {
+function Simulation({ allowed, result, busy, onSimulate, role, setRole, metadata }) {
+  const isLookup = action => metadata.additionalActionConditions?.[action] === 'tag_lookup';
+  const tap = metadata.additionalActions?.some(isLookup);
   return <Paper {...panel}><Stack gap="sm">
     <Title order={3}>Simulation</Title>
     <Text size="sm" c="dimmed">Explain access using the current browser session or a hypothetical role. No operation is executed.</Text>
@@ -87,9 +74,13 @@ function Simulation({ allowed, result, busy, onSimulate, role, setRole }) {
       <Group><Button variant="light" loading={busy} onClick={onSimulate}>Simulate access</Button></Group></>
       : <Text size="sm">Simulation permission unavailable.</Text>}
     {result?.error && <Alert role="alert" color="red">{result.error}</Alert>}
-    {result?.data && <ResultDecision result={result.data} />}
+    {result?.data && <>
+      {tap && <Text fw={600}>Ordinary tap</Text>}
+      <ResultDecision result={result.data} />
+    </>}
     {result?.data?.additionalPermissions?.decisions?.map(decision => <Paper key={decision.action} {...panel}>
-      <Text fw={600}>{decision.action}</Text><ResultDecision result={decision} /></Paper>)}
+      <Text fw={600}>{isLookup(decision.action) ? 'Optional tag lookup' : 'Additional permission'}</Text>
+      <Text>{decision.action}</Text><ResultDecision result={decision} /></Paper>)}
     {result?.data?.additionalPermissions?.unresolved && <Text size="sm">Additional permissions could not be resolved.</Text>}
     {result?.requestId && <Text size="xs" c="dimmed">Simulation request ID: {result.requestId}</Text>}
   </Stack></Paper>;
@@ -142,13 +133,23 @@ function ResponsePanel({ result }) {
   </Stack></Paper>;
 }
 
-function Workspace({ catalog, identity }) {
+function initialFields(row) {
+  const selector = row?.metadata.selector;
+  return {
+    fields: selector && selector.in !== 'body' ? { [selector.name]: String(selector.value) } : {},
+    body: selector?.in === 'body' ? pretty({ [selector.name]: selector.value }) : '',
+  };
+}
+
+function Workspace({ catalog, identity, wanted }) {
   const document = catalog.openApi;
-  const rows = useMemo(() => operationsOf(document), [document]);
+  const { rows, byId } = useMemo(() => operationsOf(document), [document]);
   const validate = useMemo(() => schemaValidator(document), [document]);
-  const [selected, setSelected] = useState(null);
-  const [fields, setFields] = useState({});
-  const [bodyText, setBodyText] = useState('');
+  const [selected, setSelected] = useState(() => byId.get(wanted) ?? null);
+  const [fields, setFields] = useState(() => initialFields(selected).fields);
+  const [bodyText, setBodyText] = useState(() => initialFields(selected).body);
+  const [exampleSummary, setExampleSummary] = useState('');
+  const missing = wanted !== null && !selected;
   const [mode, setMode] = useState('session');
   const [token, setToken] = useState('');
   const [assumption, setAssumption] = useState(null);
@@ -184,7 +185,7 @@ function Workspace({ catalog, identity }) {
     return () => clearTimeout(timer);
   }, [assumption]);
 
-  const { operation, metadata } = selected ?? {};
+  const { operation, metadata } = selected?.documentationOnly ? {} : selected ?? {};
   const requestBody = resolveReference(document, operation?.requestBody);
   const media = requestBody?.content?.['application/json'];
   const assumptionControl = ['explorer.assumption.issue', 'explorer.assumption.revoke'].includes(operation?.operationId);
@@ -224,16 +225,21 @@ function Workspace({ catalog, identity }) {
   function choose(row) {
     invalidate();
     setSelected(row);
-    const selection = row.metadata.selector;
-    setFields(selection && selection.in !== 'body' ? { [selection.name]: String(selection.value) } : {});
-    setBodyText(selection?.in === 'body' ? pretty({ [selection.name]: selection.value }) : '');
+    setExampleSummary('');
+    setAssumptionRequestId(null);
+    setAssumptionError('');
+    if (row.documentationOnly) {
+      assumptionPending.current?.abort();
+      assumptionPending.current = null;
+      setAssumptionBusy(false);
+      setToken('');
+      setMode('session');
+      setAssumption(null);
+    }
+    const defaults = initialFields(row);
+    setFields(defaults.fields);
+    setBodyText(defaults.body);
   }
-  // The Access view links here with the operation it was showing.
-  const wanted = new URLSearchParams(window.location.search).get('operation');
-  useEffect(() => {
-    const row = wanted && rows.find(({ operation: entry }) => entry.operationId + (entry.variant ? '~' + entry.variant : '') === wanted);
-    if (row) choose(row);
-  }, [wanted, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   function loadExample() {
     invalidate();
     const values = {};
@@ -242,10 +248,10 @@ function Workspace({ catalog, identity }) {
       if (value !== undefined) values[parameter.name] = typeof value === 'string' ? value : pretty(value);
     }
     if (selector && selector.in !== 'body') values[selector.name] = String(selector.value);
-    let example = exampleValue(document, media);
-    if (selector?.in === 'body') example = { ...(example ?? {}), [selector.name]: selector.value };
+    const example = requestExample(document, media, selector);
     setFields(values);
-    setBodyText(example === undefined ? '' : pretty(example));
+    setExampleSummary(example.summary ?? '');
+    setBodyText(example.value === undefined ? '' : pretty(example.value));
   }
   async function run(kind) {
     if (!operation || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (mutation && confirmed !== signature)))) return;
@@ -262,7 +268,8 @@ function Workspace({ catalog, identity }) {
       } else {
         const targetParams = Object.fromEntries(Object.entries(params).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)));
         if (selector) targetParams[selector.name] = selector.value;
-        const response = await explorerControl('explain', { method: 'POST', body: { operationId: operation.operationId,
+        const response = await explorerControl('explain', { method: 'POST', body: {
+          operationId: operation['x-dayside-iam'].registeredOperationId ?? operation.operationId,
           variant: operation.variant, params: targetParams, roleId: role.trim() || null }, signal: controller.signal });
         if (!controller.signal.aborted) setSimulation(response.ok ? response : { requestId: response.requestId, error: `Simulation refused (HTTP ${response.status}).` });
       }
@@ -317,7 +324,19 @@ function Workspace({ catalog, identity }) {
       <Grid.Col span={{ base: 12, lg: 8 }}><Stack style={{ minWidth: 0 }}>
         <Paper {...panel}><Stack gap="sm">
           <Title order={3}>Request</Title>
-          {!operation ? <Text c="dimmed">Select an operation to inspect and execute.</Text> : <>
+          {missing && <Text role="status">This operation is unavailable.</Text>}
+          {selected?.documentationOnly && <>
+            <Text fw={600}>Documentation only. This request cannot be sent from Explorer.</Text>
+            <Text>{selected.operation.method} {selected.operation.path}</Text>
+            <Text>{selected.operation.summary ?? selected.id}</Text>
+            {selected.operation.description && <Text>{selected.operation.description}</Text>}
+            <details><summary>Request and response schemas</summary>
+              <Code block style={displayCode}>{pretty({ parameters: selected.operation.parameters,
+                requestBody: selected.operation.requestBody, responses: selected.operation.responses })}</Code>
+            </details>
+          </>}
+          {!selected && !missing && <Text c="dimmed">Select an operation to inspect and execute.</Text>}
+          {operation && <>
             <Group gap="xs"><Badge>{operation.method}</Badge><Badge color={mutation ? 'orange' : 'green'}>{metadata.effects?.join(', ') || 'Unclassified effect'}</Badge></Group>
             <Text ff="monospace" fw={600} style={{ overflowWrap: 'anywhere' }}>{operation.path}</Text>
             <Text size="sm">{operation.summary ?? operation.operationId}</Text>
@@ -333,6 +352,7 @@ function Workspace({ catalog, identity }) {
               description={parameter.description} value={fields[parameter.name] ?? ''} onChange={event => { invalidate(); setFields({ ...fields, [parameter.name]: event.currentTarget.value }); }} />)}
             {media && <Textarea label="JSON body" value={bodyText} minRows={5} autosize maxRows={14} onChange={event => { invalidate(); setBodyText(event.currentTarget.value); }} />}
             <Group><Button variant="light" onClick={loadExample}>Load example</Button></Group>
+            {exampleSummary && <Text size="sm">{exampleSummary}</Text>}
             <details><summary>Request and response schemas</summary><Code block style={displayCode}>{pretty({ parameters: operation.parameters, requestBody, responses: operation.responses })}</Code></details>
             <Select label="Authentication" value={mode} allowDeselect={false} disabled={!!assumption || assumptionBusy} onChange={value => { invalidate(); setMode(value); setToken(''); }}
               data={[{ value: 'session', label: 'Current browser session' }, { value: 'token', label: 'Memory-only bearer token' }, ...(mode === 'assumption' ? [{ value: 'assumption', label: 'Assumed role' }] : [])]} />
@@ -350,16 +370,25 @@ function Workspace({ catalog, identity }) {
           </>}
         </Stack></Paper>
         <ResponsePanel result={result} />
-        {operation && <Simulation allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
+        {operation && <Simulation metadata={metadata} allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
           setRole={value => { invalidate(); setRole(value); }} result={simulation} onSimulate={() => run('simulate')} />}
-        <Assumption identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
-          error={assumptionError} requestId={assumptionRequestId} onIssue={changeAssumption} onExit={() => changeAssumption()} />
+        {!missing && !selected?.documentationOnly && <Assumption identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
+          error={assumptionError} requestId={assumptionRequestId} onIssue={changeAssumption} onExit={() => changeAssumption()} />}
       </Stack></Grid.Col>
     </Grid>
   </Stack>;
 }
 
+function RoutedExplorer() {
+  return <Explorer search={useLocation().search} />;
+}
+
 export default function ApiExplorer() {
+  return useInRouterContext() ? <RoutedExplorer /> : <Explorer search={window.location.search} />;
+}
+
+function Explorer({ search }) {
+  const wanted = new URLSearchParams(search).get('operation');
   const { catalog, identity, generation, status, requestId, loading, retry } = useExplorerCatalog();
   const auth = useContext(PublicAuthContext)?.data;
   const accessOff = Boolean(auth) && auth.sessionMode !== 'scoped';
@@ -369,7 +398,7 @@ export default function ApiExplorer() {
       detail="The catalog is installed with scoped sign-in, which this station does not use. Every API, the permission it needs and who can call it are in the Access view.">
       <a href="/admin/access?kind=operation">Browse the APIs in Access</a>
     </StateMessage>
-      : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} />
+      : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={JSON.stringify([generation, wanted])} catalog={catalog} identity={identity} wanted={wanted} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
         {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
         {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}

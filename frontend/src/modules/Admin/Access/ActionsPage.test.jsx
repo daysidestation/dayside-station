@@ -11,7 +11,12 @@ import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 const read = vi.hoisted(() => vi.fn());
 const check = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: check }));
-vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: {} }) }));
+const explorerCatalog = vi.hoisted(() => ({ openApi: { paths: { '/api/v1/tags/{id}': { post: {
+  operationId: 'tags/one%2F', parameters: [{ name: 'id', in: 'path', required: true }],
+  'x-dayside-iam': { variants: { wide: { action: 'nfc.tags.map', access: 'protected',
+    selector: { in: 'query', name: 'kind', value: 'wide' } } } },
+} } } }, permissions: [] }));
+vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: () => ({ catalog: explorerCatalog }) }));
 
 let fixture;
 beforeEach(() => {
@@ -598,6 +603,7 @@ it('names a single link in its visible order and retains its exact ID', async ()
   search(fixture.variant);
   const variant = screen.getByRole('link', { name: 'POST wide /tags/:id ' + fixture.variant });
   expect(variant.dataset.focus).toBe(fixture.variant);
+  expect(variant.getAttribute('aria-label')).toContain(variant.textContent.trim().replace(/\s+/g, ' '));
   expect(within(variant).getByText('/tags/:id')).toBeTruthy();
 });
 
@@ -614,6 +620,7 @@ it('keeps the shared path once and reads each variant with its own rule in keybo
   for (const [index, link] of entries.entries()) {
     const pair = link.parentElement;
     expect(link.getAttribute('aria-describedby')).toBe(path.id);
+    expect(link.getAttribute('aria-label')).toContain(link.textContent.trim().replace(/\s+/g, ' '));
     expect(link.getAttribute('aria-label')).toBe(['GET tags.read', 'POST wide ' + fixture.variant, 'POST small tags~small'][index]);
     expect(pair.querySelectorAll('a')).toHaveLength(1);
     expect(pair.textContent).toContain(summaries[index]);
@@ -755,4 +762,18 @@ it.each([
   await waitFor(() => expect(row('Tags').textContent).toContain(outcome));
   expect(row('Shared services').textContent).toContain('1 of 1');
   expect(screen.getByText(total)).toBeTruthy();
+});
+
+it('distinguishes the narrow Show and Type of API selections while keeping the type query', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+  await open({ mode: 'apis', type: 'http', q: 'tags' });
+  expect(screen.getByRole('combobox', { name: 'Show' })).toHaveDisplayValue('APIs');
+  const type = screen.getByRole('combobox', { name: 'Type of API' });
+  expect(type).toHaveDisplayValue('Over HTTP');
+  expect(type.value).toBe('http');
+  pick('Type of API', 'command');
+  expect(type).toHaveDisplayValue('Command line');
+  expect(address().type).toBe('command');
+  pick('Type of API', 'http');
+  expect(address().type).toBe('http');
 });

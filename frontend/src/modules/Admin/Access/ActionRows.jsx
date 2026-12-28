@@ -98,8 +98,8 @@ function EntryLink({ entry, navigation, sharedPath, ruleId }) {
     aria-describedby={description || undefined} title={entry.id}>
     {request ? <>
       <span className="access-map__method">{request.method}</span>
-      {variant && <b>{variant}</b>}
-      {path && <code title={request.address}>{path}</code>}
+      {variant && <> <b>{variant}</b></>}
+      {path && <> <code title={request.address}>{path}</code></>}
     </> : <code>{entry.operation}</code>}
   </Link>;
 }
@@ -213,7 +213,7 @@ export function EntryDetail({ entry, map, navigation }) {
         <Requirements entry={entry} catalog={catalog} navigation={navigation} primary />
         <Requirements entry={entry} catalog={catalog} navigation={navigation} />
         {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
-        {http && <ul><TryIt row={entry} /></ul>}
+        {entry.channel === 'http' && <ul><TryIt row={entry} /></ul>}
       </div>
       <Disclosure item={entry} kind="operation" map={map} />
     </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { MemoryRouter, Link, useNavigate, useLocation } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../Auth/useAccessSession.js';
 import ApiExplorer from './ApiExplorer.jsx';
@@ -33,7 +34,12 @@ function install(model = catalog) {
   vi.stubGlobal('fetch', fetcher);
   return { send, simulate, fetcher };
 }
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
+});
 
 it('requires confirmation for the exact mutation', async () => {
   const { send: sendAfterEdit, simulate } = install();
@@ -214,4 +220,309 @@ it.each(['denied', 'reduced'])('rechecks a returning identity before exposing a 
   if (outcome === 'denied') expect(screen.getByRole('alert')).toHaveTextContent('API Explorer access denied');
   else expect(screen.getByText('No operations available.')).toBeVisible();
   expect(send).not.toHaveBeenCalled();
+});
+
+const householdPath = '/api/v1/admin/household/nfc';
+const samples = {
+  read: { value: { op: 'read' } },
+  map: { summary: 'Give a tag something to play', value: { op: 'map', uid: '04cc', revision: 'sample-revision', contentId: 'sample:1' } },
+  remove: { summary: 'Forget a tag', value: { op: 'remove', uid: '04cc', revision: 'sample-revision' } },
+};
+function household(examples = samples) {
+  const model = structuredClone(catalog);
+  const variants = Object.fromEntries(Object.keys(samples).map(op => [op, {
+    action: 'nfc.household.' + op, selector: { in: 'body', name: 'op', value: op },
+    ...(op !== 'read' && { additionalActions: ['nfc.household.read'] }),
+  }]));
+  model.openApi.paths[householdPath] = { post: {
+    ...entry, operationId: 'nfc.household', summary: 'Household tags',
+    requestBody: { required: true, content: { 'application/json': {
+      schema: { type: 'object', required: ['op'], properties: { op: { enum: ['read', 'map', 'remove'] } } }, examples,
+    } } },
+    'x-dayside-iam': { variants },
+  } };
+  return model;
+}
+const body = () => JSON.parse(screen.getByRole('textbox', { name: 'JSON body' }).value);
+const load = () => fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
+const navigate = id => window.history.replaceState(null, '', '/admin/developer/api-explorer?operation=' + encodeURIComponent(id));
+
+it.each(['map', 'remove'])('loads only the selected household %s fields and safety instructions', async op => {
+  const { send } = install(household());
+  navigate('nfc.household~' + op);
+  render(ui());
+  await screen.findByRole('button', { name: new RegExp('Household tags .*' + op), pressed: true });
+  load();
+  expect(body()).toEqual(samples[op].value);
+  expect(screen.getByText(samples[op].summary)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['only a conflicting sample', { read: samples.read }, { op: 'map' }],
+  ['no sample', {}, { op: 'map' }],
+  ['a shared default', { shared: { value: { uid: 'shared' } } }, { op: 'map', uid: 'shared' }],
+  ['a missing reference', { shared: { $ref: '#/components/examples/missing' } }, { op: 'map' }],
+])('selects map with %s', async (_, examples, expected) => {
+  const { send } = install(household(examples));
+  navigate('nfc.household~map');
+  render(ui());
+  await screen.findByRole('button', { name: 'Load example' });
+  load();
+  expect(body()).toEqual(expected);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('loads referenced samples by value and keeps the selected instruction', async () => {
+  const model = household({ read: samples.read, selected: { $ref: '#/components/examples/map' } });
+  model.openApi.components = { examples: { map: samples.map }, requestBodies: {
+    Tag: model.openApi.paths[householdPath].post.requestBody,
+  } };
+  model.openApi.paths[householdPath].post.requestBody = { $ref: '#/components/requestBodies/Tag' };
+  install(model);
+  navigate('nfc.household~map');
+  render(ui());
+  await screen.findByRole('button', { name: 'Load example' });
+  load();
+  expect(body()).toEqual(samples.map.value);
+  expect(screen.getByText(samples.map.summary)).toBeVisible();
+});
+
+it.each(['nfc.household~map', 'removed/route%2F'])('offers a generic unavailable notice for %s with no outgoing action', async id => {
+  const model = household({ read: samples.read });
+  const metadata = model.openApi.paths[householdPath].post['x-dayside-iam'];
+  metadata.variants = { read: metadata.variants.read };
+  const { send, simulate } = install(model);
+  navigate(id);
+  render(ui());
+  expect(await screen.findByText('This operation is unavailable.')).toBeVisible();
+  expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Send request|Simulate access|Request assumption/ })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'JSON body' })).toBeNull();
+  expect(document.body.textContent).not.toContain(id);
+  expect(send).not.toHaveBeenCalled();
+  expect(simulate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /Update fixture/ }));
+  expect(screen.getByRole('textbox', { name: 'JSON body' })).toBeVisible();
+});
+
+it('keeps a literal tilde and reserved characters in a whole ID and rejects composed collisions', async () => {
+  const model = household();
+  const id = 'fixture~one/%2F?x=one&y#two';
+  model.openApi.paths['/api/v1/fixture'].post.operationId = id;
+  model.openApi.paths['/api/v1/collision'] = { post: { ...entry, operationId: 'nfc.household~map' } };
+  install(model);
+  navigate(id);
+  const { rerender } = render(ui());
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  load();
+  navigate('nfc.household~map');
+  rerender(ui());
+  expect(await screen.findByText('This operation is unavailable.')).toBeVisible();
+  expect(screen.queryByRole('textbox', { name: 'JSON body' })).toBeNull();
+  expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+});
+
+it('selects an optional empty path only by its own ID and simulates its registered operation', async () => {
+  const model = structuredClone(catalog);
+  const metadata = entry['x-dayside-iam'];
+  model.openApi.paths['/api/v1/optional/{id}'] = { get: {
+    operationId: 'optional', parameters: [{ name: 'id', in: 'path', required: true }], 'x-dayside-iam': metadata,
+  } };
+  model.openApi.paths['/api/v1/optional'] = { get: {
+    operationId: 'optional.empty', 'x-dayside-iam': { ...metadata, registeredOperationId: 'optional' },
+  } };
+  const { simulate, send } = install(model);
+  navigate('optional.empty');
+  render(ui());
+  await screen.findByRole('button', { name: /optional.empty/, pressed: true });
+  expect(screen.queryByRole('textbox', { name: 'id (path)' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
+  await screen.findByText('grant-1');
+  expect(JSON.parse(simulate.mock.calls[0][1].body)).toMatchObject({ operationId: 'optional', variant: '', params: {} });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([401, 403, 503])('waits for deliberate Retry after an HTTP %i catalog failure', async status => {
+  const { fetcher } = install();
+  fetcher.mockResolvedValueOnce(json({}, status));
+  navigate('fixture.update');
+  render(ui());
+  await screen.findByRole('alert');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('This operation is unavailable.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['x-dayside-any-method', '/healthz', 'platform.health.root'],
+  ['x-dayside-any-method', '/api/v1/health/live', 'platform.health.live'],
+  ['get', '/api/v1/{*splat}', 'fixture.wildcard'],
+  ['post', '/api/v1/file', 'fixture.file'],
+])('makes %s %s documentation only and removes old controls', async (method, path, operationId) => {
+  const model = structuredClone(catalog);
+  model.openApi.paths[path] = { [method]: {
+    operationId, summary: 'Documented mount',
+    'x-dayside-iam': { variants: { '': { access: 'public', action: null } } },
+    ...(method === 'post' && { requestBody: { content: { 'multipart/form-data': {} } } }),
+  } };
+  const { fetcher } = install(model);
+  render(ui());
+  fireEvent.click(await screen.findByRole('button', { name: /Update fixture/ }));
+  load();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this exact request/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Documented mount/ }));
+  expect(screen.getByText(/Documentation only/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Send request|Simulate access|assumption|Copy redacted cURL|Load example/ })).toBeNull();
+  expect(screen.queryByLabelText('Authentication')).toBeNull();
+  expect(screen.queryByLabelText('JSON body')).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('separates a tap from its optional lookup and clears results on a role change', async () => {
+  const model = structuredClone(catalog);
+  model.openApi.paths['/api/v1/device/{deviceId}/nfc/taps'] = { post: {
+    operationId: 'nfc.taps', parameters: [{ name: 'deviceId', in: 'path', required: true }],
+    'x-dayside-iam': { variants: { '': { action: 'nfc.taps.submit', additionalActions: ['nfc.tags.read'],
+      additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } } } },
+  } };
+  const { simulate } = install(model);
+  const primary = { effect: 'allow', mode: 'simulation', policyRevision: 4, reason: 'granted', sources: ['primary-grant'] };
+  const lookup = { action: 'nfc.tags.read', effect: 'deny', reason: 'explicit_denial', sources: ['lookup-grant'] };
+  simulate.mockResolvedValueOnce(json({ ...primary, additionalPermissions: { unresolved: false, decisions: [lookup] } }))
+    .mockResolvedValueOnce(json({ ...primary, additionalPermissions: { unresolved: false, decisions: [{ ...lookup, effect: 'allow', reason: 'granted' }] } }));
+  navigate('nfc.taps');
+  render(ui());
+  await screen.findByRole('button', { name: /nfc.taps/, pressed: true });
+  fireEvent.change(screen.getByLabelText(/deviceId/), { target: { value: 'phone' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
+  await screen.findByText('lookup-grant');
+  expect(screen.getByText('Ordinary tap')).toBeVisible();
+  expect(screen.getByText('Optional tag lookup')).toBeVisible();
+  expect(screen.getByText('allow')).toBeVisible();
+  expect(screen.getByText('deny')).toBeVisible();
+  expect(screen.getByText('Policy revision 4')).toBeVisible();
+  fireEvent.change(screen.getByLabelText(/Simulated role/), { target: { value: 'reader' } });
+  expect(document.body.textContent).not.toMatch(/lookup-grant|primary-grant|explicit_denial|req-1/);
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
+  await screen.findByText('lookup-grant');
+  expect(screen.getAllByText('allow')).toHaveLength(2);
+});
+
+it('keeps a suppressed secondary private and clears unresolved results when selecting another operation', async () => {
+  const model = household({});
+  const post = model.openApi.paths[householdPath].post;
+  const map = post['x-dayside-iam'].variants.map;
+  post['x-dayside-iam'].variants = { map: { ...map, additionalActions: [] } };
+  const { simulate } = install(model);
+  simulate.mockResolvedValueOnce(json({ effect: 'allow', mode: 'simulation', additionalPermissions: { decisions: [], unresolved: true } }))
+    .mockResolvedValueOnce(json({ effect: 'allow', mode: 'simulation' }));
+  navigate('nfc.household~map');
+  render(ui());
+  await screen.findByRole('button', { name: /Household tags/, pressed: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
+  await screen.findByText('Additional permissions could not be resolved.');
+  expect(document.body.textContent).not.toMatch(/nfc.household.read|tag_lookup/);
+  fireEvent.click(screen.getByRole('button', { name: /Update fixture/ }));
+  expect(document.body.textContent).not.toMatch(/could not be resolved|req-1/);
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
+  await screen.findByText('Simulation request ID: req-1');
+  expect(document.body.textContent).not.toMatch(/could not be resolved|Optional tag lookup/);
+});
+
+it('shows the elapsed time, status, headers and schema mismatch without leaking a bearer marker', async () => {
+  const marker = 'invented-memory-marker';
+  const { send } = install();
+  const clock = vi.spyOn(performance, 'now');
+  send.mockImplementationOnce(async () => {
+    clock.mockReturnValue(131.4);
+    return json([marker]);
+  });
+  const clipboard = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { writeText: clipboard } });
+  const log = vi.spyOn(console, 'log');
+  const error = vi.spyOn(console, 'error');
+  const warn = vi.spyOn(console, 'warn');
+  navigate('fixture.update');
+  const { rerender } = render(ui());
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  load();
+  fireEvent.click(screen.getByLabelText('Authentication', { selector: 'input' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Memory-only bearer token' }));
+  fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: marker } });
+  fireEvent.click(screen.getByRole('button', { name: 'Copy redacted cURL' }));
+  await screen.findByText('Redacted cURL copied.');
+  fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this exact request/ }));
+  clock.mockReturnValue(100);
+  fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+  await screen.findByText('Response body does not match its schema.');
+  for (const name of ['HTTP 200', '31 ms', 'content-type: application/json', 'x-request-id: req-1']) {
+    expect(screen.getByText(name)).toBeVisible();
+  }
+  expect(JSON.stringify([window.location.href, window.history.state, localStorage, sessionStorage,
+    clipboard.mock.calls, document.body.textContent, log.mock.calls, error.mock.calls, warn.mock.calls])).not.toContain(marker);
+  rerender(ui({ ...identity, personId: 'next' }));
+  expect(screen.queryByLabelText('Bearer token')).toBeNull();
+  expect(screen.queryByText('HTTP 200')).toBeNull();
+});
+
+function ExplorerNavigation() {
+  const { search, state } = useLocation();
+  const go = useNavigate();
+  return <>
+    <Link to="?operation=fixture.update">Old link</Link>
+    <Link to="?operation=nfc.household~map">New link</Link>
+    <Link to="?operation=removed">Missing link</Link>
+    <button onClick={() => go(-1)}>Back</button>
+    <output>{search}{JSON.stringify(state)}</output>
+    {ui()}
+  </>;
+}
+
+it('cancels the active operation and clears the bearer across old and new links and Back', async () => {
+  const { send } = install(household());
+  const marker = 'memory-only-fixture';
+  let finish;
+  send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<MemoryRouter><ExplorerNavigation /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('link', { name: 'Old link' }));
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  load();
+  fireEvent.click(screen.getByLabelText('Authentication', { selector: 'input' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Memory-only bearer token' }));
+  fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: marker } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this exact request/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('link', { name: 'New link' }));
+  expect(send.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(body()).toEqual({ op: 'map' });
+  expect(screen.queryByLabelText('Bearer token')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Missing link' }));
+  expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+  expect(screen.queryByLabelText('JSON body')).toBeNull();
+  await act(async () => finish(json({ stale: true })));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(body()).toEqual({ op: 'map' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('button', { name: /Update fixture/, pressed: true })).toBeVisible();
+  expect(screen.queryByLabelText('Bearer token')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/req-1|memory-only-fixture/);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('ignores forged methods and keeps an unsupported visible operation documentary', async () => {
+  const model = structuredClone(catalog);
+  const publicEntry = { operationId: 'bad.method', summary: 'Not reviewed',
+    'x-dayside-iam': { variants: { '': { action: null, access: 'public' } } } };
+  model.openApi.paths['/api/v1/other'] = { trace: publicEntry, GET: publicEntry,
+    'x-dayside-any-method': publicEntry, additionalOperations: { POST: publicEntry } };
+  install(model);
+  navigate('bad.method');
+  render(ui());
+  await screen.findByText('This operation is unavailable.');
+  expect(screen.queryByRole('button', { name: /Not reviewed/ })).toBeNull();
 });

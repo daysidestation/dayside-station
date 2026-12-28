@@ -786,6 +786,7 @@ export const API_PAGE = {
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
+  documentation: 'Documentation only', openDocumentation: 'View this operation in the API Explorer',
 };
 
 /** The page of one permission. */

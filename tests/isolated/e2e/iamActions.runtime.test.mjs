@@ -15,18 +15,78 @@ const renamed = 'Workshop reader';
 const subject = { kind: 'person', id: 'parent' };
 const refreshed = { timeout: 30_000 };
 
+const nfc = '/api/v1/admin/household/nfc';
+
+function watchOperations(page, calls) {
+  const watched = [service, nfc];
+  const completed = () => calls.filter(call => watched.includes(call.path.split('?')[0])).length;
+  const before = completed();
+  let starts = 0;
+  const count = request => {
+    if (watched.includes(new URL(request.url()).pathname)) starts++;
+  };
+  page.on('request', count);
+  return {
+    check() {
+      expect(completed()).toBe(before);
+      expect(starts).toBe(0);
+    },
+    completed: () => completed() - before,
+    close: () => page.off('request', count),
+  };
+}
+
+// Keep the intercepted request pending until the same check used around the
+// real navigation has detected it. No request reaches the installation.
+async function provePendingRequest(page, calls) {
+  const probe = ORIGIN + nfc + '?pending-probe';
+  const watcher = watchOperations(page, calls);
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const intercept = async route => {
+    await held;
+    await route.fulfill({ status: 204 });
+  };
+  const target = url => url.href === probe;
+  await page.route(target, intercept);
+  try {
+    await Promise.all([
+      page.waitForRequest(target, refreshed),
+      page.evaluate(url => { void fetch(url, { credentials: 'omit' }).catch(() => {}); }, probe),
+    ]);
+    expect(watcher.completed()).toBe(0);
+    expect(() => watcher.check()).toThrow();
+  } finally {
+    watcher.close();
+    release();
+    await page.unroute(target, intercept);
+  }
+}
+
 async function openExplorer(page, calls) {
-  const path = '/api/v1/admin/household/nfc';
+  const path = nfc;
   const id = 'nfc.household~read';
   const title = 'Inspect or update household NFC assignments';
-  const requests = () => calls.filter(call => [service, path].includes(call.path.split('?')[0])).length;
-  const before = requests();
+  await provePendingRequest(page, calls);
+  const watcher = watchOperations(page, calls);
+  try {
+    await openAndReturn(page, path, id, title, watcher);
+  } finally {
+    watcher.close();
+  }
+}
+
+async function openAndReturn(page, path, id, title, watcher) {
   await page.getByRole('button', { name: 'APIs', exact: true }).press('Enter');
   await page.getByRole('searchbox', { name: 'Find an action, API or page' }).fill(id);
   await page.getByRole('link', { name: /POST read .*nfc\.household~read$/ }).press('Enter');
   const detail = page.getByRole('article').filter({ hasText: id });
   await expect(detail.getByText(path, { exact: true })).toBeVisible();
-  await detail.getByRole('link', { name: 'Open this request in the API Explorer' }).press('Enter');
+  const link = detail.getByRole('link', { name: 'Open this request in the API Explorer' });
+  const previous = page.url();
+  await link.focus();
+  const position = await link.evaluate(el => el.closest('.ds-chrome__main').scrollTop);
+  await link.press('Enter');
   await expect(page).toHaveURL(ORIGIN + '/admin/developer/api-explorer?operation=' + id);
   await expect(page.getByRole('heading', { name: 'Operations', exact: true })).toBeVisible(refreshed);
   const selected = page.getByRole('button', { pressed: true, name: 'POST · ' + title + ' · read ' + path });
@@ -34,7 +94,14 @@ async function openExplorer(page, calls) {
   await expect(page.getByRole('textbox', { name: 'Authentication', exact: true })).toHaveValue('Current browser session');
   await expect(page.getByText('Effective caller: admin')).toBeVisible();
   expect(JSON.parse(await page.getByRole('textbox', { name: 'JSON body', exact: true }).inputValue()).op).toBe('read');
-  expect(requests()).toBe(before);
+  watcher.check();
+  await page.goBack();
+  await expect(page).toHaveURL(previous);
+  await expect(link).toBeFocused(refreshed);
+  await expect(page.getByRole('searchbox', { name: 'Find an action, API or page' })).toHaveValue(id);
+  await expect(page.getByRole('combobox', { name: 'Looking at' })).toHaveValue('everyone');
+  expect(await link.evaluate(el => el.closest('.ds-chrome__main').scrollTop)).toBe(position);
+  watcher.check();
 }
 
 test('checks Actions against one member session through review, publication, revocation and Explorer', async () => {

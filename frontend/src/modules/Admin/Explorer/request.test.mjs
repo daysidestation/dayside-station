@@ -116,3 +116,32 @@ it('redacts credentials in non-JSON response text', async () => {
   const result = await sendExample({ operation: selectOperation(document, path, 'post'), params: { id: 'one' }, token: 'CANARY' });
   expect(result.body).toBe('echo [redacted]');
 });
+
+it.each(['/api/v1/things/*', '/api/v1/things/*splat', '/api/v1/things/{*splat}', '/api/v1/things/:id'])('never sends a literal wildcard or unresolved mount %s', async target => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const source = { paths: { [target]: { get: { operationId: 'things.get' } } } };
+  expect(() => selectOperation(source, target, 'get')).toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it.each(['get', 'head'])('allows the explicit build report %s and no other outside path', async method => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  const report = { operationId: 'platform.build.' + method, 'x-dayside-iam': { variants: { '': { action: null, access: 'public' } } } };
+  const source = { paths: { '/build.txt': { [method]: report, post: report }, '/other': { [method]: report } } };
+  const operation = selectOperation(source, '/build.txt', method, '');
+  await sendExample({ operation });
+  expect(fetcher).toHaveBeenCalledWith('https://station.test/build.txt', expect.objectContaining({ method: method.toUpperCase(), credentials: 'same-origin' }));
+  expect(() => selectOperation(source, '/build.txt', 'post', '')).toThrow();
+  expect(() => selectOperation(source, '/other', method, '')).toThrow();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each(['text/plain', 'multipart/form-data', 'application/octet-stream'])('does not expose a transport for %s bodies', type => {
+  const source = structuredClone(document);
+  source.paths[path].post.requestBody.content = { [type]: {} };
+  expect(() => selectOperation(source, path, 'post')).toThrow();
+});

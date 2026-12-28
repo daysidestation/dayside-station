@@ -1,3 +1,5 @@
+import { resolveReference } from './schema.mjs';
+
 // Selected operations are snapshots of entries in the viewer's filtered
 // catalog. The transport never accepts an independently supplied URL or method.
 const selections = new WeakMap();
@@ -31,25 +33,39 @@ function freeze(value) {
 
 export function selectOperation(openApi, path, method, variant) {
   const verb = String(method).toUpperCase();
-  if (!methods.has(verb) || typeof path !== 'string' || !path.startsWith('/api/')
+  const buildReport = path === '/build.txt' && ['GET', 'HEAD'].includes(verb);
+  if (!methods.has(verb) || typeof path !== 'string' || (!buildReport && !path.startsWith('/api/'))
       || /[%\\?#\s\x00-\x1f\x7f]/.test(path) || path.includes('//')
       || path.split('/').some(segment => segment === '.' || segment === '..')
-      || /[{}]/.test(path.replace(placeholder, ''))) throw invalid();
+      || /[{}*:]/.test(path.replace(placeholder, ''))) throw invalid();
   const item = Object.hasOwn(openApi?.paths ?? {}, path) ? openApi.paths[path] : null;
   const key = verb.toLowerCase();
   const entry = Object.hasOwn(item ?? {}, key) ? item[key] : null;
   if (!entry?.operationId) throw invalid();
+  const variants = entry['x-dayside-iam']?.variants;
+  if (buildReport && (entry.operationId !== 'platform.build.' + key || variant !== ''
+      || variants?.['']?.access !== 'public' || variants[''].action !== null)) throw invalid();
+  if (entry.requestBody) {
+    const requestBody = resolveReference(openApi, entry.requestBody);
+    if (!requestBody?.content?.['application/json'] || ['GET', 'HEAD'].includes(verb)) throw invalid();
+  }
 
   const byName = new Map();
   for (const parameter of [...(item.parameters ?? []), ...(entry.parameters ?? [])]) {
     const resolved = resolveParameter(openApi, parameter);
+    if (resolved.required && (sensitive.test(resolved.name) || !['path', 'query', 'header'].includes(resolved.in)
+        || (resolved.in === 'header' && !allowedHeaders.has(resolved.name.toLowerCase())))) throw invalid();
     byName.set(`${resolved.in}:${resolved.name}`, resolved);
   }
   const parameters = [...byName.values()];
+  for (const [, name] of path.matchAll(placeholder)) {
+    if (!parameters.some(parameter => parameter.name === name && parameter.in === 'path')) throw invalid();
+  }
   // A flat parameter form cannot safely distinguish identically named inputs.
   if (new Set(parameters.map(parameter => parameter.name)).size !== parameters.length) throw invalid();
-  const variants = entry['x-dayside-iam']?.variants;
   if (variant !== undefined && !Object.hasOwn(variants ?? {}, variant)) throw invalid();
+  if (variant === undefined && Object.keys(variants ?? {}).some(name => name !== '')) throw invalid();
+  if (variant && variants[variant]?.selector?.value !== variant) throw invalid();
   const selected = freeze(structuredClone({ ...entry, path, method: verb, parameters, variant }));
   selections.set(selected, selected);
   return selected;

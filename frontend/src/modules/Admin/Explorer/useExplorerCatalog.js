@@ -20,7 +20,7 @@ export function useExplorerIdentity() {
   const context = useContext(PublicAuthContext);
   const session = useContext(AccessSessionContext);
   return context?.data?.sessionMode === 'scoped' && session?.state === 'signed-in'
-    && context.data.householdId === session.householdId && session.accountId && session.personId && session.sessionId
+    && session.householdId && context.data.householdId === session.householdId && session.accountId && session.personId && session.sessionId
     ? session : null;
 }
 

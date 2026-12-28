@@ -121,6 +121,7 @@ function useRestoration(ref, location, ready) {
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
       const old = history.current.get(location.key);
       history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop });
+      if (history.current.size > 100) history.current.delete(history.current.keys().next().value);
     };
     // Opening a row can keep the very same button focused. Save this visit
     // even if neither a focus nor a scroll event follows the navigation.
@@ -279,7 +280,7 @@ function Controls({ map, change, switchTo, wide, count }) {
     {principals.includes(selection.kind) && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change} />}
     {state.mode === 'apis' && <NativeSelect unstyled rightSection={caret} label={TREE.typeOfApi} value={state.type}
       onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
-      {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{ACTIONS.channel[channel]}</option>)}
+      {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{channel === 'http' ? TREE.overHttp : ACTIONS.channel[channel]}</option>)}
     </NativeSelect>}
     {(state.mode !== 'all' || state.show) && <NativeSelect unstyled rightSection={caret} label={ACTIONS.rules} value={state.show}
       onChange={event => change({ ...noDetail, show: event.target.value })}>

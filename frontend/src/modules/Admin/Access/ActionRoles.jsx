@@ -2,7 +2,8 @@ import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Link, Routes, UNSAFE_NavigationContext, useLocation, useNavigationType } from 'react-router-dom';
 import { Button, Checkbox, NativeSelect } from '@mantine/core';
 import { nextId } from '../Household/RoleEditor.jsx';
-import { RoleChanges, useAccessShell } from './accessShell.js';
+import { MapVisits, RoleChanges, useAccessShell } from './accessShell.js';
+import { AccessSessionContext, scopedSessionKey } from '../../Auth/useAccessSession.js';
 import { IndexRows } from './AccessLists.jsx';
 import { RoleEditor } from './RolePage.jsx';
 import { NewRoleEditor } from './RoleEditing.jsx';
@@ -39,6 +40,10 @@ export function RoleRoutes({ route, children }) {
   const navigation = useContext(UNSAFE_NavigationContext);
   const { navigator } = navigation;
   const changes = useRef(null);
+  const session = useContext(AccessSessionContext);
+  const viewer = session?.state === 'signed-in' ? scopedSessionKey(session) : null;
+  // Keep only navigation coordinates while routing between Actions and Explorer.
+  const visits = useMemo(() => ({ current: new Map() }), [viewer]);
   const index = navigator.index ?? window.history.state?.idx;
   const [shown, setShown] = useState({ ...next, index });
   const held = changes.current && !sameRole(shown.location, next.location);
@@ -76,7 +81,9 @@ export function RoleRoutes({ route, children }) {
   return <RoleChanges.Provider value={changes}>
     <UNSAFE_NavigationContext.Provider value={guarded}>
       <AdminNavigationType.Provider value={current.type}>
-        <Routes location={current.location}>{children}</Routes>
+        <MapVisits.Provider value={visits}>
+          <Routes location={current.location}>{children}</Routes>
+        </MapVisits.Provider>
       </AdminNavigationType.Provider>
     </UNSAFE_NavigationContext.Provider>
   </RoleChanges.Provider>;

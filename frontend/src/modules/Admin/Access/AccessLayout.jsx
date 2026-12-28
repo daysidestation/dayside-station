@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { useClickOutside, useHotkeys } from '@mantine/hooks';
@@ -9,7 +9,7 @@ import { ACTIONS_PATH, isActionsPath, ACCESS_API, ACCESS_HOME, ENFORCE_PATH, HIS
 import { useAccessEntity, useAccessRead, useSummaryRead } from './useAccessModel.js';
 import { TreeOutline, useTreeOutline } from './treeReads.js';
 import { ACTIONS, BAR, GROUP, HEADING, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, PLACE, ROLE_EDIT, SYSTEM, TREE } from './words.js';
-import { Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
+import { MapVisits, Shell, useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { groupName } from './groups.js';
 import { AccessLock } from './ChangeReview.jsx';
 import { isRefusal, useAccessLock } from './accessLock.js';
@@ -220,7 +220,8 @@ export default function AccessLayout() {
   const saved = useCallback(() => { setSaves(count => count + 1); reload(); }, [reload]);
   const [fresh, setFresh] = useState(null);
   // Keep only navigation coordinates while a holder's page is open.
-  const mapVisits = useRef(new Map());
+  const localVisits = useRef(new Map());
+  const mapVisits = useContext(MapVisits) ?? localVisits;
   const held = useAccessLock({ here: location.pathname, opened: (body, asked) => { setFresh(body); if (!asked) return; saved(); if (isRefusal(names.error?.status)) names.reload(); } });
   const { lock, refused } = held;
   // Every other read tells the lock itself (useAccessModel.js); these two are read here, outside what holds the lock.
@@ -237,7 +238,7 @@ export default function AccessLayout() {
     if (!lock && (error || Date.now() - readAt.current > SUMMARY_KEPT_MS)) reload();
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const shell = useMemo(() => ({ mapVisits, model: data ?? null, reloadModel: reload, nameOf, summary: { data: data ?? null, loading, error, reload, refresh }, saves, saved, ...held, fresh }),
-    [data, loading, error, reload, refresh, nameOf, saves, saved, held, fresh]);
+    [mapVisits, data, loading, error, reload, refresh, nameOf, saves, saved, held, fresh]);
   const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;

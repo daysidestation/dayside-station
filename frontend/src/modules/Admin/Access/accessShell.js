@@ -14,6 +14,7 @@ export const Shell = createContext({ model: null, reloadModel() {}, nameOf: () =
 /** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
 export const useAccessShell = () => useContext(Shell);
 export const RoleChanges = createContext(null);
+export const MapVisits = createContext(null);
 
 export function useRoleGuard(dirty) {
   const changes = useContext(RoleChanges);

@@ -1,13 +1,30 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { actionFixture, currentModel, policyNow } from './accessFixtures.js';
 import { inAccess } from './accessTestKit.jsx';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import { AccessSessionContext } from '../../Auth/useAccessSession.js';
 
 const read = vi.hoisted(() => vi.fn());
-const explorer = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: read, daysideApiResponse: vi.fn() }));
-vi.mock('../Explorer/useExplorerCatalog.js', () => ({ useExplorerCatalog: explorer }));
+const session = { state: 'signed-in', householdId: 'home', accountId: 'account', personId: 'person', sessionId: 'session' };
+const filtered = variant => ({ openApi: { paths: { '/api/v1/tags/{id}': { post: {
+  operationId: 'tags/one%2F', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }],
+  requestBody: { required: true, content: { 'application/json': {
+    schema: { type: 'object', required: ['op'], properties: { op: { enum: [variant] } } },
+  } } },
+  'x-dayside-iam': { variants: { [variant]: { action: 'nfc.tags.map', access: 'protected',
+    selector: { in: 'body', name: 'op', value: variant } } } },
+} } } }, permissions: [] });
+const catalogRead = vi.fn();
+const apiDetail = '/operation/tags%2Fone%252F~wide?type=http&q=tags&at=services/nfc';
+const explorerLink = () => screen.queryByRole('link', { name: /explorer/i });
+const scoped = (identity = session, sessionMode = 'scoped', Router) =>
+  <PublicAuthContext.Provider value={{ data: { sessionMode, householdId: identity.householdId } }}>
+    <AccessSessionContext.Provider value={identity}>{inAccess(base + apiDetail, { Router })}</AccessSessionContext.Provider>
+  </PublicAuthContext.Provider>;
 
 const base = '/admin/access';
 const looking = () => screen.findByRole('combobox', { name: 'Looking at' });
@@ -23,7 +40,8 @@ beforeEach(() => {
     if (path.includes('/permissions/')) return { ...result, operations: fixture.entries.filter(entry => entry.action === result.id) };
     return result;
   });
-  explorer.mockReturnValue({ catalog: null });
+  vi.stubGlobal('fetch', catalogRead);
+  catalogRead.mockResolvedValue(new Response(JSON.stringify(filtered('wide'))));
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })));
 });
 afterEach(() => {
@@ -31,7 +49,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   read.mockReset();
-  explorer.mockReset();
+  catalogRead.mockReset();
   sessionStorage.clear();
 });
 
@@ -102,17 +120,19 @@ it('opens the old permission detail once and keeps its query when returning', as
   await waitFor(() => expect(read.mock.calls.filter(([path]) => path.endsWith('/permissions/nfc.tags.map'))).toHaveLength(1));
 });
 
-it.each([false, true])('preserves one literal percent and slash in the old API variant, Explorer enabled %s', async enabled => {
-  explorer.mockReturnValue({ catalog: enabled ? {} : null });
-  open('/operation/tags%2Fone%252F~wide?type=http&q=tags&at=services/nfc');
+it.each(['missing', 'small', 'wide'])('preserves slash and percent with a %s filtered variant', async variant => {
+  const model = variant === 'missing' ? { openApi: { paths: {} }, permissions: [] } : filtered(variant);
+  catalogRead.mockResolvedValueOnce(new Response(JSON.stringify(model)));
+  render(scoped());
   await looking();
   expect(screen.getByText('POST')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Who has it/ }));
   await waitFor(() => expect(read.mock.calls.filter(([path]) => path.includes('/operations/'))).toHaveLength(1));
   expect(read.mock.calls.filter(([path]) => path.includes('/operations/')).map(([path]) => path))
     .toEqual(['api/v1/admin/access/operations/tags%2Fone%252F~wide']);
-  expect(screen.queryByRole('link', { name: /explorer/i })?.getAttribute('href')).toBe(
-    enabled ? '/admin/developer/api-explorer?operation=tags%2Fone%252F~wide' : undefined);
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  expect(explorerLink()?.getAttribute('href')).toBe(
+    variant === 'wide' ? '/admin/developer/api-explorer?operation=tags%2Fone%252F~wide' : undefined);
   fireEvent.click(screen.getByRole('link', { name: /back/i }));
   expect(search().value).toBe('tags');
   expect(button('APIs').getAttribute('aria-pressed')).toBe('true');
@@ -125,4 +145,102 @@ it('returns from a browser entry to Pages', async () => {
   fireEvent.click(screen.getByRole('link', { name: /back/i }));
   expect(button('Pages').getAttribute('aria-pressed')).toBe('true');
   expect(button(/Tags/)).toBeTruthy();
+});
+
+it.each(['signed-out', 'legacy', 'unscoped'])('does not read the catalog for %s identity', async state => {
+  render(scoped({ ...session, state: state === 'signed-out' ? state : session.state,
+    householdId: state === 'unscoped' ? undefined : session.householdId }, state === 'legacy' ? state : 'scoped'));
+  await looking();
+  expect(catalogRead).not.toHaveBeenCalled();
+  expect(explorerLink()).toBeNull();
+});
+
+it.each(['personId', 'householdId'])('removes the link immediately when %s changes and rejects a late catalog', async key => {
+  let finish;
+  catalogRead.mockResolvedValueOnce(new Response(JSON.stringify(filtered('wide'))))
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(filtered('small'))));
+  const { rerender } = render(scoped());
+  await screen.findByRole('link', { name: /explorer/i });
+  rerender(scoped({ ...session, [key]: 'second' }));
+  expect(explorerLink()).toBeNull();
+  rerender(scoped({ ...session, [key]: 'third' }));
+  expect(catalogRead.mock.calls[1][1].signal.aborted).toBe(true);
+  await act(async () => finish(new Response(JSON.stringify(filtered('wide')))));
+  expect(explorerLink()).toBeNull();
+  expect(catalogRead).toHaveBeenCalledTimes(3);
+});
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Browser back</button>;
+}
+
+function Journey({ children }) {
+  return <MemoryRouter initialEntries={[base + '/actions?mode=apis&type=http&q=tags&who=person%3Alee&at=services%2Fnfc']}>
+    <Back /><main className="ds-chrome__main">{children}</main>
+  </MemoryRouter>;
+}
+
+it('returns from Explorer with the selected address, branch, search, focus and scroll', async () => {
+  catalogRead.mockImplementation(async () => new Response(JSON.stringify(filtered('wide'))));
+  render(scoped(session, 'scoped', Journey));
+  const variant = await screen.findByRole('link', { name: /wide/ });
+  variant.focus();
+  fireEvent.click(variant);
+  const link = await screen.findByRole('link', { name: /explorer/i });
+  const address = screen.getByTestId('address').textContent;
+  const scroller = link.closest('main');
+  link.focus();
+  scroller.scrollTop = 170;
+  fireEvent.scroll(scroller);
+  fireEvent.click(link);
+  expect(screen.getByTestId('address').textContent).toBe('/admin/developer/api-explorer?operation=tags%2Fone%252F~wide');
+  scroller.scrollTop = 0;
+  fireEvent.click(button('Browser back'));
+  const returned = await screen.findByRole('link', { name: /explorer/i });
+  expect(screen.getByTestId('address').textContent).toBe(address);
+  expect(search().value).toBe('tags');
+  expect((await looking()).value).toBe('person:lee');
+  expect(document.activeElement).toBe(returned);
+  expect(scroller.scrollTop).toBe(170);
+  fireEvent.click(button('Browser back'));
+  expect(await screen.findByRole('link', { name: /wide/ })).toHaveFocus();
+});
+
+it('discards the prior viewer’s position on returning from Explorer', async () => {
+  catalogRead.mockImplementation(async () => new Response(JSON.stringify(filtered('wide'))));
+  const { rerender } = render(scoped(session, 'scoped', Journey));
+  fireEvent.click(await screen.findByRole('link', { name: /wide/ }));
+  const link = await screen.findByRole('link', { name: /explorer/i });
+  link.focus();
+  const scroller = link.closest('main');
+  scroller.scrollTop = 170;
+  fireEvent.click(link);
+  rerender(scoped({ ...session, personId: 'next' }, 'scoped', Journey));
+  scroller.scrollTop = 0;
+  fireEvent.click(button('Browser back'));
+  expect(await screen.findByRole('link', { name: /explorer/i })).not.toHaveFocus();
+  expect(scroller.scrollTop).toBe(0);
+});
+
+it('never reads another household’s Explorer catalog', async () => {
+  render(<PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: 'other' } }}>
+    <AccessSessionContext.Provider value={session}>{inAccess(base + apiDetail)}</AccessSessionContext.Provider>
+  </PublicAuthContext.Provider>);
+  await looking();
+  expect(catalogRead).not.toHaveBeenCalled();
+  expect(explorerLink()).toBeNull();
+});
+
+it('hides the link when the filtered method differs even with the same ID', async () => {
+  const model = filtered('wide');
+  const item = model.openApi.paths['/api/v1/tags/{id}'];
+  item.put = item.post;
+  delete item.post;
+  catalogRead.mockResolvedValueOnce(new Response(JSON.stringify(model)));
+  render(scoped());
+  await looking();
+  await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
+  expect(explorerLink()).toBeNull();
 });
