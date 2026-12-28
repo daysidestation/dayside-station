@@ -1,7 +1,9 @@
+import { mergeRows } from '../../../../../shared/registration/generated/legacy.mjs';
+import { launcherRows, matchWebApp } from '../../../composition/generated/directory.mjs';
 import { createContext, createElement, useContext } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
-  IconHeart, IconHome, IconLayoutGrid, IconMessageCircle, IconMovie, IconNotes, IconPlayerPlay, IconRss,
+  IconHeart, IconHome, IconLayoutGrid, IconMovie, IconNotes, IconPlayerPlay, IconRss,
 } from '@tabler/icons-react';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '../../../modules/Auth/useAccessSession.js';
@@ -9,26 +11,25 @@ import { isUnder } from '../../../modules/Features/FeatureOff.jsx';
 
 // One default address per BrowserAppViewport app, omitting redirects and utilities.
 // The screen app registry describes a separate set of embedded experiences.
-const apps = [
-  { id: 'home', label: 'Home', href: '/home', description: 'See what’s happening today.', icon: IconHome },
-  { id: 'admin', label: 'Admin', href: '/admin', description: 'Manage household settings.', icon: IconAdjustmentsHorizontal },
-  { id: 'auto', label: 'Auto', href: '/auto', description: 'Review vehicle activity.', icon: IconCar },
-  { id: 'connect', label: 'Connect', href: '/connect', description: 'Call a screen at home.', icon: IconMessageCircle },
-  { id: 'feed', label: 'Feed', href: '/feed', description: 'Catch up on recent updates.', icon: IconRss },
-  { id: 'finance', label: 'Finance', href: '/finances', description: 'Review balances and transactions.', icon: IconBuildingBank },
-  { id: 'health', label: 'Health', href: '/health', description: 'Track your health and workouts.', icon: IconHeart },
-  { id: 'life', label: 'Life', href: '/life', description: 'Plan tasks and routines.', icon: IconChecklist },
-  { id: 'media', label: 'Media', href: '/media', description: 'Browse and play your media.', icon: IconPlayerPlay },
-  { id: 'notes', label: 'Notes', href: '/notes', description: 'Write and organize notes.', icon: IconNotes },
-  { id: 'showrunner', label: 'Showtime', href: '/showtime', description: 'Select a show to watch.', icon: IconMovie },
-  { id: 'study', label: 'Study', href: '/study', description: 'Read or listen to your next lesson.', icon: IconBooks },
-];
+const apps = mergeRows([
+  { order: 0, id: 'home', label: 'Home', href: '/home', description: 'See what’s happening today.', icon: IconHome },
+  { order: 1, id: 'admin', label: 'Admin', href: '/admin', description: 'Manage household settings.', icon: IconAdjustmentsHorizontal },
+  { order: 2, id: 'auto', label: 'Auto', href: '/auto', description: 'Review vehicle activity.', icon: IconCar },
+  { order: 4, id: 'feed', label: 'Feed', href: '/feed', description: 'Catch up on recent updates.', icon: IconRss },
+  { order: 5, id: 'finance', label: 'Finance', href: '/finances', description: 'Review balances and transactions.', icon: IconBuildingBank },
+  { order: 6, id: 'health', label: 'Health', href: '/health', description: 'Track your health and workouts.', icon: IconHeart },
+  { order: 7, id: 'life', label: 'Life', href: '/life', description: 'Plan tasks and routines.', icon: IconChecklist },
+  { order: 8, id: 'media', label: 'Media', href: '/media', description: 'Browse and play your media.', icon: IconPlayerPlay },
+  { order: 9, id: 'notes', label: 'Notes', href: '/notes', description: 'Write and organize notes.', icon: IconNotes },
+  { order: 10, id: 'showrunner', label: 'Showtime', href: '/showtime', description: 'Select a show to watch.', icon: IconMovie },
+  { order: 11, id: 'study', label: 'Study', href: '/study', description: 'Read or listen to your next lesson.', icon: IconBooks },
+], launcherRows, app => app.id, app => app.order).map(({order, ...app}) => app);
 
 const station = { id: 'station', label: 'Station', href: '/', icon: IconLayoutGrid };
 const destinations = [station, ...apps];
 
 export function launcherLabelForPath(pathname) {
-  return destinations.find(({ href }) => isUnder(pathname, href))?.label;
+  return matchWebApp(pathname)?.label ?? destinations.find(({ href }) => isUnder(pathname, href))?.label;
 }
 
 const StationLauncherContext = createContext(null);

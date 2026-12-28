@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { renderRoutes } from './routes.mjs';
 import { posix } from 'node:path';
 
 export const portable = 'shared/registration/generated';
@@ -16,7 +18,61 @@ function browserEntry(entry) {
   return {...entry, file: posix.relative(browser, entry.file)};
 }
 
-export function emit({experiences, features}) {
+function loader(entry) {
+  const select = entry.exported === 'default' ? '' :
+    '.then(m => ({ default: m[' + JSON.stringify(entry.exported) + '] }))';
+  return '() => import(' + JSON.stringify(browserEntry(entry).file) + ')' + select;
+}
+
+function iconImport(imports, icon) {
+  if (!icon) return 'null';
+  const name = 'Icon' + imports.length;
+  imports.push('import { ' + JSON.stringify(icon.exported) + ' as ' + name + ' } from ' +
+    JSON.stringify(browserEntry(icon).file) + ';');
+  return name;
+}
+
+function directory(webApps) {
+  const imports = [];
+  const rows = webApps.map(({id, label, home, description, order, icon}) =>
+    '  { ...' + JSON.stringify({id, label, href: home, description, order}) +
+      ', icon: ' + iconImport(imports, icon) + ' },');
+  const metadata = webApps.map(({entry, icon, ...app}) => ({
+    ...app, icon: browserEntry(icon), entry: browserEntry(entry),
+  }));
+  return [data({webApps: metadata}), "import { matchRoutes } from 'react-router-dom';", ...imports,
+    'export const launcherRows = [', ...rows, '];',
+    'const routes = webApps.flatMap(app => app.routes.map(({path}) => ({path, app})));',
+    'export const matchWebApp = path => matchRoutes(routes, path)?.[0].route.app;', ''].join('\n');
+}
+
+function loaders(experiences) {
+  const imports = ["import { matchRoutes } from 'react-router-dom';"];
+  const paths = [];
+  for (const {entry, routes} of experiences) {
+    if (!routes?.length) continue;
+    const name = entry ? 'load' + imports.length : 'undefined';
+    if (entry) imports.push('const ' + name + ' = ' + loader(entry) + ';');
+    for (const {path, redirectTo} of routes) {
+      paths.push('  { path: ' + JSON.stringify(path) + ', load: ' + (redirectTo ? 'undefined' : name) + ' },');
+    }
+  }
+  return [warning.trim(), ...imports, 'const routes = [', ...paths, '];',
+    'export const loadForPath = path => matchRoutes(routes, path)?.[0].route.load;', ''].join('\n');
+}
+
+function launchEntries(launches) {
+  const imports = [], rows = [];
+  for (const {label, icon, launch} of launches) {
+    const value = '{ label: ' + JSON.stringify(label) + ', icon: ' + iconImport(imports, icon) +
+      ', param: ' + JSON.stringify(launch.param) + ', component: ' + loader(launch.entry) + ' }';
+    for (const key of [launch.key, ...(launch.aliases ?? [])])
+      rows.push('  ' + JSON.stringify(key) + ': ' + value + ',');
+  }
+  return [warning.trim(), ...imports, 'export const launches = {', ...rows, '};', ''].join('\n');
+}
+
+export function emit({experiences, features}, operations) {
   const webApps = [], stationTypes = {}, capabilities = {};
   const launches = experiences.filter(app => app.launch?.appContainer)
     .sort((a,b) => a.launch.order - b.launch.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -26,7 +82,7 @@ export function emit({experiences, features}) {
   for (const {id, label, feature, home, kind, description, order, icon, entry, routes,
                configuration, provides, launch, widget} of experiences) {
     if (kind === 'web') webApps.push({id, label, feature, home, description, order, routes,
-      icon: browserEntry(icon), entry: browserEntry(entry)});
+      icon, entry});
     if (kind === 'station') stationTypes[id] = {id, label, feature, home, configuration, provides};
     if (launch || widget) capabilities[id] = {
       feature,
@@ -35,11 +91,17 @@ export function emit({experiences, features}) {
     };
   }
 
+  const launchOrder = Object.fromEntries(launches.flatMap(({launch}) =>
+    [launch.key, ...(launch.aliases ?? [])].map(key => [key, launch.order])));
   const files = new Map([
-    [portable + '/catalog.mjs', data({launchDefinitions, stationTypes, capabilities})],
-    [browser + '/directory.mjs', data({webApps})],
+    [portable + '/legacy.mjs', warning + readFileSync(new URL('./legacy.mjs', import.meta.url), 'utf8')],
+    [browser + '/loaders.mjs', loaders(experiences)],
+    [browser + '/launches.mjs', launchEntries(launches)],
+    [portable + '/catalog.mjs', data({launchDefinitions, launchOrder, stationTypes, capabilities})],
+    [browser + '/directory.mjs', directory(webApps)],
     [backend + '/features.mjs', data({FEATURES: features})],
   ]);
+  if (operations) files.set(browser + '/Routes.jsx', renderRoutes(experiences, operations));
   files.set(inventory, JSON.stringify({generated: warning.trim(), files: [...files.keys()].sort()}, null, 2) + '\n');
   return files;
 }

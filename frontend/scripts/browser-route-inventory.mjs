@@ -347,14 +347,37 @@ export function browserRoutesFromSource(source, sourceFile) {
   return { schema: 'dayside-browser-routes/v1', routes, opaque };
 }
 
-export function screenApplicationsFromSource(source) {
-  const exported = parse(source).program.body.filter(node => node.type === 'ExportNamedDeclaration');
-  const registration = exported.flatMap(node => node.declaration?.declarations ?? [])
-    .find(node => node.id?.name === 'APP_REGISTRY')?.init;
+export function screenApplicationsFromSource(source, file) {
+  const ast = parse(source);
+  function registration(tree, name) {
+    return tree.program.body.filter(node => node.type === 'ExportNamedDeclaration')
+      .flatMap(node => node.declaration?.declarations ?? [])
+      .find(node => node.id?.name === name)?.init;
+  }
+  const registry = registration(ast, 'APP_REGISTRY');
   const opaque = [];
   const ids = [];
-  if (registration?.type !== 'ObjectExpression') return { ids, opaque: [{ reason: 'screen_app_inventory_unavailable' }] };
-  for (const property of registration.properties) {
+  const objects = [];
+  if (registry?.type === 'ObjectExpression') objects.push(registry);
+  else if (file && registry?.type === 'CallExpression') {
+    traverse(ast, {
+      CallExpression(path) {
+        if (path.node !== registry || registry.callee.name !== 'mergeLaunches') return;
+        const [legacy, generated, screenIds] = registry.arguments;
+        const module = '../composition/generated/launches.mjs';
+        if (registry.arguments.length !== 3 || generated.name !== 'launches' || screenIds.name !== 'SCREEN_APP_IDS'
+            || !imported(path, 'mergeLaunches', null, null, '../../../shared/registration/generated/legacy.mjs', 'mergeLaunches')
+            || !imported(path, 'launches', null, null, module, 'launches')
+            || !imported(path, 'SCREEN_APP_IDS', null, null, '../../../__capabilities/screen-host/portable/appIds.mjs', 'SCREEN_APP_IDS')) return;
+        const generatedFile = resolve(dirname(file), module);
+        if (existsSync(generatedFile))
+          objects.push(legacy, registration(parse(readFileSync(generatedFile, 'utf8')), 'launches'));
+      },
+    });
+  }
+  if (!objects.length || objects.some(node => node?.type !== 'ObjectExpression'))
+    return { ids, opaque: [{ reason: 'screen_app_inventory_unavailable' }] };
+  for (const property of objects.flatMap(node => node.properties)) {
     const key = property.key;
     const id = literal(key) ?? (key?.type === 'Identifier' ? key.name : null);
     if (property.type !== 'ObjectProperty' || property.computed || !id || ids.includes(id)) {
@@ -372,7 +395,7 @@ export function browserRouteInventoryPlugin({ sourceFile, applicationRegistry, n
     apply: 'build',
     generateBundle() {
       const manifest = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'), sourceFile);
-      manifest.applications = screenApplicationsFromSource(readFileSync(applicationRegistry, 'utf8'));
+      manifest.applications = screenApplicationsFromSource(readFileSync(applicationRegistry, 'utf8'), applicationRegistry);
       const { ids, opaque } = manifest.applications;
       if (ids.length !== SCREEN_APP_IDS.length || SCREEN_APP_IDS.some(id => !ids.includes(id))) {
         opaque.push({ reason: 'screen_app_inventory_unavailable' });

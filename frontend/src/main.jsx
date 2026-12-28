@@ -1,3 +1,5 @@
+import { registeredRoutes, registeredStationRoutes } from './composition/generated/Routes.jsx';
+import { loadForPath } from './composition/generated/loaders.mjs';
 import { RouteActivity } from '../../__capabilities/screen-host/browser/publishers.mjs';
 import { takeShareEntry } from './shareEntry.js';
 import React, { useEffect } from 'react';
@@ -72,8 +74,6 @@ const loadStationApp = () => import('./Apps/StationApp.jsx');
 const StationApp = React.lazy(loadStationApp);
 const loadAdminApp = () => import('./Apps/AdminApp.jsx');
 const AdminApp = React.lazy(loadAdminApp);
-const loadConnectApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
-const ConnectApp = React.lazy(loadConnectApp);
 const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
 const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import('./composition/share.jsx');
@@ -108,12 +108,13 @@ const ROUTE_CHUNKS = [
   [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
-  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/(?:call$|connect(?:\/|$))/, loadConnectApp],
+  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp],
   [/^\/$/, loadStationApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
-ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
+const preload = loadForPath(window.location.pathname) ?? ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1];
+preload?.().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
 // supervision checks; ScreenRenderer takes it (useScreenConfig.js).
 if (!station) prefetchScreenConfig(window.location.pathname);
@@ -264,10 +265,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
           {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
-          <Route path="/connect" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
-          <Route path="/connect/call" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
-          <Route path="/connect/call/:dst" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
-          <Route path="/call" element={<RouteActivity appId="call"><ConnectApp /></RouteActivity>} />
+          {registeredRoutes({})}
           <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
@@ -287,6 +285,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finance" element={<Navigate to="/finances" replace />} />
         </Route>
+        {registeredStationRoutes({})}
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
         {/* /school — first-class URL for the School app; AppDirectRoute serves it.

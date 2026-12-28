@@ -1,3 +1,5 @@
+import { mergeLaunches } from '../../../shared/registration/generated/legacy.mjs';
+import { launches } from '../composition/generated/launches.mjs';
 import {LESSON_PARTICIPANT_KEY} from '../../../__capabilities/learning/portable/participantConsumer.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
 import { DaysideAPI, DaysideMediaPath } from './api.mjs';
@@ -12,14 +14,11 @@ import keycodeIcon from '../assets/app-icons/keycode.svg';
 import familySelectorIcon from '../assets/app-icons/family-selector.svg';
 import glympseIcon from '../assets/app-icons/glympse.svg';
 import websocketIcon from '../assets/app-icons/websocket.svg';
-import { videocallIcon } from "../../../__app_modules/household/homeline/browser/assets.mjs";
 
 // Optional participantLaunch: {consumer:{id,version}, outputSchema}; only an
 // exact matching ready result is forwarded by AppContainer to that app.
-export const APP_REGISTRY = {
+export const APP_REGISTRY = mergeLaunches({
   'webcam':          { label: 'Webcam',           icon: webcamIcon,         param: null, component: () => import('../modules/AppContainer/Apps/Webcam/Webcam.jsx') },
-  'videocall':       { label: 'Video Call',       icon: videocallIcon,      param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/tv.mjs") },
-  'screen-view':     { label: 'Shared Screen',    icon: null,               param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/screen-view.mjs") },
   'gratitude':       { label: 'Gratitude & Hope', icon: gratitudeIcon,      param: null, component: () => import('../../../__app_modules/personal/gratitude/browser/public.mjs') },
   'wrapup':          { label: 'Wrap Up',          icon: wrapupIcon,         param: null, component: () => import("../../../__app_modules/household/home/browser/wrap-up.mjs") },
   'office_off':      { label: 'Office Off',       icon: officeOffIcon,      param: null, component: () => import("../../../__app_modules/household/home/browser/office-off.mjs") },
@@ -34,7 +33,7 @@ export const APP_REGISTRY = {
   // The garage kid Bank on its own page, for testing: /app/bank, /app/bank/<child id>.
   'bank':            { label: 'Bank',             icon: null,               param: { name: 'person' }, component: () => import("../../../__app_modules/money/economy/browser/public.mjs").then((m) => ({ default: m.StandaloneBank })) },
   'controllers':     { label: 'Controllers',      icon: null,               param: null, component: () => import("../../../__app_modules/games/emulator/browser/bluetooth.mjs").then((m) => ({ default: m.ControllersApp })) },
-};
+}, launches, SCREEN_APP_IDS);
 
 /**
  * Lookup an app by ID.

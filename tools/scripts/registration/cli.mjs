@@ -1,5 +1,7 @@
+import babelTraverse from '@babel/traverse';
+import { load } from 'js-yaml';
 import { parse } from '@babel/parser';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PUBLIC_OWNER_ENTRIES } from '../owner-entry-policy.mjs';
@@ -54,11 +56,37 @@ function entryExports(root, records) {
   return allowed;
 }
 
+// Reserve only routes still owned by the shell, never last generation's fragments.
+function reservedRoutes(file) {
+  const routes = [{path: '/pair'}];
+  const ast = parse(readFileSync(file, 'utf8'), {sourceType:'module', plugins:['jsx']});
+  babelTraverse.default(ast, {
+    JSXOpeningElement(node) {
+      if (node.node.name.name !== 'Route') return;
+      const path = node.node.attributes.find(a => a.name?.name === 'path')?.value;
+      if (!path) return;
+      if (path.type === 'StringLiteral') routes.push({path: path.value});
+      else {
+        const map = node.findParent(p => p.isCallExpression())?.node;
+        const paths = map?.callee?.object?.elements;
+        if (map?.callee.property?.name !== 'map' || !paths?.every(p => p?.type === 'StringLiteral'))
+          throw new Error('Unsupported shell route in ' + file);
+        routes.push(...paths.map(p => ({path:p.value})));
+      }
+    },
+  });
+  return routes;
+}
+
 export async function main(root, {check}) {
   root = realpathSync(root);
   const records = discover(root);
-  const model = resolve(records, {reserved: [], exports: entryExports(root, records)});
-  await publish(root, emit(model), {check});
+  const shell = join(root, 'frontend/src/main.jsx');
+  const contract = join(root, 'frontend/api.contract.yml');
+  const reserved = existsSync(shell) ? reservedRoutes(shell) : [];
+  const operations = existsSync(shell) || existsSync(contract) ? load(readFileSync(contract, 'utf8')).operations ?? [] : undefined;
+  const model = resolve(records, {reserved, exports: entryExports(root, records)});
+  await publish(root, emit(model, operations), {check});
 }
 
 if (process.argv[1] === cli) await main(repository, {check: process.argv.includes('--check')});
