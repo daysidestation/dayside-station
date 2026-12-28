@@ -129,3 +129,18 @@ it('keeps the Fitness facade local and retires its generated bindings with its o
   await main(root, {check:false});
   expect(existsSync(local)).toBe(false);
 });
+
+it.each(['icon', 'participant'])('refuses a cached app entry as an eager %s import', async role => {
+  const owner = join(root, '__app_modules/household/homeline');
+  mkdirSync(join(owner, 'browser'), {recursive:true});
+  writeFileSync(join(owner, 'browser/kiosk.mjs'), 'export default () => <div/>;');
+  const app = fixture().experiences[2];
+  app.launch.entry = {file:'./browser/kiosk.mjs', exported:'default'};
+  delete app.widget;
+  const web = {...fixture().experiences[0], entry:app.launch.entry};
+  if (role === 'icon') app.icon = app.launch.entry;
+  else app.launch.participant = app.launch.entry;
+  writeFileSync(join(owner, 'manifest.mjs'),
+    'export default ' + JSON.stringify({...fixture(), experiences:[web, app]}));
+  await expect(main(root, {check:false})).rejects.toThrow(new RegExp(role + '.*unapproved entry'));
+});

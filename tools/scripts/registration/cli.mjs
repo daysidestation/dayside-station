@@ -14,6 +14,18 @@ const cli = fileURLToPath(import.meta.url);
 const repository = join(dirname(cli), '../../..');
 const icons = '@tabler/icons-react';
 
+// These references become static imports in the launcher.
+const iconExports = new Map([
+  ['__app_modules/household/homeline/browser/assets.mjs', 'videocallIcon'],
+  ['__app_modules/personal/gratitude/browser/assets.mjs', 'gratitudeIcon'],
+  ['__app_modules/household/home/browser/assets/wrap-up-icon.mjs', 'default'],
+  ['__app_modules/household/home/browser/assets/office-off-icon.mjs', 'default'],
+]);
+const participantExports = new Map([
+  ['__capabilities/learning/portable/participantConsumer.mjs', 'LESSON_PARTICIPANT_KEY'],
+  ['__app_modules/games/party-games/portable/participantConsumer.mjs', 'PARTY_GAMES_PARTICIPANT_KEY'],
+]);
+
 function exportedNames(file) {
   const {program} = parse(readFileSync(file, 'utf8'), {sourceFilename:file, sourceType:'module', plugins:['jsx']});
   const names = [];
@@ -39,7 +51,7 @@ function entryExports(root, records) {
       })) {
         if (!entry) continue;
         if (entry.file === icons) {
-          if (entry !== app.icon || !/^Icon\w+$/.test(entry.exported)) throw new Error(path + ' invalid icon reference');
+          if (role !== 'icon' || !/^Icon\w+$/.test(entry.exported)) throw new Error(path + ' invalid icon reference');
           if (!allowed.has(icons)) {
             const dir = join(repository, 'frontend/node_modules', icons);
             const {module} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
@@ -49,6 +61,11 @@ function entryExports(root, records) {
         }
         const adapter = shellTarget(path, entry.file, role);
         const target = adapter ?? posix.join(posix.dirname(path), entry.file);
+        // Authorization is per role, even when another role already cached this file.
+        if (role === 'icon' && (adapter ? 'default' : iconExports.get(target)) !== entry.exported)
+          throw new Error(path + ' icon unapproved entry ' + target + ' export ' + entry.exported);
+        if (role === 'launch.participant' && participantExports.get(target) !== entry.exported)
+          throw new Error(path + ' launch.participant unapproved entry ' + target + ' export ' + entry.exported);
         if (target === fitnessFacade) {
           const localLaunch = entry === app.launch?.entry && !app.launch.appContainer &&
             app.launch.modes.length === 1 && app.launch.modes[0] === 'fitness';

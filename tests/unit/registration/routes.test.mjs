@@ -10,15 +10,18 @@ const {operations} = load(readFileSync('frontend/api.contract.yml', 'utf8'));
 const connect = {id:'connect', kind:'web', entry:{file:'__app_modules/household/homeline/browser/kiosk.mjs', exported:'default'},
   routes:[{path:'/connect', activityId:'connect'}]};
 const valid = `import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
-import { Route, Routes } from 'react-router-dom';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { registeredRoutes, registeredStationRoutes } from './composition/generated/Routes.jsx';
 function BrowserAppViewport() {}
-function Shell() {
-  return <SetupCheck><Routes>
+const pairing = /^\\/pair\\/*$/i.test(window.location.pathname);
+const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
+  <MantineProvider>{pairing ? <PairPage /> : <BrowserRouter><SetupCheck><Routes>
     <Route element={<BrowserAppViewport />}>{registeredRoutes({})}</Route>
     {registeredStationRoutes({})}
-  </Routes></SetupCheck>;
-}`;
+  </Routes></SetupCheck></BrowserRouter>}</MantineProvider>
+);
+if (station) void station.then(mount); else mount();`;
 let root;
 afterEach(() => { if (root) rmSync(root, {recursive:true, force:true}); });
 function fixture() {
@@ -33,7 +36,7 @@ function fixture() {
 
 it('refuses untrusted mounts', () => {
   const inspect = fixture();
-  const shadowed = valid.replace('Shell()', 'Shell(registeredRoutes)');
+  const shadowed = valid.replace('mount = ()', 'mount = (registeredRoutes)');
   const ungated = valid.replace(/<\/?SetupCheck>/g, '');
   const missing = valid.replace('{registeredRoutes({})}', '');
   const duplicate = valid.replace('{registeredRoutes({})}', '$&$&');
@@ -47,9 +50,9 @@ it('refuses untrusted mounts', () => {
     valid.replace('generated/Routes','generated/Other'),
     valid.replace('registeredRoutes({})','false && registeredRoutes({})'),
     valid.replace('registeredRoutes({})','registeredRoutes({...other})'),
-    valid.replace('Shell()', 'Shell(SetupCheck)'),
-    valid.replace('Shell()', 'Shell(Routes)'),
-    valid.replace('Shell()', 'Shell(BrowserAppViewport)'),
+    valid.replace('mount = ()', 'mount = (SetupCheck)'),
+    valid.replace('mount = ()', 'mount = (Routes)'),
+    valid.replace('mount = ()', 'mount = (BrowserAppViewport)'),
     valid.replace(/import .*generated.*\n/, '').replace(/\{registered\w+\(\{\}\)\}/g, ''),
   ]) expect(inspect(source).opaque.length).toBeGreaterThan(0);
 });
@@ -121,6 +124,22 @@ it('requires the shell adapter binding at the literal call site', () => {
   const source = 'function ScreenRoute() {}\n' + valid.replace('registeredStationRoutes({})','registeredStationRoutes({ScreenRoute})');
   const generated = renderRoutes([{kind:'station',id:'screen',routes:[{path:'/screen'}]}],operations);
   expect(inspect(source,generated).opaque).toEqual([]);
-  expect(inspect(source.replace('Shell()', 'Shell(ScreenRoute)'),generated).opaque.length).toBeGreaterThan(0);
+  expect(inspect(source.replace('mount = ()', 'mount = (ScreenRoute)'),generated).opaque.length).toBeGreaterThan(0);
   expect(inspect(valid,generated).opaque.length).toBeGreaterThan(0);
+});
+
+it('requires the real shell render path through the non-pairing branch', () => {
+  const file = join(process.cwd(), 'frontend/src/main.jsx');
+  const source = readFileSync(file, 'utf8');
+  expect(browserRoutesFromSource(source, file).opaque).toEqual([]);
+  for (const mutation of [
+    source.replace('<SetupCheck ', '{false && <SetupCheck ').replace('</SetupCheck>', '</SetupCheck>}'),
+    source.replace('{pairing ?', '{true ?'),
+    source.replace('.render(', '.discard('),
+    source.replace('if (station) void station.then(mount);\nelse mount();', ''),
+  ]) {
+    const result = browserRoutesFromSource(mutation, file);
+    expect(result.opaque.length).toBeGreaterThan(0);
+    expect(result.routes.some(route => route.path === '/connect')).toBe(false);
+  }
 });

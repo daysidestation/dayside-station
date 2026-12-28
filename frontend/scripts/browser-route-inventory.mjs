@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGENDA_ADMIN_APP_ROUTES } from '../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
-import { parseSync, traverse } from '@babel/core';
+import { parseSync, traverse, types } from '@babel/core';
 import { SCREEN_APP_IDS } from '../../__capabilities/screen-host/portable/appIds.mjs';
 
 const literal = node => node?.type === 'StringLiteral' ? node.value : null;
@@ -102,6 +102,40 @@ const generatedImport = './composition/generated/Routes.jsx';
 const childrenOf = element => element.children.filter(child => child.type !== 'JSXText' || child.value.trim());
 const routerImport = (path, name) => imported(path, name, null, null, 'react-router-dom', name);
 
+// The pairing page is the only conditional branch on the path to render.
+// Match the shell's bootstrap expressions structurally, ignoring formatting.
+const [pairingDeclaration, renderTarget, startup] = parse(String.raw`
+  const pairing = /^\/pair\/*$/i.test(window.location.pathname);
+  ReactDOM.createRoot(document.getElementById('root')).render;
+  if (station) void station.then(mount); else mount();
+`).program.body;
+
+function shellMount(setup) {
+  let router = setup;
+  while (router.node.openingElement?.name.name !== 'BrowserRouter') {
+    if (router.listKey !== 'children' || !router.parentPath.isJSXElement()) return false;
+    router = router.parentPath;
+  }
+  const branch = router.parentPath;
+  const expression = branch.parentPath;
+  const pairing = router.scope.getBinding('pairing');
+  if (!routerImport(router, 'BrowserRouter') || !branch.isConditionalExpression()
+      || router.key !== 'alternate' || !branch.get('test').isIdentifier({name:'pairing'})
+      || !pairing?.scope.path.isProgram() || !types.isNodesEquivalent(pairing.path.parent, pairingDeclaration)
+      || !expression.isJSXExpressionContainer() || expression.listKey !== 'children') return false;
+
+  const provider = expression.parentPath;
+  const render = provider.parentPath;
+  const mount = router.scope.getBinding('mount');
+  return provider.node.openingElement?.name.name === 'MantineProvider'
+    && render.isCallExpression() && render.node.arguments.length === 1
+    && types.isNodesEquivalent(render.node.callee, renderTarget.expression)
+    && imported(render, 'ReactDOM', null, null, 'react-dom/client')
+    && mount?.scope.path.isProgram() && mount.constant && mount.path.isVariableDeclarator()
+    && mount.path.get('init').isArrowFunctionExpression() && mount.path.node.init.body === render.node
+    && mount.scope.path.node.body.some(statement => types.isNodesEquivalent(statement, startup));
+}
+
 function mountedUnderRoutes(path, name) {
   const expression = path.parentPath;
   if (!expression.isJSXExpressionContainer() || expression.listKey !== 'children') return null;
@@ -122,7 +156,7 @@ function mountedUnderRoutes(path, name) {
   // Disallow conditional expressions, callbacks and prop values between the
   // actual Routes tree and its SetupCheck. The main walk verifies SetupCheck.
   for (let p = parent; p.listKey === 'children'; p = p.parentPath) {
-    if (p.parentPath.node.openingElement?.name.name === 'SetupCheck') return parent.node;
+    if (p.parentPath.node.openingElement?.name.name === 'SetupCheck') return shellMount(p.parentPath) ? parent.node : null;
     if (!p.parentPath.isJSXElement()) break;
   }
   return null;
