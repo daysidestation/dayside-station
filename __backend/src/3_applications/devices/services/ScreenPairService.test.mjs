@@ -89,6 +89,8 @@ it('gives the charge back when the TV does not take it, goes on playing there, a
   expect(lead()).toBe('den-desk');
   expect(sessions.calls).toEqual(['pause den-desk', 'adopt den-tv', 'stop den-tv', 'play den-desk']);
   expect(sessions.snapshots['den-desk'].state).toBe('playing');
+  // Only the screen that is left goes home, so the TV's stop does not name the move.
+  expect(sessions.transport.mock.calls.filter(([id]) => id === 'den-tv').map(([, { action, move }]) => [action, move])).toEqual([['stop', undefined]]);
   sessions.accept = true;
   await settle('off'); await settle('on');
   expect(lead()).toBe('den-tv');
