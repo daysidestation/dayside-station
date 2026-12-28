@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const test = base.extend({
   context: async ({ browserName, playwright, baseURL }, use, testInfo) => {
@@ -75,7 +76,7 @@ test('Weekly Review recovers a local recording after its first database open fai
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     let json = {};
-    if (url.pathname.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(url.pathname)) json = shellAnswer(url.pathname);
     if (url.pathname.endsWith('/weekly-review/bootstrap')) {
       if (url.searchParams.has('week')) refreshed = true;
       json = { week, days: [{ date: week, label: 'Day', photos: [], photoCount: 0, calendar: [], fitness: [], columnWeight: 1 }],

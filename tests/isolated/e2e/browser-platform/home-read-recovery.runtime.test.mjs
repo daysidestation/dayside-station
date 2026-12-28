@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const entities = '/api/v1/home-dashboard/entities';
 const timeline = '/api/v1/home-dashboard/timeline';
@@ -39,7 +40,7 @@ for (const [view, endpoint, label, resultText] of [
         if (url.pathname.startsWith('/api/v1/home-dashboard/') || url.pathname === cameras) {
           reads.push({ path: url.pathname + url.search, method: request.method() });
         }
-        if (url.pathname !== endpoint) return route.fulfill({ json: payloads[url.pathname] ?? { enabled: false } });
+        if (url.pathname !== endpoint) return route.fulfill({ json: payloads[url.pathname] ?? shellAnswer(url.pathname) });
         if (reads.filter(read => read.path.startsWith(endpoint)).length === 1) {
           return route.fulfill({ status: 409, json: {} });
         }
@@ -82,7 +83,7 @@ test('Home keeps the timeline available during independent foreground rereads', 
   const reads = { [entities]: 0, [timeline]: 0 };
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (!(pathname in reads)) return route.fulfill({ json: { enabled: false } });
+    if (!(pathname in reads)) return route.fulfill({ json: shellAnswer(pathname) });
     reads[pathname] += 1;
     if (reads[pathname] === 1) return route.fulfill({ json: payloads[pathname] });
     pending.set(pathname, route);

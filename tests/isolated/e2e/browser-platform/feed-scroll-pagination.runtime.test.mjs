@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -19,7 +20,7 @@ async function mockFeedStartup(page, workspace = {}) {
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/headlines/pages')) return route.fulfill({ json: [] });
     if (path.endsWith('/items/state/summary')) return route.fulfill({ json: { pendingSync: 0 } });
     if (path.endsWith('/feed/workspace')) return route.fulfill({ json: { preferencesStored: true, ...workspace } });

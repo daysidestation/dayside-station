@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 } });
 
@@ -29,7 +30,7 @@ async function interceptPower(page, endpoint, respond) {
       calls.push(route.request().method());
       return respond(route, calls.length);
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto(start);
   await expect(page.getByRole('heading', { name: 'App Container' })).toBeVisible();

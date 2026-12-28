@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const film = '/api/v1/content-filter/77';
 // A synthetic 16×16 black WebM clip keeps this decoder on the same timeline in each browser.

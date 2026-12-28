@@ -8,7 +8,7 @@ import { MediaQueueEvents } from "#apps/events/RealtimePublications.mjs";
 import { MediaQueue } from "../domain/entities/MediaQueue.mjs";
 import path from "path";
 
-export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
+export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf = null, leftAt = null, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
   // from the same media memory play/log writes; lists live beside the
@@ -143,6 +143,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       eventBus,
       livenessService: deviceLivenessService,
       capabilitiesOf,
+      leftAt,
       playLedger,
       progressMemory: mediaProgressMemory,
       originHints: loadOriginHints,

@@ -31,6 +31,7 @@ export class CommandHandlerLivenessService {
   #freshnessMs;
   #lastSeenAt = new Map();
   #capabilities = new Map();
+  #leftAt = new Map();
   #dispatch;
   #placeOf;
   #started = false;
@@ -63,9 +64,11 @@ export class CommandHandlerLivenessService {
       if (activity.online === false) {
         this.#lastSeenAt.delete(deviceId);
         this.#capabilities.delete(deviceId);
+        this.#leftAt.set(deviceId, this.#clock.now());
         this.#logger.debug?.('command-handler-liveness.offline', { deviceId });
       } else {
         this.#lastSeenAt.set(deviceId, this.#clock.now());
+        this.#leftAt.delete(deviceId);
         // The latest frame wins: one without capabilities (an older receiver) means unknown, not "as before".
         if (activity.capabilities) this.#capabilities.set(deviceId, activity.capabilities);
         else this.#capabilities.delete(deviceId);
@@ -78,6 +81,7 @@ export class CommandHandlerLivenessService {
       const deviceId = activity.deviceId;
       if (!deviceId) return;
       this.#lastSeenAt.set(deviceId, this.#clock.now());
+      this.#leftAt.delete(deviceId);
       this.#logger.debug?.('command-handler-liveness.ack', {
         deviceId, commandId: activity.commandId,
       });
@@ -96,6 +100,7 @@ export class CommandHandlerLivenessService {
     this.#started = false;
     this.#lastSeenAt.clear();
     this.#capabilities.clear();
+    this.#leftAt.clear();
     this.#logger.info?.('command-handler-liveness.stop');
   }
 
@@ -113,6 +118,11 @@ export class CommandHandlerLivenessService {
    */
   capabilitiesOf(deviceId) {
     return this.isFresh(deviceId) ? (this.#capabilities.get(this.#placeOf(deviceId)) ?? null) : null;
+  }
+
+  /** When the device said it was going (epoch ms), or null when it did not or has come back since. */
+  leftAt(deviceId) {
+    return this.#leftAt.get(this.#placeOf(deviceId)) ?? null;
   }
 
   /**

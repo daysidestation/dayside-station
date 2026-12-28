@@ -45,6 +45,16 @@ describe('CommandHandlerLivenessService', () => {
     expect(svc.isFresh('tv')).toBe(true);
   });
 
+  it('remembers when a device said it was going, until it is heard from again', () => {
+    expect(svc.leftAt('tv')).toBeNull();
+    bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true });
+    now += 100;
+    bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: false });
+    expect(svc.leftAt('tv')).toBe(now);
+    bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true });
+    expect(svc.leftAt('tv')).toBeNull();
+  });
+
   it('isFresh returns false once the freshness window expires', () => {
     bus._ingest({ topic: 'device-ack', deviceId: 'tv', commandId: 'c1', ok: true });
     expect(svc.isFresh('tv')).toBe(true);

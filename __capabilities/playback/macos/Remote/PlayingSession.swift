@@ -5,7 +5,7 @@ struct PlayingSession: Decodable, Equatable {
     struct Art: Decodable, Equatable { let url: String? }
     struct Terms: Decodable, Equatable { let kind: String? }
     struct Item: Decodable, Equatable {
-        var title, subtitle, artist, album, parentTitle, grandparentTitle: String?
+        var contentId, title, subtitle, artist, album, parentTitle, grandparentTitle: String?
         var duration: Double?
         var format: String?
         var thumbnail: String?
@@ -177,5 +177,7 @@ struct Playing: Identifiable, Equatable {
     var takesShuffle: Bool { count > 1 && screen.allows(\.config, "shuffle") && !locks("shuffle") }
     var takesRepeat: Bool { session.currentItem != nil && !isLive && screen.allows(\.config, "repeat") && !locks("repeat") && session.config?.repeat != nil }
     var takesJump: Bool { count > 1 && screen.allows(\.queue, "jump") }
+    /// Takes one more in its queue, however short that is now.
+    var takesAdd: Bool { screen.allows(\.queue, "add") && !locks("queueEdit") }
     func takesEdit(_ word: String) -> Bool { count > 1 && screen.allows(\.queue, word) && !locks("queueEdit") }
 }

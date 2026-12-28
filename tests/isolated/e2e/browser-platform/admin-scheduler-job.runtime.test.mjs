@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { shellAnswer } from './adminShell.fixture.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -172,8 +172,8 @@ test('Scheduler Edit keeps keyboard focus and freezes the submitted draft until 
   await expect(opener).toBeFocused();
   expect(calls).toEqual(['GET', 'PUT', 'PUT', 'GET']);
   expect(payloads).toEqual([
-    { name: 'Submitted job', module: 'fixture', schedule: '0 * * * *', dependencies: ['first'], window: 10 },
-    { name: 'Corrected job', module: 'fixture', schedule: '0 * * * *', dependencies: ['first'], window: 10 },
+    { name: 'Submitted job', schedule: '0 * * * *', dependencies: ['first'], window: 10 },
+    { name: 'Corrected job', schedule: '0 * * * *', dependencies: ['first'], window: 10 },
   ]);
 });
 
@@ -356,13 +356,16 @@ test('A cold Scheduler job failure keeps keyboard Back and recovers with the sam
 
   try {
     await page.goto('/admin/system/scheduler/a');
-    await expect(page.getByText(/Job unavailable/)).toBeVisible();
+    await expect(page.getByText('Scheduler job failed to load')).toBeVisible();
     const back = page.getByText('Back to Scheduler', { exact: true });
     await back.focus();
     await expect(back).toBeFocused();
     await expect(back).toHaveAttribute('href', '/admin/system/scheduler');
-    await page.keyboard.press('Tab');
     const region = page.getByRole('region', { name: 'Scheduler job', exact: true });
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(region.getByText('Job unavailable')).toBeVisible();
+    await page.keyboard.press('Tab');
     const retry = region.getByRole('button', { name: 'Retry', exact: true });
     await expect(retry).toBeFocused();
     await page.keyboard.press('Enter');

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const date = '2026-11-22';
 const today = '/health?date=' + date;
@@ -43,7 +44,7 @@ for (const width of [390, 1440]) {
         await page.route('**/api/**', route => {
           const request = route.request();
           const { pathname, search, searchParams } = new URL(request.url());
-          if (!(pathname in responses)) return route.fulfill({ json: { enabled: false } });
+          if (!(pathname in responses)) return route.fulfill({ json: shellAnswer(pathname) });
           calls.push([request.method(), pathname + search]);
           const selectedDate = searchParams.get('date') === date || pathname === context || pathname === medical;
           if (selectedDate && (pathname === fixture.sibling || (!armed && pathname === fixture.endpoint))) {
@@ -157,7 +158,7 @@ test('Focused Food review Retry remains available when the food day poll also fa
         return;
       }
     }
-    return route.fulfill({ json: responses[pathname] ?? { enabled: false } });
+    return route.fulfill({ json: responses[pathname] ?? shellAnswer(pathname) });
   });
   await page.goto(today);
   await expect(page.getByText('Fixture meal item', { exact: true })).toBeVisible();
@@ -201,7 +202,7 @@ test('The food log keeps accepted rows and keyboard focus during a warm retry', 
         return;
       }
     }
-    return route.fulfill({ json: responses[pathname] ?? { enabled: false } });
+    return route.fulfill({ json: responses[pathname] ?? shellAnswer(pathname) });
   });
   await page.goto(today);
   const row = page.getByText('Fixture meal item', { exact: true });
@@ -245,7 +246,7 @@ test('Retry after a refused reading deletion only rereads Medical readings', asy
       pending = route;
       return;
     }
-    return route.fulfill({ json: responses[pathname] ?? { enabled: false } });
+    return route.fulfill({ json: responses[pathname] ?? shellAnswer(pathname) });
   });
 
   await page.goto('/health/medical');
@@ -293,7 +294,7 @@ test('confirmed Medical reading deletion focuses the region without stealing lat
         return route.fulfill({ json: medicalReads === 1 ? medicalResult : { metrics: [] } });
       }
     }
-    return route.fulfill({ json: responses[pathname] ?? { enabled: false } });
+    return route.fulfill({ json: responses[pathname] ?? shellAnswer(pathname) });
   });
 
   await page.goto('/health/medical');

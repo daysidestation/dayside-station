@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, hasTouch: true, serviceWorkers: 'block' });
 
@@ -56,7 +57,7 @@ for (const fixture of catalogForms) {
       }
       if (pathname === apiIndex) return route.fulfill({ json: { lists: [{ name: 'family-picks', active: true }] } });
       if (pathname === apiFolder) return route.fulfill({ json: { name: 'family-picks', sections: [{ title: 'Tonight', items: [item] }] } });
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(fixture.route);
@@ -97,7 +98,7 @@ for (const fixture of [
         if (!fixture.settings) screen = saved;
         return route.fulfill({ json: { screen: saved, routines: [] } });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(fixture.route);

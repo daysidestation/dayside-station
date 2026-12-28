@@ -6,7 +6,7 @@ import { expandRolesToApps } from '../../middleware/permissionGate.mjs';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { markRouterChoice } from '#system/http/terminalHttpMount.mjs';
-import { presentedDevice, refuseDevice } from './deviceSession.mjs';
+import { presentedDevice, refuseDevice, wantsToken } from './deviceSession.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
@@ -50,7 +50,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
    *  Every path that mints a
    *  token signs the person in; returning one without the cookie is what left
    *  each app to store and attach it itself. */
-  const issueSession = (req, res, user, token, deviceId = null) => {
+  const issueSession = (req, res, user, token, deviceId = null, pairing = null) => {
     // The cookie carries a token naming a REVOCABLE session, when there is a
     // store to revoke against. Without one it carries the caller's token
     // unchanged, so a deployment with no session store still signs people in.
@@ -60,7 +60,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
         username: user.username,
         userAgent: req.get('user-agent') ?? null,
         ip: req.ip ?? null,
-        deviceId,
+        deviceId, pairing,
       });
       cookieToken = issueToken(user, id);
     }
@@ -104,20 +104,22 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
   // as that person (devices.yml `owner:`). It proves itself with its own device
   // token. A household device has no owner and never gets a session.
   // __docs/reference/devices/ownership.md
-  router.post('/device-session', (req, res) => {
+  router.post('/device-session', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const device = presentedDevice(req);
-    const owner = device && deviceOwner?.(device);
-    const user = owner ? authService.accountForDeviceOwner(owner, device.householdId) : null;
+    const owned = device && await deviceOwner?.(device);
+    const user = owned ? authService.accountForDeviceOwner(owned.owner, device.householdId) : null;
     if (!user) return refuseDevice(req, res, logger, deviceLost);
     // One session per install: a cookie that still works is kept, so opening the app
     // does not add a row to the list of signed-in devices each time.
     const held = verifyToken(cookieValue(req, SESSION_COOKIE), jwtSecret, { issuer: jwtConfig.issuer, algorithms: [jwtConfig.algorithm] });
     if (held?.sid && held.sub === user.username && sessionStore?.isActive(held.sid)) return res.json({ user: user.username, renewed: false });
-    issueSession(req, res, user, issueToken(user), device.deviceId);
+    const token = issueSession(req, res, user, issueToken(user), device.deviceId, owned.pairing);
+    const bearer = wantsToken(req);
+    if (bearer) res.removeHeader('Set-Cookie');
     logger.info('auth.device-session.issued', { deviceId: device.deviceId, username: user.username });
-    return res.json({ user: user.username, renewed: true });
-  });
+    return res.json({ user: user.username, renewed: true, ...(bearer && { token }) });
+  }));
 
   // POST /auth/logout — drop the browser session.
   // The token stays valid (it is a 10y JWT and nothing revokes it yet); this

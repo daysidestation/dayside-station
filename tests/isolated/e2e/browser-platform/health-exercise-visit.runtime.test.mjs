@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', timezoneId: 'UTC', viewport: { width: 390, height: 850 } });
 
@@ -26,7 +27,7 @@ test('Health Today retires hidden workout enrichment and reads it when Today ret
       if (reads.length === 1) { firstRead = route; return; }
       return route.fulfill({ json: { sessions: [{ sessionId: 'current', segments: [{ sessionId: 'segment-1' }] }] } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.clock.setFixedTime(new Date(date + 'T16:00:00Z'));
   await page.goto('/health');

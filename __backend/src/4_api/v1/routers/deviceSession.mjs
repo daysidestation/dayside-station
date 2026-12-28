@@ -1,6 +1,6 @@
 /**
  * What a device shows to sign its own pages in as its owner: its fleet id and its own
- * token, over HTTPS only. Null when any of them is missing.
+ * token, or the session of its pairing, over HTTPS only. Null when any of them is missing.
  * __docs/reference/devices/ownership.md
  */
 export function presentedDevice(req) {
@@ -17,3 +17,6 @@ export function refuseDevice(req, res, logger, deviceLost = null) {
   logger?.warn?.('auth.device-session.refused', { device: req.get('X-Dayside-Device')?.slice(0, 100) ?? null });
   return res.status(401).json({ code: 'unauthenticated' });
 }
+
+/** A program that keeps its own sign-in asks for it in the answer. A page gets only the cookie. */
+export const wantsToken = req => req.body?.token === true;

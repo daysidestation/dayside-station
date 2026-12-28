@@ -66,6 +66,22 @@ describe('CallApp presentation', () => {
     }
   });
 
+  it('rings the room a native app named, once, and only one that can be called', async () => {
+    const devices = [{ id: 'den', name: 'Den TV', capabilities: { videoCall: true } }, { id: 'lamp', name: 'Lamp', capabilities: {} }];
+    mocks.api.mockResolvedValue({ devices });
+    window.daysideCallTarget = 'den';
+    const { rerender, unmount } = render(<CallApp />);
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ id: 'den' })));
+    rerender(<CallApp />);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(window.daysideCallTarget).toBeUndefined();
+    unmount();
+    window.daysideCallTarget = 'lamp';
+    render(<CallApp />);
+    await vi.waitFor(() => expect(window.daysideCallTarget).toBeUndefined());
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
   it('names each callable screen by its room and never auto-starts a call', async () => {
     mocks.api.mockResolvedValue({ devices: [
       { id: 'livingroom-tv', name: 'Living Room TV', location: 'Living Room', icon: '\u{1F4FA}', capabilities: { contentControl: true, videoCall: true } },

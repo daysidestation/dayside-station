@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -14,7 +15,7 @@ for (const cursor of [null, 'page-two']) {
     await page.route('**/api/**', route => {
       const request = route.request();
       const { pathname, searchParams } = new URL(request.url());
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname !== '/api/v1/feed/search') return route.fulfill({ json: {} });
       const requestedCursor = searchParams.get('cursor');
       reads.push([request.method(), searchParams.get('q'), searchParams.get('state'), requestedCursor]);
@@ -59,7 +60,7 @@ test('Feed Search retires the old query and cursor during a failed replacement',
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname !== '/api/v1/feed/search') return route.fulfill({ json: {} });
     const query = searchParams.get('q');
     const cursor = searchParams.get('cursor');
@@ -117,7 +118,7 @@ for (const keepFocus of [true, false]) {
     await page.route('**/api/**', async route => {
       const { pathname, searchParams } = new URL(route.request().url());
       if (!pathname.startsWith('/api/')) return route.fallback();
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname !== '/api/v1/feed/search') return route.fulfill({ json: {} });
       const cursor = searchParams.get('cursor');
       queries.push([searchParams.get('q'), searchParams.get('source'), searchParams.get('state'), cursor]);
@@ -216,7 +217,7 @@ test('two Feed Search tabs reconcile a queued change across their loaded filtere
         if (tab === sibling && unsaved && !cursor) await releasePeerRead.promise;
         return route.fulfill({ json: { items, total: unsaved ? 5 : 6, nextCursor: cursor ? 'page-three' : 'page-two' } });
       }
-      const json = pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+      const json = isShellRead(pathname) ? shellAnswer(pathname)
         : pathname.endsWith('/items/state/summary') ? { pendingSync: 0 }
           : pathname.endsWith('/feed/workspace') ? { preferencesStored: true } : {};
       return route.fulfill({ json });
@@ -311,7 +312,7 @@ for (const stalled of [false, true]) {
         }
         return route.fulfill({ json: { items: [bird], total: 2, nextCursor: 'bird-next' } });
       }
-      const json = pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+      const json = isShellRead(pathname) ? shellAnswer(pathname)
         : pathname.endsWith('/items/state/summary') ? { pendingSync: 0 }
           : pathname.endsWith('/feed/workspace') ? { preferencesStored: true } : {};
       return route.fulfill({ json });
@@ -387,7 +388,7 @@ test('Feed Search retries its failed initial read once after replay has settled'
       }
       return route.fulfill({ json: { items: [{ id: 'bird', title: 'Recovered bird', state: { isSaved: true } }], total: 1 } });
     }
-    const json = pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+    const json = isShellRead(pathname) ? shellAnswer(pathname)
       : pathname.endsWith('/items/state/summary') ? { pendingSync: 0 }
         : pathname.endsWith('/feed/workspace') ? { preferencesStored: true } : {};
     return route.fulfill({ json });
@@ -421,7 +422,7 @@ test.describe('Feed Search with a mouse on a wide screen', () => {
     await page.route('**/api/**', route => {
       const { pathname } = new URL(route.request().url());
       const json = pathname.endsWith('/feed/search') ? { items: [{ id: 'bird', title: 'Unlinked bird' }], total: 1 }
-        : pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+        : isShellRead(pathname) ? shellAnswer(pathname)
           : pathname.endsWith('/items/state/summary') ? { pendingSync: 0 }
             : pathname.endsWith('/feed/workspace') ? { preferencesStored: true } : {};
       return route.fulfill({ json });

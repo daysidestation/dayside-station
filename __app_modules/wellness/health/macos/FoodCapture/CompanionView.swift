@@ -17,6 +17,7 @@ struct CompanionView: View {
     @ObservedObject var model: CompanionModel
     @ObservedObject var shortcuts: DesktopShortcuts
     @ObservedObject var presentation: PopoverPresentation
+    @ObservedObject var lead: HomeLead
     let openCapture: (CaptureDraft.Kind, CaptureOrigin) -> Void
     let close: () -> Void
     let retryHeldIntake: () -> Void
@@ -114,7 +115,7 @@ struct CompanionView: View {
                     Button("Change Server") { model.changeServer(); focusSetup() }
                         .disabled(model.busy)
                     Spacer()
-                    Button("Retry Saved Sign-In") { Task { await model.restore() } }
+                    Button("Try Again") { Task { await model.restore() } }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.busy)
@@ -124,7 +125,7 @@ struct CompanionView: View {
             }
             if model.profile.requiresAccount { BrowserLinks(model: model) }
         case .home:
-            if model.session != nil { ForEach(HomeSection.items) { $0.view() } }
+            if model.session != nil { ForEach(lead.ordered(HomeSection.items)) { $0.view($0.id == lead.first(of: HomeSection.items)) } }
             CompanionHome(model: model, openCapture: openCapture, part: model.session == nil ? .everything : .compact)
         case .capture(let kind):
             capture(kind)
@@ -149,6 +150,7 @@ struct CompanionView: View {
             Divider()
             footer
         }
+        if route == .home, model.session != nil { ForEach(HomeSection.rails) { $0.view(false) } }
     }
 
     @ViewBuilder private var voiceOnlyCapture: some View {
@@ -366,6 +368,13 @@ struct CompanionView: View {
                             evening = model.times.evening
                             route = .reminders
                         }
+                    }
+                    if HomeSection.items.filter({ $0.title != nil }).count > 1 {
+                        Picker("Show First on This Screen", selection: Binding(
+                            get: { lead.first(of: HomeSection.items) ?? "" }, set: { lead.choose($0) })) {
+                            ForEach(HomeSection.items.filter { $0.title != nil }) { Text($0.title ?? "").tag($0.id) }
+                        }
+                        .pickerStyle(.menu)
                     }
                     ForEach(HeaderMenu.items) { item in
                         Button(item.title) { close(); item.action() }

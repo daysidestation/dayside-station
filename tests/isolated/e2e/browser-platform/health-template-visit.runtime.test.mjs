@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const date = '2026-11-22';
 const templatePath = '/api/v1/health/nutrition/templates';
@@ -20,6 +21,7 @@ async function startHealth(page, baseURL) {
   await page.routeWebSocket('**/*', () => {});
   const state = await installHealthFixtures(page);
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   return state;
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 1440, height: 850 }, serviceWorkers: 'block' });
 
@@ -21,7 +22,7 @@ async function openScreenAdmin(page, baseURL) {
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [lounge, tablet] } });
     if (path.startsWith('/api/v1/media/screens/') && request.method() !== 'GET') {
       writes.push({ path, method: request.method() });

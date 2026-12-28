@@ -11,12 +11,22 @@ struct HouseholdScreen: Decodable, Identifiable, Equatable {
     let name: String?
     let room: String?
     let type: String?
+    let shortName: String?
     let online: Bool?
     /// Nil when it has never said what it takes.
     let capabilities: Capabilities?
 
     var device: String { screenId ?? id }
     var title: String { name ?? device }
+    var symbol: String {
+        switch type {
+        case "speaker": title.contains("Head") ? "headphones" : "hifispeaker.fill"
+        case "phone": "iphone"
+        case "android-tablet": "ipad.landscape"
+        case "browser": "laptopcomputer"
+        default: "tv"
+        }
+    }
     /// A browser that is not connected is a tab somebody closed, not a device to look after.
     var isListed: Bool { online == true || !id.hasPrefix("browser:") }
     /// Whether something can be started on it.
@@ -67,8 +77,22 @@ private struct Accepted: Decodable {}
             .enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
+    /// The screens that can play this. Films and music each have their own last one, which comes first.
+    func targets(for item: MediaResult) -> [HouseholdScreen] {
+        let able = targets.filter { item.medium == nil || item.medium == .audio || !["speaker", "phone"].contains($0.type) }
+        guard let kind = item.medium, let last = defaults.string(forKey: "\(Self.lastKey).\(kind.rawValue)"), let first = able.first(where: { $0.id == last }) else { return able }
+        return [first] + able.filter { $0.id != last }
+    }
+
+    /// The screen this is on now.
+    func playing(_ item: MediaResult) -> Playing? { playing.first { $0.session.currentItem?.contentId == item.id } }
+
     /// The screen something was started on last comes first next time.
-    func startedOn(_ screen: HouseholdScreen) { defaults.set(screen.id, forKey: Self.lastKey) }
+    func startedOn(_ screen: HouseholdScreen, _ item: MediaResult) {
+        defaults.set(screen.id, forKey: Self.lastKey)
+        if let kind = item.medium { defaults.set(screen.id, forKey: "\(Self.lastKey).\(kind.rawValue)") }
+        picked = screen.id
+    }
 
     /// The screen the remote is for: the one picked, playing or not, else the first that plays.
     var remote: HouseholdScreen? { screens.first { $0.id == picked } ?? shown?.screen }
@@ -121,8 +145,8 @@ private struct Accepted: Decodable {}
                     group.addTask {
                         guard let path = Self.path(screen, "session") else { return nil }
                         do {
-                            let now: PlayingSession = try await client.request(session.server, path, token: session.token, timeout: 5)
-                            return now.isMedia ? Playing(screen: screen, session: now) : nil
+                            let now: PlayingSession? = try await client.request(session.server, path, token: session.token, timeout: 5)
+                            return now.flatMap { $0.isMedia ? Playing(screen: screen, session: $0) : nil }
                         } catch is URLError {
                             // No answer says nothing about what is on, so what was last seen stays.
                             return before.first { $0.id == screen.id }
@@ -275,7 +299,10 @@ private struct Accepted: Decodable {}
     private let pictures = NSCache<NSString, NSImage>()
 
     /// A cover from the station. Nothing is fetched from anywhere else.
-    func picture(_ path: String) async -> NSImage? {
+    func picture(_ path: String, points: CGFloat? = nil) async -> NSImage? {
+        var path = path
+        // Plex makes a small one, so a long list does not fetch whole posters.
+        if let points, path.hasPrefix("/api/v1/proxy/plex/"), !path.contains("?") { path += "?w=\(Int(points * 2))&h=\(Int(points * 2))" }
         if let had = pictures.object(forKey: path as NSString) { return had }
         guard let session, let data = try? await client.file(session.server, path, token: session.token), let image = NSImage(data: data),
               self.session == session else { return nil }

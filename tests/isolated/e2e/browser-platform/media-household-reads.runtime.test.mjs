@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 1440, height: 850 }, serviceWorkers: 'block' });
 
@@ -34,7 +35,7 @@ test('Media Played earlier offers Retry when a refresh fails after an empty cach
   };
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.includes('/played-earlier')) {
       reads += 1;
       if (reads === 1) return route.fulfill({ json: { deviceId: 'browser:fixture', items: [] } });
@@ -92,7 +93,7 @@ test('Media can dismiss the slideshow stop guard before keeping the music on Fle
   await page.route('**/household-song.wav', route => route.fulfill({ contentType: 'audio/wav', body: silentWave(30) }));
   await page.route('**/api/**', route => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) return route.fulfill({ json: { devices: { lounge: { name: 'Lounge screen', fleet: true } } } });
     if (path.endsWith('/media/screens')) return route.fulfill({ json: { screens: [{ id: 'fleet:lounge', name: 'Lounge screen', room: 'Den' }] } });
     if (path.endsWith('/queue/plex:72')) return route.fulfill({ json: { items: [song] } });
@@ -168,7 +169,7 @@ test('Media Fleet admits one Put it back command at a time and lets the user ret
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) return route.fulfill({ json: { devices: {
       'speaker-white': { name: 'Bedroom speaker', type: 'speaker', fleet: true },
     } } });
@@ -223,7 +224,7 @@ test('Media Home and the open cast picker share screen names and rooms', async (
   await mockRegistryVisibility(page);
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) {
       return route.fulfill({ json: { devices: {
         lounge: { name: 'Configured lounge', fleet: true },
@@ -276,7 +277,7 @@ test('Media screen settings show a saved name when saving its room fails', async
   await page.route('**/api/**', route => {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/media/screens') {
       registryReads += 1;
       return route.fulfill({ json: { screens: [screen] } });
@@ -319,7 +320,7 @@ test('Media device settings keep a room draft after saving the name', async ({ p
   await page.route('**/api/**', route => {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: screen ? [screen] : [] } });
     if (path.startsWith('/api/v1/media/screens/browser:') && request.method() === 'PATCH') {
       const body = request.postDataJSON();
@@ -354,7 +355,7 @@ test('Media screen settings preserve a concurrent rename during a room-only edit
   await page.route('**/api/**', route => {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1/media/screens') return route.fulfill({ json: { screens: [screen] } });
     if (path === '/api/v1/media/screens/fleet:lounge' && request.method() === 'PATCH') {
       const body = request.postDataJSON();
@@ -388,7 +389,7 @@ async function installHeldRegistry(page) {
   await mockRegistryVisibility(page);
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) {
       return route.fulfill({ json: { devices: { lounge: { name: 'Configured screen', fleet: true } } } });
     }
@@ -477,7 +478,7 @@ test('Media favourites revalidate once with Home and desktop search mounted', as
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     // The item is one of the start page's picks (Something for now).
     if (pathname === '/api/v1/media/picks') {
       return route.fulfill({ json: { date: '2026-12-01', items: [{ id: item.contentId, kind: 'item', title: item.title, type: item.type, reason: { code: 'unwatched', text: 'Not watched yet' } }] } });
@@ -522,7 +523,7 @@ test('Media detail waits for the authoritative resume spots and closes their cho
     const request = route.request();
     const { pathname, search } = new URL(request.url());
     const path = pathname + search;
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/info/plex/123') return route.fulfill({ json: first });
     if (pathname === '/api/v1/info/plex/456') return route.fulfill({ json: next });
     if (pathname === '/api/v1/media/screens') {

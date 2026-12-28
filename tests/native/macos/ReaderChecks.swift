@@ -16,6 +16,7 @@ enum ReaderChecks {
         checkCommands()
         try await checkAnnounce()
         try await checkPairing()
+        try await checkOwner()
         checkBecome()
         checkPresence()
         checkDelivery()
@@ -281,8 +282,10 @@ enum ReaderChecks {
         let client = SessionClient(configuration: config)
         let server = session.server
         var changes = 0
+        var kept: [String: Data] = [:]
+        let vault = ReaderPairing.Vault(read: { kept[$0] }, write: { kept[$0] = $1 }, delete: { kept[$0] = nil })
         func pairing() -> ReaderPairing {
-            let pairing = ReaderPairing(client: client, defaults: defaults, profile: "companion", keys: .init(
+            let pairing = ReaderPairing(client: client, defaults: defaults, profile: "companion", vault: vault, keys: .init(
                 make: { LooseKey(key: .init()) }, restore: { LooseKey(key: try .init(rawRepresentation: $0)) }))
             pairing.changed = { changes += 1 }
             pairing.use(server)
@@ -333,7 +336,8 @@ enum ReaderChecks {
         // A build that does not know what it is says nothing, and neither does a Mac that is not paired.
         PairingStation.seen = []
         await StationReport(client: client, pairing: later, build: nil).send(to: server)
-        await StationReport(client: client, pairing: ReaderPairing(client: client, defaults: defaults, profile: "other"),
+        await StationReport(client: client, pairing: ReaderPairing(client: client, defaults: defaults, profile: "other",
+                vault: .init(read: { _ in nil }, write: { _, _ in }, delete: { _ in })),
                             build: build).send(to: server)
         precondition(PairingStation.seen.isEmpty && AppBuild([:]) == nil)
 
@@ -365,6 +369,7 @@ enum ReaderChecks {
 
         // By an installer: no code, and the pairing in use stays until the new key works.
         defaults.removePersistentDomain(forName: suite)
+        kept = [:]
         PairingStation.reset()
         let installed = pairing()
         var answer = try await installed.install(["check", "study-mac"])
@@ -389,6 +394,7 @@ enum ReaderChecks {
         precondition(next != key && pairing().screen == "study-mac")
         // The app was showing a code meanwhile: it takes the pairing and does not write over it.
         defaults.removePersistentDomain(forName: suite)
+        kept = [:]
         PairingStation.reset()
         let showing = pairing()
         more = await showing.askOnce(server)
@@ -398,7 +404,49 @@ enum ReaderChecks {
         PairingStation.seen = []
         more = await showing.askOnce(server)
         precondition(!more && showing.screen == "study-mac" && PairingStation.seen.isEmpty && pairing().screen == "study-mac")
+        // An older version kept it among the settings. It moves out of them once and still works.
+        let name = ReaderPairing.place("companion"), old = kept[name]!
+        kept = [:]
+        defaults.set(old, forKey: name)
+        PairingStation.seen = []
+        let moved = pairing()
+        credential = try await moved.signIn()
+        precondition(moved.screen == "study-mac" && credential != nil && kept[name] == old && defaults.data(forKey: name) == nil)
+        precondition(defaults.dictionaryRepresentation().keys.allSatisfy { !$0.hasPrefix("reader.station.") }, "Nothing is left where any program can read it")
         precondition(ReaderPairing.names("screen.study-mac.2", "study-mac") && !ReaderPairing.names("screen.study-mac.x", "study-mac"))
+    }
+
+    /// Answers for a Mac that belongs to somebody, or to nobody.
+    final class OwnerStation: URLProtocol {
+        static var owned = true
+        static var asked: URLRequest?
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let path = request.url!.path, signsIn = path == "/api/v1/auth/device-session"
+            if signsIn { Self.asked = request } else { precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer owner-token") }
+            let body = signsIn ? (Self.owned ? #"{"user":"pat","renewed":true,"token":"owner-token"}"# : #"{"code":"unauthenticated"}"#)
+                : path.hasSuffix("/sessions") ? #"{"sessions":[{"username":"pat","current":true}]}"# : #"{"householdName":"Home","householdId":"fixture","needsSetup":false}"#
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: signsIn && !Self.owned ? 401 : 200, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    @MainActor static func checkOwner() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OwnerStation.self]
+        let client = SessionClient(configuration: config)
+        let signedIn = try await client.ownerSession(server: session.server, screen: "study-mac", credential: "dss1~fixture")
+        precondition(signedIn?.account.username == "pat" && signedIn?.token == "owner-token")
+        let asked = OwnerStation.asked!
+        precondition(asked.httpMethod == "POST" && asked.value(forHTTPHeaderField: "X-Dayside-Device") == "fleet:study-mac")
+        precondition(asked.value(forHTTPHeaderField: "Authorization") == "Bearer dss1~fixture")
+        OwnerStation.owned = false
+        let nobody = try await client.ownerSession(server: session.server, screen: "study-mac", credential: "dss1~fixture")
+        precondition(nobody == nil, "The form is shown")
     }
 
     /// Paired while the app runs: the browser screen says it is gone, and the household screen appears.

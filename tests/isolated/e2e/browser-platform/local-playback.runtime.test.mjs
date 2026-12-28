@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -25,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     let json = {};
-    if (path.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(path)) json = shellAnswer(path);
     else if (path.endsWith('/headlines/pages')) json = [];
     else if (path.includes('/scroll/sessions')) json = { items: [item], sessionId: 'fixture', hasMore: false };
     else if (path === '/api/v1/feed/detail/plex:42') json = { sections: [] };

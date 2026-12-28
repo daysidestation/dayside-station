@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -25,7 +26,7 @@ async function interceptHealth(page, readDay) {
   await page.route('**/api/**', route => {
     const { pathname, searchParams } = new URL(route.request().url());
     if (!pathname.startsWith('/api/')) return route.fallback();
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/health/context') return route.fulfill({ json: { userId: 'alice' } });
     if (pathname === dayPath && searchParams.get('date') === date) return readDay(route);
     return route.fulfill({ json: {} });

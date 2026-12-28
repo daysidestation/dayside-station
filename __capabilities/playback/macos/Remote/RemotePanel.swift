@@ -52,7 +52,7 @@ struct RemotePanel: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: screen.type == "speaker" ? "hifispeaker" : screen.type == "phone" ? "iphone" : "tv").foregroundStyle(.secondary)
+                Image(systemName: screen.symbol).foregroundStyle(.secondary)
                 Text(screen.title).font(.headline)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
             }
@@ -318,28 +318,45 @@ struct ArrowKeys: View {
     }
 }
 
-/// The item's own picture in its own shape. The place for it is held while it loads.
+/// What plays, in its own shape. The place for it is held while it loads.
 struct Cover: View {
     @ObservedObject var house: HouseholdScreens
     let session: PlayingSession
     let height: CGFloat
+
+    var body: some View {
+        Picture(house: house, path: session.cover, symbol: session.currentItem?.format == "audio" ? "music.note" : "film", height: height, isFilled: height <= 60)
+    }
+}
+
+/// A picture of the station's. Filled, it is cut to the place it has.
+struct Picture: View {
+    @ObservedObject var house: HouseholdScreens
+    let path: String?
+    let symbol: String
+    var width: CGFloat?
+    let height: CGFloat
+    var isFilled = true
     @State private var image: NSImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: height > 60 ? .fit : .fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                if isFilled {
+                    Color.clear.overlay { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }.clipShape(RoundedRectangle(cornerRadius: 5))
+                } else {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                }
             } else {
-                RoundedRectangle(cornerRadius: 6).fill(.quaternary).aspectRatio(1, contentMode: .fit)
-                    .overlay { Image(systemName: session.currentItem?.format == "audio" ? "music.note" : "film").foregroundStyle(.secondary) }
+                RoundedRectangle(cornerRadius: 5).fill(.quaternary).aspectRatio(isFilled ? nil : 1, contentMode: .fit)
+                    .overlay { Image(systemName: symbol).foregroundStyle(.secondary) }
             }
         }
-        .frame(height: height)
+        .frame(width: width, height: height)
         .accessibilityHidden(true)
-        .task(id: session.cover) {
-            guard let path = session.cover else { image = nil; return }
-            let found = await house.picture(path)
+        .task(id: path) {
+            guard let path else { image = nil; return }
+            let found = await house.picture(path, points: max(width ?? height, height))
             if !Task.isCancelled { image = found }
         }
     }

@@ -266,6 +266,17 @@ export default function CallApp() {
     } catch { sessionStorage.removeItem('homeline.activeCall'); }
   }, [controller, devices, media.status, state.value]);
 
+  // A native app that already asked "which room?" names it before the page loads. Taken once, so ending the call
+  // returns to the list. There is no URL form of this: a link must never ring a room.
+  useEffect(() => {
+    const wanted = window.daysideCallTarget;
+    if (!wanted || state.value !== 'idle' || devices.status !== 'ready' || media.status !== 'ready') return;
+    delete window.daysideCallTarget;
+    const target = devices.items.find(device => device.id === wanted);
+    logger.info('call.app_target', { deviceId: wanted, found: Boolean(target) });
+    if (target) controller.start(target);
+  }, [controller, devices, logger, media.status, state.value]);
+
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = media.stream
       ? new MediaStream(media.stream.getVideoTracks()) : null;

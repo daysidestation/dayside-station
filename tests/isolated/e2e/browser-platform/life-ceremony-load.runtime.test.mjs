@@ -5,6 +5,7 @@ import createPlanRouter from '../../../../__app_modules/personal/life/server/api
 import { YamlLifePlanStore } from '../../../../__app_modules/personal/life/server/adapters/persistence/YamlLifePlanStore.mjs';
 import { LifePlanOperations } from '../../../../__app_modules/personal/life/server/application/LifePlanOperations.mjs';
 import { CadenceService } from '../../../../__app_modules/personal/life/server/domain/services/CadenceService.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -16,7 +17,7 @@ async function installCeremony(page, { holdRetry = false, missingPlan = false } 
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
     const username = searchParams.get('username');
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/life/users')) return route.fulfill({ json: { users: members } });
     if (pathname.endsWith('/life/user')) return route.fulfill({ json: members.find(member => member.username === username) || members[0] });
     if (pathname.includes('/plan/ceremony/')) {
@@ -89,7 +90,7 @@ for (const width of [390, 1440]) {
     await page.route('**/api/**', async route => {
       const outgoing = route.request();
       const { pathname, search } = new URL(outgoing.url());
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname.endsWith('/life/users')) return route.fulfill({ json: { users: [member] } });
       if (pathname.endsWith('/life/user')) return route.fulfill({ json: member });
       const base = '/api/v1/life/plan';
