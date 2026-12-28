@@ -53,7 +53,7 @@ On a Mac, several running copies of one browser (automated tests start hidden on
 capture service, and none gets a picture. A copy that was pushed off stays empty after the others close, until it is
 started again. Tests should use a browser with its own identity, such as the test runner's Chromium, and close it.
 
-Of [two screens in one room](../devices/screen-pairs.md) only the one in charge is offered, because the other is muted.
+A [device with two screens](../devices/screen-pairs.md) is offered once. The picture opens on its main screen.
 If the TV goes on or off while a share runs on that pair, the share ends and the window says to share again.
 
 ### Handoff contract

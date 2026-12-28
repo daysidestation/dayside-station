@@ -10,7 +10,6 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
 import { useCallSignaling } from '../call/useCallSignaling.js';
-import { inChargeNow } from './inCharge.mjs';
 
 /** A TV that was off takes a while to start. */
 export const OPEN_TIMEOUT_MS = 75_000;
@@ -64,9 +63,8 @@ export function useScreenShare() {
   const signaling = useCallSignaling({ role: 'phone', session, peer, onEvent });
   signalingRef.current = signaling;
 
-  /** From a press: Chrome opens its picker only for one. `screens` are the others it could go to. */
-  const start = useCallback(async (chosen, screens = []) => {
-    let target = chosen;
+  /** From a press: Chrome opens its picker only for one. */
+  const start = useCallback(async (target) => {
     if (run.current && !run.current.ended) return;
     const current = run.current = { ended: false };
     setState({ phase: 'choosing', target, problem: null, sound: false });
@@ -91,10 +89,6 @@ export function useScreenShare() {
     setStream(current.stream);
     setState({ phase: 'opening', target, problem: null, sound: current.stream.getAudioTracks().length > 0 });
     try {
-      // The person may have taken a while in the picker, and the TV may have gone on or off.
-      target = await inChargeNow(chosen, screens);
-      if (current.ended) return;
-      if (target !== chosen) setState(old => ({ ...old, target }));
       const attemptId = id('attempt');
       const lease = await DaysideAPI('api/v1/homeline/calls',
         { deviceId: target.id, attemptId, phonePeerId: id('phone'), kind: 'screen' }, 'POST');

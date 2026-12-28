@@ -28,6 +28,24 @@ const KEEP_NOTHING_MS = 60_000;
 const KEEP_MAX = 100;
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', Accept: '*/*' };
 
+/** Longest title a screen has room for. */
+const TITLE_MAX = 90;
+/**
+ * A site's own title, or, where the site gives a post's counts and whole caption (`33K views · 1K reactions | caption |
+ * author`), the caption's first sentence.
+ */
+export function shortTitle(title, author) {
+  if (typeof title !== 'string') return null;
+  const parts = title.split(' | ').map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1 && /^[\d.,]+[KMB]? (?:views?|reactions?)\b/i.test(parts[0])) parts.shift();
+  if (parts.length > 1 && author && parts.at(-1) === author) parts.pop();
+  const text = parts.join(' | ');
+  if (text.length <= TITLE_MAX) return text || null;
+  const sentence = /^.{12,}?[.!?](?=\s)/s.exec(text)?.[0] ?? text;
+  if (sentence.length <= TITLE_MAX) return sentence;
+  return `${sentence.slice(0, TITLE_MAX).replace(/\s+\S*$/, '')}…`;
+}
+
 const site = (url) => { try { return new URL(url).hostname; } catch { return null; } };
 const drop = (response) => { response?.body?.cancel?.().catch(() => {}); };
 
@@ -274,7 +292,7 @@ export class WebMediaLookup {
       if (!info?.url) return null;
       const hls = /m3u8/i.test(info.protocol ?? '') || mediaFormat(info.url) === 'hls_video';
       return { via: anySite ? 'yt-dlp-any' : 'yt-dlp', mediaUrl: info.url, format: hls ? 'hls_video' : info.audioOnly ? 'audio' : 'video', live: info.isLive === true,
-        title: info.title, author: info.author, durationSec: info.duration, covers: info.thumbnail ? [info.thumbnail] : [] };
+        title: shortTitle(info.title, info.author), author: info.author, durationSec: info.duration, covers: info.thumbnail ? [info.thumbnail] : [] };
     } catch { return null; } finally { clearTimeout(timer); }
   }
 

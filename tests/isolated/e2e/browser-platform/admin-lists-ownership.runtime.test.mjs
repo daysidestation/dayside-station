@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -25,7 +26,7 @@ for (const width of [390, 1280]) {
         if (calls.length === 3) return route.fulfill({ status: 503, json: { error: 'Watchlists unavailable' } });
         return route.fulfill({ json: calls.length === 1 ? lists('todays-picks') : lists('new-watchlist', 'todays-picks') });
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(path) });
     });
 
     await page.goto(root + 'menus');
@@ -82,7 +83,7 @@ test('Admin saves a raw alias during an outage and validates again when its pick
       }
       return route.fulfill({ json: { userDefined: ['family-alias'] } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto(root + 'menus/source-fixture');
@@ -156,7 +157,7 @@ test('Admin list rows share current capability reads and retire an obsolete alte
       ] } });
     }
     if (path === '/api/v1/content/sources') return route.fulfill({ json: { sources: ['files', 'canvas'] } });
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   const row = index => page.getByTestId(`item-row-0-${index}`);

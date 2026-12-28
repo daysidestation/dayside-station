@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const date = '2026-11-22';
 const today = '/health?date=' + date;
@@ -14,6 +15,7 @@ async function openToday(page) {
     { uuid: 'salmon', version: 2, name: 'Salmon', mealTime: 'evening', calories: 180, grams: 100, date },
   ] });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.goto(progress);
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   return fixture;

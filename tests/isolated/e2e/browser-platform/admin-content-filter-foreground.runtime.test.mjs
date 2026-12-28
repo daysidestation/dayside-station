@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { shellAnswer } from './adminShell.fixture.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -153,7 +153,7 @@ test('Admin Content Filter discovers a remotely queued job on foreground return 
   await page.clock.fastForward(6000);
   expect(calls).toEqual([['GET', library]]);
   await showDocument('visible');
-  await expect(page.getByText('Queued', { exact: true })).toBeVisible();
+  await expect(page.locator('.cf-card__busy-text')).toHaveText('Queued');
   expect(calls).toEqual([['GET', library], ['GET', library]]);
 
   job = { status: 'failed', step: 'make', error: 'Fixture worker refused' };

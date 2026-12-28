@@ -6,7 +6,6 @@ import useDocumentTitle from '../../../../../frontend/src/hooks/useDocumentTitle
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { deviceLabel } from '../call/deviceLabel.js';
 import { CaptureHelp } from './CaptureHelp.jsx';
-import { screensInCharge } from './inCharge.mjs';
 import { useScreenShare } from './useScreenShare.js';
 import './ScreenShare.scss';
 
@@ -19,30 +18,11 @@ function Preview({ stream }) {
   return <video ref={video} className="screen-share__preview" autoPlay muted playsInline aria-label="What you are sharing" />;
 }
 
-/** The screens to offer, null until known. Asked again when the person comes back to this window. */
-function useScreens(devices) {
-  const [screens, setScreens] = useState(null);
-  useEffect(() => {
-    if (!devices) return undefined;
-    let turn = 0;
-    const able = devices.filter(device => device.capabilities?.screen);
-    const ask = async () => {
-      const mine = ++turn;
-      const found = await screensInCharge(able);
-      if (mine === turn) setScreens(found);
-    };
-    void ask();
-    window.addEventListener('focus', ask);
-    return () => { turn = -1; window.removeEventListener('focus', ask); };
-  }, [devices]);
-  return screens;
-}
-
 export default function ScreenShare() {
   useDocumentTitle('Share your screen');
   const { data, error, refetch } = useApiResource('api/v1/device');
   const share = useScreenShare();
-  const screens = useScreens(data?.devices);
+  const screens = data?.devices?.filter(device => device.capabilities?.screen) ?? null;
   const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
   const busy = share.phase === 'choosing' || share.phase === 'opening';
   const sharing = share.phase === 'opening' || share.phase === 'live';
@@ -63,7 +43,7 @@ export default function ScreenShare() {
         {canCapture && screens?.length > 0 && <>
           <Text>Which screen?</Text>
           <div className="screen-share__screens">
-            {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
+            {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device)}>{deviceLabel(device)}</Button>)}
           </div>
           <Text size="sm" c="dimmed">{!inMacApp() && 'Chrome then asks what to share. Click a picture there, then Share. '}Protected video, such as Netflix, shows as black.</Text>
           {!inMacApp() && <CaptureHelp returned={share.returned} blocked={share.blocked} />}

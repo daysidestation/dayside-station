@@ -11,7 +11,7 @@ import { SecureHomelineIdentityIssuer } from './adapters/SecureHomelineIdentityI
  *   held records (YamlHomelineVolumeHoldStore); a hold left by the previous process is
  *   restored at boot.
  */
-export function createHomelineLease({ deviceService, wakeAndLoadService, volumeService = null, volumeHoldStore = null, logger, clock, scheduler }) {
+export function createHomelineLease({ deviceService, wakeAndLoadService, volumeService = null, volumeHoldStore = null, deviceOf, logger, clock, scheduler }) {
   // Event-driven module: a boot line tells an idle week from one it never started.
   logger?.info?.('homeline.ready', { wake: !!wakeAndLoadService, volumeHold: !!volumeService, durableHold: !!volumeHoldStore });
   const volumeHold = volumeService
@@ -20,7 +20,7 @@ export function createHomelineLease({ deviceService, wakeAndLoadService, volumeS
   // No call survives a restart (leases live in memory), so any held record on
   // disk belongs to a call that is gone: put its level back now.
   void volumeHold?.restoreLeftovers();
-  return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold,
+  return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold, deviceOf,
     identityIssuer: new SecureHomelineIdentityIssuer() });
 }
 

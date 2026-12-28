@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -10,7 +11,7 @@ async function installDashboard(page, failedMode, path = '/life/now', { scaffold
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
     const identity = searchParams.get('username');
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/life/users')) return route.fulfill({ json: { users: [user] } });
     if (pathname.endsWith('/life/user')) return route.fulfill({ json: user });
     if (pathname.endsWith('/life/plan/')) {

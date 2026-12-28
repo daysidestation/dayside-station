@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedToken as token } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -12,13 +13,13 @@ test('rapid Reader visits keep the latest local visit while earlier checkpoint w
       writes.push(route);
       return;
     }
-    const json = path.endsWith('/supervision/bootstrap') ? { enabled: false }
+    const json = isShellRead(path) ? shellAnswer(path)
       : path.endsWith('/workspace') ? { preferencesStored: true }
       : path.endsWith('/reader/feeds') ? []
         : path.endsWith('/reader/stream') ? { items: [], exhausted: true } : {};
     return route.fulfill({ json });
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect.poll(() => writes.length).toBe(1);
   await page.getByRole('link', { name: 'Headlines', exact: true }).click();
   await page.getByRole('link', { name: 'Reader', exact: true }).click();
@@ -47,7 +48,7 @@ test('accepting an invite in another tab replaces the open Reader workspace and 
     const path = new URL(request.url()).pathname;
     const owner = request.headers().authorization === 'Bearer ' + token('bob') ? 'bob' : 'amy';
     let json = {};
-    if (path.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(path)) json = shellAnswer(path);
     if (path.endsWith('/workspace')) {
       workspaces.push(owner);
       json = { preferencesStored: true };
@@ -66,7 +67,7 @@ test('accepting an invite in another tab replaces the open Reader workspace and 
     return route.fulfill({ json });
   });
   await page.addInitScript(amy => { if (!localStorage.getItem('ds_token')) localStorage.setItem('ds_token', amy); }, token('amy'));
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await expect.poll(() => Boolean(amyWrite)).toBe(true);
   const invite = await context.newPage();

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 const date = '2026-11-22';
 test.use({ locale: 'en-US', serviceWorkers: 'block', viewport: { width: 390, height: 850 }, timezoneId: 'UTC' });
@@ -15,6 +16,7 @@ async function openHealthDay(page, baseURL) {
     items: [{ uuid: 'rice', name: 'Rice', mealTime: 'evening', calories: 120, grams: 100, date }],
   });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.goto('/health?date=' + date);
   return fixture;
 }

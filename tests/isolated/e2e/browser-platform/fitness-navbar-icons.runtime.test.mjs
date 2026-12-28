@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test('Fitness renders configured icon names and SVG filenames through the shared asset route', async ({ page }) => {
   const navItems = [
@@ -11,8 +12,8 @@ test('Fitness renders configured icon names and SVG filenames through the shared
 
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === '/api/v1/supervision/bootstrap') {
-      return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) {
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     if (pathname === '/api/v1/fitness') {
       return route.fulfill({ json: { fitness: { content: { nav_items: navItems } } } });

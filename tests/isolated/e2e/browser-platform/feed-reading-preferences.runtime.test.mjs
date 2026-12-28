@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -12,7 +13,7 @@ test('Feed retains a reading preference chosen during workspace startup', async 
   await page.route('**/api/**', route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/feed/workspace') {
       if (++reads === 1) {
         startup = route;
@@ -57,9 +58,7 @@ test('Feed retains a reading preference chosen during workspace startup', async 
 test('Feed keeps the end of Reading appearance reachable in a short landscape viewport', async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 360 });
   await page.routeWebSocket('**/*', () => {});
-  await page.route('**/api/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/supervision/bootstrap')
-    ? { enabled: false }
-    : {} }));
+  await page.route('**/api/**', route => route.fulfill({ json: shellAnswer(new URL(route.request().url()).pathname) }));
   await page.goto('/feed/search');
 
   await page.getByLabel('Reading appearance').click();
@@ -89,7 +88,7 @@ test('Feed resets two source preferences independently when the first save fails
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', async route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/feed/workspace')) return route.fulfill({ json: { preferencesStored: true, sourcePreferences: sources } });
     if (pathname.includes('/workspace/sources/')) {
       const key = pathname.split('/').at(-1);

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const pack = name => JSON.parse(readFileSync(new URL('../../../../__capabilities/starter-library/packs/fitness-foundations/workout/' + name, import.meta.url)));
 const { cues } = pack('easy-ride-cues.json');
@@ -15,7 +16,7 @@ test('the installed ride starts from Fitness with its own instructions and saves
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (request.method() !== 'GET' && pathname.includes('/fitness/')) writes.push(pathname);
-    if (pathname === '/api/v1/supervision/bootstrap') return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/fitness') return route.fulfill({ json: { fitness: { content: { nav_items: [] } } } });
     if (pathname === '/api/v1/fitness/workouts') return route.fulfill({ json: { workouts: [{ id, title, starter: true }] } });
     if (pathname === `/api/v1/fitness/workouts/${id}/run`) {

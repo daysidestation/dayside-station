@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -43,7 +44,7 @@ for (const { name, trigger, choice, path, parameters, before, after } of options
       if (pathname.endsWith('/device/config')) {
         return route.fulfill({ json: { devices: { den: { name: 'Den TV', fleet: true } } } });
       }
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (request.method() === 'POST' && pathname.startsWith(sessionPath)) {
         const { commandId, origin, ...value } = request.postDataJSON();
         commands.push({ command: pathname.slice(sessionPath.length), parameters: value });

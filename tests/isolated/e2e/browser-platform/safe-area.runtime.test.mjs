@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const shellViewport = 'width=device-width, initial-scale=1.0';
 const browserViewport = shellViewport + ', viewport-fit=cover';

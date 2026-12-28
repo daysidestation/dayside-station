@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -34,7 +35,7 @@ for (const [label, localId] of [['a simple Canvas ID', 'map'], ['an encoded nest
           sections: [{ title: 'Tonight', items: [{ uid: 'display', label: 'Wall art', action: 'Display', input }] }],
         } });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     try {

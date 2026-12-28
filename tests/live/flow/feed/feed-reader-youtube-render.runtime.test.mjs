@@ -34,7 +34,7 @@ test.describe('Feed Reader – YouTube rendering path', () => {
       }
     });
 
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     // Find the Upward Thought row by title text

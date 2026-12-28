@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const index = '/admin/content/lists/menus';
 const folder = index + '/family-picks';
@@ -12,7 +13,7 @@ for (const { width, hasTouch } of [{ width: 390, hasTouch: true }, { width: 1440
       await page.route('**/api/**', route => {
         const path = new URL(route.request().url()).pathname;
         if (!path.startsWith('/api/')) return route.fallback();
-        if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+        if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
         if (path === '/api/v1' + index) {
           return route.fulfill({ json: { lists: [{ name: 'family-picks', active: true }] } });
         }

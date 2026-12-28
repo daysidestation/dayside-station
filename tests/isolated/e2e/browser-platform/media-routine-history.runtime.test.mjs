@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -16,7 +17,7 @@ async function installFixture(page, read) {
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) return route.fulfill({ json: { devices: { lounge: { name: 'Fixture lounge', fleet: true } } } });
     const section = pathname.endsWith('/routines/history') ? 'history' : pathname.endsWith('/routines/flags') ? 'flags' : null;
     if (section) {

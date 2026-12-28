@@ -74,6 +74,10 @@ async function feed() {
   const state = new FeedStateService({ store, historyStore, clock: { now: () => now }, createId, scheduler: { after: () => () => {} }, logger });
   const gateway = { getCategories: vi.fn(async () => [{ id: 'user/-/label/Sample' }]), getFeeds: vi.fn(async () => [{ id: 'feed/1', title: 'Sample', url: 'https://news.example/rss' }]),
     getItems: vi.fn(async () => ({ items: [{ ...story('reader:1'), feedId: 'feed/1', categories: [] }], continuation: null })), markRead: vi.fn(async () => {}), markUnread: vi.fn(async () => {}) };
+  const feedDailyReader = {
+    getDaily: vi.fn(async () => ({ items: [], total: 0, nextCursor: null, daily: { date: '2026-01-01', limit: 12, leadId: null } })),
+    remaining: vi.fn(() => 0),
+  };
   const reader = new FeedReaderService({ readerGateway: gateway, sourceAdapters: [{ sourceType: 'reader', supportsMarkRead: true, markRead: gateway.markRead }], logger });
   const web = { resolveIcon: vi.fn(async url => url.includes('none') ? null : { contentType: 'image/png', data: Buffer.from('icon') }), resolveIconPath: () => null,
     proxyImage: vi.fn(async () => ({ contentType: 'image/jpeg', data: Buffer.from('picture') })),
@@ -86,9 +90,9 @@ async function feed() {
   const headlines = {}, harvest = vi.fn(async source => ({ source: source.id, label: source.label, lastHarvest: iso, items: [{ ...story('headline:1'), timestamp: iso }] }));
   const headlineService = new HeadlineService({ logger, harvester: { harvest }, headlineStore: { loadSource: async (id, user) => headlines[user]?.[id] ?? null, saveSource: async (id, value, user) => { (headlines[user] ??= {})[id] = value; }, loadAllSources: async user => headlines[user] ?? {}, pruneOlderThan: async () => {} },
     configRepository: { getScrollConfig: () => ({}), getHeadlineConfig: user => user === 'member' ? { headline_pages: [{ id: 'sample', label: 'Sample', grid: { rows: [1], cols: [1] }, sources: [{ id: 'sample', label: 'Sample', url: 'https://news.example/rss', row: 0, col: 0 }] }] } : {} } });
-  const spied = [store.update, historyStore.record, historyStore.getBackfillStatus, historyStore.setSaved, harvest, ...[gateway, web, assembly].flatMap(port => Object.values(port).filter(one => one.mock))];
+  const spied = [feedDailyReader.getDaily, feedDailyReader.remaining, store.update, historyStore.record, historyStore.getBackfillStatus, historyStore.setSaved, harvest, ...[gateway, web, assembly].flatMap(port => Object.values(port).filter(one => one.mock))];
   const fixture = await personalFixture(app => {
-    app.use(root, createFeedRouter({ feedReaderService: reader, headlineService, feedAssemblyService: assembly, feedContentService: content, feedStateService: state, feedPrincipalResolver: new FeedPrincipalResolver(),
+    app.use(root, createFeedRouter({ feedDailyReader, feedReaderService: reader, headlineService, feedAssemblyService: assembly, feedContentService: content, feedStateService: state, feedPrincipalResolver: new FeedPrincipalResolver(),
       feedReaderTimelineService: new FeedReaderTimelineService({ reader, content, state }), feedScrollSessionService: new FeedScrollSessionService({ assembly, state, createId, clock: () => now }), logger }));
     app.use(errorHandlerMiddleware());
   });
@@ -182,6 +186,8 @@ it('opens and changes a feed only for its own person holding the matching grant'
     { op: `POST ${root}/scroll/dismiss`, body: { itemIds: ['reader:1'] } },
     { op: `DELETE ${root}/annotations/:annotationId`, url: root + '/annotations/note-1' },
   ], reached);
+  const daily = await answer(fixture, { op: `GET ${root}/search`, url: root + '/search?daily=1&mode=reader&state=unread' });
+  expect(daily.body.daily).toEqual({ date: '2026-01-01', limit: 12, leadId: null });
   expect(Object.keys(fixture.data)).toEqual(['member']);
 
   // Export needs both grants, whichever one is missing.

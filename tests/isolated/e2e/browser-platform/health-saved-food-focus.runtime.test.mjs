@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -14,6 +15,7 @@ for (const replaceQuery of [false, true]) {
     await page.routeWebSocket('**/*', () => {});
     const fixture = await installHealthFixtures(page);
     await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+    await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
     await page.route('**/api/v1/health/nutrition/catalog/suggest?*', async route => {
       const request = route.request();
       const params = new URL(request.url()).searchParams;
@@ -79,6 +81,7 @@ test('Health keeps keyboard focus in saved foods while editing, going back, and 
     foods: [{ id: 'oats', name: 'Rolled oats', grams: 80, calories: 300 }],
   });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   const writes = [];
   await page.route('**/api/v1/health/nutrition/catalog/oats', route => {
     if (route.request().method() !== 'PUT') return route.fallback();
@@ -132,6 +135,7 @@ test('Health removes a saved food only after confirmation', async ({ page }) => 
     foods: [{ id: 'oats', name: 'Rolled oats', grams: 80, calories: 300 }],
   });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   const writes = [];
   await page.route('**/api/v1/health/nutrition/catalog/oats', route => {
     const request = route.request();

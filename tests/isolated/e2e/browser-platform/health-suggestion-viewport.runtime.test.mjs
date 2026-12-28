@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -14,6 +15,7 @@ test('Health keeps suggestions and saved-food actions inside a shrunken visual v
   }));
   const fixture = await installHealthFixtures(page, { foods });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.route('**/api/v1/system/boot-error', route => route.fulfill({ json: {} }));
   await page.goto('/health');
 
@@ -73,6 +75,7 @@ test('Health aborts an abandoned food suggestion read and starts fresh on return
   await page.routeWebSocket('**/*', () => {});
   await installHealthFixtures(page);
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   const queries = [];
   const first = Promise.withResolvers();
   const respond = Promise.withResolvers();

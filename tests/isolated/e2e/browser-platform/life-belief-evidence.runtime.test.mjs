@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 }, timezoneId: 'America/Los_Angeles' });
 
@@ -29,7 +30,7 @@ async function loadBeliefs(page, baseURL, write, read = (route, beliefs) => rout
         beliefs.find(belief => belief.id === id).evidence_history.push(body);
       });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.clock.setFixedTime(new Date('2026-11-20T04:00:00Z'));
   await page.goto('/life/plan/beliefs');

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -9,13 +10,13 @@ test.beforeEach(async ({ page }) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/reader/feeds')) return route.fulfill({ json: [{ id: 'fixture', title: 'Fixture Feed' }] });
     if (path.endsWith('/reader/stream')) return route.fulfill({ json: { items: [], continuation: null } });
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     return route.fulfill({ json: {} });
   });
 });
 
 test('Reader unlocks the inbox when its open subscriptions drawer becomes a rail', async ({ page }) => {
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const opener = page.getByRole('button', { name: 'Open subscriptions' });
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -51,7 +52,7 @@ test('Reader unlocks the inbox when its open subscriptions drawer becomes a rail
 });
 
 test('Reader excludes the closed compact subscriptions rail from keyboard navigation', async ({ page }) => {
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const sidebar = page.locator('#reader-subscriptions');
   const opener = page.getByRole('button', { name: 'Open subscriptions' });
   await opener.focus();
@@ -61,7 +62,7 @@ test('Reader excludes the closed compact subscriptions rail from keyboard naviga
 });
 
 test('Reader transfers focus only when narrowing hides the focused subscriptions rail', async ({ page }) => {
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const rail = page.getByRole('complementary', { name: 'Subscriptions' });
   const opener = page.getByRole('button', { name: 'Open subscriptions' });
   const inboxControl = page.getByRole('group', { name: 'Article state' }).getByRole('button', { name: 'all', exact: true });
@@ -99,7 +100,7 @@ for (const compact of [true, false]) {
 
     try {
       if (!compact) await page.setViewportSize({ width: 1440, height: 850 });
-      await page.goto(compact ? '/feed/reader' : '/feed/reader?feeds=fixture');
+      await page.goto(compact ? '/feed/reader?view=all' : '/feed/reader?feeds=fixture');
       const opener = page.getByRole('button', { name: 'Open subscriptions' });
       if (compact) await opener.press('Enter');
       const sidebar = page.getByRole(compact ? 'dialog' : 'complementary', { name: 'Subscriptions' });

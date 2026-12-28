@@ -211,12 +211,12 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   background: var(--feed-canvas);
 }
 
-.reader-view .reader-hamburger { display: none; }
+.reader-view .reader-hamburger, .reader-subscriptions-label { display: none; }
 
 .reader-view-tabs {
   display: flex;
   flex: 0 1 auto;
-  gap: 0.35rem;
+  gap: 8px;
   min-width: 0;
 
   // Plain words; only the view you are in is a chip. The chip is drawn at control
@@ -287,7 +287,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 8px;
   min-height: var(--feed-control);
   // The action's own padding brings its text to the rows' right edge.
   padding: 0 0.25rem 0 1rem;
@@ -307,7 +307,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   align-items: center;
   align-self: stretch;
   gap: 0.45rem;
-  flex: 1;
+  flex: 0 1 auto;
   border: 0;
   background: transparent;
   color: var(--feed-text-2);
@@ -334,7 +334,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 }
 
 // ---- Article rows ----
-// Unread = accent dot + bright title. Read = dimmed. No background tints.
+// Keep read titles distinct from their leads without the unread dot or bold weight.
 // Four shared edges on a wide screen: dot, source, headline, time.
 
 // Rows are separated by their own height, not by rules: the day bands are the only lines.
@@ -347,12 +347,10 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     font-weight: 600;
   }
   &.unread .article-row-header::before { background: var(--feed-accent); }
-  &.read .article-title {
-    color: var(--feed-text-3);
-    font-weight: 400;
+  &.read:not(.expanded) .article-title {
+    color: color-mix(in srgb, var(--feed-text-1) 65%, var(--feed-text-2));
+    font-weight: 500;
   }
-  &.read .article-preview { opacity: 0.7; }
-
 }
 
 // Open: the row becomes the top of the reading surface. Source and time on one
@@ -380,13 +378,13 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   .article-favicon,
   .article-favicon-slot { grid-column: 1; margin-top: 0; }
 
-  .article-feed-name { grid-column: 2; grid-row: 1; color: inherit; opacity: 0.7; font-size: 0.8rem; }
-  .article-feed-sep { display: none; }
-  .article-time { grid-column: 3; grid-row: 1; margin-left: 0; color: inherit; opacity: 0.7; }
+  .article-feed-name { grid-column: 2; grid-row: 1; color: inherit; opacity: 0.86; font-size: 0.8rem; }
+  .article-time { grid-column: 3; grid-row: 1; margin-left: 0; color: inherit; opacity: 0.86; }
 
   .article-headline { grid-column: 1 / -1; grid-row: 2; display: block; }
 
   .article-title {
+    overflow-wrap: anywhere;
     white-space: normal;
     color: inherit;
     font-size: 1.35em;
@@ -462,9 +460,6 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   .article-time { grid-column: 4; }
 }
 
-// The separator belongs to the phone layout, where source and time share a line.
-.article-feed-sep { display: none; }
-
 .article-headline {
   grid-column: 4;
   grid-row: 1;
@@ -514,22 +509,22 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   text-align: right;
 }
 
-.article-byline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.75rem;
+.article-lead-marker {
+  color: var(--feed-accent-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+  flex: none;
 }
 
-// The shared inline button in the reading theme's ink: the article is the main thing on the
-// reading surface, so its actions are words at the meta line's size.
+.article-row.expanded :is(.article-lead-marker, .article-new-marker) { display: none; }
+
 .article-state-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.5rem;
-  margin-right: -0.35rem; // the last word sits on the text edge
+  gap: 8px;
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--feed-neutral) 30%, transparent);
   font-size: 0.8rem;
 
   button[aria-pressed="true"] { color: var(--feed-reading-link); font-weight: 600; }
@@ -549,46 +544,29 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   word-break: break-word;
 
   img, video, iframe { max-width: 100%; height: auto; }
-  pre, table { max-width: 100%; overflow-x: auto; }
+  pre, table { display: block; max-width: 100%; overflow-x: auto; }
 }
 
 .article-meta {
   font-size: 0.8rem;
-  opacity: 0.7;
+  opacity: 0.86;
+}
+
+// Leave the strongest ink for the title. Keep long passages comfortable at night.
+.feed-app[data-reading-theme="dark"] .article-row .article-expanded .article-content {
+  color: color-mix(in srgb, var(--feed-reading-ink) 82%, var(--feed-reading-surface));
 }
 
 .article-content {
-  font-size: 0.92em;
   line-height: inherit;
   color: inherit;
-  max-width: 100%;
-  max-height: 400px;
-  overflow: hidden;
-  overflow-x: hidden;
-  position: relative;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
 
   p { margin: 0.75rem 0; }
 
-  &.full {
-    max-height: none;
-    overflow: visible;
-  }
-
-  &.capped::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 60px;
-    background: linear-gradient(transparent, var(--feed-reading-surface));
-    pointer-events: none;
-  }
-
   img {
     max-width: 100%;
-    max-height: 300px;
     object-fit: contain;
     border-radius: var(--feed-radius-sm);
   }
@@ -641,7 +619,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 }
 
 .reader-end {
-  padding: 1.5rem;
+  padding: 0.75rem 1rem;
   text-align: center;
   color: var(--feed-text-3);
   font-size: 0.78rem;
@@ -658,7 +636,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     border-inline: none;
   }
 
-  .reader-toolbar { gap: 0.25rem; padding: 0 0.5rem; }
+  .reader-toolbar { gap: 8px; padding: 0 4px; }
 
   // Opens the feed list. A count on it says how many feeds the inbox is narrowed to.
   .reader-view .reader-hamburger {
@@ -684,27 +662,41 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 
   .reader-view-tabs {
     flex: 1 1 auto;
-    gap: 0.25rem;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    &::-webkit-scrollbar { display: none; }
+    gap: 8px;
+    justify-content: space-between;
+    button { padding-inline: 2px; min-width: 44px; min-height: 44px; }
+    button.active { padding-inline: 8px; }
+  }
 
-    gap: 0;
+  .reader-view .ds-touch:is(.reader-hamburger, .reader-refresh) {
+    padding-inline: 0;
+    min-width: 44px;
+    min-height: 44px;
+  }
 
-    button { padding-inline: 0.55rem; }
+  // Keep all five tabs in view even on very narrow phones.
+  @media (max-width: 419px) {
+    .reader-view:not(.reader-view--without-subscriptions) {
+      --reader-toolbar-h: 105px;
+      .reader-toolbar { flex-wrap: wrap; padding: 4px 8px; }
+      .reader-view-tabs { order: -1; flex-basis: 100%; }
+      .reader-subscriptions-label, .reader-refresh-label { display: inline; font-size: 0.8rem; }
+      .reader-filter-count { position: static; }
+      .reader-hamburger, .reader-refresh { gap: 0.5rem; margin-inline: 0.5rem; }
+    }
+  }
+
+  @media (max-width: 369px) {
+    .reader-view--without-subscriptions:has(.reader-refresh) {
+      --reader-toolbar-h: 105px;
+      .reader-toolbar { flex-wrap: wrap; padding: 4px 8px; }
+      .reader-view-tabs { flex-basis: 100%; }
+      .reader-refresh-label { display: inline; font-size: 0.8rem; }
+    }
   }
 
   .reader-refresh-glyph { display: block; }
-  .reader-refresh-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  .reader-refresh-label { display: none; }
 
   .reader-drawer-backdrop {
     display: block;
@@ -759,9 +751,9 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   .reader-feed-item { padding-left: var(--ds-control-touch-target); }
   .reader-feed-item { min-height: var(--ds-control-touch-target); font-size: 0.875rem; }
 
-  // Two lines: the headline (up to two lines of it), then source and time.
+  // The title and lead have separate lines above the source and time.
   .article-row-header {
-    grid-template-columns: 6px 16px minmax(0, auto) minmax(0, 1fr);
+    grid-template-columns: 6px 16px minmax(0, 1fr) auto;
     align-items: start;
     row-gap: 0.2rem;
     column-gap: 0.5rem;
@@ -791,10 +783,9 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 
   .article-title { white-space: normal; }
   .article-new-marker { display: inline-block; margin-top: 0.2rem; }
-  .article-preview { display: none; }
+  .article-preview { display: block; font-size: 0.875rem; margin-top: 0.125rem; }
 
-  .article-feed-name { grid-row: 2; }
-  .article-feed-sep { display: inline; }
+  .article-feed-name { grid-row: 2; font-size: 0.8125rem; }
 
   .article-time {
     grid-column: 4;
@@ -804,16 +795,8 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     text-align: left;
   }
 
-  // Text first on a phone: who and when, the article, then what to do with it.
-  .article-byline { display: contents; }
   .article-meta { margin-bottom: 0.5rem; }
-  .article-state-actions {
-    order: 1;
-    margin: 0.75rem 0 0 -0.35rem;
-    padding-top: 0.25rem;
-    border-top: 1px solid color-mix(in srgb, var(--feed-neutral) 30%, transparent);
-  }
-  .article-expanded > .feed-annotations { order: 2; }
+  .article-row.expanded .article-time { white-space: normal; max-width: 46vw; text-align: right; }
 
   .reader-virtual-list--one-feed .article-row:not(.expanded) {
     .article-row-header { grid-template-columns: 6px 16px minmax(0, 1fr); }
@@ -838,4 +821,53 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
       max-width: calc(100vw - 2rem);
     }
   }
+}
+
+.reader-subscription {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  .reader-feed-item { min-width: 0; padding-right: 0.25rem; }
+}
+
+.reader-star {
+  @include feed-quiet;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  &[aria-pressed="true"] { color: var(--feed-accent-strong); }
+}
+
+.reader-source {
+  font-size: 0.875rem;
+  color: var(--feed-text-2);
+  overflow-wrap: anywhere;
+  padding: 0.5rem 1rem;
+}
+
+.reader-all-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--feed-accent-strong);
+}
+
+@media (min-width: 768px) {
+  .article-row:not(.expanded) .article-headline:has(.article-preview) .article-title { max-width: 60%; }
+  .article-preview { font-size: 0.875rem; }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .reader-view {
+    :is(.reader-star, .reader-category-arrow, .reader-category-label, .reader-view-all, .reader-feed-item,
+        .reader-group-label, .reader-mark-group-read, .article-row-header, .article-state-actions button,
+        .article-source-link, .reader-view-tabs button) { min-height: 44px; min-width: 44px; }
+    .reader-category-header { gap: 8px; }
+  }
+
+  .reader-star { width: 44px; }
+  .reader-day-header { padding-block: 4px; }
+  .reader-subscription, .reader-category-header, .reader-view-all { margin-block: 8px; }
 }

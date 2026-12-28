@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const index = '/admin/content/lists/menus';
 const folder = index + '/family-picks';
@@ -56,7 +57,7 @@ async function mountSettings(page, kind, { beforeWrite, beforeRead, beforeOpen, 
     if (pathname === '/api/v1' + index + '/other-list') {
       return route.fulfill({ json: { name: 'other-list', title: 'Other list', sections: [] } });
     }
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     return route.fulfill({ json: {} });
   });
   await page.goto(fromIndex ? index : folder);

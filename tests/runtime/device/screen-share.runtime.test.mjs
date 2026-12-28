@@ -24,8 +24,8 @@ test.beforeAll(async () => {
       import ScreenShare from '../__app_modules/household/homeline/browser/screen-share.mjs'
       import ScreenView from '../__app_modules/household/homeline/browser/screen-view.mjs'
       const root = createRoot(document.getElementById('app'))
-      const tv = location.pathname === '/tv'
-      if (tv) window.__DAYSIDE_DEVICE_ID = 'den-tv' // as a rendered screen names itself
+      const tv = location.pathname.startsWith('/den-')
+      if (tv) window.__DAYSIDE_DEVICE_ID = location.pathname.slice(1) // as a rendered screen names itself
       root.render(tv ? <ScreenView device="den-tv" clear={() => { root.render(<p>Home page</p>) }} /> : <ScreenShare />)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
@@ -43,9 +43,8 @@ test.beforeAll(async () => {
   app.get('/icon.svg', (_req, res) => res.type('svg').send(readFileSync('frontend/public/icon.svg')))
   app.get('/api/v1/device', (_req, res) => res.json({ ok: true, devices: [
     { id: 'den-tv', name: 'Den TV', capabilities: { screen: true } },
-    { id: 'den-monitor', name: 'Den Monitor', capabilities: { screen: true } },
     { id: 'hall-speaker', name: 'Hall Speaker', capabilities: { screen: false } }] }))
-  // The TV and the monitor share the den.
+  // The den has two screens, a TV and a monitor: one device, two pages.
   app.get('/api/v1/device/:id/pair', (req, res) => res.json({ paired: true, lead: req.params.id === inCharge,
     other: req.params.id === 'den-tv' ? 'den-monitor' : 'den-tv', companion: null }))
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
@@ -98,10 +97,11 @@ test.beforeEach(async () => {
       expect(query).toEqual({ display: 'app:screen-view/den-tv' })
       const tv = await context.newPage()
       await tv.setViewportSize({ width: 1280, height: 720 })
-      await tv.goto(origin + '/tv')
+      await tv.goto(origin + '/' + inCharge)
       opened.push(tv)
       return { ok: true }
     } },
+    deviceOf: id => (id === 'den-monitor' ? 'den-tv' : id),
     logger: { info() {}, warn() {} },
     clock: { now: () => Date.now() },
     scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: async () => {} },
@@ -116,7 +116,6 @@ async function share() {
   const page = await context.newPage()
   await page.goto(origin + '/share/screen')
   await expect(page.getByRole('button', { name: 'Hall Speaker' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Den Monitor' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Den TV' }).click()
   return page
 }
@@ -208,24 +207,16 @@ const handOver = to => {
   }
 }
 
-test('a TV switched off mid-share ends it, says why, and the other screen is offered', async () => {
+test('a TV switched off mid-share ends it and says why; sharing again opens on the monitor', async () => {
   const page = await share()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
   handOver('den-monitor')
   await expect(opened[0].getByText('Home page')).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('the other screen in the room took over')
   await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByRole('button', { name: 'Den Monitor' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Den TV' })).toHaveCount(0)
-})
-
-test('a TV switched on while the person was choosing gets the share', async () => {
-  inCharge = 'den-monitor'
-  const page = await context.newPage()
-  await page.goto(origin + '/share/screen')
-  await expect(page.getByRole('button', { name: 'Den Monitor' })).toBeVisible()
-  inCharge = 'den-tv'
-  await page.getByRole('button', { name: 'Den Monitor' }).click()
+  // The device stays on offer with its TV off.
+  await page.getByRole('button', { name: 'Den TV' }).click()
   await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  expect(new URL(opened[1].url()).pathname).toBe('/den-monitor')
+  await expect.poll(async () => (await picture(opened[1]))?.w, { timeout: 15000 }).toBeGreaterThan(0)
 })

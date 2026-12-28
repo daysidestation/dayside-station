@@ -28,6 +28,30 @@ describe('JsonlFeedHistoryStore', () => {
 
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  test('keeps aged stories in Archived and out of Unread and summary counts', () => {
+    const store = new JsonlFeedHistoryStore({ dataService });
+    const nowMs = Date.now();
+    const prefs = { 'reader:feed/1': 'more' };
+    store.record('alice', ['feed/1', 'feed/2'].map(feedId => ({
+      id: feedId, feedId, stateKey: feedId, title: 'Story', origins: ['reader'],
+      publishedAt: new Date(nowMs - 5 * 86400000).toISOString(),
+    })));
+    const search = state => store.search('alice', { mode: 'reader', state, nowMs, sourcePreferences: prefs });
+    expect(search('unread').items.map(item => item.id)).toEqual(['feed/1']);
+    expect(search('archived').items.map(item => item.id)).toEqual(['feed/2']);
+    expect(store.summarize('alice', new Map(), nowMs, prefs)).toMatchObject({ readerUnread: 1, unread: 1, archived: 1 });
+  });
+
+  test('keeps a previous lead when a sparse refresh updates the story', () => {
+    const store = new JsonlFeedHistoryStore({ dataService });
+    const story = { id: 'article', stateKey: 'story', title: 'New story', origins: ['reader'] };
+    store.record('alice', [{ ...story, preview: 'Lead', summary: 'Lead' }]);
+    store.record('alice', [{ ...story, preview: '', summary: ' ', title: 'Update' }]);
+    expect(store.findByStateKey('alice', story.stateKey)).toEqual(store.findById('alice', story.id));
+    expect(store.findByStateKey('bob', story.stateKey)).toBeNull();
+    expect(store.findById('alice', story.id)).toMatchObject({ title: 'Update', preview: 'Lead', summary: 'Lead' });
+  });
+
   test('indexes, filters, and paginates normalized history', () => {
     const store = new JsonlFeedHistoryStore({ dataService, logger: { warn() {} } });
     store.record('alice', Array.from({ length: 40 }, (_, index) => ({

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -50,7 +51,7 @@ async function installReview(page, { approved = false, withRow = false, write, r
         signOff: { ready: true, missing: [], parent: parent ? { by: 'Fixture reviewer' } : null },
       } }).catch(() => {});
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   return calls;
 }

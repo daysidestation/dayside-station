@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { feedToken as token } from './feed-session.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -15,7 +16,7 @@ async function installPortableDataFixture(page, context) {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const owner = request.headers().authorization === 'Bearer ' + token('bob') ? 'bob' : 'amy';
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/auth/invite/bob')) return route.fulfill({ json: { username: 'bob' } });
     if (path.endsWith('/invite/bob/accept')) return route.fulfill({ json: { token: token('bob') } });
     if (path.endsWith('/workspace')) {
@@ -64,7 +65,7 @@ test('Feed retires an old account export and still downloads the current account
   const failed = [];
   page.on('download', download => downloads.push(download));
   page.on('requestfailed', request => failed.push(request));
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await fixture.openSettings();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -103,7 +104,7 @@ test('Feed discards a file parsed after account replacement without sending it a
       });
     };
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await fixture.openSettings();
   const input = page.locator('.feed-data-controls input[type="file"]');
