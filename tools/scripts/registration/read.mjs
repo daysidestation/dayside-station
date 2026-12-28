@@ -1,4 +1,4 @@
-import { parseSync } from '@babel/core';
+import { parse } from '@babel/parser';
 import { lstatSync, readdirSync, realpathSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
@@ -26,7 +26,7 @@ const manifest = {owner: str, experiences: [experience], features: [feature]};
 export function parseManifest(source, path) {
   let program;
   try {
-    program = parseSync(source, {babelrc: false, configFile: false, sourceType: 'module'}).program;
+    program = parse(source, {sourceType: 'module'}).program;
   } catch (error) {
     throw new SyntaxError(path + ':' + error.loc?.line + ':' + ((error.loc?.column ?? 0) + 1) + ' ' + error.message);
   }

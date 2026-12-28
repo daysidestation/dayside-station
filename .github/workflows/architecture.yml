@@ -66,6 +66,11 @@ jobs:
       - name: Verify existing architecture rules
         run: node node_modules/vitest/vitest.mjs run --config tests/unit/tooling/vitest.audit.config.mjs
 
+      - name: Check registration against locked browser exports and router
+        run: |
+          npm ci --prefix frontend --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+          npm run registration:check
+
   api-contracts:
     if: vars.DAYSIDE_IAM_CONTRACTS == '1'
     runs-on: ubuntu-latest
@@ -90,6 +95,8 @@ jobs:
           npm ci --legacy-peer-deps --no-audit --no-fund
           npm ci --prefix __backend --legacy-peer-deps --no-audit --no-fund
           npm ci --prefix frontend --legacy-peer-deps --no-audit --no-fund
+      - name: Check registration before the build regenerates it
+        run: npm run registration:check
       - name: Build frontend for installed capture
         env:
           NODE_OPTIONS: --max-old-space-size=4096
