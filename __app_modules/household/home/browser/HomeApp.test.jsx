@@ -172,6 +172,7 @@ describe('HomeApp — Today', () => {
     routeApi();
     render(<HomeApp />);
     await lanesShown();
+    expect(document.querySelector('.ds-chrome[data-navigation="tabs"][data-width="standard"]')).toBeTruthy();
     expect(tabLabels()).toEqual(['Today', 'Mosaic', 'Rooms', 'Cameras']);
   });
 

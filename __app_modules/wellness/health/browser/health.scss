@@ -613,7 +613,8 @@
     .ds-chrome__notices, .ds-chrome__footer { padding-inline: var(--health-gutter); }
     .ds-chrome__header { display: contents; }
     .ds-chrome__title { grid-area: title; display: flex; align-items: center; padding-left: var(--ds-header-container-inset); }
-    .ds-chrome__actions { grid-area: actions; align-items: center; justify-content: flex-end; padding-right: var(--ds-header-container-inset); }
+    // Fill the grid track so the header surface and seam reach the tabs.
+    .ds-chrome__actions { grid-area: actions; margin-inline-start: 0; align-items: center; justify-content: flex-end; padding-right: var(--ds-header-container-inset); }
     .ds-chrome__nav { padding: 0.35rem; border-top: 0; }
     .ds-chrome__title, .ds-chrome__actions, .ds-chrome__nav {
       min-height: 56px;

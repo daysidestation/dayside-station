@@ -6,11 +6,9 @@
   min-height: 100vh;
 }
 
-// A report reads in one column; the eye should not have to travel 1200px.
+// AppChrome sets the report width. Today limits its introductory text separately.
 .home-app__page {
   padding: 0.25rem 0 2.5rem;
-  max-width: 56rem;
-  margin: 0 auto;
 }
 
 .home-app__cameras {
