@@ -76,3 +76,21 @@ it('cancels a pending switch when the roster becomes unavailable', async () => {
   rerender(fixture());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
+
+it.each([true, false])('drops the previous owner’s switch state when dirty is %s', async dirty => {
+  const requestSwitch = vi.fn().mockResolvedValue(false);
+  const members = ['Bob', 'Sam', 'Ann'].map(name => ({ id: name, name }));
+  const fixture = currentId => <MantineProvider>
+    <AppChrome title="Life" account={{ currentId, members, requestSwitch, dirty }} />
+  </MantineProvider>;
+  const { rerender } = render(fixture('Bob'));
+  fireEvent.click(screen.getByRole('button', { name: 'Switch household member' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sam' }));
+  if (dirty) await screen.findByRole('dialog');
+  else await waitFor(() => expect(requestSwitch).toHaveBeenCalledWith('Sam'));
+  rerender(fixture('Ann'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Switch household member' }));
+  await screen.findByRole('menuitem', { name: 'Bob' });
+  expect(screen.queryByRole('menuitem', { name: 'Retry switch' })).toBeNull();
+});

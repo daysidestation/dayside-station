@@ -12,10 +12,10 @@ function activate(commands, id, close) {
   entry.run();
 }
 
-export function ChromeAppSwitcher({ commands, children }) {
+export function ChromeAppSwitcher({ app, commands, children }) {
   const apps = commands.filter(command => command.enabled && command.kind === 'app');
   if (!apps.length) return children;
-  return <ActionMenu trigger={<UnstyledButton className="ds-touch-target" aria-label="Switch app">{children}</UnstyledButton>}>
+  return <ActionMenu trigger={<UnstyledButton className="ds-touch-target" aria-label="Switch app" title={app}>{children}</UnstyledButton>}>
     {apps.map(app => <Menu.Item key={app.id} onClick={() => activate(apps, app.id)}>{app.label}</Menu.Item>)}
   </ActionMenu>;
 }

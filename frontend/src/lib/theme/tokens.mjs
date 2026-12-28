@@ -165,7 +165,8 @@ export function dsCssVars(pack = null) {
     vars['--ds-chart-' + role] ??= vars['--ds-' + (role === 'line' ? 'accent' : role)];
   }
   const headerInset = width => `max(var(--chrome-gutter, 16px), (${width} - 1360px) / 2)`;
-  vars['--ds-header-inset'] = headerInset('100%');
+  vars['--ds-header-inset'] = 'calc((100% - 1360px) / 2)';
+  vars['--ds-chrome-inset'] = headerInset('100%');
   vars['--ds-header-container-inset'] = headerInset('100cqi');
   vars['--ds-wordmark'] = pack?.light ? vars['--ds-info'] : DAYSIDE.sky;
   vars['--ds-font-heading'] = pack?.headings?.fontFamily || DS_TOKENS.fontHeading;

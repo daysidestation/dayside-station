@@ -41,7 +41,9 @@ it('tracks app permissions in the logo and palette, and runs a selection once', 
   const run = vi.fn();
   const apps = ['Life', 'Admin'].map((label, i) => ({ id: label, label, kind: 'app', enabled: !i, run }));
   const view = render(fixture(apps));
-  fireEvent.click(screen.getByRole('button', { name: 'Switch app' }));
+  const switcher = screen.getByRole('button', { name: 'Switch app' });
+  expect(switcher).toHaveAccessibleDescription('Life');
+  fireEvent.click(switcher);
   expect(await screen.findByRole('menuitem', { name: 'Life' })).toBeVisible();
   expect(screen.queryByText('Admin')).toBeNull();
   fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'Escape' });

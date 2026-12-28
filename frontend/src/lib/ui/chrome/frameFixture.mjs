@@ -21,9 +21,14 @@ export async function buildFrameFixture() {
         import AppChrome, { DaysideWordmark } from './src/lib/ui/AppChrome.jsx';
         import { AppFrame, PlaybackFrame } from './src/lib/ui/AppFrame.jsx';
         import { ChromeRegion } from './src/lib/ui/chrome/ChromeRegion.jsx';
+        import { AppThemeProvider } from './src/lib/ui/AppThemeProvider.jsx';
+        import { UiIcon } from './src/lib/ui/UiIcon.jsx';
+        import lifeCss from '../__app_modules/personal/life/browser/LifeApp.scss?inline';
+        import dashboardCss from './src/lib/dashboard/dashboard.scss?inline';
+        import healthDashboardCss from '../__app_modules/wellness/health/browser/dashboard/dashboard.scss?inline';
         import AdminHeader from './src/modules/Admin/AdminHeader.jsx';
         import adminCss from './src/modules/Admin/Admin.scss?inline';
-        import { MantineProvider } from '@mantine/core';
+        import { ADMIN_PACK } from './src/modules/Admin/adminTheme.js';
         import mantineCss from '@mantine/core/styles.css?inline';
         import { dsRootCss } from './src/lib/theme/tokens.mjs';
         import healthCss from '../__app_modules/wellness/health/browser/health.scss?inline';
@@ -33,7 +38,10 @@ export async function buildFrameFixture() {
         const styles = { Health: healthCss, Media: mediaAppCss + mediaCss, Feed: feedCss };
         const { width, navigation } = window.fixture;
         if (navigation === 'admin') {
-          document.head.appendChild(document.createElement('style')).textContent = mantineCss + adminCss;
+          document.head.prepend(Object.assign(document.createElement('style'), { textContent: mantineCss + adminCss }));
+        }
+        if (navigation.startsWith('tabs')) {
+          document.head.prepend(Object.assign(document.createElement('style'), { textContent: mantineCss + lifeCss }));
         }
         const tabs = navigation === 'sidebar' ? [{ id: 'study', label: 'Study', href: '/study' }] : [];
         function StatusFixture() {
@@ -102,12 +110,19 @@ export async function buildFrameFixture() {
         }
         function Life() {
           const { pathname } = useLocation();
-          const tabs = ['Now', 'Log', 'Plan', 'Coach', 'Review'].map(label => ({
+          const members = [{ id: 'alex', name: 'Alex' }, { id: 'sam', name: 'Sam' }];
+          const account = navigation === 'tabs-retry'
+            ? { currentId: 'alex', currentName: 'Alex', members: [], retry: () => {} }
+            : { currentId: navigation === 'tabs-unresolved' ? undefined : 'alex', members, requestSwitch: async () => true };
+          const icons = ['dashboard', 'timeline', 'target', 'coach', 'search'];
+          const tabs = ['Now', 'Log', 'Plan', 'Coach', 'Review'].map((label, i) => ({
+            icon: <UiIcon name={icons[i]} size={20} />,
             id: label.toLowerCase(), label, href: '/life/' + label.toLowerCase(),
             state: label === 'Log' ? { range: 'week' } : undefined,
           }));
           return <AppChrome app="Life" navigation="tabs" tabs={tabs} activeTab={pathname.split('/')[2]}
-            headerActions={<select style={{ width: 150 }} aria-label="Switch household member"><option>Alex</option></select>}>
+            account={navigation === 'tabs-synthetic' ? undefined : account}
+            headerActions={navigation === 'tabs-synthetic' && <select style={{ width: 150 }} aria-label="Switch household member"><option>Alex</option></select>}>
             <section>Content</section>
           </AppChrome>;
         }
@@ -116,10 +131,18 @@ export async function buildFrameFixture() {
           document.head.appendChild(document.createElement('style')).textContent = dsRootCss() + mantineCss + styles[navigation];
         }
         createRoot(document.getElementById('root')).render(
+          navigation === 'legacy' ? <AppThemeProvider><AppChrome brand={<DaysideWordmark app="Home" />}><section>Legacy</section></AppChrome></AppThemeProvider> :
+          navigation === 'dashboard' ? <main><section className="dashboard-grid health-dashboard-grid"
+            style={{ '--health-header': 'red', '--health-figure': 'blue', '--health-margin': 'green', '--health-label': 'purple' }}>
+            <style>{dashboardCss + healthDashboardCss}</style>
+            <div className="dashboard-tile health-dashboard-tile"><button className="dashboard-summary">Summary</button>
+              <button className="dashboard-divider" disabled>Disabled</button></div>
+          </section></main> :
           navigation === 'status' ? <StatusFixture /> : navigation === 'region' ? <RegionFixture /> : styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
-          navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><MantineProvider>
+          navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme">
+            <div id="admin-portals" />
             <Admin />
-          </MantineProvider></MemoryRouter> : navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>
+          </AppThemeProvider></MemoryRouter> : navigation.startsWith('tabs') ? <BrowserRouter><AppThemeProvider pack="life"><Life /></AppThemeProvider></BrowserRouter> : <MemoryRouter>
             <AppChrome app="Study" width={width} navigation={navigation} tabs={tabs}
               headerActions={<button>Menu</button>}>
               <section>Content</section>
@@ -133,7 +156,7 @@ export async function buildFrameFixture() {
   const js = output.find(file => file.isEntry).code;
   const css = output.find(file => file.fileName.endsWith('.css')).source;
   return async (page, width, navigation) => {
-    if (navigation === 'tabs') {
+    if (navigation.startsWith('tabs')) {
       await page.route('http://fixture.test/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
       await page.goto('http://fixture.test/life/plan/goals');
     }

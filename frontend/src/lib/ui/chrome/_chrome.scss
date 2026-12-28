@@ -13,7 +13,7 @@
   --chrome-rail: 0px;
   --chrome-gap: 0px;
 
-  &[data-width='standard'] { --chrome-cap: 1360px; --chrome-inset: var(--ds-header-inset, var(--chrome-default-inset)); }
+  &[data-width='standard'] { --chrome-cap: 1360px; --chrome-inset: var(--ds-chrome-inset, var(--chrome-default-inset)); }
   &[data-width='wide'] { --chrome-cap: 1600px; }
 
   padding-inline: 0;
@@ -39,6 +39,9 @@
   > .ds-chrome__main { grid-row: 3; grid-column-start: main-start; }
   > .ds-chrome__footer { grid-row: 4; }
   > .ds-chrome__nav { grid-row: 5; }
+  @include bp.mobile-only {
+    &[data-mobile-navigation='drawer'] > .ds-chrome__nav { grid-row: 3; }
+  }
 
   @include bp.tablet-up {
     &[data-navigation='sidebar']:has(> .ds-chrome__nav:not([hidden])) {
@@ -123,4 +126,20 @@
     clip-path: inset(50%);
     .ds-toast { pointer-events: none; }
   }
+}
+
+.ds-chrome-account {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ds-chrome__actions .ds-chrome-account__button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+  .mantine-Button-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 }

@@ -9,9 +9,17 @@ export function ChromeAccount({ account }) {
   const current = members.find(member => member.id === currentId);
   const name = account.currentName ?? current?.name;
   const trigger = useRef(null);
+  const request = useRef(null);
   const [choice, setChoice] = useState(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(null);
+
+  useLayoutEffect(() => {
+    request.current = null;
+    setChoice(null);
+    setPending(false);
+    setFailed(null);
+  }, [currentId]);
 
   function dismiss() {
     setChoice(null);
@@ -21,15 +29,19 @@ export function ChromeAccount({ account }) {
   async function select(member) {
     if (pending || member.id === currentId || !members.some(item => item.id === member.id)) return;
     dismiss();
+    const operation = {};
+    request.current = operation;
     setPending(true);
     setFailed(null);
+    let switched = false;
     try {
-      if (!await requestSwitch(member.id)) setFailed(member.id);
+      switched = await requestSwitch(member.id);
     } catch {
-      setFailed(member.id);
-    } finally {
-      setPending(false);
+      // Offer the same retry as a declined request.
     }
+    if (request.current !== operation) return;
+    if (!switched) setFailed(member.id);
+    setPending(false);
   }
 
   function choose(member) {
@@ -51,17 +63,17 @@ export function ChromeAccount({ account }) {
     <ProfileAvatar id={currentId} name={name} size={64} showInitialsWhileLoading />
   </span>;
   if (!settings && !canSwitch) {
-    return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+    return <span className="ds-chrome-account">
       {avatar}{name}
-      {retry && <Button variant="subtle" loading={account.retrying} onClick={retry}>Retry household members</Button>}
+      {retry && <Button className="ds-chrome-account__button" variant="subtle" loading={account.retrying} onClick={retry}>Retry household members</Button>}
     </span>;
   }
 
   return <>
     <ActionMenu position="bottom-end" disabled={pending} trigger={(
-      <Button ref={trigger} variant="subtle" className="ds-touch-target"
+      <Button ref={trigger} variant="subtle" className="ds-touch-target ds-chrome-account__button"
         aria-label={canSwitch ? "Switch household member" : "Account"} title={name} leftSection={avatar}>
-        {name}
+        {name || (canSwitch ? 'Choose member' : 'Account')}
       </Button>
     )}>
       {canSwitch && members.map(member => (

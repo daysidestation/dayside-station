@@ -3,6 +3,10 @@
 .health-dashboard-grid {
   @include health.data-view;
   @include health.roles;
+  --dashboard-header: var(--health-header);
+  --dashboard-figure: var(--health-figure);
+  --dashboard-hover: var(--health-margin);
+  --dashboard-disabled: var(--health-label);
   --dashboard-rule: var(--health-rule);
   --dashboard-panel: var(--health-panel);
 }

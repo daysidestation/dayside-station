@@ -16,15 +16,15 @@
   .dashboard-summary,
   .dashboard-divider {
     border: 1px solid var(--ds-border);
-    background: var(--ds-surface);
-    color: var(--ds-text-high);
+    background: var(--dashboard-header, var(--ds-surface));
+    color: var(--dashboard-figure, var(--ds-text-high));
     font: inherit;
     cursor: pointer;
     min-height: max(44px, var(--ds-control-height, 44px));
 
-    &:enabled:hover { background: var(--ds-surface-alt); }
+    &:enabled:hover { background: var(--dashboard-hover, var(--ds-surface-alt)); }
     &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -3px; }
-    &:disabled { cursor: default; color: var(--ds-text-mid); }
+    &:disabled { cursor: default; color: var(--dashboard-disabled, var(--ds-text-mid)); }
   }
 
   > div > .ds-card,

@@ -24,7 +24,7 @@ export function AppChrome({
     throw new Error('AppChrome allows at most 3 header actions — quiet chrome is the contract');
   }
   const logo = app ? <DaysideWordmark app={app} /> : brand;
-  const wordmark = commands && logo ? <ChromeAppSwitcher commands={commands}>{logo}</ChromeAppSwitcher> : logo;
+  const wordmark = commands && logo ? <ChromeAppSwitcher app={app} commands={commands}>{logo}</ChromeAppSwitcher> : logo;
   return (
     <AppFrame
       hideNavigation={focused}

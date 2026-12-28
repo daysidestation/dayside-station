@@ -21,7 +21,7 @@ async function measure(width, preset, nav) {
         rail: Math.round(rect('nav[aria-label=Primary]')?.left),
         logo: Math.round(rect('.ds-wordmark img')?.left),
         body: Math.round(rect('main > :first-child').left),
-        right: Math.round(rect('header button[aria-label="Appearance"], header button:not([aria-label])').right),
+        right: Math.round(rect('header button[aria-label="Appearance"], header button:not([aria-label])')?.right),
         height: Math.round(rect('header').height),
       };
     });
@@ -31,6 +31,7 @@ async function measure(width, preset, nav) {
 }
 
 it('shares the outer grid', async () => {
+  expect((await measure(820, 'standard', 'legacy')).logo).toBe(16)
   expect(await measure(1920, 'standard', 'none')).toMatchObject({logo:280, body:280, right:1640, height:56})
   expect(await measure(1920, 'wide', 'sidebar')).toMatchObject({logo:160, body:384, right:1760})
   expect(await measure(1920, 'wide', 'admin')).toMatchObject({logo:160, rail:160, body:384, right:1760})
@@ -53,10 +54,10 @@ it('opens the compact Admin drawer over the main pane', async () => {
   }
 }, 30000);
 
-it('keeps five links reachable and preserves history', async () => {
+it.each(['tabs', 'tabs-synthetic'])('keeps five links reachable and preserves history with %s', async mode => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 720 } })
   try {
-    await render(page, 'standard', 'tabs')
+    await render(page, 'standard', mode)
     const frame = page.locator('.ds-chrome')
     expect(await frame.getAttribute('data-navigation')).toBe('tabs')
     const nav = page.getByRole('navigation',{name:'Primary'})
@@ -70,15 +71,22 @@ it('keeps five links reachable and preserves history', async () => {
     expect(await page.evaluate(() => history.state.usr)).toEqual({range:'week'})
     await page.goBack()
     expect(new URL(page.url()).pathname).toBe('/life/plan/goals')
-    const member = page.getByLabel('Switch household member')
-    const brandMark = page.locator('.ds-wordmark')
     await page.evaluate(() => document.documentElement.style.fontSize='200%')
     const intermediateWidth = 820
     await page.setViewportSize({width:intermediateWidth,height:720})
-    const [mark, action, row] = await Promise.all([brandMark.boundingBox(), member.boundingBox(), nav.boundingBox()])
-    expect(action.y).toBeLessThan(mark.y + mark.height)
-    expect(row.y).toBeGreaterThanOrEqual(mark.y + mark.height)
-    expect(row.width).toBe(intermediateWidth - 48)
+    await expect.poll(() => page.evaluate(async () => {
+      await document.fonts.ready;
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const mark = rect('.ds-wordmark');
+      const action = rect('[aria-label="Switch household member"]');
+      const row = rect('nav[aria-label=Primary]');
+      return {
+        inline: document.querySelector('header').hasAttribute('data-inline-tabs'),
+        sameLine: action.top < mark.bottom && action.bottom > mark.top && action.left >= mark.right,
+        below: row.top >= Math.max(mark.bottom, action.bottom),
+        width: row.width,
+      };
+    })).toEqual({ inline: false, sameLine: true, below: true, width: intermediateWidth - 48 })
     await page.setViewportSize({width:320,height:720})
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320)
     expect(await page.getByLabel('Switch household member').isVisible()).toBe(true)
@@ -204,3 +212,57 @@ it.each([320, 1920])('keeps the focused control clear during status changes at %
     await page.close();
   }
 }, 30000);
+
+it.each(['admin', 'tabs-unresolved', 'tabs-retry'])('keeps %s controls usable with enlarged phone text', async mode => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+  try {
+    await render(page, 'wide', mode);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const checkBounds = async control => {
+      const box = await control.boundingBox();
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.x).toBeGreaterThanOrEqual(16);
+      expect(box.x + box.width).toBeLessThanOrEqual(304);
+      expect(await control.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    };
+    if (mode === 'admin') {
+      const trail = page.getByRole('navigation', { name: 'Breadcrumb' });
+      await checkBounds(trail);
+      await checkBounds(page.getByLabel('Toggle admin navigation'));
+      await checkBounds(page.getByLabel('Appearance'));
+      await page.getByLabel('Appearance').click();
+      await page.getByRole('menuitem', { name: 'Dark' }).waitFor();
+      await page.keyboard.press('Escape');
+      await trail.getByRole('link', { name: 'Admin' }).click();
+      await trail.getByText('Access').waitFor({ state: 'hidden' });
+    } else {
+      const retry = mode === 'tabs-retry';
+      const button = page.getByRole('button', { name: retry ? 'Retry household members' : 'Switch household member' });
+      await checkBounds(button);
+      expect(await button.innerText()).toContain(retry ? 'Retry household members' : 'Choose member');
+      await checkBounds(button.locator('.mantine-Button-label'));
+      if (!retry) {
+        await button.click();
+        await page.getByRole('menuitem', { name: 'Sam' }).waitFor();
+      }
+    }
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+it('uses Health’s dashboard control roles', async () => {
+  const page = await browser.newPage();
+  try {
+    await render(page, 'standard', 'dashboard');
+    const summary = page.getByText('Summary');
+    expect(await summary.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 0, 0)');
+    expect(await summary.evaluate(node => getComputedStyle(node).color)).toBe('rgb(0, 0, 255)');
+    await summary.hover();
+    expect(await summary.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(0, 128, 0)');
+    expect(await page.getByText('Disabled').evaluate(node => getComputedStyle(node).color)).toBe('rgb(128, 0, 128)');
+  } finally {
+    await page.close();
+  }
+});

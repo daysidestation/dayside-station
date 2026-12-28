@@ -84,7 +84,7 @@ function AdminHeader({ opened, toggle, opener }) {
   });
 
   return (
-    <Group w="100%" gap="sm" wrap="nowrap">
+    <Group w="100%" gap="sm" className="admin-header">
       <Burger ref={opener} aria-label="Toggle admin navigation" aria-expanded={opened} opened={opened} onClick={toggle} className="admin-navigation-toggle" size="sm" />
       <DaysideWordmark app="Admin" />
       <Box component="nav" aria-label="Breadcrumb" className="admin-breadcrumbs">

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources } from '@/lib/hooks/useApiResource.js';
@@ -40,6 +40,7 @@ it.each([['beliefs', 'beliefs'], ['ceremonies', 'cadence']])(
     await act(async () => rejectIdentity(new Error('Identity unavailable')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Identity unavailable');
     expect(reads).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Switch household member' })).toHaveTextContent('Choose member');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText(endpoint === 'beliefs' ? 'If Bob marker' : '18 streak')).toBeVisible();
     expect(reads).toEqual(['/api/v1/life/plan/' + endpoint + '?username=bob']);
@@ -87,6 +88,7 @@ it('keeps the saved member and their screen available when the optional switcher
   await act(async () => resolveRosterRetry({ users: [member, { username: 'amy', displayName: 'Amy' }] }));
   const switcher = await screen.findByRole('button', { name: 'Switch household member' });
   expect(switcher).toHaveTextContent('Bob');
+  expect(switcher).toHaveAccessibleDescription('Bob');
   expect(identityReads).toBe(1);
   expect(contentReads).toBe(1);
   expect(rosterReads).toBe(2);
@@ -176,4 +178,31 @@ it('keeps the settled page mounted when its identity refresh fails', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(screen.getByText('If Bob only')).toBe(marker);
+});
+
+it.each(['/life/plan/beliefs', '/life/log'])('opens Log from %s through the palette and retains only an existing Log visit', async pathname => {
+  localStorage.setItem('life.username', 'bob');
+  const member = { username: 'bob', displayName: 'Bob' };
+  DaysideAPI.mockImplementation(async path => {
+    if (path === 'api/v1/life/users') return { users: [member] };
+    if (path === 'api/v1/life/user?username=bob') return member;
+    return { days: [], beliefs: [] };
+  });
+  const state = { logView: { owner: 'bob', visitKey: 'saved', scope: 'week', categories: [] } };
+  let location;
+  function Location() {
+    location = useLocation();
+    return null;
+  }
+  render(<MemoryRouter initialEntries={[{ pathname, state }]}>
+    <Location />
+    <Routes><Route path="/life/*" element={<LifeApp />} /></Routes>
+  </MemoryRouter>);
+  await screen.findByText('Bob');
+  const before = location.key;
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Log' }));
+  await waitFor(() => expect(location.key).not.toBe(before));
+  expect(location.pathname).toBe('/life/log');
+  expect(location.state).toEqual(pathname === '/life/log' ? state : null);
 });
