@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { setPriority, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,10 +28,11 @@ import { publishRelease, setBrowserPolicy, setWarningMode } from '../../../tools
 import { configureEverything } from '../preflight/configured.mjs';
 import { install, withBackend, withServer } from '../preflight/install.mjs';
 import { command } from '../rehearse-installed.mjs';
-import { enrolFactors, factorSettings, provisionCallers, send, signIn } from './callers.mjs';
+import { CALLERS, enrolFactors, factorSettings, provisionCallers, send, signIn } from './callers.mjs';
 import { compare, exitCode, unusedKnown } from './compare.mjs';
 import { requestTag, reviewVerdict, samplesRefusal, verdictReader } from './verdicts.mjs';
 import { requests } from './requests.mjs';
+import { countAttempts, displayMarker, measureOwnSet, readOwnSet, setExitCode, withMeasuredServer } from './ownSet.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORTS = 5;
@@ -68,7 +69,8 @@ export async function createInstallation(root) {
   // Mount every feature, so each area has routes to ask for. Nothing answers at its addresses.
   configureEverything(env);
   const system = join(config, 'system.yml');
-  writeFileSync(system, readFileSync(system, 'utf8').replace('"displayPort":23117', `"displayPort":${firstPort + 4}`));
+  const displayPort = firstPort + 4;
+  writeFileSync(system, readFileSync(system, 'utf8').replace('"displayPort":23117', `"displayPort":${displayPort}`));
   writeFileSync(join(config, 'domains.yml'), yaml.dump({ domain_mapping: { [`default.test:${firstPort + 1}`]: 'default', 'default.test': 'default' } }));
   const secrets = await provisionCallers(env);
   setBrowserPolicy('on', data);
@@ -77,7 +79,7 @@ export async function createInstallation(root) {
   env.DAYSIDE_DIFFERENTIAL_VERDICTS = join(root, 'private/verdicts.jsonl');
   writeFileSync(env.DAYSIDE_DIFFERENTIAL_VERDICTS, '');
   env.NODE_OPTIONS = ((env.NODE_OPTIONS ?? '') + ' --import=./scripts/access/differential/tap.mjs').trim();
-  return { env, data, port: firstPort + 1, secrets };
+  return { env, data, port: firstPort + 1, displayPort, secrets };
 }
 
 let running = null;
@@ -212,10 +214,13 @@ async function main() {
   if (!existsSync('frontend/dist/index.html')) throw new Error('Build the frontend first: frontend/dist is missing');
   // A measurement, never in a hurry: it must not take the machine from anything else.
   try { setPriority(15); } catch { /* not permitted to change it */ }
-  const known = JSON.parse(readFileSync(values.known, 'utf8'));
   // --set and --legacy-only are for writing new requests: what does today's stack answer, and what does the judge say?
-  const all = values.set ? (await import(pathToFileURL(resolve(values.set)).href)).requests : requests;
+  // A set of its own has no accepted differences, and may bring what its samples name.
+  const own = values.set === undefined ? null : readOwnSet(await import(pathToFileURL(resolve(values.set)).href), CALLERS);
+  const all = own?.requests ?? requests;
+  const known = own ? [] : JSON.parse(readFileSync(values.known, 'utf8'));
   const set = values.only ? all.filter(row => values.only.split(',').some(part => row.id.startsWith(part))) : all;
+  if (own && !set.length) throw new Error('--only leaves nothing of this set');
   const root = mkdtempSync(join(tmpdir(), 'dayside-differential-'));
   // Stopped from outside: no `finally` runs after exit, so take the server and the keys along.
   const stop = () => {
@@ -229,19 +234,49 @@ async function main() {
   const stdio = values.verbose ? ['ignore', 'inherit', 'inherit'] : 'ignore';
   try {
     const installation = await createInstallation(root);
-    const legacy = await withInstallation(installation, () => sendAll({ installation, mode: 'legacy', set }), { stdio });
+    const outbound = join(root, 'private/outbound.jsonl');
+    if (own) {
+      await own.prepare(installation);
+      writeFileSync(outbound, '');
+      installation.env.DAYSIDE_DIFFERENTIAL_OUTBOUND = outbound;
+      installation.env.NODE_OPTIONS += ' --require=./scripts/access/differential/outbound.cjs';
+    }
+    const phase = name => { if (own) appendFileSync(outbound, name + '\n'); };
+    const attempts = () => countAttempts(readFileSync(outbound, 'utf8'));
+    const measure = mode => {
+      const send = () => sendAll({ installation, mode, set });
+      if (!own) return withInstallation(installation, send, { stdio });
+      phase('start');
+      const marker = displayMarker(root, mode);
+      const env = { ...installation.env, DAYSIDE_DIFFERENTIAL_DISPLAY: marker,
+        DAYSIDE_DIFFERENTIAL_DISPLAY_PORT: String(installation.displayPort) };
+      return withMeasuredServer(
+        work => withInstallation({ ...installation, env }, work, { stdio }),
+        server => measureOwnSet({ server, marker, phase, sendAll: send }),
+        attempts,
+      );
+    };
+    const legacy = await measure('legacy');
+    phase('start');
     if (values['legacy-only']) {
       writeFileSync(values.out, JSON.stringify(legacy.map(row => ({ ...set.find(sent => sent.id === row.id), ...row })), null, 2) + '\n');
+      if (own) {
+        const counts = attempts();
+        console.log(JSON.stringify({ attempts: counts }, null, 2));
+        process.exitCode = setExitCode(0, counts);
+      }
       return;
     }
     const { mounted } = await promote(installation, values.inventory);
-    const enforcing = await withInstallation(installation, () => sendAll({ installation, mode: 'enforcing', set }), { stdio });
+    const enforcing = await measure('enforcing');
     const result = compare({ legacy, enforcing, known: values.only ? known.filter(row => set.some(sent => sent.id === row.id)) : known });
     const count = kind => result.differences.filter(row => row.kind === kind).length;
     const report = {
       at: new Date().toISOString(), build: installedBuild(), mounted, sent: set.length, agree: result.agree,
       differences: result.differences.length, unknown: result.differences.filter(row => !row.known).length,
       byKind: Object.fromEntries(['judge_lenient', 'judge_strict', 'unchecked', 'other'].map(kind => [kind, count(kind)])),
+      // What the server tried beyond its own loopback, as counts. See outbound.cjs for what it covers.
+      ...(own && { attempts: attempts() }),
       noLongerDiffer: values.only ? [] : unusedKnown(result, known),
       rows: set.map(({ id, as, method, path }) => {
         const before = legacy.find(row => row.id === id);
@@ -257,7 +292,7 @@ async function main() {
     const { rows: _rows, ...summary } = report;
     console.log(JSON.stringify(summary, null, 2));
     if (report.noLongerDiffer.length) console.log('Listed in known.json and no longer different: ' + report.noLongerDiffer.join(', '));
-    process.exitCode = exitCode(result);
+    process.exitCode = own ? setExitCode(exitCode(result), report.attempts) : exitCode(result);
   } finally {
     running?.kill('SIGKILL');
     if (values.keep) console.error('Kept ' + root); else rmSync(root, { recursive: true, force: true });

@@ -27,7 +27,7 @@ export const PHONE = 'handset';
 export const UNPAIRED = 'screen-unpaired';
 
 // `admin` is the starter's owner. The others are added to the roster.
-const people = {
+export const people = {
   owner: { id: 'admin' },
   admin: { id: 'steward', profile: { type: 'user', birthyear: 1982, roles: ['admin', 'household-admin'] } },
   member: { id: 'resident', profile: { type: 'user', birthyear: 1985, roles: ['member'] } },
