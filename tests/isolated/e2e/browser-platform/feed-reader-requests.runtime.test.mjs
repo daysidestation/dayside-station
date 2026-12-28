@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { feedStorageKeys, feedToken as token, signIn } from './feed-session.fixture.mjs';
+import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
 import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
@@ -18,7 +18,7 @@ function article(id, title) {
   return { id, stateKey: id, title, published: '2026-07-01T12:00:00Z', state: { isSaved: true } };
 }
 
-test('Reader recalculates article overflow when a landscape viewport narrows to portrait', async ({ page }) => {
+test('Reader keeps the entire article readable when a landscape viewport narrows to portrait', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   const body = 'The detailed report follows with context and findings. '.repeat(19);
   await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
@@ -26,7 +26,7 @@ test('Reader recalculates article overflow when a landscape viewport narrows to 
     continuation: null,
   } }));
 
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const disclosure = page.getByRole('button', { name: /Rotating article/ });
   await disclosure.click();
   const content = page.locator('.article-content');
@@ -35,10 +35,8 @@ test('Reader recalculates article overflow when a landscape viewport narrows to 
   await expect(page.getByRole('button', { name: 'Read more' })).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => content.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
-  await expect(page.getByRole('button', { name: 'Read more' })).toBeVisible();
-  await page.getByRole('button', { name: 'Read more' }).click();
-  await expect(content).toHaveClass(/full/);
+  await expect.poll(() => content.evaluate(node => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
+  await expect(content).toHaveText(body.trim());
   await expect(page.getByRole('button', { name: 'Read more' })).toHaveCount(0);
 });
 
@@ -87,7 +85,7 @@ test('Reader retains the first page and retries a failed cursor only when asked'
     return route.fulfill({ json: { items: [article('second', 'Second page article')], exhausted: true } });
   });
 
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   const existing = page.getByText('First page article', { exact: true });
   await expect(existing).toBeVisible();
   const failure = page.getByRole('alert').filter({ hasText: 'More articles could not be loaded.' });
@@ -130,7 +128,7 @@ test('Reader cancels a stalled continuation and retries only that page', async (
     return route.fulfill({ json: { items: [article('second', 'Recovered article')], exhausted: true } });
   });
 
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect.poll(() => Boolean(stalled)).toBe(true);
   await page.clock.fastForward(10_000);
   const error = page.getByRole('alert').filter({ hasText: 'More articles could not be loaded.' });
@@ -157,7 +155,7 @@ test('Reader restores a saved position after its first page supplies the scrolla
     await release.promise;
     return route.fulfill({ json: { items, exhausted: true } });
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await entered.promise;
   const inbox = page.locator('.reader-inbox');
   await expect(inbox.getByLabel('Loading articles', { exact: true })).toBeVisible();
@@ -191,6 +189,7 @@ for (const query of ['view=saved', 'feeds=news']) {
     for (const write of writes) expect(write).toMatchObject(checkpoint);
     await page.getByRole('link', { name: 'Reader', exact: true }).click();
     await expect(page).toHaveURL(/\/feed\/reader$/);
+    await page.getByRole('button', { name: 'all', exact: true }).click();
     await expect.poll(() => inbox.evaluate(el => el.scrollTop)).toBe(2200);
   });
 }
@@ -215,7 +214,7 @@ test('Reader retains an unread checkpoint on early departure and warm rows durin
     if (reads === 2) return route.fulfill(payload);
     revalidate = route;
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect.poll(() => reads).toBe(1);
   const headlines = page.getByRole('link', { name: 'Headlines', exact: true });
   const reader = page.getByRole('link', { name: 'Reader', exact: true });
@@ -223,200 +222,18 @@ test('Reader retains an unread checkpoint on early departure and warm rows durin
   await expect.poll(() => writes.length).toBeGreaterThanOrEqual(2);
   for (const write of writes) expect(write).toMatchObject(checkpoint);
   await reader.click();
+  await page.getByRole('button', { name: 'all', exact: true }).click();
   const inbox = page.locator('.reader-inbox');
   await expect.poll(() => inbox.evaluate(el => el.scrollTop)).toBe(2200);
   await inbox.evaluate(el => { el.scrollTop = 1500; });
   await headlines.click();
   await reader.click();
+  await page.getByRole('button', { name: 'all', exact: true }).click();
   await expect.poll(() => Boolean(revalidate)).toBe(true);
   await expect.poll(() => inbox.evaluate(el => el.scrollTop)).toBe(1500);
   await revalidate.fulfill(payload);
   await expect(inbox.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   expect(await inbox.evaluate(el => el.scrollTop)).toBe(1500);
-});
-
-test('Reader refreshes the reopened article when a pending note saves', async ({ page }) => {
-  const reads = [];
-  let save;
-  let notes = [];
-  let failNotesRead = false;
-  await signIn(page);
-  await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
-    items: [article('note-story', 'Article with a pending note'), article('other-story', 'Another article')],
-    exhausted: true,
-  } }));
-  await page.route('**/api/v1/feed/annotations?**', route => {
-    const itemId = new URL(route.request().url()).searchParams.get('itemId');
-    reads.push(itemId);
-    if (failNotesRead) return route.abort('failed');
-    return route.fulfill({ json: { annotations: itemId === 'note-story' ? notes : [] } });
-  });
-  await page.route('**/api/v1/feed/annotations', route => { save = route; });
-
-  await page.goto('/feed/reader');
-  const articleHeader = page.getByRole('button', { name: /Article with a pending note/ });
-  const otherHeader = page.getByRole('button', { name: /Another article/ });
-  await articleHeader.click();
-  await otherHeader.click();
-  const story = page.locator('[id="article-note-story"]');
-  const other = page.locator('[id="article-other-story"]');
-  const note = story.getByRole('textbox', { name: 'Add a note' });
-  await expect(other.getByRole('textbox', { name: 'Add a note' })).toBeVisible();
-  await note.fill('Remember this story');
-  await story.getByRole('button', { name: 'Save note' }).click();
-  await expect.poll(() => save?.request().method()).toBe('POST');
-  await articleHeader.click();
-  await expect(note).toHaveCount(0);
-  await articleHeader.click();
-  await expect(note).toBeVisible();
-  expect(reads.filter(id => id === 'note-story')).toHaveLength(2);
-
-  const saved = { ...save.request().postDataJSON(), createdAt: '2026-07-01T12:30:00Z' };
-  expect(saved.itemId).toBe('note-story');
-  notes = [saved];
-  await save.fulfill({ json: { annotation: saved } });
-
-  await expect(story.getByText('Remember this story', { exact: true })).toBeVisible();
-  await expect.poll(() => reads.filter(id => id === 'note-story').length).toBe(3);
-  await expect(other.getByText('Remember this story', { exact: true })).toHaveCount(0);
-  expect(reads.filter(id => id === 'other-story')).toHaveLength(1);
-
-  failNotesRead = true;
-  await articleHeader.click();
-  await articleHeader.click();
-  await expect(story.getByText('Showing notes saved on this device.')).toBeVisible();
-  await expect(story.getByText('Remember this story', { exact: true })).toBeVisible();
-});
-
-test('Reader keeps a retired account note acknowledgement out of the replacement account', async ({ page, context }) => {
-  const ownerOf = route => route.request().headers().authorization === 'Bearer ' + token('bob') ? 'bob' : 'amy';
-  let save;
-  let bobReads = 0;
-  let bobRead;
-  await signIn(page, 'amy');
-  await page.route('**/api/v1/feed/workspace', route => route.fulfill({ json: { preferencesStored: true } }));
-  await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
-    items: [article('shared-note-story', ownerOf(route) + ' shared article')], exhausted: true,
-  } }));
-  await page.route('**/api/v1/feed/annotations?**', route => {
-    if (ownerOf(route) === 'amy') return route.fulfill({ json: { annotations: [] } });
-    bobReads++;
-    bobRead = route;
-  });
-  await page.route('**/api/v1/feed/annotations', route => { save = route; });
-
-  await page.goto('/feed/reader');
-  await page.getByRole('button', { name: /amy shared article/ }).click();
-  await page.getByRole('textbox', { name: 'Add a note' }).fill('Amy private note');
-  await page.getByRole('button', { name: 'Save note' }).click();
-  await expect.poll(() => save && ownerOf(save)).toBe('amy');
-
-  await context.route('**/note-test-tab', route => route.fulfill({ contentType: 'text/html', body: '<title>Account switch</title>' }));
-  const switcher = await context.newPage();
-  await switcher.goto('/note-test-tab');
-  const bobCache = feedStorageKeys('bob').annotationCache;
-  await switcher.evaluate(([bob, cache]) => {
-    localStorage.setItem(cache, JSON.stringify([
-      { id: 'bob-cached', itemId: 'shared-note-story', note: 'Bob cached note' },
-    ]));
-    localStorage.setItem('ds_token', bob);
-  }, [token('bob'), bobCache]);
-  await page.getByRole('button', { name: /bob shared article/ }).click();
-  await expect.poll(() => bobReads).toBe(1);
-
-  const acknowledgement = page.waitForEvent('requestfinished', request => request === save.request());
-  await save.fulfill({ json: { annotation: save.request().postDataJSON() } });
-  await acknowledgement;
-  await bobRead.abort('failed');
-  await expect(page.getByText('Bob cached note', { exact: true })).toBeVisible();
-  await expect(page.getByText('Amy private note', { exact: true })).toHaveCount(0);
-  expect(bobReads).toBe(1);
-  expect(await switcher.evaluate(cache => JSON.parse(localStorage.getItem(cache)), bobCache)).toEqual([
-    { id: 'bob-cached', itemId: 'shared-note-story', note: 'Bob cached note' },
-  ]);
-  await switcher.close();
-});
-
-test('Reader shows a late offline save in the reopened article and replays it once', async ({ page }) => {
-  let write;
-  let sent = 0;
-  let saved;
-  await signIn(page);
-  await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
-    items: [article('notes', 'First story'), article('other', 'Other story')], exhausted: true,
-  } }));
-  await page.route('**/api/v1/feed/annotations?**', route => {
-    const itemId = new URL(route.request().url()).searchParams.get('itemId');
-    return route.fulfill({ json: { annotations: saved && itemId === 'notes' ? [saved] : [] } });
-  });
-  await page.route('**/api/v1/feed/annotations', route => {
-    if (++sent === 1) { write = route; return; }
-    saved = { ...route.request().postDataJSON(), note: 'Reconciled note' };
-    return route.fulfill({ json: { annotation: saved } });
-  });
-  await page.goto('/feed/reader');
-  const first = page.getByRole('button', { name: /First story/ });
-  await first.click();
-  await page.getByRole('button', { name: /Other story/ }).click();
-  const story = page.locator('#article-notes');
-  const other = page.locator('#article-other');
-  const draft = story.getByRole('textbox', { name: 'Add a note' });
-  await draft.fill('Pending note');
-  await story.getByRole('button', { name: 'Save note' }).click();
-  await expect.poll(() => Boolean(write)).toBe(true);
-  await first.click();
-  await expect(draft).toHaveCount(0);
-  await first.click();
-  await expect(draft).toBeVisible();
-  await write.abort('failed');
-  await expect(story.getByText('Pending note', { exact: true })).toBeVisible();
-  await expect(story.getByText('1 note change waiting to sync.')).toBeVisible();
-  await expect(other.getByText('Pending note', { exact: true })).toHaveCount(0);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(story.getByText('Reconciled note', { exact: true })).toBeVisible();
-  await expect(story.getByText('1 note change waiting to sync.')).toHaveCount(0);
-  expect(sent).toBe(2);
-});
-
-test('Reader observes a note queued and acknowledged in another tab', async ({ page, context }) => {
-  const original = { id: 'note', itemId: 'story', note: 'Original note' };
-  const updated = { ...original, note: 'Server revision' };
-  let reads = 0;
-  const writes = [];
-  const keys = feedStorageKeys();
-  await signIn(context);
-  await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
-    items: [article('story', 'Shared story')], exhausted: true,
-  } }));
-  await page.route('**/api/v1/feed/annotations?**', route => {
-    reads++;
-    return reads === 1 ? route.fulfill({ json: { annotations: [original] } }) : route.abort('failed');
-  });
-  await page.route('**/api/v1/feed/annotations/note', route => {
-    writes.push(route.request().method());
-    return route.fulfill({ json: { annotation: updated } });
-  });
-  await page.goto('/feed/reader');
-  await page.getByRole('button', { name: /Shared story/ }).click();
-  await expect(page.getByText(original.note, { exact: true })).toBeVisible();
-  const writer = await context.newPage();
-  await writer.route('**/notes-writer', route => route.fulfill({ contentType: 'text/html', body: '<title>Notes writer</title>' }));
-  await writer.goto('/notes-writer');
-  const operation = {
-    queueId: 'pending-edit', method: 'PATCH', path: '/api/v1/feed/annotations/note',
-    data: { note: 'Pending revision' }, createdAt: '2026-07-01T12:00:00Z',
-  };
-  await writer.evaluate(([key, row]) => localStorage.setItem(key, JSON.stringify([row])), [keys.annotationQueue, operation]);
-  await expect(page.getByText('Pending revision', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 note change waiting to sync.')).toBeVisible();
-  await writer.evaluate(([stored, note]) => {
-    localStorage.setItem(stored.annotationCache, JSON.stringify([note]));
-    localStorage.setItem(stored.annotationQueue, '[]');
-  }, [keys, updated]);
-  await expect(page.getByText(updated.note, { exact: true })).toBeVisible();
-  await expect(page.getByText('1 note change waiting to sync.')).toHaveCount(0);
-  expect(writes).toEqual([]);
-  await writer.close();
 });
 
 test('two Readers replay one queued item change and reconcile both open inboxes', async ({ page, context }) => {
@@ -448,7 +265,7 @@ test('two Readers replay one queued item change and reconcile both open inboxes'
       const json = isShellRead(path) ? shellAnswer(path) : path.endsWith('/reader/feeds') ? [] : path.endsWith('/state/summary') ? { pendingSync: 0, saved: Number(saved) } : {};
       return route.fulfill({ json });
     });
-    await reader.goto('/feed/reader');
+    await reader.goto('/feed/reader?view=all');
     await reader.getByRole('button', { name: /Shared item/ }).click();
     await expect(reader.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
     await reader.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }));

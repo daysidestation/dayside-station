@@ -96,7 +96,7 @@ test.describe('Feed product acceptance', () => {
   test('Reader remains usable and bounded at phone width', async ({ page }, testInfo) => {
     await installFeedRoutes(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/feed/reader', { waitUntil: 'networkidle' });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle' });
     await page.screenshot({ path: testInfo.outputPath('reader-phone.png'), fullPage: true });
 
     await expect(page.locator('.reader-view')).toBeVisible();
@@ -122,6 +122,7 @@ test.describe('Feed product acceptance', () => {
     await page.getByRole('button', { name: 'saved' }).click();
     await expect(page.getByText('Saved from last month', { exact: true })).toBeVisible();
 
+    await page.getByRole('button', { name: 'all', exact: true }).click();
     await page.getByRole('button', { name: 'Open subscriptions' }).click();
     await expect(page.locator('#reader-subscriptions')).toHaveAttribute('role', 'dialog');
     await page.keyboard.press('Escape');

@@ -67,6 +67,67 @@ describe('FeedStateService', () => {
     expect(adapter.markRead).toHaveBeenCalledWith(['tag:google.com,2005:reader/item/abc'], 'alice');
   });
 
+  test.each(['save', 'archive'])('preserves source read state on first %s and keeps flags independent', async first => {
+    const service = createService({ store: createStore(), historyStore: createHistory() });
+    service.enrich('alice', [{ id: 'story', isRead: true }], 'reader');
+    const [result] = await service.mutate('alice', ['story'], first);
+    expect(result.state.isRead).toBe(true);
+    await service.mutate('alice', ['story'], first === 'save' ? 'archive' : 'save');
+    expect(service.find('alice', 'story').state).toMatchObject({ isRead: true, isSaved: true, isArchived: true });
+  });
+
+  test('derives archive status on live items and history with source preferences, saves and manual overrides', async () => {
+    const day = 86400000;
+    let now = Date.now();
+    const history = createHistory();
+    const service = createService({ clock: { now: () => now }, store: createStore(), historyStore: history });
+    const story = { id: 'one', feedId: 'feed/1', published: new Date(now - 3 * day), content: 'Article', preview: 'Lead' };
+    const [live] = service.enrich('alice', [story], 'reader');
+    expect(live).toMatchObject({ content: 'Article', preview: 'Lead', state: { isArchived: false } });
+    expect(JSON.stringify(history.findById('alice', 'one'))).not.toMatch(/Article|Lead/);
+    now++;
+    expect(service.find('alice', 'one').state.isArchived).toBe(true);
+    now += 2 * day;
+    expect(service.enrich('alice', [story], 'reader')[0].state.isArchived).toBe(true);
+    await service.updateSourcePreference('alice', 'reader:feed/1', 'more');
+    expect(service.getWorkspace('alice').sourcePreferences).toEqual({ 'reader:feed/1': 'more' });
+    expect(service.find('alice', 'one').state.isArchived).toBe(false);
+    now += 2 * day;
+    expect(service.search('alice', {}).items[0].state.isArchived).toBe(true);
+    await service.mutate('alice', ['one'], 'save');
+    expect(service.find('alice', 'one').state.isArchived).toBe(false);
+    await service.mutate('alice', ['one'], 'unsave');
+    expect(service.find('alice', 'one').state.isArchived).toBe(true);
+    await service.mutate('alice', ['one'], 'unarchive');
+    await service.mutate('alice', ['one'], 'read');
+    expect(service.find('alice', 'one').state.isArchived).toBe(false);
+    await service.mutate('alice', ['one'], 'archive');
+    expect(service.find('alice', 'one').state.isArchived).toBe(true);
+    expect(service.enrich('alice', [{ ...story, id: 'two' }], 'scroll')[0].state.isArchived).toBe(false);
+    expect(service.enrich('alice', [{ ...story, id: 'three', published: 'invalid' }], 'reader')[0].state.isArchived).toBe(false);
+  });
+
+  test('stores metadata only and refreshes completed imports once per day without overlap', async () => {
+    let now = Date.now();
+    const history = createHistory();
+    const adapter = { sourceType: 'freshrss', getHistoryPage: vi.fn().mockResolvedValue({
+      items: [{ id: 'rss', preview: 'Lead', content: '<p>Long story</p>' }],
+    }) };
+    const service = createService({ clock: { now: () => now }, store: createStore(), historyStore: history, sourceAdapters: [adapter] });
+    const first = service.ensureHistoryBackfill('alice');
+    await first.promise;
+    expect(JSON.stringify(history.findById('alice', 'rss'))).not.toContain('Lead');
+    expect(history.findById('alice', 'rss')).not.toHaveProperty('content');
+    now += 86400000 - 1;
+    expect(service.ensureHistoryBackfill('alice')).toBe(first);
+    now++;
+    const next = service.ensureHistoryBackfill('alice');
+    expect(next.status).toBe('running');
+    expect(service.ensureHistoryBackfill('alice')).toBe(next);
+    await next.promise;
+    expect(adapter.getHistoryPage).toHaveBeenCalledTimes(2);
+  });
+
   test('backfills FreshRSS history in the background', async () => {
     const adapter = {
       sourceType: 'freshrss',

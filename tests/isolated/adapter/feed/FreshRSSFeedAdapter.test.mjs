@@ -22,6 +22,60 @@ describe('FreshRSSFeedAdapter', () => {
     });
   });
 
+  test('normalizes sanitized content and decoded leads for live streams and imports', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ items: [
+      { summary: { content: '<p>One &amp; two</p><script>bad()</script>' } },
+      { summary: { content: 'short' }, content: { content: '<p>' + 'a'.repeat(300) + '</p>' } },
+      { content: 'Plain text', categories: ['user/-/state/com.google/read'] },
+      { summary: 'String summary' },
+    ] }) });
+    const { items } = await adapter.getItems('feed/1', 'alice');
+    expect(items[0]).toMatchObject({ content: '<p>One &amp; two</p>', preview: 'One & two' });
+    expect(items.map(item => item.isRead)).toEqual([false, false, true, false]);
+    expect(items.map(item => item.preview)).toEqual(['One & two', 'a'.repeat(200), 'Plain text', 'String summary']);
+  });
+
+  test('posts only unique, valid IDs with the calling user credential and a deadline', async () => {
+    const first = 'tag:google.com,2005:reader/item/00000000000000aa';
+    const second = 'tag:google.com,2005:reader/item/00000000000000bb';
+    mockConfigService.getUserAuth.mockImplementation((_, user) => ({ key: user + '-key' }));
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ items: [
+      { id: second, summary: { content: '<p>News</p><script>bad()</script>' } },
+      { id: 'unrequested' },
+    ] }) });
+    const items = await adapter.getItemsByIds([first, second, second, first + '&i=x', 'https://example.org'], 'bob');
+    expect(items).toMatchObject([{ id: second, content: '<p>News</p>', preview: 'News' }]);
+    const [url, options] = mockFetch.mock.calls[0];
+    expect(url).toBe(freshrssHost + '/api/greader.php/reader/api/0/stream/items/contents?output=json');
+    expect(options).toMatchObject({ method: 'POST', headers: { Authorization: 'GoogleLogin auth=bob-key' } });
+    expect(new URLSearchParams(options.body).getAll('i')).toEqual([first, second]);
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+    await adapter.getItemsByIds([first], 'alice');
+    expect(mockFetch.mock.calls[1][1].headers.Authorization).toBe('GoogleLogin auth=alice-key');
+    await adapter.getItemsByIds(['nope'], 'alice');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('aborts a stalled batch and rejects oversized batches before dispatch', async () => {
+    const base = 'tag:google.com,2005:reader/item/';
+    const ids = Array.from({ length: 101 }, (_, n) => base + n.toString(16));
+    await expect(adapter.getItemsByIds(ids, 'alice')).rejects.toThrow(RangeError);
+    expect(mockFetch).not.toHaveBeenCalled();
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    try {
+      mockFetch.mockImplementation((_, { signal }) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      }));
+      const request = adapter.getItemsByIds(ids.slice(0, 2), 'alice');
+      controller.abort(new DOMException('Timeout', 'TimeoutError'));
+      await expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(timeout.mock.calls[0][0]).toBeLessThanOrEqual(2000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   describe('getCategories', () => {
     test('fetches tag list from GReader API', async () => {
       mockFetch.mockResolvedValue({
@@ -66,6 +120,17 @@ describe('FreshRSSFeedAdapter', () => {
   });
 
   describe('getItems', () => {
+    test('forwards the request signal and encodes continuation as a single opaque value', async () => {
+      const signal = new AbortController().signal;
+      const continuation = 'page+2/=?&n=9999';
+      mockFetch.mockResolvedValue(new Response('{"items":[]}'));
+      await adapter.getItems('feed/1', 'alice', { signal, continuation });
+      const [url, options] = mockFetch.mock.calls[0];
+      expect(options.signal).toBe(signal);
+      expect(new URL(url).searchParams.get('c')).toBe(continuation);
+      expect(new URL(url).searchParams.getAll('n')).toEqual(['50']);
+    });
+
     test('fetches stream contents for a feed', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
@@ -105,8 +170,14 @@ describe('FreshRSSFeedAdapter', () => {
   });
 
   describe('markRead', () => {
+    test.each(['markRead', 'markUnread'])('%s accepts a plain OK response and propagates failures', async action => {
+      mockFetch.mockResolvedValueOnce(new Response('OK\n')).mockResolvedValueOnce(new Response('Unavailable', { status: 503 }));
+      await expect(adapter[action](['item-id-1'], 'alice')).resolves.toBeUndefined();
+      await expect(adapter[action](['item-id-2'], 'alice')).rejects.toThrow('503');
+    });
+
     test('sends edit-tag request', async () => {
-      mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ ok: true }) });
+      mockFetch.mockResolvedValue(new Response('OK'));
 
       await adapter.markRead(['item-id-1'], 'user_1');
       expect(mockFetch).toHaveBeenCalledWith(

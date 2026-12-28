@@ -9,7 +9,7 @@ import { getSeekMax } from './seekRange.js';
 import "./FeedPlayerMiniBar.scss";
 import { Button } from '@/lib/ui/Button.jsx';
 
-export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, openerRef }) {
+export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, openerRef, inline = false }) {
   // All hooks must run before any early return (rules-of-hooks).
   const { showSpeed, speed, cycleSpeed, setTarget, pausedMedia, resumePaused } = useFeedPlayer();
   const touchRef = useRef({ startY: 0 });
@@ -22,7 +22,7 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
 
   // Use image directly if already an API path; otherwise proxy external URLs
   // The app's own image endpoints load directly; external images go through the proxy.
-  const thumb = proxyImage(item.image) || safeImage(item.image);
+  const thumb = !inline && (proxyImage(item.image) || safeImage(item.image));
   const handleBarTouchStart = (e) => { touchRef.current.startY = e.touches[0].clientY; };
   const handleBarTouchEnd = (e) => {
     const dy = e.changedTouches[0].clientY - touchRef.current.startY;
@@ -49,19 +49,21 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
       onTouchEnd={handleBarTouchEnd}
     >
       <Button bare ref={openerRef} type="button" className="feed-mini-bar-open ds-touch-target" onClick={onOpen} aria-label={`Open player: ${item.title}`}>
-        {thumb && (
-          <img
-            key={thumb}
-            src={thumb}
-            alt=""
-            className="feed-mini-bar-thumb"
-            onError={(e) => { feedLog.image('minibar thumb failed', { src: thumb }); e.target.style.display = 'none'; }}
-          />
-        )}
-        <span className="feed-mini-bar-info">
-          <span className="feed-mini-bar-source">{item.meta?.sourceName || item.source}</span>
-          <span className="feed-mini-bar-title">{item.title}</span>
-        </span>
+        {inline ? <UiIcon name="expand" size={18} /> : <>
+          {thumb && (
+            <img
+              key={thumb}
+              src={thumb}
+              alt=""
+              className="feed-mini-bar-thumb"
+              onError={(e) => { feedLog.image('minibar thumb failed', { src: thumb }); e.target.style.display = 'none'; }}
+            />
+          )}
+          <span className="feed-mini-bar-info">
+            <span className="feed-mini-bar-source">{item.meta?.sourceName || item.source}</span>
+            <span className="feed-mini-bar-title">{item.title}</span>
+          </span>
+        </>}
       </Button>
       {duration > 0 && (
         <span className="feed-mini-bar-time">

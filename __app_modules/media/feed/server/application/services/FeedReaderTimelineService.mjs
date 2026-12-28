@@ -7,16 +7,21 @@ export class FeedReaderTimelineService {
   }
 
   async getTimeline(username, {
-    feedIds = [], count = null, continuation = null, excludeRead = false, days = 3,
+    feedIds = [], count = null, continuation = null, excludeRead = false, days = null,
   } = {}) {
-    this.state?.ensureHistoryBackfill(username);
     const filtered = feedIds.length > 0;
+    // Only explicit day windows can split a page. Resume those by replaying
+    // the original upstream cursor and skipping the items already returned.
+    const windowed = !filtered && days != null;
+    const resume = windowed && /^days:(\d+):(.*)$/.exec(continuation || '');
+    const offset = resume ? Number(resume[1]) : 0;
+    const upstream = resume ? resume[2] || null : continuation;
     const streamId = filtered && feedIds.length === 1
       ? feedIds[0]
       : 'user/-/state/com.google/reading-list';
     const fetchCount = count ?? (filtered ? 50 : 200);
     const [{ items, continuation: freshContinuation }, allFeeds] = await Promise.all([
-      this.reader.getItems(streamId, username, { count: fetchCount, continuation, excludeRead }),
+      this.reader.getItems(streamId, username, { count: fetchCount, continuation: upstream, excludeRead }),
       this.reader.getFeeds(username),
     ]);
 
@@ -24,14 +29,11 @@ export class FeedReaderTimelineService {
     for (const feed of allFeeds) {
       if (feed.id && feed.url) feedUrlById.set(feed.id, feed.url);
     }
-    const readTag = 'user/-/state/com.google/read';
     let result = items.map((item) => {
       const feedUrl = feedUrlById.get(item.feedId) || null;
-      const articleUrl = item.canonical?.[0]?.href || item.alternate?.[0]?.href || null;
+      const articleUrl = item.link || null;
       return {
         ...item,
-        isRead: (item.categories || []).some((category) => category === readTag),
-        preview: (item.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200),
         tags: (item.categories || []).filter((category) => category.includes('/label/'))
           .map((category) => category.split('/label/').pop()),
         iconUrl: this.content.resolveIconPath(feedUrl, articleUrl),
@@ -44,9 +46,9 @@ export class FeedReaderTimelineService {
     }
 
     let nextContinuation = freshContinuation;
-    let exhausted = !freshContinuation && items.length < fetchCount;
-    if (!filtered) {
+    if (windowed) {
       result.sort((a, b) => new Date(b.published || 0) - new Date(a.published || 0));
+      result = result.slice(offset);
       const dayKey = (date) => (date ? `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` : 'unknown');
       const distinctDays = new Set();
       const trimmed = [];
@@ -58,9 +60,7 @@ export class FeedReaderTimelineService {
         } else break;
       }
       if (trimmed.length < result.length && trimmed.length > 0) {
-        const oldest = trimmed.at(-1);
-        if (oldest?.published) nextContinuation = String(Math.floor(new Date(oldest.published).getTime() * 1000));
-        exhausted = false;
+        nextContinuation = `days:${offset + trimmed.length}:${upstream || ''}`;
       }
       result = trimmed;
     }
@@ -69,7 +69,7 @@ export class FeedReaderTimelineService {
     return {
       items: this.state ? this.state.enrich(username, result, 'reader') : result,
       continuation: nextContinuation,
-      exhausted,
+      exhausted: !nextContinuation,
     };
   }
 }

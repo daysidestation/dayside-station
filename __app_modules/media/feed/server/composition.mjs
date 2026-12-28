@@ -57,5 +57,5 @@ export function createFeedServices(config) {
   };
 
   // Note: feedRouter is created in app.mjs after FeedAssemblyService is wired
-  return { freshRSSAdapter, headlineService, headlineStoryJudge, headlineHarvestJob, feedConfigRepository };
+  return { freshRSSAdapter, decisionGateway, headlineService, headlineStoryJudge, headlineHarvestJob, feedConfigRepository };
 }

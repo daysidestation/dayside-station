@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
+import { useFeedWorkspace } from '../FeedWorkspaceContext.jsx';
 import { safeImage } from "../Scroll/cards/utils.js";
 
 /**
@@ -15,6 +16,7 @@ import { safeImage } from "../Scroll/cards/utils.js";
  * @param {Function} props.onClearFilters - () => void
  */
 export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed, onToggleCategory, onClearFilters }) {
+  const { sourcePreferences, setSourcePreference } = useFeedWorkspace();
   const [collapsed, setCollapsed] = useState({});
   const [initialized, setInitialized] = useState(false);
 
@@ -100,19 +102,27 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
                 aria-pressed={pressed}
               >{category}<span className="reader-count" aria-hidden="true">{catFeeds.length}</span></Button>
             </div>
-            {!collapsed[category] && catFeeds.map(feed => (
-              <Button bare
-                key={feed.id}
-                className={`reader-feed-item ${activeFeeds.has(feed.id) ? 'active' : ''}`}
-                onClick={() => handleFeedClick(feed.id)}
-                aria-pressed={activeFeeds.has(feed.id)}
-              >
-                {safeImage(feed.iconUrl)
-                  ? <img className="reader-feed-icon" src={safeImage(feed.iconUrl)} alt="" width="14" height="14" loading="lazy" />
-                  : <span className="reader-feed-icon" aria-hidden="true" />}
-                <span className="reader-feed-title">{feed.title}</span>
-              </Button>
-            ))}
+            {!collapsed[category] && catFeeds.map(feed => {
+              const preference = 'reader:' + feed.id;
+              const starred = sourcePreferences?.[preference] === 'more';
+              return <div className="reader-subscription" key={feed.id}>
+                <Button bare
+                  className={`reader-feed-item ${activeFeeds.has(feed.id) ? 'active' : ''}`}
+                  onClick={() => handleFeedClick(feed.id)}
+                  aria-pressed={activeFeeds.has(feed.id)}
+                >
+                  {safeImage(feed.iconUrl)
+                    ? <img className="reader-feed-icon" src={safeImage(feed.iconUrl)} alt="" width="14" height="14" loading="lazy" />
+                    : <span className="reader-feed-icon" aria-hidden="true" />}
+                  <span className="reader-feed-title">{feed.title}</span>
+                </Button>
+                <Button bare className="reader-star" aria-pressed={starred}
+                  aria-label={`Prioritize ${feed.title}`}
+                  title="Starred publications stay eligible for daily picks for 7 days instead of 3."
+                  onClick={() => setSourcePreference(preference, starred ? 'normal' : 'more').catch(() => {})}
+                ><UiIcon name={starred ? 'starFilled' : 'star'} size={16} /></Button>
+              </div>;
+            })}
           </div>
         );
       })}

@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 
 test('open reader, expand Tech, filter AI Explained, count articles', async ({ page }) => {
-  await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
   await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
   const totalBefore = await page.locator('.article-row').count();

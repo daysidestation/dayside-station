@@ -306,7 +306,11 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
         const result = await DaysideAPI(`/api/v1/feed/workspace/sources/${encodeURIComponent(sourceKey)}`, { level }, 'PUT');
         const confirmed = result.sourcePreferences || {};
         if (currentView()) confirmedSources.current = { owner, levels: confirmed };
-        if (currentEdit()) showFeedToast({ title: 'Feed preference saved', message: level === 'mute' ? `${sourceKey} will be hidden from For you.` : level === 'normal' ? `${sourceKey} is back to normal.` : `${sourceKey} will appear ${level} often.` });
+        if (currentEdit() && sourceKey.startsWith('reader:')) {
+          showFeedToast({ title: level === 'more' ? 'Publication starred' : 'Star removed',
+            message: `Stories are eligible for daily picks for ${level === 'more' ? 7 : 3} days.` });
+          refreshSummary();
+        } else if (currentEdit()) showFeedToast({ title: 'Feed preference saved', message: level === 'mute' ? `${sourceKey} will be hidden from For you.` : level === 'normal' ? `${sourceKey} is back to normal.` : `${sourceKey} will appear ${level} often.` });
         return confirmed;
       } catch (error) {
         if (currentEdit()) showFeedToast({ tone: 'error', title: 'Preference not saved', message: 'Your feed mix was not changed.' });
@@ -316,7 +320,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
         if (currentView()) publishSourcePreferences();
       }
     });
-  }, [publishSourcePreferences]);
+  }, [publishSourcePreferences, refreshSummary]);
 
   const getSnapshot = useCallback((key) => snapshotsRef.current.get(key) || null, []);
   const setSnapshot = useCallback((key, value) => {

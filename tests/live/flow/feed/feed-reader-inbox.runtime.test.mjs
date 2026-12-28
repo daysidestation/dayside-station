@@ -12,7 +12,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('loads reader with 2-column layout and articles grouped by day', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
 
     // 2-column layout: sidebar + inbox
     const sidebar = page.locator('.reader-sidebar');
@@ -34,7 +34,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('article rows show title, feed name, preview, time, and favicon', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     const firstRow = page.locator('.article-row').first();
@@ -71,7 +71,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('clicking an article expands accordion with content and source link', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     const firstRow = page.locator('.article-row').first();
@@ -111,7 +111,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('expanding an article marks it as read', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     // Find an unread article by index (live locator would shift after class change)
@@ -153,7 +153,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('sidebar shows categories (collapsed by default) and can expand them', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.reader-sidebar').first()).toBeVisible({ timeout: 10000 });
 
     // Should have category headers
@@ -185,7 +185,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('clicking a feed in sidebar filters articles to that feed', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     const totalArticles = await page.locator('.article-row').count();
@@ -239,7 +239,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('day-based batching returns manageable number of day groups', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     const dayHeaders = page.locator('.reader-day-header');
@@ -258,7 +258,7 @@ test.describe('Feed Reader – inbox UI', () => {
   });
 
   test('infinite scroll loads more day groups', async ({ page }) => {
-    await page.goto('/feed/reader', { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto('/feed/reader?view=all', { waitUntil: 'networkidle', timeout: 30000 });
     await expect(page.locator('.article-row').first()).toBeVisible({ timeout: 10000 });
 
     const initialDays = await page.locator('.reader-day-header').count();

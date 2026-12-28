@@ -18,6 +18,42 @@ export class FeedReaderService {
   getFeeds(username) { return this.readerGateway.getFeeds(username); }
   getItems(feed, username, options) { return this.readerGateway.getItems(feed, username, options); }
 
+  #storedReaderId(item) {
+    const resolve = value => this.readerGateway.readerItemId?.(value);
+    return resolve(item.id)
+      || item.sourceRefs?.map(resolve).find(Boolean)
+      || item.sourceLinks?.map(link => resolve(link?.id)).find(Boolean);
+  }
+
+  async recoverPreviews(items, username) {
+    const keys = items.map(item => item.preview?.trim() || item.summary?.trim() || item.body?.trim()
+      ? null : this.#storedReaderId(item));
+    const ids = [...new Set(keys.filter(Boolean))];
+    if (!ids.length) return items;
+    try {
+      const articles = await this.readerGateway.getItemsByIds(ids, username);
+      const previews = new Map(articles.map(article => [article.id, article.preview]));
+      return items.map((item, index) => {
+        const preview = previews.get(keys[index]);
+        return preview ? { ...item, preview } : item;
+      });
+    } catch (error) {
+      this.logger.warn?.('feed.reader.preview_unavailable', { count: ids.length, error: error.message });
+      return items;
+    }
+  }
+
+  async getArticleDetail(item, username) {
+    const id = this.#storedReaderId(item);
+    if (!id) return null;
+    const articles = await this.readerGateway.getItemsByIds([id], username);
+    const article = articles.find(entry => entry.id === id);
+    const sections = article?.preview && article.content
+      ? [{ type: 'article', data: { html: article.content } }]
+      : [];
+    return { sections };
+  }
+
   async markItems(itemIds, username, action) {
     if (action === 'read') return this.readerGateway.markRead(itemIds, username);
     if (action === 'unread') return this.readerGateway.markUnread(itemIds, username);
