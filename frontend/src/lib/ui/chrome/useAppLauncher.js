@@ -3,7 +3,6 @@ import {
   IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
   IconHeart, IconHome, IconLayoutGrid, IconMovie, IconNotes, IconPlayerPlay, IconRss,
 } from '@tabler/icons-react';
-import { getUser } from '../../auth.js';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '../../../modules/Auth/useAccessSession.js';
 import { isUnder } from '../../../modules/Features/FeatureOff.jsx';
@@ -32,6 +31,23 @@ export function StationLauncherProvider({ children }) {
   return createElement(StationLauncherContext.Provider, { value: launcher }, children);
 }
 
+// PublicAuthContext serializes [householdId, user.sub, user.hid] from the server.
+function legacySession(browserAccess, owner) {
+  if (browserAccess?.signedIn === false) return { state: 'signed-out' };
+  let identity;
+  try {
+    identity = owner && JSON.parse(owner);
+  } catch {
+    return { state: 'unavailable' };
+  }
+  const [household, user, origin] = Array.isArray(identity) ? identity : [];
+  if (household && origin && household !== origin) return { state: 'unavailable' };
+  const identified = typeof user === 'string' && user.trim().length > 0;
+  if (!browserAccess) return { state: identified ? 'signed-in' : 'signed-out' };
+  if (browserAccess.signedIn !== true || !Array.isArray(browserAccess.apps)) return { state: 'unavailable' };
+  return { state: 'signed-in', apps: browserAccess.apps, adminScope: identified ? owner : null };
+}
+
 export function useAppLauncher(app) {
   const shared = useContext(StationLauncherContext);
   const { data, owner, featuresOff = [], pending, error } = useContext(PublicAuthContext) ?? {};
@@ -44,39 +60,23 @@ export function useAppLauncher(app) {
   if (shared) return shared;
   const current = [station, ...apps].find(({ id, label }) => label === app || id === app?.toLowerCase());
 
+  const access = scoped ? inherited ?? session : legacySession(data?.browserAccess, owner);
+  let sessionState = access.state;
+  if (error || data?.station) sessionState = 'unavailable';
+  else if (!ready) sessionState = 'loading';
+  else if (scoped && !householdId) sessionState = 'unavailable';
+  else if (scoped && access.state === 'signed-in') {
+    const identified = access.householdId === householdId && access.accountId && access.personId && access.sessionId;
+    if (!identified) sessionState = 'unavailable';
+  }
+
   // AuthGate controls only these three apps. Phone services check sign-in on demand.
   function available({ id, href }) {
     if (featuresOff.some(feature => feature.pages?.some(page => isUnder(href, page)))) return false;
     if (!['admin', 'auto', 'finance'].includes(id)) return true;
-    if (!ready) return false;
-    if (scoped) {
-      const access = inherited ?? session;
-      return householdId && access.householdId === householdId && access.apps?.includes(id)
-        && !access.stepUpApps?.includes(id);
-    }
-    const access = data.browserAccess;
-    if (access) return access.signedIn && access.apps?.includes(id === 'auto' ? 'admin' : id);
-    return id !== 'admin' || ['localhost', '127.0.0.1'].includes(window.location.hostname) || getUser();
-  }
-
-  const access = inherited ?? session;
-  const signedOut = Boolean(ready && (scoped
-    ? access.state === 'signed-out'
-    : data.browserAccess?.signedIn === false));
-
-  let adminScope = null;
-  if (ready && available(apps.find(entry => entry.id === 'admin'))) {
-    if (scoped && access.state === 'signed-in' && access.accountId && access.personId && access.sessionId) {
-      adminScope = scopedSessionKey(access);
-    } else if (!scoped && data.browserAccess?.signedIn === true && typeof owner === 'string') {
-      // PublicAuthContext serializes [householdId, user.sub, user.hid].
-      try {
-        const identity = JSON.parse(owner);
-        if (Array.isArray(identity) && identity[1]) adminScope = owner;
-      } catch {
-        // An invalid owner cannot identify a private read.
-      }
-    }
+    if (sessionState !== 'signed-in') return false;
+    const grant = !scoped && id === 'auto' ? 'admin' : id;
+    return access.apps?.includes(grant) && !access.stepUpApps?.includes(grant);
   }
 
   const directory = apps.filter(available);
@@ -84,7 +84,9 @@ export function useAppLauncher(app) {
     home: current?.href ?? null,
     apps: directory,
     switcher: available(station) ? [station, ...directory] : directory,
-    adminScope,
-    signedOut,
+    adminScope: directory.some(app => app.id === 'admin')
+      ? (scoped ? scopedSessionKey(access) : access.adminScope)
+      : null,
+    sessionState,
   };
 }

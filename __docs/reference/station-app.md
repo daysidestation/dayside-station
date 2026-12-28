@@ -12,11 +12,17 @@ Select the highlighted app or double-click the Dayside name to return to the cur
 
 The switcher and the directory share the same app catalog and access checks. Only the switcher includes Station itself. Disabled pages and apps requiring further verification stay out of the switcher. Each destination checks access when opened.
 
+## Sign in on Station
+
+While signed out, you can browse the public directory and try a screen. Select **Sign in** to open the station’s sign-in form. Choose **Cancel** to return to the directory. After sign-in, Station checks the session again and shows your household name when available. Members see their available apps. Only identified administrators can see household setup and server details.
+
+If Station cannot verify access, select **Retry**. While the check is pending or access is denied, Station hides the previous household and its restricted links. A local browser address alone never enables those links.
+
 ## Continue household setup
 
 **Your Household** is available to an identified administrator. It links to Members, Screens and Integrations in Admin. **Getting Started** appears when a successful check finds no members or screens, unfinished app setup, or a pending restart. An unavailable service offers a retry. A failed read never counts as zero.
 
-Station checks the current session before requesting household details. Switching accounts or households clears the previous details while access is checked again. If you are signed out, use **Sign in** when available.
+Station checks the current session before requesting household details. Switching accounts or households clears the previous details while access is checked again.
 
 ## Check the server
 

@@ -85,11 +85,11 @@ it('limits private reads to current identified grants', () => {
 
 it('offers sign-in only after a confirmed signed-out result', () => {
   const data = { browserAccess: { signedIn: false } };
-  expect(launcher('Station', { data }).result.current.signedOut).toBe(true);
-  expect(launcher('Station', { data, pending: true }).result.current.signedOut).toBe(false);
+  expect(launcher('Station', { data }).result.current.sessionState).toBe('signed-out');
+  expect(launcher('Station', { data, pending: true }).result.current.sessionState).toBe('loading');
   for (const state of ['loading', 'signed-out', 'unavailable', 'denied']) {
     const session = { householdId: 'house', state };
-    expect(launcher('Station', { data: scoped }, session).result.current.signedOut).toBe(state === 'signed-out');
+    expect(launcher('Station', { data: scoped }, session).result.current.sessionState).toBe(state);
   }
 });
 
@@ -97,4 +97,26 @@ it('omits revoked current destinations from the switcher', () => {
   const { result } = launcher('Admin', { data: { browserAccess: { signedIn: false } } });
   expect(result.current.switcher.map(entry => entry.id)).toEqual(['station', ...ids(result)]);
   expect(ids(result)).not.toContain('admin');
+});
+
+it('uses server identity without inventing legacy grants on localhost', () => {
+  for (const [owner, expected] of [
+    ['["house",null,null]', 'signed-out'],
+    ['["house","person","house"]', 'signed-in'],
+    ['["house","person","other"]', 'unavailable'],
+  ]) {
+    const { result } = launcher('Station', { data: {}, owner });
+    expect(ids(result).filter(id => ['admin', 'auto', 'finance'].includes(id))).toEqual([]);
+    expect(result.current.sessionState).toBe(expected);
+    expect(result.current.adminScope).toBeNull();
+  }
+});
+
+it.each(['loading', 'denied', 'unavailable', 'signed-out'])('drops old scoped grants when %s', state => {
+  const { result } = launcher('Station', { data: scoped }, {
+    state, householdId: 'house', apps: ['admin', 'auto', 'finance'],
+  });
+  expect(ids(result).filter(id => ['admin', 'auto', 'finance'].includes(id))).toEqual([]);
+  expect(result.current.sessionState).toBe(state);
+  expect(result.current.adminScope).toBeNull();
 });

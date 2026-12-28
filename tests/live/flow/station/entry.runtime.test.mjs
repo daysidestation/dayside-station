@@ -31,7 +31,8 @@ test('signed-out discovery respects disabled apps and avoids private reads', asy
   })
   await installStationFixtures(context, { browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/feed'] }] })
   await page.goto('/')
-  await expect(page.getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/admin')
+  await expect(page.getByRole('button',{name:'Sign in'})).toBeVisible()
+  await expect(page.getByText('Maple House')).toHaveCount(0)
   await expect(page.locator('a[href="/feed"]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Server' })).toHaveCount(0)
   expect(privateRequests).toEqual([])
@@ -95,7 +96,7 @@ test('puts the screen trial in reach before the app list on phones', async ({pag
   await installStationFixtures(context, { browserAccess: { signedIn: false } })
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/')
-  const signIn = page.getByRole('link', { name: 'Sign in' })
+  const signIn = page.getByRole('button', { name: 'Sign in' })
   const trial = page.getByRole('link', { name: 'Open a screen in this browser' })
   await expect(trial).toBeInViewport()
   await signIn.focus()
@@ -158,3 +159,89 @@ test('shows a private snapshot and refreshes only on request', async ({ page, co
   await page.getByRole('button', { name: 'Refresh server' }).click();
   await expect.poll(() => reads).toEqual(['/api/v1/fleet/server', '/api/v1/fleet/server']);
 });
+
+async function expectPublicDirectory(page) {
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByText(/Maple House|Sam\b|Your Household|Getting Started|^Server$|192\.0\.2\.10/)).toHaveCount(0);
+  await expect(page.locator('a[href^="/admin"], a[href="/auto"], a[href="/finances"]')).toHaveCount(0);
+}
+
+for (const sessionMode of ['legacy', 'scoped']) {
+  test(sessionMode + ' guest can cancel or sign in to Station as a member', async ({ page, context }) => {
+    await installStationFixtures(context, { sessionMode, browserAccess: null, user: null });
+    const privateReads = [];
+    page.on('request', request => {
+      if (/\/api\/v1\/(admin|fleet|screens)\b/.test(request.url())) privateReads.push(request.url());
+    });
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/');
+    const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+    await expect(signIn).toBeVisible();
+    await expectPublicDirectory(page);
+    await signIn.click();
+    await expect(page.getByLabel('Username')).toBeVisible();
+    expect(await page.locator('button:visible, input:visible').evaluateAll(elements => elements
+      .filter(el => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().right > innerWidth)
+      .map(el => el.outerHTML.slice(0, 120)))).toEqual([]);
+    await expect(page.getByText('Maple House')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expectPublicDirectory(page);
+
+    await signIn.click();
+    await page.getByLabel('Username').fill('member');
+    await page.getByLabel('Password', { exact: true }).fill('synthetic');
+    await page.route('**/auth/context', route => route.fulfill({ json: {
+      needsSetup: false, sessionMode, householdName: 'Maple House', householdId: 'fixture',
+      user: { sub: 'member', hid: 'fixture' },
+    } }));
+    if (sessionMode === 'scoped') {
+      await page.route('**/auth/session', route => route.fulfill({ headers: { 'X-Dayside-Session-Id': 'new' }, json: {} }));
+      await page.route('**/auth/me', route => route.fulfill({ json: {
+        householdId: 'fixture', accountId: 'local', personId: 'member', sessionId: 'new', apps: [],
+      } }));
+    } else {
+      await page.route('**/auth/token', route => route.fulfill({ json: { token: 'fixture.e30=.test' } }));
+    }
+    await signIn.click();
+    await expect(page.getByText('Maple House')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('link', { name: 'Study' })).toBeVisible();
+    await expect(signIn).toHaveCount(0);
+    await expect(page.getByText(/Your Household|Getting Started|^Server$/)).toHaveCount(0);
+    expect(privateReads).toEqual([]);
+
+    await page.unroute('**/auth/context');
+    await page.unroute('**/auth/me');
+    await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')));
+    await expect(page.getByText(/Explore the apps/)).toBeVisible();
+    await expectPublicDirectory(page);
+    await expect(signIn).toBeVisible();
+  });
+}
+
+test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped' });
+  await page.goto('/');
+  await expect(page.getByText('Sam')).toBeVisible();
+  for (const status of [403, 503, 401]) {
+    await page.route('**/auth/me', route => route.fulfill({ status, json: {} }), { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    if (status === 401) {
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    } else {
+      await expect(page.getByText(status === 403 ? /Access denied/ : /Couldn’t check your session/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+      await expect(page.getByText('Station reachable')).toHaveCount(0);
+    }
+    await expectPublicDirectory(page);
+  }
+});
+
+for (const sessionMode of ['legacy', 'scoped']) {
+  test(sessionMode + ' direct Admin navigation still checks access', async ({ page, context }) => {
+    await installStationFixtures(context, { sessionMode, browserAccess: { signedIn: true, apps: [] } });
+    await page.goto('/admin');
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  });
+}

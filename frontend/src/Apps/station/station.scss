@@ -42,7 +42,19 @@
     border-radius: 50%;
     margin-right: .45rem;
   }
-  a { margin-inline-start: auto; }
+  .station-sign-in {
+    margin-inline-start: auto;
+    background: var(--ds-accent);
+    color: var(--ds-background);
+    &:hover { text-decoration: underline; }
+    #station-theme &:focus-visible { outline-color: var(--ds-background); outline-offset: -4px; }
+  }
+}
+
+.station-login {
+  text-align: center;
+  .auth-card { text-align: start; }
+  input { min-height: 44px; }
 }
 
 .station-grid {
