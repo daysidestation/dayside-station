@@ -99,7 +99,21 @@ it('keeps the alert for a failure in a window it cannot count', () => {
   expect(untimed.warnings).toMatchObject({ alerts: ['failed'], windows: { unreadable: 1 } });
 });
 
-it('exits 2 for Warn failures without a live outcome, and still names them', () => {
+it.each([
+  ['a clean Warn window', 0, 0, []],
+  ['a Warn failure', 1, 1, ['failed']],
+])('counts a simulation outcome and exits correctly with %s', (_window, failed, status, alerts) => {
+  const simulation = { ...stored('allow', 'granted'), 'data.mode': 'simulation' };
+  const result = run(lines([simulation, warn(0, 'started'), warn(10, 'summary', totals(10, 0, 0, failed))]));
+  expect(result.status).toBe(status);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    outcomes: 1,
+    counts: { byMode: { simulation: 1 } },
+    warnings: { windows: { complete: 1 }, alerts },
+  });
+});
+
+it('exits 2 for Warn failures without an iam.outcome event, and still names them', () => {
   const result = run(lines([warn(0, 'started'), warn(10, 'summary', totals(10, 1, 0, 1))]));
   expect(result.status).toBe(2);
   expect(JSON.parse(result.stdout).warnings.alerts).toEqual(['failed']);

@@ -32,9 +32,23 @@ Run from the checkout root. The window goes to a private file that is removed at
 
 The report reads the log store's rows and the logger's own nested events alike.
 
-Warn writes a summary every ten minutes, so an hour holds several full windows. `warnings` adds up the summaries only: requests checked, would refuse, could not be judged (`unchecked`) and failed. The detail events repeat the same requests; leave them out of the query. A window counts as `complete` when the event before its summary shows where it began. The others are counted by reason and left out of the totals: `noStart`, `gap` (over 15 minutes), `catalogChanged` without a restart, `unreadable`. A failure in one of them still raises the alert. Requests after the last summary before a crash appear nowhere, and events logged at the same moment are read in the order summary, stop, start. Would-refuse is normal in Warn and raises no alert. A `failed` or `unavailable` warning gives exit 1, or exit 2 when the window has no live outcome; read `warnings.alerts` in both cases.
+Warn writes a summary every ten minutes, so an hour holds several full windows. The `warnings` totals count requests checked, requests Warn would refuse, requests it could not judge (`unchecked`) and evaluation failures. Leave detail events out of the query because they repeat requests already counted in the summaries.
 
-The report includes totals for unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only. Stale revisions are reported separately. Exit 1 indicates an unmapped operation, drift, unavailable outcome or audit failure in the supplied window. Exit 2 means the input held no outcome at all, which says nothing about health: check the query and the window. An empty window has zero counts and no alert.
+A window counts as `complete` when the preceding event shows where it began. When events share a timestamp, the report reads the summary before the stop and the stop before the start. A crash leaves requests since the last summary out of the totals.
+
+The report excludes windows with a missing start (`noStart`), a gap over 15 minutes (`gap`), a catalog change without a restart (`catalogChanged`) or unreadable data (`unreadable`). It counts each excluded window by reason. A reported failure still raises an alert even when the window is excluded.
+
+The report counts unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only.
+
+Stale revisions and predicted refusals raise no alert on their own. Both live and simulation outcomes count. A simulation-only window exits 0 when clean and 1 when an alert fires.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | At least one `iam.outcome` event and no alerts. |
+| 1 | At least one `iam.outcome` event and an alert for an unmapped operation, drift, an unavailable outcome, an audit failure or a Warn failure. |
+| 2 | No `iam.outcome` event. Check the query and the window because the input gives no evidence of health. |
+
+An empty input exits 2 with zero counts and no alerts. Check `warnings.alerts` for `failed` or `unavailable` on both exits 1 and 2.
 
 To follow an individual request, query by the UUID returned in its response header, for example:
 
