@@ -264,6 +264,61 @@ it('counts the server expansion once per declared action, including parents and 
   expect(await screen.findByText('Action count unavailable')).toBeTruthy();
 });
 
+function mixedCatalog(omit = []) {
+  const { permissions, groups } = fixture.tree;
+  for (const row of permissions) row.effects = ['read'];
+  const listed = permissions.filter(row => !omit.includes(row.id));
+  const excluded = [
+    { id: 'station.inspect', scope: 'system', effects: ['read'] },
+    ...['impersonate', 'inject', 'clock', 'provision'].map(effect => ({
+      id: 'station.' + effect, scope: 'household', effects: ['read', effect],
+    })),
+  ];
+  const core = groups.find(group => group.id === 'core');
+  for (const row of excluded) {
+    permissions.push({ ...row, serviceId: 'station', group: core.id, roles: [], extra: 0 });
+  }
+  core.permissions += excluded.length;
+  fixture.model.counts.permissions = permissions.length;
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog'
+    ? { permissions: listed }
+    : original(path));
+  return permissions.length;
+}
+
+it('counts a new draft against the full tree when the household catalog omits system and special actions', async () => {
+  const total = mixedCatalog();
+  open('/roles/new');
+  expect(await screen.findByText(`Gives 0 of ${total} actions`)).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Map a tag on a phone' }));
+  expect(screen.getByText(`Gives 1 of ${total} actions`)).toBeTruthy();
+  expect(read.mock.calls.filter(([path]) => path === api + '/catalog')).toHaveLength(1);
+});
+
+it.each([
+  ['household action', 'nfc.tags.read', { scope: 'household', effects: ['read'] }],
+  ['person action', 'notes.receive', { scope: 'person', effects: ['read'] }],
+  ['action without a scope', 'nfc.tags.read', { scope: undefined, effects: ['clock'] }],
+  ['action without effects', 'nfc.tags.read', { scope: 'system', effects: undefined }],
+])('keeps the draft count unknown for a missing %s', async (_label, id, metadata) => {
+  mixedCatalog([id]);
+  Object.assign(fixture.tree.permissions.find(row => row.id === id), metadata);
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it('keeps the draft count unknown when the selected parent has no inherited summary', async () => {
+  const total = mixedCatalog();
+  delete policy.roles.find(role => role.id === 'reader').inherited;
+  open('/roles/new');
+  expect(await screen.findByText(`Gives 0 of ${total} actions`)).toBeTruthy();
+  fireEvent.click(screen.getByRole('textbox', { name: 'Parent roles' }));
+  fireEvent.click(within(screen.getByRole('listbox', { hidden: true })).getByRole('option', { name: 'Reader', hidden: true }));
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
 it('counts a draft’s inherited and patterned actions once, including overlap with an explicitly named action', async () => {
   const parent = policy.roles.find(role => role.id === 'reader');
   parent.direct = ['nfc.tags.map', 'notes.mine'];
@@ -289,6 +344,7 @@ it('keeps a failed picker unknown until Retry without losing the draft', async (
   open('/roles/new');
   await changeName('Night watch');
   const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
   expect(screen.queryByText(/Gives 0 of/)).toBeNull();
   read.mockImplementation(original);
   fireEvent.click(retry);

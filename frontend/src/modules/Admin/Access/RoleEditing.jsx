@@ -3,6 +3,7 @@ import { useRoleGuard, useTyped } from './accessShell.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
+import { accessActionScopes, isHouseholdPermission } from '@shared-contracts/access.mjs';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
@@ -178,7 +179,9 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
     }
     const declared = outline?.data?.byPermission;
     const available = declared && new Set(rows.map(row => row.id));
-    const actions = complete && declared && [...declared.keys()].every(id => available.has(id))
+    // Only a known exclusion can explain a missing catalog entry. Count against the full tree.
+    const actions = complete && declared && [...declared.values()].every(row => available.has(row.id)
+      || (accessActionScopes.includes(row.scope) && Array.isArray(row.effects) && !isHouseholdPermission(row)))
       ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
       shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions,
