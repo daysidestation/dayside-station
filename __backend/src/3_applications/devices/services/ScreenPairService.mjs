@@ -102,7 +102,7 @@ export class ScreenPairService {
     const open = from && !learn ? this.#open(from) : null;
     const moveId = open ? uuid() : null;
     const move = { moveId, moveFrom: from, moveFromName: nameOf(from), moveTo: to, moveToName: nameOf(to) };
-    const tell = (action, screen = from) => sessions.transport(screen, { action, commandId: uuid(), move });
+    const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
     if (open && open.state !== 'paused') await tell('pause').catch(() => {});
     this.#select(pair, lead, moveId);
     if (!open) return;
@@ -122,7 +122,8 @@ export class ScreenPairService {
     this.#select(pair, was, moveId);
     if (open.state === 'paused') return;
     // No answer is not a no: the TV may still start it, and then it would play twice.
-    await tell('stop', to).catch(() => {});
+    // A plain stop: one that names the move is for the screen that was left, which goes home on it.
+    await sessions.transport(to, { action: 'stop', commandId: uuid() }).catch(() => {});
     await tell('play').catch(() => {});
   }
 
