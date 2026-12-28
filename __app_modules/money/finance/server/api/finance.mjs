@@ -21,11 +21,40 @@ function serializeTransaction(transaction) {
   };
 }
 
-export function createFinanceRouter({ financeService, logger = console }) {
+export function createFinanceRouter({ financeService, layoutService, logger = console }) {
   const router = express.Router();
   const household = req => req.financeHouseholdId ?? financeService.householdId(
     ['GET', 'HEAD'].includes(req.method) ? req.query.household : req.body?.household || req.query.household,
   );
+
+  function dashboard(req, res) {
+    res.set('Cache-Control', 'private, no-store');
+    const identity = req.authIdentity;
+    const signedIn = identity ? identity.session && identity.actor?.kind === 'account' : req.user?.sid;
+    if (!signedIn) return res.status(401).json({ code: 'unauthenticated' });
+    const owner = identity ? identity.membership?.personId : req.user.sub;
+    const storageKey = identity?.membership?.storageKey ?? owner;
+    const legacy = !identity && req.legacyAppAdmission?.app === 'finance';
+    const household = req.financeHouseholdId ?? (legacy ? req.legacyAppAdmission.householdId : null);
+    const selectors = [req.query.household, req.query.householdId, req.body?.household, req.body?.householdId];
+    const safe = key => typeof key === 'string' && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(key);
+    if (!owner || !safe(storageKey) || !safe(household) || household !== req.householdId
+      || selectors.some(id => id !== undefined && id !== household)
+      || household !== (identity ? identity.householdId : req.user.hid)) {
+      return res.status(403).json({ code: 'forbidden' });
+    }
+    const scope = { owner, storageKey, household };
+    try {
+      if (req.method !== 'PUT') return res.json(layoutService.read(scope));
+      const result = layoutService.save(scope, req.body);
+      return res.status(result.status).json(result.body);
+    } catch {
+      return res.status(503).json({ code: 'dashboard_unavailable' });
+    }
+  }
+
+  router.get('/dashboard-layout', dashboard);
+  router.put('/dashboard-layout', dashboard);
 
   router.get('/', (req, res) => {
     const householdId = household(req);

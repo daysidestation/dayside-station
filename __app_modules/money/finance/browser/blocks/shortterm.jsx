@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
-import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import { formatAsCurrency } from "../lib/format.mjs";
 import { EmptyState } from "../EmptyState.jsx";
 import { PALETTE } from "../lib/format.mjs";
@@ -212,10 +211,7 @@ export function BudgetShortTerm({ setDrawerContent, budget }) {
                 <div className="status-badge-row">
                     {statusBadge}
                 </div>
-                <HighchartsReact
-                    highcharts={Highcharts}
-                    options={options}
-                />
+                <ThemedHighchart label="Short term savings" options={options} />
             </div>
         </div>
     );

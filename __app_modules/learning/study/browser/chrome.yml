@@ -1,0 +1,6 @@
+app: study
+name: Study
+layout:
+  navigation: none
+header:
+  appearance: true

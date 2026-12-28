@@ -18,14 +18,14 @@ it('registers every mounted finance and cost operation with its full HTTP key', 
       .use('/api/v1/cost', createCostRouter({ costApiService: {} })),
   });
   expect(capture.opaque).toEqual([]);
-  expect(registered).toHaveLength(42);
+  expect(registered).toHaveLength(45);
   expect(capture.mounted.map(row => row.operation).sort()).toEqual(registered.map(row => row.operation).sort());
   expect(capture.mounted.every(row => row.operation.startsWith(row.operation.split(' ')[0] + ' /api/v1/'))).toBe(true);
   expect(capture.mounted.every(row => !row.mountedOperation && row.surfaceId === 'finance-household')).toBe(true);
   const { rows, issues } = inventory(capture);
   expect(issues.filter(row => row.channel === 'http' && row.surfaceId === 'finance-household')).toEqual([]);
   const observed = rows.filter(row => row.observed && row.surfaceId === 'finance-household' && row.channel === 'http');
-  expect(observed).toHaveLength(42);
+  expect(observed).toHaveLength(45);
   for (const row of observed) {
     const [method, path] = row.operation.split(' ');
     expect(row.action).toBe(catalog.surface(row).action);
@@ -56,7 +56,17 @@ it('attests only an actual preceding financial handoff guard', async () => {
     },
   });
   const guarded = await capture('before');
-  expect(guarded.mounted.filter(row => row.mountedBinding)).toHaveLength(30);
+  expect(guarded.mounted.filter(row => row.mountedBinding)).toHaveLength(33);
+  for (const method of ['GET', 'HEAD', 'PUT']) {
+    const operation = method + ' /api/v1/finance/dashboard-layout';
+    const binding = guarded.mounted.find(row => row.operation === operation)?.mountedBinding;
+    expect(binding).toMatchObject({
+      operation, owner: 'finance', action: 'finance.full.read',
+      ...(method === 'PUT'
+        ? { kind: 'command', effectTarget: 'finance.dashboard-layout' }
+        : { kind: 'data', projectionId: 'finance.dashboard-layout' }),
+    });
+  }
   const bare = await capture('after');
   expect(bare.mounted.some(row => row.mountedBinding)).toBe(false);
   const replaced = await capture('before', guard => {

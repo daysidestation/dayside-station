@@ -17,16 +17,15 @@ for (const width of [1440, 390]) test(`three provisional incident entries count 
     review: { state: 'provisional', stabilizesAt: '2026-09-08T19:48:16Z' } })) });
   await page.goto('/health?date=' + date);
   await expect(page.locator('.health-row-line')).toHaveCount(3);
-  // Provisional rows no longer carry an "Estimated" label (ab7eface9; plan
-  // 2026-09-06-health-meal-workflow: "Remove Estimated text only, retain confirm
-  // action"). Each one keeps its one-tap confirm instead, and all three count.
   await expect(page.getByText('Estimated', { exact: true })).toHaveCount(0);
   await expect(page.locator('.health-row-line--unsettled')).toHaveCount(3);
-  for (const name of ['Oikos plain yogurt', 'Chia seeds', 'Mixed food'])
-    await expect(page.getByRole('button', { name: `Confirm entry: ${name}`, exact: true })).toBeVisible();
-  // The budget bar replaced the summary cards (00b680f65); the eaten figure is
-  // where "Food 871" used to be.
-  await expect(page.getByText('871 eaten of 2,000', { exact: true })).toBeVisible();
+  for (const name of ['Oikos plain yogurt', 'Chia seeds', 'Mixed food']) {
+    await page.getByRole('button', { name: `Actions for ${name}`, exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Verify', exact: true })).toBeEnabled();
+    await page.keyboard.press('Escape');
+  }
+  await expect(page.getByText('871 eaten', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: '871 net kcal of 2,000 goal, 1,129 kcal left' })).toBeVisible();
   await expect(page.getByText(/needs settlement|unconfirmed|needs confirmation/i)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('three-provisional-entries.png'), fullPage: true });
@@ -125,12 +124,13 @@ for (const width of [1440, 390]) test(`cleanup questions and settings at ${width
     return route.fulfill({ json: state });
   });
   await page.goto('/health?date=' + date);
+  await expect(page.getByRole('button', { name: '1 follow-up question' })).toBeVisible();
+  await page.getByRole('button', { name: 'Health settings', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Cleanup settings' }).getByText('Nutrition cleanup', { exact: true })).toBeVisible();
   await expect(page.getByText('White Fish: name: Cod')).toBeVisible();
   await page.getByRole('button', { name: 'Yes, cod', exact: true }).click();
   await expect(page.getByText('Was the white fish cod?')).toHaveCount(0);
   expect(answer).toMatchObject({ choiceId: '0', expectedVersion: 1 });
-  await page.getByRole('button', { name: 'Health settings', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nutrition cleanup', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Open auditor', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Auditor settings', exact: true })).toBeVisible();
   await expect(page.getByLabel('Automatic cleanup', { exact: true })).not.toBeChecked();

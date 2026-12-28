@@ -2425,6 +2425,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Finance domain router
   v1Routers.finance = createFinanceApiRouter({
+    dataService,
     financeServices,
     configService,
     logger: rootLogger.child({ module: 'finance-api' })

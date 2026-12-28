@@ -21,6 +21,8 @@ Admin, Health, Media, Feed, Home, Life, Auto and Finance share browser layout an
 | Show optional numeric settings | Use nullish fallback for an optional number so a valid `0` remains visible; express invalid ranges with the input constraints. | [Health Coach configuration](../../../__app_modules/wellness/health/browser/admin/agents/HealthCoachConfigTab.jsx) |
 | Render Admin execution status | Use `statusBadgeColor(status)` from `modules/Admin/utils/constants.js` so list and detail badges share the Admin outcome palette. Keep a view-specific label such as “never run” at the view boundary. | [Scheduler list](../../../frontend/src/modules/Admin/Scheduler/SchedulerIndex.jsx) · [Scheduler detail](../../../frontend/src/modules/Admin/Scheduler/JobDetail.jsx) |
 | Keep Tab inside an open compact drawer | Use `keepTabInPanel` on the active keyboard scope. Include visible header controls when they are part of that scope. Let docked navigation follow the page’s normal Tab order. Keep Escape handling and return focus with the drawer owner. | [Admin navigation](../../../frontend/src/modules/Admin/AdminLayout.jsx) · [Feed subscriptions](../../../__app_modules/media/feed/browser/Reader/Reader.jsx) |
+| Align a branded page | Pass `app` to `AppChrome` or supply `layout` to `AppFrame`. Use `width` of `standard` (1360px), `wide` (1600px) or `fluid` (uncapped). Choose `navigation` of `none`, `sidebar` or `tabs` and use `bottom` for `mobileNavigation` by default. Only Admin currently supports `drawer`. The app must supply the drawer, opener, focus handling and dismissal. Gutters are 16px below 768px and 24px from 768px. | Health keeps its own title, navigation and action tracks. |
+| Keep a playback session mounted | Media and Feed use `PlaybackFrame` with their own main landmark and controls. Apply `--ds-chrome-inset` to the custom header inside the frame. Keep the player in its slot while switching views. | Media dock and Feed mode rail |
 | Keep controls inside the display safe area | `AppFrame` and `PlaybackFrame` reserve the four device insets at their outer edges. Flow content uses the remaining space. A viewport-fixed surface can use the `--browser-safe-area-*` properties for its own bounds. | [Shared frame and overlay styles](../../../frontend/src/lib/ui/ds.scss) |
 | Keep notices clear of frame controls | Pass an in-flow notice host to the `notices` slot on `AppFrame` or `AppChrome`. The row sits below the header, collapses when empty and scrolls independently of the main region for a long stack. | [Life notifications](../../../__app_modules/personal/life/browser/LifeApp.jsx) |
 | Measure or adjust the active scroll region | Inside `AppFrame` content, get the ref with `useAppMainRef()` and read `ref?.current` in an event or effect. The frame owns the element and a caller can still receive it through the `mainRef` prop. | Home Mosaic tooltip positioning, Health food selection and toast clearance |
@@ -346,6 +348,7 @@ Use `frontend/src/lib/ui/index.js` for shared layout, cards and feedback. Import
 | Primitive | For | Don't use it when |
 |---|---|---|
 | `AppThemeProvider` | Wraps an app in its Mantine theme + `--ds-*` vars. `pack` accepts a registered pack name or a complete pack object; use the object when the app extends its theme with component defaults. Pass `scopeId` when the CSS variables and Mantine root need an explicit scope. | You need a second, nested theme scope — packs are per-app, not per-section. Examples: [Admin](../../../frontend/src/Apps/AdminApp.jsx) · [Media](../../../__app_modules/media/media/browser/MediaApp.jsx). |
+| `ChromeTools` | Supply React nodes in `tools`. Date, search, capture and history share a contextual toolbar. Assistant, feedback and player stay mounted across view changes. `AppChrome` accepts the same slots and places notifications in its three-action header budget. Pass controlled `focusMode={{ active, onChange }}` to offer a navigation-free view with a visible exit. | [Health coach launcher](../../../__app_modules/wellness/health/browser/dashboard/CoachLauncher.jsx) |
 | `DaysideWordmark` | Pass `<DaysideWordmark app="Study" />` as the `AppChrome` title to pair the Dayside logo and name with the app name in sky blue or its light theme equivalent. Use the `brand` prop instead when the title names the current view. |
 | `AppChrome` | Header, responsive primary navigation, main scroll region and optional footer. The shell uses bottom tabs on mobile and a left rail at larger widths. Use `useAppMainRef` inside its content when an interaction needs the scroll element. `headerActions` accepts up to three actions. | A modal or another local layout inside an app. |
 | `AppView` | Retains a routed view and exposes its active state to descendant sheets. A sheet locks the owning frame and the document while visible. | Route content that can safely unmount on navigation. |
@@ -715,3 +718,20 @@ the view becomes inactive. This closes stale drafts immediately and prevents
 Back/Forward navigation or retained tabs from reviving an action against a
 different resource. Keep the owner with the overlay state instead of inferring
 it from a row whose payload may be incomplete.
+
+### Dashboard grid
+
+Import `DashboardGrid` from `frontend/src/lib/dashboard/DashboardGrid.jsx`. Supply the app's
+`tab`, stable `namespace`, household or member `owner`, `catalog`, and `renderTile(id, tile, frame)`.
+The catalog maps each type in `tileTypes` to its label, supported column spans, minimum width
+in pixels, and phone half-width eligibility (`phoneHalf`). Its `canSwap(tab, row)` checks whether
+both tiles can occupy either width.
+
+The grid measures its container and arranges rows on six tracks. Below 768px it uses the
+tab's phone rows or stacks tiles in desktop order. A half-width phone tile needs 128px.
+From 960px a compatible 2:1 row with `swapWidths: true` can exchange widths. Tile renderers
+receive measured width, wide, compact and visible flags. Collapse and width preferences use
+session storage scoped by namespace, owner, tab, tile and layout definition.
+
+Health supplies its medical tile definitions, YAML validation, drag editor and revision-checked
+save API. Keep editing and persistence in the owning app until a second app needs the editor.

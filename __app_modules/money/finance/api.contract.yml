@@ -6,7 +6,7 @@ permissions:
 - {"id": "finance.accounts.read", "label": "See account balances, or fetch new ones", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "finance.budgets.read", "label": "See the list of budgets", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "finance.budget.read", "label": "See one budget in detail", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
-- {"id": "finance.full.read", "label": "See the full budget, mortgage and spending", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "sharedWith": ["__backend"]}
+- {"id": "finance.full.read", "label": "See the full budget and customize your own dashboard", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "sharedWith": ["__backend"]}
 - {"id": "finance.daytoday.read", "label": "See day-to-day spending", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "finance.memos.read", "label": "See the notes on transactions", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "finance.metrics.read", "label": "See whether the bank connection is working", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
@@ -21,6 +21,38 @@ permissions:
 - {"id": "finance.transaction.write", "label": "Edit a transaction in the bank app", "serviceId": "finance", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 components:
   schemas:
+    FinanceLayout:
+      type: object
+      required: [version, home, tabs]
+      additionalProperties: false
+      properties:
+        version: {const: 1}
+        home: {type: string}
+        tabs:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: object
+            required: [id, label, tiles, rows]
+            additionalProperties: false
+            properties:
+              id: {type: string}
+              label: {type: string, minLength: 1, maxLength: 40}
+              fit: {type: boolean}
+              tiles: {type: object, additionalProperties: {type: object}}
+              rows: {type: array, items: {type: object}}
+              phone: {type: array, items: {type: object}}
+    FinanceDashboard:
+      type: object
+      required: [owner, household, revision, status, layout]
+      additionalProperties: false
+      properties:
+        owner: {type: string}
+        household: {type: string}
+        revision: {type: string, minLength: 1, description: "Opaque revision for this owner, household and stored state, including missing preferences."}
+        status: {enum: [default, custom, invalid]}
+        layout: {anyOf: [{$ref: '#/components/schemas/FinanceLayout'}, {type: 'null'}]}
     FinanceTransaction: {"type": "object", "properties": {"id": {"type": ["string", "number"]}, "date": {"type": "string"}, "amount": {"type": "number"}, "description": {"type": "string"}, "category": {"type": ["string", "null"]}, "accountId": {"type": ["string", "number", "null"]}, "type": {"type": "string"}, "tags": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}, "metadata": {"type": "object", "properties": {"memo": {"type": "string"}, "effectiveDate": {"type": "string"}}}}, "required": ["id", "date", "amount"]}
     FinanceAnticipatedTransaction: {"type": "object", "properties": {"date": {"type": "string"}, "amount": {"type": "number"}, "description": {"type": "string", "pattern": "^Anticipated "}, "transactionType": {"enum": ["income", "expense"]}, "tagNames": {"type": "array", "items": {"type": "string"}}, "tag": {"type": "string"}, "flag": {"const": "Anticipated"}, "expenseAmount": {"type": "number"}}, "required": ["date", "amount", "description", "transactionType", "tagNames", "tag"], "not": {"required": ["id"]}}
     FinanceCompiledTransaction: {"anyOf": [{"$ref": "#/components/schemas/FinanceTransaction"}, {"$ref": "#/components/schemas/FinanceAnticipatedTransaction"}]}
@@ -630,3 +662,69 @@ operations:
     parameters:
     - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "1"}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"description": {"type": "string"}, "tags": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}, "memo": {"type": "string"}, "type": {"type": "string"}}}, "examples": {"sample": {"value": {"memo": "Groceries"}}}}}}
+- surfaceId: finance-household
+  channel: http
+  operation: "GET /api/v1/finance/dashboard-layout"
+  variant: ""
+  operationId: finance.dashboard-layout.get
+  action: finance.full.read
+  access: protected
+  registeredDispatch: {owner: finance, kind: data, projectionId: finance.dashboard-layout}
+  http:
+    description: "Read your own dashboard for the active household."
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "eb80c620a174223fc2f447d1d5da2b582342690bb3c25d1453258b47f83364a4", "status": "default", "layout": null}}}}}}
+      "401": {"description": "unauthenticated", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}, "legacy": {"value": {"error": "Authentication required"}}}}}}
+      "403": {"description": "forbidden", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "forbidden"}}, "legacy": {"value": {"error": "Insufficient permissions"}}}}}}
+      "503": {"description": "dashboard unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "dashboard_unavailable"}}}}}}
+- surfaceId: finance-household
+  channel: http
+  operation: "HEAD /api/v1/finance/dashboard-layout"
+  variant: ""
+  operationId: finance.dashboard-layout.head
+  action: finance.full.read
+  access: protected
+  registeredDispatch: {owner: finance, kind: data, projectionId: finance.dashboard-layout}
+  http:
+    description: "Read your own dashboard for the active household."
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      "200": {"description": "Personal Finance dashboard"}
+      "401": {"description": "unauthenticated"}
+      "403": {"description": "forbidden"}
+      "503": {"description": "dashboard unavailable"}
+- surfaceId: finance-household
+  channel: http
+  operation: "PUT /api/v1/finance/dashboard-layout"
+  variant: ""
+  operationId: finance.dashboard-layout.put
+  action: finance.full.read
+  access: protected
+  registeredDispatch: {owner: finance, kind: command, effectTarget: finance.dashboard-layout}
+  http:
+    description: "Save or reset your own dashboard for the active household."
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              revision: {type: string, minLength: 1, description: "Return the revision from your last read or save. Changed owner, household or preferences cause a conflict."}
+              layout: {$ref: '#/components/schemas/FinanceLayout'}
+              useDefault: {const: true}
+            oneOf:
+            - required: [revision, layout]
+            - required: [revision, useDefault]
+          examples:
+            reset: {value: {revision: "eb80c620a174223fc2f447d1d5da2b582342690bb3c25d1453258b47f83364a4", useDefault: true}}
+    responses:
+      "200": {"description": "Personal Finance dashboard", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FinanceDashboard"}, "examples": {"sample": {"value": {"owner": "alice", "household": "fixture", "revision": "1be2294d886f168567c76ba8c48f1c4863604a3aa940dd0e438dbeda4193b349", "status": "default", "layout": null}}}}}}
+      "401": {"description": "unauthenticated", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}, "legacy": {"value": {"error": "Authentication required"}}}}}}
+      "403": {"description": "forbidden", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "anyOf": [{"required": ["code"]}, {"required": ["error"]}]}, "examples": {"sample": {"value": {"code": "forbidden"}}, "legacy": {"value": {"error": "Insufficient permissions"}}}}}}
+      "409": {"description": "dashboard conflict", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "dashboard_conflict"}}}}}}
+      "422": {"description": "invalid layout", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "invalid_layout"}}}}}}
+      "503": {"description": "dashboard unavailable", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "dashboard_unavailable"}}}}}}

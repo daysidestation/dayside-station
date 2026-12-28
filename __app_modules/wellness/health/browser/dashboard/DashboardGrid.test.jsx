@@ -155,3 +155,12 @@ it('distinguishes opening a collapsed exercise from widening its chart', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Expand exercise' }));
   expect(onFramesChange.mock.calls.at(-1)[0].activity).toEqual({ wide: true, compact: false });
 });
+
+it('reads collapse state saved by the original Health grid', () => {
+  const id = 'composition';
+  const key = JSON.stringify(['health-dashboard', 'alice', tab.id, id,
+    tab.rows.find(row => row.tiles.includes(id)), tab.phone?.find(row => row.tiles.includes(id)), tab.tiles[id]]);
+  sessionStorage.setItem(key, 'true');
+  mountGrid(960);
+  expect(screen.getByLabelText(id)).toBeTruthy();
+});

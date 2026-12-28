@@ -14,9 +14,16 @@ export async function installHealthFixtures(page, { items = [], foods = [], budg
     state.items.push(row);
     return { committed: true, logged: true, item: row, entryIds: [row.uuid], date: row.date, mealTime: row.mealTime };
   };
+  await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     // Vite also serves source modules from directories named /api/.
-    if (!new URL(route.request().url()).pathname.startsWith('/api/')) return route.fallback();
+    const path = new URL(route.request().url()).pathname;
+    if (!path.startsWith('/api/')) return route.fallback();
+    if (/^\/api\/v1\/device\/browser%3A[^/]+\/activities$/.test(path) && route.request().method() === 'POST') {
+      return route.fulfill({ json: {} });
+    }
+    if (path === '/api/v1/supervision/bootstrap') return route.fulfill({ json: { enabled: false } });
+    if (path === '/api/v1/auth/context') return route.fulfill({ json: { needsSetup: false } });
     if (route.request().method() !== 'GET') state.unexpected.push({
       url: route.request().url(), method: route.request().method(), body: route.request().postData(),
     });

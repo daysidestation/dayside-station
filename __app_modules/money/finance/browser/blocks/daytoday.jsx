@@ -1,21 +1,26 @@
 import React, { useEffect, useMemo, useState } from "react";
-import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
 import { MonthTabs } from "./monthly.jsx";
-import moment from 'moment';
+import { resolveMonth } from '../dashboard/tilePreferences.mjs';
 import { useToday } from "../hooks/useToday.mjs";
 import { EmptyState } from "../EmptyState.jsx";
 
 import { buildDayToDayBudgetOptions } from "./dayToDayChartOptions.js";
 
 
-export const BudgetDayToDay = ({ setDrawerContent, budget }) => {
+export const BudgetDayToDay = ({ setDrawerContent, budget, month = 'current' }) => {
 
   const dayToDayBudget = useMemo(() => budget.dayToDayBudget || {}, [budget.dayToDayBudget]);
-  const months = Object.keys(dayToDayBudget);
-  const currentMonth = moment().format("YYYY-MM");
-  const [activeMonth, setActiveMonth] = useState(currentMonth);
-  const nonFutureMonths = months.filter((m) => m <= currentMonth);
+  const today = useToday();
+  const months = Object.keys(dayToDayBudget).sort();
+  const [temporaryMonth, setActiveMonth] = useState(null);
+  const activeMonth = temporaryMonth && months.includes(temporaryMonth)
+    ? temporaryMonth
+    : resolveMonth(month, months, today);
+  useEffect(() => {
+    if (temporaryMonth && temporaryMonth !== activeMonth) setActiveMonth(null);
+  }, [temporaryMonth, activeMonth]);
+  const nonFutureMonths = months.filter(m => m <= today.slice(0, 7) || m === activeMonth);
   const monthHeader = (
     <MonthTabs
       monthKeys={nonFutureMonths}
@@ -23,19 +28,12 @@ export const BudgetDayToDay = ({ setDrawerContent, budget }) => {
       setActiveMonth={setActiveMonth}
     />
   );
-  useEffect(() => {
-    if (dayToDayBudget[activeMonth] !== undefined) return;
-    const available = Object.keys(dayToDayBudget).filter((m) => m <= currentMonth).sort();
-    setActiveMonth(available[available.length - 1] ?? Object.keys(dayToDayBudget)[0]);
-  }, [activeMonth, dayToDayBudget, currentMonth]);
-
-  const today = useToday();
   const options = useMemo(
     () => buildDayToDayBudgetOptions(dayToDayBudget[activeMonth] || {}, setDrawerContent, { now: today }),
     [dayToDayBudget, activeMonth, setDrawerContent, today]
   );
 
-  if (Object.keys(budget.dayToDayBudget || {}).length === 0) {
+  if (!activeMonth) {
     return (<div className="budget-block"><h2>Day-to-day Spending</h2><EmptyState /></div>);
   }
 
@@ -44,9 +42,8 @@ export const BudgetDayToDay = ({ setDrawerContent, budget }) => {
       <h2>Day-to-day Spending</h2>
       <div className="budget-block-content">
         {monthHeader}
-        <HighchartsReact
+        <ThemedHighchart label="Day-to-day spending"
           className="budget-burn-down-chart"
-          highcharts={Highcharts}
           options={options}
         />
       </div>

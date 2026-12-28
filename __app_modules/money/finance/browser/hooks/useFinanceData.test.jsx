@@ -47,6 +47,43 @@ describe('useFinanceData', () => {
     expect(result.current.refreshing).toBe(false);
   });
 
+  test('retries only the failed GET after a successful refresh POST', async () => {
+    DaysideAPI.mockResolvedValueOnce(SAMPLE);
+    const { result } = renderHook(() => useFinanceData());
+    await waitFor(() => expect(result.current.data).toEqual(SAMPLE));
+    DaysideAPI.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('Offline'));
+    await act(() => result.current.refresh());
+    expect(result.current.data).toEqual(SAMPLE);
+    expect(result.current.refreshing).toBe(false);
+    DaysideAPI.mockClear().mockResolvedValueOnce(SAMPLE);
+    await act(() => result.current.retry());
+    expect(DaysideAPI.mock.calls).toEqual([['api/v1/finance/data']]);
+    expect(result.current.error).toBeNull();
+  });
+
+  test('keeps the snapshot when only the refresh permission is denied', async () => {
+    DaysideAPI.mockResolvedValueOnce(SAMPLE);
+    const { result } = renderHook(() => useFinanceData());
+    await waitFor(() => expect(result.current.data).toEqual(SAMPLE));
+    DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
+    await act(() => result.current.refresh());
+    expect(result.current.data).toEqual(SAMPLE);
+    expect(result.current.error.source).toBe('refresh');
+    DaysideAPI.mockClear().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce(SAMPLE);
+    await act(() => result.current.retry());
+    expect(DaysideAPI.mock.calls).toEqual([['api/v1/finance/refresh', {}, 'POST'], ['api/v1/finance/data']]);
+  });
+
+  test.each([401, 403])('clears sensitive data when a reload returns %s', async status => {
+    DaysideAPI.mockResolvedValueOnce(SAMPLE);
+    const { result } = renderHook(() => useFinanceData());
+    await waitFor(() => expect(result.current.data).toEqual(SAMPLE));
+    DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('Denied'), { status }));
+    await act(() => result.current.load());
+    expect(result.current.data).toBeNull();
+    expect(result.current.error.source).toBe('load');
+  });
+
   test('a failed refresh clears the refreshing flag and sets error', async () => {
     DaysideAPI.mockResolvedValueOnce(SAMPLE);
     const { result } = renderHook(() => useFinanceData());

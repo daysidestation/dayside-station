@@ -1,6 +1,6 @@
 import { ActionIcon } from '@mantine/core';
 import { useRef } from 'react';
-import { UiIcon } from '@/lib/ui';
+import { ChromeTools, UiIcon } from '@/lib/ui';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { ChatOverlay } from '../ChatOverlay/index.jsx';
 
@@ -11,7 +11,7 @@ export function CoachLauncher({ open, onOpen, onClose, blocked, children }) {
     onOpen();
   };
   useHotkey('mod+k', launch);
-  return <>
+  const assistant = <>
     <ActionIcon className="health-coach-launcher" size={52} radius="xl" ref={trigger}
       aria-label="Open Health Coach" aria-haspopup="dialog" hidden={blocked || open}
       onClick={launch}>
@@ -21,4 +21,5 @@ export function CoachLauncher({ open, onOpen, onClose, blocked, children }) {
       {children}
     </ChatOverlay>
   </>;
+  return <ChromeTools tools={{ assistant }} />;
 }

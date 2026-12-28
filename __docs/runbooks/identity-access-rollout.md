@@ -97,6 +97,7 @@ Review each part with the household before saving it, and settle these callers b
 - E-ink panels send no credential.
 - Trigger routes accept only device and service credentials.
 - Home Assistant pairing does not read saved grants.
+- File the device contract review before enforcing with contracts on. Until then meeting approvals, triggers and phone tags are refused.
 
 ## Controlled activation and rollback
 

@@ -752,6 +752,40 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     .set('Cookie', 'sid=phone-owner').send({ operationId: 'nfc.admin', variant, params: { deviceId } });
   const verdict = ({ effect, reason, policyRevision }) => ({ effect, reason, policyRevision });
   const teacher = expect.objectContaining({ roleId: 'teacher' });
+  // Explorer shows the read that five NFC operations also need to somebody who
+  // holds it, and says no more than "unresolved" to somebody who does not.
+  const settled = runtime.policies.read('home'), beforeExplorer = structuredClone(h.disk);
+  const withGrants = extra => runtime.policies.activate('home', runtime.policies.read('home').revision,
+    { ...runtime.policies.read('home'), grants: [...settled.grants, ...extra] });
+  const seenInExplorer = async (sid, operationId, variant, params) => {
+    const as = (method, path) => request(app)[method]('/api/v1/admin/api-explorer' + path).set('Cookie', 'sid=' + sid);
+    const { openApi, permissions } = (await as('get', '/catalog').expect(200)).body;
+    const listed = Object.values(openApi.paths).flatMap(path => Object.values(path)).filter(row => row.operationId === operationId)
+      .flatMap(row => Object.entries(row['x-dayside-iam'].variants)).filter(([id]) => id === variant).map(([, row]) => row);
+    const simulated = await as('post', '/explain').send({ operationId, variant, params }).expect(200);
+    return { listed, permissions, simulated: simulated.body };
+  };
+  const phoneOwnerMay = action => ({ ...grant(action, 'person', member.personId), id: 'explorer.' + action });
+  const administratorMay = (action, effect) => ({ id: `explorer.${effect}.${action}`, action, scope: 'household', effect,
+    grantee: { kind: 'person', id: browser.personId } });
+  const operationOf = (action, variant) => catalog.inventory().contracts.find(row => row.action === action && row.variant === variant).operationId;
+  for (const [action, variant, read] of [
+    ['nfc.tags.map', 'map', 'nfc.tags.read'], ['nfc.tags.remove', 'remove', 'nfc.tags.read'], ['nfc.taps.submit', '', 'nfc.tags.read'],
+    ['nfc.household.map', 'map', 'nfc.household.read'], ['nfc.household.remove', 'remove', 'nfc.household.read'],
+  ]) for (const held of [true, false]) {
+    const phone = action.startsWith('nfc.tags.') || action === 'nfc.taps.submit', label = `${action} ${held ? 'with' : 'without'} ${read}`;
+    // An administrator holds the household's own read by default, so there it is taken away by name.
+    withGrants(phone ? [phoneOwnerMay(action), ...held ? [phoneOwnerMay(read)] : []]
+      : [...['explorer.view', 'explorer.simulate', action].map(id => administratorMay(id, 'allow')), administratorMay(read, held ? 'allow' : 'deny')]);
+    const { listed, permissions, simulated } = await seenInExplorer(phone ? 'phone-owner' : 'x', operationOf(action, variant), variant, phone ? { deviceId: 'phone' } : {});
+    expect(listed.map(row => row.additionalActions), label).toEqual([held ? [read] : []]);
+    expect(permissions.some(row => row.id === read), label).toBe(held);
+    expect(simulated, label).toMatchObject({ effect: 'allow', mode: 'simulation' });
+    expect(simulated.additionalPermissions, label).toEqual({ unresolved: !held,
+      decisions: held ? [expect.objectContaining({ action: read, effect: 'allow' })] : [] });
+  }
+  runtime.policies.activate('home', runtime.policies.read('home').revision, { ...runtime.policies.read('home'), grants: settled.grants });
+  expect(h.disk).toEqual(beforeExplorer);
   const beforeGrant = (await reviewPhoneOwner('map').expect(200)).body;
   expect(beforeGrant.effect).toBe('deny');
   expect(beforeGrant.roleSources).not.toContainEqual(teacher);

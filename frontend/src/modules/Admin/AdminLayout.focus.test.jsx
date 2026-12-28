@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,8 +8,12 @@ import { focusCameFromTab, inputCount } from '../../lib/ui/keyboardModality.js';
 import AdminLayout from './AdminLayout.jsx';
 import { useHeldRoute } from './shared/heldRoute.js';
 
-vi.mock('./AdminNav.jsx', () => ({ default: () => null }));
-vi.mock('./AdminHeader.jsx', () => ({ default: () => <button type="button">Elsewhere</button> }));
+import { useUnsavedGuard } from './shared/useUnsavedGuard.js';
+
+vi.mock('./AdminHeader.jsx', async importOriginal => {
+  const Header = (await importOriginal()).default;
+  return { default: props => <><Header {...props} /><button type="button">Elsewhere</button></> };
+});
 
 const Frame = () => <><Link to="/admin/access/two">Two</Link><Routes><Route path="one" element={<Link to="/admin/access/two">In the page</Link>} /><Route path="two" element={<p>Second</p>} /></Routes></>;
 const app = checked => <MemoryRouter initialEntries={['/admin/access/one']}><MantineProvider><Session checked={checked} /></MantineProvider></MemoryRouter>;
@@ -74,4 +78,44 @@ it('still stops a shortcut while the page is held, and counts its key once', asy
     expect(shortcut).toHaveBeenCalledTimes(1);
     expect(inputCount()).toBe(after + 1);
   } finally { document.removeEventListener('keydown', shortcut); }
+});
+
+it('returns focus to the admin opener', async () => {
+  const location = {};
+  function Editor() {
+    const [value, setValue] = React.useState('');
+    useUnsavedGuard(Boolean(value));
+    location.pathname = useLocation().pathname;
+    return <input value={value} onChange={event => setValue(event.target.value)} />;
+  }
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  try {
+    render(<MemoryRouter initialEntries={['/admin/access/one']}><MantineProvider>
+      <Routes><Route element={<AdminLayout />}><Route path="*" element={<Editor />} /></Route></Routes>
+    </MantineProvider></MemoryRouter>);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'unfinished' } });
+    const button = screen.getByRole('button',{name:'Toggle admin navigation'})
+    const open = () => {
+      fireEvent.click(button);
+      const link = screen.getByRole('link', { name: 'Agendas' });
+      return link;
+    };
+    async function attemptGuardedLinkAndCancel() {
+      fireEvent.click(open());
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(button);
+    }
+    open();
+    expect(button.closest('.ds-chrome').dataset.navigation).toBe('sidebar')
+    fireEvent.keyDown(document.activeElement,{key:'Escape'})
+    await waitFor(() => expect(button).toHaveFocus())
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    const before = location.pathname
+    await attemptGuardedLinkAndCancel()
+    expect(location.pathname).toBe(before)
+    expect(screen.getByDisplayValue('unfinished')).toBeVisible()
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

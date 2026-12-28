@@ -255,6 +255,7 @@ export function createFoundationActionCatalog() {
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
   for (const [path, action, projectionId] of [
+    ['/api/v1/finance/dashboard-layout', 'finance.full.read', 'finance.dashboard-layout'],
     ['/api/v1/finance/data', 'finance.full.read', 'finance.compiled'],
     ['/api/v1/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
     ['/api/v1/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
@@ -282,6 +283,7 @@ export function createFoundationActionCatalog() {
     }
   }
   for (const [operation, action, effectTarget] of [
+    ['PUT /api/v1/finance/dashboard-layout', 'finance.full.read', 'finance.dashboard-layout'],
     ['POST /api/v1/finance/refresh', 'finance.refresh', 'finance.refresh'],
     ['POST /api/v1/finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
     ['POST /api/v1/finance/compile', 'finance.compile', 'finance.compiled'],

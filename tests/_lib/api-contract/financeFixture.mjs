@@ -10,6 +10,7 @@ import { createAuthorization } from '../../../__capabilities/authorization/serve
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createFinanceRouter } from '../../../__app_modules/money/finance/server/api/finance.mjs';
+import { createFinanceApiRouter } from '../../../__app_modules/money/finance/server/composition/financeApi.mjs';
 import createCostRouter from '#api/v1/routers/cost.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
@@ -19,13 +20,13 @@ import { inventory } from '#composition/access/operationInventory.mjs';
 import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
 
 const backendRouter = createRequire(new URL('../../../__backend/package.json', import.meta.url))('express').Router;
-export async function financeFixture({ financeService = {}, costApiService = {}, catalog = createFoundationActionCatalog(), strongSignIn } = {}) {
-  const state = { enabled: true, current: true, authenticated: true, household: 'fixture' };
-  const member = { active: true, householdId: 'fixture', personId: 'alice', accountId: 'alice', ageClass: 'adult', roles: ['member'], revision: 1 };
-  const identity = { session: { id: 's' }, householdId: 'fixture', membership: member, actor: { kind: 'account', id: 'alice' },
+export async function financeFixture({ dataService, owner = 'alice', household = 'fixture', financeService = {}, costApiService = {}, catalog = createFoundationActionCatalog(), strongSignIn } = {}) {
+  const state = { enabled: true, current: true, authenticated: true, roles: ['legacy'], household };
+  const member = { active: true, householdId: household, personId: owner, accountId: owner, ageClass: 'adult', roles: ['member'], revision: 1 };
+  const identity = { session: { id: 's' }, householdId: household, membership: member, actor: { kind: 'account', id: owner },
     evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] };
   const grants = [...new Set(catalog.surfaces().filter(row => row.surfaceId === 'finance-household').map(row => row.action))]
-    .map(action => ({ id: action, action, scope: 'household', grantee: { kind: 'person', id: 'alice' }, effect: 'allow' }));
+    .map(action => ({ id: action, action, scope: 'household', grantee: { kind: 'person', id: owner }, effect: 'allow' }));
   const accessService = new AccessService({ catalog, strongSignIn, audit: () => 'receipt', clock: () => 1,
     memberships: { forAccount: () => member }, policies: { read: () => ({ revision: 4, grants, householdId: member.householdId }) } });
   const runtime = { catalog, accessService, authorization: ports => createAuthorization({ catalog, accessService, ...ports }),
@@ -41,15 +42,18 @@ export async function financeFixture({ financeService = {}, costApiService = {},
         req.householdId = state.household;
         if (state.authenticated) req.authIdentity = identity;
         // Legacy role admission is deliberately present to detect guard bypass.
-        req.roles = ['legacy'];
+        req.roles = state.roles;
+        req.user = state.user;
         next();
       }).use('/api/v1', guard, permissionGate({ roles: { legacy: { apps: ['finance'] } }, appRoutes }))
-        .use('/api/v1/finance', createFinanceRouter({ financeService, logger: {} }))
+        .use('/api/v1/finance', dataService
+          ? createFinanceApiRouter({ dataService, financeServices: {}, logger: {} })
+          : createFinanceRouter({ financeService, logger: {} }))
         .use('/api/v1/cost', createCostRouter({ costApiService }));
     },
   });
   const rows = inventory(capture).rows.filter(row => row.observed && row.surfaceId === 'finance-household');
-  expect(rows).toHaveLength(42);
+  expect(rows).toHaveLength(45);
   expect(rows.every(row => row.mountedBinding && row.registeredBinding)).toBe(true);
   const manifests = loadContractManifests(['__app_modules/money/finance', '__backend']).map(raw => {
     const { declaration, errors } = expandContractManifest(raw);
@@ -63,7 +67,7 @@ export async function financeFixture({ financeService = {}, costApiService = {},
     .filter(row => row.observed && row.surfaceId === 'finance-household');
   const compiled = compileContracts({ catalog, manifests, rows: [...rows, ...browserRows] });
   expect(compiled.issues).toEqual([]);
-  expect(compiled.operations).toHaveLength(42);
+  expect(compiled.operations).toHaveLength(45);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   function validate(method, path, response, input) {
     const operation = compiled.openApi.paths[path][method];

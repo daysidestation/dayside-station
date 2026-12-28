@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { Group, Burger, Text, Anchor, Box } from '@mantine/core';
+import { DaysideWordmark } from '../../lib/ui/AppChrome.jsx';
 import { ColorSchemeMenu } from '../../lib/ui/ColorSchemeMenu.jsx';
 import GuardedLink from './shared/GuardedLink.jsx';
 import { useBreadcrumbLabels } from './shared/breadcrumbLabels.jsx';
@@ -83,8 +84,9 @@ function AdminHeader({ opened, toggle, opener }) {
   });
 
   return (
-    <Group h="100%" px="md" gap="sm" wrap="nowrap">
+    <Group w="100%" gap="sm" className="admin-header">
       <Burger ref={opener} aria-label="Toggle admin navigation" aria-expanded={opened} opened={opened} onClick={toggle} className="admin-navigation-toggle" size="sm" />
+      <DaysideWordmark app="Admin" />
       <Box component="nav" aria-label="Breadcrumb" className="admin-breadcrumbs">
         {breadcrumbs}
       </Box>

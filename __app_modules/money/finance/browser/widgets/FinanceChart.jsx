@@ -1,7 +1,6 @@
 
 import { buildDayToDayBudgetOptions } from "../blocks/dayToDayChartOptions.js"
-import HighchartsReact from 'highcharts-react-official'
-import Highcharts from 'highcharts'
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx'
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs"
 import { useEffect, useState } from 'react'
 import moment from 'moment'
@@ -183,9 +182,8 @@ export function FinanceChart()
         </tbody>
       </table>
       <div className="budget-block-content">
-        <HighchartsReact
+        <ThemedHighchart label="Day-to-day spending"
           className="budget-burn-down-chart"
-          highcharts={Highcharts}
           options={{
             ...options,
             chart: {

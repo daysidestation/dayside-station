@@ -4,21 +4,31 @@ import { PALETTE, formatCompactCurrency } from "../lib/format.mjs";
 import { calculateCost } from "../lib/costOfCapital.mjs";
 import { EmptyState } from "../EmptyState.jsx";
 import { pressable } from "../lib/a11y.mjs";
-import { Tabs, Badge, Select, TextInput, Tooltip } from "@mantine/core";
+import { Tabs, Badge, Button, Select, TextInput, Tooltip } from "@mantine/core";
 import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
-import { useState, useMemo, useCallback } from 'react';
+import { ThemedHighchart } from '@/lib/ui/charts/ThemedHighchart.jsx';
+import { resolvePlan } from "../dashboard/tilePreferences.mjs";
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useToday } from "../hooks/useToday.mjs";
 
 
 
 const COMMON_AMOUNTS = [1000, 5000, 10000, 25000, 50000];
 
-export function BudgetMortgage({ setDrawerContent, mortgage }) {
+export function BudgetMortgage({ setDrawerContent, mortgage, planId, onSettings }) {
+  if (!mortgage) {
+    return (
+      <div className="budget-block">
+        <h2>Mortgage</h2>
+        <EmptyState message="No mortgage configured" />
+        {onSettings && <Button size="xs" variant="subtle" onClick={onSettings}>Layout settings</Button>}
+      </div>
+    );
+  }
   const { accountId } = mortgage;
 
   const openDrawer = (tab = 'amortization') => {
-    setDrawerContent({ type: 'mortgage', title: 'Mortgage Details', tab });
+    setDrawerContent({ type: 'mortgage', title: 'Mortgage Details', tab, planId });
   };
 
   const handleTitleClick = () => {
@@ -34,13 +44,13 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
         className="mortgage-chart-trigger"
         {...pressable(() => openDrawer('amortization'), { 'aria-label': 'Open mortgage details' })}
       >
-        {hasData ? <MortgageChart mortgage={mortgage} /> : <EmptyState message="No mortgage data" />}
+        {hasData ? <MortgageChart mortgage={mortgage} planId={planId} /> : <EmptyState message="Awaiting mortgage data" />}
       </div>
     </div>
   );
 }
 
-  export default function MortgageChart({ mortgage, zoomable = false }) {
+  export default function MortgageChart({ mortgage, planId, zoomable = false }) {
     const today = useToday();
     const { months, pastData, cumulativeInterestData, futureSeries, maxY, monthTicks, yearLines } = useMemo(() => {
       const todayMs = moment().valueOf();
@@ -149,8 +159,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
       // current balance. Convert from [x, y] tuple to point-object form so
       // Highcharts attaches the label only to that one point. (Done AFTER
       // maxY to avoid breaking the array-destructure in step 6.) The label
-      // floats up into the empty space above the line, in dark text for
-      // readability against the light chart background.
+      // floats up into the empty space above the line.
       if (pastData.length > 0) {
         const [lastX, lastY] = pastData[pastData.length - 1];
         pastData[pastData.length - 1] = {
@@ -166,7 +175,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
               return `<b>${formatAsCurrency(this.y, 'K')}</b>`;
             },
             style: {
-              color: '#1f2937', // data-color: Highcharts tooltip ink
+              color: 'var(--ds-text-high)',
               fontSize: '13px',
               fontWeight: 'bold',
               textOutline: 'none'
@@ -208,7 +217,6 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
       // fall exactly on a month gridline (no drift).
       tickPositions: monthTicks,
       gridLineWidth: 0.5,
-      gridLineColor: "#dcdcdc", // data-color: Highcharts gridline
       minorTicks: false,
       labels: {
         formatter() {
@@ -217,7 +225,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
             : '';
         },
         rotation: -45,
-        style: { color: '#666', fontSize: '10px' } // data-color: Highcharts axis label
+        style: { fontSize: '10px' }
       },
       plotLines: [
         ...yearLines.map(t => ({
@@ -249,19 +257,19 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
         max: maxY,
         startOnTick: false,
         endOnTick: false,
-        tickInterval: 100000,
-        minorTickInterval: 25000,
+        // Small balances and short dashboard charts need a scale of their own.
+        tickPixelInterval: 42,
+        minTickInterval: 1,
+        minorTickInterval: 'auto',
         labels: {
           formatter() {
-            return formatCompactCurrency(this.value);
+            return this.axis.tickInterval < 1000 ? formatAsCurrency(this.value) : formatCompactCurrency(this.value);
           },
-          style: { color: '#999' } // data-color: Highcharts axis label
         },
-        gridLineColor: "#888", // data-color: Highcharts gridline
-        minorGridLineColor: "#dcdcdc", // data-color: Highcharts gridline
       },
       plotOptions: {
       series: {
+        animation: zoomable,
         lineWidth: 2,
         marker: { enabled: false }
       },
@@ -290,7 +298,8 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
       ...futureSeries.map((planSeries, idx) => ({
         ...planSeries,
         color: Highcharts.getOptions().colors[idx + 2] || "#2b2b2b", // data-color: Highcharts series fallback
-        zIndex: 2 + idx
+        lineWidth: mortgage.paymentPlans[idx].info.id === planId ? 4 : 2,
+        zIndex: mortgage.paymentPlans[idx].info.id === planId ? 2 + futureSeries.length : 2 + idx
       }))
       ]
     };
@@ -354,23 +363,21 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
           <div><span>Rent/mo</span><b>{formatAsCurrency(monthlyRent, "K")}</b></div>
         </Tooltip>
       </div>
-      <div style={chartContainerStyle}>
-      <HighchartsReact
-      highcharts={Highcharts}
-      options={options}
-      containerProps={{ style: { width: '100%', height: '100%' } }}
-      />
-      </div>
+      <ThemedHighchart label="Mortgage projections" options={options} style={chartContainerStyle} />
       </div>
     );
   }
 
-  export function MortgageDrawer({ mortgage, defaultTab = 'amortization' }) {
-    const [selectedPlanId, setSelectedPlanId] = useState(
-      mortgage.paymentPlans[0]?.info?.id || null
-    );
+  export function MortgageDrawer({ mortgage, planId, defaultTab = 'amortization' }) {
+    const [temporaryPlan, setSelectedPlanId] = useState(null);
+    const plans = mortgage.paymentPlans ?? [];
+    const valid = plans.some(plan => plan.info.id === temporaryPlan);
+    const selectedPlanId = valid ? temporaryPlan : resolvePlan(planId, plans);
+    useEffect(() => {
+      if (!valid && temporaryPlan) setSelectedPlanId(null);
+    }, [valid, temporaryPlan]);
 
-    const selectedPlan = mortgage.paymentPlans.find(p => p.info.id === selectedPlanId);
+    const selectedPlan = plans.find(p => p.info.id === selectedPlanId);
 
     const lastAmortMonth = mortgage.amortization?.length
       ? mortgage.amortization[mortgage.amortization.length - 1].month
@@ -399,7 +406,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
     return (
       <div>
       <div className="mortgage-chart-wrap">
-        <MortgageChart mortgage={mortgage} zoomable />
+        <MortgageChart mortgage={mortgage} planId={valid ? temporaryPlan : planId} zoomable />
       </div>
       <Tabs defaultValue={defaultTab}>
         <Tabs.List>
@@ -412,7 +419,7 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
           <div className="mortgage-plan-select">
             <Select
               label="Payment Plan"
-              data={mortgage.paymentPlans.map(p => ({ value: p.info.id, label: p.info.title }))}
+              data={plans.map(p => ({ value: p.info.id, label: p.info.title }))}
               value={selectedPlanId}
               onChange={setSelectedPlanId}
               style={{ maxWidth: 300 }}
@@ -424,11 +431,11 @@ export function BudgetMortgage({ setDrawerContent, mortgage }) {
         </Tabs.Panel>
 
         <Tabs.Panel value="comparison" pt="md">
-          <PlanComparisonTable paymentPlans={mortgage.paymentPlans} />
+          <PlanComparisonTable paymentPlans={plans} />
         </Tabs.Panel>
 
         <Tabs.Panel value="costOfCapital" pt="md">
-          <CostOfCapitalCalculator mortgage={mortgage} />
+          {plans.length > 0 && <CostOfCapitalCalculator mortgage={mortgage} />}
         </Tabs.Panel>
       </Tabs>
       </div>
