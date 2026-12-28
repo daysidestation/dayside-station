@@ -20,6 +20,7 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { mountAdministration, createAccessModel, createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
+import { checkHistoryExamples } from '../api/access/explorerProof.mjs';
 
 const path = '/api/v1/admin/access';
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
@@ -49,6 +50,43 @@ const tapOperation = {
     responses: { 200: { description: 'OK' } } },
 };
 operations.push(tapOperation);
+
+function checkedExamples(paths) {
+  checkHistoryExamples(paths);
+  const explorerPath = '/api/v1/admin/api-explorer';
+  const ownReview = paths[path + '/effective'].post;
+  const ownSimulation = paths[explorerPath + '/explain'].post;
+  const examplesOf = operation => Object.values(operation.requestBody.content['application/json'].examples).map(row => row.value);
+  const [[reviewed, ...moreReviews], [simulated, ...moreSimulations]] = [ownReview, ownSimulation].map(examplesOf);
+  expect([...moreReviews, ...moreSimulations]).toEqual([]);
+  expect(reviewed.action).toBe(ownReview['x-dayside-iam'].variants[''].action);
+  expect(simulated.operationId).toBe(ownSimulation.operationId);
+  expect(Object.hasOwn(ownSimulation['x-dayside-iam'].variants, simulated.variant)).toBe(true);
+  for (const example of [reviewed, simulated]) {
+    for (const value of [example.action, example.operationId].filter(id => id !== undefined)) {
+      expect(value).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/);
+      expect(['nfc.tags.read', 'nfc.household.read', 'nfc.household']).not.toContain(value);
+    }
+  }
+  return { reviewed, simulated };
+}
+
+it('rejects another valid permission in an IAM history example', () => {
+  const [manifest] = loadContractManifests(iamContracts.owners);
+  const paths = {};
+  for (const route of [path + '/effective', '/api/v1/admin/api-explorer/explain', path + '/history']) {
+    const row = manifest.operations.find(entry => entry.operation.endsWith(' ' + route) && !entry.operation.startsWith('HEAD '));
+    const method = row.operation.split(' ')[0].toLowerCase();
+    paths[route] = { [method]: { ...structuredClone(row.http), operationId: row.operationId,
+      'x-dayside-iam': { variants: { '': { action: row.action, access: row.access } } } } };
+  }
+  expect(() => checkedExamples(paths)).not.toThrow();
+  const example = paths[path + '/history'].get.responses[200].content['application/json'].examples.oneRole;
+  example.value.history[0].actions.push('access.policy.read');
+  expect(() => checkedExamples(paths)).not.toThrow();
+  example.value.history[0].actions.push('admin.enter');
+  expect(() => checkedExamples(paths)).toThrow();
+});
 
 it.each([false, true])('lists current eligible actions only (enforce=%s)', async enforce => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-iam-catalog-'));
@@ -276,23 +314,6 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(explained.headers['cache-control']).toBe('no-store');
     // The example each review shows can be sent by whoever may read it, and names nothing but its own permission.
     const shown = (await request(app).get(explorerPath + '/catalog').expect(200)).body.openApi.paths;
-    const checkedExamples = paths => {
-      const ownReview = paths[path + '/effective'].post;
-      const ownSimulation = paths[explorerPath + '/explain'].post;
-      const examplesOf = operation => Object.values(operation.requestBody.content['application/json'].examples).map(row => row.value);
-      const [[reviewed, ...moreReviews], [simulated, ...moreSimulations]] = [ownReview, ownSimulation].map(examplesOf);
-      expect([...moreReviews, ...moreSimulations]).toEqual([]);
-      expect(reviewed.action).toBe(ownReview['x-dayside-iam'].variants[''].action);
-      expect(simulated.operationId).toBe(ownSimulation.operationId);
-      expect(Object.hasOwn(ownSimulation['x-dayside-iam'].variants, simulated.variant)).toBe(true);
-      for (const example of [reviewed, simulated]) {
-        for (const value of [example.action, example.operationId].filter(id => id !== undefined)) {
-          expect(value).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/);
-          expect(['nfc.tags.read', 'nfc.household.read', 'nfc.household']).not.toContain(value);
-        }
-      }
-      return { reviewed, simulated };
-    };
     const { reviewed, simulated } = checkedExamples(shown);
     const review = await request(app).post(path + '/effective')
       .send({ ...reviewed, subject: { ...reviewed.subject, id: 'home-alice' }, revision: selection.revision });
