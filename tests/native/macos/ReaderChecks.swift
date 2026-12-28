@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 import DesktopCore
-import DesktopShell
+@testable import DesktopShell
 import Foundation
 import SwiftUI
 @testable import Reader
@@ -57,6 +57,17 @@ enum ReaderChecks {
         precondition(HeaderMenu.items.map(\.title) == ["Reading Monitor…"])
         precondition(reading() == ["Next page", "Previous page", "Zoom in", "Zoom out", "Close document"])
         precondition(DesktopShortcuts.contributions.filter { $0.id.hasPrefix("reading-") }.allSatisfy { $0.run != nil })
+        // A key macOS uses itself is refused with a reason, and the same key with a modifier is not.
+        let kept = DesktopShortcuts.keptByMacOS, store = "shortcut-checks-\(UUID().uuidString)"
+        defer { DesktopShortcuts.keptByMacOS = kept; UserDefaults().removePersistentDomain(forName: store) }
+        DesktopShortcuts.keptByMacOS = { [.init(key: 15), .init(key: 14), .init(key: 16, control: true)] }
+        let shortcuts = DesktopShortcuts(profile: try! JSONDecoder().decode(Profile.self, from: Data(
+            #"{"id":"check","label":"Check","capabilities":[],"links":[],"reminders":{"lunch":"12:00","evening":"18:00"}}"#.utf8)), bundleID: store)
+        let next = shortcuts.actions.first { $0.label == "Next page" }!
+        precondition(shortcuts.update(.init(key: 15), action: next)?.hasPrefix("macOS uses F15 itself.") == true && shortcuts.values[next.id] == nil)
+        precondition(DesktopShortcuts.keptAlone == "macOS uses F14 and F15 itself." || Locale.current.language.languageCode != .english)
+        precondition(shortcuts.update(.init(key: 15, command: true, option: true, control: true), action: next) == nil && shortcuts.values[next.id]?.key == 15)
+        shortcuts.close()
         precondition(HomeSection.items.map(\.id) == ["reading"])
     }
 

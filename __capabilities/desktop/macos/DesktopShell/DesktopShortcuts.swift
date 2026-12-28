@@ -11,7 +11,7 @@ import SwiftUI
         package var run: (@MainActor () -> Void)? = nil
     }
 
-    struct BindingValue: Codable, Equatable {
+    struct BindingValue: Codable, Hashable {
         var key = 0
         var command = false
         var option = false
@@ -34,6 +34,25 @@ import SwiftUI
         kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
         kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
     ]
+    /// The function keys macOS uses itself, such as F14 and F15 for brightness. It lets an app register them all the
+    /// same, and then the press may never arrive.
+    static var keptByMacOS: () -> Set<BindingValue> = {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let all = list?.takeRetainedValue() as? [[String: Any]] else { return [] }
+        return Set(all.compactMap { one in
+            guard one[kHISymbolicHotKeyEnabled as String] as? Bool == true, let code = one[kHISymbolicHotKeyCode as String] as? Int,
+                  let index = keyCodes.firstIndex(of: code), let modifiers = one[kHISymbolicHotKeyModifiers as String] as? Int else { return nil }
+            func has(_ key: Int) -> Bool { modifiers & key != 0 }
+            return BindingValue(key: index + 1, command: has(cmdKey), option: has(optionKey), control: has(controlKey), shift: has(shiftKey))
+        })
+    }
+
+    /// The ones without a modifier, for the line that asks for a key: macOS may take the press before the app sees it.
+    static var keptAlone: String? {
+        let keys = keptByMacOS().filter { $0.modifiers == 0 }.map(\.key).sorted().map { "F\($0)" }
+        return keys.isEmpty ? nil : "macOS uses \(keys.formatted(.list(type: .and))) itself."
+    }
+
     private static let signature: OSType = 0x4441594C
     let actions: [Action]
 
@@ -82,6 +101,9 @@ import SwiftUI
            let label = actions.first(where: { $0.id == owner.key })?.label {
             return "\(value.label) is already assigned to \(label)."
         }
+        if value.key > 0, Self.keptByMacOS().contains(value) {
+            return "macOS uses \(value.label) itself. Choose another key, or turn that off under Keyboard Shortcuts in System Settings."
+        }
         if value.key > 0, (values[action.id] != value || registrations[action.id] == nil),
            !register(value, for: action.id) {
             return "macOS couldn’t register \(value.label). Try a different key or modifier."
@@ -127,7 +149,7 @@ import SwiftUI
     }
 
     private func register(_ value: BindingValue, for action: String) -> Bool {
-        guard handler != nil, Self.keyCodes.indices.contains(value.key - 1) else { return false }
+        guard handler != nil, Self.keyCodes.indices.contains(value.key - 1), !Self.keptByMacOS().contains(value) else { return false }
         nextID &+= 1
         let id = nextID
         var reference: EventHotKeyRef?
@@ -169,10 +191,11 @@ package struct ShortcutSettings: View {
     @State private var recording: DesktopShortcuts.Action?
     @State private var monitor: Any?
     @State private var message: String?
+    @State private var kept: String?
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(message ?? (recording == nil ? "Select a binding and press a function key." : "Press F1–F20 with any modifiers. Esc cancels."))
+            Text(message ?? (recording == nil ? "Select a binding and press a function key." : ["Press F1–F20 with any modifiers. Esc cancels.", kept].compactMap { $0 }.joined(separator: " ")))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.updatesFrequently)
@@ -236,6 +259,7 @@ package struct ShortcutSettings: View {
         stopRecording()
         message = nil
         recording = action
+        kept = DesktopShortcuts.keptAlone
         shortcuts.suspendBindings()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == kVK_Escape {

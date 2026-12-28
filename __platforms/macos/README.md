@@ -159,13 +159,13 @@ On a Mac with a `reader` build signed in to a test backend:
 4. Quit the app and send: the sender reports the Mac as not connected. Sleep the Mac, send, then wake it: nothing opens. Wait fifteen seconds after waking and send: it opens.
 5. Sign out while a document is open. The window closes.
 6. With a document open on this Mac or another screen, open the popover. The row shows the title, screen and page. Next, zoom and Close work on that screen, and the row goes after Close.
-7. Assign F15 to **Next page**. In another app, with the popover closed, press F15: the page turns once and the other app keeps focus.
+7. Assign F16 to **Next page**. (F15 is refused while macOS uses it for brightness.) In another app, with the popover closed, press F16: the page turns once and the other app keeps focus.
 
 ### Keyboard and display smoke checks
 
-On a Mac with a capture profile signed in to a test backend, assign F13 to **Log Intake** and F14 to **Journal Entry**.
+On a Mac with a capture profile signed in to a test backend, assign F13 to **Log Intake** and F17 to **Journal Entry**.
 
-1. Switch to another app and press F13. Type into the meal editor without clicking. With room on screen, the capture panel is 400 points wide. Press Escape to close it, switch back to the other app, and press F13 again. Check that the retained text is present and that typing resumes in the editor. Press F14 with the meal draft open and confirm that it keeps the current draft in focus. After discarding the draft, switch to the other app and verify F14 opens the Journal editor with a visible caret.
+1. Switch to another app and press F13. Type into the meal editor without clicking. With room on screen, the capture panel is 400 points wide. Press Escape to close it, switch back to the other app, and press F13 again. Check that the retained text is present and that typing resumes in the editor. Press F17 with the meal draft open and confirm that it keeps the current draft in focus. After discarding the draft, switch to the other app and verify F17 opens the Journal editor with a visible caret.
 2. Use Command-Return to send a test capture. In setup, use Return to connect or sign in when the corresponding button is enabled.
 3. With a test reminder active, choose **Log Intake** from its system notification and verify that typing works in the same editor. In Home, use Tab and Space to activate **Snooze for 1 Hour**. Check that the food reminder is snoozed while any unrelated red tracker remains visible.
 4. Build a fixture profile with 20 distinct browser links and open Home on a short display. Enable macOS Keyboard Navigation, then Tab through to the last link and activate it with Space. Confirm that the row scrolls into view and opens its configured path. Reopen the popover on a taller display and check that content that fits uses its natural height.
