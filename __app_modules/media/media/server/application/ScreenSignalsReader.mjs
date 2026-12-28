@@ -18,13 +18,21 @@ export class ScreenSignalsReader {
   #clock;
   #logger;
   #capabilitiesOf;
+  #leftAt;
 
-  constructor({ livenessService = null, playLedger = null, capabilitiesOf = null, clock = Date, logger = console } = {}) {
+  constructor({ livenessService = null, playLedger = null, capabilitiesOf = null, leftAt = null, clock = Date, logger = console } = {}) {
     this.#capabilitiesOf = capabilitiesOf;
+    this.#leftAt = leftAt;
     this.#liveness = livenessService;
     this.#ledger = playLedger;
     this.#clock = clock;
     this.#logger = logger;
+  }
+
+  /** A screen that said it was going is off at once. Its last heartbeat would keep it listed until it ran out. */
+  #hasLeft(screenId, entry) {
+    const left = this.#leftAt?.(screenId) ?? null;
+    return left !== null && !(Date.parse(entry.lastSeenAt) > left);
   }
 
   /** @returns {Promise<Object<string, {lastSeen?:string, online?:boolean}>>} */
@@ -43,7 +51,7 @@ export class ScreenSignalsReader {
           // A browser screen's id is already its registry id.
           const id = screenId.startsWith('browser:') ? screenId : `fleet:${screenId}`;
           bump(id, entry.lastSeenAt);
-          out[id] = { ...(out[id] || {}), online: entry.online === true };
+          out[id] = { ...(out[id] || {}), online: entry.online === true && !this.#hasLeft(screenId, entry) };
           // What its command handler said it takes (null when it said none): only said, never an empty set.
           const capabilities = this.#capabilitiesOf?.(screenId) ?? null;
           if (capabilities) out[id].capabilities = capabilities;

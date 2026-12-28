@@ -40,6 +40,19 @@ describe('ScreenSignalsReader', () => {
     expect(out['fleet:screen-a'].capabilities).toEqual(caps);
     expect(out['fleet:screen-b']).not.toHaveProperty('capabilities');
   });
+  it('lists a screen as off as soon as it says it is going, and on again once it is heard from', async () => {
+    let lastSeenAt = '2026-10-03T11:59:00.000Z';
+    const left = { 'study-mac': Date.parse('2026-10-03T11:59:02.000Z') };
+    const reader = new ScreenSignalsReader({ leftAt: (id) => left[id] ?? null, livenessService: {
+      knownDeviceIds: () => ['study-mac', 'den'], getLastSnapshot: () => ({ lastSeenAt, online: true }),
+    } });
+    let out = await reader.read();
+    expect(out['fleet:study-mac']).toEqual({ lastSeen: lastSeenAt, online: false });
+    expect(out['fleet:den'].online).toBe(true);
+    lastSeenAt = '2026-10-03T11:59:07.000Z';
+    out = await reader.read();
+    expect(out['fleet:study-mac'].online).toBe(true);
+  });
   it('files a browser screen under its own id', async () => {
     const reader = new ScreenSignalsReader({ capabilitiesOf: () => ({ reading: ['turn'] }), livenessService: {
       knownDeviceIds: () => ['browser:0123'], getLastSnapshot: () => ({ lastSeenAt: '2026-10-03T11:59:00.000Z', online: true }),
