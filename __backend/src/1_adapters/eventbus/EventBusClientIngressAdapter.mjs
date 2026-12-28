@@ -2,10 +2,12 @@ import { IClientIngressPublications } from '#apps/eventbus/ports/IClientIngressP
 
 /** Translates between WebSocket bus callbacks and semantic client-ingress policy. */
 export class EventBusClientIngressAdapter extends IClientIngressPublications {
-  constructor({ eventBus }) {
+  /** @param {{ eventBus: object, isInside?: (id: string) => boolean }} deps ids that only the station itself hears */
+  constructor({ eventBus, isInside = () => false }) {
     super();
     if (!eventBus) throw new Error('EventBusClientIngressAdapter requires eventBus');
     this.bus = eventBus;
+    this.isInside = isInside;
   }
 
   attach(ingress) {
@@ -23,8 +25,9 @@ export class EventBusClientIngressAdapter extends IClientIngressPublications {
   publishFitness(message) { this.bus.broadcast('fitness', message); }
   publishMidi(message) { this.bus.broadcast('midi', message); }
   publishHomeline(topic, message) { this.bus.broadcast(topic, message); }
-  publishDeviceState(deviceId, message) { this.bus.broadcast(`device-state:${deviceId}`, message); }
-  publishDeviceAck(deviceId, message) { this.bus.broadcast(`device-ack:${deviceId}`, message); }
+  publishDeviceState(deviceId, message) { this.#say(deviceId, `device-state:${deviceId}`, message); }
+  publishDeviceAck(deviceId, message) { this.#say(deviceId, `device-ack:${deviceId}`, message); }
+  #say(deviceId, topic, message) { this.isInside(deviceId) ? this.bus.publish(topic, message) : this.bus.broadcast(topic, message); }
   publishClientControl(controlClientId, message) { this.bus.broadcast(`client-control:${controlClientId}`, message); }
   publishClientAck(controlClientId, message) {
     const { topic: _ignored, ...payload } = message;

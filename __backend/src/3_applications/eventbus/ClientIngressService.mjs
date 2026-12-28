@@ -14,6 +14,8 @@ export class ClientIngressService {
     homelineSignaling = null,
     frontendLogIngestion = null,
     getFitnessPresence = () => null,
+    // Which ids something said by a page counts for (DeviceScreens); its own, unless its device has more screens.
+    heardAs = id => [id],
     logger = console,
   } = {}) {
     if (!publications) throw new Error('ClientIngressService requires publications');
@@ -23,6 +25,7 @@ export class ClientIngressService {
       homelineSignaling,
       frontendLogIngestion,
       getFitnessPresence,
+      heardAs,
       logger,
     });
   }
@@ -103,16 +106,18 @@ export class ClientIngressService {
       return;
     }
     if (message.topic === 'device-state' && typeof message.deviceId === 'string' && message.deviceId) {
-      this.publications.publishDeviceState(message.deviceId, {
-        deviceId: message.deviceId,
-        snapshot: message.snapshot ?? null,
-        reason: message.reason ?? 'change',
-        ts: message.ts,
-      });
+      for (const deviceId of this.heardAs(message.deviceId)) {
+        this.publications.publishDeviceState(deviceId, {
+          deviceId,
+          snapshot: message.snapshot ?? null,
+          reason: message.reason ?? 'change',
+          ts: message.ts,
+        });
+      }
       return;
     }
     if (message.topic === 'device-ack' && typeof message.deviceId === 'string' && message.deviceId) {
-      this.publications.publishDeviceAck(message.deviceId, message);
+      for (const deviceId of this.heardAs(message.deviceId)) this.publications.publishDeviceAck(deviceId, { ...message, deviceId });
       return;
     }
     if (message.source === 'playback-logger' || message.topic === 'logging') {
