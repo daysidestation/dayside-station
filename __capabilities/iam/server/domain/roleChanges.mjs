@@ -32,19 +32,35 @@ const difference = (left, right, key = JSON.stringify) => left.filter(entry => !
 const futureKey = source => JSON.stringify([source.path, source.defaultRole, source.serviceId, source.pattern, source.ordinary === true,
   Array.isArray(source.effects) ? [...source.effects].sort() : source.effects]);
 
+function narrowedFuture({ pattern, effects, ordinary }, gained) {
+  const where = pattern === '*' ? 'across services' : `under ${pattern.slice(0, -2)}`;
+  const verb = gained ? 'will also cover' : 'would also have covered';
+  const limit = effects ? ` if every effect ${gained ? 'is' : 'was'} ${effects.join(' or ')}` : '';
+  const restriction = ordinary ? ' Ordinary permissions only. Sensitive permissions are excluded.' : '';
+  return `It ${verb} eligible permissions added later ${where}${limit}.${restriction}`;
+}
+
 /** What a pattern does, in words, for the review before a change is published. */
 export function describePattern(source, permissions, gained = true) {
   const label = patternLabel(source);
   const { total, sensitive, administratorLevel, services } = coverage(futureRolePermissions(source, permissions));
   const where = services.map(({ serviceId, count }) => `${serviceId} ${count}`).join(', ');
   const counted = total === 1 ? '1 permission' : `${total} permissions`;
-  if (!gained) return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it, or anything added under it later.`;
+  const narrowed = source.pattern.endsWith('*') && Boolean(source.effects || source.ordinary);
+  if (!gained) {
+    if (narrowed) {
+      const now = total ? `the role no longer covers ${counted} (${where}) through it` : 'the pattern covers nothing today';
+      return `Removes ${label}: ${now}. ${narrowedFuture(source, false)}`;
+    }
+    return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it, or anything added under it later.`;
+  }
   const handed = administratorLevel ? `, including ${administratorLevel === 1 ? '1 thing' : `${administratorLevel} things`} only administrators can do today` : '';
   const now = total ? `covers ${counted} today (${where})${handed}${sensitive ? `; ${sensitive} of them sensitive` : ''}` : 'covers nothing today';
+  if (narrowed) return `Adds ${label}: ${now}. ${narrowedFuture(source, true)}`;
   const later = source.pattern === '*' ? 'It will also cover every permission a role can hold that is added later.'
     : source.pattern.endsWith('.*') ? `It will also cover every permission added under ${source.pattern.slice(0, -2)} later.` : '';
-  const narrowed = source.ordinary ? ' Ordinary permissions only, as this selection always was: it does not cover sensitive ones.' : '';
-  return `Adds ${label}: ${now}.${later ? ' ' + later : ''}${narrowed}`;
+  const ordinary = source.ordinary ? ' Ordinary permissions only, as this selection always was: it does not cover sensitive ones.' : '';
+  return `Adds ${label}: ${now}.${later ? ' ' + later : ''}${ordinary}`;
 }
 const leaves = role => role ? [...role.direct.map(action => ({ action, path: [role.id] })), ...role.inherited] : [];
 const fixed = (policy, entries) => entries.filter(entry => policy.roles?.find(role => role.id === entry.path.at(-1))?.direct.includes(entry.action));

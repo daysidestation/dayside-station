@@ -403,8 +403,15 @@ describe('the policy routes in warn', () => {
     expect(change).toMatchObject({ roleId: 'helper', before: null, after: { content: role.content },
       addedFuture: [{ path: ['helper'], ...pattern, actions: [] }], removedFuture: [],
       addedPatterns: [{ ...pattern, label: 'calendar.* (read; ordinary only)', covers: { total: 0, sensitive: 0, services: [] }, future: true,
-        text: expect.stringMatching(/^Adds calendar\.\* \(read; ordinary only\): covers nothing today\. It will also cover every permission added under calendar later\. Ordinary permissions only/) }] });
+        text: 'Adds calendar.* (read; ordinary only): covers nothing today. It will also cover eligible permissions added later under calendar if every effect is read. Ordinary permissions only. Sensitive permissions are excluded.' }] });
     expect(saved().roles).toEqual([stored]);
+    const removal = await administrator.post('/preview', { revision: 2, candidate: { ...candidate, role: { ...stored, patterns: [] } } });
+    expect(removal.status).toBe(200);
+    expect(removal.body.diff.roleChanges[0]).toMatchObject({
+      removedFuture: [{ path: ['helper'], ...pattern, actions: [] }],
+      removedPatterns: [{ ...pattern, label: 'calendar.* (read; ordinary only)', covers: { total: 0, sensitive: 0, services: [] }, future: true,
+        text: 'Removes calendar.* (read; ordinary only): the pattern covers nothing today. It would also have covered eligible permissions added later under calendar if every effect was read. Ordinary permissions only. Sensitive permissions are excluded.' }],
+    });
     // The policy read gives the editors the stored definition and the limits in force.
     expect((await administrator.get('')).body.roles.find(row => row.id === 'helper')).toMatchObject({
       canChange: true, content: role.content, definition: stored, future: [{ path: ['helper'], ...pattern }] });
