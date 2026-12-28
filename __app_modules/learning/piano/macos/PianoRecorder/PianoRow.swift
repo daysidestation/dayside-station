@@ -1,28 +1,25 @@
 import DesktopShell
 import SwiftUI
 
-/// Home's row for the piano: a light that blinks as it is played, and whether that is recorded and reaches the
-/// station. Draws nothing while listening is off.
+/// Home's bottom rail for the piano: keys that light up as it is played, and whether that is recorded and reaches
+/// the station. Draws nothing while listening is off.
 struct PianoRow: View {
     @ObservedObject var piano: PianoRecording
     @ObservedObject var live: LiveNotes
 
     var body: some View {
         // The recorder writes how it is every few seconds, so this row asks. It is there before the first answer.
-        Group {
+        VStack(spacing: 10) {
             if piano.mode != nil {
+                Divider()
                 HStack(spacing: 10) {
-                    // As wide as the covers above, so the names line up.
-                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), strikes: live.strikes, size: 18).frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Piano").font(.body.weight(.medium))
-                        PianoSignsView(piano: piano, live: live)
-                    }
+                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), isPlaying: live.isPlaying, strikes: live.strikes)
+                    PianoSignsView(piano: piano, live: live)
                     Spacer(minLength: 0)
                     Button { Panel.open("piano") } label: {
-                        Image(systemName: "ellipsis").frame(width: 30, height: 26).contentShape(Rectangle())
+                        Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
                     .help("Piano details")
                     .accessibilityLabel("Piano details")
                 }
@@ -37,36 +34,32 @@ struct PianoRow: View {
     }
 }
 
-/// A lamp that every key lights, and that fades after it. Dark green while nobody plays, an empty ring with no piano.
+/// Piano keys: grey while nobody plays, green during a take, and glowing with every key struck.
 struct PianoLight: View {
     let isConnected: Bool
+    var isPlaying = false
     let strikes: Int
-    var size: CGFloat = 12
 
     var body: some View {
-        Group {
-            if isConnected {
-                Circle().fill(Color(red: 0.09, green: 0.33, blue: 0.18))
-                    // Each key starts it again from full, so a fast run flickers and none is skipped.
-                    .keyframeAnimator(initialValue: 0.0, trigger: strikes) { lamp, glow in Self.lit(lamp, glow, size) } keyframes: { _ in
-                        MoveKeyframe(1)
-                        LinearKeyframe(1, duration: 0.04)
-                        CubicKeyframe(0, duration: 0.32)
-                    }
-            } else {
-                Circle().strokeBorder(.secondary, lineWidth: 1.5)
+        let isOn = isConnected && isPlaying
+        Image(systemName: "pianokeys").font(.title3)
+            .foregroundStyle(isOn ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary)).opacity(isOn ? 1 : 0.55)
+            // Each key starts it again from full, so a fast run flickers and none is skipped.
+            .keyframeAnimator(initialValue: 0.0, trigger: strikes) { keys, glow in Self.lit(keys, glow) } keyframes: { _ in
+                MoveKeyframe(1)
+                LinearKeyframe(1, duration: 0.04)
+                CubicKeyframe(0, duration: 0.32)
             }
-        }
-        .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(isConnected ? "Piano connected" : "Piano not connected")
+            .frame(width: 26, height: 24)
+            .accessibilityElement()
+            .accessibilityLabel(isConnected ? "Piano connected" : "Piano not connected")
     }
 
-    static func lit(_ lamp: some View, _ glow: Double, _ size: CGFloat) -> some View {
-        lamp
-            .overlay { Circle().fill(Color(red: 0.36, green: 1, blue: 0.52)).opacity(glow) }
-            .shadow(color: .green.opacity(glow), radius: size * 0.45 * glow)
-            .scaleEffect(1 + 0.12 * glow)
+    static func lit(_ keys: some View, _ glow: Double) -> some View {
+        keys
+            .overlay { Image(systemName: "pianokeys").font(.title3).foregroundStyle(Color(red: 0.45, green: 1, blue: 0.6)).opacity(glow) }
+            .shadow(color: .green.opacity(glow), radius: 5 * glow)
+            .shadow(color: .green.opacity(glow * 0.8), radius: 11 * glow)
     }
 }
 

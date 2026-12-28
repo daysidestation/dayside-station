@@ -149,6 +149,7 @@ struct CompanionView: View {
             Divider()
             footer
         }
+        if route == .home, model.session != nil { ForEach(HomeSection.rails) { $0.view() } }
     }
 
     @ViewBuilder private var voiceOnlyCapture: some View {
