@@ -155,9 +155,11 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
 }
 
 const hasMembership = row => accessActionScopes.includes(row?.scope) && Array.isArray(row.effects)
+  && new Set(row.effects).size === row.effects.length
   && row.effects.every(effect => typeof effect === 'string' && effect.length > 0);
 
-function completeRoleCatalog(declared, rows, policy, draft) {
+function completeRoleCatalog(declared, catalog, policy, draft) {
+  const rows = catalog.permissions;
   const ids = new Set(rows.map(row => row.id));
   if (ids.size !== rows.length || !rows.every(row => {
     const entry = declared.get(row.id);
@@ -166,13 +168,15 @@ function completeRoleCatalog(declared, rows, policy, draft) {
   })) return false;
 
   // Older services give no independent count. Only a known exclusion can explain an omission.
-  if (!Object.hasOwn(policy, 'roleCatalogSize')) {
+  if (!Object.hasOwn(policy, 'roleCatalogSize') && !Object.hasOwn(policy, 'roleCatalogVersion')
+    && !Object.hasOwn(catalog, 'roleCatalogVersion')) {
     return [...declared.values()].every(row => ids.has(row.id) || (hasMembership(row) && !isHouseholdPermission(row)));
   }
 
-  // Scoped installations can omit unmounted declarations. Check the installed size and every
-  // action the policy says is in use before accepting that smaller catalog.
-  return policy.roleCatalogSize === rows.length && [...declared.values()].every(hasMembership)
+  // Equal sizes alone cannot identify the same installation. Require both reads to agree.
+  const version = policy.roleCatalogVersion;
+  return typeof version === 'string' && version.trim() !== '' && version === catalog.roleCatalogVersion
+    && policy.roleCatalogSize === rows.length && [...declared.values()].every(hasMembership)
     && Array.isArray(policy.roleActions) && policy.roleActions.every(id => ids.has(id))
     && draft.direct.every(id => ids.has(id))
     && Array.isArray(policy.roles) && policy.roles.every(role =>
@@ -208,7 +212,7 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
       for (const id of [...summary.direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
     }
     const declared = outline?.data?.byPermission;
-    const actions = complete && declared && listed.length === rows.length && completeRoleCatalog(declared, listed, policy, draft)
+    const actions = complete && declared && listed.length === rows.length && completeRoleCatalog(declared, catalog, policy, draft)
       ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
       shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions,
@@ -217,7 +221,7 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
       onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, listed), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),
     };
-  }, [rows, draft, policy, disabled, outline?.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalog, rows, draft, policy, disabled, outline?.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return { rows, pick, error, reload };
 }
 

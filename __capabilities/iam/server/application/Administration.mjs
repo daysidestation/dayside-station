@@ -376,6 +376,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         householdId, revision: policy.revision, canChange, catalogAvailable,
         ...(catalogAvailable ? {
           roleCatalogSize: catalog.length,
+          roleCatalogVersion: hash(catalog),
           roles: describeRoles(policy, catalog, { validatePermissions: false }).map(role => {
             const definition = policy.roles?.find(row => row.id === role.id);
             return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
@@ -825,9 +826,13 @@ export function createAdministration({ hash, policies, directory, accessService,
       const targets = await assignmentTargets.targets(identity, policy, role);
       return { targets: targets.map(({ type, id, label }) => ({ type, id, label })) };
     }, dispatch),
-    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => ({
-      permissions: permissions(identity.householdId).map(({ callerKinds: _callerKinds, ...entry }) => ({ ...entry, path: permissionPath(entry) })),
-    }), dispatch),
+    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => {
+      const catalog = permissions(identity.householdId);
+      return {
+        roleCatalogVersion: hash(catalog),
+        permissions: catalog.map(({ callerKinds: _callerKinds, ...entry }) => ({ ...entry, path: permissionPath(entry) })),
+      };
+    }, dispatch),
     preview: (identity, candidate, revision, { catalogAvailable = true } = {}) => change(identity, candidate, revision, undefined, catalogAvailable),
     activate: (identity, digest, revision, { catalogAvailable = true } = {}) => change(identity, pending.get(digest)?.candidate, revision, digest ?? null, catalogAvailable),
   };

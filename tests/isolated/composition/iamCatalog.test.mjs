@@ -241,7 +241,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(rows.map(r => r.id)).toContain('nfc.tags.map');
     expect(rows.some(r => r.scope === 'system')).toBe(false);
     expect(rows).toContainEqual(expect.objectContaining({ id: 'nfc.tags.submit', serviceId: 'nfc', effects: ['read', 'write'] }));
-    expect(discovery.body).toEqual({ permissions: expect.any(Array) });
+    expect(discovery.body).toEqual({ permissions: expect.any(Array), roleCatalogVersion: expect.stringMatching(/\S/) });
     expect(discovery.text).not.toMatch(/home-alice|home-bob|home-session|home-device/);
     expect((await request(app).head(`${path}/catalog`)).status).toBe(200);
     const targets = await request(app).get(`${path}/targets?roleId=teacher`).expect(200);
@@ -283,6 +283,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     identity = identities.home;
     const page = await request(app).get(path).expect(200);
     expect(page.body.catalogAvailable).toBe(true);
+    expect(page.body.roleCatalogVersion).toBe(discovery.body.roleCatalogVersion);
     expect(page.body.effectiveSubjects).toContainEqual(expect.objectContaining({
       kind: 'person', id: 'home-alice', actions: expect.arrayContaining([expect.objectContaining({ id: 'nfc.tags.map',
         resources: [{ type: 'device', id: 'home-device', label: 'home-device' }] })]),

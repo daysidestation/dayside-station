@@ -330,7 +330,7 @@ it('keeps the draft count unknown when the selected parent has no inherited summ
   expect(screen.getByText('Action count unavailable')).toBeTruthy();
 });
 
-function scopedCatalog() {
+function scopedCatalog(catalogVersion = 'mounted') {
   const { permissions, groups } = fixture.tree;
   for (const row of permissions) row.effects = ['read'];
   const listed = [...permissions];
@@ -345,8 +345,11 @@ function scopedCatalog() {
     role.inherited = [];
   }
   policy.roleCatalogSize = listed.length;
+  policy.roleCatalogVersion = 'mounted';
   const original = read.getMockImplementation();
-  read.mockImplementation(path => path === api + '/catalog' ? { permissions: listed } : original(path));
+  read.mockImplementation(path => path === api + '/catalog'
+    ? { permissions: listed, roleCatalogVersion: catalogVersion }
+    : original(path));
   return listed;
 }
 
@@ -360,6 +363,41 @@ it('counts a scoped draft with unmounted declarations against every declared act
   expect(screen.getByText(`Gives 1 of ${total} actions`)).toBeTruthy();
   fireEvent.click(mark);
   expect(screen.getByText(`Gives 0 of ${total} actions`)).toBeTruthy();
+});
+
+it('rejects a same-size exchange of unreferenced actions across installations', async () => {
+  const rows = scopedCatalog('different installation');
+  rows[1] = fixture.tree.permissions.find(row => row.id === 'archive.read');
+  open('/roles/new?give=nfc');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it.each([
+  ['policy version missing', {}, { roleCatalogVersion: 'mounted' }],
+  ['catalog version missing', { roleCatalogVersion: 'mounted' }, {}],
+  ['both versions missing despite a size', {}, {}],
+  ['empty versions', { roleCatalogVersion: '' }, { roleCatalogVersion: '' }],
+  ['blank versions', { roleCatalogVersion: ' ' }, { roleCatalogVersion: ' ' }],
+  ['numeric versions', { roleCatalogVersion: 1 }, { roleCatalogVersion: 1 }],
+  ['null versions', { roleCatalogVersion: null }, { roleCatalogVersion: null }],
+])('rejects scoped counts with %s', async (_label, inspection, catalog) => {
+  const rows = scopedCatalog();
+  delete policy.roleCatalogVersion;
+  Object.assign(policy, inspection);
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog' ? { permissions: rows, ...catalog } : original(path));
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it('rejects a versioned catalog from an older policy even when all declarations are present', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog' ? { ...original(path), roleCatalogVersion: 'mounted' } : original(path));
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
 });
 
 it.each([null, '6', -1, 1.5, NaN, Infinity, 0, 7])('rejects an inconsistent or malformed role catalog size of %s', async size => {
@@ -391,6 +429,20 @@ it.each([
   rows[1] = { ...rows[1], ...change };
   open('/roles/new');
   await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it.each([
+  ['tree', ['read', 'read'], ['read', 'write']],
+  ['catalog', ['read', 'write'], ['read', 'read']],
+  ['both', ['read', 'read'], ['read', 'read']],
+])('rejects duplicate effects in the %s for a wildcard draft', async (_label, treeEffects, catalogEffects) => {
+  const rows = scopedCatalog();
+  rows[1] = { ...rows[1], effects: catalogEffects };
+  fixture.tree.permissions[1].effects = treeEffects;
+  open('/roles/new?give=nfc');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Reads only, for nfc.*' }));
   expect(screen.getByText('Action count unavailable')).toBeTruthy();
 });
 

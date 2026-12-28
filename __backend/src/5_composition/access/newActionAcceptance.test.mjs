@@ -165,6 +165,8 @@ it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial
   await before.as('pat').read().expect(200);
   await before.as('kim').read().expect(200);
   expect(before.permissions().map(row => row.id)).not.toContain(`${service}.start`);
+  const previous = await before.inspect('home');
+  expect(previous.roleCatalogVersion).toBe((await before.roleCatalog('home')).roleCatalogVersion);
   const original = await before.as(owners.home).catalog();
   expect(original.openApi.paths[`/${service}/read`].get).toBeTruthy();
   expect(original.openApi.paths[`/${service}/start`]).toBeUndefined();
@@ -174,6 +176,10 @@ it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial
   const listed = await after.inspect('home');
   const catalog = await after.roleCatalog('home');
   expect(listed.roleCatalogSize).toBe(catalog.permissions.length);
+  expect(listed.roleCatalogVersion).toEqual(expect.any(String));
+  expect(listed.roleCatalogVersion.length).toBeGreaterThan(0);
+  expect(listed.roleCatalogVersion).toBe(catalog.roleCatalogVersion);
+  expect(listed.roleCatalogVersion).not.toBe(previous.roleCatalogVersion);
   expect(listed.roleActions).toContain(`${service}.start`);
   expect(listed.roles.find(role => role.id === 'admin').direct).toContain(`${service}.start`);
   const discovered = await after.as(owners.home).catalog();
@@ -227,6 +233,7 @@ it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial
   // A restart keeps the decision. Revocation then survives one too.
   const restarted = await boot('v2');
   await restarted.as('pat').start().expect(200);
+  expect((await restarted.inspect('home')).roleCatalogVersion).toBe(listed.roleCatalogVersion);
   await restarted.change({ kind: 'revoke', assignmentId: 'pat.viewer' });
   await restarted.as('pat').simulate(operationId).expect(404);
   expect((await restarted.as('pat').catalog()).openApi.paths[`/${service}/start`]).toBeUndefined();
