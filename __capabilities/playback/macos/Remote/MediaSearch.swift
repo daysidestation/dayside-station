@@ -52,6 +52,7 @@ struct MediaResult: Decodable, Identifiable, Equatable {
     @Published private(set) var answered: String?
     @Published private(set) var problem: String?
     @Published private(set) var sending: Sending?
+    @Published private(set) var isSearching = false
 
     private let client: SessionClient
     private var session: Session?
@@ -62,37 +63,46 @@ struct MediaResult: Decodable, Identifiable, Equatable {
         self.session = session
         text = ""
         clear()
+        sending = nil
     }
 
     private func clear() {
         results = []
         answered = nil
         problem = nil
-        sending = nil
+        isSearching = false
     }
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Plex and the texts are asked apart, so the quicker one shows first.
-    func search() async {
+    func search(again: Bool = false) async {
         let words = words
         guard let session, words.count >= 2 else { clear(); return }
+        // Coming back to a page asks nothing new.
+        if !again, words == answered, problem == nil { return }
         problem = nil
-        sending = nil
+        switch sending {
+        case .starting, .busy: break
+        default: sending = nil
+        }
+        isSearching = true
         async let texts = find(words, "readalong,singalong,local", session)
         var failure: Error?
         do {
             let found = try await find(words, "plex", session)
             guard isCurrent(words, session) else { return }
             results = found
-            answered = words
         } catch { failure = error }
         let more = (try? await texts) ?? []
         guard isCurrent(words, session) else { return }
         if failure != nil { results = [] }
         results += more.filter { one in !results.contains { $0.id == one.id } }
         answered = words
-        if let failure, results.isEmpty { problem = ConnectionFailure.message(failure) }
+        isSearching = false
+        if let failure {
+            problem = results.isEmpty ? ConnectionFailure.message(failure) : "Movies, shows and music could not be searched."
+        }
     }
 
     private func isCurrent(_ words: String, _ session: Session) -> Bool {
@@ -123,7 +133,14 @@ struct MediaResult: Decodable, Identifiable, Equatable {
         do {
             let reply: Reply = try await client.request(session.server, "\(path)?\(encoded)", token: session.token, timeout: 75)
             guard self.session == session else { return }
-            sending = reply.ok == false ? .failed("\(screen.title) did not start it.") : .started(screen: screen.title)
+            if reply.ok == false {
+                sending = .failed("\(screen.title) did not start it.")
+            } else {
+                // The search is done, and the screens that are playing show again.
+                sending = .started(screen: screen.title)
+                text = ""
+                clear()
+            }
             Diagnostics.app.notice("remote.play", ["ok": reply.ok == false ? "false" : "true"])
         } catch {
             guard self.session == session else { return }

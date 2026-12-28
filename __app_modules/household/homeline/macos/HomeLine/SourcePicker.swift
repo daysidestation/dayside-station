@@ -68,7 +68,10 @@ struct ShareSource: Identifiable {
         VStack(alignment: .leading, spacing: 14) {
             group("Whole Screen", displays)
             group("One Window", windows)
-            if let problem { Text(problem).foregroundStyle(.secondary) }
+            if let problem {
+                Text(problem).foregroundStyle(.secondary)
+                Button("Try Again") { Task { await load() } }
+            }
             else if !loaded { ProgressView().controlSize(.small) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,6 +112,7 @@ struct ShareSource: Identifiable {
     }
 
     private func load() async {
+        problem = nil
         do {
             (displays, windows) = try await ShareSource.list()
             loaded = true
@@ -118,7 +122,7 @@ struct ShareSource: Identifiable {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            problem = "macOS did not list the screens and windows. Try again in a moment."
+            problem = "macOS did not list the screens and windows. "
         }
     }
 }

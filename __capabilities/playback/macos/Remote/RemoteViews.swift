@@ -9,8 +9,18 @@ struct MediaHome: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MediaSearchView(search: search, house: house, limit: 5)
-            if search.results.isEmpty { ActiveScreens(house: house) }
+            if !house.playing.isEmpty { Text("Now Playing").font(.headline).padding(.top, 4) }
+            ActiveScreens(house: house)
+            Trouble(house: house)
         }
+    }
+}
+
+/// Why the last command did not work. Said once, since it names the screen.
+struct Trouble: View {
+    @ObservedObject var house: HouseholdScreens
+    var body: some View {
+        if let trouble = house.trouble { Text(trouble).font(.callout).foregroundStyle(.secondary) }
     }
 }
 
@@ -48,7 +58,7 @@ struct ActiveScreens: View {
                         .accessibilityLabel("\(playing.session.isPlaying ? "Pause" : "Play") \(playing.screen.title)")
                     }
                 }
-                if isOpen { RemoteControls(house: house, playing: playing).padding(.leading, 18) }
+                if isOpen { RemoteControls(house: house, playing: playing).padding(.leading, 18).padding(.bottom, 10) }
             }
         }
     }
@@ -61,6 +71,7 @@ struct RemoteControls: View {
     var wide = false
     @State private var position: Double?
     @State private var volume: Double?
+    @State private var drags = 0
 
     private var length: Double { playing.session.currentItem?.duration ?? 0 }
 
@@ -80,6 +91,7 @@ struct RemoteControls: View {
                        session.isPlaying ? "Pause" : "Play", large: true)
                 button(.skip(15), "goforward.15", "Forward 15 seconds")
                 button(.next, "forward.end.fill", "Next")
+                if screen.capabilities != nil { button(.stop, "stop.fill", "Stop") }
                 if wide { volumeSlider.frame(width: 150).padding(.leading, 14) }
                 Spacer(minLength: 6)
                 if length > 0 {
@@ -89,12 +101,12 @@ struct RemoteControls: View {
             }
             if length > 0, screen.takes("seekAbs") {
                 Slider(value: Binding(get: { min(length, position ?? session.position ?? 0) }, set: { position = $0 }), in: 0...length) { editing in
+                    drags += 1
                     if !editing, let to = position { finish(house.press(.seek(to: to), on: screen)) { position = nil } }
                 }
                 .controlSize(.small).accessibilityLabel("Position")
             }
             if !wide { volumeSlider }
-            if let problem = house.problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
         }
         // A slider half moved on one screen says nothing about another.
         .id(playing.id)
@@ -106,6 +118,7 @@ struct RemoteControls: View {
             HStack(spacing: 6) {
                 Image(systemName: "speaker.wave.2").foregroundStyle(.secondary).accessibilityHidden(true)
                 Slider(value: Binding(get: { volume ?? level }, set: { volume = $0 }), in: 0...100) { editing in
+                    drags += 1
                     if !editing, let to = volume { finish(house.setVolume(Int(to.rounded()), on: screen)) { volume = nil } }
                 }
                 .controlSize(.small).accessibilityLabel("Volume")
@@ -113,9 +126,10 @@ struct RemoteControls: View {
         }
     }
 
-    /// Holds the slider where it was let go until the screen has answered.
+    /// Holds the slider where it was let go until the screen has answered, or until it is moved again.
     private func finish(_ sent: Task<Void, Never>?, then release: @escaping @MainActor () -> Void) {
-        Task { await sent?.value; release() }
+        let mine = drags
+        Task { await sent?.value; if drags == mine { release() } }
     }
 
     @ViewBuilder private func button(_ action: TransportAction, _ symbol: String, _ label: String, large: Bool = false) -> some View {
@@ -145,6 +159,7 @@ struct MediaPage: View {
             if search.results.isEmpty {
                 // The document row is the reader's own, and draws nothing when no document is open.
                 ForEach(HomeSection.items.filter { $0.id != "media" }) { $0.view() }
+                Trouble(house: house)
                 ForEach(house.playing) { playing in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(playing.screen.title).font(.callout).foregroundStyle(.secondary)
