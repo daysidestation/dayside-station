@@ -20,6 +20,8 @@ import { BASELINE_DIR, readBaseline, readBaselineAt } from './contract-baseline.
 const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
 const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? null, row.operation ?? row.mountedOperation ?? row.parentPath ?? null,
   row.variant ?? '', row.action ?? row.inheritedPolicy?.action ?? null, row.source ?? null];
+// Worth naming, never a reason to stop a build or to enter the baseline.
+const advisoryCodes = new Set(['missing-example']);
 export const gapKey = issue => JSON.stringify([issue.code, ...tuple(issue), issue.reason ?? null]);
 const roles = ['admin', 'member', 'owner'];
 const effects = ['read', 'write', 'execute', 'impersonate', 'inject', 'clock', 'provision'];
@@ -131,10 +133,11 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     const count = (counts.get(key) ?? 0) + 1;
     counts.set(key, count);
     const known = legacyEligible && count <= (legacy.get(key) ?? 0);
-    issues.push({ ...issue, location, legacyEligible, legacy: known, severity: known || mode === 'local' ? 'warning' : 'error',
+    issues.push({ ...issue, location, legacyEligible, legacy: known, severity: known || mode === 'local' || advisoryCodes.has(code) ? 'warning' : 'error',
       remediation: code === 'missing-declaration' && owner ? `npm run api:scaffold -- --owner ${JSON.stringify(declaringOwner(row) ?? owner)}${inventoryPath ? ` --inventory ${inventoryPath}` : ''} --dry-run`
         : code === 'orphan-declaration' ? `Remove this operation from ${location}, or restore its route; npm run api:contracts:check`
         : code === 'unreviewed-permission-change' ? `Review ${action} in ${row.declaredIn ?? 'its manifest'}, then node scripts/access/update-api-contract-baseline.mjs ${inventoryPath ?? 'INVENTORY.json'}`
+        : code === 'missing-example' ? `Add a request body example with invented values in ${owner}/api.contract.yml`
         : code === 'baseline-retired' ? `Remove or reduce the resolved allowance in ${location}; npm run api:contracts:check`
           : `Review ${location}; npm run api:contracts:check` });
   }
@@ -304,6 +307,12 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
       const summary = ownerSummary(declaration.owner);
       const items = [op.requestBody, ...Object.values(op.responses ?? {}), ...op.parameters ?? []].map(dereference);
       const content = items.flatMap(item => Object.values(item?.content ?? {}).map(dereference));
+      if (lacksBodyExample(op.requestBody, dereference)) {
+        for (const row of declarations.values()) {
+          if (row.channel === declaration.channel && row.surfaceId === declaration.surfaceId && row.operation === declaration.operation
+              && row.access !== 'refused') report('missing-example', { ...row, source: observed.get(operationKey(row))?.source });
+        }
+      }
       summary.examples += [...content, ...items].reduce((n, item) => n + Object.keys(item?.examples ?? {}).length
         + Number(Boolean(item && Object.hasOwn(item, 'example'))), 0);
       summary.securitySchemes = sort(new Set([...summary.securitySchemes, ...op.security?.flatMap(requirement => Object.keys(requirement)) ?? []]));
@@ -312,6 +321,14 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   const reviewRequired = roleDeltas.some(row => row.reviewRequired) || permissionDeltas.some(row => row.reviewRequired);
   return { exitCode: issues.some(issue => issue.severity === 'error') ? 1 : 0, reviewRequired, roleDeltas, permissionDeltas, pureReadChanges, retiredGaps,
     services: Object.fromEntries(Object.entries(services).sort(([a], [b]) => a.localeCompare(b))), issues: sort(issues) };
+}
+
+/** A JSON, form or text body that shows no example. An upload has nothing useful to show. */
+function lacksBodyExample(requestBody, dereference) {
+  const media = Object.entries(dereference(requestBody)?.content ?? {}).map(([type, value]) => [type, dereference(value) ?? {}]);
+  const shows = item => Object.hasOwn(item, 'example') || Object.keys(item.examples ?? {}).length > 0;
+  return media.some(([type, value]) => !/^(audio|image|video|multipart)\/|octet-stream/.test(type) && dereference(value.schema)?.format !== 'binary')
+    && !media.some(([, value]) => shows(value));
 }
 
 export function compileInventory(inventory) {
