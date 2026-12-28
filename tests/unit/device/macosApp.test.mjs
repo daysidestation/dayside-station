@@ -58,7 +58,8 @@ it('adds the reader only to a profile that lists it', ctx => {
     writeFileSync(join(dir, 'sample.yml'), JSON.stringify({ ...record, capabilities }))
     return selectApp('sample', dir).selection.modules.map(m => m.module).sort()
   }
-  expect(names(['links', 'reader'])).toEqual(['DesktopCore', 'DesktopLinks', 'DesktopShell', 'Reader'])
+  // The reader keeps its pairing key in the Keychain, which DesktopApp holds.
+  expect(names(['links', 'reader'])).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'Reader'])
   expect(names(['links'])).not.toContain('Reader')
   // Nothing of MIDI is in an app that does not record the piano.
   expect(names(['links', 'reader', 'remote'])).not.toContain('MidiBridge')
