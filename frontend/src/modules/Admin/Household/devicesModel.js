@@ -58,7 +58,7 @@ function troubles(device, now) {
       ? { text: `last heard from ${when(connection.lastSeenAt, now)}`, note: sentence(connection.detail) } : { text: 'is not answering', note: '' }) });
   }
   if (vitals.batteryPercent <= 15 && vitals.charging !== true) found.push({ cause: `battery:${device.id}`, text: `battery at ${vitals.batteryPercent}%`, note: 'Not charging' });
-  if (vitals.throttled || vitals.temperatureC >= 85) found.push({ cause: `heat:${device.id}`, text: 'running too hot', note: vitals.temperatureC == null ? '' : `${vitals.temperatureC} °C` });
+  if (vitals.throttled || vitals.temperatureC >= 85) found.push({ cause: `heat:${device.id}`, text: 'running too hot', note: vitals.temperatureC == null ? '' : `${Math.round(vitals.temperatureC)} °C` });
   if (vitals.diskPercent >= 90) found.push({ cause: `disk:${device.id}`, text: 'almost out of storage', note: `${vitals.diskPercent}% used` });
   if (software.state === 'behind') found.push({ cause: 'behind', text: 'not on the newest version', note: '' });
   return found;
@@ -200,7 +200,7 @@ export function facts(device, names, now) {
     ['Version', software.state === 'none' ? null : [software.build ? versionText(device) : 'Unknown', COMPARED[software.state]].filter(Boolean).join(', ')],
     ['Battery', hasBattery(device) && `${v.batteryPercent}%${v.charging ? ', charging' : ''}`],
     ['Processor', v.cpuPercent != null && `${v.cpuPercent}% busy`],
-    ['Temperature', v.temperatureC != null && `${v.temperatureC} °C`],
+    ['Temperature', v.temperatureC != null && `${Math.round(v.temperatureC)} °C`],
     ['Memory', memory],
     ['Storage', v.diskPercent != null && `${v.diskPercent}% used`],
     ['Wi-Fi', v.signalDbm != null && `${NETWORK(v.signalDbm)}, ${v.signalDbm} dBm`],
