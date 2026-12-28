@@ -804,7 +804,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       ? req.deviceId.slice('fleet:'.length)
       : null;
     const device = declared
-      ? fleetService.configuration(req.query.householdId)?.devices?.[declared] ?? null
+      ? fleetService.pageConfiguration(declared, req.query.householdId) ?? null
       : null;
     const keyboards = device?.bluetooth_input?.keyboards;
     res.json({

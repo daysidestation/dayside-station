@@ -3039,7 +3039,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     for (const [, device] of Object.entries(barcodeDevices)) {
       const topic = device.content_control?.topic;
       const displays = device.device_control?.displays;
-      if (topic && displays) {
+      // A device with several screens is not switched on for this: its load goes to the screen that is on.
+      if (topic && displays && !device.screens) {
         const scripts = Object.values(displays)
           .filter(d => d.on_script)
           .map(d => d.on_script);
@@ -3070,7 +3071,19 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
     barcodeLogger = rootLogger.child({ module: 'barcode' });
 
-    barcodeScreenBroadcast = (targetScreen, payload) => broadcastEvent({ topic: targetScreen, ...payload, source: 'barcode', targetScreen });
+    // The device with several screens a code names (by its screen address or its topic), or null.
+    const severalScreens = (targetScreen) => {
+      const id = screenToDevice[targetScreen]
+        ?? Object.keys(barcodeDevices).find((key) => barcodeDevices[key].content_control?.topic === targetScreen);
+      return deviceScreens.mainOf(id) ? id : null;
+    };
+    const topicOf = (targetScreen) => {
+      const id = severalScreens(targetScreen);
+      const page = id && deviceScreens.pageOf(id);
+      return page ? configService.getDeviceConfig(page, householdId)?.content_control?.topic ?? page : targetScreen;
+    };
+
+    barcodeScreenBroadcast = (targetScreen, payload) => broadcastEvent({ topic: topicOf(targetScreen), ...payload, source: 'barcode', targetScreen });
 
     // NOTE: `wakeAndLoadService` is declared later in this same function
     // (createApp) via createWakeAndLoadService(); this closure only reads it
@@ -3080,8 +3093,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     barcodeContentDispatcher = new ContentDispatcher({
       screenBroadcast: barcodeScreenBroadcast,
       waitForAck: (predicate, timeoutMs) => eventBus.waitForMessage(predicate, timeoutMs),
+      // The load itself finds the main screen, and can tell whether it arrived.
+      loadOnly: (targetScreen) => severalScreens(targetScreen) !== null,
       loadFallback: async (targetScreen, query) => {
-        const deviceId = screenToDevice[targetScreen];
+        const deviceId = severalScreens(targetScreen) ?? screenToDevice[targetScreen];
         if (!deviceId) return;
         return wakeAndLoadService.execute(deviceId, query);
       },
@@ -5811,7 +5826,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       expandScreensaverPreset: createArtScreenPresets({ screensHouseholdDir, screensLogger }),
       // A device that is told what to show over a topic of its own (content_control provider websocket) hears commands there too.
       commandTopicFor: (deviceId) => {
-        const control = configService.getHouseholdDevices(householdId)?.devices?.[deviceId]?.content_control;
+        // A further screen of a device asks as its own page.
+        const control = configService.getDeviceConfig(deviceId, householdId)?.content_control;
         return control?.provider === 'websocket' && typeof control.topic === 'string' && control.topic ? control.topic : null;
       },
     }),

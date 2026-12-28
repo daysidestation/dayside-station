@@ -28,6 +28,8 @@ export class DeviceFleetControlService {
     this.#boostTimers = new Map(); this.#logger = logger;
   }
   configuration(householdId) { return this.#configuration.householdDevices(householdId); }
+  /** The settings one page runs with: a device's, or a further screen's of a device. */
+  pageConfiguration(id, householdId) { return this.#configuration.device(id, householdId); }
   list() { return this.#devices.listDevices(); }
   async state(deviceId) {
     const device = this.#devices.get(deviceId);

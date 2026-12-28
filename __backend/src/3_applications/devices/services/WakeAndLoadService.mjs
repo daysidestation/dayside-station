@@ -1058,6 +1058,8 @@ export class WakeAndLoadService {
 
     // --- Kiosk URL load (primary or fallback) ---
     if (!wsDelivered) {
+      // The main screen may have changed since the start; what is loaded goes to the one that is it now.
+      const receiver = this.#deviceService.get(this.#deviceScreens?.pageOf(deviceId) ?? deviceId) ?? device;
       // verifyAsync: don't block on the kiosk's currentUrl read. The playback
       // receiver outcome state is the authoritative "user is seeing media"
       // signal — strictly more useful than currentUrl. The verify
@@ -1092,7 +1094,7 @@ export class WakeAndLoadService {
       if (stopIfCancelled('load')) return result;
       const loadResult = briefOnly
         ? { ok: false, error: 'brief-needs-websocket' }
-        : await device.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
+        : await receiver.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
 
       if (loadResult.ok) {
         if (urlAckPromise) {
@@ -1109,7 +1111,7 @@ export class WakeAndLoadService {
             });
             // A queued command no one collected in time (the phone): take it back and
             // say not delivered, so it never starts late and no retry sends it twice.
-            if (typeof device.cancelPendingContent === 'function' && device.cancelPendingContent(dispatchId)) {
+            if (typeof receiver.cancelPendingContent === 'function' && receiver.cancelPendingContent(dispatchId)) {
               this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error: 'Not picked up' });
               this.#logger.warn?.('wake-and-load.load.not-picked-up', { deviceId, dispatchId });
               result.error = ack?.ok === false && ack?.error && !/time(?:d )?out/i.test(ack.error) ? ack.error : 'Not picked up';
@@ -1175,7 +1177,7 @@ export class WakeAndLoadService {
 
         // Load the base URL first if it hasn't loaded yet
         if (stopIfCancelled('load')) return result;
-        const baseLoadResult = await device.loadContent(screenPath, {});
+        const baseLoadResult = await receiver.loadContent(screenPath, {});
         if (baseLoadResult.ok) {
           this.#logger.info?.('wake-and-load.load.baseUrlLoaded', { deviceId, dispatchId });
         } else if (this.#screenGateway?.screenSubscriberCount(deviceId) === 0) {
