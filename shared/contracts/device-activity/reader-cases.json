@@ -1105,5 +1105,34 @@
       "known": {"title":"August 2010","line":"","picture":null}
     },
     "actions": {"player":null}
+  },
+  {
+    "name": "nobody reads an id",
+    "snapshot": {
+      "version": 1,
+      "deviceId": "device",
+      "revision": 0,
+      "observedAt": 0,
+      "activities": [
+        {"id":"menu","schema":"navigation.browse","version":1,"label":"Browsing","primary":true,"payload":{"collectionId":"files:/films"}},
+        {"id":"art","schema":"scene.display","version":1,"label":"Art","primary":false,"payload":{"sceneId":"wall","paused":true}},
+        {"id":"door","schema":"camera.live","version":1,"label":"Camera","primary":false,"payload":{"feedId":"door"}},
+        {"id":"app","schema":"app.running","version":1,"label":"Piano","primary":false,"payload":{"appId":"piano"}},
+        {"id":"call","schema":"call.session","version":1,"label":"Call","primary":false,"payload":{"phase":"connected","audio":true,"video":true}},
+        {"id":"ride","schema":"fitness.workout","version":1,"label":"Workout","primary":false,"payload":{"sessionId":"ride","riderCount":2,"exercise":"Cycling"}}
+      ]
+    },
+    "expectedIds": ["menu","art","door","app","call","ride"],
+    "expectedPrimaryId": "menu",
+    "labels": {},
+    "says": {
+      "menu": {"title":"Browsing","line":"","picture":null},
+      "art": {"title":"Art · Paused","line":"","picture":null},
+      "door": {"title":"Camera","line":"","picture":null},
+      "app": {"title":"Piano","line":"","picture":null},
+      "call": {"title":"Call · connected · Audio · Video","line":"","picture":null},
+      "ride": {"title":"Workout · 2 riders · Cycling","line":"","picture":null}
+    },
+    "actions": {"player":null}
   }
 ]

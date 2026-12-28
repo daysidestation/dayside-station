@@ -105,7 +105,7 @@ final class DeviceActivities {
     }
 
     /** What an activity is, in a few words, as every other viewer says it (activityTitle.js). A kind from a later version gives its label. */
-    static String title(JSONObject row) {
+    static String title(JSONObject row, long now) {
         String label = row.optString("label","Activity");
         JSONObject p = row.optJSONObject("payload");
         if (p == null || row.optInt("version") != 1) return label;
@@ -125,7 +125,22 @@ final class DeviceActivities {
                 append(out,"Studio");
                 if (p.optBoolean("recording")) append(out,"Recording");
                 break;
-            case "fitness.workout": append(out,label); append(out,p.optString("exercise")); break;
+            case "fitness.workout":
+                append(out,"Workout");
+                int riders = riders(p,now);
+                if (riders >= 0) append(out,riders + (riders == 1 ? " rider" : " riders"));
+                append(out,p.optString("exercise"));
+                break;
+            case "call.session":
+                append(out,label);
+                append(out,p.optString("phase"));
+                if (p.optBoolean("audio")) append(out,"Audio");
+                if (p.optBoolean("video")) append(out,"Video");
+                break;
+            case "scene.display":
+                append(out,label);
+                if (p.optBoolean("paused")) append(out,"Paused");
+                break;
             case "agenda.session": append(out,label); append(out,p.optString("step")); break;
             case "reading.session": case "game.session": case "media.slideshow": append(out,p.optString("title")); break;
             case "art.display":
@@ -135,6 +150,21 @@ final class DeviceActivities {
             default: break;
         }
         return out.length() == 0 ? label : out.toString();
+    }
+
+    /** How many ride: the count home gives, else those measured in the last ten seconds; -1 when neither is said. */
+    private static int riders(JSONObject p, long now) {
+        if (p.has("riderCount")) return p.optInt("riderCount");
+        JSONArray all = p.optJSONArray("participants");
+        if (all == null) return -1;
+        int count = 0;
+        for (int i = 0; i < all.length(); i++) if (sampled(all.optJSONObject(i),now)) count++;
+        return count;
+    }
+
+    private static boolean sampled(JSONObject rider, long now) {
+        long at = rider == null ? -1 : rider.optLong("sampledAt",-1);
+        return at >= 0 && at <= now && now - at < 10000;
     }
 
     /** What stands below the title: its state, how far it is, and the part of it that is on (activityLine, activityTitle.js). */
@@ -163,7 +193,7 @@ final class DeviceActivities {
     }
 
     private String render(JSONObject row, boolean detail, long now) {
-        StringBuilder out = new StringBuilder(title(row));
+        StringBuilder out = new StringBuilder(title(row,now));
         if (!detail || row.optInt("version") != 1 || !"fitness.workout".equals(row.optString("schema"))) {
             append(out,line(row));
         } else {
@@ -244,9 +274,7 @@ final class DeviceActivities {
         JSONArray people = audience == null ? null : audience.optJSONArray("people");
         for (int i = 0; riders != null && i < riders.length(); i++) {
             JSONObject rider = riders.optJSONObject(i);
-            if (rider == null) continue;
-            long at = rider.optLong("sampledAt",-1);
-            if (at < 0 || at > now || now - at >= 10000) continue;
+            if (!sampled(rider,now)) continue;
             out.append("\n");
             for (int k = 0; people != null && k < people.length(); k++) {
                 JSONObject person = people.optJSONObject(k);

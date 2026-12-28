@@ -4,13 +4,10 @@ import { progressText } from './progress.js';
 export const joinParts = parts => parts.filter(value => value != null && value !== '').join(' · ');
 const renderers = {
   'call.session@1': (p,label) => joinParts([label,p.phase,p.audio && 'Audio' || null,p.video && 'Video' || null]),
-  'navigation.browse@1': (p,label) => joinParts([label,p.collectionId]),
-  'scene.display@1': (p,label) => joinParts([label,p.sceneId,p.paused ? 'Paused' : p.rotation]),
-  'camera.live@1': (p,label) => joinParts([label,p.feedId]),
-  'app.running@1': (p, label) => label === 'App' ? p.appId : label,
+  'scene.display@1': (p,label) => joinParts([label,p.paused ? 'Paused' : null]),
   'fitness.workout@1': p => {
     const n = p.riderCount ?? p.participants?.length;
-    return joinParts(['Workout', n == null ? null : n + (n === 1 ? ' rider' : ' riders')]);
+    return joinParts(['Workout', n == null ? null : n + (n === 1 ? ' rider' : ' riders'), p.exercise]);
   },
   'media.playback@1': (p, label) => p.currentItem?.title || p.currentItem?.contentId || label,
   'piano.practice@1': p => joinParts([p.instrument, p.voice, p.exercise, p.performing ? 'Performing' : null]),

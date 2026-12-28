@@ -61,7 +61,7 @@ public class DeviceActivitiesTest {
                 JSONObject row = rows.getJSONObject(k), said = says.optJSONObject(row.getString("id"));
                 if ("media.playback".equals(row.getString("schema"))) session = row.getJSONObject("payload");
                 if (said == null) continue;
-                assertEquals(name,said.getString("title"),DeviceActivities.title(row));
+                assertEquals(name,said.getString("title"),DeviceActivities.title(row,0));
                 assertEquals(name,said.getString("line"),DeviceActivities.line(row));
                 assertEquals(name,said.optString("next"),DeviceActivities.next(row));
             }
