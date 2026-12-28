@@ -30,15 +30,25 @@ const permission = (id, scope, resourceType, effects, callerKinds = ['account'])
 const fixturePermissions = [
   permission('nfc.tags.map', 'household', 'device', ['write']),
   permission('nfc.tags.read', 'household', 'device', ['read']),
+  permission('nfc.taps.submit', 'household', 'device', ['execute']),
+  permission('nfc.household.read', 'household', 'household', ['read']),
   permission('nfc.tags.submit', 'household', 'service', ['read', 'write'], ['service']),
   permission('nfc.install', 'system', 'device', ['provision']),
 ];
-const operations = fixturePermissions.map(({ id }) => ({
+const operations = fixturePermissions.filter(({ id }) => id !== 'nfc.taps.submit').map(({ id }) => ({
   surfaceId: 'unattributed-http', channel: 'http', operation: `POST /fixture/${id}`,
-  variant: '', action: id, operationId: id, access: 'protected',
+  variant: '', action: id, operationId: id === 'nfc.household.read' ? 'nfc.household' : id, access: 'protected',
   ...(id === 'nfc.tags.map' ? { additionalActions: ['nfc.tags.read'] } : {}),
   http: { security: [{ session: [] }], responses: { 200: { description: 'OK' } } },
 }));
+const tapOperation = {
+  surfaceId: 'http.device', channel: 'http', operation: 'POST /api/v1/device/:deviceId/nfc/taps',
+  variant: '', action: 'nfc.taps.submit', operationId: 'nfc.taps', access: 'protected',
+  additionalActions: ['nfc.tags.read'], additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' },
+  http: { security: [{ device: [] }], description: 'A lookup requires nfc.tags.read.',
+    responses: { 200: { description: 'OK' } } },
+};
+operations.push(tapOperation);
 
 it.each([false, true])('lists current eligible actions only (enforce=%s)', async enforce => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-iam-catalog-'));
@@ -121,10 +131,15 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(runtime.installContracts(observed).issues).toEqual([]);
     // Add synthetic compiled NFC declarations before its real registry is delivered in Task 7.
     const resolve = ctx => ({ type: 'device', id: `${ctx.householdId}-device`, householdId: ctx.householdId });
+    // The synthetic tap is mounted directly on the test router. Supply the
+    // surface its real device router would have registered for that mount.
+    const fixtureRows = observed.map(row => row.operation === tapOperation.operation ? { ...row, surfaceId: tapOperation.surfaceId } : row);
+    const resolvers = { ...iamContracts.resolvers, 'nfc.tags.map': resolve, 'nfc.taps.submit': resolve,
+      'nfc.household.read': () => ({ type: 'household', id: 'other', householdId: 'other' }),
+      'nfc.tags.submit': () => null, 'nfc.install': () => null };
     const compiled = compileContracts({ catalog: runtime.catalog,
       manifests: [...loadContractManifests(iamContracts.owners).map(nativePilotContract), { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }],
-      rows: observed, resolvers: { ...iamContracts.resolvers, 'nfc.tags.map': resolve, 'nfc.tags.read': () => ({ type: 'device', id: 'other-device', householdId: 'other' }),
-        'nfc.tags.submit': () => null, 'nfc.install': () => null } });
+      rows: fixtureRows, resolvers: { ...resolvers, 'nfc.tags.read': () => ({ type: 'device', id: 'other-device', householdId: 'other' }) } });
     expect(compiled.issues).toEqual([]);
     expect(compiled.openApi.paths[path + '/effective'].post).toMatchObject({ operationId: 'iam.effective.explain' });
     for (const id of ['home', 'other']) {
@@ -163,6 +178,12 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(explorer.body.openApi.paths['/fixture/nfc.tags.map']).toBeTruthy();
     expect(explorer.body.openApi.paths['/fixture/nfc.tags.read']).toBeUndefined();
     expect(explorer.body.permissions.map(row => row.id)).not.toContain('nfc.tags.read');
+    const tap = explorer.body.openApi.paths['/api/v1/device/{deviceId}/nfc/taps'].post;
+    expect(tap['x-dayside-iam'].variants['']).toMatchObject({ action: 'nfc.taps.submit', additionalActions: [] });
+    expect(explorer.body.openApi.paths['/fixture/nfc.household.read']).toBeUndefined();
+    expect(explorer.text).not.toContain('nfc.tags.read');
+    expect(explorer.text).not.toContain('tag_lookup');
+    expect(explorer.text).not.toContain('nfc.household');
     await request(app).head(explorerPath + '/catalog').expect(200);
     const selectionBody = { roleId: 'reader', subjectId: 'home-alice', resource: { type: 'app', id: 'admin', householdId: 'home' },
       reason: 'diagnostics', expiresAt: now + 30000 };
@@ -255,9 +276,24 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(explained.headers['cache-control']).toBe('no-store');
     // The example each review shows can be sent by whoever may read it, and names nothing but its own permission.
     const shown = (await request(app).get(explorerPath + '/catalog').expect(200)).body.openApi.paths;
-    const examplesOf = route => Object.values(shown[route].post.requestBody.content['application/json'].examples).map(row => row.value);
-    const [[reviewed, ...moreReviews], [simulated, ...moreSimulations]] = [path + '/effective', explorerPath + '/explain'].map(examplesOf);
-    expect([...moreReviews, ...moreSimulations]).toEqual([]);
+    const checkedExamples = paths => {
+      const ownReview = paths[path + '/effective'].post;
+      const ownSimulation = paths[explorerPath + '/explain'].post;
+      const examplesOf = operation => Object.values(operation.requestBody.content['application/json'].examples).map(row => row.value);
+      const [[reviewed, ...moreReviews], [simulated, ...moreSimulations]] = [ownReview, ownSimulation].map(examplesOf);
+      expect([...moreReviews, ...moreSimulations]).toEqual([]);
+      expect(reviewed.action).toBe(ownReview['x-dayside-iam'].variants[''].action);
+      expect(simulated.operationId).toBe(ownSimulation.operationId);
+      expect(Object.hasOwn(ownSimulation['x-dayside-iam'].variants, simulated.variant)).toBe(true);
+      for (const example of [reviewed, simulated]) {
+        for (const value of [example.action, example.operationId].filter(id => id !== undefined)) {
+          expect(value).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/);
+          expect(['nfc.tags.read', 'nfc.household.read', 'nfc.household']).not.toContain(value);
+        }
+      }
+      return { reviewed, simulated };
+    };
+    const { reviewed, simulated } = checkedExamples(shown);
     const review = await request(app).post(path + '/effective')
       .send({ ...reviewed, subject: { ...reviewed.subject, id: 'home-alice' }, revision: selection.revision });
     const simulation = await request(app).post(explorerPath + '/explain').send(simulated);
@@ -302,12 +338,13 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       const pilot = nativePilotContract(declared);
       const modelManifest = { ...pilot, permissions: [...pilot.permissions, declared.permissions.find(row => row.id === 'access.policy.read')],
         operations: [...pilot.operations, ...modelOperations] };
-      expect(compileContracts({ catalog: runtime.catalog, rows: observed, resolvers: { ...iamContracts.resolvers,
-        'nfc.tags.map': resolve, 'nfc.tags.read': resolve, 'nfc.tags.submit': () => null, 'nfc.install': () => null },
+      expect(compileContracts({ catalog: runtime.catalog, rows: fixtureRows, resolvers: { ...resolvers, 'nfc.tags.read': resolve },
         manifests: [modelManifest, { version: 1, owner: '__capabilities/device-dispatch', permissions: fixturePermissions, operations }] }).issues).toEqual([]);
       const current = runtime.policies.read(householdId);
       runtime.policies.activate(householdId, current.revision, { ...current, grants: [...current.grants,
-        { id: 'deny.nfc.read', action: 'nfc.tags.read', scope: 'household', effect: 'deny', grantee: { kind: 'person', id: identity.membership.personId } }] });
+        ...['nfc.tags.read', 'nfc.household.read'].map(action => ({
+          id: 'deny.' + action, action, scope: 'household', effect: 'deny', grantee: { kind: 'person', id: identity.membership.personId },
+        }))] });
       const filtered = await request(app).get(explorerPath + '/catalog').expect(200);
       const paths = filtered.body.openApi.paths;
       for (const endpoint of ['operations', 'operations/{id}', 'permissions/{id}', 'operation-tree']) {
@@ -317,6 +354,8 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       expect(paths['/fixture/nfc.tags.map']).toBeTruthy();
       expect(paths['/fixture/nfc.tags.read']).toBeUndefined();
       expect(filtered.text).not.toMatch(/nfc\.tags\.read|tag_lookup/);
+      expect(filtered.text).not.toContain('nfc.household');
+      checkedExamples(paths);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

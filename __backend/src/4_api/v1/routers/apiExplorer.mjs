@@ -3,6 +3,7 @@ import { resolveApiReference, walkApiDocument } from '#system/http/apiDocumentTr
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 
 const methods = new Set(['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace', 'query']);
+const anyMethod = 'x-dayside-any-method';
 const key = row => JSON.stringify([row.operationId, row.variant]);
 const gateResource = ctx => ({ type: 'app', id: 'admin', householdId: ctx.householdId });
 const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input)
@@ -58,23 +59,36 @@ function filteredDocument(document, visible) {
   const paths = {};
   for (const [path, item] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(item)) {
-      if (!methods.has(method)) continue;
+      if (!methods.has(method) && method !== anyMethod) continue;
       const { variants = {}, registeredOperationId } = operation['x-dayside-iam'] ?? {};
       // An optional empty-path document shares its compiler-owned mounted
       // selector; only that registered operation participates in visibility.
       const operationId = registeredOperationId ?? operation.operationId;
-      const selected = Object.entries(variants).filter(([variant]) => visible.has(key({ operationId, variant })));
+      const selected = Object.entries(variants).filter(([variant, metadata]) => {
+        const binding = visible.get(key({ operationId, variant }));
+        if (!binding) return false;
+        if (method !== anyMethod) return true;
+        // The extension describes one public mount. It cannot stand in for
+        // an explicit verb, even if the operation ID appears elsewhere.
+        return binding.rule.access === 'public' && metadata.access === 'public'
+          && binding.rule.operation === '* ' + path && !registeredOperationId;
+      });
       if (!selected.length) continue;
       const filtered = Object.fromEntries(selected.map(([variant, metadata]) => {
-        const actions = visible.get(key({ operationId, variant }));
-        const { additionalActions, ...rest } = metadata;
-        return [variant, { ...rest, ...(additionalActions ? { additionalActions: additionalActions.filter(action => actions.includes(action)) } : {}) }];
+        const { actions, rule } = visible.get(key({ operationId, variant }));
+        const { additionalActions, additionalActionConditions: _conditions, ...rest } = metadata;
+        if (!additionalActions) return [variant, rest];
+        const allowed = additionalActions.filter(action => actions.includes(action));
+        const conditions = Object.fromEntries(Object.entries(rule.additionalActionConditions ?? {})
+          .filter(([action]) => allowed.includes(action)));
+        return [variant, { ...rest, additionalActions: allowed,
+          ...(Object.keys(conditions).length ? { additionalActionConditions: conditions } : {}) }];
       }));
       // Shared prose, examples and response schemas may describe hidden variants
       // or additional permissions. Retain only safe selector and transport
       // metadata until the viewer is authorized for the entire operation.
       const complete = selected.length === Object.keys(variants).length && selected.every(([variant, metadata]) =>
-        (metadata.additionalActions ?? []).every(action => visible.get(key({ operationId, variant })).includes(action)));
+        (metadata.additionalActions ?? []).every(action => visible.get(key({ operationId, variant })).actions.includes(action)));
       const selector = selected[0][1].selector;
       const selectorSchema = selector && { type: 'string', enum: selected.map(([variant]) => variant) };
       const safe = complete ? operation : {
@@ -150,13 +164,13 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     };
     const permitted = rule => visiblePermission(ctx, rule, policy, {}, null, explain);
     for (const rule of rules()) {
-      if (rule.access === 'public') visible.set(key(rule), []);
+      if (rule.access === 'public') visible.set(key(rule), { rule, actions: [] });
       if (rule.access !== 'protected' || !await permitted(rule)) continue;
       const additional = [];
       for (const permission of rule.additionalPermissions ?? []) {
         if (ordinary(permission) && await permitted({ ...rule, ...permission })) additional.push(permission.action);
       }
-      visible.set(key(rule), [rule.action, ...additional]);
+      visible.set(key(rule), { rule, actions: [rule.action, ...additional] });
     }
     return visible;
   }
@@ -212,7 +226,7 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     if (!document) return { status: 503 };
     const visible = await visibility(ctx, policy);
     const permissions = catalog.permissions().flatMap(permission => {
-      const operations = permission.operations.filter(row => visible.get(key(row))?.includes(permission.id));
+      const operations = permission.operations.filter(row => visible.get(key(row))?.actions.includes(permission.id));
       return operations.length ? [{ ...permission, operations }] : [];
     });
     return { openApi: filteredDocument(document, visible), permissions };
@@ -270,7 +284,7 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
       for (const permission of rule.additionalPermissions) {
         // Additional access gates are independently resolved and evaluated.
         // Their outcome describes optional disclosure, not the primary action.
-        if (!visible.get(key(rule)).includes(permission.action)) {
+        if (!visible.get(key(rule)).actions.includes(permission.action)) {
           unresolved = true;
           continue;
         }

@@ -42,7 +42,22 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['op'], properties: {
       op: { type: 'string', enum: ['read', 'hidden'] },
     } }, examples: { hidden: { value: { op: 'hidden', data: 'hidden-canary' } }, read: { value: { op: 'read' } } } } } },
-    responses: { 200: { description: 'OK' } } };
+    responses: { 200: { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/school.hidden' } } } } } };
+  const health = [
+    ['/healthz', 'platform.health.root'],
+    ['/api/v1/health/live', 'platform.health.live'],
+  ];
+  for (const [path, operationId] of health) operations.push({
+    surfaceId: 'http.fixture', channel: 'http', operation: '* ' + path, operationId, variant: '',
+    action: null, access: 'public', reason: 'Public uptime check',
+    http: { responses: { 200: { description: 'Up' } } },
+  });
+  for (const [operation, operationId] of [['* /school.read', 'school.refused'], ['PROPFIND /healthz', 'school.unsupported']]) {
+    operations.push({
+      surfaceId: 'http.fixture', channel: 'http', operation, operationId, variant: '',
+      action: null, access: 'refused', reason: 'Unavailable', http: { responses: { 403: { description: 'Refused' } } },
+    });
+  }
   for (const variant of ['read', 'hidden']) operations.push({
     surfaceId: 'http.fixture', channel: 'http', operation: 'POST /mixed/:id', operationId: 'school.mixed',
     variant, action: 'school.' + variant, access: 'protected',
@@ -72,11 +87,36 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   const discovery = await request(app).get(base + '/catalog').expect(200);
   expect(discovery.headers['cache-control']).toBe('no-store');
   expect(discovery.body.openApi.paths['/school.read']).toBeTruthy();
+  const { paths } = discovery.body.openApi;
+  for (const [path, operationId] of health) {
+    expect(Object.keys(paths[path] ?? {}), operationId).toEqual(['x-dayside-any-method']);
+    expect(paths[path]['x-dayside-any-method']).toEqual(compiled.openApi.paths[path]['x-dayside-any-method']);
+    expect(paths[path]['x-dayside-any-method']).toMatchObject({ operationId, 'x-dayside-iam': {
+      variants: { '': { access: 'public', action: null } },
+    } });
+    await explain(operationId).expect(403);
+  }
+  expect(Object.keys(paths['/school.read'])).toEqual(['get']);
+  expect(discovery.text).not.toMatch(/school\.refused|school\.unsupported/);
+  // Even an otherwise visible operation cannot acquire an any-method alias.
+  const extension = 'x-dayside-any-method';
+  const forged = vi.spyOn(catalog, 'openApi').mockReturnValue({ ...compiled.openApi, paths: {
+    ...compiled.openApi.paths,
+    '/alias': { [extension]: compiled.openApi.paths['/healthz'][extension] },
+    '/school.read': { ...compiled.openApi.paths['/school.read'], [extension]: compiled.openApi.paths['/school.read'].get },
+  } });
+  const checked = await request(app).get(base + '/catalog').expect(200);
+  forged.mockRestore();
+  expect(checked.body.openApi.paths).toEqual(paths);
   expect(discovery.body.openApi.paths['/school.hidden']).toBeUndefined();
   expect(discovery.body.openApi.components.schemas['school.hidden']).toBeUndefined();
   expect(discovery.text).not.toContain('secret-canary');
   const mixed = discovery.body.openApi.paths['/mixed/{id}'].post;
   expect(Object.keys(mixed['x-dayside-iam'].variants)).toEqual(['read']);
+  expect(mixed['x-dayside-iam'].variants.read).toMatchObject({
+    selector: { in: 'body', name: 'op', value: 'read' }, additionalActions: ['school.extra'],
+  });
+  expect(mixed.requestBody.content['application/json'].schema.properties.op.enum).toEqual(['read']);
   expect(JSON.stringify(mixed)).not.toMatch(/hidden|hidden-canary/);
   expect(mixed.parameters).toEqual([{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }]);
   expect(discovery.body.permissions.map(row => row.id)).not.toContain('school.hidden');
@@ -100,6 +140,12 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   policy = { ...policy, revision: 2, grants: [...policy.grants.filter(row => row.id !== 'denied.explorer.simulate'), grant('explorer.simulate')] };
   const hidden = await explain('school.hidden');
   expect(hidden.status).toBe(404);
+  await explain('school.refused').expect(404);
+  await explain('school.unsupported').expect(404);
+  for (const [, operationId] of health) {
+    expect((await explain(operationId).expect(200)).body).toMatchObject({ effect: 'allow', reason: 'public', mode: 'simulation' });
+    await explain(operationId, { variant: 'read' }).expect(404);
+  }
   const preview = await explain('school.read').expect(200);
   expect(preview.body.mode).toBe('simulation');
   expect(preview.body.effect).toBe('allow');
@@ -151,6 +197,7 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     'x-dayside-iam': { registeredOperationId: 'school.optional' },
   });
   expect(fullDocs['/optional/{splat}'].get.summary).toBe('Private hidden description');
+  expect(fullDocs['/mixed/{id}'].post).toEqual(compiled.openApi.paths['/mixed/{id}'].post);
   policy = { ...policy, revision: 5, grants: [...policy.grants.filter(row => row.action !== 'school.read'), keptBack('school.read')] };
   const withheldDocs = (await request(app).get(base + '/catalog').expect(200)).body.openApi.paths;
   expect(withheldDocs['/optional']).toBeUndefined();

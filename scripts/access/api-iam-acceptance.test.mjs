@@ -105,6 +105,27 @@ it('requires a distinct Actions pass in the exact browser file and title', () =>
   expect(assessRelease(row).ready).toBe(false);
 });
 
+it('requires exactly one passing Explorer coverage trace by file and title', () => {
+  const file = 'tests/isolated/api/access/decisionTrace.test.mjs';
+  const title = 'lists for the owner every running HTTP operation their household role covers, and nothing else';
+  expect(requiredChecks.explorerCoverage).toEqual([file, title]);
+  const pass = { title, status: 'passed' };
+  const suite = (name, ...assertionResults) => ({ name: resolve(name), assertionResults });
+  const row = evidence();
+  row.observations.checks.explorerCoverage = proofResults([suite(file, pass)]).explorerCoverage;
+  expect(assessRelease(row).summary.checks).toContain('explorerCoverage');
+  for (const suites of [
+    [], [suite(file)], [suite(file, { ...pass, status: 'failed' })], [suite(file, { ...pass, status: 'skipped' })],
+    [suite(file, pass, pass)], [suite(file, pass), suite(file, pass)],
+    [suite(requiredChecks.unknownVariant[0], pass)], [suite(file, { ...pass, title: title + ' again' })],
+  ]) {
+    row.observations.checks.explorerCoverage = proofResults(suites).explorerCoverage;
+    expect(assessRelease(row)).toEqual({ ready: false, failures: ['explorerCoverage'], summary: null });
+  }
+  delete row.observations.checks.explorerCoverage;
+  expect(assessRelease(row)).toEqual({ ready: false, failures: ['observations'], summary: null });
+});
+
 it('requires refusal at dispatch as well as detection by the inventory', () => {
   for (const check of ['unclassifiedMethod', 'unknownOperation', 'unknownVariant']) {
     const row = evidence();

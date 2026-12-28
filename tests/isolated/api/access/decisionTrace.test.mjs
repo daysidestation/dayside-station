@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
+import { readContractManifests } from '#composition/access/accessModelSources.mjs';
+import { operationKey } from '#composition/access/operationInventory.mjs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { harnessHousehold } from '../../../../scripts/harness/household.mjs';
 import { createInstallation, enforceAccess, mintRunToken, removeInstallation, withInstallation } from '../../../../scripts/harness/installations.mjs';
@@ -28,6 +30,82 @@ function health(events) {
   return { exit: status, ...JSON.parse(stdout) };
 }
 
+function registeredDocuments(house, effectiveSubjects) {
+  const { status, stdout } = spawnSync(process.execPath, ['tools/cli/identity-access.cli.mjs', 'surface-inventory'],
+    { env: house.env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (status !== 0) throw new Error('Could not read the trace installation inventory');
+  const { contracts, actions } = JSON.parse(stdout).registrations;
+  const running = contracts.filter(row => row.channel === 'http');
+  expect(running.length).toBeGreaterThan(0);
+  const manifests = readContractManifests();
+  expect(manifests.some(row => row.invalid)).toBe(false);
+  const declarations = new Map(manifests.flatMap(row => row.operations).map(row => [operationKey(row), row]));
+  const permissions = new Map(manifests.flatMap(row => row.permissions).map(row => [row.id, row]));
+  const browser = new Set(actions.filter(row => row.callerKinds.includes('account') && row.surfaces.includes('browser')).map(row => row.id));
+  // This fixture installs the starter grants for an owner and has no personal
+  // exceptions at this point. Use the policy before the mandatory limit below.
+  const { grants } = yaml.load(readFileSync(join(house.dataDir, 'household/auth/access.yml'), 'utf8'));
+  const { members } = yaml.load(readFileSync(join(house.dataDir, 'household/auth/memberships.yml'), 'utf8'));
+  const owner = members.find(row => row.accountId === 'admin');
+  expect(owner?.active && owner.roles.includes('owner')).toBe(true);
+  const subject = effectiveSubjects.find(row => row.kind === 'person' && row.id === owner.personId);
+  if (!subject) throw new Error('No effective access review for the trace owner');
+  const deviceTargets = new Set(subject.actions.filter(row => row.resources.some(target => target.type === 'device' && target.id))
+    .map(row => row.id));
+  const deviceGrants = new Set(grants.filter(row => row.effect === 'allow' && row.scope === 'resource'
+    && row.resource?.type === 'device' && row.resource.id
+    && ((row.grantee.kind === 'person' && row.grantee.id === owner.personId)
+      || (row.grantee.kind === 'account' && row.grantee.id === owner.accountId))).map(row => row.action));
+  const held = new Set(grants.filter(row => row.grantee.kind === 'role' && row.grantee.id === 'owner'
+    && row.effect === 'allow').map(row => row.action));
+  const special = row => row?.scope === 'system' || row?.effects?.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect));
+  const eligible = running.filter(row => {
+    const permission = permissions.get(row.action);
+    if (special(row) || special(permission)) return false;
+    if (row.access === 'public') return true;
+    if (row.access !== 'protected' || !browser.has(row.action)) return false;
+    if (permission?.relationship === 'device-owner' && permission.resourceType === 'device') {
+      // A household grant alone cannot supply the missing device. The trace
+      // has no eligible screen and no direct grant to a specific device.
+      if (!deviceTargets.has(row.action)) {
+        expect(deviceGrants.has(row.action), row.operationId).toBe(false);
+        return false;
+      }
+      return held.has(row.action) || deviceGrants.has(row.action);
+    }
+    return held.has(row.action);
+  });
+  return eligible.flatMap(row => {
+    const declared = declarations.get(operationKey(row));
+    expect(declared?.operationId).toBe(row.operationId);
+    const [method, address] = row.operation.split(' ');
+    const path = address.replace(/\{\/[:*](\w+)\}$/, '/{$1}').replace(/\/\{?\*(\w+)\}?$/, '/{$1}').replace(/:(\w+)/g, '{$1}');
+    const primary = [method, path, row.variant, row.operationId, null, row.access, row.action];
+    const alias = declared.http.optionalPath;
+    if (!alias) return [primary];
+    const empty = path.replace(/\/\{\w+\}$/, '') || '/';
+    return [primary, [method, empty, row.variant, alias.operationId, row.operationId, row.access, row.action]];
+  });
+}
+
+function listedDocuments(paths) {
+  return Object.entries(paths).flatMap(([path, item]) => {
+    const { additionalOperations = {}, ...fields } = item;
+    const operations = Object.entries(fields).filter(([key]) =>
+      !['summary', 'description', 'parameters', 'servers', '$ref'].includes(key));
+    return [...operations, ...Object.entries(additionalOperations)].flatMap(([key, document]) => {
+      if (key === '*' || (key === 'x-dayside-any-method' && !Object.hasOwn(fields, key))) {
+        throw new Error('Explorer returned an invalid any-method entry');
+      }
+      const method = key === 'x-dayside-any-method' ? '*' : key.toUpperCase();
+      const iam = document?.['x-dayside-iam'];
+      if (!iam || !Object.keys(iam.variants).length) throw new Error('Explorer returned an operation without variants');
+      return Object.entries(iam.variants).map(([variant, metadata]) =>
+        [method, path, variant, document.operationId, iam.registeredOperationId ?? null, metadata.access, metadata.action]);
+    });
+  });
+}
+
 beforeAll(async () => {
   house = await createInstallation({ name: 'trace', configure: harnessHousehold });
   await enforceAccess(house);
@@ -44,12 +122,15 @@ beforeAll(async () => {
     const change = async candidate => send(access + '/activate', await prepare(candidate));
     await change({ kind: 'saveRole', role: { id: 'mechanic', name: 'Mechanic', direct: ['automotive.read'], parents: [] } });
     const catalog = await client.app(explorer + '/catalog', { token: admin });
+    expect(catalog.status).toBe(200);
+    seen.listedDocuments = listedDocuments(catalog.body.openApi.paths);
     const operation = catalog.body.openApi.paths[vehicles].get;
     seen.operationId = operation['x-dayside-iam'].registeredOperationId ?? operation.operationId;
     const step = (name, response) => record(run, name, response);
     // Use the very same signed-in owner for all three observations. A different
     // person's proof, or an assumed role, would describe a different request.
     const { revision, effectiveSubjects } = (await client.app(access, { token: admin })).body;
+    seen.expectedDocuments = registeredDocuments(house, effectiveSubjects);
     const target = { subject: { kind: 'person', id: 'admin' }, action: 'automotive.read', revision,
       resource: { type: 'router', id: 'automotive', householdId: 'default' } };
     seen.choices = effectiveSubjects.find(row => row.kind === target.subject.kind && row.id === target.subject.id)
@@ -147,6 +228,18 @@ it('refuses the same denied owner in Admin, Explorer and dispatch', () => {
   expect(seen.deniedCatalog.body.openApi.paths[vehicles]).toBeUndefined();
   expect(seen.deniedExplain.status).toBe(404);
   expect(seen.mandatoryLifted.response.status).toBe(200);
+});
+
+it('lists for the owner every running HTTP operation their household role covers, and nothing else', () => {
+  const { expectedDocuments, listedDocuments } = seen;
+  for (const rows of [expectedDocuments, listedDocuments]) {
+    const addresses = rows.map(row => JSON.stringify(row.slice(0, 3)));
+    expect(new Set(addresses).size).toBe(addresses.length);
+  }
+  const expected = new Set(expectedDocuments.map(row => JSON.stringify(row)));
+  const listed = new Set(listedDocuments.map(row => JSON.stringify(row)));
+  expect([...expected].filter(row => !listed.has(row)), 'missing Explorer documents').toEqual([]);
+  expect([...listed].filter(row => !expected.has(row)), 'unexpected Explorer documents').toEqual([]);
 });
 
 it('keeps opposite decisions separate when the same operation is requested concurrently', () => {
