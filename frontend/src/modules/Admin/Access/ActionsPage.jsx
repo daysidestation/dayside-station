@@ -122,7 +122,7 @@ function useRestoration(ref, location, ready) {
   useLayoutEffect(() => {
     const previous = pop && history.current.get(location.key);
     if (previous?.focus === searchFocus) {
-      pendingSearch.current = { active: document.activeElement, inputs: history.inputs ?? inputCount() };
+      pendingSearch.current = { active: history.origin ?? document.activeElement, inputs: history.inputs ?? inputCount() };
       return () => { pendingSearch.current = null; };
     }
     if (!previous?.focus?.startsWith('explorer:')) return;

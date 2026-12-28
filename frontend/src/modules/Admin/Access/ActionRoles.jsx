@@ -34,7 +34,7 @@ function sameRole(before, after) {
 // Carry the bounded visit coordinates across that gap for one verified viewer.
 const detachedVisits = new WeakMap();
 
-function useMapVisits(navigator, key) {
+function useMapVisits(navigator, key, held) {
   const session = useContext(AccessSessionContext);
   const auth = useContext(PublicAuthContext)?.data;
   const viewer = auth?.sessionMode === 'scoped' && session?.state === 'signed-in'
@@ -51,11 +51,18 @@ function useMapVisits(navigator, key) {
       detachedVisits.set(navigator, { viewer, entries, inputs: inputCount() });
     };
   }, [navigator, viewer, entries]);
+  // In a persistent frame the session check makes the old page inert.
+  // Remember its exact focus origin only for this move and this visit owner.
+  const checking = useRef(null);
+  useLayoutEffect(() => {
+    checking.current = held ? { entries, origin: document.activeElement, inputs: inputCount() } : null;
+  }, [entries, held]);
   // Count input from the start of the check, or from the navigation itself
   // when Admin stays mounted. Keys used in Explorer before Back don't count.
   return useMemo(() => {
     const saved = detachedVisits.get(navigator);
-    return { current: entries, inputs: saved?.entries === entries ? saved.inputs : inputCount() };
+    const check = checking.current?.entries === entries ? checking.current : null;
+    return { current: entries, origin: check?.origin, inputs: saved?.entries === entries ? saved.inputs : check?.inputs ?? inputCount() };
   }, [entries, navigator, key]);
 }
 
@@ -75,7 +82,7 @@ export function RoleRoutes({ route, children }) {
   const [shown, setShown] = useState({ ...next, index });
   const held = changes.current && !sameRole(shown.location, next.location);
   const current = held ? shown : next;
-  const visits = useMapVisits(navigator, current.location.key);
+  const visits = useMapVisits(navigator, current.location.key, next.held);
   useLayoutEffect(() => {
     // The gate may still hold the rejected address when history.go restores
     // the original entry. Wait for the checked route to catch up with history.

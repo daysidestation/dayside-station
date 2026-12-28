@@ -6,6 +6,7 @@ import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom'
 import { actionFixture, currentModel, policyNow } from './accessFixtures.js';
 import { inAccess } from './accessTestKit.jsx';
 import AccessLayout from './AccessLayout.jsx';
+import { IndexPage } from './AccessLists.jsx';
 import ActionsPage from './ActionsPage.jsx';
 import { RoleRoutes } from './ActionRoles.jsx';
 import AdminLayout from '../AdminLayout.jsx';
@@ -303,11 +304,78 @@ function AdminJourney() {
   }, [pathname]);
   return <RoleRoutes route={route}>
     <Route element={<AdminLayout />}>
-      <Route element={<AccessLayout />}><Route path="/admin/access/actions" element={<ActionsPage />} /></Route>
+      <Route element={<AccessLayout />}>
+        <Route path="/admin/access/actions" element={<ActionsPage />} />
+        <Route path="/admin/access/people" element={<IndexPage kind="person" />} />
+      </Route>
       <Route path="/admin/developer/api-explorer" element={<p>Explorer destination</p>} />
     </Route>
   </RoleRoutes>;
 }
+
+async function backThroughHeldFrame({ picker = false, duringCheck } = {}) {
+  const page = pending => <MantineProvider><MemoryRouter initialEntries={[base + '/actions?q=tags']}><Back />
+    <PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: session.householdId }, pending, demo: true }}>
+      <AccessSessionContext.Provider value={session}><AdminJourney /></AccessSessionContext.Provider>
+    </PublicAuthContext.Provider>
+  </MemoryRouter></MantineProvider>;
+  const { rerender } = render(page(false));
+  const row = await screen.findByRole('button', { name: /^Map a tag/ });
+  row.focus();
+  fireEvent.keyDown(row, { key: '/' });
+  expect(search()).toHaveFocus();
+  const bar = within(document.querySelector('.access-bar'));
+  const origin = picker ? bar.getByRole('combobox', { name: 'Access page' }) : bar.getByRole('link', { name: 'People' });
+  origin.focus();
+  if (picker) fireEvent.change(origin, { target: { value: base + '/people' } });
+  else fireEvent.click(origin);
+  await screen.findByRole('table');
+  expect(origin).toHaveFocus();
+  const pending = Promise.withResolvers();
+  const original = read.getMockImplementation();
+  const tree = 'api/v1/admin/access/permission-tree';
+  read.mockImplementation(path => path === tree ? pending.promise : original(path));
+
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true });
+  rerender(page(true));
+  fireEvent.click(button('Browser back'));
+  expect(document.querySelector('.admin-content').hasAttribute('inert')).toBe(true);
+  // The browser blurs a control when its ancestor becomes inert. jsdom keeps it.
+  origin.blur();
+  duringCheck?.();
+  rerender(page(false));
+  await waitFor(() => expect(read.mock.calls.filter(([path]) => path === tree)).toHaveLength(2));
+  expect(screen.queryByRole('searchbox', { name: /Find an action/ })).toBeNull();
+  const release = async () => {
+    await act(async () => pending.resolve(original(tree)));
+    await looking();
+    expect(search().value).toBe('tags');
+  };
+  return { origin, release };
+}
+
+it.each([false, true])('restores search after the held Admin frame returns focus to the Access bar (picker %s)', async picker => {
+  const { origin, release } = await backThroughHeldFrame({ picker });
+  expect(origin).toHaveFocus();
+  await release();
+  expect(search()).toHaveFocus();
+});
+
+it('leaves an intervening focus choice alone after the held Admin frame restores the Access bar', async () => {
+  const { origin, release } = await backThroughHeldFrame();
+  expect(origin).toHaveFocus();
+  const services = within(document.querySelector('.access-bar')).getByRole('link', { name: 'Services' });
+  services.focus();
+  await release();
+  expect(services).toHaveFocus();
+});
+
+it('respects keyboard input during the held Admin session check before search returns', async () => {
+  const { release } = await backThroughHeldFrame({ duringCheck: () => fireEvent.keyDown(document.body, { key: 'Escape' }) });
+  expect(document.activeElement).toBe(document.body);
+  await release();
+  expect(document.activeElement).toBe(document.body);
+});
 
 async function backToPendingLink({ persistent = false, change, duringCheck } = {}) {
   const pending = Promise.withResolvers();
