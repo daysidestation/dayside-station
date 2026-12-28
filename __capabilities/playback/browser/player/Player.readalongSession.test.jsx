@@ -111,6 +111,23 @@ describe('Player session port: readalong content renderer', () => {
     }
   });
 
+  it('logs every stop, also when it is closed while it plays', async () => {
+    const mark = Date.now();
+    const said = () => ['started', 'paused', 'resumed', 'ended'].flatMap((name) => loggedSince(mark, `playback.${name}`)
+      .filter((e) => e.data?.payload?.mediaKey === CONTENT_ID).map((e) => [name, e.data.payload.source ?? null]));
+    const { bridge, audio } = await mountReadalong();
+    try {
+      act(() => { audio.dispatchEvent(new Event('playing')); }); // after a wait for data: nothing new
+      expect(said()).toEqual([['started', null]]);
+      act(() => { audio.dispatchEvent(new Event('pause')); });
+      act(() => { audio.dispatchEvent(new Event('playing')); });
+      cleanup();
+      expect(said()).toEqual([['started', null], ['paused', null], ['paused', 'closed'], ['resumed', null]]);
+    } finally {
+      bridge.stop();
+    }
+  });
+
   it('without the node published, the same playing audio reads as buffering at 0:00 (the incident)', async () => {
     publishNode = false;
     const mark = Date.now();

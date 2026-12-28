@@ -1,0 +1,6 @@
+schema: 1
+id: piano-recorder
+module: PianoRecorder
+depends: [capability/midi-bridge/midi, capability/desktop/shell, capability/desktop/session]
+constraints: {feature: piano-recorder}
+defaults: {}

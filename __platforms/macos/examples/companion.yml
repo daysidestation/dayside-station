@@ -1,7 +1,7 @@
 version: 1
 id: companion
 label: Dayside
-capabilities: [links, journal-capture, meal-capture, food-reminders, tracker-status, reader, remote, this-mac, home-line]
+capabilities: [links, journal-capture, meal-capture, food-reminders, tracker-status, reader, remote, this-mac, home-line, piano-recorder]
 # serverURL: https://dayside.example.com
 # username: your-account
 links:

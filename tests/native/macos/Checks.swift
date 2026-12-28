@@ -59,6 +59,7 @@ struct CoreChecks {
         try await checkKeychainSave()
         try await ReaderChecks.run()
         try await PanelChecks.run()
+        try await PianoChecks.run()
         print("Desktop core checks passed")
     }
 
