@@ -130,13 +130,15 @@ export function useActionRoles(map) {
   }, [mismatch, checked, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const policy = enabled && catalog && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
   const names = useMemo(() => new Map(policy?.roles?.map(row => [row.id, row.name])), [policy]);
+  const canCreate = !editing.lock && policy?.catalogAvailable !== false && Array.isArray(policy?.roles);
+  const editable = useMemo(() => new Set(canCreate ? policy.roles.filter(row => row.canChange === true && row.definition).map(row => row.id) : []), [policy, canCreate]);
   const actions = useMemo(() => new Map(policy?.roles?.map(role => [role.id, savedActions(role, catalog.byPermission)])), [policy, catalog]);
   const counts = useMemo(() => new Map([...actions].map(([id, ids]) => [id, ids?.size ?? null])), [actions]);
   const retry = () => {
     setAttempt(value => value + 1);
     reloadModel();
   };
-  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, actions, roster: roleRoster(model), retry, round, enabled,
+  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, actions, canCreate, editable, roster: roleRoster(model), retry, round, enabled,
     unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
 }
 
@@ -146,6 +148,7 @@ function RolesList({ map, roles }) {
     ...row, name: nameOf('role', row.id),
     facts: {
       builtIn: row.builtIn, people: row.peopleCount, screens: row.screenCount,
+      canChange: !roles.editing.lock && roles.editable.has(row.id),
       unused: row.peopleCount === 0 && row.screenCount === 0, patterns: row.patternCount,
       actions: roles.counts.get(row.id), gives: roles.counts.get(row.id),
     },
@@ -164,11 +167,11 @@ function GiveBranch({ map, roles }) {
     return permissionBranch(buildPermissionTree(catalog), state.at);
   }, [catalog, state.at, state.mode]);
   const [chosen, setChosen] = useState('');
-  if (!branch || !roles.editing.policy || roles.editing.lock) return null;
+  if (!branch || !roles.canCreate) return null;
   const { path, leaves } = branch;
   if (!path) return <p>{TREE.giveParts}</p>;
   if (!leaves.some(reachable)) return <p>{TREE.giveNone}</p>;
-  const custom = roles.editing.policy.roles.filter(role => role.definition);
+  const custom = roles.editing.policy.roles.filter(role => roles.editable.has(role.id));
   const id = custom.find(role => role.id === chosen)?.id ?? custom[0]?.id;
   const to = who => mapTo({ ...state, give: path, who, edit: false });
   return <div className="access-give">
@@ -201,6 +204,7 @@ export function ActionRoles({ map, roles, change, children }) {
     generation: [round, id, model?.policyRevision].join('/'), paused: !enabled, follows: false, reopens: false,
   });
   const ready = Boolean(editing.policy && enabled && catalog);
+  const canCreate = ready && roles.canCreate;
   const role = resource.data && { ...resource.data, name: map.nameOf('role', id) ?? id };
   const renderRows = pick => children(pick ? ({ permission }) => mark(pick, permission) : null);
   const duplicate = draft => {
@@ -217,7 +221,7 @@ export function ActionRoles({ map, roles, change, children }) {
   const missingList = kind === 'roles' && ready && !roles.roster;
   const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
   const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts, actions: roles.actions.get(id),
-    policy: editing.policy, nameOf: map.nameOf,
+    policy: editing.policy, editable: roles.editable, nameOf: map.nameOf,
     permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };
   return <RoleOutline.Provider value={outline}>
     {problem && <p role="alert">{ACTIONS.incomplete} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}
@@ -225,7 +229,8 @@ export function ActionRoles({ map, roles, change, children }) {
     {kind === 'roles' && ready && !missingList && <RolesList map={map} roles={roles} />}
     {kind === 'role' && <RoleEditor key={id} id={id} editing={editing} resource={{ ...resource, data: role }}
       ready={ready && Boolean(resource.data?.id === id)} onDuplicate={duplicate} renderRows={renderRows} />}
-    {kind === 'new' && <NewRoleEditor key={draftKey(state)} editing={editing} copy={copy} ready={ready} renderRows={renderRows}
+    {kind === 'new' && ready && !canCreate && <p role="status">{editing.lock?.text ?? ACTIONS.roleUnknown}</p>}
+    {kind === 'new' && <NewRoleEditor key={draftKey(state)} editing={editing} copy={copy} ready={canCreate} renderRows={renderRows}
       onReturn={() => change({ who: 'roles', give: '' })} />}
     {!['role', 'new'].includes(kind) && <>
       <GiveBranch map={map} roles={roles} />

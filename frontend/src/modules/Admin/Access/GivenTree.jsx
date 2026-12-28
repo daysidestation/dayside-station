@@ -8,7 +8,7 @@ import { AccessProblem, softId } from './EntityPage.jsx';
 import { TreeControls, TreeRows, useOpenRows } from './AccessTree.jsx';
 import { buildPermissionTree, openableKeys, wordsOf } from './treeShapes.js';
 import { useAccessRead } from './useAccessModel.js';
-import { pathOf } from './rolePatterns.js';
+import { pathOf, patternLabel } from './rolePatterns.js';
 import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
 
 const leafRows = node => (node.leaf ? [node.leaf] : (node.full ?? node).children.flatMap(leafRows));
@@ -59,30 +59,59 @@ export const RoleOutline = createContext(null);
 
 // Policy paths start with the role being described. Never guess a missing
 // hop from the roster or combine separate paths through the same source.
-export function addPath(paths, id, path) {
+export function addPath(paths, id, path, unknownOrigin = false) {
   const known = paths.get(id) ?? [];
-  if (!known.some(other => other.length === path.length && other.every((part, i) => part === path[i]))) {
-    paths.set(id, [...known, path]);
+  if (!known.some(other => other.unknownOrigin === unknownOrigin && other.path.length === path.length
+    && other.path.every((part, i) => part === path[i]))) {
+    paths.set(id, [...known, { path, unknownOrigin }]);
   }
 }
 
-export function inheritedPath(role, entry) {
+function policyPath(role, entry) {
   const path = entry?.path;
-  if (!Array.isArray(path) || path.length < 2 || path[0] !== role.id ||
+  if (!Array.isArray(path) || !path.length || path[0] !== role.id ||
     path.some(id => typeof id !== 'string' || !id.trim()) || new Set(path).size !== path.length) return null;
-  return path.slice(1);
+  return path;
+}
+
+export function inheritedPath(role, entry) {
+  const path = policyPath(role, entry);
+  return path?.length > 1 ? path.slice(1) : null;
+}
+
+// A future pattern can have no current actions. The policy supplies its
+// complete route, including each distinct way of reaching the same source.
+export function inheritedPatterns(policy, ids, draft = false) {
+  const patterns = new Map();
+  const paths = new Map();
+  for (const id of ids) {
+    const role = policy?.roles?.find(row => row.id === id);
+    if (!Array.isArray(role?.future)) continue;
+    for (const entry of role.future) {
+      const path = policyPath(role, entry);
+      if (!path || typeof entry.pattern !== 'string' || !entry.pattern.endsWith('*')) continue;
+      const route = draft ? path : path.slice(1);
+      if (!route.length) continue;
+      const label = patternLabel(entry);
+      const from = route.at(-1);
+      const key = JSON.stringify([from, label]);
+      patterns.set(key, { ...entry, from, label, inherited: true });
+      addPath(paths, key, route);
+    }
+  }
+  return [...patterns].map(([key, entry]) => ({ ...entry, paths: paths.get(key) }));
 }
 
 export function Sources({ own, paths }) {
   const outline = useContext(RoleOutline);
   return <span className="access-map__paths">
     {own && <span>{own}.{' '}</span>}
-    {paths.map((path, position) => <span key={JSON.stringify(path)}>
-      {ACTIONS.from}{' '}
+    {paths.map(({ path, unknownOrigin }, position) => <span key={JSON.stringify([path, unknownOrigin])}>
+      {unknownOrigin ? ACTIONS.route : ACTIONS.from}{' '}
       {path.slice().reverse().map((id, index) => <React.Fragment key={id}>
         {index > 0 && <> {ACTIONS.via} </>}
         <Link to={linkTo({ kind: 'role', id })}>{outline.nameOf('role', id) || id}</Link>
-      </React.Fragment>)}.{position < paths.length - 1 && ' '}
+      </React.Fragment>)}{unknownOrigin && <> {ACTIONS.originUnknown}</>}.{position < paths.length - 1 && ' '}
     </span>)}
   </span>;
 }
@@ -142,6 +171,8 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     // The box counts today's grants. The separate pattern label explains future grants.
     const state = tickState(under.filter(id => pick.reach.has(id) || ticked.has(id)), ticked);
     return <Checkbox size="xs" className="access-tree__tick" aria-label={ROLE_EDIT.everythingIn(node.label)} data-state={state}
+      ref={input => { if (input) input.indeterminate = state === 'some'; }}
+      aria-checked={state === 'some' ? 'mixed' : state === 'all'}
       aria-describedby={filteringPicker ? filterNote : undefined}
       checked={state === 'all'} indeterminate={state === 'some'} disabled={pick.disabled || filteringPicker || !can || above}
       onChange={() => pick.onPaths(paths, state !== 'all')} />;

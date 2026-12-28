@@ -118,7 +118,7 @@ const COLUMNS = {
 };
 
 // What a row's page lets somebody change: a person's access, a paired screen's areas, a role that was made here.
-const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn };
+const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn && facts.canChange !== false };
 
 // Cold loads, saves and Retry read both sources together. A save between
 // those reads can make either answer older. Correct just that answer once.

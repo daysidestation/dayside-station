@@ -7,7 +7,7 @@ import { GivesEditing, LockedRoleDraft, MadeOfFields, draftChange, givePath, use
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
-import GivenTree, { addPath, inheritedPath, patternFuture, RoleOutline, Sources } from './GivenTree.jsx';
+import GivenTree, { addPath, inheritedPath, inheritedPatterns, patternFuture, RoleOutline, Sources } from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf, useRoleGuard, useTyped } from './accessShell.js';
@@ -92,18 +92,38 @@ function MadeOf({ data, stored, editing, state, edit }) {
   </Section>;
 }
 
+// The standalone role page only has the older detail response.
+function standalonePattern(id, holds) {
+  const blankets = holds.filter(entry => !entry.inherited && String(entry.pattern).endsWith('*'));
+  if (blankets.length === 1) return blankets[0].label;
+  const path = pathOf({ id, serviceId: id.split('.')[0] }).split('.');
+  return blankets.filter(entry => entry.pattern !== '*').map(entry => [entry, parsePattern(entry).prefix ?? []])
+    .filter(([, prefix]) => prefix.every((part, index) => path[index] === part)).sort((a, b) => b[1].length - a[1].length)[0]?.[0].label;
+}
+
 /** "Gives": what the role holds, then what that covers today as the one tree. */
 function Gives({ data, stored }) {
   const outline = useContext(RoleOutline);
   const nameOf = useNameOf();
-  const holds = holdsOf(data, stored);
+  const future = outline ? inheritedPatterns(outline.policy, [data.id]) : [];
+  const holds = [...holdsOf(data, stored).filter(entry => !entry.inherited
+    || !future.some(pattern => pattern.from === entry.from && pattern.label === entry.label)), ...future];
   const detailed = allOf(data);
   const declared = outline?.data.byPermission;
   const ids = outline?.actions ? [...outline.actions, ...detailed.filter(id => !declared.has(id))] : detailed;
   const extra = outline?.actions ? detailed.filter(id => declared.has(id) && !outline.actions.has(id)) : [];
   const paths = new Map();
+  const patterns = new Map();
   if (outline) {
-    const summary = outline.policy.roles.find(role => role.id === data.id);
+    const summary = outline.policy.roles?.find(role => role.id === data.id);
+    if (Array.isArray(summary?.covered)) {
+      for (const entry of summary.covered) {
+        if (entry?.path?.length !== 1 || entry.path[0] !== data.id || typeof entry.pattern !== 'string') continue;
+        const labels = patterns.get(entry.action) ?? new Set();
+        labels.add(entry.pattern);
+        patterns.set(entry.action, labels);
+      }
+    }
     const inherited = Array.isArray(summary?.inherited) ? summary.inherited : [];
     for (const entry of inherited) {
       const path = inheritedPath(summary, entry);
@@ -111,21 +131,17 @@ function Gives({ data, stored }) {
     }
     // Older detail answers identify the source but omit the intermediate roles.
     for (const { id, from } of data.inherited) {
-      if (from && !paths.get(id)?.some(path => path.at(-1) === from)) addPath(paths, id, [from]);
+      if (from && !paths.get(id)?.some(source => source.path.at(-1) === from)) addPath(paths, id, [from]);
     }
   }
   const from = new Map(data.inherited.map(row => [row.id, row.from]));
   const direct = new Set(data.direct);
-  const blankets = holds.filter(entry => !entry.inherited && String(entry.pattern).endsWith('*'));
   const own = id => {
     if (direct.has(id)) return outline ? { word: ACTIONS.direct, node: ACTIONS.direct } : { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
     if (data.selected.includes(id)) {
-      // The role says which permissions it covers; which of its patterns does it is read from the path, the narrowest first.
-      const path = pathOf({ id, serviceId: id.split('.')[0] }).split('.');
-      const by = blankets.length === 1 ? blankets[0] : blankets.filter(entry => entry.pattern !== '*').map(entry => [entry, parsePattern(entry).prefix ?? []])
-        .filter(([, prefix]) => prefix.every((part, index) => path[index] === part)).sort((a, b) => b[1].length - a[1].length)[0]?.[0];
-      const word = by?.label ?? (data.builtIn ? ROLE_PAGE.defaults : ROLE_PAGE.aPattern);
-      return { word, node: by ? <>{COMMON.through} <span className="access__id">{by.label}</span></> : data.builtIn ? ROLE_PAGE.aDefault : ROLE_PAGE.throughPattern };
+      const by = outline ? [...(patterns.get(id) ?? [])].join(', ') : standalonePattern(id, holds);
+      const word = by || (data.builtIn ? ROLE_PAGE.defaults : ROLE_PAGE.aPattern);
+      return { word, node: by ? <>{COMMON.through} <span className="access__id">{by}</span></> : data.builtIn ? ROLE_PAGE.aDefault : ROLE_PAGE.throughPattern };
     }
     return null;
   };
@@ -148,7 +164,8 @@ function Gives({ data, stored }) {
           <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
           <span className="access-through__state">{entry.pattern === '*' ? ROLE_PAGE.everything
             : String(entry.pattern).endsWith('*') ? patternFuture(entry, outline) : ROLE_EDIT.onePermission}</span>
-          {entry.inherited && <span className="access-through__edit">{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></span>}
+          {entry.inherited && <span className="access-through__edit">{entry.paths ? <Sources paths={entry.paths} />
+            : <>{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></>}</span>}
         </li>)}
         {data.direct.length > 0 && <li className="access-through__row">
           <span className="access-through__value">{outline ? ACTIONS.byName : ROLE_EDIT.byName(data.direct.length)}</span>
@@ -234,7 +251,7 @@ export function RoleEditor({ id, editing, resource, ready = true, onDuplicate, r
   const wanted = params.get('edit') === '1';
   const asked = ready && !give && wanted && Boolean(state.can && resource.data && !resource.data.builtIn);
   // A role that cannot be edited (it is locked, or it comes with a place) drops the request, so Edit never opens later unasked.
-  const refused = ready && wanted && Boolean(resource.data && (resource.data.builtIn || editing.lock || (editing.policy && !state.stored)));
+  const refused = ready && wanted && Boolean(resource.data && (resource.data.builtIn || editing.lock || (editing.policy && !state.can)));
   useEffect(() => {
     if (!asked && !refused) return;
     if (asked && !state.draft) { setEdit(true); state.start(); }

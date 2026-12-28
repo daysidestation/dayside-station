@@ -147,7 +147,7 @@ function Picker({ map, switchTo }) {
   return <NativeSelect unstyled rightSection={caret} label={ACTIONS.looking} value={state.who} onChange={event => switchTo(event.target.value)}>
       <option value="everyone">{ACTIONS.everyone}</option>
       <option value="roles">{ACTIONS.allRoles}</option>
-      <option value="new">{ROLE_EDIT.newRole}</option>
+      {(map.canCreate || selection.kind === 'new') && <option value="new" disabled={!map.canCreate}>{ROLE_EDIT.newRole}</option>}
       {missing && <option value={state.who}>{selection.id}</option>}
       {kinds.map(kind => <optgroup key={kind} label={KIND[kind].many}>
         {labels[kind]?.map(row => <option key={row.id} value={kind + ':' + row.id}>
@@ -241,7 +241,7 @@ function RoleControls({ map, roles, change, switchTo }) {
     <div className="access-map__heading">
       <h1 className="access__title">{ACTIONS.title}</h1>
       <span>{ACTIONS.allRoles}</span>
-      {roles.roster && roles.editing.policy && !roles.editing.lock && <Link className="access-list__new"
+      {roles.roster && roles.canCreate && <Link className="access-list__new"
         to={mapTo({ ...state, who: 'new', edit: false })}>{ROLE_EDIT.newRole}</Link>}
     </div>
     <Picker map={map} switchTo={switchTo} />
@@ -396,6 +396,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const map = { ...useActionCatalog(selection), state, selection, custom, setCustom };
   const roles = useActionRoles(map);
   map.roleRoster = roles.roster;
+  map.canCreate = !roles.editing.policy || roles.canCreate;
   map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) : null);
   map.records = useRecords(map);
   if (custom) map.coverage = projectCoverage(null);

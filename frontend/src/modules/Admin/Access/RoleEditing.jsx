@@ -8,7 +8,7 @@ import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import GivenTree, { addPath, inheritedPath, patternFuture, RoleOutline } from './GivenTree.jsx';
+import GivenTree, { addPath, inheritedPath, inheritedPatterns, patternFuture, RoleOutline, Sources } from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
@@ -55,6 +55,7 @@ export function changesIn(draft, stored) {
  * what changed in between.
  */
 export function useRoleDraft(editing, roleId) {
+  const outline = useContext(RoleOutline);
   const [draft, setDraft] = useState(null);
   const { policy } = editing;
   const role = policy?.roles?.find(row => row.id === roleId) ?? null;
@@ -86,7 +87,7 @@ export function useRoleDraft(editing, roleId) {
   const stuck = role?.definition ? cannotRetire(role, policy) : null;
   return {
     draft, setDraft, role, stored, count, stuck, dropped, kept,
-    can: Boolean(stored && policy && !editing.lock),
+    can: Boolean(stored && policy && !editing.lock && (!outline || outline.editable.has(roleId))),
     start() { setDraft(stored); setDropped(0); setKept(false); },
     leave() { setDraft(null); editing.cancel(); },
     blocked: !draft ? null : !draft.name.trim() ? ROLE_EDIT.needsName : disagree.length ? ROLE_EDIT.disagreeShort(disagree) : null,
@@ -122,7 +123,8 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
 function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
   const outline = useContext(RoleOutline);
   const patterns = draft.patterns ?? [];
-  if (outline && !patterns.length && !draft.direct.length) return null;
+  const future = outline ? inheritedPatterns(outline.policy, draft.parents ?? [], true) : [];
+  if (outline && !patterns.length && !draft.direct.length && !future.length) return null;
   return <div role="group" aria-label={ROLE_EDIT.holds}>
     <h3>{ROLE_EDIT.holds}</h3>
     {/* What the role names and may no longer: said once, here, with the one way out. */}
@@ -132,7 +134,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
       <Button size="compact-xs" variant="default" disabled={disabled} onClick={() => onChange(stuck.reduce((next, id) => tickId(next, id, false), draft))}>
         {ROLE_EDIT.removeStuck(stuck.length)}</Button>
     </div>}
-    {!patterns.length && !draft.direct.length && <p className="access__none">{ROLE_EDIT.nothingYet}</p>}
+    {!patterns.length && !draft.direct.length && !future.length && <p className="access__none">{ROLE_EDIT.nothingYet}</p>}
     <ul className="access-through access-through--holds">
       {patterns.map(entry => {
         const parsed = parsePattern(entry);
@@ -146,6 +148,11 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
           </span>
         </li>;
       })}
+      {future.map(entry => <li key={JSON.stringify([entry.from, entry.label])} className="access-through__row">
+        <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
+        <span className="access-through__state">{patternFuture(entry, outline)}</span>
+        <span className="access-through__edit"><Sources paths={entry.paths} /></span>
+      </li>)}
       {draft.direct.length > 0 && <li className="access-through__row">
         <span className="access-through__value">{outline ? ACTIONS.byName : ROLE_EDIT.byName(draft.direct.length)}</span>
         <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
@@ -213,7 +220,10 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
       for (const id of [...summary.direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
       if (outline) {
         for (const id of summary.direct) addPath(paths, id, [parent]);
-        for (const entry of summary.inherited) addPath(paths, entry?.action, [parent, ...(inheritedPath(summary, entry) ?? [])]);
+        for (const entry of summary.inherited) {
+          const path = inheritedPath(summary, entry);
+          addPath(paths, entry?.action, [parent, ...(path ?? [])], !path);
+        }
       }
     }
     const declared = outline?.data?.byPermission;
@@ -292,7 +302,7 @@ export function NewRoleEditor({ editing, copy, ready = true, renderRows, onRetur
     leave: () => { if (onReturn) onReturn(); else navigate(LIST_PATH.role); },
   }, editing, { creating: true });
   const put = next => setDraft(next.name === draft.name ? next : named(next.name));
-  const picker = useRolePick({ draft: !madeId ? draft : null, onChange: put, policy, disabled: blocked });
+  const picker = useRolePick({ draft: ready && !madeId ? draft : null, onChange: put, policy, disabled: blocked });
   if (!ready) return <>
     {dirty && (editing.lock || editing.failure) && <LockedRoleDraft name={draft.name} editing={editing} />}
     {renderRows?.(null)}

@@ -1051,7 +1051,7 @@ export const ACTIONS = {
   listed: count => counted(count, 'action') + ' listed',
   byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
   otherGrants: 'Additional grants outside the policy count', matchingLater: 'including future matching actions',
-  from: 'From', via: 'via', actions: 'actions',
+  from: 'From', via: 'via', route: 'Via', originUnknown: '(origin unknown)', actions: 'actions',
   looking: 'Looking at', everyone: 'Everyone', allRoles: 'All roles', extra: 'Extra rules',
   target: 'Target', anyTarget: 'No target selected', custom: 'Check a different target', targetType: 'Target type',
   targetId: 'Target ID', verify: 'Check target', unverified: 'The station could not verify this target.',
