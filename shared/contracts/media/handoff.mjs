@@ -160,6 +160,13 @@ export function validateHandoffResult(handoff) {
   return result(errors);
 }
 
+/** The same answer with its receipt made out to `to`, for a screen known to others by another id than it signs with. */
+export function readdressHandoffAck(ack, from, to) {
+  const receipt = ack?.handoff?.receipt;
+  if (from === to || receipt?.destination?.kind !== 'device' || receipt.destination.id !== from) return ack;
+  return { ...ack, handoff: { ...ack.handoff, receipt: { ...receipt, destination: { ...receipt.destination, id: to } } } };
+}
+
 export function validateHandoffCommandAck(command, ack, { target = null } = {}) {
   const errors = [];
   if (command?.command !== 'handoff') return result(['command: must be handoff']);

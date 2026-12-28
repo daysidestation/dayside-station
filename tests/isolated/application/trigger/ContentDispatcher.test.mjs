@@ -57,4 +57,13 @@ describe('ContentDispatcher.optimistic', () => {
     await new Promise((r) => setImmediate(r));
     expect(logger.warn).toHaveBeenCalledWith('trigger.content.fallback_failed', expect.objectContaining({ target: 't', error: 'boom' }));
   });
+
+  it('only loads, and switches nothing on, for a target that finds its own screen', async () => {
+    const screenBroadcast = vi.fn(); const onContentApproved = vi.fn(); const loadFallback = vi.fn().mockResolvedValue({});
+    const cd = new ContentDispatcher({ screenBroadcast, onContentApproved, loadFallback, loadOnly: (t) => t === 'two' });
+    await cd.optimistic('two', { queue: 'x' });
+    expect(loadFallback).toHaveBeenCalledWith('two', { queue: 'x' });
+    expect(screenBroadcast).not.toHaveBeenCalled();
+    expect(onContentApproved).not.toHaveBeenCalled();
+  });
 });

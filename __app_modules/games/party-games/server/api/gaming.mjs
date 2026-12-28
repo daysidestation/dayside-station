@@ -87,7 +87,11 @@ export function createGamingRouter({ hostScreens = () => [], gamingApplication, 
   router.get('/environments/party-games/profile', handle((req, res) => {
     if (req.screen?.appId === 'party-games') return res.json({ teams: [], members: [] });
     requireHost(req);
-    if (req.query.view === 'screens' && req.user) return res.json({ screens: hostScreens() });
+    if (req.query.view === 'screens') {
+      // A trusted network host can have games.host without a person session.
+      // A shared station's room-only host grant cannot list other screens.
+      return res.json({ screens: req.screen?.shared && !req.user ? [] : hostScreens() });
+    }
     return res.json(gamingApplication.getEnvironmentProfile());
   }));
 

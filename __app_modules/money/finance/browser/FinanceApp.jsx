@@ -50,7 +50,8 @@ export default function FinanceApp() {
   const household = session?.householdId ?? legacy?.hid
   const sessionKey = session ? scopedSessionKey(session) : JSON.stringify([owner, household, legacy?.sid])
   const scope = useMemo(() => ({ owner, household }), [owner, household])
-  return <AppThemeProvider pack={financePack} className="finance-theme">
+  return <AppThemeProvider pack={financePack} className="finance-theme"
+    style={{ '--fin-heading': PACKS.finance.colors.background }}>
     <DismissStackProvider key={sessionKey}>
       <FinanceShell scope={scope} />
     </DismissStackProvider>

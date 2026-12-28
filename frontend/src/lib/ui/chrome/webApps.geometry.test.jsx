@@ -8,7 +8,7 @@ import { build } from 'vite';
 // network requests so the tests never depend on a real household or login.
 const apps = {
   Media: ['media/media', '.media-shell-body'],
-  Feed: ['media/feed', '.feed-content'],
+  Feed: ['media/feed', '.reader-view'],
   Auto: ['household/auto', '.ds-chrome__tab'],
   Finance: ['money/finance', '.finance-year'],
   Notes: ['personal/notes', '.notes-app'],
@@ -64,6 +64,9 @@ beforeAll(async () => {
     if (pathname.includes('/automotive/')) return route.fulfill({ json: {
       odometer: { km: 120 }, fuel: { needsMoreData: true }, trip_count: 0, reminders: [],
     } });
+    if (pathname.endsWith('/reader/feeds')) return route.fulfill({ json: [] });
+    if (pathname.endsWith('/reader/stream')) return route.fulfill({ json: { items: [], exhausted: true } });
+    if (pathname.startsWith('/api/v1/feed/')) return route.fulfill({ json: {} });
     if (pathname.includes('/notes')) return route.fulfill({ json: { notebooks: [], notes: [] } });
     if (pathname.includes('/showrunner')) return route.fulfill({ json: { shows: [], show: null, scenes: [], rooms: {} } });
     return route.fulfill({ json: { budgets: { '2026-01-01': { budgetStart: '2026-01-01', budgetEnd: '2026-12-31' } } } });
@@ -78,7 +81,7 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.route('**/*', html);
-    await page.goto('http://fixture.test/' + (name === 'Finance' ? 'budget' : name.toLowerCase()) + '?' + name);
+    await page.goto('http://fixture.test/' + (name === 'Finance' ? 'budget' : name === 'Feed' ? 'feed/reader' : name.toLowerCase()) + '?' + name);
     await page.locator(apps[name][1]).first().waitFor({ timeout: 5000 }).catch(error => { throw errors.length ? Error(errors.join('\n')) : error; });
     for (const width of [1920, 1200, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
@@ -87,6 +90,9 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       if (name === 'Feed') {
+        const reader = await page.locator('.reader-view').boundingBox();
+        const body = await page.locator('.feed-content').boundingBox();
+        expect([reader.x, reader.width]).toEqual([body.x, body.width]);
         await page.locator('.feed-reading-settings summary').click();
         await page.locator('.feed-reading-settings__panel').waitFor();
       }

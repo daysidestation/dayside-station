@@ -23,7 +23,7 @@ node tools/device/macosApp.mjs companion --profiles __platforms/macos/examples -
 
 Keep `OUT` in a private folder outside Git. The command prints the finished `StationMenu.app` and its features.
 
-To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (search media and start it on a screen, control what plays in the house with its queue, volume and arrow keys, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) `piano-recorder` (records the piano; see below) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
+To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (the Media app’s search with its filters, saved lists, recent searches and pasted links; browse into shows, albums and collections; start or queue any of it on a screen; control what plays in the house with its queue, volume and arrow keys, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) `piano-recorder` (records the piano; see below) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
 
 Builds are ad hoc signed. macOS can ask for Keychain and microphone access again after a rebuild. To keep those grants, sign the app with your own persistent code-signing identity before you install it. This tool does not install.
 
@@ -33,7 +33,7 @@ A certificate without an Apple team ID ties the saved sign-in to the exact build
 "<installed app>/Contents/MacOS/StationMenu" --hand-over "<new app>"
 ```
 
-The installed app checks that the new one, on disk and running, has its own signer. It then gives it the sign-in through a pipe and prints no secret. Each build keeps a saved sign-in of its own, and the installed app removes its own only after the new one has taken it. If macOS refuses to remove it, the hand-over still counts and the old copy stays in the Keychain, where only that old build can read it. Ad hoc builds are refused.
+The installed app checks that the new one, on disk and running, has its own signer. It then gives it the sign-in and the pairing through a pipe and prints no secret. Each build keeps its own copy of both, and the installed app removes its own only after the new one has taken them. If macOS refuses to remove it, the hand-over still counts and the old copy stays in the Keychain, where only that old build can read it. Ad hoc builds are refused.
 
 ## Record the piano
 
@@ -51,7 +51,7 @@ Each take of 30 seconds or more is also noted as a session in `piano/sessions`: 
 
 **Show on screens** on the Piano page sends what is played to the station as it is played, so the household's screens can follow. It is off until a person turns it on. The recorder hands each note to the menu bar app through a socket file only this user can reach, and never waits for it. The app sends the notes signed in as this Mac's own paired screen, never as a person, so a Mac that is not paired sends nothing. Notes played while the station cannot be reached are not sent later; only the release of a key or pedal a screen still holds is. Only one program may send the piano's notes: when the app hears another one, it turns itself off and says so.
 
-While listening is on, Home has a **Piano** row. Its lamp is dark green while the piano is connected, and every key struck lights it, sent or not. Under the name are whether a take is being recorded and whether the station carries the notes: “live on station” shows only after the station has repeated a note to its screens, and “not reaching the station” when notes are played and it has not. The **…** opens the Piano page.
+While listening is on, Home has a rail for the piano at the very bottom. Its keys are grey with no piano and white while one is connected, and every key struck makes them glow green, sent or not. Beside them are whether a take is being recorded and whether the station carries the notes: “live on station” shows only after the station has repeated a note to its screens, and “not reaching the station” when notes are played and it has not. The **…** opens the Piano page.
 
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
@@ -116,14 +116,30 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
    node tools/device/macosApp.mjs companion --profiles DIR --out "$OUT" --pair fleet.yml --screen study-mac
    ```
 
-   The new app makes the key and signs in once, so it is paired before you install it. Quit the old app, install and open the new one, then go to step 4. For an installed app run `node tools/cli/pair-screens.cli.mjs fleet.yml study-mac` and reopen it.
+   The new app makes the key and signs in once, so it is paired before you install it. Quit the old app, install and open the new one, then go to step 4. For an installed app run `node tools/cli/pair-screens.cli.mjs fleet.yml study-mac` and reopen it. Do that, and leave `--pair` out of the build, when you sign the app again after building or when you only update it: the key belongs to the exact build that made it, and an update gets it by `--hand-over`.
 2. Or with a code: in the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
 3. Choose **Approve in Browser**. Admin opens on **Household → Screens** with the Mac, the code and the **Media** area filled in, "People can use" included, which also saves the place in a document. As an administrator, check that the code is the same and press **Pair screen**. The Mac is found by its name; if the household calls it something else, the page asks which screen shows the code.
 4. To let it report what is open, add its ID to `publishers` in the [device activity list](../../__docs/reference/devices/device-snapshot.md).
 
-The private key is made in the Mac's Secure Enclave and cannot leave it. The app signs in with it for five minutes at a time and renews every two minutes while a document is open. The reader page then runs as the screen, with nobody signed in, so it opens only what the Media area opens. The menu, the row on Home and the app's own connection keep your sign-in.
+The private key is made in the Mac's Secure Enclave and cannot leave it. What the app needs to use it is in the Keychain, where only this app reads it. Versions before December 2026 kept that among the app's settings; the first start after an update moves it. An older version put back afterwards has to be paired again. The app signs in with it for five minutes at a time and renews every two minutes while a document is open. The reader page then runs as the screen, with nobody signed in, so it opens only what the Media area opens. The menu, the row on Home and the app's own connection keep your sign-in.
 
 Remove the pairing in Admin and the Mac is a browser screen again, under its old ID. The app checks once a minute whether the station accepts the pairing again, and offers **Pair This Mac Again**. Merge the old entry into the new one in the Media app's screen list only when you mean to keep the pairing.
+
+### Sign in with no form
+
+A Mac one person uses can be signed in as them from its first start. Pair it, and name that person in its row in the household's devices:
+
+```yaml
+study-mac:
+  type: browser
+  owner: pat
+```
+
+The app asks the station whose Mac it is, and keeps the sign-in it gets in the Keychain. It shows the form when the row names nobody, and after **Sign Out**, until you choose **Connect**. Whoever can use this account on the Mac can then do what its owner can. Removing the pairing, or the name, ends the sign-in. See [who a device belongs to](../../__docs/reference/devices/ownership.md#a-computer-signs-in-with-its-pairing).
+
+### What comes first on each monitor
+
+The panel knows which monitor it opened on. On the MacBook's own screen, which has the camera, calls come first. On any other, media does. **Show First on This Screen** in the panel's menu changes it for that monitor, and the choice survives unplugging it. Only the order changes.
 
 ### Control a document on any screen
 

@@ -60,7 +60,8 @@ it.runIf(process.platform === 'darwin')('links only selected registrations on a 
     expect(symbols.includes('FoodCapture')).toBe(m === full)
     expect(readFileSync(join(dir, 'permissions.plist'), 'utf8').includes('audio-input')).toBe(m === full)
   }
-}, 180000)
+// Two full release builds: over four minutes on a busy laptop.
+}, 600000)
 
 it('reports both owners of a conflicting shortcut during CLI validation', async ctx => {
   const { root, full } = fixture(ctx)

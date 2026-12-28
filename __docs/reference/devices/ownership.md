@@ -31,6 +31,20 @@ answered `401` gets one new session, at most once a minute, and is asked again; 
 screens' own downloads (streams, saved music, artwork) get the cookie from the process's cookie handler. Android asks it
 about every address, so a redirect away from home carries nothing.
 
+### A computer signs in with its pairing
+
+A person's own computer has no token of its own. It is [paired](../core/prepared-builds.md) as a household screen, and
+sends the five-minute session of that pairing to the same address, in place of the device token. The server then reads
+`owner:` from the device list, for each request:
+
+- The pairing decides which device it is. A header that names another one gets nothing.
+- The device's `type` must be `browser` or `computer`. A paired TV, tablet or wall panel stands in a room for everybody,
+  so it signs nobody in even when somebody writes `owner:` in its row.
+- A program that keeps its own sign-in, such as the Mac app, sends `{"token": true}` and gets the token in the answer
+  and no cookie. It keeps the token in the Keychain.
+
+Whoever can use that computer's account can then do what its owner can. Give `owner:` only to a computer one person uses.
+
 ## Admin has its own lock
 
 Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) enforced, Admin, and Finance where the
@@ -84,7 +98,12 @@ It keeps its keys, music and books kept for offline listening, and what a page s
 screen widgets keep their last picture until they next refresh. A phone that is offline has not heard yet, and shows
 everything until it does.
 
-Removing `owner:` from the device stops new sessions, but does not end the ones it holds.
+**Another owner, or none:** the sessions a device opened end as soon as its row no longer names that person.
+
+**A computer's pairing:** removing it, or pairing another installation under the same name, ends the sessions it opened.
+Changing which areas it may show does not.
+
+The server asks all of this each time it reads a session, so it also holds for a change made by the pairing command.
 
 ## Limits
 

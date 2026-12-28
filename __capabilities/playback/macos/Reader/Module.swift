@@ -1,4 +1,5 @@
 import AppKit
+import DesktopApp
 import DesktopCore
 import DesktopShell
 import Network
@@ -7,13 +8,17 @@ import SwiftUI
 public enum Registration {
     @MainActor public static func install() {
         InstallerCommand.contribute("--station", run: ReaderPairing.installer)
+        if let profile = try? Profile.load() { SessionHandover.include(ReaderPairing.place(profile.id)) }
+        ThisScreen.owner = { server in
+            try await ReaderFeature.proof(for: server)
+        }
         HeaderMenu.contribute(id: "reading-monitor", title: "Reading Monitor…") { ReaderFeature.shared?.showSettings() }
         let control = ReadingControl(client: SessionClient())
         // This order is the order in the Keyboard Shortcuts editor.
         for action in ReadingAction.allCases {
             DesktopShortcuts.contribute(id: action.id, label: action.label) { control.press(action, from: "shortcut") }
         }
-        HomeSection.contribute(id: "reading") { AnyView(ReadingRow(control: control)) }
+        HomeSection.contribute(id: "reading") { _ in AnyView(ReadingRow(control: control)) }
         control.followPopover(.default)
         SessionWatch.watch { session in
             ReaderFeature.sessionChanged(session)
@@ -69,7 +74,7 @@ public enum Registration {
                                            computerName: Host.current().localizedName ?? "")
         let client = SessionClient()
         settings = ReaderSettings(defaults: defaults)
-        pairing = ReaderPairing(client: client, defaults: defaults, profile: profile.id)
+        pairing = ReaderPairing(client: client, defaults: defaults, profile: profile.id, vault: .keychain(bundleID))
         let report = StationReport(client: client, pairing: pairing)
         window = ReaderWindow(identity: identity, settings: settings)
         receiver = ReaderReceiver(identity: identity, environment: .init(
@@ -134,6 +139,18 @@ public enum Registration {
         identify()
         receiver.start(session: session)
         checkPairing()
+    }
+
+    /// Which screen this is, and its session, before anybody signed in. The station then says whose Mac it is.
+    static func proof(for server: URL) async throws -> (id: String, credential: String)? {
+        if shared == nil { shared = ReaderFeature() }
+        return try await shared?.proof(server)
+    }
+
+    private func proof(_ server: URL) async throws -> (id: String, credential: String)? {
+        if session == nil { pairing.use(server) }
+        guard let credential = try await pairing.signIn(), let id = pairing.screen else { return nil }
+        return (id, credential)
     }
 
     /// The paired screen when there is one, else the browser screen this Mac always was.

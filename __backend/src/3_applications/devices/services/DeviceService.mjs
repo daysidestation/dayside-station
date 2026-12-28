@@ -11,6 +11,7 @@ import { ApplicationError } from '#apps/common/errors/index.mjs';
 
 export class DeviceService {
   #devices;
+  #pages = new Set();
   #deviceFactory;
   #logger;
 
@@ -35,9 +36,10 @@ export class DeviceService {
   /**
    * Initialize devices from config
    * @param {Object} devicesConfig - Device configurations keyed by device ID
+   * @param {Object} [screenPages] - further screens of those devices, by page ID: found by ID, never listed
    * @returns {Promise<void>}
    */
-  async initialize(devicesConfig) {
+  async initialize(devicesConfig, screenPages = {}) {
     if (!devicesConfig || typeof devicesConfig !== 'object') {
       this.#logger.warn?.('deviceService.initialize.noConfig');
       return;
@@ -47,7 +49,8 @@ export class DeviceService {
       deviceCount: Object.keys(devicesConfig).length
     });
 
-    for (const [deviceId, config] of Object.entries(devicesConfig)) {
+    this.#pages = new Set(Object.keys(screenPages));
+    for (const [deviceId, config] of Object.entries({ ...devicesConfig, ...screenPages })) {
       try {
         const device = await this.#deviceFactory.build(deviceId, config);
         this.#devices.set(deviceId, device);
@@ -98,7 +101,7 @@ export class DeviceService {
    * @returns {string[]}
    */
   listDeviceIds() {
-    return Array.from(this.#devices.keys());
+    return Array.from(this.#devices.keys()).filter(id => !this.#pages.has(id));
   }
 
   /**
@@ -106,7 +109,7 @@ export class DeviceService {
    * @returns {Array<{id: string, type: string, capabilities: Object}>}
    */
   listDevices() {
-    return Array.from(this.#devices.entries()).map(([id, device]) => ({
+    return Array.from(this.#devices.entries()).filter(([id]) => !this.#pages.has(id)).map(([id, device]) => ({
       id,
       type: device.type,
       // Presentation identity, so a picker can say "📺 Living Room TV" rather

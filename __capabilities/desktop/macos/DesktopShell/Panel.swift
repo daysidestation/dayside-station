@@ -13,5 +13,7 @@ import Foundation
 @MainActor package enum ThisScreen {
     package static var id: String?
     /// The station, and a session there as this screen. Nil when this Mac is not paired. It is never a person's.
+    /// The same for a station nobody signed in to here, to ask it whose Mac this is.
+    package static var owner: (_ server: URL) async throws -> (id: String, credential: String)? = { _ in nil }
     package static var signIn: () async throws -> (server: URL, credential: String)? = { nil }
 }

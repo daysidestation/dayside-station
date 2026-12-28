@@ -70,6 +70,8 @@ export function createDeviceLivenessService(config) {
     canonicalize: config.canonicalize ?? activityDeviceResolver(config),
     capabilitiesFor: id => screens?.list().some(s => s.screenId === id && s.wakeable) ? ['wake'] : [],
     presenceGateway,
+    screens: config.deviceScreens,
+    screensFor: config.screensFor,
     logger,
     clock,
     scheduler: new NodeApplicationScheduler(),

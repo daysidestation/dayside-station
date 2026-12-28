@@ -87,7 +87,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const configService = await createConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
     const householdId = configService.getDefaultHouseholdId();
     const keys = createScreenKeys({ dataService: new DataService({ configService }), householdId,
-      screens: () => pairableScreens(configService.getHouseholdDevices(householdId)).map(row => row.id) });
+      screens: () => pairableScreens(configService.getDevicePages(householdId)).map(row => row.id) });
     await main(process.argv.slice(2), { keys });
   } catch (error) {
     console.error(error.message);
