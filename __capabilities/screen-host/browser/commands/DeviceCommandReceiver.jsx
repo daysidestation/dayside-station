@@ -221,11 +221,11 @@ export function useDeviceCommandReceiver({
 /**
  * The receiver and the state publisher as one mount. `state` is the publisher element (default: the registry-backed
  * DeviceStatePublisher for a surface outside the screen framework); `false` mounts none. `appId` names the app that
- * publisher reports as running.
+ * publisher reports as running, and `label` is what people read for it.
  */
-export function DeviceCommandReceiver({ deviceId, appId, handlers, state, children, ...options }) {
+export function DeviceCommandReceiver({ deviceId, appId, label, handlers, state, children, ...options }) {
   useDeviceCommandReceiver({ deviceId, handlers, ...options });
-  const publisher = state === undefined ? (deviceId ? <DeviceStatePublisher deviceId={deviceId} appId={appId} /> : null) : state;
+  const publisher = state === undefined ? (deviceId ? <DeviceStatePublisher deviceId={deviceId} appId={appId} label={label} /> : null) : state;
   return <>{publisher || null}{children ?? null}</>;
 }
 

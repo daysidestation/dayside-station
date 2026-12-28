@@ -23,7 +23,7 @@ node tools/device/macosApp.mjs companion --profiles __platforms/macos/examples -
 
 Keep `OUT` in a private folder outside Git. The command prints the finished `StationMenu.app` and its features.
 
-To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (search media and start it on a screen, control what plays in the house, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
+To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status`, `reader`, `remote` (search media and start it on a screen, control what plays in the house, and the device list), `home-line` (call a screen, and show this Mac’s screen on one; macOS asks for the camera, the microphone and screen recording at first use) `piano-recorder` (records the piano; see below) and `this-mac` (monitors, Bluetooth and sound; macOS asks for Bluetooth access when you choose **Show Devices…**). Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
 
 Builds are ad hoc signed. macOS can ask for Keychain and microphone access again after a rebuild. To keep those grants, sign the app with your own persistent code-signing identity before you install it. This tool does not install.
 
@@ -34,6 +34,22 @@ A certificate without an Apple team ID ties the saved sign-in to the exact build
 ```
 
 The installed app checks that the new one, on disk and running, has its own signer. It then gives it the sign-in through a pipe and prints no secret. Each build keeps a saved sign-in of its own, and the installed app removes its own only after the new one has taken it. If macOS refuses to remove it, the hand-over still counts and the old copy stays in the Keychain, where only that old build can read it. Ad hoc builds are refused.
+
+## Record the piano
+
+An app with `piano-recorder` can also run as a recorder, apart from the menu bar app and without a sign-in or a network:
+
+```bash
+"<app>/Contents/MacOS/StationMenu" --piano-recorder "<folder>"
+```
+
+It listens to the first source named Digital Keyboard or Yamaha, and finds it again after it was unplugged. 30 seconds without a note end a take, and a take shorter than 30 seconds is dropped. Takes go to `YYYY-MM/YYYY-MM-DD/YYYY-MM-DD HH.MM.SS.mid` in the folder, and nothing there is replaced. The folder has to exist: while it cannot be reached, finished takes wait on this Mac and are tried again each minute. A take being played is on this Mac's disk within a second or so, so a stopped recorder saves it at its next start.
+
+`~/Library/Application Support/<bundle ID>/piano/status.json` says whether it is `waiting`, `listening`, `recording` or `degraded`. It is written every five seconds, so an old one means the recorder has stopped. A second recorder refuses to start. **Turn On…** on the Piano page asks for the folder and adds a launchd job of this user, `<bundle ID>.piano-recorder`, that runs it from login on. Quitting the menu bar app does not stop it. **Turn Off** saves the take being played and removes the job. An installer does the same with `--piano-recording "<folder>"` or `--piano-recording off`. After an update, restart it with `launchctl kickstart -k gui/$UID/<bundle ID>.piano-recorder`.
+
+Each take kept is also noted as a session in `piano/sessions`: its start, last played time, note count and instrument, never the notes themselves. The menu bar app sends these to the station while someone is signed in, and tries again later when it cannot. A session belongs to nobody until a person ticks **I played this** on the Piano page. See [Piano sessions](../../__docs/reference/piano/sessions.md).
+
+With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
 ## Add a feature
 

@@ -4,10 +4,10 @@ import { IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icon
 import { resolveRows } from './geometry.js';
 import './dashboard.scss';
 
-function preferenceKey(namespace, owner, tab, id) {
+export function preferenceKey(namespace, owner, tab, id) {
   const desktop = tab.rows.find(row => row.tiles.includes(id));
   const phone = tab.phone?.find(row => row.tiles.includes(id));
-  return JSON.stringify([namespace + '-dashboard', owner, tab.id, id, desktop, phone, tab.tiles[id]]);
+  return JSON.stringify([namespace, owner, tab.id, id, desktop, phone, tab.tiles[id]]);
 }
 
 function readPreference(key, fallback) {
@@ -19,7 +19,7 @@ function readPreference(key, fallback) {
   }
 }
 
-function TileHost({ namespace, id, tile, label, visible, busy, toggle, divider, width, span, row, column, compact, renderTile }) {
+function TileHost({ classes, id, tile, label, visible, busy, toggle, divider, width, span, row, column, compact, renderTile }) {
   const contentId = useId();
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
@@ -29,11 +29,11 @@ function TileHost({ namespace, id, tile, label, visible, busy, toggle, divider, 
     {mounted && renderTile(id, tile, { width, wide, visible, compact })}
   </div>;
 
-  return <div className={namespace + '-dashboard-tile'} data-dashboard-tile tabIndex={-1} data-tile-id={id} data-tile-type={tile.type}
+  return <div className={`dashboard-tile ${classes?.tile ?? ''}`} data-dashboard-tile tabIndex={-1} data-tile-id={id} data-tile-type={tile.type}
     data-wide={wide} data-compact={compact} data-visible={visible}
     style={{ gridRow: row, gridColumn: column + ' / span ' + span }}>
-    {tile.collapsible ? <div className={namespace + '-dashboard-panel'} data-dashboard-panel>
-      <UnstyledButton type="button" className={namespace + '-dashboard-summary'} data-dashboard-summary
+    {tile.collapsible ? <div className={`dashboard-panel ${classes?.panel ?? ''}`}>
+      <UnstyledButton type="button" className={`dashboard-summary ${classes?.summary ?? ''}`}
         aria-expanded={visible} aria-controls={contentId} disabled={busy} onClick={toggle}
         aria-label={(visible ? 'Collapse ' : 'Expand ') + label.toLowerCase()}>
         {label}<IconChevronDown size={18} aria-hidden="true" />
@@ -44,15 +44,15 @@ function TileHost({ namespace, id, tile, label, visible, busy, toggle, divider, 
   </div>;
 }
 
-function Grid({ namespace, catalog: tileTypes, canSwap, responsive = true, tab, owner, renderTile, busyIds, onVisibilityChange, onFramesChange }) {
+function Grid({ namespace, catalog, viewportLayout = false, classes, tab, owner, renderTile, busyIds, onVisibilityChange, onFramesChange }) {
   const container = useRef(null);
   const [viewport, setViewport] = useState(() => globalThis.innerWidth);
   useLayoutEffect(() => {
-    if (!responsive) return;
+    if (!viewportLayout) return;
     const resize = () => setViewport(window.innerWidth);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, [responsive]);
+  }, [viewportLayout]);
   const [width, setWidth] = useState(null);
   const [preferences, setPreferences] = useState({});
   const reported = useRef(null);
@@ -77,14 +77,14 @@ function Grid({ namespace, catalog: tileTypes, canSwap, responsive = true, tab, 
     }
   }
 
-  const rows = width === null ? [] : resolveRows(tab, width, { catalog: tileTypes, canSwap, viewport: responsive ? viewport : undefined });
+  const rows = width === null ? [] : resolveRows(tab, width, catalog, viewportLayout ? viewport : undefined);
   const visibleIds = [];
   const frames = {};
   const tiles = rows.flatMap(({ tiles: ids, widths, swappable }, index) => {
     const swapKey = swappable && JSON.stringify(ids.map(id => preferenceKey(namespace, owner, tab, id)));
     const swapped = swappable && (preferences[swapKey] ?? readPreference(swapKey, false));
     const spans = swapped ? [...widths].reverse() : widths;
-    const labels = ids.map(id => tab.tiles[id].title || tileTypes[tab.tiles[id].type].label);
+    const labels = ids.map(id => tab.tiles[id].title || catalog.tileTypes[tab.tiles[id].type].label);
     let column = 1;
 
     return ids.map((id, position) => {
@@ -97,14 +97,14 @@ function Grid({ namespace, catalog: tileTypes, canSwap, responsive = true, tab, 
       const target = spans[0] === 2 ? 0 : 1;
       const action = swappable && (tab.tiles[ids[target]].collapsible ? 'Widen ' : 'Expand ') + labels[target].toLowerCase();
       const Arrow = target === 0 ? IconChevronRight : IconChevronLeft;
-      const divider = swappable && position === 0 && <UnstyledButton type="button" className={namespace + '-trend-divider'} data-dashboard-divider
+      const divider = swappable && position === 0 && <UnstyledButton type="button" className={`dashboard-divider ${classes?.divider ?? ''}`}
         aria-label={action} title={action} onClick={() => save(swapKey, !swapped)}>
         <Arrow size={18} aria-hidden="true" />
       </UnstyledButton>;
       const tileWidth = width * span / 6;
       const compact = width < 768 && span === 3;
       if (visible) frames[id] = { wide: span >= 4 && tileWidth >= 560, compact };
-      const host = <TileHost namespace={namespace} key={id} id={id} tile={tile} label={labels[position]} visible={visible}
+      const host = <TileHost classes={classes} key={id} id={id} tile={tile} label={labels[position]} visible={visible}
         busy={busy} toggle={() => save(key, !visible)} divider={divider} renderTile={renderTile}
         width={tileWidth} span={span} row={index + 1} column={column}
         compact={compact} />;
@@ -132,9 +132,8 @@ function Grid({ namespace, catalog: tileTypes, canSwap, responsive = true, tab, 
     }
   });
 
-  return <div className={namespace + '-dashboard-grid'} data-dashboard-grid
-    data-fit={responsive && !!tab.fit && viewport > 1000}
-    ref={container}
+  return <div className={`dashboard-grid ${classes?.grid ?? ''}`} ref={container} data-dashboard-grid
+    data-fit={viewportLayout ? !!tab.fit && viewport > 1000 : undefined}
     onFocusCapture={event => {
       focused.current = { target: event.target, host: event.target.closest('[data-tile-id]') };
     }}

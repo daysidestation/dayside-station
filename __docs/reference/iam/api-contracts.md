@@ -25,6 +25,8 @@ The [startup selector](../../../__backend/src/5_composition/access/foundation.mj
 
 1. A valid `auth/nfc-contract-active` record keeps **both** IAM and NFC contracts installed even with the flag off. An invalid active record stops startup. Preserve this record during rollback.
 2. Before activation, the disabled setting skips the review receipt and installs neither contract. With the flag enabled and no receipt, IAM and [Zoom meeting permissions](devices.md#zoom-on-a-room-screen) are selected independently of NFC. The catalog route is `GET /api/v1/admin/access/catalog` and requires authorized access.
+
+   Until that review is filed, the other device operations (meeting approvals, triggers, phone and household tags, card enrolment and tablet escape) are mounted without an installed contract. The access catalog and the API Explorer do not list them. Enforcement with contracts on refuses them with 403.
 3. With the flag enabled, a review at `auth/nfc-contract-review` must match the primary household and its served phone fleet. Verify each phone's enrollment, owner, inbox credential, admin eligibility, proof requirements and before/after decisions for submit, map, remove and read. A failed review blocks activation. Successful installation persists the active record.
 
 Before activation, return to `0` and restart to withdraw the catalog. After activation, keep the enforced checks in place and investigate mismatches using the [rollout runbook](../../runbooks/identity-access-rollout.md) and [decision logs](../../runbooks/iam-observability.md). Removing the activation record could restore older permissions. A successful empty-fleet rehearsal cannot establish eligibility for real phones.

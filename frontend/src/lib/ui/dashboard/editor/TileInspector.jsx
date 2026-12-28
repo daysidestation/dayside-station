@@ -12,7 +12,7 @@ function CollapseOptions({ options, configure }) {
 }
 
 export function TileInspector({ adapter, tile, tileId, tab, row, mode, dispatch, flipped, onPreviewFlip, onAddNeighbor, children }) {
-  const { catalog: tileTypes, canSwap, tileLabel, TileOptions } = adapter
+  const { tileTypes, canSwap, tileLabel, TileOptions } = adapter
   const options = { ...tileTypes[tile.type].defaults, ...tile }
   const configure = changes => dispatch({ type: 'configure', ...selected, options: changes })
   const current = rowsFor(tab, mode)[row]

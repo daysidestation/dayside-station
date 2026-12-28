@@ -2073,3 +2073,35 @@ operationGroups:
   methods: [POST]
   paths:
   - {"path": "/api/v1/piano/paired-practice/result", "id": "piano.piano.paired.practice.result"}
+- defaults:
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http:
+      description: "Keep one sitting at the piano, as a recorder heard it. Sending it again replaces it."
+      parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "11111111-2222-4333-8444-555555555555"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+      responses: {"200": {"description": "The session as kept", "content": {"application/json": {"schema": {"type": "object", "properties": {"sitting": {"type": "object", "properties": {"id": {"type": "string"}, "started": {"type": "string"}, "lastPlayed": {"type": "string"}, "notes": {"type": "integer"}, "instrument": {"type": ["string", "null"]}, "player": {"type": ["string", "null"]}}, "required": ["id", "started", "lastPlayed", "notes", "instrument", "player"]}}, "required": ["sitting"]}, "examples": {"sample": {"value": {"sitting": {"id": "11111111-2222-4333-8444-555555555555", "started": "2026-01-01T12:00:00.000Z", "lastPlayed": "2026-01-01T12:10:00.000Z", "notes": 800, "instrument": "Digital Keyboard", "player": null}}}}}}}, "401": {"description": "Current authentication required"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "notes must be a whole number above 0"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Piano sessions not configured"}}}}}}, "403": {"description": "Access refused"}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"started": {"type": "string"}, "lastPlayed": {"type": "string"}, "notes": {"type": "integer"}, "instrument": {"type": ["string", "null"]}}, "required": ["started", "lastPlayed", "notes"]}, "examples": {"sample": {"value": {"started": "2026-01-01T12:00:00.000Z", "lastPlayed": "2026-01-01T12:10:00.000Z", "notes": 800, "instrument": "Digital Keyboard"}}}}}}
+  methods: [PUT]
+  paths:
+  - {"path": "/api/v1/piano/sessions/:sessionId", "id": "piano.piano.sessions.sessionId"}
+- defaults:
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http:
+      description: "Say that a sitting at the piano was, or was not, the signed-in person's own."
+      parameters: [{"name": "sessionId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "11111111-2222-4333-8444-555555555555"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+      responses: {"200": {"description": "The session as kept", "content": {"application/json": {"schema": {"type": "object", "properties": {"sitting": {"type": "object", "properties": {"id": {"type": "string"}, "started": {"type": "string"}, "lastPlayed": {"type": "string"}, "notes": {"type": "integer"}, "instrument": {"type": ["string", "null"]}, "player": {"type": ["string", "null"]}}, "required": ["id", "started", "lastPlayed", "notes", "instrument", "player"]}}, "required": ["sitting"]}, "examples": {"sample": {"value": {"sitting": {"id": "11111111-2222-4333-8444-555555555555", "started": "2026-01-01T12:00:00.000Z", "lastPlayed": "2026-01-01T12:10:00.000Z", "notes": 800, "instrument": "Digital Keyboard", "player": "player"}}}}}}}, "401": {"description": "Current authentication required"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "mine must be true or false"}}}}}}, "403": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Sign in to say who played"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Session not found"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Someone else said they played this"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Piano sessions not configured"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"mine": {"type": "boolean"}}, "required": ["mine"]}, "examples": {"sample": {"value": {"mine": true}}}}}}
+  methods: [PUT]
+  paths:
+  - {"path": "/api/v1/piano/sessions/:sessionId/player", "id": "piano.piano.sessions.sessionId.player"}

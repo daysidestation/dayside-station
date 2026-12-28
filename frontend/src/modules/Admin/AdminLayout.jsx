@@ -74,6 +74,7 @@ function AdminLayout() {
       <UnsavedGuardProvider>
         <BreadcrumbLabelsProvider>
           <AppFrame
+            layout={{ width: 'wide', navigation: 'sidebar', mobileNavigation: 'drawer' }}
             className={opened ? 'admin-layout admin-layout--menu-open' : 'admin-layout'}
             onKeyDown={opened ? keepTabInPanel : undefined}
             header={<AdminHeader opened={opened} opener={opener} toggle={() => opened ? dismiss() : setOpenAt(key)} />}

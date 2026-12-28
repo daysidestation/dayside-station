@@ -24,7 +24,7 @@ const css = readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8') +
   [
     '../../../../../__capabilities/agent-runtime/browser/chat/AgentChatSurface.scss',
     '../../../../../frontend/src/lib/ui/ds.scss', '../health.scss', '../today/mealWorkflow.scss', './history.scss',
-    '../../../../../frontend/src/lib/ui/dashboard/dashboard.scss', '../dashboard/dashboard.scss',
+    '../../../../../frontend/src/lib/dashboard/dashboard.scss', '../dashboard/dashboard.scss',
   ]
     .map(path => sass.compile(fileURLToPath(new URL(path, import.meta.url))).css).join('');
 const today = '2026-12-26';

@@ -7,12 +7,17 @@ struct MediaSearchView: View {
     @ObservedObject var house: HouseholdScreens
     /// How many results fit where this is shown.
     let limit: Int
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Search movies, shows and music", text: $search.text).textFieldStyle(.plain)
+                TextField("Search movies, shows and music", text: $search.text).textFieldStyle(.plain).focused($isTyping)
+                    // Opening the panel puts the cursor here, unless another field has it.
+                    .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
+                        if !(NSApp.keyWindow?.firstResponder is NSTextView) { isTyping = true }
+                    }
                 if !search.text.isEmpty {
                     Button { search.text = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear search").help("Clear search")
@@ -26,11 +31,31 @@ struct MediaSearchView: View {
             }
             note
             ForEach(search.results.prefix(limit)) { row($0) }
+            if !search.results.isEmpty, house.targets.isEmpty {
+                Text(house.loaded ? "No screen can play this." : house.problem ?? "Checking the house…").font(.callout).foregroundStyle(.secondary)
+            }
+            if search.results.count > limit {
+                Button("Show All \(search.results.count)") { Panel.open("media") }.buttonStyle(.link)
+            }
             if let problem = search.problem {
-                Text(problem).font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Text(problem).font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    Button("Try Again") { Task { await search.search(again: true) } }
+                }
+            } else if search.isSearching, search.results.isEmpty {
+                Text("Searching…").font(.callout).foregroundStyle(.secondary)
             } else if let words = search.answered, search.results.isEmpty {
                 Text("Nothing found for “\(words)”.").font(.callout).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func start(_ item: MediaResult, on screen: HouseholdScreen, replacing: Bool = false) {
+        Task {
+            await search.play(item, on: screen, replacing: replacing)
+            if case .started = search.sending { house.startedOn(screen) }
+            await house.refresh()
         }
     }
 
@@ -39,7 +64,7 @@ struct MediaSearchView: View {
         Menu {
             Section("Play On") {
                 ForEach(house.targets) { screen in
-                    Button(screen.title) { Task { await search.play(item, on: screen); await house.refresh() } }
+                    Button(screen.online == true ? screen.title : "\(screen.title) (not connected)") { start(item, on: screen) }
                 }
             }
         } label: {
@@ -50,7 +75,12 @@ struct MediaSearchView: View {
                     if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 6)
-                Image(systemName: "play.fill").font(.callout).foregroundStyle(.tint).frame(width: 30, height: 30)
+                HStack(spacing: 4) {
+                    Image(systemName: "play.fill").font(.callout).foregroundStyle(.tint)
+                    // A list opens, where the same mark on a remote plays at once.
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .frame(height: 30)
             }
             .frame(minHeight: 36).contentShape(Rectangle())
         }
@@ -70,7 +100,7 @@ struct MediaSearchView: View {
                 Text("\(screen.title) is in use. Replace what it is showing?").font(.callout)
                 Spacer(minLength: 6)
                 Button("Cancel") { search.dismiss() }
-                Button("Replace") { Task { await search.play(item, on: screen, replacing: true); await house.refresh() } }
+                Button("Replace") { start(item, on: screen, replacing: true) }
             }
         case .failed(let reason):
             Text(reason).font(.callout).foregroundStyle(.secondary)

@@ -238,8 +238,9 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
         // The sender's explicit answer to "Keep the music?" on a Stop.
         ...(action === 'stop' && typeof params.keepMusic === 'boolean' ? { keepMusic: params.keepMusic } : {}),
         // A move's pause (the phone's Move): the screen says where it went and goes
-        // home once the target starts (shared/contracts/media/move.mjs).
-        ...(action === 'pause' ? pickMoveParams(params) : {}),
+        // home once the target starts. A move's stop ends it: the screen lets go
+        // of what went along (shared/contracts/media/move.mjs).
+        ...(action === 'pause' || action === 'stop' ? pickMoveParams(params) : {}),
       }));
       return;
     }

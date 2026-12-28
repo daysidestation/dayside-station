@@ -7,7 +7,7 @@ vi.mock('../../../../../../frontend/src/lib/logging/Logger.js', () => {
   return { default: () => ({ child: () => log }) };
 });
 vi.mock('../../../../../../__capabilities/screen-host/browser/publishers/DeviceStatePublisher.jsx', () => ({
-  DeviceStatePublisher: ({ deviceId, appId }) => <i data-testid="state-publisher" data-device={deviceId} data-app={appId} />,
+  DeviceStatePublisher: ({ deviceId, appId, label }) => <i data-testid="state-publisher" data-device={deviceId} data-app={appId} data-label={label} />,
 }));
 
 import { wsService } from '../../../../../../frontend/src/services/WebSocketService.js';
@@ -25,6 +25,7 @@ describe('FitnessCastReceiver: one mount for the kiosk', () => {
     const { getByTestId, unmount } = render(<FitnessCastReceiver deviceId="kiosk-1" onPlay={vi.fn()} />);
     expect(getByTestId('state-publisher').dataset.device).toBe('kiosk-1');
     expect(getByTestId('state-publisher').dataset.app).toBe('fitness');
+    expect(getByTestId('state-publisher').dataset.label).toBe('Fitness'); // what a remote shows a person
     expect(send.mock.calls.map(([f]) => f).filter((f) => f?.topic === 'command-handler-presence:kiosk-1')[0]).toMatchObject({ online: true });
     unmount();
   });

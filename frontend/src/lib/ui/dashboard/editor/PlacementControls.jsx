@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, NativeSelect } from '@mantine/core'
-import { resolveRows } from '../geometry.js'
+import { resolveRows } from '@/lib/dashboard/geometry.js'
 import { preview, rowsFor } from './draft.js'
 import { placement } from './useBoardDrag.js'
 
@@ -63,7 +63,7 @@ function ReorderTab({ layout, tabId, dispatch }) {
 }
 
 export function PlacementControls({ draft, selection, mode, dispatch, gallery = false }) {
-  const { catalog: tileTypes, initialType, galleryTile } = draft.adapter
+  const { tileTypes, initialType, galleryTile } = draft.adapter
   const [type, setType] = useState(initialType)
   const layout = draft.present.layout
   const props = { adapter: draft.adapter, layout, mode, dispatch }

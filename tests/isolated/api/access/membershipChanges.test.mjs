@@ -118,7 +118,7 @@ function checkActivation(response) {
 
 const moved = (before, after) => [...new Set(Object.keys(before).filter(key => before[key] !== after[key]).map(key => key.split(' ')[0]))].sort();
 
-describe.each(modes)('membership routes in %s', (_name, record) => {
+describe.each(modes)('membership routes in %s', (mode, record) => {
   it('refuse everybody who is not an administrator, on every route, and change nothing', async () => {
     const { as, nobody, files } = fixture(record);
     const before = files();
@@ -187,7 +187,7 @@ describe.each(modes)('membership routes in %s', (_name, record) => {
     expect(rolesOf('adult-b')).not.toContain('admin');
   });
 
-  it('refuse a child, a person with no password, the owner’s own role, and a handover that is not confirmed', async () => {
+  it(`refuse a child, a person with no password, the owner’s own role, and a handover that is not confirmed (${mode})`, async () => {
     const { as, change, files, dataService } = fixture(record);
     const owner = as('adult-a');
     const before = files();

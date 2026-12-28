@@ -2,7 +2,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useState } from 'react'
 import { RowDivider } from './RowDivider.jsx'
 import { UnstyledButton } from '@mantine/core'
-import { resolveRows } from '../geometry.js'
+import { resolveRows } from '@/lib/dashboard/geometry.js'
 
 const sizes = { 2: '⅓', 3: '½', 4: '⅔', 6: 'Full' }
 
@@ -21,7 +21,7 @@ function Target({ kind, tabId, row, index, edge }) {
 
 // Resolve at the target viewport, then scale the six tracks to the available space.
 export function MiniBoard({ draft, selection, mode, onSelect, flipped, dispatch }) {
-  const { catalog: tileTypes, tileLabel, summary } = draft.adapter
+  const { tileTypes, tileLabel, summary } = draft.adapter
   const [preview, setPreview] = useState(null)
   const tab = draft.present.layout.tabs.find(item => item.id === selection.tabId)
   const rows = resolveRows(tab, mode === 'phone' ? 390 : 1360, draft.adapter)

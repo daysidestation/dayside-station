@@ -34,33 +34,15 @@ const preview = candidate => request(app).post(path + '/preview').send({ revisio
 const publish = draft => request(app).post(path + '/activate').send({ revision: current().revision, digest: draft.body.digest });
 const assign = { kind: 'assign', assignment: { id: 'lens.reader', roleId: role.id, subject, resource } };
 function enroll(row = enrollment) { dataService.household.writeAtomic('auth/workloads', { entries: [row] }, householdId); }
-beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), 'dayside-workload-roles-'));
-  configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path),
-    getAllHouseholdIds: () => ['home', 'other'], householdExists: id => ['home', 'other'].includes(id) };
-  dataService = new DataService({ configService });
-  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1, homes: [
-    { householdId, primary: true, personIds: ['ola', 'ada', 'pat'] }, { householdId: 'other', primary: false, personIds: [] },
-  ] });
+// The server as a restart builds it: a fresh runtime over the saved files.
+function start() {
   runtime = createAccessFoundation({ dataService, configService, catalog });
-  runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1,
-    members: ['ola', 'ada', 'pat'].map(personId => ({ householdId, personId, accountId: personId, storageKey: personId,
-      ageClass: 'adult', active: true, revision: 1, roles: personId === 'ola' ? ['owner', 'admin'] : personId === 'ada' ? ['admin'] : ['member'] })) });
-  runtime.policies.activate(householdId, 0, { roles: [role],
-    grants: adminActions.map(({ id }) => ({ id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
   const identity = { householdId, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada'),
     session: { id: 'session', authMethod: 'passkey', proofAt: Date.now() }, evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
   runtime.routes = { isCurrent: () => true };
   runtime.eligibilityConflicts = () => false;
   runtime.sessionStore = { resolve: () => identity.session };
   registry = createWorkloads({ runtime, dataService, householdIds: () => ['home', 'other'] });
-  enrollment = { ...subject, category: 'agent', label: 'Limited agent', credentialId: 'lens-secret-id',
-    usages: ['lens'], grants: [read, remove].map(action => ({ id: action, action, grantee: subject, scope: 'resource', resource })),
-    expiresAt: Date.now() + 60000, secret: 'never-display' };
-  enroll();
-  credential = (await registry.issue({ ctx: identity, householdId, credentialId: enrollment.credentialId })).credential;
-  effects = [];
-  expireAtBoundary = false;
   app = express().use(express.json(), withRequestContext((req, _res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); }));
   administration = createPolicyAdministration({ runtime, dataService, browserCutover: { surface: () => ({ enabledFor: () => false }) } });
   app.use(path, mountAdministration(express.Router(), administration));
@@ -93,6 +75,30 @@ beforeEach(async () => {
       res.sendStatus(200);
     } catch { res.sendStatus(403); }
   });
+  return identity;
+}
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'dayside-workload-roles-'));
+  configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path),
+    getAllHouseholdIds: () => ['home', 'other'], householdExists: id => ['home', 'other'].includes(id) };
+  dataService = new DataService({ configService });
+  dataService.system.writeAtomic('auth/home-registry', { schema: 'dayside-homes/v1', revision: 1, homes: [
+    { householdId, primary: true, personIds: ['ola', 'ada', 'pat'] }, { householdId: 'other', primary: false, personIds: [] },
+  ] });
+  runtime = createAccessFoundation({ dataService, configService, catalog });
+  runtime.memberships.write(householdId, { householdId, schema: 'household-memberships/v1', revision: 1,
+    members: ['ola', 'ada', 'pat'].map(personId => ({ householdId, personId, accountId: personId, storageKey: personId,
+      ageClass: 'adult', active: true, revision: 1, roles: personId === 'ola' ? ['owner', 'admin'] : personId === 'ada' ? ['admin'] : ['member'] })) });
+  runtime.policies.activate(householdId, 0, { roles: [role],
+    grants: adminActions.map(({ id }) => ({ id, action: id, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } })) });
+  const identity = start();
+  enrollment = { ...subject, category: 'agent', label: 'Limited agent', credentialId: 'lens-secret-id',
+    usages: ['lens'], grants: [read, remove].map(action => ({ id: action, action, grantee: subject, scope: 'resource', resource })),
+    expiresAt: Date.now() + 60000, secret: 'never-display' };
+  enroll();
+  credential = (await registry.issue({ ctx: identity, householdId, credentialId: enrollment.credentialId })).credential;
+  effects = [];
+  expireAtBoundary = false;
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 const invoke = (action, id = resource.id) => request(app).post('/invoke/' + action + '/' + id).set('Authorization', credential);
@@ -134,6 +140,31 @@ it('limited agent loses next call with the same credential', async () => {
   expect((await request(app).get(path).expect(200)).body.assignments[0]).toMatchObject({ available: false });
   await publish(await preview({ kind: 'revoke', assignmentId: assign.assignment.id }).expect(200)).expect(200);
   await preview({ kind: 'restore', sourceRevision: saved.revision }).expect(403);
+});
+
+it('a limited agent stays limited when a release adds an action to its service', async () => {
+  await publish(await preview(assign).expect(200)).expect(200);
+  await invoke(read).expect(200);
+  const saved = current();
+  const tune = 'lens.tune';
+  const added = { ...actions[1], id: tune, operations: [{ action: tune, resolver: 'target' }] };
+  actions.push(added);
+  try {
+    start();
+    // The administrator's built-in role gains it without an edit. The agent's role does not.
+    const roles = (await request(app).get(path).expect(200)).body.roles;
+    expect(roles.find(row => row.id === 'admin').direct).toContain(tune);
+    expect(roles.find(row => row.id === role.id).direct).toEqual([read]);
+    expect(current()).toEqual(saved);
+    await invoke(tune).expect(403);
+    await invoke(remove).expect(403);
+    await invoke(read).expect(200);
+    // Even a key that lists the new action does not replace the role it lacks.
+    enroll({ ...enrollment, grants: [...enrollment.grants,
+      { id: tune, action: tune, grantee: subject, scope: 'resource', resource }] });
+    await invoke(tune).expect(403);
+    expect(effects).toEqual([read, read]);
+  } finally { actions.splice(actions.indexOf(added), 1); }
 });
 
 it('refuses a scope change, stale enrollment and an unverified actor kind', async () => {

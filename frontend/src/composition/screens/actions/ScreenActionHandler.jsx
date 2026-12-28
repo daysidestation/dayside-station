@@ -27,7 +27,7 @@ import { dispatchCyclePlaybackRate } from "../../../../../__capabilities/screen-
 import { getActionBus, deliverPress, unwindToRoot, pollForChange } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 import { useSessionSourceContext } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import { getScreenItemActions } from './screenItemActions.js';
-import { isMoveCommand, beginReceiving, beginSending, abandonMove } from '../move/moveProgress.js';
+import { isMoveCommand, beginReceiving, beginSending, abandonMove, releaseSource } from '../move/moveProgress.js';
 
 function useScreenAction(action,handler){
   const scope=useActivityScope();
@@ -716,6 +716,12 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       // A stopped player stays up, black, ready to start again. During a show the picture under it is what
       // the room should see, so the player closes once it has stopped.
       const uncover = (outcome) => {
+        // A move's stop: what was here is on the other screen now, so nothing of it stays behind here.
+        if (outcome?.ok !== false && payload.moveId) {
+          releaseSource(payload.moveId, 'stopped');
+          getActionBus().emit('home', { reason: 'move' });
+          return;
+        }
         if (outcome?.ok !== false && backdropRef.current && stopping && fullscreenRef.current === stopping) dismissOverlay();
       };
       if (!dispatchTransport({ op: 'stop', commandId: payload?.commandId }, 'stop', uncover)) {

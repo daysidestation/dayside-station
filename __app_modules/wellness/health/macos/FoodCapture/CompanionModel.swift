@@ -679,7 +679,7 @@ import UserNotifications
         let pattern = #"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"#
         guard lunch.range(of: pattern, options: .regularExpression) != nil,
               evening.range(of: pattern, options: .regularExpression) != nil, lunch < evening else {
-            message = "Enter two ordered times as HH:mm."
+            message = "The evening reminder has to come after lunch."
             return
         }
         Diagnostics.reminder.notice("schedule.updated")

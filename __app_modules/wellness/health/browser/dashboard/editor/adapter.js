@@ -17,7 +17,7 @@ function summary(tile) {
 }
 
 export const healthAdapter = {
-  namespace: 'health', catalog: tileTypes, canSwap, validateDashboard, defaultLayout,
+  namespace: 'health', tileTypes, canSwap, validateDashboard, defaultLayout,
   singletons: ['dayInput', 'mealLog'], initialType: 'weight',
   tileLabel, summary,
   galleryTile: type => type === 'medicalTrend' ? { type, metric: 'glucose', unit: 'mg/dL' } : { type },

@@ -373,7 +373,7 @@ public class DeviceActivitiesTest {
                         case 2: case 4: case 7: return new Reply(200,page.toString());
                         case 3: return new Reply(409,"");
                         case 5: case 8:
-                            assertTrue(path.endsWith("view=detail&revision=3"));
+                            assertTrue(path.endsWith("view=detail"));
                             return new Reply(200,page.put("cursor","1").toString());
                         case 6:
                             assertTrue(path.endsWith("revision=3&cursor=1"));
@@ -392,6 +392,30 @@ public class DeviceActivitiesTest {
         assertTrue(detail.contains("Running") && detail.contains("music"));
         assertFalse(remote.detail("tv").has("lines"));
         assertFalse(remote.playing().has("activities"));
+    }
+
+    @Test public void aScreenThatChangesBetweenTheTwoReadsIsReadInOneTry() throws Exception {
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                asked.add(path);
+                try {
+                    long revision = asked.size() + 2; // every report counts as a change
+                    if (path.contains("&revision=") && !path.contains("&cursor=")) return new Reply(409,"");
+                    if (path.contains("&cursor=")) {
+                        assertTrue(path,path.endsWith("&revision=4&cursor=1")); // the first page's own, not the summary's
+                        revision = 4;
+                    }
+                    JSONObject page = new JSONObject().put("deviceId","tv").put("version",1).put("revision",revision)
+                            .put("activities",new JSONArray().put(entry(path.contains("&cursor=") ? "media.playback" : "app.running")));
+                    if (path.endsWith("view=detail")) page.put("cursor","1");
+                    return new Reply(200,page.toString());
+                } catch (Exception bad) { throw new AssertionError(bad); }
+            }
+        };
+        String detail = new ScreenRemote(wire,s -> s,() -> "").withActivities(() -> "mobile").detail("tv").getString("lines");
+        assertTrue(detail.contains("Running") && detail.contains("music"));
+        assertEquals("summary, first page, second page",3,asked.size());
     }
 
     @Test public void aForbiddenDeviceIsNotAskedAboutAgainUntilTheSignInChangesOrThePersonComesBack() throws Exception {

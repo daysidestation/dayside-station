@@ -28,8 +28,8 @@ show what goes with the other, and logs `screen.companion.unread` with status 40
 | `unknown` | One of the two has not said lately | Last confirmed display. Piano waits if none has been confirmed |
 | `on` with the TV page closed | The display still has picture | The TV. The monitor stays passive until the display state changes |
 
-- A TV that comes on takes charge immediately when the monitor has nothing to move. Playback and Office Learn
-  wait for four seconds of stable picture. Losing power or picture also takes four seconds to change ownership.
+- A TV that comes on takes charge immediately, and what is playing on the monitor goes with it. Only Office Learn
+  waits for four seconds of stable picture. Losing power or picture also takes four seconds to change ownership.
 - The TV keeps its own page until it takes charge. Only the monitor shows a companion page.
 - Office piano Learn follows the display change even during a take. The new primary
   [restores the last confirmed exercise](../piano/sheet-music-player.md#office-recovery) at a fresh start.
@@ -42,10 +42,10 @@ The rules are in [screenPair.mjs](../../../__backend/src/2_domains/devices/scree
 
 ## What is playing goes along
 
-The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops.
-Something paused stays paused. If the TV does not take it, the monitor keeps it, paused, and stays in charge; the next
-try is after the TV has been switched off and on. All of it carries one `moveId`, and the log lines start with
-`screen-pair.`.
+The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops, lets go of its queue and closes its player.
+Something paused stays paused. Hymns and read-alongs move like music and video. If the TV does not take it, the monitor
+stays in charge and goes on playing; the TV takes charge once that item is gone from the monitor, or after it has been
+switched off and on. All of it carries one `moveId`, and the log lines start with `screen-pair.`.
 
 ## How a screen hears about it
 

@@ -87,3 +87,10 @@ it('keeps the accepted diary date while recording blocks a URL change', async ()
   expect(days).toHaveLength(1);
   expect(days[0]).toContain('2026-12-09');
 });
+
+it('renders the coach launcher without an empty contextual toolbar', async () => {
+  const { CoachLauncher } = await import('./CoachLauncher.jsx');
+  render(<MantineProvider><CoachLauncher open={false} onOpen={vi.fn()} onClose={vi.fn()} /></MantineProvider>);
+  expect(screen.getByRole('button', { name: 'Open Health Coach' })).toBeVisible();
+  expect(screen.queryByRole('toolbar')).toBeNull();
+});

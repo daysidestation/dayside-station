@@ -33,7 +33,7 @@ function TileOptions({ tile, configure }) {
 }
 
 const adapter = {
-  namespace: 'finance', catalog: tileTypes, canSwap, validateDashboard, defaultLayout,
+  namespace: 'finance', tileTypes, canSwap, validateDashboard, defaultLayout,
   tabDefaults: { fit: false }, manualSave: true, uniquePerTab: true, independentRows: true,
   initialType: 'cashFlow', galleryTile: type => ({ type }),
   tileLabel: tile => tileTypes[tile.type].label,

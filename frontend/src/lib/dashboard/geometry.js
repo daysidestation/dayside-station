@@ -17,7 +17,7 @@ function twoColumns(rows) {
   return result
 }
 
-export function resolveRows(tab, width, { catalog: tileTypes, canSwap, viewport }) {
+export function resolveRows(tab, width, { tileTypes, canSwap }, viewport) {
   const phone = viewport == null ? width < 768 : viewport <= 1000
   const desktop = viewport <= 1200 && !phone ? twoColumns(tab.rows) : tab.rows
   const rows = [];
@@ -35,7 +35,7 @@ export function resolveRows(tab, width, { catalog: tileTypes, canSwap, viewport 
     const split = width < 960 && tiles.length === 3;
     const members = split ? tiles.slice(0, 2) : tiles;
     const spans = split ? [3, 3] : widths.map(value => value * 6 / widths.reduce((sum, n) => sum + n, 0));
-    const swappable = width >= 960 && row.swapWidths === true && (canSwap?.(tab, row) ?? true);
+    const swappable = width >= 960 && row.swapWidths === true && canSwap(tab, row);
     const fits = members.every((id, index) => {
       const type = tileTypes[tab.tiles[id].type];
       const span = swappable ? 2 : spans[index];

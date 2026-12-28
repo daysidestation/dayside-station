@@ -7,12 +7,29 @@ import UserNotifications
 
 struct DaysideDesktop {
     @MainActor static func main() {
+        if let command = InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) { run(command) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.mainMenu = editingMenu()
         let delegate = MenuBar()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    /// Runs a command and ends. It never becomes an app: macOS would then take a command that keeps running, such as
+    /// the piano recorder, for the menu bar app, and quit or open that one instead.
+    @MainActor private static func run(_ command: @escaping (Profile, String) async throws -> String) -> Never {
+        Task {
+            do {
+                guard let bundleID = Bundle.main.bundleIdentifier else { throw CocoaError(.fileReadCorruptFile) }
+                print(try await command(try Profile.load(), bundleID))
+                exit(EXIT_SUCCESS)
+            } catch {
+                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                exit(EXIT_FAILURE)
+            }
+        }
+        while true { RunLoop.main.run(until: .distantFuture) }
     }
 
     private static func editingMenu() -> NSMenu {
@@ -87,18 +104,6 @@ struct PopoverRequest: Equatable {
                 Task { await provision(profile: profile, bundleID: bundleID) }
                 return
             }
-            if let command = InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) {
-                Task {
-                    do {
-                        print(try await command(profile, bundleID))
-                        exit(EXIT_SUCCESS)
-                    } catch {
-                        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-                        exit(EXIT_FAILURE)
-                    }
-                }
-                return
-            }
             let model = CompanionModel(profile: profile, bundleID: bundleID)
             self.model = model
             ClientLogRelay.shared.configure(server: model.browserServer)
@@ -144,6 +149,10 @@ struct PopoverRequest: Equatable {
             controller.sizingOptions = [.preferredContentSize]
             popover.contentViewController = controller
             Panel.close = { [weak self] in self?.popover.performClose(nil) }
+            Panel.open = { [weak self] page in
+                UserDefaults.standard.set(page, forKey: "panel.page")
+                self?.presentation.expanded = true
+            }
 
             if model.has("food-reminders") {
                 let center = UNUserNotificationCenter.current()

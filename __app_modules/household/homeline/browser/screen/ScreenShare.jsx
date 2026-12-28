@@ -65,7 +65,7 @@ export default function ScreenShare() {
           <div className="screen-share__screens">
             {screens.map(device => <Button key={device.id} variant="default" disabled={busy} onClick={() => share.start(device, data.devices)}>{deviceLabel(device)}</Button>)}
           </div>
-          <Text size="sm" c="dimmed">{inMacApp() ? 'You then pick what to share.' : 'Chrome then asks what to share. Click a picture there, then Share.'} Protected video, such as Netflix, shows as black.</Text>
+          <Text size="sm" c="dimmed">{!inMacApp() && 'Chrome then asks what to share. Click a picture there, then Share. '}Protected video, such as Netflix, shows as black.</Text>
           {!inMacApp() && <CaptureHelp returned={share.returned} blocked={share.blocked} />}
         </>}
         {canCapture && screens?.length === 0 && <Text>No household screen can show this yet.</Text>}

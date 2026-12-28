@@ -1,0 +1,6 @@
+schema: 1
+id: midi
+module: MidiBridge
+depends: []
+constraints: {}
+defaults: {}

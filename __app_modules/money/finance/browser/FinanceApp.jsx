@@ -14,7 +14,7 @@ import {
   ActionMenu, AppChrome, AppThemeProvider, AppView, ColorSchemeMenu, DaysideWordmark, DismissStackProvider,
   EmptyState, ErrorState, LoadingState, Sheet, UiIcon, useCompactViewport,
 } from '@/lib/ui'
-import { DashboardGrid } from '@/lib/ui/dashboard/DashboardGrid.jsx'
+import { DashboardGrid } from '@/lib/dashboard/DashboardGrid.jsx'
 import { canSwap, tileTypes } from '../portable/contracts/finance/dashboard.mjs'
 import { defaultLayout } from './dashboard/defaultLayout.js'
 import { FinanceSettings } from './dashboard/FinanceSettings.jsx'
@@ -25,6 +25,15 @@ import { FinanceDataContext } from './FinanceDataContext.jsx'
 import { FinanceErrorBoundary } from './FinanceErrorBoundary.jsx'
 import DrawerHost from './DrawerHost.jsx'
 import './FinanceApp.scss'
+
+const catalog = { tileTypes, canSwap }
+const gridClasses = {
+  grid: 'finance-dashboard-grid',
+  tile: 'finance-dashboard-tile',
+  panel: 'finance-dashboard-panel',
+  summary: 'finance-dashboard-summary',
+  divider: 'finance-trend-divider',
+}
 
 // Opt the dashboard into shared appearance settings without changing embedded widgets.
 const financePack = {
@@ -162,7 +171,7 @@ function FinanceShell({ scope }) {
           ? <ErrorState label="Finance data" error={finance.error.error} onRetry={finance.retry} />
           : <LoadingState label="finance data" />
         : !year ? <EmptyState title="No budgets available" />
-        : <DashboardGrid namespace="finance" tab={tab} catalog={tileTypes} canSwap={canSwap}
+        : <DashboardGrid namespace="finance-dashboard" tab={tab} catalog={catalog} classes={gridClasses} viewportLayout
             owner={JSON.stringify([owner, household])}
             renderTile={(id, tile) => <FinanceTile key={JSON.stringify([tab.id, id, year])}
               tile={tile} budget={budgets[year]} mortgage={data.mortgage}

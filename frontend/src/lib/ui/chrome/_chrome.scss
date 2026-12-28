@@ -1,0 +1,145 @@
+@use '../../../styles/breakpoints' as bp;
+
+@include bp.tablet-up {
+  :root { --chrome-gutter: 24px; }
+}
+
+.ds-chrome[data-width][data-navigation] {
+  --chrome-cap: 100%;
+  --chrome-default-inset: max(var(--chrome-gutter, 16px), (100% - var(--chrome-cap)) / 2);
+  --chrome-inset: var(--chrome-default-inset);
+  --chrome-left: calc(var(--chrome-inset) + var(--browser-safe-area-left));
+  --chrome-right: calc(var(--chrome-inset) + var(--browser-safe-area-right));
+  --chrome-rail: 0px;
+  --chrome-gap: 0px;
+
+  &[data-width='standard'] { --chrome-cap: 1360px; --chrome-inset: var(--ds-chrome-inset, var(--chrome-default-inset)); }
+  &[data-width='wide'] { --chrome-cap: 1600px; }
+
+  padding-inline: 0;
+  grid-template-areas: none;
+  grid-template-columns:
+    var(--chrome-left) [content-start] var(--chrome-rail) var(--chrome-gap)
+    [main-start] minmax(0, 1fr) [content-end] var(--chrome-right);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+
+  > .ds-chrome__header {
+    grid-area: 1 / 1 / 2 / -1;
+    min-height: 56px;
+    padding-inline: var(--chrome-left) var(--chrome-right);
+  }
+
+  > :is(.ds-chrome__notices, .ds-chrome__main, .ds-chrome__footer, .ds-chrome__nav) {
+    grid-column: content-start / content-end;
+    padding-inline: 0;
+    min-width: 0;
+  }
+
+  > .ds-chrome__notices { grid-row: 2; }
+  > .ds-chrome__main { grid-row: 3; grid-column-start: main-start; }
+  > .ds-chrome__footer { grid-row: 4; }
+  > .ds-chrome__nav { grid-row: 5; }
+  @include bp.mobile-only {
+    &[data-mobile-navigation='drawer'] > .ds-chrome__nav { grid-row: 3; }
+  }
+
+  @include bp.tablet-up {
+    &[data-navigation='sidebar']:has(> .ds-chrome__nav:not([hidden])) {
+      --chrome-rail: 200px;
+      --chrome-gap: var(--chrome-gutter, 16px);
+      > .ds-chrome__nav { grid-area: 3 / content-start / 4 / 3; }
+    }
+  }
+}
+
+.ds-chrome[data-width][data-navigation='tabs'] > .ds-chrome__header:has(> .ds-chrome__bar) {
+  display: contents;
+
+  > .ds-chrome__bar {
+    grid-area: 1 / 1 / 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-sm);
+    min-height: 56px;
+    padding: var(--ds-space-sm) var(--chrome-right) var(--ds-space-sm) var(--chrome-left);
+    background: var(--ds-surface);
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ds-wordmark { white-space: normal; }
+  .ds-chrome__actions { max-width: 100%; flex-wrap: wrap; }
+
+  > .ds-chrome__nav {
+    grid-area: 5 / content-start / 6 / content-end;
+    min-width: 0;
+    overflow-x: auto;
+    justify-content: safe space-around;
+    > .ds-chrome__tab:first-child { margin-inline-start: 2px; }
+    > .ds-chrome__tab:last-child { margin-inline-end: 2px; }
+
+    > .ds-chrome__tab { flex: none; }
+  }
+
+  @include bp.tablet-up {
+    display: flex;
+    > .ds-chrome__bar {
+      flex: 1 0 auto;
+      max-width: 100%;
+      padding: 0;
+      min-height: 0;
+      border: 0;
+    }
+    &[data-inline-tabs] > .ds-chrome__bar { display: contents; }
+    > .ds-chrome__nav {
+      flex: 1 0 100%;
+      max-width: 100%;
+      flex-direction: row;
+      justify-content: safe center;
+      padding: 0;
+      > .ds-chrome__tab:is(:first-child, :last-child) { margin-inline: 0; }
+      border: 0;
+      background: transparent;
+    }
+    &[data-inline-tabs] > .ds-chrome__nav { flex-basis: max-content; }
+    &[data-inline-tabs] .ds-chrome__actions { order: 1; }
+  }
+}
+
+.ds-chrome-region__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  color: var(--ds-text-mid);
+}
+
+.life-app-root > .ds-chrome-region:only-child { height: inherit; }
+
+.ds-toasts:has(.ds-chrome-status) {
+  left: auto;
+  margin: 0;
+  .ds-toast { animation: none; overflow-wrap: anywhere; }
+  &:has(.ds-chrome-status:empty) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    .ds-toast { pointer-events: none; }
+  }
+}
+
+.ds-chrome-account {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ds-chrome__actions .ds-chrome-account__button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+  .mantine-Button-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+}

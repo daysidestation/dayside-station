@@ -41,8 +41,8 @@ struct PlayingSession: Decodable, Equatable {
     var isPlaying: Bool { ["playing", "buffering", "loading", "stalled"].contains(state) }
     var title: String { currentItem?.title ?? "Untitled" }
     var detail: String? { currentItem?.grandparentTitle ?? currentItem?.parentTitle ?? currentItem?.subtitle }
-    /// A document has its own row, with page controls.
-    var isMedia: Bool { currentItem != nil && currentItem?.format?.hasPrefix("readable") != true }
+    /// Something is on. A document has its own row, with page controls.
+    var isMedia: Bool { currentItem != nil && !["idle", "ready", "ended", "error"].contains(state) && currentItem?.format?.hasPrefix("readable") != true }
 }
 
 struct Playing: Identifiable, Equatable {
@@ -86,7 +86,10 @@ enum TransportAction: Equatable {
     @Published private(set) var screens: [HouseholdScreen] = []
     @Published private(set) var playing: [Playing] = []
     @Published private(set) var loaded = false
+    /// Why the house could not be looked at.
     @Published private(set) var problem: String?
+    /// Why the last command did not work. It names the screen.
+    @Published private(set) var trouble: String?
     /// The screen the owner picked. Kept while it plays, else the first that plays is shown.
     @Published var picked: String?
 
@@ -95,17 +98,27 @@ enum TransportAction: Equatable {
     private var session: Session?
     private var polling: Task<Void, Never>?
     private var presses: Task<Void, Never>?
+    private let defaults: UserDefaults
+    private static let lastKey = "media.last-screen"
 
-    init(client: SessionClient,
+    init(client: SessionClient, defaults: UserDefaults = .standard,
          pause: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.client = client
+        self.defaults = defaults
         self.pause = pause
     }
 
     /// Where something can be started: everything set up in the house, and browsers that are open now. Never this Mac.
+    /// The last one used comes first, then those that are connected. One that is off can still be woken.
     var targets: [HouseholdScreen] {
-        screens.filter { $0.takes("play") && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
+        let last = defaults.string(forKey: Self.lastKey)
+        func rank(_ screen: HouseholdScreen) -> Int { screen.id == last ? 0 : screen.online == true ? 1 : 2 }
+        return screens.filter { $0.takes("play") && $0.id != ThisScreen.id && $0.device != ThisScreen.id }
+            .enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
+
+    /// The screen something was started on last comes first next time.
+    func startedOn(_ screen: HouseholdScreen) { defaults.set(screen.id, forKey: Self.lastKey) }
 
     var shown: Playing? {
         playing.first { $0.id == picked } ?? playing.first { $0.session.isPlaying } ?? playing.first
@@ -117,6 +130,7 @@ enum TransportAction: Equatable {
         playing = []
         loaded = false
         problem = nil
+        trouble = nil
     }
 
     func followPopover(_ center: NotificationCenter) {
@@ -131,6 +145,7 @@ enum TransportAction: Equatable {
     private func start() {
         polling?.cancel()
         problem = nil
+        trouble = nil
         polling = Task { [weak self, pause] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -145,14 +160,21 @@ enum TransportAction: Equatable {
         do {
             let reply: Reply = try await client.request(session.server, "/api/v1/media/screens", token: session.token)
             let listed = reply.screens.filter(\.isListed)
+            let before = playing
             let found = await withTaskGroup(of: Playing?.self) { [client] group in
                 for screen in listed where screen.online == true {
                     group.addTask {
-                        guard let path = Self.path(screen, "session"),
-                              // Nothing on, or off: both answer without a session.
-                              let now: PlayingSession = try? await client.request(session.server, path, token: session.token),
-                              now.isMedia else { return nil }
-                        return Playing(screen: screen, session: now)
+                        guard let path = Self.path(screen, "session") else { return nil }
+                        do {
+                            let now: PlayingSession = try await client.request(session.server, path, token: session.token, timeout: 5)
+                            return now.isMedia ? Playing(screen: screen, session: now) : nil
+                        } catch is URLError {
+                            // No answer says nothing about what is on, so what was last seen stays.
+                            return before.first { $0.id == screen.id }
+                        } catch {
+                            // Nothing on, or off: both answer without a session.
+                            return nil
+                        }
                     }
                 }
                 var all: [Playing] = []
@@ -163,6 +185,7 @@ enum TransportAction: Equatable {
             screens = listed.sorted { ($0.room ?? "~", $0.title) < ($1.room ?? "~", $1.title) }
             playing = found.sorted { $0.screen.title < $1.screen.title }
             loaded = true
+            problem = nil
         } catch {
             guard !Task.isCancelled, self.session == session else { return }
             // What was last seen stays; the next look may succeed.
@@ -194,11 +217,11 @@ enum TransportAction: Equatable {
             do {
                 let _: Accepted = try await client.request(session.server, path, method: method, token: session.token,
                                                         body: try JSONEncoder().encode(command), contentType: "application/json")
-                problem = nil
+                trouble = nil
                 Diagnostics.app.notice("remote.sent", ["action": word])
             } catch {
                 guard self.session == session else { return }
-                problem = switch (error as? APIError)?.status {
+                trouble = switch (error as? APIError)?.status {
                 case 409: "\(screen.title) is not connected."
                 case 502: "\(screen.title) did not answer."
                 default: ConnectionFailure.message(error)

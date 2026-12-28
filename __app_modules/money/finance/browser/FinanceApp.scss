@@ -26,6 +26,10 @@
   .ds-chrome__tab-label { overflow-wrap: anywhere; min-width: 0; }
   .ds-chrome__main { padding: var(--ds-space-sm); }
   .ds-chrome__main > div:has(> .finance-dashboard-grid) { height: 100%; }
+  .finance-dashboard-tile {
+    box-shadow: none;
+    .finance-dashboard-panel { margin: 0; border: 0; }
+  }
   .finance-dashboard-grid {
     gap: var(--ds-space-sm);
     // Preserve room for the month controls and mortgage summary on short screens.

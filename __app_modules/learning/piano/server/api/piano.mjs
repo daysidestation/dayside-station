@@ -113,6 +113,10 @@ function attemptPolicyErrors(userId, body) {
  *
  *   Room recordings (long recordings by the tablet app): /room-recordings, see roomRecordings.mjs
  *
+ *   Sittings at the piano, as a recorder heard them (into the Lifelog of whoever says "that was me"):
+ *   PUT    /sessions/:sessionId {started, lastPlayed, notes, instrument?}  → { sitting }  (safe to repeat)
+ *   PUT    /sessions/:sessionId/player {mine}                              → { sitting }  (the caller, about themselves)
+ *
  *   Game-time budget (server is the source of truth; unwired service fails open):
  *   GET    /users/:userId/game-budget                          → live balance ({enabled:false} if unwired/off)
  *   POST   /users/:userId/game-budget/session                  → open/adopt a session ({sessionId,cumulativeSeconds,...})
@@ -120,7 +124,7 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pairedPractice, pianoStation, pairFor, pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
+export function createPianoRouter({ pairedPractice, pianoStation, pairFor, pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, pianoSessions = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
@@ -1461,6 +1465,20 @@ export function createPianoRouter({ pairedPractice, pianoStation, pairFor, piano
     logger.info?.('piano.mash.notify', { learner: text(b.learner), kind: b.kind, burst: int(b.burst), sent: result?.ok === true });
     return res.json({ ok: true, sent: result?.ok === true });
   }));
+
+  // ── Sittings at the piano ───────────────────────────────────────────────────
+  const sessionRoute = handler => asyncHandler(async (req, res) => {
+    if (!pianoSessions) return res.status(503).json({ error: 'Piano sessions not configured' });
+    try {
+      return res.json({ sitting: handler(req) });
+    } catch (error) {
+      if (![400, 403, 404, 409].includes(error.status)) throw error;
+      return res.status(error.status).json({ error: error.message });
+    }
+  });
+  router.put('/sessions/:sessionId', sessionRoute(req => pianoSessions.record(req.params.sessionId, req.body)));
+  router.put('/sessions/:sessionId/player', sessionRoute(req =>
+    pianoSessions.claim(req.params.sessionId, req.user?.sub == null ? null : String(req.user.sub), req.body?.mine)));
 
   // ── Always-on MIDI history (.mid per user/date) ─────────────────────────────
   // History lives at the HOUSEHOLD level (not data/users), and accepts `guest`

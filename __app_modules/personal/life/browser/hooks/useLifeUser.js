@@ -77,8 +77,14 @@ export function useLifeUser() {
     finally { setRosterRetrying(false); }
   }, [roster.refresh]);
 
+  const retryIdentity = useCallback(async () => {
+    try { await identity.refresh(); }
+    catch { /* The identity resource exposes the failed read to the region. */ }
+  }, [identity.refresh]);
+
+  const phase = error ? 'failed' : !user ? 'loading' : identity.loading ? 'refreshing' : 'ready';
   return {
-    user, users, setUsername, loading: identity.loading, error, retry: identity.reload,
+    phase, user, users, setUsername, loading: identity.loading, error, retry: retryIdentity,
     rosterError: roster.error, rosterLoading: roster.loading, rosterRetrying, retryRoster,
   };
 }

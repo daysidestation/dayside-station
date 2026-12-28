@@ -85,7 +85,7 @@ import { createSchoolLifecycleRuntime, createSchoolLifecycleLogger } from "../..
 import { createFitnessServicesRuntime } from "../../__app_modules/wellness/fitness/server/services-runtime.mjs";
 import { createFitnessReceiptRuntime } from "../../__app_modules/wellness/fitness/server/receipt-runtime.mjs";
 import { createFitnessApiRuntime } from "../../__app_modules/wellness/fitness/server/api-runtime.mjs";
-import {createPianoModule} from "../../__app_modules/learning/piano/server/composition.mjs";
+import {createPianoModule,createPianoSessions} from "../../__app_modules/learning/piano/server/composition.mjs";
 import { registerPianoLessonExpectationHarvester } from "../../__app_modules/learning/piano/server/composition/lesson-expectations.mjs";
 import { createPresenceLadderNotifier } from "../../__app_modules/learning/piano/server/composition/presence-ladder-notifier.mjs";
 import { personDisplayName } from "#domains/notification/push/pushText.mjs";
@@ -1844,9 +1844,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const workTimezone=username=>configService.getUserProfile(username)?.timezone??configService.getHouseholdTimezone(configService.getUserHouseholdId(username));
   let workRuntime=null;
   const workActivityReader=workConfiguration()?.work?.enabled===true?{read:input=>workRuntime?.activities?.read(input)??Promise.resolve([])}:null;
+  const pianoSessionReader = createPianoSessions({ configService, householdId, logger: rootLogger });
   // Lifelog domain
   const lifelogServices = createLifelogServices({
-    userLoadFile,workActivityReader,userTimezone:workTimezone,
+    userLoadFile,workActivityReader,pianoSessionReader,userTimezone:workTimezone,
     logger: rootLogger.child({ module: 'lifelog' })
   });
 
@@ -4996,7 +4997,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   process.once('SIGTERM', () => { void triageRuntime.dispose().catch((error) => rootLogger.warn?.('triage.dispose.failed', { reason: error.code ?? 'shutdown_failed' })); });
 
   const journalistServices = createJournalistServices({
-    knowledgeRuntime,knowledgeSend,workRuntime,workSend:knowledgeSend,userTimezone:knowledgeTimezone,clock:Date.now,
+    knowledgeRuntime,knowledgeSend,workRuntime,workSend:knowledgeSend,userTimezone:knowledgeTimezone,clock:Date.now,pianoSessionReader,
     dataService,
     configService,
     telegramAdapter: journalistTelegramAdapter,

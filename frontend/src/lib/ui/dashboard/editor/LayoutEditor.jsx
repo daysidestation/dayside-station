@@ -59,7 +59,7 @@ function SortableTab({ item, home, selected, onSelect }) {
 }
 
 function TabControls({ draft, layout, tab, dispatch, onSelect, prompt }) {
-  const { catalog: tileTypes, singletons = [], tabDefaults } = draft.adapter
+  const { tileTypes, singletons = [], tabDefaults } = draft.adapter
   const index = layout.tabs.indexOf(tab)
   const atLimit = layout.tabs.length >= 12
   const tools = Object.values(tab.tiles).filter(tile => singletons.includes(tile.type))
@@ -91,7 +91,7 @@ function TabControls({ draft, layout, tab, dispatch, onSelect, prompt }) {
 }
 
 function Gallery({ draft, layout, tab, mode, row, dispatch, neighbor, cancelNeighbor }) {
-  const { catalog: tileTypes, singletons = [], galleryTile, uniquePerTab } = draft.adapter
+  const { tileTypes, singletons = [], galleryTile, uniquePerTab } = draft.adapter
   const rows = rowsFor(tab, mode)
   const destination = { tabId: tab.id, mode, row: neighbor ? row : rows.length, index: neighbor ? 1 : 0, newRow: !neighbor }
   const full = Object.keys(tab.tiles).length >= 24

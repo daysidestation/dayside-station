@@ -271,7 +271,7 @@ struct CompanionView: View {
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(pages) { item in
-                    let isShown = item.id == page?.id
+                    let isShown = item.id == page?.id && (route == .home || isCapturing)
                     Button { openPage(item.id) } label: {
                         Label(item.title, systemImage: item.symbol)
                             .labelStyle(MenuLabel())
@@ -463,6 +463,18 @@ struct CompanionView: View {
                                       recordAgain: model.canReplaceIntakeRecording ? {
                                           Task { await model.startIntakeRecording(replacing: true) }
                                       } : nil)
+            } else if model.sending || model.hasPendingCapture {
+                // On its way, or waiting for Retry: it is read, not edited, so it does not look like a field.
+                // The same height, so nothing moves.
+                ScrollView {
+                    Text(model.captureText)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 5).padding(.horizontal, 10)
+                }
+                .frame(height: 142)
+                .accessibilityLabel(kind == .dated ? "Intake being sent" : "Entry being sent")
             } else {
                 TextEditor(text: $model.captureText)
                     .font(.body)
@@ -486,7 +498,6 @@ struct CompanionView: View {
                         }
                     }
                     .focused($captureFocused)
-                    .disabled(model.sending || model.hasPendingCapture)
                     .accessibilityLabel(kind == .dated ? "Intake description" : TextEntry.title)
             }
             if !model.recordingIntake && !model.holdingIntakeKey {
@@ -543,8 +554,8 @@ struct CompanionView: View {
     private var reminderSettings: some View {
         VStack(alignment: .leading, spacing: DesktopDesign.controlGap) {
             Grid(alignment: .leading) {
-                GridRow { Text("Lunch"); TextField("HH:mm", text: $lunch) }
-                GridRow { Text("Evening"); TextField("HH:mm", text: $evening) }
+                GridRow { Text("Lunch"); ReminderTime(title: "Lunch", time: $lunch) }
+                GridRow { Text("Evening"); ReminderTime(title: "Evening", time: $evening) }
             }
             Button("Save Times") { model.setTimes(lunch: lunch, evening: evening) }
             Button(model.wantsNotifications ? "Turn Off Notifications" : "Enable Notifications") {
@@ -578,5 +589,28 @@ private struct MenuLabel: LabelStyle {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8).frame(minHeight: 30)
+    }
+}
+
+/// A time of day in the person's own clock format. It is kept as "HH:mm".
+struct ReminderTime: View {
+    let title: String
+    @Binding var time: String
+
+    var body: some View {
+        DatePicker(title, selection: Binding(get: { Self.date(time) }, set: { time = Self.text($0) }), displayedComponents: .hourAndMinute)
+            .labelsHidden().fixedSize()
+    }
+
+    // An ordinary day, so a clock change today moves nothing.
+    static func date(_ text: String) -> Date {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        let day = DateComponents(year: 2001, month: 1, day: 1, hour: parts.first ?? 12, minute: parts.count > 1 ? parts[1] : 0)
+        return Calendar.current.date(from: day) ?? .now
+    }
+
+    static func text(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

@@ -2,8 +2,8 @@ import React from 'react'
 import { MantineProvider } from '@mantine/core'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { resolveRows } from '@/lib/ui/dashboard/geometry.js'
-import { tileTypes } from '../../portable/contracts/finance/dashboard.mjs'
+import { resolveRows } from '@/lib/dashboard/geometry.js'
+import { canSwap, tileTypes } from '../../portable/contracts/finance/dashboard.mjs'
 import { defaultLayout } from './defaultLayout.js'
 import { FinanceLayoutEditor } from './FinanceLayoutEditor.jsx'
 
@@ -83,7 +83,7 @@ it('rejects an empty tab, edits a pair and redistributes after removal', async (
 
 it.each([[1201, 3], [1200, 2], [1001, 2], [1000, 1]])('preserves reading order at %i px', (viewport, columns) => {
   const tab = defaultLayout.tabs[0]
-  const rows = resolveRows(tab, viewport - 40, { catalog: tileTypes, viewport })
+  const rows = resolveRows(tab, viewport - 40, { tileTypes, canSwap }, viewport)
   expect(rows.flatMap(row => row.tiles)).toEqual(tab.rows.flatMap(row => row.tiles))
   expect(rows).toHaveLength(6 / columns)
   for (const row of rows) expect(row.widths).toEqual(Array(columns).fill(6 / columns))

@@ -29,6 +29,8 @@ import { NodeAsyncScheduler } from '#adapters/scheduling/NodeAsyncScheduler.mjs'
 import { createSheetMusicAdminService, createSheetMusicScoreSha } from './composition/sheetMusicAdmin.mjs';
 import { FsRoomRecordingStore } from './adapters/FsRoomRecordingStore.mjs';
 import { RoomRecordings } from './application/RoomRecordings.mjs';
+import { createPianoSessions } from './composition/pianoSessions.mjs';
+export { createPianoSessions };
 import { NodeCommandRunner } from '#adapters/process/NodeCommandRunner.mjs';
 import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
@@ -254,6 +256,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
   const router = createPianoRouter({
     pairedPractice, pianoStation, pairFor: practiceAuthority?.pairFor,
     roomRecordings,
+    pianoSessions: createPianoSessions({ configService, householdId, logger: rootLogger }),
     displayConfig: id => pianoConfigProjection.display(id),
     pianoContainer,
     // LATE-BOUND on purpose. `schoolLearnerDirectory` is constructed a little

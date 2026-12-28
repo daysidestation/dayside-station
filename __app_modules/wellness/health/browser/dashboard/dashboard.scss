@@ -3,10 +3,15 @@
 .health-dashboard-grid {
   @include health.data-view;
   @include health.roles;
+  --dashboard-header: var(--health-header);
+  --dashboard-figure: var(--health-figure);
+  --dashboard-hover: var(--health-margin);
+  --dashboard-disabled: var(--health-label);
+  --dashboard-rule: var(--health-rule);
+  --dashboard-panel: var(--health-panel);
 }
 
 .health-dashboard-tile {
-  box-shadow: inset 0 -1px var(--health-rule);
   .health-weekstrip {
     max-width: health.$week-width;
     margin-inline: auto;
@@ -40,21 +45,7 @@
     background: transparent;
   }
 
-  > div > .ds-card,
-  .health-dashboard-panel { margin: var(--ds-space-sm, .5rem); }
-
   .health-dashboard-panel {
-    border-radius: var(--ds-control-compact-radius);
-    border: 1px solid var(--ds-border);
-    background: var(--health-panel);
-    container-type: inline-size;
-
-    > div > .ds-card {
-      background: transparent;
-      border: 0;
-      padding: var(--ds-space-md, .75rem);
-    }
-
     .health-progress__stats {
       margin: 0;
       grid-template-columns: repeat(2, minmax(0, 1fr));
