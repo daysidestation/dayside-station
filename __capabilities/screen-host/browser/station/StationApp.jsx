@@ -2,7 +2,6 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, 
 import { MixProvider, useMix } from '../../../audio-mix/browser/public.js';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
-import { useScreenVolume } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
 import { ScreenVolumeProvider } from '../providers/ScreenVolumeProvider.jsx';
 import { getActionBus } from '../input/ActionBus.js';
 import { useStationConfig } from './useStationConfig.js';
@@ -72,6 +71,13 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
     };
   }, [root, input, forwarding, inputHealthyRef]);
 
+  const masterPolicy = useMemo(() => ({
+    defaultLevel: values.audio?.level,
+    defaultMuted: values.audio?.mute,
+    ceiling: values.audio?.ceiling,
+    volume: values.controls?.volume,
+    mute: values.controls?.mute,
+  }), [values.audio, values.controls]);
   const content = <Services config={config} geometry={geometry} settings={settings} input={input}>{children}</Services>;
   const props = typeof rootProps === 'function' ? rootProps(values) : rootProps;
   return <div {...props} ref={root} data-station={kind} data-orientation={geometry?.orientation} style={{
@@ -89,11 +95,11 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
     {/* A domain mix applies master at its own sinks. The generic screen
         bridge would multiply those sources a second time in Player. */}
     {config.deviceMix
-      ? <MixProvider {...config.deviceMix} deviceId={deviceId}>{content}</MixProvider>
+      ? <MixProvider {...config.deviceMix} masterPolicy={masterPolicy} deviceId={deviceId}>{content}</MixProvider>
       : <ScreenVolumeProvider
-      deviceId={deviceId} screenId={screen} mixDeclaration={audio?.mix}
-      defaultMaster={values.audio?.level ?? volume?.defaultMaster}
-      outputCeiling={Math.min(values.audio?.ceiling ?? 1, volume?.outputCeiling ?? 1)}
+      masterPolicy={masterPolicy} deviceId={deviceId} screenId={screen} mixDeclaration={audio?.mix}
+      defaultMaster={volume?.defaultMaster}
+      outputCeiling={volume?.outputCeiling}
       curveExponent={volume?.curveExponent} curve={volume?.curve} rangeDb={volume?.rangeDb} fixed={volume?.fixed}
     >{content}</ScreenVolumeProvider>}
   </div>;
@@ -101,42 +107,21 @@ function Owner({ config = empty, rootProps = empty, rootRef, inputHealthyRef, ch
 
 function Services({ config, geometry, settings, input, children }) {
   const { deviceId, canControl, ports } = config;
-  const mix = useScreenVolume();
   const { apply, deviceId: mixDeviceId } = useMix();
-  const current = useRef(mix);
-  useLayoutEffect(() => { current.current = mix; }, [mix]);
+  const domain = Boolean(config.deviceMix);
   const [owner, setOwner] = useState(null);
   useLayoutEffect(() => {
     const binding = bindControls({
       deviceId, api: DaysideAPI, canControl,
-      mix: {
-        get muted() { return current.current.muted; },
-        setMaster: value => current.current.setMaster(value),
-        toggleMute: () => current.current.toggleMute(),
-      },
+      mix: { apply, deviceId: mixDeviceId, domain },
     });
     setOwner({ deviceId, canControl, binding });
     return () => binding.dispose();
-  }, [deviceId, canControl]);
+  }, [deviceId, canControl, apply, mixDeviceId, domain]);
   const binding = owner?.deviceId === deviceId && owner?.canControl === canControl ? owner?.binding : null;
   const { controls: policy, audio } = settings.values;
   const controls = useMemo(() => {
     const available = { ...binding?.ports };
-    // Domain stations expose only their own mounted mix. Power continues to
-    // require the independent host authorization check in bindControls.
-    if (config.deviceMix && typeof deviceId === 'string' && deviceId.trim() && deviceId === mixDeviceId
-      && !deviceId.startsWith('browser:') && deviceId !== '.' && deviceId !== '..') {
-      const write = async change => {
-        if (canControl && canControl() !== true) return 'denied';
-        try {
-          const ack = await apply({ channel: 'master', ...change }, 'local-touch');
-          if (ack.ok) return 'ok';
-          return ack.code === 'MIX_LOCKED' ? 'denied' : 'failed';
-        } catch { return 'failed'; }
-      };
-      available.setVolume = level => write({ level: Math.round(level * 100) });
-      available.mute = muted => typeof muted === 'boolean' ? write({ muted }) : Promise.resolve('failed');
-    }
     Object.assign(available, ports);
     const result = {};
     if (available.power) result.power = available.power;
@@ -147,7 +132,7 @@ function Services({ config, geometry, settings, input, children }) {
         : Promise.resolve('failed');
     }
     return result;
-  }, [binding, ports, policy, audio, config.deviceMix, deviceId, mixDeviceId, apply, canControl]);
+  }, [binding, ports, policy, audio]);
   const value = { geometry, settings, controls, input };
   // The pending-cast shutdown port is private to the host, never part of useStation().
   return <Station.Provider value={value}>

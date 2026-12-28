@@ -91,17 +91,16 @@ it('retries transient lookups and cancels scheduled retries on disposal', async 
 });
 
 it('uses the current mix for normalized levels and mute without overwriting the level', async () => {
-  const mix = { setMaster: vi.fn(), muted: false, toggleMute() { this.muted = !this.muted; } };
+  const mix = { deviceId: options.deviceId, apply: vi.fn().mockResolvedValue({ ok: true }) };
   const { ports } = bindControls({ ...options, api: vi.fn().mockResolvedValue(capable), mix });
-  expect(mix.setMaster).not.toHaveBeenCalled();
+  expect(mix.apply).not.toHaveBeenCalled();
   expect(await ports.setVolume(NaN)).toBe('failed');
   for (const level of [-1, 2, 0.4]) expect(await ports.setVolume(level)).toBe('ok');
-  await ports.mute(true);
-  await ports.mute(true);
-  expect(mix.muted).toBe(true);
-  await ports.mute(false);
-  expect(mix.muted).toBe(false);
-  expect(mix.setMaster.mock.calls).toEqual([[0], [1], [0.4]]);
+  for (const muted of [true, true, false]) expect(await ports.mute(muted)).toBe('ok');
+  expect(mix.apply.mock.calls.map(([value]) => value)).toEqual([
+    ...[0, 100, 40].map(level => ({ channel: 'master', level })),
+    ...[true, true, false].map(muted => ({ channel: 'master', muted })),
+  ]);
 });
 
 it('rejects a grant for a different device even for a pending cast', async () => {

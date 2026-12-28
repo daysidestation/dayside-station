@@ -58,31 +58,30 @@ export function bindControls({ deviceId, api, mix, canControl }) {
     }
   }
 
-  // The owner retains all gain, storage and lock policy. Read its live state
-  // for each operation, including a mute change made by another controller.
+  async function writeMaster(change) {
+    // Domain apps own their mounted device mix independently of power.
+    if (disposed || (canControl ? !allowed() : !mix?.domain || !device)) return 'denied';
+    if (!device || !mix?.apply || mix.deviceId !== deviceId) return 'unsupported';
+    if (!change) return 'failed';
+    try {
+      const ack = await mix.apply({ channel: 'master', ...change }, 'local-touch');
+      if (ack?.ok) return 'ok';
+      if (ack?.code === 'UNSUPPORTED') return 'unsupported';
+      return ack?.code === 'MIX_LOCKED' ? 'denied' : 'failed';
+    } catch { return 'failed'; }
+  }
+
   const ports = {
     async power(state) {
       if (!allowed()) return 'denied';
       if (capability !== 'ok') return capability;
       return (await requestPower(state)).result;
     },
-    async setVolume(level) {
-      if (!allowed()) return 'denied';
-      if (!device || !mix?.setMaster) return 'unsupported';
-      if (!Number.isFinite(level)) return 'failed';
-      try {
-        await mix.setMaster(Math.max(0, Math.min(1, level)));
-        return 'ok';
-      } catch { return 'failed'; }
+    setVolume(level) {
+      return writeMaster(Number.isFinite(level) ? { level: Math.round(Math.max(0, Math.min(1, level)) * 100) } : null);
     },
-    async mute(value) {
-      if (!allowed()) return 'denied';
-      if (!device || !mix?.toggleMute || typeof mix.muted !== 'boolean') return 'unsupported';
-      if (typeof value !== 'boolean') return 'failed';
-      try {
-        if (mix.muted !== value) await mix.toggleMute();
-        return 'ok';
-      } catch { return 'failed'; }
+    mute(muted) {
+      return writeMaster(typeof muted === 'boolean' ? { muted } : null);
     },
   };
 

@@ -26,7 +26,7 @@
  */
 import { channelGain } from '../../../../shared/contracts/audio-mix/gainResolver.mjs';
 import { applyMixValue } from '../../../../shared/contracts/audio-mix/mixCommand.mjs';
-import { DEFAULT_STEP } from '../../../../shared/contracts/audio-mix/levels.mjs';
+import { DEFAULT_STEP, snapLevel } from '../../../../shared/contracts/audio-mix/levels.mjs';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -42,6 +42,17 @@ function createMixStore() {
   let pendingTrims = {}; // selector -> { db, state }
   let seq = 0;
   let effective = null;
+  let cacheView = null;
+  let masterPolicy = null;
+  let seedMaster = false;
+
+  // A ceiling lives on the dial grid. Rounding to the closest tick could
+  // otherwise send 60 to the device when the station allows only 58.
+  const masterLimit = () => {
+    const step = base?.step ?? DEFAULT_STEP;
+    const ceiling = masterPolicy?.ceiling ?? 1;
+    return ceiling >= 1 ? 100 : Math.floor(ceiling * 100 / step) * step;
+  };
   // Locks the screen holds itself (a screen whose config fixes its Master),
   // laid over the server's: a locked Master reads 100 (planning ruling 10).
   let localLocks = [];
@@ -58,14 +69,22 @@ function createMixStore() {
   };
 
   const recompute = () => {
-    if (!base) { effective = null; return; }
+    if (!base) { effective = cacheView = null; return; }
     const keys = Object.keys(pending);
-    if (!keys.length && !localLocks.length) { effective = withTrims(base); return; }
     const channels = { ...base.channels };
     for (const c of keys) channels[c] = { level: pending[c].level, muted: pending[c].muted };
-    if (!localLocks.length) { effective = withTrims({ ...base, channels }); return; }
+    // Cache the last actual settings, before local caps or hardware locks.
+    cacheView = withTrims(keys.length ? { ...base, channels: { ...channels } } : base);
+    if (seedMaster && !pending.master && masterPolicy && channels.master) {
+      const { defaultLevel, defaultMuted } = masterPolicy;
+      channels.master = {
+        level: defaultLevel == null ? channels.master.level : snapLevel(defaultLevel * 100, base.step),
+        muted: defaultMuted ?? channels.master.muted,
+      };
+    }
     const locks = allLocks();
-    if (locks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
+    if (localLocks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
+    else if (channels.master?.level > masterLimit()) channels.master = { ...channels.master, level: masterLimit() };
     effective = withTrims({ ...base, channels, locks });
   };
 
@@ -89,6 +108,18 @@ function createMixStore() {
 
   return {
     getView: () => effective,
+    getCacheView: () => {
+      // A seed is not a saved master. Let the next mount pick up defaults
+      // even if a declaration or another channel caused a cache write.
+      if (!seedMaster || pending.master || !cacheView) return cacheView;
+      const { master, ...channels } = cacheView.channels;
+      return { ...cacheView, channels };
+    },
+    setMasterPolicy(policy) {
+      if (policy === masterPolicy) return;
+      masterPolicy = policy;
+      emit();
+    },
     getDeclaration: () => declaration,
     getIdentity: () => identity,
     getServerRevision: () => serverRevision,
@@ -103,7 +134,9 @@ function createMixStore() {
      * previous identity's pending values and last change. The view (cache or
      * seed) is no revision baseline.
      */
-    mount({ identity: id, view, declaration: decl, locks = [] } = {}) {
+    mount({ identity: id, view, declaration: decl, locks = [], masterPolicy: policy = null, seedMaster: seed = false } = {}) {
+      masterPolicy = policy;
+      seedMaster = seed;
       identity = id ?? null;
       if (decl !== undefined) declaration = decl ?? null;
       localLocks = Array.isArray(locks) ? locks.filter((c) => typeof c === 'string') : [];
@@ -135,6 +168,7 @@ function createMixStore() {
         if (!channels[c] && base?.channels?.[c]) channels[c] = base.channels[c];
       }
       if (authoritative) channelRev = Object.fromEntries(Object.keys(next.channels).map((c) => [c, rev]));
+      if (next.channels.master) seedMaster = false;
       base = { ...next, channels };
       serverRevision = rev;
       if (change?.channel && channels[change.channel]) markChange(change.channel, channels[change.channel], change.origin, rev);
@@ -145,19 +179,39 @@ function createMixStore() {
     /** Apply a local change on top of the server view; the server revision does not move. */
     applyLocal(value, origin) {
       const view = effective ?? { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
-      const res = applyMixValue(view.channels ?? {}, value, {
+      // A mute-only write retains the underlying level even above a local
+      // ceiling, including when an offline retry sends an absolute value.
+      const volume = value?.level !== undefined || value?.step !== undefined;
+      const rawMaster = !seedMaster || pending.master;
+      const source = rawMaster && (!volume || origin === 'remote') ? cacheView : view;
+      const res = applyMixValue(source?.channels ?? {}, value, {
         locks: allLocks(),
         declared: declaredChannels(),
         step: base?.step ?? DEFAULT_STEP,
       });
       if (!res.ok) return { ok: false, code: res.code };
+      let command = value;
+      if (res.channel === 'master' && masterPolicy && origin !== 'remote') {
+        const mute = value.muted !== undefined || value.toggleMute;
+        if ((volume && masterPolicy.volume === false) || (mute && masterPolicy.mute === false)) {
+          return { ok: false, code: 'MIX_LOCKED' };
+        }
+        if (volume && masterLimit() < 100) {
+          res.next.level = Math.min(res.next.level, masterLimit());
+          command = { channel: 'master', level: res.next.level, muted: res.next.muted };
+        }
+        if (volume && masterPolicy.mute === false && res.previous.muted) {
+          res.next.muted = true;
+          command = { ...command, muted: true };
+        }
+      }
       if (!base) base = { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
       const entry = { ...res.next, origin, state: 'new' };
       pending = { ...pending, [res.channel]: entry };
       const revision = num(base.revision);
       markChange(res.channel, res.next, origin, revision, res.previous);
       emit();
-      return { ok: true, appliedAs: { channel: res.channel, ...res.next, revision }, entry };
+      return { ok: true, command, appliedAs: { channel: res.channel, ...res.next, revision }, entry };
     },
 
     /** The server acked a change: make it the channel's confirmed value at that revision. */
@@ -166,6 +220,7 @@ function createMixStore() {
       if (!c || !base) return;
       const rev = num(appliedAs.revision);
       if (rev < (channelRev[c] ?? -Infinity)) return;
+      if (c === 'master') seedMaster = false;
       channelRev[c] = rev;
       base = { ...base, channels: { ...base.channels, [c]: { level: appliedAs.level, muted: Boolean(appliedAs.muted) } } };
       emit();
@@ -176,6 +231,7 @@ function createMixStore() {
       if (!base || !pending[channel] || (entry && pending[channel] !== entry)) return;
       const { [channel]: e, ...rest } = pending;
       pending = rest;
+      if (channel === 'master') seedMaster = false;
       base = { ...base, revision: num(base.revision) + 1, channels: { ...base.channels, [channel]: { level: e.level, muted: e.muted } } };
       emit();
     },
