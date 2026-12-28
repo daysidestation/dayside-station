@@ -35,12 +35,11 @@ beforeEach(() => {
   resetFixtures();
   fixture = actionFixture();
   policy = policyNow();
-  policy.roleActions.push('nfc.tags.map');
+  policy.roleActions = ['nfc.tags.map'];
   read.mockImplementation(path => {
     if (path === api) return policy;
     if (path === api + '/catalog') {
-      const rows = fixture.read(path).permissions;
-      return { permissions: [...rows, ...fixture.tree.permissions.map(row => ({ ...row, effects: ['read'] }))] };
+      return { permissions: fixture.tree.permissions.map(row => ({ ...row, effects: ['read'] })) };
     }
     if (path === api + '/model') {
       const { index, policyRevision } = currentModel();
@@ -287,6 +286,18 @@ function mixedCatalog(omit = []) {
   return permissions.length;
 }
 
+it('rejects an extra household action from a service without a catalog size', async () => {
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    const result = original(path);
+    if (path === api + '/catalog') result.permissions.push({ id: 'archive.read', scope: 'household', effects: ['read'] });
+    return result;
+  });
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
 it('counts a new draft against the full tree when the household catalog omits system and special actions', async () => {
   const total = mixedCatalog();
   open('/roles/new');
@@ -316,6 +327,89 @@ it('keeps the draft count unknown when the selected parent has no inherited summ
   expect(await screen.findByText(`Gives 0 of ${total} actions`)).toBeTruthy();
   fireEvent.click(screen.getByRole('textbox', { name: 'Parent roles' }));
   fireEvent.click(within(screen.getByRole('listbox', { hidden: true })).getByRole('option', { name: 'Reader', hidden: true }));
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+function scopedCatalog() {
+  const { permissions, groups } = fixture.tree;
+  for (const row of permissions) row.effects = ['read'];
+  const listed = [...permissions];
+  const core = groups.find(group => group.id === 'core');
+  for (const id of ['archive.read', 'archive.write']) {
+    permissions.push({ id, scope: 'household', effects: ['read'], serviceId: 'archive', group: core.id, roles: [], operations: 0, extra: 0 });
+    core.permissions += 1;
+  }
+  fixture.model.counts.permissions = permissions.length;
+  for (const role of policy.roles) {
+    role.direct = [];
+    role.inherited = [];
+  }
+  policy.roleCatalogSize = listed.length;
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog' ? { permissions: listed } : original(path));
+  return listed;
+}
+
+it('counts a scoped draft with unmounted declarations against every declared action', async () => {
+  scopedCatalog();
+  const total = fixture.tree.permissions.length;
+  open('/roles/new');
+  expect(await screen.findByText(`Gives 0 of ${total} actions`)).toBeTruthy();
+  const mark = screen.getByRole('checkbox', { name: 'Map a tag on a phone' });
+  fireEvent.click(mark);
+  expect(screen.getByText(`Gives 1 of ${total} actions`)).toBeTruthy();
+  fireEvent.click(mark);
+  expect(screen.getByText(`Gives 0 of ${total} actions`)).toBeTruthy();
+});
+
+it.each([null, '6', -1, 1.5, NaN, Infinity, 0, 7])('rejects an inconsistent or malformed role catalog size of %s', async size => {
+  scopedCatalog();
+  policy.roleCatalogSize = size;
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it('rejects a malformed size even if the catalog contains every declared action', async () => {
+  policy.roleCatalogSize = null;
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it.each([
+  ['a duplicate', { id: 'nfc.tags.map' }],
+  ['an unknown ID', { id: 'unlisted.read' }],
+  ['a missing ID', { id: undefined }],
+  ['a different scope', { scope: 'person' }],
+  ['different effects', { effects: ['write'] }],
+  ['a system row', { scope: 'system' }],
+  ['a special effect', { effects: ['clock'] }],
+  ['malformed effects', { effects: null }],
+])('rejects a scoped catalog with %s at the expected size', async (_label, change) => {
+  const rows = scopedCatalog();
+  rows[1] = { ...rows[1], ...change };
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it.each(['roleActions', 'direct', 'inherited'])('rejects a missing scoped action known from %s', async source => {
+  scopedCatalog();
+  const role = policy.roles.find(row => row.id === 'reader');
+  if (source === 'roleActions') policy.roleActions.push('archive.read');
+  if (source === 'direct') role.direct = ['archive.read'];
+  if (source === 'inherited') role.inherited = [{ action: 'archive.read', path: ['reader', 'member'] }];
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
+  expect(screen.getByText('Action count unavailable')).toBeTruthy();
+});
+
+it('rejects a missing nameable action even when a different declared action fills its place', async () => {
+  const rows = scopedCatalog();
+  rows[0] = fixture.tree.permissions.find(row => row.id === 'archive.read');
+  open('/roles/new');
+  await screen.findByRole('checkbox', { name: 'Map a tag on a phone' });
   expect(screen.getByText('Action count unavailable')).toBeTruthy();
 });
 

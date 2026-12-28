@@ -120,6 +120,7 @@ async function boot(version) {
     return prepared.body;
   }
   return { runtime, permissions, as, change, anonymous: () => request(capture.result).post(`/${service}/start`),
+    roleCatalog: async home => (await request(admin).get('/catalog').set('X-Fixture-Account', `${home}/${owners[home]}`).expect(200)).body,
     inspect: async home => (await request(admin).get('/').set('X-Fixture-Account', `${home}/${owners[home]}`).expect(200)).body };
 }
 
@@ -171,6 +172,8 @@ it.each(['laundry', 'nfc'])('carries a new %s action from release to use, denial
   // The release arrives. The administration API lists the action by itself.
   const after = await boot('v2');
   const listed = await after.inspect('home');
+  const catalog = await after.roleCatalog('home');
+  expect(listed.roleCatalogSize).toBe(catalog.permissions.length);
   expect(listed.roleActions).toContain(`${service}.start`);
   expect(listed.roles.find(role => role.id === 'admin').direct).toContain(`${service}.start`);
   const discovered = await after.as(owners.home).catalog();

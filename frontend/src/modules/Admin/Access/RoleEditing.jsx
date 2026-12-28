@@ -154,6 +154,32 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
   </div>;
 }
 
+const hasMembership = row => accessActionScopes.includes(row?.scope) && Array.isArray(row.effects)
+  && row.effects.every(effect => typeof effect === 'string' && effect.length > 0);
+
+function completeRoleCatalog(declared, rows, policy, draft) {
+  const ids = new Set(rows.map(row => row.id));
+  if (ids.size !== rows.length || !rows.every(row => {
+    const entry = declared.get(row.id);
+    return entry && hasMembership(row) && isHouseholdPermission(row)
+      && entry.scope === row.scope && (entry.effects === undefined || (hasMembership(entry) && same(entry.effects, row.effects)));
+  })) return false;
+
+  // Older services give no independent count. Only a known exclusion can explain an omission.
+  if (!Object.hasOwn(policy, 'roleCatalogSize')) {
+    return [...declared.values()].every(row => ids.has(row.id) || (hasMembership(row) && !isHouseholdPermission(row)));
+  }
+
+  // Scoped installations can omit unmounted declarations. Check the installed size and every
+  // action the policy says is in use before accepting that smaller catalog.
+  return policy.roleCatalogSize === rows.length && [...declared.values()].every(hasMembership)
+    && Array.isArray(policy.roleActions) && policy.roleActions.every(id => ids.has(id))
+    && draft.direct.every(id => ids.has(id))
+    && Array.isArray(policy.roles) && policy.roles.every(role =>
+      Array.isArray(role?.direct) && role.direct.every(id => ids.has(id))
+      && Array.isArray(role.inherited) && role.inherited.every(row => ids.has(row?.action)));
+}
+
 /**
  * "Gives", while the role is edited: what it holds, then the tree as the
  * picker. A tick on an app or a row under it holds a pattern; a tick on a
@@ -165,29 +191,30 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
     { generation: outline?.round, follows: false, reopens: false });
   const rows = catalog?.permissions;
   const pick = useMemo(() => {
-    if (!rows || !draft || !policy) return null;
+    if (!Array.isArray(rows) || !draft || !policy) return null;
+    const listed = rows.filter(row => typeof row?.id === 'string' && row.id.trim() && hasMembership(row));
     const nameable = new Set(policy.roleActions ?? []);
-    const reach = new Set(rows.filter(reachable).map(row => row.id));
-    const held = heldBy(draft, rows);
+    const reach = new Set(listed.filter(reachable).map(row => row.id));
+    const held = heldBy(draft, listed);
     // What arrives through a parent role is held already, and is changed on that role.
     const from = new Map();
     let complete = true;
     for (const parent of draft.parents ?? []) {
       const summary = (policy.roles ?? []).find(role => role.id === parent);
-      if (!Array.isArray(summary?.direct) || !Array.isArray(summary?.inherited)) complete = false;
-      for (const id of [...summary?.direct ?? [], ...(summary?.inherited ?? []).map(row => row.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
+      if (!Array.isArray(summary?.direct) || !Array.isArray(summary?.inherited)) {
+        complete = false;
+        continue;
+      }
+      for (const id of [...summary.direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
     }
     const declared = outline?.data?.byPermission;
-    const available = declared && new Set(rows.map(row => row.id));
-    // Only a known exclusion can explain a missing catalog entry. Count against the full tree.
-    const actions = complete && declared && [...declared.values()].every(row => available.has(row.id)
-      || (accessActionScopes.includes(row.scope) && Array.isArray(row.effects) && !isHouseholdPermission(row)))
+    const actions = complete && declared && listed.length === rows.length && completeRoleCatalog(declared, listed, policy, draft)
       ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
       shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions,
       locked: id => (from.has(id) && !held.has(id) ? ROLE_EDIT.fromRole(from.get(id)) : null),
       blanket: path => { const entry = blanketAt(draft, path); return entry ? patternLabel(entry) : null; },
-      onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, rows), draft)),
+      onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, listed), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),
     };
   }, [rows, draft, policy, disabled, outline?.data]); // eslint-disable-line react-hooks/exhaustive-deps
