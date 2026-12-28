@@ -1,8 +1,9 @@
-import { useContext, useState } from 'react';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Title } from '@mantine/core';
 import { IconArrowRight, IconDeviceDesktop } from '@tabler/icons-react';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
+import { subscribeToken } from '../lib/auth.js';
 import { AppThemeProvider } from '../lib/ui/AppThemeProvider.jsx';
 import { useCompactViewport } from '../lib/ui/useCompactViewport.js';
 import { AppChrome } from '../lib/ui/AppChrome.jsx';
@@ -33,17 +34,26 @@ function StationLogin({ onClose }) {
   const publicContext = { ...auth, data: { ...auth.data, householdName: null } };
   return <div className="station-login">
     <PublicAuthContext.Provider value={publicContext}>
-      <LoginScreen onLogin={() => {
-        onClose();
-        void auth.reload();
-      }} />
+      <LoginScreen onLogin={onClose} onCancel={onClose} />
     </PublicAuthContext.Provider>
-    <Button variant="subtle" onClick={onClose}>Cancel</Button>
   </div>;
 }
 
 function Directory() {
   const { data, error, reload, featuresOff } = useContext(PublicAuthContext);
+  // Both login methods notify subscribers. The scoped session already handles pageshow.
+  useLayoutEffect(() => {
+    const unsubscribe = subscribeToken(() => void reload());
+    const restore = event => {
+      if (event.persisted && data?.sessionMode !== 'scoped') void reload();
+    };
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pageshow', restore);
+      unsubscribe();
+    };
+  }, [data?.sessionMode, reload]);
+
   const [login, setLogin] = useState(false);
   const { apps, sessionState, adminScope } = useAppLauncher('Station');
   const compact = useCompactViewport();

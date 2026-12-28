@@ -11,7 +11,7 @@ import AccountFactorInput from './methods/AccountFactorInput.jsx';
 import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
 /** `page`: nothing else is on the screen. Leave it out inside an app's own page or dialog. */
-export default function LoginScreen({ onLogin, preferFactors = false, page = false }) {
+export default function LoginScreen({ onLogin, onCancel, preferFactors = false, page = false }) {
   const { data, error, pending, reload } = useContext(PublicAuthContext);
   const [formContext, setFormContext] = useState(data);
   // Keep the last accepted mode available while the next route check runs.
@@ -19,7 +19,7 @@ export default function LoginScreen({ onLogin, preferFactors = false, page = fal
   const { regionProps, retry } = useRetryRegion(reload, !formContext && pending);
 
   return <AuthFrame page={page} {...regionProps} aria-label="Sign-in setup">
-    {formContext ? <LoginForm context={formContext} onLogin={onLogin} preferFactors={preferFactors} page={page} />
+    {formContext ? <LoginForm context={formContext} onLogin={onLogin} onCancel={onCancel} preferFactors={preferFactors} page={page} />
       : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
       : <LoadingState label="Sign-in setup" rows={2} />}
   </AuthFrame>;
@@ -30,7 +30,7 @@ function stepFor(setupAdmin) {
   return setupAdmin ? 'setup-password' : 'setup-username';
 }
 
-function LoginForm({ context, onLogin, preferFactors, page }) {
+function LoginForm({ context, onLogin, onCancel, preferFactors, page }) {
   const nextSetupAdmin = context.needsSetup ? context.setupAdmin ?? '' : null;
   const [setupAdmin, setSetupAdmin] = useState(nextSetupAdmin);
   const [username, setUsername] = useState(setupAdmin ?? '');
@@ -177,10 +177,11 @@ function LoginForm({ context, onLogin, preferFactors, page }) {
            step === 'setup-password' ? 'Set password and sign in' :
            'Sign in'}
         </Button>
-        {!isSetup && factorMethods.length > 0 && <Button type="button" variant="default" fullWidth onClick={() => {
+        {!isSetup && factorMethods.length > 0 && <Button type="button" disabled={loading} variant="default" fullWidth onClick={() => {
           setPassword('');
           setChooseFactor(true);
         }}>Use a passkey or authenticator</Button>}
+        {onCancel && <Button type="button" variant="subtle" disabled={loading} onClick={onCancel}>Cancel</Button>}
       </Stack>
     </form>
   );

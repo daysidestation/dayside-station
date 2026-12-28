@@ -170,7 +170,10 @@ for (const sessionMode of ['legacy', 'scoped']) {
   test(sessionMode + ' guest can cancel or sign in to Station as a member', async ({ page, context }) => {
     await installStationFixtures(context, { sessionMode, browserAccess: null, user: null });
     const privateReads = [];
+    const sessionReads = [];
     page.on('request', request => {
+      if (request.url().endsWith('/auth/context')) sessionReads.push('context');
+      if (request.url().endsWith('/auth/me')) sessionReads.push('me');
       if (/\/api\/v1\/(admin|fleet|screens)\b/.test(request.url())) privateReads.push(request.url());
     });
     await page.setViewportSize({ width: 360, height: 740 });
@@ -209,10 +212,21 @@ for (const sessionMode of ['legacy', 'scoped']) {
     await expect(signIn).toHaveCount(0);
     await expect(page.getByText(/Your Household|Getting Started|^Server$/)).toHaveCount(0);
     expect(privateReads).toEqual([]);
+    // Initial entry, cookie proof for scoped login, then one fresh directory check.
+    expect(sessionReads).toEqual(sessionMode === 'scoped'
+      ? ['context', 'me', 'me', 'context', 'me']
+      : ['context', 'context']);
 
     await page.unroute('**/auth/context');
     await page.unroute('**/auth/me');
-    await page.evaluate(() => window.dispatchEvent(new Event('dayside:feature-off')));
+    if (sessionMode === 'legacy') {
+      const other = await context.newPage();
+      await other.route('**/other.html', route => route.fulfill({ contentType: 'text/html', body: '<title>Other tab</title>' }));
+      await other.goto('/other.html');
+      await other.evaluate(() => localStorage.removeItem('ds_token'));
+    } else {
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    }
     await expect(page.getByText(/Explore the apps/)).toBeVisible();
     await expectPublicDirectory(page);
     await expect(signIn).toBeVisible();
@@ -245,3 +259,50 @@ for (const sessionMode of ['legacy', 'scoped']) {
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
   });
 }
+
+test('hides legacy admin details while rechecking a restored page', async ({ page, context }) => {
+  await installStationFixtures(context);
+  const reads = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/auth/context')) reads.push(request.url());
+  });
+  await page.goto('/');
+  await expect(page.getByText('Sam')).toBeVisible();
+  expect(reads).toHaveLength(1);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/auth/context', async route => {
+    await pending;
+    await route.fulfill({ json: { needsSetup: false, browserAccess: { signedIn: false } } });
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.getByText('Checking station…')).toBeVisible();
+  await expectPublicDirectory(page);
+  release();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(reads).toHaveLength(2);
+});
+
+test('prevents cancellation until the sign-in request settles', async ({ page, context }) => {
+  await installStationFixtures(context, { browserAccess: { signedIn: false } });
+  await page.goto('/');
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  await signIn.click();
+  await page.getByLabel('Username').fill('member');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic');
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/auth/token', async route => {
+    await pending;
+    await route.fulfill({ status: 401, json: {} });
+  });
+  const request = page.waitForRequest('**/auth/token');
+  await signIn.click();
+  await request;
+  const cancel = page.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeDisabled();
+  release();
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expectPublicDirectory(page);
+});
