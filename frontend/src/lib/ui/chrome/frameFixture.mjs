@@ -12,20 +12,50 @@ export async function buildFrameFixture() {
       name: 'fixture',
       resolveId: id => id === entry ? entry : null,
       load: id => id === entry ? `
-        import { useState } from 'react';
+        import { useLayoutEffect, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
-        import AppChrome from './src/lib/ui/AppChrome.jsx';
-        import { AppFrame } from './src/lib/ui/AppFrame.jsx';
+        import AppChrome, { DaysideWordmark } from './src/lib/ui/AppChrome.jsx';
+        import { AppFrame, PlaybackFrame } from './src/lib/ui/AppFrame.jsx';
         import AdminHeader from './src/modules/Admin/AdminHeader.jsx';
         import adminCss from './src/modules/Admin/Admin.scss?inline';
         import { MantineProvider } from '@mantine/core';
         import mantineCss from '@mantine/core/styles.css?inline';
+        import { dsRootCss } from './src/lib/theme/tokens.mjs';
+        import healthCss from '../__app_modules/wellness/health/browser/health.scss?inline';
+        import mediaCss from '../__app_modules/media/media/browser/shell/MediaShell.scss?inline';
+        import mediaAppCss from '../__app_modules/media/media/browser/MediaApp.scss?inline';
+        import feedCss from '../__app_modules/media/feed/browser/FeedApp.scss?inline';
+        const styles = { Health: healthCss, Media: mediaAppCss + mediaCss, Feed: feedCss };
         const { width, navigation } = window.fixture;
         if (navigation === 'admin') {
           document.head.appendChild(document.createElement('style')).textContent = mantineCss + adminCss;
         }
         const tabs = navigation === 'sidebar' ? [{ id: 'study', label: 'Study', href: '/study' }] : [];
+        function Player() {
+          useLayoutEffect(() => { window.mounts += 1; }, []);
+          return <div hidden />;
+        }
+        function CustomFrame() {
+          const [view, setView] = useState(0);
+          const logo = <DaysideWordmark app={navigation} />;
+          const action = <button className="mantine-ActionIcon-root" onClick={() => setView(view + 1)}>Next</button>;
+          const content = <main><section>{view}</section></main>;
+          if (navigation === 'Health') {
+            return <div className="health-shell"><AppChrome title={logo} headerActions={action}
+              tabs={[{ id: 'home', label: 'Home' }]} activeTab="home">
+              <section>{view}</section>
+              <Player />
+            </AppChrome></div>;
+          }
+          const header = navigation === 'Media'
+            ? <header className="media-dock">{logo}<div className="media-dock-search" />{action}</header>
+            : <nav className="feed-tabs">{logo}<div className="feed-tabs__modes"><a>Home</a></div>
+                <span className="feed-tabs__spacer" />{action}</nav>;
+          return <PlaybackFrame className={navigation.toLowerCase() + '-app'} header={header} player={<Player />}>
+            {content}
+          </PlaybackFrame>;
+        }
         function Admin() {
           const [opened, setOpened] = useState(false);
           return <AppFrame className={opened ? 'admin-layout admin-layout--menu-open' : 'admin-layout'}
@@ -46,7 +76,12 @@ export async function buildFrameFixture() {
             <section>Content</section>
           </AppChrome>;
         }
+        if (styles[navigation]) {
+          window.mounts = 0;
+          document.head.appendChild(document.createElement('style')).textContent = dsRootCss() + mantineCss + styles[navigation];
+        }
         createRoot(document.getElementById('root')).render(
+          styles[navigation] ? <MemoryRouter><CustomFrame /></MemoryRouter> :
           navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><MantineProvider>
             <Admin />
           </MantineProvider></MemoryRouter> : navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>

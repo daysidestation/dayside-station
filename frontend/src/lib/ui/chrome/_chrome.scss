@@ -1,15 +1,19 @@
 @use '../../../styles/breakpoints' as bp;
 
+@include bp.tablet-up {
+  :root { --chrome-gutter: 24px; }
+}
+
 .ds-chrome[data-width][data-navigation] {
-  --chrome-gutter: 16px;
   --chrome-cap: 100%;
-  --chrome-inset: max(var(--chrome-gutter), (100% - var(--chrome-cap)) / 2);
+  --chrome-default-inset: max(var(--chrome-gutter, 16px), (100% - var(--chrome-cap)) / 2);
+  --chrome-inset: var(--chrome-default-inset);
   --chrome-left: calc(var(--chrome-inset) + var(--browser-safe-area-left));
   --chrome-right: calc(var(--chrome-inset) + var(--browser-safe-area-right));
   --chrome-rail: 0px;
   --chrome-gap: 0px;
 
-  &[data-width='standard'] { --chrome-cap: 1360px; }
+  &[data-width='standard'] { --chrome-cap: 1360px; --chrome-inset: var(--ds-header-inset, var(--chrome-default-inset)); }
   &[data-width='wide'] { --chrome-cap: 1600px; }
 
   padding-inline: 0;
@@ -37,10 +41,9 @@
   > .ds-chrome__nav { grid-row: 5; }
 
   @include bp.tablet-up {
-    --chrome-gutter: 24px;
     &[data-navigation='sidebar']:has(> .ds-chrome__nav) {
       --chrome-rail: 200px;
-      --chrome-gap: var(--chrome-gutter);
+      --chrome-gap: var(--chrome-gutter, 16px);
       > .ds-chrome__nav { grid-area: 3 / content-start / 4 / 3; }
     }
   }

@@ -103,3 +103,35 @@ it('keeps five links reachable and preserves history', async () => {
     await page.close()
   }
 }, 30000)
+
+async function customFrame(app, width) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
+  try {
+    await render(page, 'standard', app);
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByText('1', { exact: true }).waitFor();
+    return await page.evaluate(async () => {
+      await document.fonts.ready;
+      const logo = document.querySelector('.ds-wordmark img').getBoundingClientRect();
+      const action = document.querySelector('button').getBoundingClientRect();
+      return {
+        left: Math.round(logo.left),
+        top: logo.top,
+        rightInset: Math.round(innerWidth - action.right),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        mounts: window.mounts,
+      };
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => {
+  expect(await customFrame(app,1920)).toMatchObject({left:280,rightInset:280,overflow:0,mounts:1})
+  expect((await customFrame(app,1920)).top).toBeLessThan(56)
+  expect(await customFrame(app,320)).toMatchObject({overflow:0,left:16,rightInset:16})
+  for (const width of [768, 1200]) {
+    expect(await customFrame(app,width)).toMatchObject({left:24,rightInset:24,overflow:0,mounts:1})
+  }
+}, 30000)

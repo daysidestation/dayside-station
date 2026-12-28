@@ -62,14 +62,13 @@
   min-height: var(--media-dock-h);
   flex-wrap: wrap;
   row-gap: var(--mantine-spacing-xs);
-  padding: 6px var(--media-gutter);
+  padding: 6px var(--ds-header-inset);
   background: var(--media-ink);
   border-bottom: 1px solid var(--media-line);
   flex-shrink: 0;
 
   @include tablet-up {
     flex-wrap: nowrap;
-    padding-inline: max(var(--media-gutter), var(--ds-header-inset));
   }
 
   .media-dock-search {

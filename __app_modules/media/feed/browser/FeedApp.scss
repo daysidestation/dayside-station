@@ -71,7 +71,7 @@
   gap: 0;
   background: var(--feed-surface-1);
   border-bottom: 1px solid var(--feed-border);
-  padding: 0 max(var(--feed-tabs-gutter), var(--ds-header-inset));
+  padding: 0 var(--ds-header-inset);
   > .ds-wordmark { margin-inline-end: var(--ds-space-sm); }
   align-items: center;
   min-width: 0;
