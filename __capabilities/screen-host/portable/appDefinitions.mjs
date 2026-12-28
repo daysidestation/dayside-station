@@ -8,17 +8,11 @@ import { launchDefinitions, launchOrder } from '../../../shared/registration/gen
  * the two in step with `SCREEN_APP_IDS`.
  */
 const legacy = {
-  webcam: { order: 0, label: 'Webcam', param: null },
   gratitude: { order: 3, label: 'Gratitude & Hope', param: null },
   wrapup: { order: 4, label: 'Wrap Up', param: null },
   office_off: { order: 5, label: 'Office Off', param: null },
-  keycode: { order: 6, label: 'Key Test', param: null },
-  'family-selector': { order: 7, label: 'Family Selector', param: { name: 'winner', options: 'household' } },
-  glympse: { order: 8, label: 'Glympse', param: { name: 'id' } },
-  websocket: { order: 9, label: 'WebSocket', param: { name: 'topic' } },
   'party-games': { order: 11, label: 'Party Games', param: { name: 'definitionId' } },
   lesson: { order: 12, label: 'Lesson', param: { name: 'lessonPath' } },
-  school: { order: 13, label: 'School', param: null },
   controllers: { order: 14, label: 'Controllers', param: null },
   bank: { order: 15, label: 'Bank', param: { name: 'person' } },
 };

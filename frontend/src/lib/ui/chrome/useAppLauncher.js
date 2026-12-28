@@ -1,9 +1,9 @@
 import { mergeRows } from '../../../../../shared/registration/generated/legacy.mjs';
-import { launcherRows, matchWebApp } from '../../../composition/generated/directory.mjs';
+import { launcherRows, station, matchWebApp } from '../../../composition/generated/directory.mjs';
 import { createContext, createElement, useContext } from 'react';
 import {
-  IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
-  IconHeart, IconHome, IconLayoutGrid, IconMovie, IconNotes, IconPlayerPlay, IconRss,
+  IconBooks, IconBuildingBank, IconCar, IconChecklist,
+  IconHeart, IconHome, IconMovie, IconNotes, IconPlayerPlay, IconRss,
 } from '@tabler/icons-react';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from '../../../modules/Auth/useAccessSession.js';
@@ -13,7 +13,6 @@ import { isUnder } from '../../../modules/Features/FeatureOff.jsx';
 // The screen app registry describes a separate set of embedded experiences.
 const apps = mergeRows([
   { order: 0, id: 'home', label: 'Home', href: '/home', description: 'See what’s happening today.', icon: IconHome },
-  { order: 1, id: 'admin', label: 'Admin', href: '/admin', description: 'Manage household settings.', icon: IconAdjustmentsHorizontal },
   { order: 2, id: 'auto', label: 'Auto', href: '/auto', description: 'Review vehicle activity.', icon: IconCar },
   { order: 4, id: 'feed', label: 'Feed', href: '/feed', description: 'Catch up on recent updates.', icon: IconRss },
   { order: 5, id: 'finance', label: 'Finance', href: '/finances', description: 'Review balances and transactions.', icon: IconBuildingBank },
@@ -25,7 +24,6 @@ const apps = mergeRows([
   { order: 11, id: 'study', label: 'Study', href: '/study', description: 'Read or listen to your next lesson.', icon: IconBooks },
 ], launcherRows, app => app.id, app => app.order).map(({order, ...app}) => app);
 
-const station = { id: 'station', label: 'Station', href: '/', icon: IconLayoutGrid };
 const destinations = [station, ...apps];
 
 export function launcherLabelForPath(pathname) {

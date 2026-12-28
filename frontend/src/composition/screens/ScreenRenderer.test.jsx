@@ -21,3 +21,18 @@ it.each([undefined, false, true])('draws a screen with refreshWhenIdle: %s', asy
   await waitFor(() => expect(view.container.querySelector('.screen-root')).toBeTruthy());
   expect(screen.queryByText(/not defined|went wrong/i)).toBeNull();
 });
+
+it('uses each configured menu on the same screen renderer', async () => {
+  const { DaysideAPI } = await import('../../lib/api.mjs');
+  const configure = (id, source) => {
+    file.data = {
+      screen: id, route: '/screen/' + id,
+      layout: { direction: 'row', children: [{ widget: 'menu', props: { source } }] },
+    };
+    return <MemoryRouter><ScreenRenderer screenId={id} /></MemoryRouter>;
+  };
+  const view = render(configure('synthetic-east', 'synthetic-books'));
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/list/watchlist/synthetic-books/recent_on_top'));
+  view.rerender(configure('synthetic-west', 'synthetic-films'));
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/list/watchlist/synthetic-films/recent_on_top'));
+});

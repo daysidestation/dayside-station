@@ -29,15 +29,6 @@ const feature = (order, id, title, group, description, covers) => ({
 });
 
 const legacy = [
-  feature(0, 'school', 'School', 'Learning', 'Lessons, quizzes, worksheets and the teacher console', {
-    api: ['school'], pages: ['/school'], screenApps: ['school'], admin: ['/admin/school', '/school/teacher'],
-    jobs: ['school-stale-sweep', 'school:teacher-backlog-nudge', 'school:parent-digest', 'school:parent-digest-retry'],
-    services: ['school'], usedBy: ['Calculators', 'School book on the piano'],
-  }),
-  feature(1, 'piano', 'Piano', 'Learning', 'Lessons, games and sheet music at the piano', {
-    api: ['piano', 'piano-games'], pages: ['/piano'], admin: ['/admin/content/sheet-music'],
-    jobs: ['piano-mp3', 'piano-png', 'piano-lesson-expectations', 'jamcorder'], services: ['piano', 'piano-games'], usedBy: ['Chess'],
-  }),
   feature(3, 'health', 'Health', 'Health', 'Food log, weight, budget and daily health', {
     api: ['health', 'health-dashboard'], pages: ['/health'], services: ['health', 'nutrition'],
     jobs: ['health', 'health:template-curation', 'health:catalog-audit', 'coaching:morning-brief', 'coaching:weekly-digest',

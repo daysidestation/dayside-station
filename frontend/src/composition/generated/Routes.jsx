@@ -5,20 +5,35 @@ import { RouteActivity } from '../../../../__capabilities/screen-host/browser/pu
 import AuthGate from '../../modules/Auth/AuthGate.jsx';
 import PhoneServiceAuth from '../../modules/Auth/PhoneServiceAuth.jsx';
 
+const AdminApp = React.lazy(() => import("../../Apps/AdminApp.jsx"));
 const ConnectApp = React.lazy(() => import("../../../../__app_modules/household/homeline/browser/kiosk.mjs"));
+const PianoApp = React.lazy(() => import("../../../../__app_modules/learning/piano/browser/kiosk.mjs"));
 const FitnessApp = React.lazy(() => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs"));
 
-export function registeredRoutes({}) {
+export function registeredRoutes({StationEntry}) {
   return <>
+    <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
     <Route path="/connect" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
     <Route path="/connect/call" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
     <Route path="/connect/call/:dst" element={<RouteActivity appId="connect"><ConnectApp /></RouteActivity>} />
     <Route path="/call" element={<RouteActivity appId="call"><ConnectApp /></RouteActivity>} />
+    <Route path="/" element={<StationEntry />} />
   </>;
 }
 
-export function registeredStationRoutes({}) {
+export function registeredStationRoutes({SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute}) {
   return <>
+    <Route path="/piano/*" element={<PianoApp />} />
+    <Route path="/school" element={<SchoolDeepLinkRedirect />} />
+    <Route path="/school/teacher" element={<TeacherConsoleRoute />} />
+    <Route path="/school/teacher/*" element={<TeacherConsoleRoute />} />
+    <Route path="/school/teacher-next" element={<TeacherNextRedirect />} />
+    <Route path="/school/teacher-next/*" element={<TeacherNextRedirect />} />
+    <Route path="/school/*" element={<SchoolDeepLinkRedirect />} />
     <Route path="/fitness/*" element={<FitnessApp />} />
+    <Route path="/screen/:screenId/*" element={<ScreenRoute />} />
+    <Route path="/screens/:screenId/*" element={<ScreenRoute />} />
+    <Route path="/screen" element={<ScreenRoute />} />
+    <Route path="/screens" element={<ScreenRoute />} />
   </>;
 }

@@ -70,8 +70,6 @@ const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
 const loadStationApp = () => import('./Apps/StationApp.jsx');
 const StationApp = React.lazy(loadStationApp);
-const loadAdminApp = () => import('./Apps/AdminApp.jsx');
-const AdminApp = React.lazy(loadAdminApp);
 const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
 const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import('./composition/share.jsx');
@@ -80,8 +78,6 @@ const loadScreenShare = () => import("../../__app_modules/household/homeline/bro
 const ScreenShare = React.lazy(loadScreenShare);
 const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
 const LiveStreamApp = React.lazy(loadLiveStreamApp);
-const loadPianoApp = () => import('../../__app_modules/learning/piano/browser/kiosk.mjs');
-const PianoApp = React.lazy(loadPianoApp);
 // The phone's camera as a household barcode reader (POST /api/v1/scan/phone).
 const loadScanPage = () => import('./modules/Scan/PhoneScanPage.jsx');
 const PhoneScanPage = React.lazy(loadScanPage);
@@ -102,12 +98,12 @@ const ScreenRenderer = React.lazy(() => loadScreenRenderer().then(module => ({ d
 // answered and <Routes> first renders: the two then load side by side.
 // React.lazy's later import() of the same module reuses this download.
 const ROUTE_CHUNKS = [
-  [/^\/health(\/|$)/, loadHealthApp], [/^\/piano(\/|$)/, loadPianoApp],
-  [/^\/screens?\//, loadScreenRenderer], [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
+  [/^\/health(\/|$)/, loadHealthApp],
+  [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp],
-  [/^\/$/, loadStationApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
+  [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
@@ -259,11 +255,9 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       <FeaturePages>
       <Routes>
         <Route element={<BrowserAppViewport />}>
-          <Route path="/" element={<StationEntry />} />
-          <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
           {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
-          {registeredRoutes({})}
+          {registeredRoutes({ StationEntry })}
           <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
@@ -283,22 +277,9 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finance" element={<Navigate to="/finances" replace />} />
         </Route>
-        {registeredStationRoutes({})}
+        {registeredStationRoutes({ SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute })}
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
-        {/* /school — first-class URL for the School app; AppDirectRoute serves it.
-            The splat carries School's own deep-link segments (subject/…,
-            library, material/…), which SchoolApp parses itself. */}
-        <Route path="/school" element={<SchoolDeepLinkRedirect />} />
-        {/* The teacher console is its OWN surface, not the school app — these
-            static routes outrank the /school/* splat (v6 ranking), so the
-            kids' shell never parses a /school/teacher URL. */}
-        <Route path="/school/teacher" element={<TeacherConsoleRoute />} />
-        <Route path="/school/teacher/*" element={<TeacherConsoleRoute />} />
-        {/* Retired rollout alias — redirect, don't 404 (see routeRedirects.jsx). */}
-        <Route path="/school/teacher-next" element={<TeacherNextRedirect />} />
-        <Route path="/school/teacher-next/*" element={<TeacherNextRedirect />} />
-        <Route path="/school/*" element={<SchoolDeepLinkRedirect />} />
         <Route path="/app/:appId/*" element={<AppDirectRoute />} />
         <Route path="/app/:appId" element={<AppDirectRoute />} />
         <Route path="/tv/*" element={<TVRedirect />} />
@@ -307,12 +288,10 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         {/* /games is reserved for browse. The page asks for sign-in itself when
             the server will not admit it (EmulatorAccessPolicy). */}
         <Route path="/games/play/:system/:game" element={<PhoneServiceAuth><RouteActivity appId="games"><GamePage /></RouteActivity></PhoneServiceAuth>} />
-        <Route path="/piano/*" element={<PianoApp />} />
         <Route path="/dev/gaming/*" element={developmentRoute(<React.Suspense fallback={null}><GamingApp /></React.Suspense>)} />
         <Route path="/dev/game-presentation-harness" element={developmentRoute(<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>)} />
         <Route path="/dev/ds-gallery" element={developmentRoute(<React.Suspense fallback={null}><DsGallery /></React.Suspense>)} />
         <Route path="/dev/decoder-swatches" element={developmentRoute(<React.Suspense fallback={null}><DecoderSwatches /></React.Suspense>)} />
-        {["/screen/:screenId/*", "/screens/:screenId/*", "/screen", "/screens"].map(p => <Route key={p} path={p} element={<ScreenRoute />} />)}
         {/* Host companion talks to the singleton wsService directly (auto-connects on
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
         {/* A child's page on the tablet (a tap on their photo panel): school today and chess. */}

@@ -43,7 +43,9 @@ function directory(webApps) {
     ...app, icon: browserEntry(icon), entry: browserEntry(entry),
   }));
   return [data({webApps: metadata}), "import { matchRoutes } from 'react-router-dom';", ...imports,
-    'export const launcherRows = [', ...rows, '];',
+    'const destinations = [', ...rows, '];',
+    "export const station = destinations.find(app => app.href === '/');",
+    'export const launcherRows = destinations.filter(app => app !== station);',
     'const routes = webApps.flatMap(app => app.routes.map(({path}) => ({path, app})));',
     'export const matchWebApp = path => matchRoutes(routes, path)?.[0].route.app;', ''].join('\n');
 }
@@ -76,13 +78,13 @@ function launchEntries(launches) {
 
 function widgetEntries(experiences) {
   const imports = [], rows = [];
-  for (const {widget} of experiences) {
+  for (const {widget, order} of experiences) {
     if (!widget || widget.entry.file === fitnessFacade) continue;
     const name = 'Widget' + imports.length;
     const entry = browserEntry(widget.entry);
     imports.push('import { ' + JSON.stringify(entry.exported) + ' as ' + name + ' } from ' +
       JSON.stringify(entry.file) + ';');
-    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + '],');
+    rows.push('  [' + JSON.stringify(widget.key) + ', ' + name + ', null, ' + JSON.stringify(order) + '],');
   }
   return [warning.trim(), ...imports,
     "import { bindWidgets } from './widgetGroups.mjs';",
@@ -97,8 +99,10 @@ export function bindWidgets(group, bindings) {
   groups.set(group, bindings);
 }
 
-export function installWidgets(registry, group) {
-  for (const [key, component, meta] of groups.get(group) ?? []) {
+export function installWidgets(registry, group, legacy = []) {
+  const entries = [...groups.get(group) ?? [], ...legacy];
+  if (legacy.length) entries.sort((a, b) => a[3] - b[3]);
+  for (const [key, component, meta] of entries) {
     if (!registry.has(key)) registry.register(key, component, meta);
   }
 }
@@ -128,14 +132,19 @@ export function emit({experiences, features}, operations) {
                configuration, provides, launch, widget} of experiences) {
     if (kind === 'web') webApps.push({id, label, feature, home, description, order, routes,
       icon, entry});
-    if (kind === 'station') stationTypes[id] = {id, label, feature, home, configuration, provides};
     if (launch || widget) capabilities[id] = {
       feature,
       launch: launch && {key: launch.key, requires: launch.requires, optional: launch.optional, modes: launch.modes},
       widget: widget && {key: widget.key, requires: widget.requires, optional: widget.optional, inputs: widget.inputs},
     };
+    if (kind === 'station') stationTypes[id] = {
+      id, label, feature, home, description, configuration, provides,
+      launch: capabilities[id]?.launch, widget: capabilities[id]?.widget,
+    };
   }
 
+  const stationPreviews = Object.fromEntries(launches.filter(app => app.launch.stationPreview)
+    .map(({launch}) => [launch.key, launch.stationPreview]));
   const launchOrder = Object.fromEntries(launches.flatMap(({launch}) =>
     [launch.key, ...(launch.aliases ?? [])].map(key => [key, launch.order])));
   const files = new Map([
@@ -144,7 +153,7 @@ export function emit({experiences, features}, operations) {
     [browser + '/widgetGroups.mjs', widgetGroups],
     [browser + '/widgets.mjs', widgetEntries(experiences)],
     [browser + '/launches.mjs', launchEntries(launches)],
-    [portable + '/catalog.mjs', data({launchDefinitions, launchOrder, stationTypes, capabilities})],
+    [portable + '/catalog.mjs', data({launchDefinitions, launchOrder, stationTypes, stationPreviews, capabilities})],
     [browser + '/directory.mjs', directory(webApps)],
     [backend + '/features.mjs', data({FEATURES: features})],
   ]);

@@ -47,14 +47,42 @@ function validateRoutes(routes) {
   }
 }
 
+// Keep shell references scoped to their owner and role. In particular a shell
+// component cannot become a static icon import in the launcher bundle.
+const shellFiles = {
+  entry: ['Apps/StationApp.jsx', 'Apps/AdminApp.jsx'],
+  icon: ['webcam', 'keycode', 'family-selector', 'glympse', 'websocket']
+    .map(name => 'assets/app-icons/' + name + '.svg'),
+  'launch.entry': ['Webcam', 'KeyTest', 'Glympse', 'WebSocket']
+    .map(name => 'modules/AppContainer/Apps/' + name + '/' + name + '.jsx'),
+  'widget.entry': ['modules/Time/Time.jsx', 'modules/Weather/Weather.jsx', 'modules/Weather/WeatherForecast.jsx'],
+};
+
+export function shellTarget(path, file, role) {
+  if (path === '__app_modules/learning/piano/manifest.mjs' && role === 'widget.entry'
+      && file === '@shell/screens/widgets/OwnedPiano.jsx')
+    return 'frontend/src/composition/screens/widgets/OwnedPiano.jsx';
+  if (path !== 'frontend/src/composition/manifest.mjs') return;
+  if (role === 'launch.entry' && file === '@shell/household-identity')
+    return '__capabilities/household-identity/browser/public.mjs';
+  if (shellFiles[role]?.some(name => file === '@shell/' + name))
+    return file.replace('@shell/', 'frontend/src/');
+  if ((role === 'entry' && file === './screens/index.js') ||
+      (role === 'widget.entry' && /^\.\/screens\/widgets\/(ArtMode|MenuWidget|ScreenIdentity)\.jsx$/.test(file)))
+    return posix.join(posix.dirname(path), file);
+}
+
 function resolveEntries(app, path, field, allowed) {
   function check(parent, key, name = key) {
     const entry = parent?.[key];
     if (!entry) return;
     const {file, exported} = entry;
     const local = file.startsWith('./');
-    const target = local ? posix.join(posix.dirname(path), file) : file;
-    if ((!local && file !== '@tabler/icons-react') || file.includes('\\') || file.split('/').includes('..') ||
+    const adapter = shellTarget(path, file, name);
+    if (path === 'frontend/src/composition/manifest.mjs' && local && !adapter)
+      throw new Error(field + '.' + name + ' unapproved shell adapter ' + file);
+    const target = adapter ?? (local ? posix.join(posix.dirname(path), file) : file);
+    if ((!adapter && !local && file !== '@tabler/icons-react') || file.includes('\\') || file.split('/').includes('..') ||
         !allowed.get(target)?.includes(exported))
       throw new Error(field + '.' + name + ' unapproved entry ' + file + ' export ' + exported);
     parent[key] = {file: target, exported};

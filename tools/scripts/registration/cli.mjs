@@ -6,7 +6,7 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PUBLIC_OWNER_ENTRIES } from '../owner-entry-policy.mjs';
 import { discover } from './read.mjs';
-import { resolve } from './resolve.mjs';
+import { resolve, shellTarget } from './resolve.mjs';
 import { emit, fitnessFacade } from './emit.mjs';
 import { publish } from './write.mjs';
 
@@ -33,7 +33,10 @@ function entryExports(root, records) {
   const allowed = new Map();
   for (const {path, manifest} of records) {
     for (const app of manifest.experiences) {
-      for (const entry of [app.entry, app.icon, app.launch?.entry, app.launch?.participant, app.widget?.entry]) {
+      for (const [role, entry] of Object.entries({
+        entry: app.entry, icon: app.icon, 'launch.entry': app.launch?.entry,
+        'launch.participant': app.launch?.participant, 'widget.entry': app.widget?.entry,
+      })) {
         if (!entry) continue;
         if (entry.file === icons) {
           if (entry !== app.icon || !/^Icon\w+$/.test(entry.exported)) throw new Error(path + ' invalid icon reference');
@@ -44,18 +47,19 @@ function entryExports(root, records) {
           }
           continue;
         }
-        const target = posix.join(posix.dirname(path), entry.file);
+        const adapter = shellTarget(path, entry.file, role);
+        const target = adapter ?? posix.join(posix.dirname(path), entry.file);
         if (target === fitnessFacade) {
           const localLaunch = entry === app.launch?.entry && !app.launch.appContainer &&
             app.launch.modes.length === 1 && app.launch.modes[0] === 'fitness';
           if (manifest.owner !== 'fitness' || !app.id.startsWith('fitness:') ||
               (!localLaunch && entry !== app.widget?.entry))
             throw new Error(path + ' unapproved entry for Fitness facade');
-        } else if (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target)) continue;
+        } else if (!adapter && (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target))) continue;
         if (allowed.has(target)) continue;
         const file = join(root, target);
         if (realpathSync(file) !== file) throw new Error(path + ' unexpected entry symlink ' + target);
-        allowed.set(target, exportedNames(file));
+        allowed.set(target, adapter && file.endsWith('.svg') ? ['default'] : exportedNames(file));
       }
     }
   }

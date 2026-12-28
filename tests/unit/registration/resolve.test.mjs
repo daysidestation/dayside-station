@@ -96,3 +96,16 @@ it('scopes legacy aliases to Fitness alongside a public launch with the same nam
     launch:{...launch, key:'fitness:other'}});
   expect(() => run(manifest)).toThrow(/aliases.*conflicts/);
 });
+
+it('restricts shell components to their owner and presentation even when the export exists', () => {
+  const entry = {file:'@shell/Apps/AdminApp.jsx', exported:'default'};
+  const exports = new Map([['frontend/src/Apps/AdminApp.jsx', ['default']]]);
+  const app = {id:'admin', label:'Admin', feature:null, entry};
+  const manifest = {owner:'shell', features:[], experiences:[app]};
+  const shell = 'frontend/src/composition/manifest.mjs';
+  const check = path => resolve([{path, manifest}], {reserved:[], exports});
+  expect(check(shell).experiences[0].entry.file).toBe('frontend/src/Apps/AdminApp.jsx');
+  expect(() => check('demo/manifest.mjs')).toThrow(/unapproved entry/);
+  app.icon = entry;
+  expect(() => check(shell)).toThrow(/icon.*unapproved entry/);
+});
