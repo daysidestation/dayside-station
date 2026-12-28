@@ -57,6 +57,8 @@ struct ActiveScreens: View {
 struct RemoteControls: View {
     @ObservedObject var house: HouseholdScreens
     let playing: Playing
+    /// There is room for the volume beside the buttons.
+    var wide = false
     @State private var position: Double?
     @State private var volume: Double?
 
@@ -66,9 +68,9 @@ struct RemoteControls: View {
         let session = playing.session, screen = playing.screen
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(session.title).font(.body.weight(.medium)).lineLimit(1).help(session.title)
+                Text(session.title).font(wide ? .title3.weight(.semibold) : .body.weight(.medium)).lineLimit(1).help(session.title)
                 if let detail = session.detail, detail != session.title {
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(wide ? .callout : .caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             HStack(spacing: 2) {
@@ -78,6 +80,7 @@ struct RemoteControls: View {
                        session.isPlaying ? "Pause" : "Play", large: true)
                 button(.skip(15), "goforward.15", "Forward 15 seconds")
                 button(.next, "forward.end.fill", "Next")
+                if wide { volumeSlider.frame(width: 150).padding(.leading, 14) }
                 Spacer(minLength: 6)
                 if length > 0 {
                     Text("\(Self.clock(position ?? session.position ?? 0)) of \(Self.clock(length))")
@@ -90,19 +93,24 @@ struct RemoteControls: View {
                 }
                 .controlSize(.small).accessibilityLabel("Position")
             }
-            if screen.takesVolume, let level = session.config?.volume {
-                HStack(spacing: 6) {
-                    Image(systemName: "speaker.wave.2").foregroundStyle(.secondary).accessibilityHidden(true)
-                    Slider(value: Binding(get: { volume ?? level }, set: { volume = $0 }), in: 0...100) { editing in
-                        if !editing, let to = volume { finish(house.setVolume(Int(to.rounded()), on: screen)) { volume = nil } }
-                    }
-                    .controlSize(.small).accessibilityLabel("Volume")
-                }
-            }
+            if !wide { volumeSlider }
             if let problem = house.problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
         }
         // A slider half moved on one screen says nothing about another.
         .id(playing.id)
+    }
+
+    @ViewBuilder private var volumeSlider: some View {
+        let screen = playing.screen
+        if screen.takesVolume, let level = playing.session.config?.volume {
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.wave.2").foregroundStyle(.secondary).accessibilityHidden(true)
+                Slider(value: Binding(get: { volume ?? level }, set: { volume = $0 }), in: 0...100) { editing in
+                    if !editing, let to = volume { finish(house.setVolume(Int(to.rounded()), on: screen)) { volume = nil } }
+                }
+                .controlSize(.small).accessibilityLabel("Volume")
+            }
+        }
     }
 
     /// Holds the slider where it was let go until the screen has answered.
@@ -116,7 +124,7 @@ struct RemoteControls: View {
                 Image(systemName: symbol).font(large ? .title2 : .body)
                     .frame(width: large ? 38 : 30, height: 30).contentShape(Rectangle())
             }
-            .buttonStyle(.borderless).help(label).accessibilityLabel(label)
+            .buttonStyle(.plain).foregroundStyle(large ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).help(label).accessibilityLabel(label)
         }
     }
 
@@ -139,8 +147,8 @@ struct MediaPage: View {
                 ForEach(HomeSection.items.filter { $0.id != "media" }) { $0.view() }
                 ForEach(house.playing) { playing in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(playing.screen.title).font(.headline)
-                        RemoteControls(house: house, playing: playing)
+                        Text(playing.screen.title).font(.callout).foregroundStyle(.secondary)
+                        RemoteControls(house: house, playing: playing, wide: true)
                     }
                     Divider()
                 }
@@ -149,7 +157,7 @@ struct MediaPage: View {
                 }
             }
         }
-        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
