@@ -54,7 +54,7 @@ more than that today, so there is no other way to prepare one.
 | Android screen | `/pair` page | `adb` row | Not for shared screens |
 | Android phone | Credential entered on the phone | `phone.builtInCredential` puts its token in the APK. Older than rule 1, which it does not meet | Yes, by `owner:` |
 | Linux terminal | `/pair` page | `ssh` row | Not for shared screens |
-| Mac app | [Pair This Mac](../../../__platforms/macos/README.md#pair-the-mac-as-a-household-screen) | `mac` row, or `--pair` when building | Not yet: its person signs in once in the app |
+| Mac app | [Pair This Mac](../../../__platforms/macos/README.md#pair-the-mac-as-a-household-screen) | `mac` row, or `--pair` when building | Yes, by `owner:`, once it is paired |
 | Any browser | [`/pair` page](../iam/shared-screens.md#pair-a-screen-with-a-code) | No | No |
 | Chromium extension | No pairing of its own. It uses the browser's sign-in | No | No |
 | ESP32 boards | None | [Private values stored over USB](../../../__platforms/esp32/README.md#build-and-install), never in the image | No |

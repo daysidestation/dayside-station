@@ -114,7 +114,7 @@ struct CompanionView: View {
                     Button("Change Server") { model.changeServer(); focusSetup() }
                         .disabled(model.busy)
                     Spacer()
-                    Button("Retry Saved Sign-In") { Task { await model.restore() } }
+                    Button("Try Again") { Task { await model.restore() } }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.busy)

@@ -105,6 +105,17 @@ public final class SessionClient {
         return try await provision(server: server, token: response.token, expectedUsername: nil)
     }
 
+    /// Signs in the person the station says this device belongs to. Nil when it belongs to nobody, and somebody has to
+    /// sign in.
+    package func ownerSession(server: URL, screen: String, credential: String) async throws -> Session? {
+        struct Answer: Decodable { let token: String }
+        do {
+            let answer: Answer = try await request(server, "/api/v1/auth/device-session", method: "POST", token: credential,
+                body: Data(#"{"token":true}"#.utf8), contentType: "application/json", device: "fleet:" + screen)
+            return try await provision(server: server, token: answer.token, expectedUsername: nil)
+        } catch let error as APIError where error.status == 401 { return nil }
+    }
+
     public func provision(server: URL, token: String, expectedUsername: String?) async throws -> Session {
         let account = try await verify(server: server, token: token)
         if let expectedUsername, account.username != expectedUsername {
@@ -186,7 +197,7 @@ public final class SessionClient {
 
     public func request<T: Decodable>(_ server: URL, _ path: String, method: String = "GET",
                                token: String? = nil, body: Data? = nil, contentType: String? = nil,
-                               inputID: String? = nil, timeout: TimeInterval? = nil) async throws -> T {
+                               inputID: String? = nil, timeout: TimeInterval? = nil, device: String? = nil) async throws -> T {
         guard let url = ServerOrigin.link(path, at: server) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -196,6 +207,7 @@ public final class SessionClient {
         request.setValue("DaysideDesktop/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         request.setValue(inputID, forHTTPHeaderField: "X-Dayside-Input-Id")
+        request.setValue(device, forHTTPHeaderField: "X-Dayside-Device")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let requestID = UUID().uuidString
         request.setValue(requestID, forHTTPHeaderField: "X-Trace-Id")

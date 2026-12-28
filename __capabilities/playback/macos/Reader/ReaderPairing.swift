@@ -1,10 +1,12 @@
 import CryptoKit
+import DesktopApp
 import DesktopCore
 import DesktopShell
 import Foundation
 
 /// The key this Mac signs in with as a household screen. The real one is made in the Secure Enclave and cannot
-/// leave it: what is saved is of no use on another Mac.
+/// leave it: what is saved is of no use on another Mac. Another program on this Mac could sign with it, so it is kept
+/// in the Keychain, where only this app reads it.
 protocol ReaderKey {
     var saved: Data { get }
     /// SPKI, DER.
@@ -41,6 +43,17 @@ struct EnclaveKey: ReaderKey {
         var make: () throws -> ReaderKey = { try EnclaveKey() }
         var restore: (Data) throws -> ReaderKey = { try EnclaveKey(saved: $0) }
     }
+    /// Where the pairing is kept.
+    struct Vault {
+        var read: (_ name: String) throws -> Data?
+        var write: (_ name: String, Data) throws -> Void
+        var delete: (_ name: String) throws -> Void
+
+        static func keychain(_ service: String) -> Vault {
+            Vault(read: { try OwnSecret(service: service, name: $0).read() }, write: { try OwnSecret(service: service, name: $0).write($1) },
+                  delete: { try OwnSecret(service: service, name: $0).delete() })
+        }
+    }
     private struct Saved: Codable {
         let server: URL
         let key: Data
@@ -60,18 +73,22 @@ struct EnclaveKey: ReaderKey {
     private let defaults: UserDefaults
     private let place: String
     private let keys: Keys
+    private let vault: Vault
     private let pause: (TimeInterval) async throws -> Void
     private var server: URL?
     private var asking: Task<Void, Never>?
 
-    init(client: SessionClient, defaults: UserDefaults, profile: String, keys: Keys = Keys(),
+    init(client: SessionClient, defaults: UserDefaults, profile: String, vault: Vault, keys: Keys = Keys(),
          pause: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.client = client
         self.defaults = defaults
         self.keys = keys
         self.pause = pause
-        place = "reader.station." + profile
+        self.vault = vault
+        place = Self.place(profile)
     }
+
+    static func place(_ profile: String) -> String { "reader.station." + profile }
 
     /// The screen this Mac is now. Nil while it is an ordinary browser screen.
     var screen: String? {
@@ -87,13 +104,26 @@ struct EnclaveKey: ReaderKey {
     }
 
     private var saved: Saved? {
-        get {
-            guard let data = defaults.data(forKey: place), let saved = try? JSONDecoder().decode(Saved.self, from: data),
-                  saved.server == server else { return nil }
-            return saved
-        }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: place) }
+        guard let saved = kept(place), saved.server == server else { return nil }
+        return saved
     }
+
+    private func kept(_ name: String) -> Saved? {
+        do {
+            if let data = try vault.read(name) { return try? JSONDecoder().decode(Saved.self, from: data) }
+            // An older version kept it among the settings, which any program can read. It moves once, and works on.
+            guard let old = defaults.data(forKey: name) else { return nil }
+            try vault.write(name, old)
+            defaults.removeObject(forKey: name)
+            Diagnostics.app.notice("reader.pairing_moved", [:])
+            return try? JSONDecoder().decode(Saved.self, from: old)
+        } catch {
+            Diagnostics.app.error("reader.pairing_unreadable", ["reason": Diagnostics.failure(error)])
+            return nil
+        }
+    }
+
+    private func keep(_ saved: Saved, as name: String) throws { try vault.write(name, try JSONEncoder().encode(saved)) }
 
     // MARK: Pairing
 
@@ -142,7 +172,7 @@ struct EnclaveKey: ReaderKey {
             problem = nil
             if let paired = answer.paired {
                 offer.paired = paired
-                saved = offer
+                try keep(offer, as: place)
                 state = .paired(paired.id)
                 Diagnostics.app.notice("reader.paired", [:])
                 changed()
@@ -150,7 +180,7 @@ struct EnclaveKey: ReaderKey {
             }
             guard let code = answer.code else { throw URLError(.badServerResponse) }
             // The old pairing stays in place until there is a code to show for the new one.
-            saved = offer
+            try keep(offer, as: place)
             state = .asking(code: code)
             return true
         } catch {
@@ -182,7 +212,7 @@ struct EnclaveKey: ReaderKey {
         guard let server = profile.serverURL else {
             throw InstallerError(errorDescription: "Set serverURL in the app profile and build again.")
         }
-        let pairing = ReaderPairing(client: SessionClient(), defaults: .standard, profile: profile.id)
+        let pairing = ReaderPairing(client: SessionClient(), defaults: .standard, profile: profile.id, vault: .keychain(bundleID))
         pairing.use(server)
         let answer = try await pairing.install(arguments)
         return String(decoding: try JSONEncoder().encode(answer), as: UTF8.self)
@@ -206,7 +236,7 @@ struct EnclaveKey: ReaderKey {
             let offer: Saved
             if let waiting = offered, waiting.server == server { offer = waiting } else {
                 offer = Saved(server: server, key: try keys.make().saved, paired: nil)
-                offered = offer
+                try keep(offer, as: place + ".offered")
             }
             return Installed(publicKey: try keys.restore(offer.key).publicKey.base64EncodedString())
         case ("accept", 4):
@@ -216,8 +246,8 @@ struct EnclaveKey: ReaderKey {
             }
             offer.paired = paired
             _ = try await credential(offer, paired, server)
-            saved = offer
-            offered = nil
+            try keep(offer, as: place)
+            try? vault.delete(place + ".offered")
             state = .paired(paired.id)
             changed()
             return Installed(paired: true)
@@ -233,10 +263,7 @@ struct EnclaveKey: ReaderKey {
             && Int(credentialId.dropFirst(name.count + 1)) != nil
     }
 
-    private var offered: Saved? {
-        get { defaults.data(forKey: place + ".offered").flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } }
-        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: place + ".offered") }
-    }
+    private var offered: Saved? { kept(place + ".offered") }
 
     // MARK: Signing in
 
