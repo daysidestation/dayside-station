@@ -27,12 +27,13 @@ test('signed-out discovery respects disabled apps and avoids private reads', asy
   const privateRequests = []
   page.on('request', request => {
     const path = new URL(request.url()).pathname
-    if (/^\/api\/v1\/(admin\/(household|integrations|setup)|screens)$/.test(path)) privateRequests.push(path)
+    if (/^\/api\/v1\/(admin\/(household|integrations|setup)|screens|fleet\/server)$/.test(path)) privateRequests.push(path)
   })
   await installStationFixtures(context, { browserAccess: { signedIn: false }, featuresOff: [{ pages: ['/feed'] }] })
   await page.goto('/')
   await expect(page.getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/admin')
   await expect(page.locator('a[href="/feed"]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Server' })).toHaveCount(0)
   expect(privateRequests).toEqual([])
 })
 
@@ -139,4 +140,21 @@ test('keeps the switcher in the light Station theme', async ({ page, context }) 
   const surface = node => getComputedStyle(node).getPropertyValue('--ds-surface').trim();
   const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
   expect(await dialog.evaluate(surface)).toBe(await page.locator('#station-theme').evaluate(surface));
+});
+
+test('shows a private snapshot and refreshes only on request', async ({ page, context }) => {
+  await installStationFixtures(context);
+  const reads = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/fleet/')) reads.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/');
+  await expect(page.getByText('18 d 4 h')).toBeVisible();
+  await expect(page.getByText('192.0.2.10')).toBeHidden();
+  await page.getByText('Technical details').press('Enter');
+  await expect(page.getByText('192.0.2.10')).toBeVisible();
+  await expect(page.getByText('315 MiB')).toBeVisible();
+  expect(reads).toEqual(['/api/v1/fleet/server']);
+  await page.getByRole('button', { name: 'Refresh server' }).click();
+  await expect.poll(() => reads).toEqual(['/api/v1/fleet/server', '/api/v1/fleet/server']);
 });

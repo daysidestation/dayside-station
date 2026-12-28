@@ -10,6 +10,7 @@ import { DismissStackProvider } from '../lib/ui/dismiss/DismissStackProvider.jsx
 import { StationLauncherProvider, useAppLauncher } from '../lib/ui/chrome/useAppLauncher.js';
 import { PublicAuthContext } from '../modules/Auth/PublicAuthContext.jsx';
 import { isUnder } from '../modules/Features/FeatureOff.jsx';
+import { ServerStats } from './station/ServerStats.jsx';
 import { HouseholdSummary } from './station/HouseholdSummary.jsx';
 import { screenLinks } from './station/screenLinks.js';
 import './station/station.scss';
@@ -62,6 +63,7 @@ function Directory() {
           : 'No screen apps are enabled.'}</p>}
       </section>
       <HouseholdSummary adminScope={adminScope} featuresOff={featuresOff} />
+      <ServerStats adminScope={adminScope} featuresOff={featuresOff} />
     </div>
   </AppChrome>;
 }

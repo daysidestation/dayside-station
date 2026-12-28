@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
 import { createDeviceRegistry, heldOn, nowOn } from './deviceRegistry.mjs';
@@ -136,4 +137,17 @@ describe('device registry sources', () => {
       expect(row.lastSeenAt).not.toBeNull();
     });
   });
+});
+
+it('preserves the server drill-down and supplies keyed process readings', async () => {
+  const fleet = createDeviceRegistry({ eventBus: bus, dataService: household({}) });
+  const uptime = vi.spyOn(os, 'uptime').mockReturnValueOnce(10800);
+  const { info, member } = await fleet.detail('server').finally(() => uptime.mockRestore());
+  expect(info.slice(0, 4).map(row => row.label)).toEqual(['Machine up', 'Load', 'Memory', 'System']);
+  const values = Object.fromEntries(info.map(({key,value}) => [key,value]));
+  expect(member.detail).toBe('Machine up 3 h');
+  expect(values.machineUp).toBe('3 h');
+  expect(values.node).toBe(process.version);
+  expect(values.rss).toMatch(/MiB|GiB/);
+  expect(values.appUp).toBeTruthy();
 });

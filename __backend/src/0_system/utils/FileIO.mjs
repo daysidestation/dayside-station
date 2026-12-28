@@ -729,6 +729,10 @@ export function getFileDescriptorStats(fd) {
   return fs.fstatSync(fd, { bigint: true });
 }
 
+export function getFilesystemStats(directory) {
+  return fs.promises.statfs(directory);
+}
+
 /** Measure writable capacity on the filesystem that contains this directory. */
 export function getAvailableBytes(directory) {
   const { bsize, bavail } = fs.statfsSync(directory, { bigint: true });

@@ -21,7 +21,7 @@
  *                 a fault: `keepalive: false` says so.
  *       'offline' a source that keeps alive and has gone past its window
  *       'unknown' nothing heard since the server started
- *   - `info(now)` answers `[{ label, value }]` for its drill-down (may be async).
+ *   - `info(now, reading)` answers `[{ label, value }]` for its drill-down (may be async).
  *   - `logs` is a LogsQL filter selecting its own events in the log store, or a function of `{ searching }`
  *     answering one (the app shows its warnings and errors until a search asks for everything).
  * A source whose read throws or takes too long is reported 'unknown' with why: one broken source never hides the
@@ -122,7 +122,7 @@ export class DeviceRegistryService {
     const [heard] = await this.#read([source], now);
     let info = [];
     try {
-      info = (await this.#withTimeout(Promise.resolve(source.info ? source.info(now) : []))) || [];
+      info = (await this.#withTimeout(Promise.resolve(source.info ? source.info(now, heard.reading) : []))) || [];
     } catch (err) {
       info = [{ label: 'Details', value: `Could not read: ${err.message}` }];
     }

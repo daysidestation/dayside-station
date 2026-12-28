@@ -26,3 +26,15 @@ it('labels development checkout and rejects malformed or oversized build declara
   await writeFile(file, 'x'.repeat(8193));
   expect(dev.diagnosticIdentity?.()).toEqual({ source: 'unavailable', verification: 'unavailable', commit: null, metadataSha256: null });
 });
+
+it('reads only a bounded baked declaration for the server snapshot', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'build-snapshot-'));
+  roots.push(root);
+  const file = path.join(root, 'build.txt');
+  const source = new BuildMetadataSource({ bakedFile: file, checkoutDirectory: process.cwd() });
+  expect(source.summary({ bakedOnly: true }).commit).toBeNull();
+  await writeFile(file, 'Commit: abc1234567\n');
+  expect(source.summary({ bakedOnly: true }).commit).toEqual('abc1234567');
+  await writeFile(file, 'Commit: https://example.com/commit/abcdef1234\n' + 'x'.repeat(8192));
+  expect(source.summary({ bakedOnly: true }).commit).toBeNull();
+});
