@@ -24,20 +24,23 @@ export function useExplorerIdentity() {
     ? session : null;
 }
 
-export function useExplorerCatalog() {
+export function useExplorerCatalog(navigation = null) {
   const identity = useExplorerIdentity();
-  const key = identity ? JSON.stringify([scopedSessionKey(identity), identity.policyRevision]) : null;
-  const [read, setRead] = useState({ key, generation: 0, result: null });
-  // Reset during rendering so a returning identity cannot render a cached
-  // authorization before the effect that starts its new catalog request.
-  if (read.key !== key) setRead({ key, generation: read.generation + 1, result: null });
+  const viewer = identity ? scopedSessionKey(identity) : null;
+  const revision = identity?.policyRevision;
+  const [read, setRead] = useState({ viewer, revision, navigation, generation: 0, result: null });
+  // The filtered catalog has no revision of its own. A new link and Back both
+  // need a fresh read, except that a refusal stays closed until explicit Retry.
+  const refused = read.result?.status === 401 || read.result?.status === 403;
+  const changed = read.viewer !== viewer || (!refused && (read.revision !== revision || read.navigation !== navigation));
+  if (changed) setRead({ viewer, revision, navigation, generation: read.generation + 1, result: null });
   const generation = read.generation;
   useEffect(() => {
-    if (!key) return;
+    if (!viewer) return;
     const controller = new AbortController();
     const settle = result => {
       if (controller.signal.aborted) return;
-      setRead(current => current.key === key && current.generation === generation
+      setRead(current => current.viewer === viewer && current.generation === generation
         ? { ...current, result } : current);
     };
     explorerControl('catalog', { signal: controller.signal }).then(({ data, status, requestId }) => {
@@ -46,9 +49,9 @@ export function useExplorerCatalog() {
       settle({ catalog, status, requestId });
     }).catch(() => settle({ status: 503 }));
     return () => controller.abort();
-  }, [key, generation]);
-  const current = key && read.key === key ? read.result : null;
-  return { identity, generation, catalog: current?.catalog, status: key ? current?.status : 403,
-    requestId: current?.requestId, loading: !!key && !current,
-    retry: () => setRead(previous => ({ key, generation: previous.generation + 1, result: null })) };
+  }, [viewer, generation]);
+  const current = viewer && !changed ? read.result : null;
+  return { identity, viewer, generation, catalog: current?.catalog, status: viewer ? current?.status : 403,
+    requestId: current?.requestId, loading: !!viewer && !current,
+    retry: () => setRead(previous => ({ viewer, revision, navigation, generation: previous.generation + 1, result: null })) };
 }

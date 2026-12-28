@@ -3,7 +3,7 @@ import { Alert, Badge, Box, Button, Checkbox, Code, Grid, Group, Paper, ScrollAr
 import { StateMessage } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useInRouterContext, useLocation } from 'react-router-dom';
-import { copyCurl, sendExample } from './request.mjs';
+import { copyCurl, sendExample, supportsParameter } from './request.mjs';
 import { operationsOf } from './operations.mjs';
 import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
 import { exampleValue, requestExample, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
@@ -64,14 +64,14 @@ function ResultDecision({ result }) {
   </Stack>;
 }
 
-function Simulation({ allowed, result, busy, onSimulate, role, setRole, metadata }) {
+function Simulation({ allowed, result, busy, onSimulate, role, setRole, metadata, blocked }) {
   const isLookup = action => metadata.additionalActionConditions?.[action] === 'tag_lookup';
   const tap = metadata.additionalActions?.some(isLookup);
   return <Paper {...panel}><Stack gap="sm">
     <Title order={3}>Simulation</Title>
     <Text size="sm" c="dimmed">Explain access using the current browser session or a hypothetical role. No operation is executed.</Text>
     {allowed ? <><TextInput label="Simulated role ID (optional)" value={role} onChange={event => setRole(event.currentTarget.value)} />
-      <Group><Button variant="light" loading={busy} onClick={onSimulate}>Simulate access</Button></Group></>
+      <Group><Button variant="light" loading={busy} disabled={blocked} onClick={onSimulate}>Simulate access</Button></Group></>
       : <Text size="sm">Simulation permission unavailable.</Text>}
     {result?.error && <Alert role="alert" color="red">{result.error}</Alert>}
     {result?.data && <>
@@ -141,7 +141,7 @@ function initialFields(row) {
   };
 }
 
-function Workspace({ catalog, identity, wanted }) {
+function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const document = catalog.openApi;
   const { rows, byId } = useMemo(() => operationsOf(document), [document]);
   const validate = useMemo(() => schemaValidator(document), [document]);
@@ -152,7 +152,6 @@ function Workspace({ catalog, identity, wanted }) {
   const missing = wanted !== null && !selected;
   const [mode, setMode] = useState('session');
   const [token, setToken] = useState('');
-  const [assumption, setAssumption] = useState(null);
   const [role, setRole] = useState('');
   const [simulation, setSimulation] = useState(null);
   const [result, setResult] = useState(null);
@@ -193,10 +192,16 @@ function Workspace({ catalog, identity, wanted }) {
   const permitted = id => catalog.permissions.some(permission => permission.id === id);
   const errors = [];
   const params = {};
+  let unsupportedInput = false;
   for (const parameter of operation?.parameters ?? []) {
     const raw = fields[parameter.name];
     if (raw === undefined || raw === '') {
       if (parameter.required) errors.push(`${parameter.name} is required.`);
+      continue;
+    }
+    if (!supportsParameter(parameter)) {
+      unsupportedInput = true;
+      errors.push(`${parameter.name} cannot be supplied in Explorer.`);
       continue;
     }
     try {
@@ -219,7 +224,10 @@ function Workspace({ catalog, identity, wanted }) {
   const selector = metadata?.selector;
   if (selector && (selector.in === 'body' ? body?.[selector.name] : params[selector.name]) !== selector.value) errors.push('The selected operation variant requires its documented selector.');
   const signature = JSON.stringify([selected?.key, fields, bodyText, mode, token, assumption?.handle, identity.householdId, identity.accountId, identity.sessionId]);
-  const credentialsReady = !assumptionBusy && (mode === 'session' || (mode === 'token' && !!token.trim()) || (mode === 'assumption' && assumption?.expiresAt > Date.now()));
+  // A handle issued for the previous selection is kept only for explicit exit.
+  const credentialsReady = !assumptionBusy && (assumption
+    ? mode === 'assumption' && assumption.expiresAt > Date.now()
+    : mode === 'session' || (mode === 'token' && !!token.trim()));
   const valid = !!operation && !errors.length;
 
   function choose(row) {
@@ -228,14 +236,11 @@ function Workspace({ catalog, identity, wanted }) {
     setExampleSummary('');
     setAssumptionRequestId(null);
     setAssumptionError('');
-    if (row.documentationOnly) {
-      assumptionPending.current?.abort();
-      assumptionPending.current = null;
-      setAssumptionBusy(false);
-      setToken('');
-      setMode('session');
-      setAssumption(null);
-    }
+    assumptionPending.current?.abort();
+    assumptionPending.current = null;
+    setAssumptionBusy(false);
+    if (assumption || row.documentationOnly) setMode('session');
+    if (row.documentationOnly) setToken('');
     const defaults = initialFields(row);
     setFields(defaults.fields);
     setBodyText(defaults.body);
@@ -244,6 +249,7 @@ function Workspace({ catalog, identity, wanted }) {
     invalidate();
     const values = {};
     for (const parameter of operation.parameters) {
+      if (!supportsParameter(parameter)) continue;
       const value = exampleValue(document, parameter);
       if (value !== undefined) values[parameter.name] = typeof value === 'string' ? value : pretty(value);
     }
@@ -254,7 +260,7 @@ function Workspace({ catalog, identity, wanted }) {
     setBodyText(example.value === undefined ? '' : pretty(example.value));
   }
   async function run(kind) {
-    if (!operation || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (mutation && confirmed !== signature)))) return;
+    if (!operation || unsupportedInput || busy || pending.current || assumptionPending.current || (kind === 'send' && (assumptionControl || !valid || !credentialsReady || (mutation && confirmed !== signature)))) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(kind);
@@ -286,7 +292,7 @@ function Workspace({ catalog, identity, wanted }) {
     setAssumptionRequestId(null);
     setAssumptionBusy(true);
     const exitingHandle = assumption?.handle;
-    if (!input) setAssumption(null);
+    if (!input) setMode('session');
     const controller = new AbortController();
     assumptionPending.current = controller;
     try {
@@ -370,9 +376,9 @@ function Workspace({ catalog, identity, wanted }) {
           </>}
         </Stack></Paper>
         <ResponsePanel result={result} />
-        {operation && <Simulation metadata={metadata} allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
+        {operation && <Simulation metadata={metadata} blocked={unsupportedInput} allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
           setRole={value => { invalidate(); setRole(value); }} result={simulation} onSimulate={() => run('simulate')} />}
-        {!missing && !selected?.documentationOnly && <Assumption identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
+        {(assumption || (!missing && !selected?.documentationOnly)) && <Assumption key={selected?.key} identity={identity} allowed={permitted('explorer.assume')} active={assumption} busy={assumptionBusy}
           error={assumptionError} requestId={assumptionRequestId} onIssue={changeAssumption} onExit={() => changeAssumption()} />}
       </Stack></Grid.Col>
     </Grid>
@@ -380,16 +386,23 @@ function Workspace({ catalog, identity, wanted }) {
 }
 
 function RoutedExplorer() {
-  return <Explorer search={useLocation().search} />;
+  const { search, key } = useLocation();
+  return <Explorer search={search} locationKey={key} />;
 }
 
 export default function ApiExplorer() {
   return useInRouterContext() ? <RoutedExplorer /> : <Explorer search={window.location.search} />;
 }
 
-function Explorer({ search }) {
+function Explorer({ search, locationKey }) {
   const wanted = new URLSearchParams(search).get('operation');
-  const { catalog, identity, generation, status, requestId, loading, retry } = useExplorerCatalog();
+  const read = useExplorerCatalog(JSON.stringify([locationKey, wanted]));
+  return <ExplorerSession key={read.viewer} read={read} wanted={wanted} />;
+}
+
+function ExplorerSession({ read, wanted }) {
+  const { catalog, identity, generation, status, requestId, loading, retry } = read;
+  const [assumption, setAssumption] = useState(null);
   const auth = useContext(PublicAuthContext)?.data;
   const accessOff = Boolean(auth) && auth.sessionMode !== 'scoped';
   return <Box style={{ minWidth: 0 }}><Stack gap="md">
@@ -398,7 +411,8 @@ function Explorer({ search }) {
       detail="The catalog is installed with scoped sign-in, which this station does not use. Every API, the permission it needs and who can call it are in the Access view.">
       <a href="/admin/access?kind=operation">Browse the APIs in Access</a>
     </StateMessage>
-      : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={JSON.stringify([generation, wanted])} catalog={catalog} identity={identity} wanted={wanted} />
+      : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} wanted={wanted}
+        assumption={assumption} setAssumption={setAssumption} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
         {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
         {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}

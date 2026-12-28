@@ -9,6 +9,13 @@ const sensitive = /authorization|password|secret|token|credential|cookie|session
 const placeholder = /\{([A-Za-z0-9_.-]+)\}/g;
 const invalid = () => new Error('Invalid Explorer request');
 
+export function supportsParameter({ name, in: location, style }) {
+  if (sensitive.test(name)) return false;
+  if (location === 'header') return allowedHeaders.has(name.toLowerCase());
+  if (location === 'query') return !style || style === 'form';
+  return location === 'path';
+}
+
 function resolveParameter(document, parameter) {
   const visited = new Set();
   while (parameter?.$ref) {
@@ -53,8 +60,7 @@ export function selectOperation(openApi, path, method, variant) {
   const byName = new Map();
   for (const parameter of [...(item.parameters ?? []), ...(entry.parameters ?? [])]) {
     const resolved = resolveParameter(openApi, parameter);
-    if (resolved.required && (sensitive.test(resolved.name) || !['path', 'query', 'header'].includes(resolved.in)
-        || (resolved.in === 'header' && !allowedHeaders.has(resolved.name.toLowerCase())))) throw invalid();
+    if (resolved.required && !supportsParameter(resolved)) throw invalid();
     byName.set(`${resolved.in}:${resolved.name}`, resolved);
   }
   const parameters = [...byName.values()];
@@ -96,18 +102,16 @@ function prepare(operation, params = {}, body, redact = false) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     const parameter = parameters.get(name);
-    if (!parameter || sensitive.test(name) || value === undefined || value === null) throw invalid();
+    if (!parameter || !supportsParameter(parameter) || value === undefined || value === null) throw invalid();
     if (parameter.in === 'header') {
-      if (!allowedHeaders.has(name.toLowerCase())) throw invalid();
       const text = scalar(value);
       if (/[\x00-\x1f\x7f]/.test(text)) throw invalid();
       headers[name] = redact ? '[redacted]' : text;
     } else if (parameter.in === 'query') {
-      if (parameter.style && parameter.style !== 'form') throw invalid();
       const values = (Array.isArray(value) ? value : [value]).map(scalar);
       if (parameter.explode === false) query.append(name, redact ? '[redacted]' : values.join(','));
       else for (const text of values) query.append(name, redact ? '[redacted]' : text);
-    } else if (parameter.in !== 'path') throw invalid();
+    }
   }
   for (const parameter of selected.parameters) {
     if (parameter.required && !Object.hasOwn(params, parameter.name)) throw invalid();

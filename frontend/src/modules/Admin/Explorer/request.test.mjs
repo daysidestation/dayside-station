@@ -145,3 +145,28 @@ it.each(['text/plain', 'multipart/form-data', 'application/octet-stream'])('does
   source.paths[path].post.requestBody.content = { [type]: {} };
   expect(() => selectOperation(source, path, 'post')).toThrow();
 });
+
+it('keeps an optional playback session out of transport and export even when redacted', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://station.test' } });
+  const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  const target = '/api/v1/play/{source}';
+  const model = { paths: { [target]: { get: {
+    operationId: 'play.item.get',
+    parameters: [
+      { name: 'source', in: 'path', required: true },
+      { name: 'session', in: 'query', example: '[redacted]' },
+      { name: 'maxResolution', in: 'query', example: '720' },
+    ],
+  } } } };
+  const operation = selectOperation(model, target, 'get');
+  const params = { source: 'example:garden-tour', maxResolution: '720' };
+  for (const session of ['[redacted]', 'invented-session-marker']) {
+    await expect(sendExample({ operation, params: { ...params, session } })).rejects.toThrow();
+    expect(() => copyCurl(operation, { ...params, session })).toThrow();
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  await sendExample({ operation, params });
+  expect(fetcher.mock.calls[0][0]).toBe('https://station.test/api/v1/play/example%3Agarden-tour?maxResolution=720');
+  expect(copyCurl(operation, params)).not.toContain('session');
+});

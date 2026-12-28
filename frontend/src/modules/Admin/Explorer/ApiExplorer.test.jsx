@@ -499,16 +499,19 @@ it('cancels the active operation and clears the bearer across old and new links 
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole('link', { name: 'New link' }));
   expect(send.mock.calls[0][1].signal.aborted).toBe(true);
+  await screen.findByRole('button', { name: /Household tags .*map/, pressed: true });
   expect(body()).toEqual({ op: 'map' });
   expect(screen.queryByLabelText('Bearer token')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'Missing link' }));
+  await screen.findByText('This operation is unavailable.');
   expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
   expect(screen.queryByLabelText('JSON body')).toBeNull();
   await act(async () => finish(json({ stale: true })));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByRole('button', { name: /Household tags .*map/, pressed: true });
   expect(body()).toEqual({ op: 'map' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.getByRole('button', { name: /Update fixture/, pressed: true })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /Update fixture/, pressed: true })).toBeVisible();
   expect(screen.queryByLabelText('Bearer token')).toBeNull();
   expect(document.body.textContent).not.toMatch(/req-1|memory-only-fixture/);
   expect(send).toHaveBeenCalledTimes(1);
@@ -525,4 +528,173 @@ it('ignores forged methods and keeps an unsupported visible operation documentar
   render(ui());
   await screen.findByText('This operation is unavailable.');
   expect(screen.queryByRole('button', { name: /Not reviewed/ })).toBeNull();
+});
+
+const follow = name => fireEvent.click(screen.getByRole('link', { name }));
+const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+it('rechecks each operation link and Back before exposing an old editor', async () => {
+  const model = household();
+  const { fetcher, send } = install(model);
+  const reduced = household();
+  delete reduced.openApi.paths['/api/v1/fixture'];
+  let settle;
+  fetcher.mockResolvedValueOnce(json(model))
+    .mockReturnValueOnce(new Promise(resolve => { settle = resolve; }))
+    .mockResolvedValueOnce(json(reduced))
+    .mockResolvedValueOnce(json(reduced));
+  render(<MemoryRouter initialEntries={['/?operation=fixture.update']}><ExplorerNavigation /></MemoryRouter>);
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  follow('New link');
+  expect(screen.getByText('Loading authorized operations…')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
+  expect(screen.queryByLabelText('JSON body')).toBeNull();
+  await act(async () => settle(json(reduced)));
+  expect(body()).toEqual({ op: 'map' });
+  expect(screen.queryByRole('button', { name: /Update fixture/ })).toBeNull();
+  back();
+  expect(screen.queryByLabelText('JSON body')).toBeNull();
+  await screen.findByText('This operation is unavailable.');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([401, 403])('keeps a %i catalog refusal on Back until deliberate Retry', async status => {
+  const model = household();
+  const { fetcher, send } = install(model);
+  fetcher.mockResolvedValueOnce(json(model)).mockResolvedValueOnce(json({}, status));
+  render(<MemoryRouter initialEntries={['/?operation=fixture.update']}><ExplorerNavigation /></MemoryRouter>);
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  follow('New link');
+  await screen.findByRole('alert');
+  back();
+  expect(screen.getByRole('alert')).toHaveTextContent('API Explorer access denied');
+  expect(screen.queryByLabelText('JSON body')).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+});
+
+function issueRole() {
+  fireEvent.change(screen.getByLabelText('Assumed role ID'), { target: { value: 'reader' } });
+  fireEvent.change(screen.getByLabelText('Reason for assumption'), { target: { value: 'synthetic exercise' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Request assumption' }));
+}
+
+it('cancels a pending assumption and clears the draft when switching variants', async () => {
+  const { fetcher, send } = install(household());
+  let finish;
+  render(ui());
+  fireEvent.click(await screen.findByRole('button', { name: /Household tags .*map/ }));
+  fetcher.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  issueRole();
+  const issue = fetcher.mock.calls[1][1];
+  fireEvent.click(screen.getByRole('button', { name: /Household tags .*remove/ }));
+  await act(async () => finish(json({ opaqueHandle: 'fixture-handle' })));
+  expect(issue.signal.aborted).toBe(true);
+  expect(body()).toEqual({ op: 'remove' });
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(screen.getByLabelText('Assumed role ID')).toHaveValue('');
+  expect(screen.getByLabelText('Reason for assumption')).toHaveValue('');
+  expect(screen.queryByText(/Assumption request ID/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Exit assumption' })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('retains an issued handle only for explicit exit after choosing another operation', async () => {
+  const { fetcher, send } = install(household());
+  render(ui());
+  fireEvent.click(await screen.findByRole('button', { name: /Household tags .*map/ }));
+  fetcher.mockResolvedValueOnce(json({ opaqueHandle: 'fixture-handle' }));
+  issueRole();
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  fireEvent.click(screen.getByRole('button', { name: /Household tags .*remove/ }));
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(screen.queryByText(/Assumption request ID/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  fetcher.mockResolvedValueOnce(json({}));
+  fireEvent.click(screen.getByRole('button', { name: 'Exit assumption' }));
+  await screen.findByRole('button', { name: 'Request assumption' });
+  expect(fetcher.mock.calls.at(-1)[1]).toMatchObject({ method: 'DELETE', headers: { 'X-Explorer-Assumption': 'fixture-handle' } });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('loads, copies and sends the filtered playback example without the redacted session', async () => {
+  const query = (name, example) => ({ name, in: 'query', required: false, schema: { type: 'string' }, example });
+  const playback = {
+    operationId: 'play.item.get', security: [{ session: [] }, { sessionCookie: [] }, { device: [] }],
+    parameters: [
+      { name: 'source', in: 'path', required: true, schema: { type: 'string' }, example: 'example:garden-tour' },
+      query('maxResolution', '720'), query('maxVideoBitrate', '4000'), query('transcode'), query('adaptive'),
+      query('resume', 'false'), query('bookmark', 'true'), query('unplayable', 'true'),
+      query('session', '[redacted]'), query('display', 'den'), query('client', 'example-player'),
+    ],
+    responses: { 200: { description: 'What to play and where to start' } },
+    'x-dayside-iam': { variants: { '': { action: 'play.read', access: 'protected', effects: ['read', 'write'] } } },
+  };
+  const model = { ...catalog, openApi: { paths: { '/api/v1/play/{source}': { get: playback } } } };
+  const { send, simulate } = install(model);
+  const clipboard = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { writeText: clipboard } });
+  navigate('play.item.get');
+  render(ui());
+  await screen.findByRole('button', { name: 'Load example' });
+  load();
+  const session = screen.getByLabelText('session (query)');
+  expect(session).toHaveValue('');
+  expect(screen.getByRole('textbox', { name: /source \(path\)/ })).toHaveValue('example:garden-tour');
+  expect(send).not.toHaveBeenCalled();
+  const copy = screen.getByRole('button', { name: 'Copy redacted cURL' });
+  const submit = screen.getByRole('button', { name: 'Send request' });
+  const explain = screen.getByRole('button', { name: 'Simulate access' });
+  const confirm = screen.getByRole('checkbox', { name: /Confirm this exact request/ });
+  fireEvent.click(confirm);
+  fireEvent.change(session, { target: { value: 'invented-session-marker' } });
+  expect(confirm).toBeDisabled();
+  expect(copy).toBeDisabled();
+  expect(submit).toBeDisabled();
+  expect(explain).toBeDisabled();
+  fireEvent.click(explain);
+  expect(simulate).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain('invented-session-marker');
+  load();
+  expect(session).toHaveValue('');
+  fireEvent.click(copy);
+  await screen.findByText('Redacted cURL copied.');
+  expect(clipboard.mock.calls[0][0]).toContain('/api/v1/play/REDACTED?maxResolution=');
+  expect(clipboard.mock.calls[0][0]).not.toMatch(/session|garden-tour|invented-session-marker/);
+  fireEvent.click(explain);
+  await screen.findByText('grant-1');
+  expect(JSON.parse(simulate.mock.calls[0][1].body).params).not.toHaveProperty('session');
+  fireEvent.click(confirm);
+  fireEvent.click(submit);
+  await screen.findByText('Request ID: req-1');
+  expect(send).toHaveBeenCalledTimes(1);
+  const [target, options] = send.mock.calls[0];
+  expect(new URL(target).pathname).toBe('/api/v1/play/example%3Agarden-tour');
+  expect(new URL(target).searchParams.get('maxResolution')).toBe('720');
+  expect(new URL(target).searchParams.has('session')).toBe(false);
+  expect(options).toMatchObject({ method: 'GET', credentials: 'same-origin' });
+});
+
+it('preserves the exit action without reusing the issued role on a new direct link', async () => {
+  const model = household();
+  const { fetcher, send } = install(model);
+  render(<MemoryRouter initialEntries={['/?operation=fixture.update']}><ExplorerNavigation /></MemoryRouter>);
+  await screen.findByRole('button', { name: /Update fixture/, pressed: true });
+  fetcher.mockResolvedValueOnce(json({ opaqueHandle: 'fixture-handle' }));
+  issueRole();
+  await screen.findByRole('button', { name: 'Exit assumption' });
+  follow('New link');
+  await screen.findByRole('button', { name: /Household tags .*map/, pressed: true });
+  expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
+  expect(screen.queryByText(/Assumption request ID/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  fetcher.mockResolvedValueOnce(json({}));
+  fireEvent.click(screen.getByRole('button', { name: 'Exit assumption' }));
+  await screen.findByRole('button', { name: 'Request assumption' });
+  expect(fetcher.mock.calls.at(-1)[1]).toMatchObject({ method: 'DELETE', headers: { 'X-Explorer-Assumption': 'fixture-handle' } });
+  expect(send).not.toHaveBeenCalled();
 });
