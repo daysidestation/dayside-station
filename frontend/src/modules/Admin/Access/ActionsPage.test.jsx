@@ -527,6 +527,48 @@ it('shares identical checks and outcomes between variants for the same person', 
   expect(uses.getByText(/Missing.*See what a tag does/)).toBeTruthy();
 });
 
+it.each(['POST', 'HEAD'])('shares one mandatory check across three methods with a conditional %s', async conditional => {
+  const [first, second, third] = fixture.entries;
+  const methods = ['POST', 'GET', 'HEAD'];
+  const ids = ['tags.post', 'tags.get', 'tags.head'];
+  for (const [index, entry] of [first, second, third].entries()) {
+    Object.assign(entry, { id: ids[index], operation: methods[index] + ' /api/v1/tags/:id',
+      action: 'nfc.tags.map', alsoNeeds: ['nfc.tags.read'] });
+    if (methods[index] === conditional) entry.additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
+  }
+  Object.assign(fixture.tree.permissions[0], { extra: 2, conditionalExtra: 1 });
+  const original = fixture.read;
+  read.mockImplementation(path => {
+    const answer = original(path);
+    if (!path.includes('/coverage/')) return answer;
+    return { ...answer, operations: [
+      { id: 'tags.get', status: 'covered' },
+      { id: 'tags.head', status: 'not_covered', missing: ['nfc.tags.read'] },
+      { id: 'tags.post', status: 'depends', limits: [{ kind: 'target', type: 'device', only: [{ id: 'a', label: 'Phone A' }] }] },
+    ] };
+  });
+  await open({ permission: 'nfc.tags.map' });
+  const group = () => within(screen.getByText('/tags/:id').closest('.access-map__use'));
+  const links = () => group().getAllByRole('link').filter(link => link.dataset.focus.startsWith('tags.'));
+  const ordered = ['tags.get', 'tags.head', 'tags.post'];
+  expect(links().map(link => link.dataset.focus)).toEqual(ordered);
+  expect(group().getByRole('heading', { name: 'Also needs' })).toBeTruthy();
+  expect(group().getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
+  expect(group().getByText(conditional === 'POST' ? 'GET, HEAD' : 'GET, POST')).toBeTruthy();
+  for (const link of links()) {
+    const expected = link.textContent === conditional ? 'Looking up a tag first also needs' : 'Also needs';
+    const checks = link.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id));
+    expect(checks.some(check => check.querySelector('h4')?.textContent === expected)).toBe(true);
+  }
+  pick('Looking at', 'person:lee');
+  await screen.findByText(/Missing.*See what a tag does/);
+  expect(links().map(link => link.dataset.focus)).toEqual(ordered);
+  const [get, head, post] = links();
+  expect(get.parentElement.textContent).toContain('Covered by the policy');
+  expect(head.parentElement.textContent).toContain('Not covered by the policy');
+  expect(post.parentElement.textContent).toContain('Phone A');
+});
+
 it('separates outcomes on identical checks when one variant is missing an action', async () => {
   await open({ permission: 'nfc.tags.map', who: 'person:lee' });
   await screen.findByText(/Missing.*See what a tag does/);

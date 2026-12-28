@@ -87,13 +87,14 @@ function Requirements({ entry, catalog, navigation, primary = false }) {
   </div>);
 }
 
-function EntryLink({ entry, navigation, sharedPath }) {
+function EntryLink({ entry, navigation, sharedPath, ruleId }) {
   const request = httpRequest(entry);
   const variant = variantOf(entry);
   const path = !sharedPath && request?.path;
+  const description = [sharedPath, ruleId].filter(Boolean).join(' ');
   const name = request ? ACTIONS.variant(request.method, variant, path, entry.id) : ACTIONS.actionName(entry.operation, entry.id);
   return <Link to={navigation.operation(entry.id)} data-focus={entry.id} aria-label={name}
-    aria-describedby={sharedPath} title={entry.id}>
+    aria-describedby={description || undefined} title={entry.id}>
     {request ? <>
       <span className="access-map__method">{request.method}</span>
       {variant && <b>{variant}</b>}
@@ -102,13 +103,14 @@ function EntryLink({ entry, navigation, sharedPath }) {
   </Link>;
 }
 
-function EntryGroup({ entries, navigation, children }) {
+function EntryGroup({ entries, navigation, ruleFor, children }) {
   const pathId = useId();
   const shared = entries.length > 1 && httpRequest(entries[0]);
   return <>
     {shared && <code id={pathId} title={shared.address}>{shared.path}</code>}
     {entries.map(entry => <div key={entry.id} className="access-map__pair">
-      <EntryLink entry={entry} navigation={navigation} sharedPath={shared ? pathId : undefined} />
+      <EntryLink entry={entry} navigation={navigation} sharedPath={shared ? pathId : undefined}
+        ruleId={ruleFor?.get(entry.id)?.id} />
       {children?.(entry)}
     </div>)}
   </>;
@@ -120,6 +122,31 @@ function entryRuleKey(entry, result) {
     result?.status, result?.reason, result?.missing, result?.limits]);
 }
 
+function UseGroup({ entries, navigation, resultFor, checks }) {
+  const prefix = useId();
+  const groups = new Map();
+  const ruleFor = new Map();
+  for (const entry of entries) {
+    const key = entryRuleKey(entry, resultFor(entry));
+    if (!groups.has(key)) groups.set(key, { id: prefix + '-' + groups.size, entries: [] });
+    const rule = groups.get(key);
+    rule.entries.push(entry);
+    ruleFor.set(entry.id, rule);
+  }
+  // Keep method order, even when the same rule applies to non-adjacent links.
+  return <div className="access-map__use">
+    <EntryGroup entries={entries} navigation={navigation} ruleFor={ruleFor}>{entry => {
+      const rule = ruleFor.get(entry.id);
+      if (entry !== rule.entries.at(-1)) return null;
+      const labels = rule.entries.map(item => [httpRequest(item)?.method, variantOf(item)].filter(Boolean).join(' '));
+      return <div id={rule.id}>
+        {groups.size > 1 && rule.entries.length > 1 && <b>{labels.join(', ')}</b>}
+        {checks(entry)}
+      </div>;
+    }}</EntryGroup>
+  </div>;
+}
+
 function UseList({ entries, navigation, map, heading, secondary }) {
   const { catalog, coverage, selection } = map;
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
@@ -127,7 +154,7 @@ function UseList({ entries, navigation, map, heading, secondary }) {
   const grouped = endpoints(entries);
   const shown = all ? grouped : grouped.slice(0, 8);
   const resultFor = entry => principal ? coverage.operation(entry) : null;
-  const checks = entry => <div>
+  const checks = entry => <>
     {principal && <div className="access-map__decision">
       <Outcome result={resultFor(entry)} row={permissionFor(entry, catalog)} catalog={catalog} />
     </div>}
@@ -136,17 +163,11 @@ function UseList({ entries, navigation, map, heading, secondary }) {
     </p>}
     <Requirements entry={entry} navigation={navigation} catalog={catalog} primary={Boolean(secondary)} />
     {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
-  </div>;
+  </>;
   return <section>
     <h3>{heading}<span className="access__count">{entries.length}</span></h3>
-    {shown.map(variants => {
-      const keys = variants.map(entry => entryRuleKey(entry, resultFor(entry)));
-      const shared = variants.length > 1 && keys.every(key => key === keys[0]);
-      return <div key={variants[0].id} className="access-map__use">
-        <EntryGroup entries={variants} navigation={navigation}>{shared ? null : checks}</EntryGroup>
-        {shared && checks(variants[0])}
-      </div>;
-    })}
+    {shown.map(variants => <UseGroup key={variants[0].id} entries={variants} navigation={navigation}
+      resultFor={resultFor} checks={checks} />)}
     {!all && grouped.length > shown.length && <UnstyledButton unstyled type="button" onClick={() => setAll(true)}>{ACTIONS.more(entries.length)}</UnstyledButton>}
   </section>;
 }
