@@ -5,19 +5,19 @@ import { testApplicationRuntime } from '../../../../../tests/_lib/applicationRun
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
-async function load(options) {
-  const device = { defaultVolume: 50, hasCapability: name => name === 'volume', setVolume: vi.fn(async () => ({ ok: true })),
+async function load(options, { query = {}, own = true, sessionControlService } = {}) {
+  const device = { defaultVolume: 50, hasCapability: name => own && name === 'volume', setVolume: vi.fn(async () => ({ ok: true })),
     prepareForContent: vi.fn(async () => ({ ok: true, coldRestart: false })), loadContent: vi.fn(async () => ({ ok: true })) };
   const runtime = testApplicationRuntime();
   const service = new WakeAndLoadService({ ...runtime,
     scheduler: { ...runtime.scheduler, wait: async () => {}, after: () => () => {}, withDeadline: work => work },
-    contentRequiresCamera: () => false, isPagedDocument: () => false,
+    sessionControlService, contentRequiresCamera: () => false, isPagedDocument: () => false,
     deviceLivenessService: { getLastSnapshot: () => null },
     deviceService: { get: () => device }, readinessPolicy: { isReady: async () => ({ ready: true }) },
     screenGateway: { publishProgress: vi.fn(), screenSubscriberCount: () => 1, buildCommand: x => x, publishScreenCommand: vi.fn(),
       awaitCommandAck: async () => ({ ok: true }), canObserveDeviceState: () => true, subscribeDeviceState: () => () => {} },
     commandHandlerLivenessService: { isFresh: () => true, capabilitiesOf: () => null }, logger });
-  const result = await service.execute('tv', { display: 'app:screen-view/tv' }, { dispatchId: 'd-1', deferredRetry: false, ...options });
+  const result = await service.execute('tv', { display: 'app:screen-view/tv', ...query }, { dispatchId: 'd-1', deferredRetry: false, ...options });
   return { device, result };
 }
 
@@ -31,5 +31,29 @@ describe('wake-and-load: volume', () => {
     const { device, result } = await load({ keepVolume: true });
     expect(device.setVolume).not.toHaveBeenCalled();
     expect(result).toMatchObject({ ok: true, steps: { volume: { skipped: true } } });
+  });
+
+  describe('on a screen with no volume of its own', () => {
+    const page = answer => ({ config: vi.fn(async () => answer) });
+
+    it('has the page set the level that was asked for, before it loads', async () => {
+      const sessionControlService = page({ ok: true });
+      const { device, result } = await load({}, { own: false, query: { volume: '0' }, sessionControlService });
+      expect(sessionControlService.config).toHaveBeenCalledWith('tv', { setting: 'volume', value: 0, commandId: expect.any(String) });
+      expect(device.setVolume).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ ok: true, steps: { volume: { ok: true } } });
+    });
+
+    it('starts nothing when it was to be muted and could not be', async () => {
+      const { result } = await load({}, { own: false, query: { volume: '0' }, sessionControlService: page({ ok: false, code: 'MIX_LOCKED' }) });
+      expect(result).toMatchObject({ ok: false, code: 'NOT_MUTED', failedStep: 'volume' });
+      expect(result.steps.load).toBeUndefined();
+    });
+
+    it('leaves the level alone when none was asked for', async () => {
+      const sessionControlService = page({ ok: true });
+      await load({}, { own: false, sessionControlService });
+      expect(sessionControlService.config).not.toHaveBeenCalled();
+    });
   });
 });

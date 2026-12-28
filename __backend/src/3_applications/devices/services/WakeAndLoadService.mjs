@@ -586,12 +586,18 @@ export class WakeAndLoadService {
     // --- Step 3: Set Volume ---
     const volumeLevel = options.keepVolume ? null : query.volume != null ? Number(query.volume) : device.defaultVolume;
 
-    if (volumeLevel != null && device.hasCapability('volume')) {
+    // A screen with no volume of its own (a page on a computer) sets the level it plays at itself.
+    const onPage = !options.keepVolume && query.volume != null && !device.hasCapability('volume') && Boolean(this.#sessionControlService);
+    const setLevel = onPage
+      ? () => this.#sessionControlService.config(deviceId, { setting: 'volume', value: volumeLevel, commandId: this.#createDispatchId() })
+      : () => device.setVolume(volumeLevel);
+
+    if (volumeLevel != null && (onPage || device.hasCapability('volume'))) {
       this.#emitProgress(deviceId, dispatchId, 'volume', 'running');
       this.#logger.info?.('wake-and-load.volume.start', { deviceId, dispatchId, level: volumeLevel });
 
       try {
-        const volumeResult = await this.#scheduler.withDeadline(device.setVolume(volumeLevel), {
+        const volumeResult = await this.#scheduler.withDeadline(setLevel(), {
           milliseconds: VOLUME_TIMEOUT_MS,
           errorFactory: () => new Error('timeout'),
         });
@@ -602,6 +608,14 @@ export class WakeAndLoadService {
         result.steps.volume = { ok: false, error: err.message };
         this.#emitProgress(deviceId, dispatchId, 'volume', 'done', { warning: err.message });
         this.#logger.warn?.('wake-and-load.volume.failed', { deviceId, dispatchId, level: volumeLevel, error: err.message });
+      }
+      // Asked to make no sound, it must not play aloud.
+      if (onPage && volumeLevel === 0 && !result.steps.volume?.ok) {
+        const error = 'This screen could not be muted, so nothing was started';
+        this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error });
+        Object.assign(result, { error, code: 'NOT_MUTED', failedStep: 'volume', totalElapsedMs: this.#clock.now() - startTime });
+        this.#logger.warn?.('wake-and-load.volume.not-muted', { deviceId, dispatchId });
+        return result;
       }
     } else {
       result.steps.volume = { skipped: true };
