@@ -23,7 +23,7 @@ export async function buildFrameFixture() {
             state: label === 'Log' ? { range: 'week' } : undefined,
           }));
           return <AppChrome app="Life" navigation="tabs" tabs={tabs} activeTab={pathname.split('/')[2]}
-            headerActions={<button aria-label="Switch household member">Menu</button>}>
+            headerActions={<select style={{ width: 150 }} aria-label="Switch household member"><option>Alex</option></select>}>
             <section>Content</section>
           </AppChrome>;
         }

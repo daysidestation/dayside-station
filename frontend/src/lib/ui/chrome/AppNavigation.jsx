@@ -11,8 +11,8 @@ export function AppNavigation({ tabs, activeTab, onTabChange }) {
     const reveal = () => {
       const row = nav.getBoundingClientRect();
       const tab = active.getBoundingClientRect();
-      if (tab.left < row.left) nav.scrollLeft += tab.left - row.left;
-      if (tab.right > row.right) nav.scrollLeft += tab.right - row.right;
+      if (tab.left < row.left) nav.scrollLeft += Math.floor(tab.left - row.left);
+      if (tab.right > row.right) nav.scrollLeft += Math.ceil(tab.right - row.right);
     };
     reveal();
     const observer = new ResizeObserver(reveal);
