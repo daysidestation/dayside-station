@@ -41,25 +41,31 @@ function watchOperations(page, calls) {
 async function provePendingRequest(page, calls) {
   const probe = ORIGIN + nfc + '?pending-probe';
   const watcher = watchOperations(page, calls);
-  let release;
-  const held = new Promise(resolve => { release = resolve; });
+  const release = Promise.withResolvers();
+  let failure;
   const intercept = async route => {
-    await held;
-    await route.fulfill({ status: 204 });
+    await release.promise;
+    await route.fulfill({ status: 204 }).catch(error => { failure = error; });
   };
   const target = url => url.href === probe;
   await page.route(target, intercept);
+  const started = page.waitForRequest(request => request.url() === probe, refreshed);
+  const response = page.evaluate(async ({ url, timeout }) => {
+    const result = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(timeout) });
+    return result.status;
+  }, { url: probe, timeout: refreshed.timeout }).catch(error => { failure = error; });
   try {
-    await Promise.all([
-      page.waitForRequest(target, refreshed),
-      page.evaluate(url => { void fetch(url, { credentials: 'omit' }).catch(() => {}); }, probe),
-    ]);
+    await started;
     expect(watcher.completed()).toBe(0);
     expect(() => watcher.check()).toThrow();
   } finally {
+    release.resolve();
+    const status = await response;
     watcher.close();
-    release();
     await page.unroute(target, intercept);
+    if (failure) throw failure;
+    expect(status).toBe(204);
+    expect(watcher.completed()).toBe(0);
   }
 }
 
@@ -188,13 +194,20 @@ test('checks Actions against one member session through review, publication, rev
         // The person view identifies custom roles by ID. The role editor and
         // the review show the saved name.
         const source = link(page, roleId);
-        await expect(source.locator('../..').getByText('Named directly', { exact: true })).toBeVisible();
+        await expect(source.locator('../..').getByText('By name or separate grant', { exact: true })).toBeVisible(refreshed);
         expect(new URL(await source.getAttribute('href'), ORIGIN).searchParams.get('who')).toBe('role:' + roleId);
         await page.getByRole('link', { name: 'GET ' + operation, exact: true }).press('Enter');
         const detail = page.getByRole('article').filter({ hasText: operation });
         await expect(detail.getByText(service, { exact: true })).toBeVisible();
         await expect(detail.getByText(text, { exact: true })).toBeVisible();
         await link(detail, roleId).press('Enter');
+        const gives = page.getByRole('group', { name: /^Gives 1 of [\d,]+ actions$/ });
+        const granted = link(gives, permission);
+        const named = gives.getByText('Named directly', { exact: true });
+        await expect(granted).toBeVisible(refreshed);
+        await expect(named).toBeVisible(refreshed);
+        await expect(granted).toHaveCount(1, refreshed);
+        await expect(named).toHaveCount(1, refreshed);
         const holders = region('Who has it');
         if (assigned) {
           await expect(link(holders, 'parent')).toBeVisible(refreshed);
