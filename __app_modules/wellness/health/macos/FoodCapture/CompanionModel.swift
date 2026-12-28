@@ -124,7 +124,7 @@ import UserNotifications
         busy = true
         defer { busy = false }
         do {
-            guard let saved = try await keychain.load() else { canRetrySessionRestore = false; return }
+            guard let saved = try await keychain.load() else { canRetrySessionRestore = false; await signInOwner(); return }
             canRetrySessionRestore = false
             serverText = saved.server.absoluteString
             username = saved.account.username
@@ -137,13 +137,36 @@ import UserNotifications
             activate(verified)
         } catch {
             Diagnostics.auth.error("restore.failed", ["reason": String(describing: Diagnostics.failure(error))])
-            if (error as? APIError)?.status == 401 { try? await keychain.clear() }
+            if (error as? APIError)?.status == 401 {
+                try? await keychain.clear()
+                if await signInOwner() { return }
+            }
             if ConnectionFailure.canRetry(error) {
                 canRetrySessionRestore = true
                 message = "\(ConnectionFailure.message(error)) Your sign-in is still saved."
             } else {
                 message = ConnectionFailure.message(error)
             }
+        }
+    }
+
+    /// Somebody chose to sign out here. The app does not sign them in again by itself.
+    private static let signedOutKey = "session.signed-out"
+
+    /// A paired Mac that belongs to a person is signed in as them, with no form. The station decides whose it is.
+    @discardableResult private func signInOwner() async -> Bool {
+        guard !defaults.bool(forKey: Self.signedOutKey), let server = ServerOrigin.parse(serverText) else { return false }
+        do {
+            guard let proof = try await ThisScreen.owner(server),
+                  let verified = try await client.ownerSession(server: server, screen: proof.id, credential: proof.credential) else { return false }
+            try await keychain.save(verified)
+            activate(verified)
+            Diagnostics.auth.notice("owner.signed_in")
+            return true
+        } catch {
+            Diagnostics.auth.error("owner.sign_in_failed", ["reason": Diagnostics.failure(error)])
+            if ConnectionFailure.canRetry(error) { canRetrySessionRestore = true; message = ConnectionFailure.message(error) }
+            return false
         }
     }
 
@@ -164,8 +187,10 @@ import UserNotifications
             ClientLogRelay.shared.configure(server: server)
             Diagnostics.auth.notice("connect.completed")
             household = context
-            connectedServer = server
             message = nil
+            defaults.removeObject(forKey: Self.signedOutKey)
+            if await signInOwner() { return }
+            connectedServer = server
         } catch {
             Diagnostics.auth.error("connect.failed", ["reason": String(describing: Diagnostics.failure(error))])
             message = ConnectionFailure.message(error)
@@ -206,6 +231,7 @@ import UserNotifications
             message = error.localizedDescription
             return
         }
+        defaults.set(true, forKey: Self.signedOutKey)
         reset()
         suspendedDrafts.removeValue(forKey: CaptureAccountScope(hadSession))
         recoveringDraft = false
@@ -218,6 +244,7 @@ import UserNotifications
         Diagnostics.auth.notice("session.activated")
         session = verified
         canRetrySessionRestore = false
+        defaults.removeObject(forKey: Self.signedOutKey)
         householdTimezone = defaults.string(forKey: accountKey("household-timezone"))
         if hasDayStatus { attention = .unavailable }
         serverText = verified.server.absoluteString
@@ -673,6 +700,7 @@ import UserNotifications
         busy = true
         defer { busy = wasBusy }
         try? await keychain.clear()
+        await signInOwner()
     }
 
     func setTimes(lunch: String, evening: String) {

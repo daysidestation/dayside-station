@@ -50,6 +50,7 @@ export class DeviceRegistryService {
   #readBuilds;
   #readLock;
   #readCommands;
+  #readScreens;
   #store;
   #clock;
   #startedAt;
@@ -62,7 +63,7 @@ export class DeviceRegistryService {
 
   /**
    * @param {{ sources?: object[], readDevices?: () => object, readBuilds?: () => object,
-   *   readLock?: (deviceId: string) => object|null, readCommands?: (deviceId: string) => string[],
+   *   readLock?: (deviceId: string) => object|null, readCommands?: (deviceId: string) => string[], readScreens?: (deviceId: string) => object[],
    *   store?: { load(): object, save(heard: object): void }, clock?: { now(): number },
    *   queryLogs?: (logsql: string) => Promise<object[]>, logger?: object,
    *   scheduler: { withDeadline(work: Promise<any>, options: object): Promise<any> } }} deps
@@ -71,7 +72,7 @@ export class DeviceRegistryService {
    *   told to do from here.
    *   `scheduler` is the IApplicationScheduler that bounds each read.
    */
-  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), readLock = () => null, readCommands = () => [], store = null, clock = Date,
+  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), readLock = () => null, readCommands = () => [], readScreens = () => [], store = null, clock = Date,
     queryLogs = null, scheduler, logger = null } = {}) {
     if (!scheduler?.withDeadline) throw new TypeError('DeviceRegistryService requires scheduler');
     this.#sources = sources;
@@ -79,6 +80,7 @@ export class DeviceRegistryService {
     this.#readBuilds = readBuilds;
     this.#readLock = readLock;
     this.#readCommands = readCommands;
+    this.#readScreens = readScreens;
     this.#store = store;
     this.#clock = clock;
     this.#startedAt = clock.now();
@@ -155,6 +157,11 @@ export class DeviceRegistryService {
       health: said.flatMap(({ reading }) => reading.health),
       attached: said.flatMap(({ reading }) => reading.attached),
       displays: said.flatMap(({ reading }) => reading.displays),
+      // Of a device with several: each by the id its own commands go to.
+      screens: this.#readScreens(id).map(screen => {
+        const own = heard.find(({ source }) => source.id === `${screen.page}:terminal`)?.reading;
+        return { ...screen, connection: own?.state ?? 'unknown', build: own?.build?.id ?? null, commands: this.#readCommands(screen.page) };
+      }),
       commands: this.#readCommands(id),
       lock: this.#readLock(id),
       sources: heard.map(({ source }) => source.id),

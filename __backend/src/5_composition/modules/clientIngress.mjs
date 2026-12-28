@@ -1,5 +1,6 @@
 import { EventBusClientIngressAdapter } from '#adapters/eventbus/EventBusClientIngressAdapter.mjs';
 import { EventBusPlaybackStateRelay } from '#adapters/eventbus/EventBusMediaClientIngress.mjs';
+import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { ClientIngressService } from '#apps/eventbus/ClientIngressService.mjs';
 
 /**
@@ -13,15 +14,17 @@ export function registerClientIngress({
   homelineSignaling = null,
   frontendLogIngestion = null,
   getFitnessPresence = () => null,
+  deviceScreens = new DeviceScreens(),
   logger = console,
 } = {}) {
-  const publications = new EventBusClientIngressAdapter({ eventBus });
+  const publications = new EventBusClientIngressAdapter({ eventBus, isInside: id => deviceScreens.isInside(id) });
   const ingress = new ClientIngressService({
     publications,
     getCallLeaseService,
     homelineSignaling,
     frontendLogIngestion,
     getFitnessPresence,
+    heardAs: page => deviceScreens.heardAs(page),
     logger,
   });
   publications.attach(ingress);

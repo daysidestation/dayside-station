@@ -14,12 +14,11 @@
   @media (pointer: coarse) { --reader-toolbar-h: calc(var(--ds-control-touch-target) + 1rem + 1px); }
 
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
   position: relative;
-  max-width: 1200px;
-  margin: 0 auto;
+  // The playback frame aligns this grid with the header. Only article text has a reading measure.
   border-inline: 1px solid var(--feed-border);
   background: var(--feed-canvas);
 }

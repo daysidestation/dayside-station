@@ -22,7 +22,10 @@ export class ScreenContentTracker {
   }
 
   start() {
-    this.presenceGateway.subscribeScreenPresence((presence) => this.record(presence));
+    this.presenceGateway.subscribeScreenPresence((presence) => {
+      // What the main screen of a device shows is what the device shows.
+      for (const deviceId of presence.countsFor ?? [presence.deviceId]) this.record({ ...presence, deviceId });
+    });
     this.presenceGateway.subscribeScreenDisconnections?.((clientId) => {
       for (const [deviceId, state] of this.#devices) if (state.clientId === clientId) this.#devices.delete(deviceId);
     });

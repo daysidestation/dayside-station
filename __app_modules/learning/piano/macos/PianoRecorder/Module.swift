@@ -26,7 +26,7 @@ public enum Registration {
                     MainActor.assumeIsolated { live.wake() }
                 }
             }
-            HomeSection.contribute(id: "piano") { AnyView(PianoRow(piano: piano, live: live)) }
+            HomeSection.rail(id: "piano") { AnyView(PianoRow(piano: piano, live: live)) }
             AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played, live: live)) })
         }
         // The page's switch, for an installer: a folder turns recording on, `sessions` listens without

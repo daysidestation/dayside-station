@@ -276,7 +276,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
 
   const history = (id, policy = runtime.policies.read(id)) => projectAccessHistory({
     policy, members: runtime.directory.snapshot(id).members,
-    screens: pairableScreens(configService?.getHouseholdDevices?.(id)),
+    screens: pairableScreens((configService?.getDevicePages ?? configService?.getHouseholdDevices)?.call(configService, id)),
     personName(personId) {
       try {
         const profile = runtime.profileForHousehold(id, personId);

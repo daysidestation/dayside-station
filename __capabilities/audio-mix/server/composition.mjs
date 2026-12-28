@@ -34,7 +34,11 @@ export function createAudioMixModule({ configService, eventBus, householdId = nu
     settings: new HouseholdMixSettings({ configService, householdId }),
     now,
   });
-  const publisher = new EventBusMixPublisher({ eventBus, logger: log });
+  // A device with several screens has one mix. Each of its pages asks and listens under its own id.
+  const pages = () => Object.entries(configService.getScreenPages?.(householdId) ?? {});
+  const forDevice = (useCase) => (input) => useCase.execute({ ...input, deviceId: pages().find(([id]) => id === input?.deviceId)?.[1].pageOf.device ?? input?.deviceId });
+  const publisher = new EventBusMixPublisher({ eventBus, logger: log,
+    pagesOf: (deviceId) => pages().filter(([, page]) => page.pageOf.device === deviceId).map(([id]) => id) });
   const deps = { access, publisher, logger: log };
 
   const get = new GetDeviceMix(deps);
@@ -43,11 +47,11 @@ export function createAudioMixModule({ configService, eventBus, householdId = nu
   const declare = new DeclareSurface(deps);
   const trim = new SetContentTrim(deps);
 
-  const getDeviceMix = (input) => get.execute(input);
-  const applyMixCommand = (input) => apply.execute(input);
-  const seedDeviceMix = (input) => seed.execute(input);
-  const declareSurface = (input) => declare.execute(input);
-  const setContentTrim = (input) => trim.execute(input);
+  const getDeviceMix = forDevice(get);
+  const applyMixCommand = forDevice(apply);
+  const seedDeviceMix = forDevice(seed);
+  const declareSurface = forDevice(declare);
+  const setContentTrim = forDevice(trim);
 
   return {
     router: createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface, setContentTrim }),

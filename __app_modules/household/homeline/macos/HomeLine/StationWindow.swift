@@ -24,8 +24,9 @@ import WebKit
 
     init(_ page: Page) { self.page = page }
 
+    /// `calls` is the room a call page rings as soon as the camera is ready.
     /// `sharing` is what the page gets when it asks what to share. Without it the person is asked then.
-    func open(_ session: Session, sharing: SCContentFilter? = nil) {
+    func open(_ session: Session, calls: String? = nil, sharing: SCContentFilter? = nil) {
         if let window { bridge?.chosen = sharing; show(window); return }
         guard let url = ServerOrigin.link(page.path, at: session.server), let host = session.server.host,
               let cookie = HTTPCookie(properties: [
@@ -50,6 +51,10 @@ import WebKit
             bridge.chosen = sharing
             self.bridge = bridge
         }
+        if let calls, let script = Self.ring(calls) {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.uiDelegate = self
         view.navigationDelegate = self
@@ -70,6 +75,12 @@ import WebKit
             guard webView === view else { return }
             view.load(URLRequest(url: url))
         }
+    }
+
+    /// Only the app that holds the page can set this. A link to the page never starts a call.
+    static func ring(_ device: String) -> String? {
+        guard let name = try? JSONEncoder().encode(device) else { return nil }
+        return "window.daysideCallTarget = \(String(decoding: name, as: UTF8.self));"
     }
 
     private func show(_ window: NSWindow) {

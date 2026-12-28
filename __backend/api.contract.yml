@@ -7153,10 +7153,11 @@ operations:
   operationId: auth.device-session.post
   action: null
   access: public
-  reason: "Signing in cannot need a permission. The handler checks the device's own token and signs in only its listed owner."
+  reason: "Signing in cannot need a permission. The handler checks the device's own token or pairing and signs in only its listed owner."
   http:
-    description: "Sign a device's web pages in as the person who owns the device."
-    responses: {"200": {"description": "Signed in as the owner. The session cookie is set when renewed is true.", "content": {"application/json": {"schema": {"type": "object", "properties": {"user": {"type": "string"}, "renewed": {"type": "boolean"}}, "required": ["user", "renewed"]}, "examples": {"sample": {"value": {"user": "sample", "renewed": true}}}}}}, "401": {"description": "The device token is wrong, or nobody owns this device.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The household marked this device lost", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"device_lost": {"value": {"code": "device_lost"}}}}}}}
+    description: "Sign a device's web pages, or a program on it, in as the person who owns the device."
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "boolean", "description": "Answer with the token and set no cookie."}}}, "examples": {"program": {"value": {"token": true}}}}}}
+    responses: {"200": {"description": "Signed in as the owner. The session cookie is set when renewed is true.", "content": {"application/json": {"schema": {"type": "object", "properties": {"user": {"type": "string"}, "renewed": {"type": "boolean"}, "token": {"type": "string"}}, "required": ["user", "renewed"]}, "examples": {"sample": {"value": {"user": "sample", "renewed": true}}}}}}, "401": {"description": "The device token is wrong, or nobody owns this device.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The household marked this device lost", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"device_lost": {"value": {"code": "device_lost"}}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "POST /api/v1/auth/device-unlock"

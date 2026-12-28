@@ -81,12 +81,14 @@ export class ConfigMediaScreenCatalog {
     const devices = this.#config?.getHouseholdDevices?.(householdId)?.devices;
     if (!devices || typeof devices !== 'object') return [];
     const out = [];
+    const pages = Object.entries(this.#config.getScreenPages?.(householdId) ?? {});
     for (const [key, device] of Object.entries(devices)) {
       if (!device || typeof device !== 'object') continue;
       const media = device.content_control || device.fleet || device.plex || PLAYBACK_TYPES.has(device.type);
       if (!media) continue;
       const shortName = typeof device.short_name === 'string' ? device.short_name.trim() : '';
       const preposition = prepositionOf(device.preposition);
+      const aliases = pages.filter(([, page]) => page.pageOf.device === key).map(([id]) => `fleet:${id}`);
       out.push({
         id: `fleet:${key}`,
         screenId: key,
@@ -97,6 +99,7 @@ export class ConfigMediaScreenCatalog {
         power: powerOf(device),
         volume: Boolean(device.volume && typeof device.volume === 'object'),
         controls: controlsOf(device),
+        ...(aliases.length ? { aliases } : {}),
         ...(shortName ? { shortName } : {}),
         ...(preposition ? { preposition } : {}),
       });

@@ -424,6 +424,7 @@ import { AuthPublicContextService } from '#apps/auth/AuthPublicContextService.mj
 import { ContentAccessService } from "../../__capabilities/content-catalog/server/application/ContentAccessService.mjs";
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
+import { createDeviceOwnerCheck } from '#apps/auth/ownedDevice.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
 import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
@@ -441,6 +442,7 @@ import { createRoomActivities } from './5_composition/access/roomActivities.mjs'
 import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
 import { createWorkloads, serviceFacts } from './5_composition/access/workloads.mjs';
 import { createPairAhead } from './5_composition/access/pairAhead.mjs';
+import { storedPairings } from './5_composition/access/storedPairings.mjs';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
@@ -477,6 +479,7 @@ import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
+import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -813,12 +816,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const startRuntime = registerRuntimeStart ?? (start => start());
   const selectedContracts = typeof contractRegistry === 'function'
     ? contractRegistry({ configService, dataService, scopedHouseholds }) : contractRegistry;
+  const ownerOfDevice = deviceId => configService.getDeviceConfig?.(deviceId)?.owner ?? null;
+  const pairings = storedPairings({ dataService, householdIds: () => [configService.getDefaultHouseholdId()], logger: rootLogger });
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
     browserCutover, contractRegistry: selectedContracts, deferContractInstall: Boolean(registerRuntimeStart),
     clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
     deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
+    deviceOwner: ownerOfDevice, pairingHolds: pairings.holds,
     // Asked at each decision, long after device trust below is built.
     deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
       && deviceTrustModule.hasActiveKey(deviceId, 'unlock'),
@@ -888,6 +894,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   //     householdResolver because it answers the sibling question: that one says
   //     WHICH HOUSEHOLD, this one says WHICH MACHINE. The request logger above
   //     reads both at res 'finish', which is after this has run.
+  const deviceScreens = new DeviceScreens({ list: () => configService.getDevicesWithScreens() });
   const activityRollout = loadDeviceActivityRollout({configService,dataService,logger:rootLogger});
   const canonicalActivityDevice = activityDeviceResolver({configService,dataService,logger:rootLogger});
   app.use('/api/v1', markHttpMiddleware(deviceResolver()), markHttpMiddleware((req,_res,next) => {
@@ -929,7 +936,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
-  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [] };
+  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [],
+    screens: id => (pairService?.screens(id) ?? []).map(({ page, ...screen }) => {
+      const { id: screenId, name } = deviceScreens.list().flatMap(device => device.screens).find(row => row.page === page);
+      return { id: screenId, name, page, ...screen };
+    }) };
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
     clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
@@ -972,6 +983,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }), deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
+    deviceOwner: ownerOfDevice, pairingHolds: pairings.holds,
   });
   const resolveToken = tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
@@ -997,7 +1009,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const identifyScreen = screenIdentityResolver({
     scoped: req => scopedAuthRuntime?.routes.enabledFor(req),
     isDeclaredScreen: (id, hid) => {
-      const device = configService.getHouseholdDevices(hid ?? null)?.devices?.[id];
+      const device = configService.getDeviceConfig(id, hid ?? null);
       return Boolean(device && (device.content_control || device.fleet === true));
     },
     logger: rootLogger.child({ module: 'auth' }),
@@ -1265,6 +1277,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // proves production. See ClientIngressService for the routing policy.
   registerClientIngress({
     eventBus,
+    deviceScreens,
     getCallLeaseService: () => callLeaseService,
     frontendLogIngestion: { ingest: ingestFrontendLogs },
     getFitnessPresence: () => donowModule?.presence?.fitness,
@@ -1312,9 +1325,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // DeviceLivenessService — caches last-known device-state snapshots and
   // synthesizes `offline` broadcasts when heartbeats stop. Also wires
   // itself into the event bus so new subscribers get a replayed snapshot.
-  const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus });
+  const devicePresenceGateway = new EventBusDeviceTransportGateway({ eventBus, screens: deviceScreens });
   const { livenessService: deviceLivenessService } = createDeviceLivenessService({
     activityRollout,
+    deviceScreens,
+    screensFor: id => screenPairs.screens(id),
     canonicalize:canonicalActivityDevice,
     configService, eventBus,
     presenceGateway: devicePresenceGateway,
@@ -2370,9 +2385,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // The command-handler tracker is built further down; the screen list reads what its handlers advertised through this.
-  const handlerCapabilities = { of: () => null };
+  const handlerCapabilities = { of: () => null, leftAt: () => null };
   const { householdMediaMemory, mediaHouse, occasions: mediaOccasions } = await createMediaApiRuntime({
-    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
+    configService, mediaProgressMemory, contentServices, deviceLivenessService, capabilitiesOf: (id) => handlerCapabilities.of(id), leftAt: (id) => handlerCapabilities.leftAt(id), playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService,
     // Occasions (job 3): one typed decision per candidate, nightly only.
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'occasions' }),
     // A series as an occasion list, named by the agenda's own content id.
@@ -2995,17 +3010,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // (office-tv → /screen/office) before falling back to living-room. One
   // resolver serves the barcode screen→device map below and the device
   // builder, so a scan and a load agree on which device owns which screen.
-  let deviceScreens = [];
+  let knownScreens = [];
   try {
     const { entries } = await new FilesystemScreensRepository({ householdDir, logger: rootLogger })
       .listScreenDocuments();
-    deviceScreens = entries
+    knownScreens = entries
       .filter(({ document }) => document)
       .map(({ id, document }) => ({ id: document.screen || id, route: document.route }));
   } catch (err) {
     rootLogger.warn('devices.screens.list_failed', { error: err?.message });
   }
-  const screenAddressResolver = new ScreenAddressResolver({ screens: deviceScreens });
+  const screenAddressResolver = new ScreenAddressResolver({ screens: knownScreens });
 
   let barcodeContentDispatcher = null;
   let barcodeScreenBroadcast = null;
@@ -3034,7 +3049,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     for (const [, device] of Object.entries(barcodeDevices)) {
       const topic = device.content_control?.topic;
       const displays = device.device_control?.displays;
-      if (topic && displays) {
+      // A device with several screens is not switched on for this: its load goes to the screen that is on.
+      if (topic && displays && !device.screens) {
         const scripts = Object.values(displays)
           .filter(d => d.on_script)
           .map(d => d.on_script);
@@ -3065,7 +3081,19 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
     barcodeLogger = rootLogger.child({ module: 'barcode' });
 
-    barcodeScreenBroadcast = (targetScreen, payload) => broadcastEvent({ topic: targetScreen, ...payload, source: 'barcode', targetScreen });
+    // The device with several screens a code names (by its screen address or its topic), or null.
+    const severalScreens = (targetScreen) => {
+      const id = screenToDevice[targetScreen]
+        ?? Object.keys(barcodeDevices).find((key) => barcodeDevices[key].content_control?.topic === targetScreen);
+      return deviceScreens.mainOf(id) ? id : null;
+    };
+    const topicOf = (targetScreen) => {
+      const id = severalScreens(targetScreen);
+      const page = id && deviceScreens.pageOf(id);
+      return page ? configService.getDeviceConfig(page, householdId)?.content_control?.topic ?? page : targetScreen;
+    };
+
+    barcodeScreenBroadcast = (targetScreen, payload) => broadcastEvent({ topic: topicOf(targetScreen), ...payload, source: 'barcode', targetScreen });
 
     // NOTE: `wakeAndLoadService` is declared later in this same function
     // (createApp) via createWakeAndLoadService(); this closure only reads it
@@ -3075,8 +3103,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     barcodeContentDispatcher = new ContentDispatcher({
       screenBroadcast: barcodeScreenBroadcast,
       waitForAck: (predicate, timeoutMs) => eventBus.waitForMessage(predicate, timeoutMs),
+      // The load itself finds the main screen, and can tell whether it arrived.
+      loadOnly: (targetScreen) => severalScreens(targetScreen) !== null,
       loadFallback: async (targetScreen, query) => {
-        const deviceId = screenToDevice[targetScreen];
+        const deviceId = severalScreens(targetScreen) ?? screenToDevice[targetScreen];
         if (!deviceId) return;
         return wakeAndLoadService.execute(deviceId, query);
       },
@@ -3523,6 +3553,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const daysideHost = devicesConfig.daysideHost || devicesConfig.daylightHost || `http://localhost:${appPort}`;
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
+    screenPages: configService.getScreenPages(householdId),
     screenAddressResolver,
     haGateway: homeAutomationAdapters.haGateway,
     httpClient: axios,
@@ -3701,12 +3732,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Command-handler liveness tracker — gates WS-first warm-switch on positive
   // proof a frontend command handler (useCommandAckPublisher) is mounted.
   const commandHandlerLivenessService = new CommandHandlerLivenessService({
+    placeOf: id => deviceScreens.placeOf(id),
     presenceGateway: devicePresenceGateway,
     logger: rootLogger.child({ module: 'command-handler-liveness' }),
   });
   commandHandlerLivenessService.start();
   sessionControlService.setHandlerLiveness(commandHandlerLivenessService);
   handlerCapabilities.of = (id) => commandHandlerLivenessService.capabilitiesOf(id);
+  handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
 
   const { wakeAndLoadService, hubSpeakerLoad } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
@@ -3714,6 +3747,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     devicesConfig: devicesConfig.devices || {},
     broadcast: broadcastEvent,
     eventBus,
+    deviceScreens,
     prewarmService,
     sessionControlService,
     commandHandlerLivenessService,
@@ -3956,9 +3990,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
-    sessions: sessionControlService, reports: deviceReports, eventBus, logger: rootLogger.child({ module: 'screen-pair' }) });
+    sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
+    gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
+    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
@@ -5316,12 +5351,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
   const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
-    readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceId),
+    readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceScreens.addressOf(deviceId)),
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-    readScreen, readNow, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readCommands: (deviceId) => deviceCommands.commands(deviceId),
+    readScreen, readNow, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readScreens: screenPairs.screens, readCommands: (deviceId) => deviceCommands.commands(deviceId),
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
@@ -5803,7 +5838,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       expandScreensaverPreset: createArtScreenPresets({ screensHouseholdDir, screensLogger }),
       // A device that is told what to show over a topic of its own (content_control provider websocket) hears commands there too.
       commandTopicFor: (deviceId) => {
-        const control = configService.getHouseholdDevices(householdId)?.devices?.[deviceId]?.content_control;
+        // A further screen of a device asks as its own page.
+        const control = configService.getDeviceConfig(deviceId, householdId)?.content_control;
         return control?.provider === 'websocket' && typeof control.topic === 'string' && control.topic ? control.topic : null;
       },
     }),
@@ -5815,12 +5851,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
     deviceProofs: deviceTrustModule,
-    // Devices are this household's own, so they sign nobody in to another one.
-    deviceOwner: ({ deviceId, token, householdId: requestHousehold }) => {
-      if (requestHousehold && requestHousehold !== configService.getDefaultHouseholdId()) return null;
-      const owner = configService.getDeviceConfig?.(deviceId)?.owner;
-      return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
-    },
+    deviceOwner: createDeviceOwnerCheck({
+      device: deviceId => configService.getDeviceConfig?.(deviceId), householdId: () => configService.getDefaultHouseholdId(),
+      tokenAccepted: ownedDeviceTokenCheck, isLost: isLostDevice, pairings,
+      verifyStation: (credential, home) => (pairAhead?.registry ?? workloads).verifyStation(credential, home),
+    }),
     deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,
@@ -6135,7 +6170,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, { sharedScreen: sharedScreenPolicy,
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)), logger: rootLogger.child({ module: 'workloads' }),
+      screensFor: hid => pairableScreens(configService.getDevicePages(hid)), logger: rootLogger.child({ module: 'workloads' }),
     }));
   }
   if (scopedAuthRuntime) {

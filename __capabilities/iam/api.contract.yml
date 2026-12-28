@@ -373,7 +373,7 @@ operations:
         content:
           application/json:
             examples:
-              read: {value: {operationId: nfc.household, variant: read, params: {}}}
+              itself: {value: {operationId: explorer.operation.explain, variant: '', params: {}}}
             schema:
               type: object
               additionalProperties: false
@@ -492,7 +492,7 @@ operations:
         content:
           application/json:
             examples:
-              person: {value: {subject: {kind: person, id: sample-person}, action: nfc.tags.read, resource: {type: device, id: sample-phone}, revision: 1}}
+              person: {value: {subject: {kind: person, id: sample-person}, action: admin.enter, resource: {type: app, id: admin}, revision: 1}}
             schema:
               type: object
               additionalProperties: false

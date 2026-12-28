@@ -3,7 +3,7 @@ import { createFactorSessionRouter } from './authFactorSessions.mjs';
 import { Router } from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
 import { SESSION_COOKIE, cookieValue } from '../../middleware/tokenResolver.mjs';
-import { presentedDevice, refuseDevice } from './deviceSession.mjs';
+import { presentedDevice, refuseDevice, wantsToken } from './deviceSession.mjs';
 import { accessErrorStatus } from '../../utils/accessErrorStatus.mjs';
 
 const fourHundredDays = 400 * 86_400;
@@ -119,23 +119,24 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
 
   // A device somebody owns signs its own pages in as that person. The session is marked
   // `device`, and carries no proof of a second factor: Admin and Finance still ask for one.
-  router.post('/device-session', (req, res) => {
+  router.post('/device-session', async (req, res) => {
     const device = presentedDevice(req);
-    const owner = device && deviceOwner?.(device);
-    const user = owner && req.householdId ? authService.factorAccount(req.householdId, { loginName: owner }) : null;
+    const held = device && await deviceOwner?.(device);
+    const user = held && req.householdId ? authService.factorAccount(req.householdId, { loginName: held.owner }) : null;
     if (!Number.isSafeInteger(user?.credentialRevision)) return refuseDevice(req, res, logger, deviceLost);
     // The device's token is in the header, so the session it holds is read from the cookie here.
     const cookieToken = cookieValue(req, SESSION_COOKIE);
-    const held = cookieToken ? scopedAuth.accountSessions?.authenticate({
+    const current = cookieToken ? scopedAuth.accountSessions?.authenticate({
       token: cookieToken, householdId: req.householdId, householdBinding: req.householdBinding,
     }) : null;
-    if (held?.actor.id === user.accountId) return res.json({ user: user.username, renewed: false });
-    const session = sessionStore.create({ ...user, authMethod: 'device', deviceId: device.deviceId, userAgent: req.get('user-agent'), ip: req.ip });
+    if (current?.actor.id === user.accountId) return res.json({ user: user.username, renewed: false });
+    const session = sessionStore.create({ ...user, authMethod: 'device', deviceId: device.deviceId, pairing: held.pairing, userAgent: req.get('user-agent'), ip: req.ip });
     if (!session) return unauthorized(res);
-    issueFor(req, res, user, session);
+    const bearer = wantsToken(req);
+    const token = issueFor(req, res, user, session, bearer);
     if (res.headersSent) return undefined;
     logger?.info?.('auth.device-session.issued', { deviceId: device.deviceId, accountId: user.accountId });
-    return res.json({ user: user.username, renewed: true });
+    return res.json({ user: user.username, renewed: true, ...(bearer && { token }) });
   });
 
   // Admin's own lock on an owned device. The first call answers with a challenge; the
