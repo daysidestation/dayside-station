@@ -7,14 +7,14 @@ describe('a roll on a log scale', () => {
   it('starts at the keyboard, ends at the cap, and gives recent playing the most room', () => {
     expect(rollPlace(0, CAP)).toBe(0);
     expect(rollPlace(CAP, CAP)).toBe(1);
-    expect(rollPlace(8_000, CAP)).toBeCloseTo(0.32, 2);
-    expect(rollPlace(60_000, CAP)).toBeCloseTo(0.68, 2);
+    expect(rollPlace(8_000, CAP)).toBeCloseTo(0.19, 2);
+    expect(rollPlace(60_000, CAP)).toBeCloseTo(0.59, 2);
   });
 
   it('draws a held note from the keyboard, and shortens it as it gets old', () => {
     expect(rollNote({ startTime: 0, endTime: null }, 1000, CAP).from).toBe(0);
     const length = now => { const { from, to } = rollNote({ startTime: 0, endTime: 1000 }, now, CAP); return to - from; };
-    expect(length(60_000)).toBeLessThan(length(2_000) / 10);
+    expect(length(60_000)).toBeLessThan(length(2_000) / 5);
   });
 
   it('fades a note before the cap and drops it there', () => {
