@@ -195,6 +195,7 @@ export function createTextApi({ contentCatalog, mediaDescriber = null, configSer
 // The ordered-sequence capability over the content registry ("the next item").
 export { ContentSequenceService } from "../application/services/ContentSequenceService.mjs";
 // Content Segments admin: the router and its surround sidecar writer, wired by installed composition.
+export { createStudyRouter } from "../api/study.mjs";
 export { createAdminContentSegmentsRouter } from "../api/admin/contentSegments.mjs";
 export { YamlSurroundSegmentWriter } from "../adapters/persistence/YamlSurroundSegmentWriter.mjs";
 

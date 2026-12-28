@@ -26,6 +26,7 @@ import { ActionMenu } from "../../../../frontend/src/lib/ui/ActionMenu.jsx";
 import { EmptyItemRow } from "./EmptyItemRow.jsx";
 import { useCatalogContentInfo } from './catalogContentInfo.js';
 import { useSavedProgress } from './useSavedProgress.js';
+import WatchlistWorkspace from './WatchlistWorkspace.jsx';
 import { swapContentPayloads } from "./listConstants.js";
 
 let _log;
@@ -93,6 +94,11 @@ function dualCollisionDetection(args) {
 
 function ListsFolder({ resolveListEditor, agendasIndexUrl, pageForMissingMenu }) {
   const { type, name: listName } = useParams();
+  if (type === 'watchlists') {
+    return <WatchlistWorkspace key={listName} name={listName}>
+      {watchlist => <FolderEditor key={watchlist.key} {...{ type, listName, resolveListEditor, agendasIndexUrl, pageForMissingMenu, watchlist }} />}
+    </WatchlistWorkspace>;
+  }
   return <FolderEditor key={JSON.stringify([type, listName])} type={type} listName={listName}
     resolveListEditor={resolveListEditor} agendasIndexUrl={agendasIndexUrl} pageForMissingMenu={pageForMissingMenu} />;
 }
@@ -107,7 +113,7 @@ function ContentDragPreview({ value, pickedInfo }) {
   );
 }
 
-function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, pageForMissingMenu }) {
+function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, pageForMissingMenu, watchlist }) {
   const navigate = useNavigate();
   const {
     sections, setSections, flatItems, reading, error, readError, canEditList, listMetadata,
@@ -126,6 +132,16 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
   const [searchQuery, setSearchQuery] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const openedReading = useRef(false);
+  useEffect(() => {
+    if (!watchlist?.openUid || !listMetadata || openedReading.current) return;
+    openedReading.current = true;
+    const item = flatItems.find(row => row.uid === watchlist.openUid);
+    if (item) {
+      setEditingItem(item);
+      setEditorOpen(true);
+    }
+  }, [watchlist?.openUid, flatItems, listMetadata]);
   const [deleteListOpen, setDeleteListOpen] = useState(false);
   const [deletingList, setDeletingList] = useState(false);
 
@@ -457,7 +473,8 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
     );
   }
 
-  const listTitle = listName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const listTitle = (watchlist && listMetadata?.title !== listName && listMetadata?.title)
+    || listName.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const typeLabel = TYPE_LABELS[type] || type;
   // Resolves to the mutation result ({ok, error}) so callers such as the
   // parameters modal can show a failed save inline.
@@ -560,6 +577,7 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
           <span className="ds-page-title">{listTitle}</span>
         </Group>
         <Group>
+          {watchlist?.openSchedule && <Button variant="subtle" onClick={watchlist.openSchedule} disabled={loading}>Schedule</Button>}
           <TextInput
             placeholder="Search items..."
             leftSection={<UiIcon name="search" />}
@@ -578,6 +596,7 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
             >
               {typeLabel} Settings
             </Menu.Item>
+            {watchlist && <Menu.Item disabled={loading} onClick={watchlist.openYaml}>Edit YAML</Menu.Item>}
             <Menu.Divider />
             <Menu.Item
               color="red"

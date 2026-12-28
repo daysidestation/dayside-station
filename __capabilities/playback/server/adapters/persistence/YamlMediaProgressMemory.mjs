@@ -149,6 +149,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
       skipped: data.skipped === true,
       skippedAt: data.skippedAt ?? null,
       bookmark: data.bookmark ?? null,
+      studyVerse: data.studyVerse,
       spots: data.spots === undefined ? undefined : (data.spots || {}),
       lastDevice: data.lastDevice ?? null,
       listenedSec: Number.isFinite(data.listenedSec) ? data.listenedSec : undefined,
@@ -169,6 +170,19 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     const stateData = data[contentId];
     if (!stateData) return null;
     return this._toDomainEntity(contentId, stateData);
+  }
+
+  // Synchronous read/modify/write keeps an arriving player report from
+  // interleaving with a manual mark. A normal playback write retires its undo.
+  updateStudyProgress(contentId, storagePath, update) {
+    const data = this._readFile(storagePath);
+    const next = update(data[contentId] ?? null);
+    if (next === undefined) return false;
+    const changed = { ...data };
+    if (next === null) delete changed[contentId];
+    else changed[contentId] = next;
+    this._writeFile(storagePath, changed);
+    return true;
   }
 
   /**
@@ -224,6 +238,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     if (rest.listenedSec === undefined && Number.isFinite(previous?.listenedSec)) rest.listenedSec = previous.listenedSec;
     if (rest.listenRun === undefined && previous?.listenRun) rest.listenRun = previous.listenRun;
     if (rest.listenLegacy === undefined && previous?.listenLegacy === true) rest.listenLegacy = true;
+    if (previous?.studyVerse) rest.studyVerse = previous.studyVerse;
 
     data[contentId] = rest;
     this._writeFile(storagePath, data);

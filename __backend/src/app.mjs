@@ -259,7 +259,7 @@ import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
 import { installLearning } from './5_composition/learning.mjs';
 import { createApiExplorerRouter } from "./4_api/v1/routers/apiExplorer.mjs";
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
-import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
+import { createStudyRouter, createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
 import { createOAuthRouter } from "./4_api/v1/routers/admin/oauth.mjs";
 // Admin app-services (constructed HERE at the composition root and injected into
@@ -5983,6 +5983,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger.child?.({ submodule: 'integrations' }) || adminApiLogger
   });
   const listManagementService = new ListManagementService({
+    readalongAdapter: contentRegistry.get('readalong'),
+    timeZone: configService.getTimezone(),
     listStore: new YamlListDatastore({
       dataDir: configService.getDataDir(),
       listConfigCodec: ListConfigCodec,
@@ -5990,6 +5992,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: adminApiLogger.child?.({ submodule: 'content' }) || adminApiLogger,
   });
+  v1Routers.study = createStudyRouter({ lists: listManagementService, memory: mediaProgressMemory, householdId });
   // A player's queue saved as a household list (the phone's Queue → Save as playlist):
   // /api/v1/media/household/playlists, on the media router, through the same list service.
   await mountHouseholdPlaylists({ v1Routers, listManagementService, rootLogger });

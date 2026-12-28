@@ -402,6 +402,11 @@ export function applyCascade(config) {
           resolved[field] = sectionDefaults[field];
         }
       }
+      // js-yaml decodes bare ISO dates as Date objects. Playback and drafts
+      // both compare inclusive calendar dates in the household timezone.
+      for (const field of ['skip_after', 'wait_until']) {
+        if (resolved[field] instanceof Date) resolved[field] = resolved[field].toISOString().slice(0, 10);
+      }
       return { ...item, ...resolved };
     });
 

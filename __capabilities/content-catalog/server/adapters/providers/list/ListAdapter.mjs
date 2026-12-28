@@ -11,7 +11,7 @@ import {
   loadYaml,
   getStats
 } from '#system/utils/FileIO.mjs';
-import { normalizeListItem, extractContentId, normalizeListConfig } from "./ListConfigCodec.mjs";
+import { normalizeListItem, extractContentId, normalizeListConfig, applyCascade } from "./ListConfigCodec.mjs";
 import { getCurrentDate } from '#system/utils/time.mjs';
 import { isShownNow } from "../../../domain/services/ListVisibility.mjs";
 import { QueueService } from "../../../domain/services/QueueService.mjs";
@@ -22,7 +22,7 @@ import {
   listItemMatchesDay,
   watchlistPriority,
   shouldSkipListPlayback,
-  cascadePriority,
+  compareScheduled,
   compareWatchlistItems,
 } from "../../../domain/services/ListPlaybackPolicy.mjs";
 
@@ -573,7 +573,8 @@ export class ListAdapter {
     if (!listData) return null;
 
     const ctx = this._visibilityCtx();
-    const items = listData.sections.filter(s => isShownNow(s, ctx)).flatMap(s => s.items);
+    const config = listData.metadata?.versions ? applyCascade(listData) : listData;
+    const items = config.sections.filter(s => isShownNow(s, ctx)).flatMap(s => s.items);
     const menuFixedOrder = listData.metadata?.fixed_order;
     const children = await this._buildListItems(items, parsed.prefix, parsed.name, listData.metadata, ctx);
 
@@ -804,6 +805,7 @@ export class ListAdapter {
     const isWatchlist = listPrefix === 'watchlist';
 
     const results = [];
+    const versionCache = new Map();
     if (typeof listMetadata?.resume === 'boolean' || Number.isFinite(listMetadata?.seconds)) {
       this.logger?.debug?.('list.playback-start-policy', {
         listName, listPrefix, resume: listMetadata.resume ?? null, seconds: listMetadata.seconds ?? null,
@@ -865,7 +867,10 @@ export class ListAdapter {
         if (resolvedAdapter?.adapter?.resolveVersionContext) {
           const vCtx = await resolvedAdapter.adapter.resolveVersionContext(
             resolvedAdapter.localId,
-            { versions: listMetadata.versions, namespace: listMetadata.namespace }
+            {
+              versions: listMetadata.versions, namespace: listMetadata.namespace,
+              translationStrategy: listMetadata.translationStrategy, cache: versionCache,
+            }
           );
           if (vCtx) {
             percent = vCtx.percent;
@@ -974,7 +979,7 @@ export class ListAdapter {
     // Priority sorting for watchlist items
     if (isWatchlist) {
       const hasFixedOrder = results.some(item => item.metadata?.fixedOrder);
-      if (!hasFixedOrder) {
+      if (!hasFixedOrder && !results.some(item => item.metadata?.versionState)) {
         results.sort(compareWatchlistItems);
       }
     }
@@ -1041,24 +1046,13 @@ export class ListAdapter {
       if (list?.children?.some(c => c.metadata?.versionState)) {
         const tz = this.configService?.getTimezone?.() || 'America/Los_Angeles';
         const todayStr = getCurrentDate(tz, this.now());
-        // Tag with source index for reverse ordering
-        list.children.forEach((c, i) => { c._srcIdx = i; });
-        list.children.sort((a, b) => {
-          const ma = a.metadata || {};
-          const mb = b.metadata || {};
-          const cascadeA = cascadePriority(ma, todayStr);
-          const cascadeB = cascadePriority(mb, todayStr);
-          if (cascadeA !== cascadeB) return cascadeA - cascadeB;
-          // Current week (0, 2): preserve source order ASC
-          if (cascadeA === 0 || cascadeA === 2) return 0;
-          // Past items (1, 3, 4): reverse source order (countdown)
-          return b._srcIdx - a._srcIdx;
-        });
-        list.children.forEach(c => { delete c._srcIdx; });
+        const indexed = new Map(list.children.map((child, index) => [child, { ...child.metadata, index }]));
+        list.children.sort((a, b) => compareScheduled(indexed.get(a), indexed.get(b), todayStr));
       }
 
       // Build resolution tasks (preserving order) then run in parallel batches
       const tasks = [];
+      const chapters = new Set();
 
       for (const child of list.children) {
         // Determine action type from child's actions object
@@ -1077,6 +1071,10 @@ export class ListAdapter {
           continue;
         }
 
+        if (child.metadata?.versionState) {
+          if (chapters.has(child.id)) continue;
+          chapters.add(child.id);
+        }
         const resolved = this.registry.resolve(child.id);
         if (!resolved?.adapter) continue;
 

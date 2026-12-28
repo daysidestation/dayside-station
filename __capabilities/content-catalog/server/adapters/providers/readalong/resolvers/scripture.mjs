@@ -779,6 +779,7 @@ export const ScriptureResolver = {
     return { chapters: index.length };
   },
 
+  resolveAudioAlias,
   VOLUME_RANGES,
   WATCHED_THRESHOLD,
   buildChapterIndex,

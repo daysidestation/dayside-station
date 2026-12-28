@@ -10,6 +10,7 @@ import {
   NotFoundError,
   ConflictError
 } from '#apps/common/errors/SemanticErrors.mjs';
+import { WatchlistSchedule } from './WatchlistSchedule.mjs';
 import { extractContentId, extractActionName, normalizeListItem } from "../../domain/utils/listItemInput.mjs";
 import { isParamsObject, isPlainObject } from "../../domain/utils/listConfigCodec.mjs";
 
@@ -126,9 +127,22 @@ export class ListManagementService {
    * @param {import('../ports/IListStore.mjs').IListStore} deps.listStore - List persistence port
    * @param {Object} [deps.logger] - Logger instance
    */
-  constructor({ listStore, logger = console }) {
+  constructor({ listStore, logger = console, readalongAdapter, timeZone, now }) {
+    this.schedules = new WatchlistSchedule({ listStore, readalongAdapter, timeZone, now });
     this.listStore = listStore;
     this.logger = logger;
+  }
+
+  studyLists(householdId) {
+    return this.schedules.studyLists(householdId);
+  }
+
+  studySchedule(name, householdId, options) {
+    return this.schedules.studySchedule(name, householdId, options);
+  }
+
+  watchlistDocument(name, householdId, draft, save = false) {
+    return this.schedules.document(name, householdId, draft, save);
   }
 
   /**

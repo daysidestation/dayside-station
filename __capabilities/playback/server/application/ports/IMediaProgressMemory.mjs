@@ -16,6 +16,15 @@ export class IMediaProgressMemory {
   }
 
   /**
+   * Atomically update one edition in a watchlist namespace. The callback
+   * returns the next record, null to remove it or undefined to reject a stale change.
+   * @returns {boolean} Whether the change was committed
+   */
+  updateStudyProgress(contentId, namespaceId, update) {
+    throw new Error('IMediaProgressMemory.updateStudyProgress must be implemented');
+  }
+
+  /**
    * Set media progress for an item
    * @param {import('#domains/content/entities/MediaProgress.mjs').MediaProgress} mediaProgress - Media progress to save
    * @param {string} namespaceId - Opaque progress partition identifier
