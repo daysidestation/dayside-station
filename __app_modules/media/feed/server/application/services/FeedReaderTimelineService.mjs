@@ -7,15 +7,21 @@ export class FeedReaderTimelineService {
   }
 
   async getTimeline(username, {
-    feedIds = [], count = null, continuation = null, excludeRead = false, days = 3,
+    feedIds = [], count = null, continuation = null, excludeRead = false, days = null,
   } = {}) {
     const filtered = feedIds.length > 0;
+    // Only explicit day windows can split a page. Resume those by replaying
+    // the original upstream cursor and skipping the items already returned.
+    const windowed = !filtered && days != null;
+    const resume = windowed && /^days:(\d+):(.*)$/.exec(continuation || '');
+    const offset = resume ? Number(resume[1]) : 0;
+    const upstream = resume ? resume[2] || null : continuation;
     const streamId = filtered && feedIds.length === 1
       ? feedIds[0]
       : 'user/-/state/com.google/reading-list';
     const fetchCount = count ?? (filtered ? 50 : 200);
     const [{ items, continuation: freshContinuation }, allFeeds] = await Promise.all([
-      this.reader.getItems(streamId, username, { count: fetchCount, continuation, excludeRead }),
+      this.reader.getItems(streamId, username, { count: fetchCount, continuation: upstream, excludeRead }),
       this.reader.getFeeds(username),
     ]);
 
@@ -40,9 +46,9 @@ export class FeedReaderTimelineService {
     }
 
     let nextContinuation = freshContinuation;
-    let exhausted = !freshContinuation && items.length < fetchCount;
-    if (!filtered) {
+    if (windowed) {
       result.sort((a, b) => new Date(b.published || 0) - new Date(a.published || 0));
+      result = result.slice(offset);
       const dayKey = (date) => (date ? `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` : 'unknown');
       const distinctDays = new Set();
       const trimmed = [];
@@ -54,9 +60,7 @@ export class FeedReaderTimelineService {
         } else break;
       }
       if (trimmed.length < result.length && trimmed.length > 0) {
-        const oldest = trimmed.at(-1);
-        if (oldest?.published) nextContinuation = String(Math.floor(new Date(oldest.published).getTime() * 1000));
-        exhausted = false;
+        nextContinuation = `days:${offset + trimmed.length}:${upstream || ''}`;
       }
       result = trimmed;
     }
@@ -65,7 +69,7 @@ export class FeedReaderTimelineService {
     return {
       items: this.state ? this.state.enrich(username, result, 'reader') : result,
       continuation: nextContinuation,
-      exhausted,
+      exhausted: !nextContinuation,
     };
   }
 }

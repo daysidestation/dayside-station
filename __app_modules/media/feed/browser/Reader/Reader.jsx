@@ -336,7 +336,7 @@ export default function Reader() {
     }
     const params = activeFeeds.size
       ? new URLSearchParams({ count: '50', feeds: [...activeFeeds].join(',') })
-      : new URLSearchParams({ days: '3', count: '100' });
+      : new URLSearchParams({ count: '100' });
     if (cursor) params.set('continuation', cursor);
     const data = await DaysideAPI(`/api/v1/feed/reader/stream?${params}`, {}, 'GET', { signal });
     return { items: data.items || [], next: data.continuation || null, exhausted: !!data.exhausted };

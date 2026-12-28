@@ -121,7 +121,7 @@ export function createFeedRouter(config) {
       count: count === undefined ? null : toBoundedInt(count, { min: 1, max: 500, def: 50 }),
       continuation,
       excludeRead: excludeRead === 'true',
-      days: daysParam === undefined ? 3 : toBoundedInt(daysParam, { min: 1, max: 30, def: 3 }),
+      days: daysParam === undefined ? null : toBoundedInt(daysParam, { min: 1, max: 30, def: 3 }),
     });
     res.json({ ...result, nextCursor: result.continuation });
   }));
@@ -185,19 +185,22 @@ export function createFeedRouter(config) {
     res.json({ items, failed: [] });
   }));
 
-  router.get('/items/state/summary', asyncHandler(async (req, res) => {
-    if (!feedStateService) return res.status(503).json({ error: 'Feed state service unavailable' });
-    const username = getUsername(req);
+  function stateSummary(username) {
     const summary = feedStateService.summary(username);
     const remaining = feedDailyReader?.remaining(username);
-    res.json({ ...summary, readerUnread: remaining ?? summary.readerUnread });
+    return { ...summary, readerUnread: remaining ?? summary.readerUnread };
+  }
+
+  router.get('/items/state/summary', asyncHandler(async (req, res) => {
+    if (!feedStateService) return res.status(503).json({ error: 'Feed state service unavailable' });
+    res.json(stateSummary(getUsername(req)));
   }));
 
   router.post('/items/state/retry', asyncHandler(async (req, res) => {
     if (!feedStateService) return res.status(503).json({ error: 'Feed state service unavailable' });
     const username = getUsername(req);
     await feedStateService.retryPending(username, { force: true });
-    res.json(feedStateService.summary(username));
+    res.json(stateSummary(username));
   }));
 
   router.get('/workspace', asyncHandler(async (req, res) => {

@@ -226,6 +226,14 @@ describe('Reader history views', () => {
     expect(inbox.scrollTop).toBe(warm ? 1500 : 2200);
   });
 
+  test('requests the full upstream page for All even when stories span several days', async () => {
+    allViewWithOneArticle();
+    mountReader('?view=all');
+    await screen.findByText('Saved from last month');
+    const [url] = apiMock.mock.calls.find(([path]) => path.startsWith('/api/v1/feed/reader/stream'));
+    expect(url).not.toContain('days=');
+  });
+
   test('subscription failure leaves the inbox available and Retry reloads subscriptions', async () => {
     let attempts = 0;
     apiMock.mockImplementation(path => {

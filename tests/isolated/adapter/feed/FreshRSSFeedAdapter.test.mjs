@@ -120,6 +120,17 @@ describe('FreshRSSFeedAdapter', () => {
   });
 
   describe('getItems', () => {
+    test('forwards the request signal and encodes continuation as a single opaque value', async () => {
+      const signal = new AbortController().signal;
+      const continuation = 'page+2/=?&n=9999';
+      mockFetch.mockResolvedValue(new Response('{"items":[]}'));
+      await adapter.getItems('feed/1', 'alice', { signal, continuation });
+      const [url, options] = mockFetch.mock.calls[0];
+      expect(options.signal).toBe(signal);
+      expect(new URL(url).searchParams.get('c')).toBe(continuation);
+      expect(new URL(url).searchParams.getAll('n')).toEqual(['50']);
+    });
+
     test('fetches stream contents for a feed', async () => {
       mockFetch.mockResolvedValue({
         ok: true,

@@ -67,6 +67,15 @@ describe('FeedStateService', () => {
     expect(adapter.markRead).toHaveBeenCalledWith(['tag:google.com,2005:reader/item/abc'], 'alice');
   });
 
+  test.each(['save', 'archive'])('preserves source read state on first %s and keeps flags independent', async first => {
+    const service = createService({ store: createStore(), historyStore: createHistory() });
+    service.enrich('alice', [{ id: 'story', isRead: true }], 'reader');
+    const [result] = await service.mutate('alice', ['story'], first);
+    expect(result.state.isRead).toBe(true);
+    await service.mutate('alice', ['story'], first === 'save' ? 'archive' : 'save');
+    expect(service.find('alice', 'story').state).toMatchObject({ isRead: true, isSaved: true, isArchived: true });
+  });
+
   test('derives archive status on live items and history with source preferences, saves and manual overrides', async () => {
     const day = 86400000;
     let now = Date.now();

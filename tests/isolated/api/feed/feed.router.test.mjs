@@ -252,6 +252,36 @@ describe('Feed Router', () => {
       expect(summary.body).toMatchObject({ unread: 4, readerUnread: 2, saved: 1 });
     });
 
+    test('preserves complete All pages and the upstream continuation across day boundaries', async () => {
+      const continuation = 'page+/2=';
+      const items = [1, 2, 3, 4].map(id => ({ id, published: new Date(2026, 10, 10 - id) }));
+      mockFreshRSSAdapter.getItems.mockResolvedValueOnce({ items, continuation }).mockResolvedValueOnce({ items, continuation: null });
+      const path = '/api/v1/feed/reader/stream?count=4';
+      const first = await request(featureApp).get(path);
+      expect(first.body.items.map(item => item.id)).toEqual([1, 2, 3, 4]);
+      expect(first.body).toMatchObject({ continuation, exhausted: false });
+      const second = await request(featureApp).get(path + '&continuation=' + encodeURIComponent(continuation));
+      expect(mockFreshRSSAdapter.getItems.mock.calls[1][2].continuation).toBe(continuation);
+      expect(second.body).toMatchObject({ continuation: null, exhausted: true });
+    });
+
+    test('continues an explicit day window inside a page before advancing upstream', async () => {
+      const items = [1, 2, 3, 4].map(id => ({ id, published: new Date(2026, 10, 10 - id) }));
+      mockFreshRSSAdapter.getItems.mockResolvedValue({ items, continuation: 'next' });
+      const path = '/api/v1/feed/reader/stream?days=2';
+      const first = await request(featureApp).get(path);
+      expect(first.body.items.map(item => item.id)).toEqual([1, 2]);
+      const second = await request(featureApp).get(path + '&continuation=' + encodeURIComponent(first.body.continuation));
+      expect(second.body.items.map(item => item.id)).toEqual([3, 4]);
+      expect(second.body.continuation).toBe('next');
+    });
+
+    test('uses the daily count after retrying source sync', async () => {
+      feedDailyReader.remaining.mockReturnValue(1);
+      const retry = await request(featureApp).post('/api/v1/feed/items/state/retry');
+      expect(retry.body).toMatchObject({ readerUnread: 1, unread: 4 });
+    });
+
     test('serves daily picks and count without launching imports or querying local history', async () => {
       feedDailyReader.getDaily.mockResolvedValue({ items: [], total: 0, nextCursor: null, daily: { date: '2026-12-27', limit: 12, leadId: null } });
       feedDailyReader.remaining.mockReturnValue(0);

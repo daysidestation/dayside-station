@@ -131,16 +131,16 @@ export class FreshRSSFeedAdapter {
    * Get items for a feed/category stream
    * @param {string} streamId - e.g., 'feed/1' or 'user/-/label/Tech'
    * @param {string} username
-   * @param {Object} [options] - { count, continuation, excludeRead }
+   * @param {Object} [options] - { count, continuation, excludeRead, signal }
    * @returns {Promise<{ items: Array, continuation: string|null }>}
    */
   async getItems(streamId, username, options = {}) {
     const count = options.count || 50;
     const exclude = options.excludeRead ? '&xt=user/-/state/com.google/read' : '';
-    const cont = options.continuation ? `&c=${options.continuation}` : '';
+    const cont = options.continuation ? `&c=${encodeURIComponent(options.continuation)}` : '';
     const path = `/stream/contents/${encodeURIComponent(streamId)}?output=json&n=${count}${exclude}${cont}`;
 
-    const data = await this.#greaderRequest(path, username);
+    const data = await this.#greaderRequest(path, username, { signal: options.signal });
 
     const items = (data.items || []).map(normalizeItem);
     return { items, continuation: data.continuation || null };

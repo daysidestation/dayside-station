@@ -229,7 +229,9 @@ export class FeedStateService {
       data.items ||= {};
       data.aliases ||= {};
       updated = resolved.map(item => {
-        const state = applyFeedStateAction(data.items[item.stateKey], action, now);
+        // Seed from source read status, without persisting a derived age-based archive.
+        const previous = data.items[item.stateKey] ?? effectiveFeedItemState(item);
+        const state = applyFeedStateAction(previous, action, now);
         data.items[item.stateKey] = state;
         data.aliases[item.id] = item.stateKey;
         return {
