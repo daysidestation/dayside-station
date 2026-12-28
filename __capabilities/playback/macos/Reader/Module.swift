@@ -69,7 +69,7 @@ public enum Registration {
 
     private init?() {
         guard let bundleID = Bundle.main.bundleIdentifier, let profile = try? Profile.load() else { return nil }
-        let defaults = UserDefaults(suiteName: bundleID) ?? .standard
+        let defaults = UserDefaults.app(bundleID)
         let identity = ReaderIdentity.load(defaults: defaults, profile: profile.id,
                                            computerName: Host.current().localizedName ?? "")
         let client = SessionClient()

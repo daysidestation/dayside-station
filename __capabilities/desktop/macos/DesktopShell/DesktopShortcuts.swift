@@ -74,7 +74,7 @@ import SwiftUI
     }
 
     package init(profile: Profile, bundleID: String) {
-        defaults = UserDefaults(suiteName: bundleID) ?? .standard
+        defaults = UserDefaults.app(bundleID)
         var actions = [Action(id: "menu", label: "Open Dayside")]
         actions += Self.contributions
         if profile.capabilities.contains("links") {
