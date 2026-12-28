@@ -492,14 +492,21 @@ for (const [app, chunk] of [['Showtime', 'ShowrunnerApp'], ['Feed', 'kiosk']]) {
     const pending = new Promise(resolve => { release = resolve; });
     await page.route(asset, async route => { await pending; await route.continue(); });
     const requested = page.waitForRequest(asset);
+    const firstFrame = await label.evaluateHandle(node => {
+      const text = new Promise(resolve => document.addEventListener('click', () => {
+        requestAnimationFrame(() => resolve(node.textContent));
+      }, { once: true, capture: true }));
+      return { text };
+    });
     await menu.getByRole('link', { name: app, exact: true }).click();
     try {
+      expect(await firstFrame.evaluate(frame => frame.text)).toBe(app);
       await requested;
       await expect(page.getByRole('status', { name: 'Starting' })).toBeVisible();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await checkLogo();
       expect(await logo.boundingBox()).toEqual(origin);
-      await expect(page.locator('.ds-wordmark:visible')).toContainText('Dayside Station');
+      expect(await label.textContent()).toBe(app);
       await expect(menu).toBeHidden();
       await expect(trigger('Station')).toBeHidden();
       await expect(page.getByText('Sam')).toBeHidden();
@@ -535,6 +542,7 @@ test('retires the loading wordmark when a scoped app denies access', async ({ pa
   try {
     await expect(page.getByLabel('Loading session')).toBeVisible();
     expect(await logo.isVisible()).toBe(true);
+    await expect(page.locator('.ds-wordmark:visible')).toHaveText('Dayside Admin');
     await expect(station).toBeHidden();
     await expect(page.getByText('Sam')).toBeHidden();
   } finally {

@@ -1,7 +1,8 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { AppThemeVars } from '../AppThemeProvider.jsx';
-
+import { launcherLabelForPath } from './useAppLauncher.js';
 import { cancelWordmarkHandoff } from './useWordmarkHandoff.js';
 
 const WordmarkContext = createContext(null);
@@ -13,6 +14,9 @@ export function Brand({ app }) {
 // Only the graphic and public app label outlive the route. React keeps the
 // portal mounted while layout effects move its container before paint.
 export function WordmarkHost({ children }) {
+  // The guarded location changes before lazy routes and session checks finish.
+  // A cancelled switch keeps the original location and label.
+  const { pathname } = useLocation();
   const [app, setApp] = useState(null);
   const parking = useRef(null);
   const [host] = useState(() => {
@@ -39,7 +43,7 @@ export function WordmarkHost({ children }) {
   });
   return <WordmarkContext.Provider value={host}>
     <span hidden ref={parking} />
-    {app && createPortal(<Brand app={app} />, host.node)}
+    {app && createPortal(<Brand app={launcherLabelForPath(pathname) ?? app} />, host.node)}
     {children}
   </WordmarkContext.Provider>;
 }

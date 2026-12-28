@@ -24,6 +24,12 @@ const apps = [
 ];
 
 const station = { id: 'station', label: 'Station', href: '/', icon: IconLayoutGrid };
+const destinations = [station, ...apps];
+
+export function launcherLabelForPath(pathname) {
+  return destinations.find(({ href }) => isUnder(pathname, href))?.label;
+}
+
 const StationLauncherContext = createContext(null);
 
 export function StationLauncherProvider({ children }) {
@@ -58,7 +64,7 @@ export function useAppLauncher(app) {
   const inherited = householdId && admitted?.householdId === householdId ? admitted : null;
   const session = useAccessSession(shared || inherited ? null : householdId ?? null);
   if (shared) return shared;
-  const current = [station, ...apps].find(({ id, label }) => label === app || id === app?.toLowerCase());
+  const current = destinations.find(({ id, label }) => label === app || id === app?.toLowerCase());
 
   const access = scoped ? inherited ?? session : legacySession(data?.browserAccess, owner);
   let sessionState = access.state;
