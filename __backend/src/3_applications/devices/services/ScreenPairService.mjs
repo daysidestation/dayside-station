@@ -98,8 +98,7 @@ export class ScreenPairService {
 
   /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
   async #hand(pair, lead, learn) {
-    this.#deps.onHold(pair);
-    try { await this.#move(pair, lead, learn); } finally { this.#deps.onSettled(pair, pair[pair.lead]); }
+    try { this.#deps.onHold(pair); await this.#move(pair, lead, learn); } finally { this.#deps.onSettled(pair, pair[pair.lead]); }
   }
 
   async #move(pair, lead, learn) {

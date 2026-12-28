@@ -78,3 +78,10 @@ it('lets what is sent meanwhile wait for the main screen to be settled', async (
   expect(screens.settled('den')).toBe(null);
   expect(screens.placeOf('den')).toBe('den~tv');
 });
+
+it('lets go of the device when a move breaks off', async () => {
+  power = 'on';
+  activityService.freeze = () => { throw new Error('broken'); };
+  await expect(service.tick()).rejects.toThrow('broken');
+  expect(screens.settled('den')).toBe(null);
+});
