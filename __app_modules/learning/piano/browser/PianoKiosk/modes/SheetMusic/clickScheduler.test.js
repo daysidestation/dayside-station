@@ -254,3 +254,19 @@ describe('createClickScheduler', () => {
     });
   });
 });
+
+it('never books a click across the deadline or after browser sleep', () => {
+  const ac = fakeCtx();
+  let left = 100;
+  const blip = vi.fn();
+  const scheduler = createClickScheduler({
+    getCtx: () => ac, isCurrent: (ahead = 0) => left > ahead, scheduleBlip: blip,
+  });
+  scheduler.start(120);
+  expect(blip).not.toHaveBeenCalled();
+  left = 0;
+  ac.currentTime = 8;
+  vi.advanceTimersByTime(200);
+  expect(blip).not.toHaveBeenCalled();
+  scheduler.stop();
+});

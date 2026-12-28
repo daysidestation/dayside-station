@@ -14,7 +14,19 @@ const READ_MS = 3000;
 const MISSES = 3;
 const OPEN = ['playing', 'buffering', 'paused'];
 
+// The office picker owns the open score. Tablet sheet music and unrelated holds still stay put.
+function officeLearn(activities) {
+  const roots = new Set(activities.filter(({ schema, payload }) =>
+    schema === 'app.running' && payload.appId === 'piano' && payload.mode === 'office-learn').map(a => a.id));
+  return {
+    active: roots.size > 0,
+    others: activities.filter(a => !roots.has(a.id) && !(a.schema === 'piano.practice' && roots.has(a.parentId))),
+  };
+}
+
 export class ScreenPairService {
+  #epoch = uuid();
+  #revision = 0;
   #pairs = new Map();
   #deps;
   #listed;
@@ -30,9 +42,9 @@ export class ScreenPairService {
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
    */
-  constructor({ pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -47,7 +59,7 @@ export class ScreenPairService {
   #kept(pair) {
     const kept = this.#pairs.get(pair.tv);
     if (kept?.monitor === pair.monitor && kept.display === pair.display) return kept;
-    const fresh = { ...pair, state: 'unknown', since: this.#deps.clock.now(), lead: null, power: null, misses: 0, refused: null };
+    const fresh = { ...pair, revision: this.#revision, state: 'unknown', since: this.#deps.clock.now(), lead: null, power: null, misses: 0, refused: null };
     this.#pairs.set(pair.tv, fresh);
     return fresh;
   }
@@ -71,25 +83,26 @@ export class ScreenPairService {
       Object.assign(pair, { state, since: now, refused: null });
       this.#tell(pair);
     }
-    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(activitiesOf(pair.monitor)),
-      open: Boolean(this.#open(pair.monitor)) });
-    if (lead !== pair.lead && lead !== pair.refused) await this.#hand(pair, lead);
+    const monitor = officeLearn(activitiesOf(pair.monitor));
+    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
+      open: monitor.active || Boolean(this.#open(pair.monitor)) });
+    if (lead === pair.lead) return;
+    const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
+    if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
   }
 
   /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
-  async #hand(pair, lead) {
+  async #hand(pair, lead, learn) {
     const { sessions, logger, nameOf } = this.#deps;
     const was = pair.lead;
     const from = was && pair[was];
     const to = pair[lead];
-    const open = from ? this.#open(from) : null;
+    const open = from && !learn ? this.#open(from) : null;
     const moveId = open ? uuid() : null;
     const move = { moveId, moveFrom: from, moveFromName: nameOf(from), moveTo: to, moveToName: nameOf(to) };
     const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
-    logger?.info?.('screen-pair.lead', { lead: to, before: from || null, ...(moveId && { moveId }) });
     if (open && open.state !== 'paused') await tell('pause').catch(() => {});
-    pair.lead = lead;
-    this.#tell(pair);
+    this.#select(pair, lead, moveId);
     if (!open) return;
     // Asked again: a pause says exactly where it stopped.
     const snapshot = { ...(this.#open(from) ?? open), state: open.state === 'paused' ? 'paused' : 'playing' };
@@ -97,7 +110,16 @@ export class ScreenPairService {
     if (taken?.ok) { await tell('stop').catch(() => {}); return; }
     logger?.warn?.('screen-pair.move_failed', { moveId, from, to, error: taken?.error ?? null });
     // A lit monitor keeps it, paused and in sight. A TV that is off cannot, so the monitor stays in charge.
-    if (lead === 'tv') { pair.lead = was; pair.refused = lead; this.#tell(pair); }
+    if (lead === 'tv') { pair.refused = lead; this.#select(pair, was, moveId); }
+  }
+
+  #select(pair, lead, moveId) {
+    const before = pair.lead && pair[pair.lead];
+    pair.lead = lead;
+    this.#tell(pair);
+    this.#deps.logger?.info?.('screen-pair.lead', {
+      pairId: pair.tv, before, lead: pair[lead], revision: pair.revision, epoch: this.#epoch, ...(moveId && { moveId }),
+    });
   }
 
   #open(deviceId) {
@@ -106,6 +128,8 @@ export class ScreenPairService {
   }
 
   #tell(pair) {
+    pair.revision = ++this.#revision;
+    this.#deps.grants?.changeOwner(pair.tv, pair.lead && pair[pair.lead]);
     for (const id of [pair.tv, pair.monitor]) this.#deps.onLead(id, this.answer(id));
   }
 
@@ -121,7 +145,8 @@ export class ScreenPairService {
   answer(deviceId) {
     const pair = this.#of(deviceId);
     if (!pair) return null;
-    return { tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
+    return { epoch: this.#epoch, revision: pair.revision ?? 0, ready: pair.lead !== null,
+      tv: deviceId === pair.tv, lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
       displays: this.displays(pair.tv), companion: this.#deps.companion() };
   }
 

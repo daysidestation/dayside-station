@@ -36,6 +36,7 @@ import LearnCoach from './LearnCoach.jsx';
 import { useKeyboardOnly, useKeyStrip } from './office/KeyboardOnlyContext.js';
 import useLearnCoach from './useLearnCoach.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
+import { passageAccess, resolveSkipMode } from '../../../../../../../shared/music/learnSkipping.mjs';
 import { createCoachPlan } from '../../../../../../../shared/music/learnCoach.mjs';
 import LearnPassageLayer from './LearnPassageLayer.jsx';
 import { segmentNavigationState } from './LearnSegmentRail.jsx';
@@ -2989,9 +2990,41 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   // The office screen has no score view to start from: once the engraving has named the passages and the
   // coach has loaded, it opens on the coach's next step (the path's target), as the play disc would.
   const keyOnlyOpened = useRef(false);
+  const [resumedDrill, setResumedDrill] = useState(null);
+  const restoredOffice = useRef(false);
+  useEffect(() => {
+    if (selectedPassageId && resumedDrill) setResumedDrill(null);
+  }, [selectedPassageId, resumedDrill]);
   const keyOnlyReady = Boolean(keyOnly && roadmapLearn && practiceLoaded && coach.loaded !== false && layoutFresh && (layout.measures?.length ?? 0) > 0);
   useEffect(() => {
-    if (!keyOnlyReady || selectedPassageId || keyOnlyOpened.current || !railTargetId) return;
+    if (!keyOnlyReady || selectedPassageId || keyOnlyOpened.current) return;
+    const drill = keyOnly.resume;
+    if (drill && !restoredOffice.current) {
+      restoredOffice.current = true;
+      keyOnlyOpened.current = true;
+      const task = drill.task;
+      const segment = coachPlan.segments.find(item => item.id === drill.passage);
+      if (drill.revision !== coachPlan.fingerprint) return exitKeyboardOnly?.('restore', 'revision');
+      if (!segment || !task || task.scoreId !== coachPlan.scoreId || task.fingerprint !== drill.revision ||
+          task.passageId !== drill.passage || !(task.range?.start >= segment.inMeasure && task.range.end <= segment.outMeasure)
+          || !task.parts?.every(part => segment.playableParts.includes(part))) {
+        return exitKeyboardOnly?.('restore', 'unavailable');
+      }
+      const projected = coach.projection.segments.find(item => item.id === drill.passage);
+      const skipMode = resolveSkipMode({ skipping: learnPlan.skipping, userId: coach.profileId,
+        scoreId: coachPlan.scoreId, authored: Boolean(projected?.authoredLadder) });
+      let root = task;
+      while (root.parent) root = root.parent;
+      if (!projected || passageAccess(projected, skipMode)[root.key] === 'locked') {
+        return exitKeyboardOnly?.('restore', 'unavailable');
+      }
+      const recommended = coach.projection.recommended;
+      const litNotes = recommended?.key === task.key ? recommended.litNotes : null;
+      setResumedDrill(litNotes ? { ...drill, task: { ...task, litNotes } } : drill);
+      openLearnPassage(drill.passage);
+      return;
+    }
+    if (!railTargetId) return exitKeyboardOnly?.('open', 'unavailable');
     keyOnlyOpened.current = true;
     // Done for today (the coach gave up on what was left): opening a unit here would arm an exited step under the
     // child's next key. Back to the piece list.
@@ -3020,7 +3053,7 @@ function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailabl
   if (installedPlanInvalid) return <PianoEmpty message="Could not load this score." />;
 
   if (roadmapLearn && selectedPassage) return <div className="piano-score-player piano-score-player--learn-launchpad">
-    <LearnCoach score={learnScore} title={meta.title} plan={coachPlan} segment={selectedPassage} coach={coach} measures={layout.measures} skipping={learnPlan.skipping} assist={learnerAssist} polish={polishAwards}
+    <LearnCoach resumedDrill={resumedDrill?.passage === selectedPassage.id ? resumedDrill : null} score={learnScore} title={meta.title} plan={coachPlan} segment={selectedPassage} coach={coach} measures={layout.measures} skipping={learnPlan.skipping} assist={learnerAssist} polish={polishAwards}
       player={learnPlayer}
       tempo={{ ...learnPlan.settings.tempo, tempoSource: learnPlan.tempoSource, measureOnsets: layout.measures.map((measure) => layout.steps[measure.firstStep]?.onsetQuarter) }} feedback={learnPlan.settings.feedback}
       onBack={closeLearnPassage} onPassageChange={openLearnPassage}

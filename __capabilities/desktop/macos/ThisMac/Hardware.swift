@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import CoreBluetooth
 import IOBluetooth
 
 struct Monitor: Identifiable, Equatable {
@@ -67,6 +68,21 @@ struct SoundDevice: Identifiable, Hashable {
         var which = address(side.standard), id = device
         return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &which, 0, nil,
                                           UInt32(MemoryLayout<AudioDeviceID>.size), &id) == noErr
+    }
+}
+
+/// Whether macOS lets this app see Bluetooth. Reading the devices before macOS has asked holds up the whole app until
+/// the question is answered, so they are read only after a yes.
+@MainActor final class BluetoothAccess: NSObject, ObservableObject, CBCentralManagerDelegate {
+    @Published private(set) var state = CBManager.authorization
+    private var manager: CBCentralManager?
+
+    func ask() {
+        manager = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+    }
+
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        MainActor.assumeIsolated { state = CBManager.authorization }
     }
 }
 

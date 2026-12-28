@@ -856,8 +856,13 @@ enum ReaderChecks {
         precondition(control.place == nil)
         Station.seen = []
         await control.refresh()
-        precondition(!Station.seen.contains("GET \(own)"))
+        await control.refresh(everyScreen: true)
+        precondition(!Station.seen.contains("GET \(own)"), "Opening the panel again does not ask it again")
         Station.refused = []
+        // The right may be given later, so a refusal does not last.
+        time += ReadingControl.refusalLasts
+        await control.refresh()
+        precondition(Station.seen.contains("GET \(own)"))
 
         // Looks when the popover opens and stops when it closes.
         let center = NotificationCenter()

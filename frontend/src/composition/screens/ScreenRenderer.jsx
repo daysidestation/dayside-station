@@ -21,7 +21,9 @@ import { ScreenActionHandler } from './actions/ScreenActionHandler.jsx';
 import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
-import { ScreenCompanion, useScreenPair } from "../../../../__capabilities/screen-host/browser/companion.mjs";
+import { PianoOwnership, usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
+import OwnedPiano, { PianoResumeProvider, PianoResumeOverlay } from './widgets/OwnedPiano.jsx';
+import { ScreenCompanion, useScreenPair, usePianoGrant } from "../../../../__capabilities/screen-host/browser/companion.mjs";
 import { scoreFollow } from './companion/ScoreFollowView.jsx';
 import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
 import { ScreenCommandReceiver } from './ScreenCommandReceiver.jsx';
@@ -245,10 +247,16 @@ export function ScreenAutoplay({ routes, layout }) {
  * This is a renderless component (returns null).
  */
 function ScreenSubscriptionHandler({ subscriptions, paused = false, catchUp = false }) {
-  const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent, fullscreenIdentity } = useScreenOverlay();
   const pip = usePip();
   const registry = useMemo(() => getWidgetRegistry(), []);
-  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, catchUp, fullscreenComponent });
+  const { isCurrent } = usePianoOwnership();
+  useEffect(() => {
+    if (isCurrent()) return;
+    pip.drop?.(OwnedPiano);
+    if (fullscreenComponent === OwnedPiano) dismissOverlay('fullscreen');
+  }, [fullscreenComponent, isCurrent, dismissOverlay, pip]);
+  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, catchUp, fullscreenComponent, fullscreenIdentity, canOpenPiano: isCurrent });
   return null;
 }
 
@@ -330,7 +338,9 @@ function ScreenSurface({ screenId, configLoad }) {
   // Two screens in one room: the one that is not in charge hears no keys, opens nothing for an event
   // and makes no sound. The monitor then shows the page beside the TV's. The TV shows no such page: it opens what was last
   // asked for as soon as it is in charge. Both still answer commands. A screen with no partner is always in charge.
-  const pair = useScreenPair(browserScreen ? null : config?.websocket?.guardrails?.device ?? null);
+  const pairDevice = browserScreen ? null : config?.websocket?.guardrails?.device ?? null;
+  const pair = useScreenPair(pairDevice);
+  const piano = usePianoGrant(pairDevice, pair);
   const beside = pair.paired && !pair.lead;
   const [companionView, setCompanionView] = useState('own');
   const besideRef = React.useRef(beside);
@@ -587,6 +597,8 @@ function ScreenSurface({ screenId, configLoad }) {
   }
 
   return (
+    <PianoOwnership.Provider value={piano}>
+    <PianoResumeProvider>
     <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>
       {viewport(
@@ -634,6 +646,7 @@ function ScreenSurface({ screenId, configLoad }) {
                   {sessionControls && sessionSource && (
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
+                  <PianoResumeOverlay />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} catchUp={pair.tv} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
@@ -657,6 +670,8 @@ function ScreenSurface({ screenId, configLoad }) {
       )}
     </ScreenDataProvider>
     </RoomContext.Provider>
+    </PianoResumeProvider>
+    </PianoOwnership.Provider>
   );
 }
 

@@ -28,6 +28,7 @@ import { audioContext, scheduleBlipAt, scheduleHumAt, scheduleWakeHum } from './
 
 export function createClickScheduler({
   getCtx = audioContext,
+  isCurrent = () => true,
   scheduleBlip = scheduleBlipAt,
   scheduleHum = scheduleHumAt,
   lookaheadS = 0.3,
@@ -48,10 +49,11 @@ export function createClickScheduler({
 
   const tick = () => {
     const ac = getCtx();
-    if (!ac) return;
+    if (!ac || !isCurrent()) return;
     const horizon = ac.currentTime + lookaheadS;
     pending = pending.filter((entry) => entry.at > ac.currentTime);
     while (nextBeat < horizon) {
+      if (!isCurrent((nextBeat - ac.currentTime) * 1000 + 60)) break;
       const handle = scheduleBlip(ac, nextBeat, { accent: beatsPerBar > 0 && beatIndex === 0, gain });
       if (handle && typeof handle.cancel === 'function') pending.push({ at: nextBeat, handle });
       nextBeat += periodS;
@@ -61,7 +63,7 @@ export function createClickScheduler({
 
   return {
     start(bpm, options = {}) {
-      if (!(bpm > 0)) return; // guard: bpm<=0 → negative period → tick loops forever
+      if (!isCurrent() || !(bpm > 0)) return; // guard: bpm<=0 → negative period → tick loops forever
       const ac = getCtx();
       if (!ac) return; // no WebAudio (jsdom) — silent no-op, same as playClick
       if (ac.state === 'suspended') ac.resume();
@@ -90,7 +92,7 @@ export function createClickScheduler({
       }
       // Once per start, before the first click books itself: never on a tick.
       hum?.cancel?.();
-      hum = scheduleWakeHum(ac, nextBeat, periodS, { scheduleHum });
+      hum = isCurrent((nextBeat - ac.currentTime) * 1000) ? scheduleWakeHum(ac, nextBeat, periodS, { scheduleHum }) : null;
       tick();
       timer = setInterval(tick, tickMs);
       return info;

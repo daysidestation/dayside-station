@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PianoMidiContext from '../../../PianoMidiContext.jsx';
 import getLogger from '../../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -186,6 +187,7 @@ export function visibleNotes(activeNotes, claimed, sticky, edgeMusic = null) {
  * what hides Listen.
  */
 export default function OfficeMidiProvider({ activeNotes, subscribe, subscribeRaw, claimed = null, edges = null, children }) {
+  const { isCurrent } = usePianoOwnership();
   const stickyRef = useRef(new Set());
   const claimedRef = useRef(claimed);
   claimedRef.current = claimed;
@@ -198,11 +200,11 @@ export default function OfficeMidiProvider({ activeNotes, subscribe, subscribeRa
   const gate = useMemo(() => (typeof subscribe === 'function' ? createEdgeGate({
     edges: edgeKey ? edgeKey.split(',').map(Number) : null,
     sticky: stickyRef.current,
-    menuOpen: () => claimedRef.current === ALL_KEYS,
+    menuOpen: () => !isCurrent() || claimedRef.current === ALL_KEYS,
     held: activeRef.current,
     emit: (event) => { for (const listener of [...listenersRef.current]) listener(event); },
     onChange: () => setGateTick((tick) => tick + 1),
-  }) : null), [subscribe, edgeKey]);
+  }) : null), [subscribe, edgeKey, isCurrent]);
   useEffect(() => {
     if (!gate) return undefined;
     const unsubscribe = subscribe(gate.handle);

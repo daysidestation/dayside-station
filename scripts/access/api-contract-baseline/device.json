@@ -211,6 +211,7 @@
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/input","variant":"","operationId":"device.deviceId.input.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keep","variant":"","operationId":"device.deviceId.keep.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/keep/cancel","variant":"","operationId":"device.deviceId.keep.cancel.post"},
+      {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/pair/grant","variant":"","operationId":"device.deviceId.pair.grant.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/prepare","variant":"","operationId":"device.deviceId.prepare.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/presence","variant":"","operationId":"device.deviceId.presence.post"},
       {"surfaceId":"http.device","channel":"http","operation":"POST /api/v1/device/:deviceId/reading","variant":"","operationId":"device.deviceId.reading.post"},

@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { isComboHeld } from '../input/combo.js';
@@ -35,6 +36,7 @@ const NO_NOTES = new Map();
  *   is shut, the combo neither opens the launcher nor counts a quit.
  */
 export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequestUser = null, selectionPaused = false, options = {} }) {
+  const { isCurrent } = usePianoOwnership();
   const logger = useMemo(() => getLogger().child({ component: 'piano-launcher' }), []);
 
   // Read as primitives rather than merging into an object: a merged object is a
@@ -136,15 +138,16 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
   // ─── Auto-close timer: absolute from open, deliberately not reset by play ──
   useEffect(() => {
     if (!isOpen) return undefined;
-    timeoutTimerRef.current = setTimeout(() => closeRef.current('timeout'), timeoutMs);
+    timeoutTimerRef.current = setTimeout(() => isCurrent() && closeRef.current('timeout'), timeoutMs);
     return clearTimeoutTimer;
-  }, [isOpen, timeoutMs, clearTimeoutTimer]);
+  }, [isOpen, timeoutMs, clearTimeoutTimer, isCurrent]);
 
   // ─── Combo: tap toggles the launcher, hold quits to free-play ──────────────
   // Idempotent by construction: the latch makes each press act exactly once, so
   // re-running on an unrelated re-render (e.g. an inline comboNotes array) is a
   // no-op rather than a second toggle.
   useEffect(() => {
+    if (!isCurrent()) return;
     const held = isComboHeld(liveNotes, comboNotes, comboWindowMs);
 
     if (held && !comboLatchedRef.current) {
@@ -169,6 +172,7 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
       // the launcher. Released before it fires, it is only ever a tap.
       clearHoldTimer();
       holdTimerRef.current = setTimeout(() => {
+        if (!isCurrent()) return;
         holdTimerRef.current = null;
         closeLauncher('hold-exit');
         setGame(null, 'launcher.exit-to-free-play', { gameId: activeGameIdRef.current });
@@ -197,7 +201,7 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
     }
   }, [
     liveNotes, comboNotes, comboWindowMs, holdExitMs,
-    clearHoldTimer, openLauncher, closeLauncher, setGame,
+    isCurrent, clearHoldTimer, openLauncher, closeLauncher, setGame,
   ]);
 
   // ─── Selection: only NEWLY struck notes count ──────────────────────────────
@@ -214,7 +218,7 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
     // the roster row is up, a key names a PLAYER, and the same press must not
     // also start a game. Seeding above still runs, so the key that chose a
     // player is not read as a fresh strike the moment the game row appears.
-    if (!isOpen || struck.length === 0) return;
+    if (!isCurrent() || !isOpen || struck.length === 0) return;
 
     for (const note of struck) {                    // lowest first
       // The board's TOP key changes who is playing. It is the key the player
@@ -235,6 +239,7 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
       if (note === comboNotes[1]) {
         if (userRequestTimerRef.current) clearTimeout(userRequestTimerRef.current);
         userRequestTimerRef.current = setTimeout(() => {
+          if (!isCurrent()) return;
           userRequestTimerRef.current = null;
           logger.info('launcher.user-requested', {});
           onRequestUserRef.current?.();
@@ -250,7 +255,7 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
       closeLauncher('selected');
       return;
     }
-  }, [liveNotes, isOpen, selectionPaused, slots, comboNotes, comboWindowMs, closeLauncher, setGame, logger]);
+  }, [liveNotes, isOpen, selectionPaused, slots, comboNotes, comboWindowMs, closeLauncher, setGame, logger, isCurrent]);
 
   // ─── Unmount: no timer outlives the hook ──────────────────────────────────
   useEffect(() => () => {

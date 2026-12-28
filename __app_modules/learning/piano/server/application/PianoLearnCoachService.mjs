@@ -1,4 +1,4 @@
-import { applyCoachEvent, coachSummary, createCoachPlan, coachTaskKey, isGoldWork, projectCoach, reviewsPlayedOn, COACH_VERSION, MAX_DRILL_DEPTH } from '#shared/music/learnCoach.mjs';
+import { applyCoachEvent, coachFeedback, coachTakePassed, coachSummary, createCoachPlan, coachTaskKey, isGoldWork, projectCoach, reviewsPlayedOn, COACH_VERSION, MAX_DRILL_DEPTH } from '#shared/music/learnCoach.mjs';
 import { resolveSkipMode, stepAccess } from '#shared/music/learnSkipping.mjs';
 import { sittingTakes } from '#shared/music/learnCoach.mjs';
 import { applyMoodJudgement, moodBasisLive } from '#shared/music/learnMood.mjs';
@@ -394,8 +394,9 @@ export class PianoLearnCoachService {
       return next.mood;
     });
   }
-  async record(userId, scoreKey, body) {
+  async record(userId, scoreKey, body, { assertCurrent, evidence, accept, acceptedAt } = {}) {
     return this.#serial(userId, scoreKey, async () => {
+      assertCurrent?.();
       this.#scope(userId, scoreKey);
       // Once, and before anything is saved: tried again after this take's save, it would miss the take's coins.
       const seeded = this.#seedCoins(userId, scoreKey);
@@ -406,14 +407,17 @@ export class PianoLearnCoachService {
       const plan = this.#plan(body.plan, scoreKey);
       const signature = JSON.stringify(canonical(body));
       const receipt = this.receiptStore.getReceipt(userId, scoreKey, event.id);
+      if (evidence && this.#owed.get(userId)?.has(scoreKey)) fail('Pending piano awards', 503);
       if (receipt) {
+        if (accept) fail('Assessment already recorded', 409);
         if (receipt.signature !== signature) fail('Coaching event idempotency conflict', 409);
         return this.#response(this.#scope(userId, scoreKey), plan, true);
       }
       this.#task(plan, event.task);
       let result = null;
       if (event.type === 'outcome') {
-        const attempt = await this.attemptStore.get(userId, event.id);
+        if (accept && this.attemptStore.get(userId, event.id)) fail('Assessment already recorded', 409);
+        const attempt = evidence ?? await this.attemptStore.get(userId, event.id);
         if (!attempt) fail('Save the assessment before its coaching outcome', 409);
         if (attempt.user_id !== userId || attempt.prompt?.exercise_id !== plan.scoreId
           || !attempt.context?.learnCoachTask || coachTaskKey(attempt.context.learnCoachTask) !== coachTaskKey(event.task)) fail('Assessment does not belong to this coaching task');
@@ -421,7 +425,7 @@ export class PianoLearnCoachService {
       }
       const record = this.#scope(userId, scoreKey);
       if (!this.timezone) fail('Household timezone is unavailable; progress was not saved', 503);
-      const at = this.clock();
+      const at = acceptedAt ? new Date(acceptedAt) : this.clock();
       const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: this.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
       const now = at.toISOString();
       const previous = this.#state(record, plan);
@@ -430,6 +434,16 @@ export class PianoLearnCoachService {
       const applied = applyCoachEvent(previous, { ...event, result }, { plan, now, dayKey, legacy: record });
       const after = projectCoach({ plan, state: applied, legacy: record, dayKey });
       const state = { ...applied, summary: coachSummary(after, { now, state: applied }) };
+      // The pair queue owns acceptance. No assessment, certification or reward
+      // from this take is written until the validated transition is durable.
+      assertCurrent?.();
+      if (accept) {
+        const bar = event.task.assist === 'none'
+          ? before.segments.find(segment => segment.id === event.task.passageId)?.silverBar : null;
+        const passed = coachTakePassed(event.task, coachFeedback(result, event.task, { bar }).reason);
+        accept(after, now, passed);
+      }
+      if (evidence) this.attemptStore.save(userId, evidence);
       this.#logMastery({ userId, plan, event, before, after, state });
       const acknowledged = { signature, revision: state.revision, fingerprint: plan.fingerprint, scoreId: plan.scoreId };
       const earned = this.#earned({ userId, plan, event, record, before, after, now, seeded });
@@ -438,8 +452,10 @@ export class PianoLearnCoachService {
         .map((take) => ({ take, missing: this.#missing(userId, take) })).filter(({ missing }) => missing.coins || missing.levels)
         .map(({ take, missing }) => (missing.coins ? take : { ...take, coins: [], segments: [] }));
       const takes = [...owed, ...(earned ? [earned] : [])];
+      assertCurrent?.();
       this.receiptStore.savePending(userId, scoreKey, { id: event.id, stateAfter: state, receipt: acknowledged, seeded, ...(takes.length ? { earned: takes } : {}) });
       this.#recover(userId, scoreKey);
+      if (evidence && this.#owed.get(userId)?.has(scoreKey)) fail('Pending piano awards', 503);
       this.logger?.info?.('piano.learn.saved', { userId, scoreId: plan.scoreId, eventId: event.id, revision: state.revision });
       if (event.type === 'outcome') this.#askMood({ userId, scoreKey, plan, state, now, dayKey });
       return this.#response(this.#scope(userId, scoreKey), plan);

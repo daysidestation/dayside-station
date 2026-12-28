@@ -6,7 +6,7 @@ import Upcoming from "../../../../../__app_modules/household/home/browser/upcomi
 import { FinanceChart } from "../../../../../__app_modules/money/finance/browser/widget.mjs";
 import Weight from "../../../../../__app_modules/wellness/health/browser/weight-widget.mjs";
 import EntropyPanel from "../../../../../__app_modules/household/home/browser/entropy/EntropyPanel.jsx";
-import { PianoVisualizer } from "../../../../../__app_modules/learning/piano/browser/widget.mjs";
+import OwnedPiano from './OwnedPiano.jsx';
 import MenuWidget from './MenuWidget.jsx';
 import ScreenIdentity from './ScreenIdentity.jsx';
 import ArtMode from './ArtMode.jsx';
@@ -27,7 +27,7 @@ export function registerBuiltinWidgets() {
   registry.register('finance', FinanceChart);
   registry.register('health', Weight);
   registry.register('entropy', EntropyPanel);
-  registry.register('piano', PianoVisualizer);
+  registry.register('piano', OwnedPiano);
   registry.register('menu', MenuWidget);
   registry.register('art', ArtMode);
   registry.register('weekly-review', WeeklyReview);

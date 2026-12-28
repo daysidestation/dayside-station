@@ -429,7 +429,7 @@ import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
-import { roomAccess, stationIngress, screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { roomAccess, stationIngress, screenIdentityResolver, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { outsideDoor, OUTSIDE_DOOR_APPS } from '#api/middleware/outsideDoor.mjs';
 import { arrivesFromHome, defaultGateways } from '#system/http/homeArrival.mjs';
@@ -476,6 +476,7 @@ import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -928,7 +929,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
-  const screenPairs = { answer: id => pairService?.answer(id) ?? null, displays: id => pairService?.displays(id) ?? [] };
+  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [] };
+  const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
+    clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -3240,6 +3243,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoCoinLog } = await createPianoModule({
+    pianoStation: pianoStationResolver(pairAhead?.pagesScreen),
+    practiceAuthority: {
+      current: authority => screenGrants.current(authority),
+      contactFor: deviceId => screenGrants.contactFor(deviceId),
+      pairFor: screenPairs.answer,
+    },
     configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, PianoConfigProjection,
     legitDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'lesson-legit-notes' }),
     segmentDecisionGateway: scopedGateway(decisionGateway, { app: 'piano', feature: 'sheetmusic-segments' }),
@@ -3940,10 +3949,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
-  pairService ??= createScreenPairs({ configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
+  pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
     sessions: sessionControlService, reports: deviceReports, eventBus, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    screenPairs,
+    screenPairs, screenGrants, pagesScreen: pairAhead?.pagesScreen,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,

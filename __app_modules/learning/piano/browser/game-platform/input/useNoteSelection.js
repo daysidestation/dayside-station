@@ -1,3 +1,4 @@
+import { usePianoOwnership } from '../../../../../../__capabilities/screen-host/browser/piano.mjs';
 // useNoteSelection.js — pick an item from a list by playing its key.
 //
 // The office screen has no touchscreen, so any list that needs a tap is a dead
@@ -50,6 +51,7 @@ export function bindNoteSlots(items, notes = SELECTION_NOTES) {
  * @param {Function} args.onSelect
  */
 export function useNoteSelection({ activeNotes, slots, enabled = true, onSelect }) {
+  const { isCurrent } = usePianoOwnership();
   const prevRef = useRef(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -67,7 +69,7 @@ export function useNoteSelection({ activeNotes, slots, enabled = true, onSelect 
     // this list appears must not read as struck on the next pass.
     const prev = prevRef.current;
     prevRef.current = current;
-    if (!enabled || prev === null) return;
+    if (!enabled || prev === null || !isCurrent()) return;
 
     const struck = [...current].filter((n) => !prev.has(n)).sort((a, b) => a - b);
     for (const note of struck) {
@@ -76,7 +78,7 @@ export function useNoteSelection({ activeNotes, slots, enabled = true, onSelect 
       onSelectRef.current?.(slot.item, slot);
       return;
     }
-  }, [activeNotes, enabled, byNote]);
+  }, [activeNotes, enabled, byNote, isCurrent]);
 }
 
 export default useNoteSelection;

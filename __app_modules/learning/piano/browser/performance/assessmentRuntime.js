@@ -16,7 +16,7 @@ import {
  */
 const heldPitches = (held) => [...(held instanceof Map ? held.keys() : held)];
 
-export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi, now = () => performance.now(), tickMs = 50, snapshotMs = 50, onEvent, onTerminal } = {}) {
+export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi, now = () => performance.now(), tickMs = 50, snapshotMs = 50, isCurrent = () => true, onEvent, onTerminal } = {}) {
   const factory = createAttempt || (() => createAssessmentAttempt(attempt));
   let state = attempt?.expectation ? attempt : factory();
   let snapshot = state;
@@ -28,7 +28,7 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
   const emitSnapshot = () => {
     if (snapshotTimer) globalThis.clearTimeout(snapshotTimer);
     snapshotTimer = null;
-    if (snapshot === state) return;
+    if (disposed || !isCurrent() || snapshot === state) return;
     snapshot = state;
     listeners.forEach((listener) => listener());
   };
@@ -37,6 +37,7 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
     if (!snapshotTimer) snapshotTimer = globalThis.setTimeout(emitSnapshot, snapshotMs);
   };
   const publish = (next, events = [], { immediate = false } = {}) => {
+    if (disposed || !isCurrent()) return;
     const previous = state;
     const previousStatus = state.status;
     state = next.status === 'completed' && !next.result ? finalizeAssessmentAttempt(next) : next;
@@ -53,7 +54,7 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
     }
   };
   const observe = (event) => {
-    if (disposed) return { attempt: state, event: { type: 'ignored', reason: 'disposed' }, events: [] };
+    if (disposed || !isCurrent()) return { attempt: state, event: { type: 'ignored', reason: 'disposed' }, events: [] };
     if (state.paused) return { attempt: state, event: { type: 'ignored', reason: 'paused' }, events: [] };
     if (Number(state.resumingUntil) > now()) {
       // Keys that go down during the get-ready count are not answers.
@@ -65,11 +66,12 @@ export function createAssessmentRuntime({ attempt, createAttempt, subscribeMidi,
     return { ...result, attempt: state };
   };
   const tick = () => {
-    if (state.status !== 'running' || state.paused || Number(state.resumingUntil) > now()) return;
+    if (disposed || !isCurrent() || state.status !== 'running' || state.paused || Number(state.resumingUntil) > now()) return;
     const result = advanceAssessment(state, now());
     publish(result.attempt, result.events);
   };
   const connect = () => {
+    if (disposed || !isCurrent()) return;
     if (!midiDispose && subscribeMidi) midiDispose = subscribeMidi(observe) || (() => {});
     if (!timer && tickMs > 0) timer = globalThis.setInterval(tick, tickMs);
   };

@@ -1,5 +1,5 @@
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
-import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
+import { currentSharedScreen, currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
@@ -274,7 +274,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
-  audioMix = null, screenPairs = null } = {}) {
+  audioMix = null, screenPairs = null, screenGrants, pagesScreen } = {}) {
   const router = express.Router();
   router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
   router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
@@ -884,8 +884,40 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   // Changes ride `screen-pair:<deviceId>`.
   router.get('/:deviceId/pair', (req, res) => {
     const pair = screenPairs?.answer(req.params.deviceId);
-    return res.json(pair ? { paired: true, tv: pair.tv, lead: pair.lead, other: pair.other, companion: pair.companion } : { paired: false });
+    res.set('Cache-Control', 'private, no-store');
+    if (pair === undefined) return res.sendStatus(503);
+    if (!pair) return res.json({ paired: false, ready: true });
+    const { tv, lead, other, companion, ready, epoch, revision } = pair;
+    return res.json({ paired: true, tv, lead, other, companion, ready, epoch, revision });
   });
+
+  router.post('/:deviceId/pair/grant', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const { deviceId } = req.params;
+    const station = pagesScreen ? await pagesScreen(req)
+      : await currentSharedScreen(req, ['POST /api/v1/device/:deviceId/pair/grant']) && req.screen;
+    if (!station || station.id !== deviceId || station.householdId !== req.householdId
+        || (req.deviceIdSource === 'header' && req.deviceId !== 'fleet:' + deviceId)
+        || (req.body?.deviceId != null && req.body.deviceId !== deviceId)
+        || (req.body?.householdId != null && req.body.householdId !== req.householdId)
+        || !screenGrants?.belongsTo(req.householdId)) return res.sendStatus(403);
+    const { op, instanceId, generation, sessionId } = req.body ?? {};
+    if (typeof instanceId !== 'string' || !instanceId || instanceId.length > 128
+        || !['claim', 'renew', 'release', 'observe'].includes(op)) return res.sendStatus(400);
+    if (!screenPairs?.answer(deviceId)) return res.sendStatus(409);
+    screenGrants.observe(deviceId);
+    if (op === 'observe') return res.sendStatus(204);
+    const authority = { householdId: station.householdId, deviceId, instanceId, generation, sessionId };
+    if (op === 'release') {
+      screenGrants.release(authority);
+      return res.sendStatus(204);
+    }
+    if (op === 'renew' && !screenGrants.current(authority)) return res.sendStatus(409);
+    const grant = screenGrants.claim(deviceId, instanceId, op === 'renew' ? generation : undefined);
+    if (!grant) return res.sendStatus(409);
+    const { epoch, revision } = screenPairs.answer(deviceId);
+    return res.json({ ...grant, epoch, revision });
+  }));
 
   router.get('/:deviceId/session', asyncHandler(async (req, res) => {
     if (!requireSessions(sessionService, res)) return;

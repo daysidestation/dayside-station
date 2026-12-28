@@ -143,6 +143,11 @@ struct PopoverRequest: Equatable {
             ))
             controller.sizingOptions = [.preferredContentSize]
             popover.contentViewController = controller
+            Panel.close = { [weak self] in self?.popover.performClose(nil) }
+            Panel.open = { [weak self] page in
+                UserDefaults.standard.set(page, forKey: "panel.page")
+                self?.presentation.expanded = true
+            }
 
             if model.has("food-reminders") {
                 let center = UNUserNotificationCenter.current()

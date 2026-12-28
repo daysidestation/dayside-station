@@ -271,7 +271,7 @@ struct CompanionView: View {
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(pages) { item in
-                    let isShown = item.id == page?.id
+                    let isShown = item.id == page?.id && (route == .home || isCapturing)
                     Button { openPage(item.id) } label: {
                         Label(item.title, systemImage: item.symbol)
                             .labelStyle(MenuLabel())

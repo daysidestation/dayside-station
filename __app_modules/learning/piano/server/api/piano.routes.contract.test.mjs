@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createPianoRouter } from './piano.mjs';
 
 const routeInventory = [
+  ['get', '/paired-practice'], ['put', '/paired-practice'], ['delete', '/paired-practice'], ['post', '/paired-practice/result'],
   ['post', '/activity'], ['get', '/display-config'],
   ['get', '/users'],
   ['get', '/users/:userId/attempts'], ['post', '/users/:userId/attempts'],
