@@ -56,6 +56,8 @@ export const requiredChecks = {
   assumption: ['__capabilities/iam/server/application/ExplorerAssumption.test.mjs', 'scope or revision changes invalidate assumption'],
   metrics: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'aggregates only enumerated dimensions and alerts on the observation window'],
   effectsNotMethod: ['__capabilities/iam/server/application/HarnessRuns.test.mjs', 'goes by what an action does, not by the HTTP method in front of it'],
+  onePolicyWriter: ['tests/isolated/composition/iamAdministration.test.mjs', 'allows only the mounted policy writer'],
+  silentLogRefuses: ['__backend/src/3_applications/auth/AccessTelemetry.test.mjs', 'decides the same when the log throws: a refusal stays one, and a permitted action runs once'],
   deniedEverywhere: [trace, 'refuses the same denied owner in Admin, Explorer and dispatch'],
   limitedAgent: ['tests/isolated/api/access/workloadRoles.test.mjs', 'a limited agent stays limited when a release adds an action to its service'],
   undecidedStub: ['__backend/src/5_composition/access/contractDispatch.test.mjs', 'does not run a generated stub before somebody has decided its access'],
