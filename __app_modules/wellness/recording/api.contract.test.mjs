@@ -80,12 +80,15 @@ it('runs a whole take through its declared routes', async () => {
   f.valid('post', control, await f.as(null).post(control).send(command).expect(404));
   f.valid('post', control, await press(displayToken).expect(404));
   f.valid('post', control, await press(controllerToken).expect(200));
-  await f.as(null).post(admin + '/end').set('Authorization', 'Bearer ' + controllerToken).send(ref).expect(404);
+  // Refused with the very request that ends the take for an administrator below.
+  const end = { ...ref, grantId, reason: 'operator-ended' };
+  await f.as(null).post(admin + '/end').set('Authorization', 'Bearer ' + controllerToken).send(end).expect(404);
+  await f.as('member').post(admin + '/end').send(end).expect(404);
   expect((await f.show('read', { sessionToken, ...ref }).expect(200)).body).toMatchObject({ playback: 'playing', program: { title: 'Synthetic ride' } });
 
   expect(f.valid('get', admin + '/status', await f.as('admin').get(admin + '/status').expect(200))).toMatchObject({ grantId, state: 'recording' });
   expect(await takeSeen()).toMatchObject({ grantId, state: 'recording', screen: 'connected', playback: 'playing' });
-  await post('/end', { ...ref, grantId, reason: 'operator-ended' });
+  await post('/end', end);
   expect(await f.station.readTake()).toEqual({ state: 'ended', open: false });
   await f.show('read', { sessionToken, ...ref }).expect(404);
   await post('/generation', {}, 404);

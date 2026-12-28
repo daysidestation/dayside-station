@@ -42,7 +42,7 @@ it('requires both the Admin controls and decisions that enforce their scope', ()
 // Each of these can be deleted, fail or be skipped while the rest stays green.
 it.each(['staleEdit', 'failedSave', 'policyRestore', 'roleRetirement', 'selfElevation', 'ownerAuthority',
   'lastOwner', 'futureGrants', 'assumption', 'metrics', 'tokenForwarding',
-  'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {
+  'effectsNotMethod', 'deniedEverywhere', 'limitedAgent', 'undecidedStub'])('is not ready without a pass for %s', id => {
   const [file, title] = requiredChecks[id];
   const results = (...rows) => proofResults([{ name: resolve(file), assertionResults: rows.map(status => ({ title, status })) }])[id];
   const run = status => (status ? results(status) : results());
