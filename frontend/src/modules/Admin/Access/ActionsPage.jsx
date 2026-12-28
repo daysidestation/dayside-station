@@ -227,6 +227,7 @@ function useRestoration(ref, location, ready, selected, wide) {
     // have mounted. A return trip or an interrupted visit owns its position.
     // A result chosen in Search access arrives as a PUSH. A new input
     // during the catalog read takes precedence over that initial selection.
+    let cancelReveal;
     const unchanged = history.inputs === undefined || history.inputs === inputCount();
     if (ready && selected && (pop || unchanged) && !previous?.focus && !history.pending && !interrupted && !row
       && (!active || active === document.body || active === root.closest('.admin-content'))) {
@@ -236,6 +237,24 @@ function useRestoration(ref, location, ready, selected, wide) {
         if (pop || current.getBoundingClientRect().bottom > bottom) current.scrollIntoView?.({ block: 'start' });
         revealFocus(root, scroller, current);
         afterLayout.current = { scroller, top: scroller.scrollTop, inputs: inputCount() };
+        // The font can move the row without changing the sticky header's size.
+        // Check once, unless the visitor has taken over the scroll or focus.
+        if (document.fonts?.status === 'loading') {
+          const { top, inputs } = afterLayout.current;
+          let cancelled = false;
+          cancelReveal = () => {
+            cancelled = true;
+            scroller.removeEventListener('wheel', cancelReveal, true);
+          };
+          scroller.addEventListener('wheel', cancelReveal, { capture: true, passive: true });
+          document.fonts.ready.then(() => {
+            if (!cancelled && inputs === inputCount() && active === document.activeElement
+              && top === scroller.scrollTop && current === root.querySelector('.access-map__body [aria-current="page"]')) {
+              revealFocus(root, scroller, current);
+            }
+            cancelReveal();
+          });
+        }
       }
     }
     // Removing the preceding page's inline article can move the newly
@@ -265,6 +284,7 @@ function useRestoration(ref, location, ready, selected, wide) {
     root.addEventListener('focusin', remember);
     scroller?.addEventListener('scroll', remember);
     return () => {
+      cancelReveal?.();
       root.removeEventListener('click', remember, true);
       root.removeEventListener('focusin', remember);
       scroller?.removeEventListener('scroll', remember);

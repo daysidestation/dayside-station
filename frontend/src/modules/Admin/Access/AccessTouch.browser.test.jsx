@@ -76,15 +76,17 @@ function tapAreas({ least = 44, include = '' } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false, fullCatalog = false) {
+async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false, fullCatalog = false, beforeFonts = null) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const css = files.find(file => file.fileName.endsWith('.css')).fileName;
   const js = files.find(file => file.isEntry).fileName;
+  const font = beforeFonts && Promise.withResolvers();
   await page.route('**/*', async route => {
     const { pathname } = new URL(route.request().url());
+    if (font && pathname === '/fonts/ui/roboto-condensed-normal-latin.woff2') await font.promise;
     // The app's own letters. Without them the browser takes the machine's, which are wider and differ from one to the next.
     if (pathname.startsWith('/fonts/ui/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'font/woff2', body: await readFile(path.join(root, 'public/fonts/ui', path.basename(pathname))) });
     const found = files.find(file => '/' + file.fileName === pathname);
@@ -99,16 +101,28 @@ async function open(at, width, tight = false, special = null, mapFrame = false, 
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (['light', 'dark'].includes(special)) await page.addInitScript(scheme => localStorage.setItem('ds-color-scheme', scheme), special);
   else if (special) await page.addInitScript(name => { window[name] = true; }, special);
-  await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
+  await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`, { waitUntil: font ? 'domcontentloaded' : 'load' });
   const ready = ['failList', 'failGroup'].includes(special) ? '.access-map__problem[role="alert"]' : '.access h1';
   await page.locator(ready).first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
-  await page.waitForTimeout(300);
+  if (font) {
+    try {
+      await beforeFonts(page);
+    } catch (error) {
+      font.resolve();
+      await page.close();
+      throw error;
+    }
+    font.resolve();
+  } else {
+    await page.waitForTimeout(300);
+  }
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => [...document.fonts].some(font => font.family.includes('Roboto Condensed') && font.status === 'loaded'))).toBe(true);
   return page;
 }
 
-const openCatalog = (at, width, names = false, special = 'fullCatalog') => open(at, width, names, special, true, false, true);
+const openCatalog = (at, width, names = false, special = 'fullCatalog', beforeFonts = null) =>
+  open(at, width, names, special, true, false, true, beforeFonts);
 const edit = page => page.locator('.access-head__edit button').first().click();
 const unfold = page => page.evaluate(() => document.querySelectorAll('.access details').forEach(part => { part.open = true; }));
 const grow = async page => { for (let row = 0; row < 3; row += 1) { await page.evaluate(() => document.querySelectorAll('.access-tree__name[aria-expanded=false]').forEach(closed => closed.click())); await page.waitForTimeout(100); } };
@@ -528,6 +542,39 @@ it('reveals a far Station core method on a real Search access push from People',
     await list.waitFor();
     expect(await list.locator('tbody th a').allTextContents()).toEqual(names);
     expect(await page.locator('.access-map__entry').count()).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+async function openWithLateFont(interrupt) {
+  return openCatalog('/operation/media.queue.get', 1440, false, 'fullCatalog', async page => {
+    const get = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    await get.waitFor();
+    await page.waitForFunction(() => document.querySelector('.ds-chrome__main').scrollTop > 0
+      && [...document.fonts].some(font => font.family.includes('Roboto Condensed') && font.status === 'loading'));
+    await expectVisibleSelection(page, get);
+    await interrupt?.(page, get);
+  });
+}
+
+it('keeps the selected API visible when Roboto Condensed loads after the first reveal', async () => {
+  const page = await openWithLateFont();
+  try {
+    await expectVisibleSelection(page, page.getByRole('link', { name: 'GET media.queue.get', exact: true }));
+  } finally { await page.close(); }
+}, 60000);
+
+it('respects a wheel scroll away from the selected API before Roboto Condensed loads', async () => {
+  const page = await openWithLateFont(async (page, get) => {
+    const main = page.locator('.ds-chrome__main');
+    const top = await main.evaluate(el => el.scrollTop);
+    await get.hover();
+    await page.mouse.wheel(0, 140);
+    await page.waitForFunction(before => document.querySelector('.ds-chrome__main').scrollTop > before, top);
+  });
+  try {
+    const get = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    expect(await get.evaluate(el => el.getBoundingClientRect().bottom))
+      .toBeLessThan(await page.locator('.access-map__controls').evaluate(el => el.getBoundingClientRect().bottom));
   } finally { await page.close(); }
 }, 60000);
 
