@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { getDeviceId } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
 import { useCallSignaling } from '../call/useCallSignaling.js';
@@ -19,7 +20,9 @@ const CLOSED_MS = 4_000;
 
 export default function ScreenView({ device, clear }) {
   if (!device) return <div className="screen-view"><p role="status">A shared screen opens on a household screen.</p></div>;
-  return <JoinedScreen key={device} deviceId={device} clear={clear} />;
+  // On a device with two screens `device` is the device, and this page joins as itself.
+  const own = /^fleet:(.+)$/.exec(getDeviceId())?.[1] ?? device;
+  return <JoinedScreen key={device} deviceId={own} clear={clear} />;
 }
 
 function JoinedScreen({ deviceId, clear }) {
