@@ -6,11 +6,20 @@ import { useRetryRegion } from '../useRetryRegion.js';
 class RegionBoundary extends Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return { error }; }
-  render() {
-    if (this.state.error) return <ErrorState error={this.state.error} onRetry={() => {
-      this.props.retry();
+  retry = async () => {
+    if (this.pending) return;
+    this.pending = true;
+    try {
+      await this.props.retry();
       this.setState({ error: null });
-    }} />;
+    } catch (error) {
+      this.setState({ error });
+    } finally {
+      this.pending = false;
+    }
+  };
+  render() {
+    if (this.state.error) return <ErrorState error={this.state.error} onRetry={this.retry} />;
     return this.props.children;
   }
 }
