@@ -242,6 +242,48 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     effect: 'deny', reason: 'explicit_denial', mandatoryLimits: [{ id: 'member-limit', effect: 'deny' }],
   });
   expect((await explain('school.read')).body.effect).toBe('allow');
+  // The viewer can still inspect the operation. Only the simulated role is subject to these limits.
+  const limit = action => ({ ...grant(action), id: 'limit.' + action, grantee: { kind: 'role', id: 'teacher' },
+    effect: 'deny', mandatory: true });
+  policy = { ...policy, installationLimits: [...policy.installationLimits, limit('automotive.read'), limit('school.extra')] };
+  const refused = (await explain('automotive.read', { params }).expect(200)).body;
+  expect(refused).toMatchObject({
+    mode: 'simulation', policyRevision: policy.revision, effect: 'deny', reason: 'explicit_denial',
+    mandatoryLimits: [{ id: 'limit.automotive.read', effect: 'deny' }], conditional: true, unmetConditions: ['verified_resource'],
+  });
+  expect(refused.resource).toEqual({ type: 'router', id: 'automotive' });
+  expect(validateApiPayload(schema, refused, {})).toEqual([]);
+  const extraRefusal = (await explain('school.mixed', { variant: 'read', params: { id: 'school' } }).expect(200)).body;
+  expect(extraRefusal.effect).toBe('allow');
+  expect(extraRefusal).not.toHaveProperty('resource');
+  expect(extraRefusal.additionalPermissions.decisions).toEqual([expect.objectContaining({
+    action: 'school.extra', effect: 'deny', reason: 'explicit_denial', mandatoryLimits: [{ id: 'limit.school.extra', effect: 'deny' }],
+    resource: { type: 'app', id: 'admin' },
+  })]);
+  expect(validateApiPayload(schema, extraRefusal, {})).toEqual([]);
+
+  // Change only the simulated answer at the evaluator boundary. Keep the viewer checks and target resolution real.
+  const evaluate = accessService.explain.bind(accessService);
+  for (const change of [
+    { policyRevision: policy.revision - 1 },
+    { reason: 'stale_revision' },
+    { effect: 'unavailable', reason: 'store_unreadable' },
+  ]) {
+    const simulation = vi.spyOn(accessService, 'explain').mockImplementation(async input => {
+      const decision = await evaluate(input);
+      if (input.roleId !== 'teacher' || input.action !== 'automotive.read') return decision;
+      expect(input.ctx.actor).toEqual(ctx.actor);
+      expect(input.ctx.householdId).toBe(householdId);
+      expect(input.resource).toMatchObject({ type: 'router', id: 'automotive', householdId });
+      return { ...decision, ...change };
+    });
+    const answer = (await explain('automotive.read', { params }).expect(200)).body;
+    simulation.mockRestore();
+    expect(answer).toMatchObject({ effect: 'deny', reason: 'explicit_denial', policyRevision: policy.revision, ...change });
+    expect(answer).not.toHaveProperty('resource');
+    expect(validateApiPayload(schema, answer, {})).toEqual([]);
+  }
+  policy = { ...policy, installationLimits: policy.installationLimits.filter(row => row.id === 'member-limit') };
   expect(await explain('school.read', { policy: {} }).then(res => res.status)).toBe(403);
   expect(await explain('school.read', { roleId: 'oculusDei' }).then(res => res.status)).toBe(403);
   policy = { ...policy, revision: 4, grants: [...policy.grants.filter(row => row.id !== 'denied.school.hidden'), grant('school.hidden')] };
