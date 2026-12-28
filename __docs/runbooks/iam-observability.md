@@ -17,16 +17,22 @@ Mode is live or simulation. Simulation records authorization without invoking an
 
 Use the configured log store from [project context](../ai-context/project-context.md#reading-logs). For example, export an agreed observation window as JSONL using the log query (the URL placeholder comes from local environment configuration).
 
-```bash
-curl -fsS {env.log_store_url}/select/logsql/query \
-  -d 'query=_msg:"iam.outcome" AND _time:15m' > /tmp/iam-window.jsonl
-```
-
-Run from the checkout root. The report reads the log store's rows and the logger's own nested events alike.
+Run from the checkout root. The window goes to a private file that is removed at the end. A failed query stops before the report, and the exit status is the report's own.
 
 ```bash
-node scripts/access/iam-health.mjs < /tmp/iam-window.jsonl
+(
+  set -e
+  window=$(mktemp)
+  trap 'rm -f "$window"' EXIT
+  curl -fsS {env.log_store_url}/select/logsql/query --data-urlencode \
+    'query=_time:1h AND context.source:="backend" AND _msg:in("iam.outcome", "iam.warning.started", "iam.warning.stopped", "iam.warning.summary", "iam.warning.unavailable")' > "$window"
+  node scripts/access/iam-health.mjs < "$window"
+)
 ```
+
+The report reads the log store's rows and the logger's own nested events alike.
+
+Warn writes a summary every ten minutes, so an hour holds several full windows. `warnings` adds up the summaries only: requests checked, would refuse, could not be judged (`unchecked`) and failed. The detail events repeat the same requests; leave them out of the query. A window counts as `complete` when the event before its summary shows where it began. The others are counted by reason and left out of the totals: `noStart`, `gap` (over 15 minutes), `catalogChanged` without a restart, `unreadable`. A failure in one of them still raises the alert. Requests after the last summary before a crash appear nowhere, and events logged at the same moment are read in the order summary, stop, start. Would-refuse is normal in Warn and raises no alert. A `failed` or `unavailable` warning gives exit 1, or exit 2 when the window has no live outcome; read `warnings.alerts` in both cases.
 
 The report includes totals for unmapped operations, catalog drift, stale revisions, unavailable outcomes and required audit failures. Mode, decision effect and reason have bounded vocabularies. Latency buckets use elapsed milliseconds of completed attempts only. Stale revisions are reported separately. Exit 1 indicates an unmapped operation, drift, unavailable outcome or audit failure in the supplied window. Exit 2 means the input held no outcome at all, which says nothing about health: check the query and the window. An empty window has zero counts and no alert.
 
