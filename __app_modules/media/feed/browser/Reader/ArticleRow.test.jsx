@@ -32,6 +32,9 @@ describe('ArticleRow', () => {
     fireEvent.click(disclosure);
     expect(disclosure).toHaveAttribute('aria-expanded', 'true');
     expect(onMarkRead).toHaveBeenCalledWith(article);
+    fireEvent.click(disclosure, { detail: 2 });
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    expect(onMarkRead).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onStateAction).toHaveBeenCalledWith(article, 'save');
   });

@@ -49,6 +49,8 @@ export default function ArticleRow({ article, history = false, isLead = false, i
   }, [article.id, recover, attempt]);
 
   const handleExpand = (event) => {
+    // A double click would immediately dismiss a newly read daily pick.
+    if (event.detail > 1) return;
     if (!expanded) {
       setPlayOnOpen(true);
       setExpanded(true);
@@ -97,7 +99,8 @@ export default function ArticleRow({ article, history = false, isLead = false, i
 
   return (
     <div ref={rowRef} className={`article-row ${expanded ? 'expanded' : ''} ${isRead ? 'read' : 'unread'}`}>
-      <Button bare className="article-row-header" aria-label={rowLabel} onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
+      <Button bare className="article-row-header" aria-label={rowLabel} title={expanded ? 'Collapse article' : undefined}
+        onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
         {faviconUrl
           ? <img className="article-favicon" src={faviconUrl} alt="" width="16" height="16" />
           : <span className="article-favicon-slot" aria-hidden="true" />}

@@ -26,6 +26,7 @@ const HISTORY_VIEWS = new Set(['unread', 'saved', 'archived']);
 const streamTimeoutMs = 10_000;
 // How an article gets into each view, shown when that view has none.
 const EMPTY_VIEW_HELP = {
+  all: 'Choose another source in Subscriptions or refresh to check for new articles.',
   saved: 'Open an article and choose Save to keep it here.',
   archived: 'Open an article and choose Archive to move it here.',
 };

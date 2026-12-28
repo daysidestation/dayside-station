@@ -1,0 +1,11 @@
+{
+ "page":"Feed Reader","type":"working tool","touch":true,
+ "job":"Scan titles and first lines, open a story, read it and return to the list.",
+ "references":["Google Reader","Gmail"],
+ "page_rules":[
+ {"id":"scan","goal":"Choose a story","law":"Von Restorff","rule":"Rows with copy show a muted lead after the title when there is room, with no overlap or horizontal scrolling."},
+ {"id":"open","goal":"Read immediately","law":"Hick","rule":"One activation shows the article or the source link without an intervening form."},
+ {"id":"focus","goal":"Stay in the story","law":"Miller","rule":"No visible note editor or highlights panel. Full text is readable without an extra expansion."},
+ {"id":"return","goal":"Resume scanning","law":"Jakob","rule":"The same heading toggles the article closed. Adjacent stories remain reachable in the selected view."}
+ ]
+}
