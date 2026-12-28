@@ -221,7 +221,7 @@ export function ActionRoles({ map, roles, change, children }) {
   const missingList = kind === 'roles' && ready && !roles.roster;
   const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
   const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts, actions: roles.actions.get(id),
-    policy: editing.policy, editable: roles.editable, nameOf: map.nameOf,
+    definitions: roles.actions, policy: editing.policy, editable: roles.editable, nameOf: map.nameOf,
     permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };
   return <RoleOutline.Provider value={outline}>
     {problem && <p role="alert">{ACTIONS.incomplete} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}

@@ -93,6 +93,161 @@ it.each([
   expect([...table.querySelectorAll('tbody th a')].map(link => link.textContent)).toEqual(names);
 });
 
+// The tree includes role-targeted grants. The policy expands only definitions.
+function roleCountFixture() {
+  const builtIns = ['owner', 'admin', 'member'];
+  const rows = (group, serviceId, size, scope, roles, how = 'default') =>
+    Array.from({ length: size }, (_, index) => ({
+      id: serviceId + '.read.' + index, serviceId, group, scope, effects: ['read'], extra: 0,
+      roles: roles.map(id => ({ id, how })),
+    }));
+  const regular = rows('core', 'station', 33, 'household', ['owner', 'admin']);
+  const restricted = rows('core', 'iam', 6, 'household', ['owner', 'admin']);
+  for (const row of restricted) row.authority = 'admin';
+  const own = rows('core', 'records', 1, 'person', builtIns, 'direct')[0];
+  Object.assign(own, { label: 'Read my records', conditions: { relationship: 'subject', callerKinds: ['account'] } });
+  const personal = rows('core', 'notes', 40, 'person', []);
+  const other = rows('services', 'library', 230, 'household', ['owner', 'admin']);
+  const ownerOnly = rows('services', 'vault', 2, 'household', ['owner']);
+  const separate = [own, ...rows('services', 'profiles', 12, 'person', builtIns, 'direct')];
+  const shared = fixture.tree.permissions.slice(0, 3);
+  for (const row of shared) Object.assign(row, { roles: [], effects: ['read'] });
+  shared[0].roles = [{ id: 'member', how: 'default' }];
+  const declared = [...regular, ...restricted, own, ...personal, ...other, ...ownerOnly, ...separate.slice(1), ...shared];
+  fixture.tree.permissions = declared;
+  fixture.tree.groups[0].permissions = 80;
+  fixture.tree.groups[1].permissions = 247;
+  fixture.model.counts.permissions = declared.length;
+  policy.roleActions = regular.map(row => row.id);
+  for (const role of policy.roles) {
+    role.direct = declared.filter(row => row.roles.some(source => source.id === role.id && source.how === 'default')).map(row => row.id);
+    role.inherited = [];
+  }
+  // An overlapping named grant and a repeated role source must count just once.
+  regular[0].roles = [{ id: 'owner', how: 'direct' }, { id: 'owner', how: 'direct' }, { id: 'admin', how: 'default' }];
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => {
+    if (path === api + '/catalog') return { permissions: declared };
+    const result = original(path);
+    const role = policy.roles.find(row => path === api + '/roles/' + row.id);
+    if (!role || !builtIns.includes(role.id)) return result;
+    return { ...result, direct: [...separate.map(row => row.id), ...(role.id === 'owner' ? [regular[0].id] : [])],
+      selected: role.direct, inherited: [], covers: { withheld: {} } };
+  });
+  return { own, regular };
+}
+
+it.each([true, false])('explains the group count once with wide layout %s', async wide => {
+  roleCountFixture();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: wide, addEventListener() {}, removeEventListener() {} })));
+  open('/actions?group=core');
+  const group = await screen.findByRole('button', { name: /^Station core/ });
+  const summary = wide ? screen.getByRole('heading', { name: 'Station core' }).parentElement : group;
+  expect(summary.textContent).toContain('Owner 40 of 80');
+  expect(summary.textContent).toContain('Administrator 40 of 80');
+  expect(summary.textContent).toContain('Member 1 of 80');
+  expect(screen.queryAllByText('Counts include any separate grants.')).toHaveLength(1);
+  expect(read.mock.calls.some(([path]) => path === api || path.startsWith(api + '/roles/'))).toBe(false);
+  fireEvent.change(screen.getByRole('searchbox', { name: /Find an action/ }), { target: { value: 'Read my records' } });
+  expect(screen.getAllByText('Counts include any separate grants.')).toHaveLength(1);
+  expect(screen.getByText(/Member 1 of 1/)).toBeTruthy();
+  pick('person:lee');
+  expect(screen.queryByText('Counts include any separate grants.')).toBeNull();
+});
+
+it('distinguishes a separate grant when opening its action from the saved role', async () => {
+  const { own } = roleCountFixture();
+  open('/role/member');
+  const saved = within(await screen.findByRole('region', { name: 'Gives 1 of 327 actions' }));
+  fireEvent.click(saved.getByRole('link', { name: own.id }));
+  const action = await screen.findByRole('button', { name: /^Read my records/ });
+  const detail = within(action.closest('.access-map__item'));
+  expect(detail.getByRole('link', { name: 'Member' }).closest('div').textContent).toContain('Separate grant');
+  expect(detail.getByText(/The person themselves/)).toBeTruthy();
+  expect(detail.queryByText('Named directly')).toBeNull();
+});
+
+it('qualifies a direct source when the map has no role definition', async () => {
+  roleCountFixture();
+  open('/actions?q=Read+my+records');
+  const action = await screen.findByRole('button', { name: /^Read my records/ });
+  fireEvent.click(action);
+  const detail = within(action.closest('.access-map__item'));
+  expect(detail.getByRole('link', { name: 'Member' }).closest('div').textContent).toContain('By name or separate grant');
+  expect(detail.queryByText('Named directly')).toBeNull();
+});
+
+it('keeps the saved definition separate from role-targeted grants including overlap', async () => {
+  const { own, regular } = roleCountFixture();
+  open('/roles');
+  const owner = await screen.findByRole('link', { name: 'Owner' });
+  expect(roleCells('Owner')[3]).toBe('271');
+  expect(roleCells('Administrator')[3]).toBe('269');
+  expect(roleCells('Member')[3]).toBe('1');
+  fireEvent.click(owner);
+  const saved = within(await screen.findByRole('region', { name: 'Gives 271 of 327 actions' }));
+  const extra = saved.getByRole('link', { name: own.id }).closest('p');
+  expect(extra.textContent).toContain('Separate grants outside this role’s definition');
+  expect(within(extra).getAllByRole('link')).toHaveLength(13);
+  expect(within(extra).queryByRole('link', { name: regular[0].id })).toBeNull();
+  expect(new URL(saved.getByRole('link', { name: own.id }).href).searchParams.get('permission')).toBe(own.id);
+  expect(saved.getByRole('button', { name: /^Station core/ }).parentElement.textContent).toContain('39');
+  pick('role:member');
+  const member = within(await screen.findByRole('region', { name: 'Gives 1 of 327 actions' }));
+  expect(member.queryByRole('button', { name: /^Station core/ })).toBeNull();
+  expect(member.queryByText('By name')).toBeNull();
+  expect(member.getByRole('link', { name: own.id })).toBeTruthy();
+});
+
+it('explains the draft choices separately from the full count and keeps them stable under a filter', async () => {
+  const { own, regular } = roleCountFixture();
+  open('/roles/new');
+  await screen.findByText('Gives 0 of 327 actions');
+  const branch = await screen.findByRole('checkbox', { name: 'Everything in Station core' });
+  const row = branch.closest('.access-tree__row');
+  expect(row.textContent).toContain('0 of 33 actions held');
+  expect(screen.getByText('Branch counts cover actions in this picker. A branch tick includes future actions.')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: own.id })).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Filter actions' }), { target: { value: regular[0].id } });
+  expect(branch.disabled).toBe(true);
+  expect(row.textContent).toContain('0 of 33 actions held');
+  fireEvent.click(screen.getByRole('checkbox', { name: regular[0].id }));
+  expect(row.textContent).toContain('1 of 33 actions held');
+  expect(screen.getByText('Gives 1 of 327 actions')).toBeTruthy();
+});
+
+it('leaves the draft count unknown when a catalog action disagrees on effects', async () => {
+  const { regular } = roleCountFixture();
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/catalog'
+    ? { permissions: fixture.tree.permissions.map(row => row === regular[0] ? { ...row, effects: ['write'] } : row) }
+    : original(path));
+  open('/roles/new');
+  await screen.findByText('Action count unavailable');
+  const branch = await screen.findByRole('checkbox', { name: 'Everything in Station core' });
+  expect(branch.closest('.access-tree__row').textContent).toContain('Unknown');
+  expect(screen.queryByText(/0 of 33/)).toBeNull();
+});
+
+it('omits the grant explanation for a group with missing role evidence', async () => {
+  const { own } = roleCountFixture();
+  own.roles = null;
+  open('/actions?group=core');
+  const summary = (await screen.findByRole('heading', { name: 'Station core' })).parentElement;
+  expect(summary.textContent).toContain('Role information unavailable');
+  expect(summary.textContent).not.toMatch(/of 80|separate grants/);
+});
+
+it('does not infer separate grants from stale role definitions', async () => {
+  const { own } = roleCountFixture();
+  policy.revision -= 1;
+  open('/actions?who=role%3Amember&permission=' + own.id);
+  await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByText('Separate grant')).toBeNull();
+  expect(screen.queryByText(/Gives .* actions/)).toBeNull();
+  expect(screen.queryByText('Separate grants outside this role’s definition')).toBeNull();
+});
+
 it('shows just one table and a compact role filter for eight roles, including unused and built-in roles', async () => {
   const original = read.getMockImplementation();
   read.mockImplementation(path => {
@@ -355,7 +510,7 @@ it('describes the actions in the policy count separately from older grants and p
   expect(gives.getByRole('link', { name: 'nfc.tags.map' })).toBeTruthy();
   expect(gives.getByRole('link', { name: 'nfc.tags.read' })).toBeTruthy();
   const extra = gives.getByRole('link', { name: 'nfc.tags.remove' });
-  expect(extra.closest('p').textContent).toContain('Additional grants outside the policy count');
+  expect(extra.closest('p').textContent).toContain('Separate grants outside this role’s definition');
   expect(new URL(extra.href).searchParams.get('permission')).toBe('nfc.tags.remove');
   expect(screen.getAllByText(/^built in$/i)).toHaveLength(1);
   expect(screen.getByText(/Nothing is stored for it/)).toBeTruthy();

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { IconCircleCheck, IconCircleMinus, IconHelpCircle, IconQuestionMark } from '@tabler/icons-react';
 import { ACTIONS, HEADING, PERMISSION_PAGE, TREE, andList, capital, counted, orList, quoted } from './words.js';
 import { reasonText } from './useAccessModel.js';
+import { RoleOutline } from './GivenTree.jsx';
 
 const marks = { covered: IconCircleCheck, not_covered: IconCircleMinus, depends: IconHelpCircle, unknown: IconQuestionMark };
 const rank = ['owner', 'admin', 'member'];
@@ -123,14 +124,20 @@ export function ActionRules({ row, entry, catalog, selection, coverage, nameOf, 
   </span>;
 }
 
-function source(role, nameOf) {
+function source(role, nameOf, action, outline) {
   const parent = role.from && (nameOf('role', role.from) || role.from);
   const via = parent && ACTIONS.inherited(parent);
   if (role.pattern) return <>{via || ACTIONS.pattern} <code>{role.pattern}</code> {ACTIONS.future}</>;
-  return via || (role.how === 'direct' ? ACTIONS.direct : PERMISSION_PAGE.how[role.how]);
+  if (via || role.how !== 'direct') return via || PERMISSION_PAGE.how[role.how];
+  // The map combines named actions and separate grants under the same source.
+  const definition = outline?.definitions?.get(role.id);
+  if (definition && !definition.has(action)) return ACTIONS.separateGrant;
+  const named = outline?.policy?.roles?.find(item => item.id === role.id)?.definition?.direct;
+  return Array.isArray(named) && named.includes(action) ? ACTIONS.direct : ACTIONS.directOrGrant;
 }
 
 export function RuleDetails({ row, toRole, nameOf }) {
+  const outline = useContext(RoleOutline);
   const { who, evidence, way, relation, authorityLine } = requirements(row);
   const scope = row.scope === 'person' ? ACTIONS.personal : row.scope === 'system' ? ACTIONS.system : ACTIONS.household;
   return <div>
@@ -138,7 +145,7 @@ export function RuleDetails({ row, toRole, nameOf }) {
     {row.roles == null ? <p>{ACTIONS.roleUnknown}</p> : row.roles.length === 0 ? <p>{ACTIONS.noRole}</p>
       : <dl className="access-map__sources">{row.roles.slice().sort(roleOrder).map(role => <div key={role.id}>
         <dt><Link to={toRole(role.id)}>{nameOf('role', role.id) || role.id}</Link></dt>
-        <dd>{source(role, nameOf)}</dd>
+        <dd>{source(role, nameOf, row.id, outline)}</dd>
       </div>)}</dl>}
     {settings(row) && <p>{settings(row)} {row.exceptions?.deny > 0 && ACTIONS.denial}</p>}
     {row.limited == null ? <p>{ACTIONS.assignmentUnknown}</p> : row.limited > 0 && <p>{counted(row.limited, ACTIONS.limited.toLowerCase())}</p>}

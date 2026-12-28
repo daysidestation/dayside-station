@@ -135,7 +135,7 @@ function Gives({ data, stored }) {
     }
   }
   const from = new Map(data.inherited.map(row => [row.id, row.from]));
-  const direct = new Set(data.direct);
+  const direct = new Set(data.direct.filter(id => !extra.includes(id)));
   const own = id => {
     if (direct.has(id)) return outline ? { word: ACTIONS.direct, node: ACTIONS.direct } : { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
     if (data.selected.includes(id)) {
@@ -156,9 +156,9 @@ function Gives({ data, stored }) {
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
   const title = outline ? ACTIONS.gives(outline.counts.get(data.id), outline.data.byPermission.size) : HEADING.gives;
   return <Section title={title} job={outline && (ids.length || extra.length) ? ACTIONS.roleRequirements : null}>
-    {(!outline || holds.length > 0 || data.direct.length > 0) && <div role="group" aria-label={ROLE_EDIT.holds}>
+    {(!outline || holds.length > 0 || direct.size > 0) && <div role="group" aria-label={ROLE_EDIT.holds}>
       <h3>{ROLE_EDIT.holds}</h3>
-      {!holds.length && !data.direct.length && <p className="access__none">{data.builtIn ? ROLE_PAGE.noPattern : ROLE_PAGE.nothingOwn}</p>}
+      {!holds.length && !direct.size && <p className="access__none">{data.builtIn ? ROLE_PAGE.noPattern : ROLE_PAGE.nothingOwn}</p>}
       <ul className="access-through access-through--holds">
         {holds.map(entry => <li key={`${entry.from}:${entry.label}`} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
@@ -166,7 +166,7 @@ function Gives({ data, stored }) {
           {entry.inherited && <span className="access-through__edit">{entry.paths ? <Sources paths={entry.paths} />
             : <>{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></>}</span>}
         </li>)}
-        {data.direct.length > 0 && <li className="access-through__row">
+        {direct.size > 0 && <li className="access-through__row">
           <span className="access-through__value">{outline ? ACTIONS.byName : ROLE_EDIT.byName(data.direct.length)}</span>
           <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
         </li>}

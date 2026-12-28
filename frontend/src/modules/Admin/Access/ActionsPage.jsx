@@ -327,14 +327,17 @@ function figures(group, map) {
   const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
   const count = principal ? (unknown ? ACTIONS.statuses.unknown : TREE.some(covered, total))
     : selection.kind === 'role' ? (roles ? TREE.some(role?.count ?? 0, total) : ACTIONS.statuses.unknown) : group.rows.length;
+  const roleCounts = !principal && group.id !== pages.id && roles?.length > 0;
   if (defaultList && group.id !== pages.id && !principal && selection.kind !== 'role') {
-    return { summary, count: rows.length || ACTIONS.otherApis(group.rows.length) };
+    return { summary, roleCounts, count: rows.length || ACTIONS.otherApis(group.rows.length) };
   }
-  return { summary: group.id === pages.id ? [] : summary, count: group.id === pages.id ? group.rows.length : count };
+  return { roleCounts, summary: group.id === pages.id ? [] : summary, count: group.id === pages.id ? group.rows.length : count };
 }
 
 function GroupList({ map, groups, navigation, active, wide, change, renderMark }) {
   const { state } = map;
+  const figuresByGroup = groups.map(group => ({ group, ...figures(group, map) }));
+  const selectedGroup = figuresByGroup.find(({ group }) => group.id === active?.id);
   const list = group => <ActionRows group={group} rows={group.rows} detail={state.permission}
     map={map} navigation={navigation} renderMark={renderMark} />;
   return <div className="access-map__body">
@@ -345,9 +348,9 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
           <IconFilter size={16} aria-hidden />{ACTIONS.extra}
         </UnstyledButton>
       </div>
-      {groups.map(group => {
+      {!wide && figuresByGroup.some(item => item.roleCounts) && <small className="access-map__note">{ACTIONS.roleCounts}</small>}
+      {figuresByGroup.map(({ group, summary, count }) => {
         const selected = active?.id === group.id;
-        const { summary, count } = figures(group, map);
         return <div key={group.id}>
           <UnstyledButton unstyled className="access-map__group" data-focus={group.id} aria-expanded={selected}
             onClick={() => group.id === pages.id ? change({ ...noDetail, mode: 'pages', group: '' })
@@ -363,7 +366,8 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
     </nav>
     {wide && active && <div>
       <div className="access-map__lead">
-        <h2>{active.label}</h2>{figures(active, map).summary.map(text => <span key={text}>{text}</span>)}
+        <h2>{active.label}</h2>{selectedGroup.summary.map(text => <span key={text}>{text}</span>)}
+        {selectedGroup.roleCounts && <small className="access-map__note">{ACTIONS.roleCounts}</small>}
       </div>
       {list(active)}
     </div>}

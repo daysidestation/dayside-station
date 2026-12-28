@@ -253,7 +253,7 @@ export function GivesEditing({ draft, onChange, policy, disabled = false, picker
     <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} stuck={stuck} />
     <div role="group" aria-label={outline ? title : ROLE_EDIT.coversToday}>
       {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{pick ? pick.held.size : null}</span></h3>}
-      <p className="access__job">{ROLE_EDIT.coversJob}</p>
+      <p className="access__job">{outline ? ACTIONS.pickerJob : ROLE_EDIT.coversJob}</p>
       {error && <AccessProblem error={error} what={capital(COMMON.thing.catalog)} onRetry={reload} />}
       {!error && !pick && <LoadingState label={COMMON.thing.catalog} rows={3} />}
       {!error && pick && <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
