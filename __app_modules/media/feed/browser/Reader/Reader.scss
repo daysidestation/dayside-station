@@ -334,7 +334,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 }
 
 // ---- Article rows ----
-// Unread = accent dot + bright title. Read = dimmed. No background tints.
+// Keep read titles distinct from their leads without the unread dot or bold weight.
 // Four shared edges on a wide screen: dot, source, headline, time.
 
 // Rows are separated by their own height, not by rules: the day bands are the only lines.
@@ -347,12 +347,10 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     font-weight: 600;
   }
   &.unread .article-row-header::before { background: var(--feed-accent); }
-  &.read .article-title {
-    color: var(--feed-text-2);
-    font-weight: 400;
+  &.read:not(.expanded) .article-title {
+    color: color-mix(in srgb, var(--feed-text-1) 65%, var(--feed-text-2));
+    font-weight: 500;
   }
-
-
 }
 
 // Open: the row becomes the top of the reading surface. Source and time on one
@@ -552,6 +550,11 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 .article-meta {
   font-size: 0.8rem;
   opacity: 0.86;
+}
+
+// Leave the strongest ink for the title. Keep long passages comfortable at night.
+.feed-app[data-reading-theme="dark"] .article-row .article-expanded .article-content {
+  color: color-mix(in srgb, var(--feed-reading-ink) 82%, var(--feed-reading-surface));
 }
 
 .article-content {
@@ -866,6 +869,5 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 
   .reader-star { width: 44px; }
   .reader-day-header { padding-block: 4px; }
-  .reader-virtual-row { padding-block: 4px; }
   .reader-subscription, .reader-category-header, .reader-view-all { margin-block: 8px; }
 }

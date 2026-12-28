@@ -64,7 +64,7 @@ test('Feed retires an old account export and still downloads the current account
   const failed = [];
   page.on('download', download => downloads.push(download));
   page.on('requestfailed', request => failed.push(request));
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await fixture.openSettings();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -103,7 +103,7 @@ test('Feed discards a file parsed after account replacement without sending it a
       });
     };
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await fixture.openSettings();
   const input = page.locator('.feed-data-controls input[type="file"]');

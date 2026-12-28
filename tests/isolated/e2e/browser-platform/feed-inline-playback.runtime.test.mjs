@@ -168,12 +168,12 @@ test('Reader retries a failed lookup, then switches publications without restart
     path: fileURLToPath(new URL('../../../_fixtures/media/video/content-filter-preview.webm', import.meta.url)),
     contentType: 'video/webm',
   }));
-  await page.goto('/feed/reader?view=all');
+  await page.goto('/feed/reader?feeds=feed%2F1%2Cfeed%2F2');
   const row = id => page.locator('.article-row').filter({ hasText: 'Report ' + id });
   await row('fixture').locator('.article-row-header').click();
   await expect(row('fixture').getByRole('link', { name: /Open on YouTube/ })).toHaveAttribute('href', articles[0].link);
   await row('fixture').getByRole('button', { name: 'Retry video' }).click();
-  const playing = id => row(id).locator('video').evaluate(video => !video.paused && video.currentTime > 0 && video.currentSrc.includes(id));
+  const playing = id => row(id).locator('video').evaluate((video, expected) => !video.paused && video.currentTime > 0 && video.currentSrc.includes(expected), id);
   await expect.poll(() => playing('fixture')).toBe(true);
   await row('fixture').getByRole('button', { name: 'Pause', exact: true }).click();
   await row('fixture').getByRole('slider', { name: 'Playback position' }).press('ArrowRight');

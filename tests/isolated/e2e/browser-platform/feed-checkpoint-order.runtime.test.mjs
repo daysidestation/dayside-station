@@ -18,7 +18,7 @@ test('rapid Reader visits keep the latest local visit while earlier checkpoint w
         : path.endsWith('/reader/stream') ? { items: [], exhausted: true } : {};
     return route.fulfill({ json });
   });
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect.poll(() => writes.length).toBe(1);
   await page.getByRole('link', { name: 'Headlines', exact: true }).click();
   await page.getByRole('link', { name: 'Reader', exact: true }).click();
@@ -66,7 +66,7 @@ test('accepting an invite in another tab replaces the open Reader workspace and 
     return route.fulfill({ json });
   });
   await page.addInitScript(amy => { if (!localStorage.getItem('ds_token')) localStorage.setItem('ds_token', amy); }, token('amy'));
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect(page.getByText('amy story', { exact: true })).toBeVisible();
   await expect.poll(() => Boolean(amyWrite)).toBe(true);
   const invite = await context.newPage();
