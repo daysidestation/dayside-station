@@ -82,7 +82,7 @@ enum DeviceState {
             usesActivity = !label.isEmpty();
             if (!usesActivity) return legacy;
             DeviceTileModel.NowPlaying item = legacy.now;
-            if (!playing || item == null) return DeviceTileModel.status(name,label + " …");
+            if (!playing || item == null) return DeviceTileModel.status(name,label);
             return DeviceTileModel.playing(name,new DeviceTileModel.NowPlaying(item.thumbnail,label,
                     item.positionMs,item.durationMs,item.playing,item.receivedAtMs,item.rate));
         }

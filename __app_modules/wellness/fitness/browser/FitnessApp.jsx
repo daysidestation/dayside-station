@@ -1747,7 +1747,7 @@ const FitnessApp = () => {
           <PressureMatEventBridge logger={logger} />
           <FitnessCastReceiver deviceId={FLEET_DEVICE_ID} onPlay={handleCastPlay} onHome={handleCastHome} />
           {/* A browser with no fleet identity is not controllable, and still says what it is running. */}
-          {!FLEET_DEVICE_ID && <DeviceStatePublisher appId="fitness" />}
+          {!FLEET_DEVICE_ID && <DeviceStatePublisher appId="fitness" label="Fitness" />}
           <FitnessAudienceDeclarer />
           <FitnessRefresh enabled={fitnessConfiguration?.fitness?.refresh_when_idle === true} atRest={currentView === 'menu' || (currentView === 'screen' && activeScreen === Object.keys(screensConfig)[0])} />
           {urlInitialized && <GarageHumanActivityPublisher
