@@ -146,6 +146,17 @@ const SCREENS = [
 const MINUTE = 60_000;
 const LAST_SEEN = { 'screen-a': 4 * MINUTE, 'tablet-b': 52 * 60 * MINUTE, 'panel-c': null, 'relay-one': 2 * MINUTE, scheduler: null };
 resetFixtures();
+// Give the paired caller a real parent source in the browser household, so
+// the permission projection and the actual holders refer to the same roles.
+export function seedFinanceRoles(id, from) {
+  const parent = byId(roles, from);
+  if (parent) parent.direct = ['finance.reports.read'];
+  else roles.push({ id: from, name: from, builtIn: false, parents: [], patterns: ['finance.*'] });
+  const role = byId(roles, id);
+  if (role) role.parents = [from];
+  else roles.push({ id, name: id, builtIn: false, parents: [from], direct: [] });
+  if (id !== 'admin') byId(people, 'adult-one').roles.push(id);
+}
 const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
 const throughOf = roleId => (builtInRole(roleId) ? 'membership' : 'assignment');
 const services = [

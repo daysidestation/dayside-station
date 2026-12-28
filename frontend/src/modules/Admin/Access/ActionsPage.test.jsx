@@ -192,10 +192,113 @@ it('groups methods by path, preserves both variants, and restores the search and
   expect(address().operation).toBe(fixture.variant);
   const explorer = await screen.findByRole('link', { name: /explorer/i });
   expect(explorer.getAttribute('href')).toBe('/admin/developer/api-explorer?operation=tags%2Fone%252F~wide');
-  expect(screen.getByText('POST')).toBeTruthy();
+  expect(within(screen.getByRole('article')).getByText('POST')).toBeTruthy();
+  expect(variant).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('navigation', { name: 'Groups' })).toBeTruthy();
   fireEvent.click(button('Back'));
   expect(address().q).toBe('/tags/:id');
   expect(document.activeElement).toBe(screen.getByRole('link', { name: /wide/ }));
+});
+
+it('opens the primary action for an unqualified operation link in All', async () => {
+  await open({ operation: fixture.variant });
+  const group = row('Shared services');
+  const action = row('Map a tag');
+  expect(group).toHaveAttribute('aria-expanded', 'true');
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  expect(button('All')).toHaveAttribute('aria-pressed', 'true');
+  const parent = within(action.closest('.access-map__item'));
+  const variant = parent.getByRole('link', { name: /wide/ });
+  expect(variant).toHaveAttribute('aria-current', 'page');
+  expect(parent.getByRole('link', { name: /small/ })).not.toHaveAttribute('aria-current');
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(1);
+  expect(within(parent.getByRole('article')).getByText(fixture.variant)).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(address()).toMatchObject({ mode: 'all', operation: fixture.variant });
+});
+
+it('keeps a filtered-out operation separate from the visible API list', async () => {
+  fixture.entries.push({ ...fixture.entries[0], id: 'status.ping', operation: 'GET /api/v1/ping',
+    action: null, access: 'public', alsoNeeds: [] });
+  fixture.model.counts.apis += 1;
+  await open({ mode: 'apis', operation: 'tags.read', show: 'open' });
+  expect(screen.getByRole('combobox', { name: 'Rules' })).toHaveValue('open');
+  const list = within(screen.getByRole('region', { name: 'Shared services' }));
+  expect(list.getByRole('link', { name: 'GET /ping status.ping' })).toBeTruthy();
+  expect(list.queryByRole('link', { name: 'GET tags.read' })).toBeNull();
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(0);
+  expect(within(screen.getByRole('article')).getByText('tags.read')).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: 'Back to the list' }));
+  expect(address()).toMatchObject({ mode: 'apis', show: 'open', operation: '' });
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(list.getByRole('link', { name: 'GET /ping status.ping' })).toBeTruthy();
+});
+
+it('keeps the adjacent methods in the same desktop list and moves the current selection without a read', async () => {
+  await open({ mode: 'apis', operation: 'tags.read' });
+  const groups = screen.getByRole('navigation', { name: 'Groups' });
+  const list = screen.getByRole('region', { name: 'Shared services' });
+  const get = within(list).getByRole('link', { name: 'GET tags.read' });
+  const post = within(list).getByRole('link', { name: /wide/ });
+  expect(get).toHaveAttribute('aria-current', 'page');
+  expect(post).not.toHaveAttribute('aria-current');
+  const calls = read.mock.calls.length;
+  post.focus();
+  fireEvent.click(post);
+  expect(screen.getByRole('navigation', { name: 'Groups' })).toBe(groups);
+  expect(screen.getByRole('region', { name: 'Shared services' })).toBe(list);
+  expect(post).toHaveFocus();
+  expect(post).toHaveAttribute('aria-current', 'page');
+  expect(get).not.toHaveAttribute('aria-current');
+  expect(within(screen.getByRole('article')).getByText(fixture.variant)).toBeTruthy();
+  expect(read.mock.calls).toHaveLength(calls);
+});
+
+it.each([
+  ['tags.page', 'Tags', 'button', /Tags/],
+  ['tags.self', 'self', 'link', /GET.*self/],
+])('keeps the All search and row when opening %s', async (id, q, kind, name) => {
+  await open({ q });
+  const list = screen.getByRole('region', { name: 'Shared services' });
+  const control = within(list).getByRole(kind, { name });
+  control.focus();
+  fireEvent.click(control);
+  expect(address()).toMatchObject({ q, mode: 'all', operation: id });
+  expect(screen.getByRole('region', { name: 'Shared services' })).toBe(list);
+  expect(control).toHaveFocus();
+  expect(control).toHaveAttribute('aria-current', 'page');
+  expect(within(screen.getByRole('article')).getByText(id)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('article')).getByRole('link', { name: 'Back to the list' }));
+  expect(address()).toMatchObject({ q, mode: 'all', operation: '' });
+  expect(screen.getByRole('region', { name: 'Shared services' })).toBe(list);
+});
+
+it('keeps permission and operation records distinct for the same opened action', async () => {
+  const original = fixture.read;
+  read.mockImplementation(path => {
+    const result = original(path);
+    const person = id => ({ people: [{ id, via: { kind: 'role', id: 'owner' } }], screens: [], services: [] });
+    if (path.endsWith('/permissions/nfc.tags.map')) return { ...result, holders: person('permission-holder') };
+    if (path.endsWith('/operations/' + encodeURIComponent(fixture.variant))) return { ...result, callers: person('api-caller') };
+    return result;
+  });
+  await open({ permission: 'nfc.tags.map' });
+  const records = 'Who has it, warnings and changes';
+  const permission = button(records);
+  fireEvent.click(permission);
+  await screen.findByRole('link', { name: 'permission-holder' });
+  fireEvent.click(screen.getByRole('link', { name: /wide/ }));
+  const detail = within(screen.getByRole('article'));
+  const operation = detail.getByRole('button', { name: records });
+  expect(operation).toHaveAttribute('aria-expanded', 'false');
+  expect(detail.queryByRole('link', { name: 'permission-holder' })).toBeNull();
+  fireEvent.click(operation);
+  await detail.findByRole('link', { name: 'api-caller' });
+  expect(detail.queryByRole('link', { name: 'permission-holder' })).toBeNull();
+  fireEvent.click(detail.getByRole('link', { name: 'Back to the list' }));
+  expect(screen.queryByRole('link', { name: 'api-caller' })).toBeNull();
+  expect(address().permission).toBe('nfc.tags.map');
+  expect(screen.getByRole('link', { name: /wide/ })).toBeTruthy();
 });
 
 it('searches the catalog locally by name, address and ID, excluding role names', async () => {
@@ -345,7 +448,9 @@ it('keeps secondary requirements separate and links back to exact entries', asyn
   const reverse = screen.getByRole('link', { name: /wide/ });
   fireEvent.click(reverse);
   expect(address().operation).toBe(fixture.variant);
-  expect(screen.getByText(/Main permission/)).toBeTruthy();
+  expect(within(screen.getByRole('article')).getByText(/Main permission/)).toBeTruthy();
+  expect(reverse).toHaveAttribute('aria-current', 'page');
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(1);
 });
 
 it('keeps the self-check and each non-HTTP channel available', async () => {
@@ -404,7 +509,8 @@ it.each(['permission', 'operation'])('suspends the open %s disclosure under All 
     return original(url);
   });
   await open({ [kind]: id });
-  fireEvent.click(button('Who has it, warnings and changes'));
+  const records = kind === 'operation' ? within(screen.getByRole('article')) : screen;
+  fireEvent.click(records.getByRole('button', { name: 'Who has it, warnings and changes' }));
   await waitFor(() => expect(calls()).toHaveLength(1));
   pick('Looking at', 'roles');
   await screen.findByRole('table');
@@ -428,9 +534,10 @@ it('shows a second requirement for the exact variant and preserves unrelated cov
   await open({ who: 'person:lee', mode: 'apis', q: '/tags/:id' });
   const variant = screen.getByRole('link', { name: /wide/ });
   fireEvent.click(variant);
-  await screen.findByText(/Missing.*See what a tag does/);
-  expect(screen.getByText(/Not covered by the policy/)).toBeTruthy();
-  expect(screen.getByText('See what a tag does')).toBeTruthy();
+  const detail = within(screen.getByRole('article'));
+  await detail.findByText(/Missing.*See what a tag does/);
+  expect(detail.getByText(/Not covered by the policy/)).toBeTruthy();
+  expect(detail.getByText('See what a tag does')).toBeTruthy();
 });
 
 it('keeps supplementary controls separate from the rule and follows all four API channels', async () => {
@@ -523,7 +630,8 @@ it.each(['permission', 'operation'])('retries a refused %s detail once per click
     return fixture.read(path);
   });
   await open({ [kind]: id });
-  fireEvent.click(button('Who has it, warnings and changes'));
+  const records = kind === 'operation' ? within(screen.getByRole('article')) : screen;
+  fireEvent.click(records.getByRole('button', { name: 'Who has it, warnings and changes' }));
   const retry = () => screen.findByRole('button', { name: 'Retry' }, { timeout: 1200 });
   await waitFor(() => expect(check).toHaveBeenCalledTimes(1), { timeout: 1200 });
   expect(await retry()).toBeTruthy();
@@ -742,16 +850,17 @@ it('shows the full path and linked role evidence without reprinting the list sum
 it('keeps the selected person, role, unknown and self-check evidence on exact details', async () => {
   fixture.entries[0].unchecked = true;
   await open({ operation: fixture.variant, who: 'person:lee' });
-  expect(await screen.findByText(/Missing.*See what a tag does/)).toBeTruthy();
-  expect(screen.getByText('Its handler checks its own proof, so warnings say nothing about it.')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Owner' })).toBeTruthy();
+  const detail = () => within(screen.getByRole('article'));
+  expect(await detail().findByText(/Missing.*See what a tag does/)).toBeTruthy();
+  expect(detail().getByText('Its handler checks its own proof, so warnings say nothing about it.')).toBeTruthy();
+  expect(detail().getByRole('link', { name: 'Owner' })).toBeTruthy();
   pick('Looking at', 'role:owner');
-  expect(screen.getByText('In this role')).toBeTruthy();
-  expect(screen.queryByText('Owner, mentor')).toBeNull();
+  expect(detail().getByText('In this role')).toBeTruthy();
+  expect(detail().queryByText('Owner, mentor')).toBeNull();
   pick('Looking at', 'person:lee');
   pick('Target', 'custom');
-  expect(screen.getByText('Unknown')).toBeTruthy();
-  expect(screen.queryByText('Not covered by the policy')).toBeNull();
+  expect(detail().getByText('Unknown')).toBeTruthy();
+  expect(detail().queryByText('Not covered by the policy')).toBeNull();
 });
 
 it.each([

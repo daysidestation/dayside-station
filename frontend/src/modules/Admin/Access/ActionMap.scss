@@ -106,6 +106,7 @@
   gap: 0 16px;
   color: var(--ds-text-high);
   border-bottom: 1px solid var(--line);
+  > button { min-width: 44px; min-height: 44px; }
 }
 .access-map__controls {
   display: grid;
@@ -415,9 +416,46 @@
   margin-top: 12px;
   > button[aria-expanded='true'] svg { transform: rotate(90deg); }
 }
-.access-map__entry { padding-top: 8px; }
+.access-map__entry {
+  padding-top: 8px;
+  > a { min-height: 44px; }
+}
+.access-map__body .access-map__entry {
+  padding-inline: 10px;
+  border-left: 3px solid var(--ds-accent);
+}
+.access-map__pair > a[aria-current='page'] .access-map__method,
+.access-map__row[aria-current='page'] {
+  background: var(--selected);
+  border-color: var(--ds-accent);
+  color: var(--map-ink);
+}
+.access.access-map .access__callers-group > h3 { margin-top: 12px; }
+// Inline entries have the width of the list column, after the Groups rail.
+// Keep people, screens and an empty caller notice together when they fit.
+.access-map__records .access__callers {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  column-gap: 20px;
+}
+@container (max-width: 760px) {
+  // Callers use 44 px hit areas around the words. A second minimum height
+  // here would move the next line down by the extra space a second time.
+  .access-map__details .access__callers a { min-height: 0; }
+  .access-map__records .access__callers { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 540px) {
+  .access-map__details > div.access-map__records { padding-inline: 0; }
+}
+@container (max-width: 340px) {
+  .access-map__records .access__row-ways { font-size: .8125rem; }
+}
+.access-map__use > .access-map__entry .access-map__details {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
 .access-map__entry-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;

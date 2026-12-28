@@ -24,19 +24,20 @@ export function useExplorerIdentity() {
     ? session : null;
 }
 
-export function useExplorerCatalog(navigation = null) {
+export function useExplorerCatalog(navigation = null, enabled = true) {
   const identity = useExplorerIdentity();
   const viewer = identity ? scopedSessionKey(identity) : null;
   const revision = identity?.policyRevision;
-  const [read, setRead] = useState({ viewer, revision, navigation, generation: 0, result: null });
+  const [read, setRead] = useState({ viewer, revision, navigation, enabled, generation: 0, result: null });
   // The filtered catalog has no revision of its own. A new link and Back both
   // need a fresh read, except that a refusal stays closed until explicit Retry.
   const refused = read.result?.status === 401 || read.result?.status === 403;
-  const changed = read.viewer !== viewer || (!refused && (read.revision !== revision || read.navigation !== navigation));
-  if (changed) setRead({ viewer, revision, navigation, generation: read.generation + 1, result: null });
+  const changed = read.viewer !== viewer || (!refused && (read.enabled !== enabled
+    || read.revision !== revision || read.navigation !== navigation));
+  if (changed) setRead({ viewer, revision, navigation, enabled, generation: read.generation + 1, result: null });
   const generation = read.generation;
   useEffect(() => {
-    if (!viewer) return;
+    if (!viewer || !enabled || refused) return;
     const controller = new AbortController();
     const settle = result => {
       if (controller.signal.aborted) return;
@@ -49,9 +50,9 @@ export function useExplorerCatalog(navigation = null) {
       settle({ catalog, status, requestId });
     }).catch(() => settle({ status: 503 }));
     return () => controller.abort();
-  }, [viewer, generation]);
-  const current = viewer && !changed ? read.result : null;
+  }, [viewer, generation, enabled, refused]);
+  const current = viewer && enabled && !changed ? read.result : null;
   return { identity, viewer, generation, catalog: current?.catalog, status: viewer ? current?.status : 403,
-    requestId: current?.requestId, loading: !!viewer && !current,
-    retry: () => setRead(previous => ({ viewer, revision, navigation, generation: previous.generation + 1, result: null })) };
+    requestId: current?.requestId, loading: !!viewer && enabled && !current,
+    retry: () => setRead(previous => ({ viewer, revision, navigation, enabled, generation: previous.generation + 1, result: null })) };
 }

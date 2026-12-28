@@ -76,7 +76,7 @@ function tapAreas({ least = 44, include = '' } = {}) {
   return { count: all.length, small, meeting, missed, sideways: document.documentElement.scrollWidth > innerWidth ? wide.slice(0, 5) : [] };
 }
 
-async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false) {
+async function open(at, width, tight = false, special = null, mapFrame = false, roleLayout = false, fullCatalog = false) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -92,41 +92,106 @@ async function open(at, width, tight = false, special = null, mapFrame = false, 
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/fonts/ui/ui.css"><link rel="stylesheet" href="/${css}"><body style="margin:0"><div id="root" style="padding:${mapFrame ? 0 : 16}px"></div><script type="module" src="/${js}"></script>` });
   });
   if (mapFrame) await page.addInitScript(() => { window.mapFrame = true; });
+  if (fullCatalog) {
+    await page.addInitScript(() => { window.fullCatalog = true; });
+  }
   if (roleLayout) await page.addInitScript(() => { window.roleLayout = true; });
   if (tight) await page.addInitScript(names => { window.tight = names; }, Array.isArray(tight) ? tight : [['Display A', 'A'], ['Tablet B', 'B']]);
   if (['light', 'dark'].includes(special)) await page.addInitScript(scheme => localStorage.setItem('ds-color-scheme', scheme), special);
   else if (special) await page.addInitScript(name => { window[name] = true; }, special);
   await page.goto(`http://access.test/?at=${encodeURIComponent('/admin/access' + at)}`);
-  await page.locator('.access h1').first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
+  const ready = ['failList', 'failGroup'].includes(special) ? '.access-map__problem[role="alert"]' : '.access h1';
+  await page.locator(ready).first().waitFor().catch(async () => { await page.close(); throw new Error(`Nothing to measure at ${at}: ${errors.join('; ')}`); });
   await page.waitForTimeout(300);
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => [...document.fonts].some(font => font.family.includes('Roboto Condensed') && font.status === 'loaded'))).toBe(true);
   return page;
 }
 
+const openCatalog = (at, width, names = false, special = 'fullCatalog') => open(at, width, names, special, true, false, true);
 const edit = page => page.locator('.access-head__edit button').first().click();
 const unfold = page => page.evaluate(() => document.querySelectorAll('.access details').forEach(part => { part.open = true; }));
 const grow = async page => { for (let row = 0; row < 3; row += 1) { await page.evaluate(() => document.querySelectorAll('.access-tree__name[aria-expanded=false]').forEach(closed => closed.click())); await page.waitForTimeout(100); } };
 
+const mapTargets = '.access-map .access-map__body :is(a, button), .access-map .access-map__controls :is(input, select, button)';
+async function revealPermission(page, members = false) {
+  const permission = page.locator('button[data-focus="finance.reports.read"]');
+  await permission.waitFor();
+  expect(await permission.getAttribute('aria-expanded')).toBe('true');
+  const details = page.locator('.access-map__item[data-open="true"] .access-map__records');
+  const toggle = details.getByRole('button', { name: 'Who has it, warnings and changes', exact: true });
+  expect(await toggle.getAttribute('aria-expanded')).toBe('false');
+  await toggle.tap();
+  const callers = details.locator('.access__callers');
+  await callers.waitFor();
+  expect(await toggle.getAttribute('aria-expanded')).toBe('true');
+  const people = callers.getByRole('group', { name: 'People', exact: true });
+  const rows = people.getByRole('listitem');
+  const expected = ['adult-one', 'adult-two', 'adult-three', 'teen-one'];
+  if (members) expected.push('child-one', 'adult-four');
+  expect(await rows.count()).toBe(expected.length);
+  expect(await rows.locator('.access__row-main a').allTextContents()).toEqual(expected);
+  expect(await people.locator('h3 .access__count').textContent()).toBe(String(expected.length));
+  expect(await callers.getByText('No screens or services can use it.', { exact: true }).count()).toBe(1);
+  return callers;
+}
+
+async function revealGroups(page) {
+  const groups = page.locator('button.access-map__group');
+  expect(await groups.count()).toBe(7);
+  for (const id of ['core', 'services', 'media', 'learning', 'wellness', 'money']) {
+    const group = groups.and(page.locator('[data-focus="' + id + '"]'));
+    expect(await group.getAttribute('aria-expanded')).toBe('false');
+    await group.tap();
+    expect(await group.getAttribute('aria-expanded')).toBe('true');
+    expect(await page.locator('.access-map__rows button.access-map__row').count()).toBe(24);
+    await group.tap();
+    expect(await group.getAttribute('aria-expanded')).toBe('false');
+  }
+  await groups.and(page.locator('[data-focus="money"]')).tap();
+}
+
 const PAGES = [
   ['the overview', ''], ['people', '/people'], ['screens', '/screens'], ['services', '/services'], ['roles', '/roles'],
-  ['permissions', '/permissions', grow], ['warnings', '/warnings', unfold], ['history', '/history'], ['system, with its jobs by name', '/system', unfold],
+  ['permissions', '/permissions', revealGroups], ['warnings', '/warnings', unfold], ['history', '/history'], ['system, with its jobs by name', '/system', unfold],
   ['a person', '/person/adult-three', grow], ['a person in Edit', '/person/adult-three', async page => { await edit(page); await unfold(page); }],
   ['a role', '/role/helper', grow], ['a role in Edit', '/role/helper', async page => { await edit(page); await grow(page); }],
-  ['a screen', '/screen/screen-a', unfold], ['a permission', '/permission/finance.reports.read', unfold],
+  ['a screen', '/screen/screen-a', unfold], ['a permission', '/permission/finance.reports.read', revealPermission],
   ['two screens that share an area', '/screens', null, true], ['groups with several people', '/people', null, true], ['roles held by groups', '/roles', null, true],
 ];
 
 it.each(PAGES.flatMap(([what, at, first, tight]) => [390, 320].map(width => [what, width, at, first, tight])))('gives every row link and small button of %s 44 px to itself at %i px', async (_what, width, at, first, tight) => {
-  const page = await open(at, width, tight);
+  const map = first === revealGroups || first === revealPermission;
+  const page = map ? await openCatalog(at, width) : await open(at, width, tight);
   try {
     await first?.(page);
-    await page.waitForTimeout(200);
-    const { count, ...found } = await page.evaluate(tapAreas, {});
+    if (!map) await page.waitForTimeout(200);
+    const { count, ...found } = await page.evaluate(tapAreas, { include: map ? mapTargets : '' });
     expect(count).toBeGreaterThan(0);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
   } finally { await page.close(); }
 }, 60000);
+
+async function checkPermissionSource(page, names) {
+  const from = new Map(names || []);
+  const role = from.get('tutor') ?? 'tutor';
+  const parent = from.get('parent') ?? 'parent';
+  const callers = await revealPermission(page, parent === 'member');
+  const person = role === 'admin' ? 'adult-two' : 'adult-one';
+  const links = callers.locator('li').filter({ has: page.getByRole('link', { name: person, exact: true }) }).locator('.access__row-why');
+  expect(await links.getByRole('link').allTextContents()).toEqual([
+    role === 'admin' ? 'Administrator' : role, parent === 'member' ? 'Member' : parent,
+  ]);
+  expect(await links.getByRole('link').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual([
+    '/admin/access/role/' + role, '/admin/access/role/' + parent,
+  ]);
+  const reason = await links.innerText();
+  expect(reason).toContain('through role');
+  expect(reason).toContain('from its parent role');
+  if (parent !== 'member') expect(reason).toContain('finance.*');
+  const alternate = await callers.locator('li').filter({ hasText: 'teen-one' }).innerText();
+  expect(alternate).toContain(parent === 'member' ? 'Member' : 'grant-7');
+}
 
 const LONG_ROLE = [['tutor', 'tutor-for-the-older-ones']];
 // One reason can name two roles, and a built-in one is shown by its name, with its id after it: the role, and the parent it comes from.
@@ -139,12 +204,20 @@ it.each([
     [`a person, ${which} built in,`, '/person/adult-three', '.access-tree__through', [[390, null], [320, null]], names],
     [`a permission, ${which} built in,`, '/permission/finance.reports.read', '.access__row-why', [[390, null], [320, null]], names]]),
 ].flatMap(([what, at, cell, widths, names]) => widths.map(([width, lines]) => [what, width, at, cell, lines, names])))('gives each of two roles in one reason on %s an area of its own at %i px', async (_what, width, at, cell, lines, names) => {
-  const page = await open(at, width, names, 'twoRoles');
+  const permission = cell === '.access__row-why';
+  const page = permission ? await openCatalog(at, width, names, 'twoRoles') : await open(at, width, names, 'twoRoles');
   try {
-    await grow(page);
+    if (permission) await checkPermissionSource(page, names);
+    else await grow(page);
     const tops = await page.evaluate(where => [...document.querySelectorAll(where)].map(each => [...each.querySelectorAll('a')].map(link => Math.round(link.getBoundingClientRect().top))).find(links => links.length > 1), cell);
     expect(tops).toHaveLength(2);
-    if (lines) expect(new Set(tops).size).toBe(lines);
+    if (lines) {
+      const reason = permission && await page.locator('.access__row-ways').first().evaluate(el => ({
+        width: el.clientWidth, text: el.textContent, size: getComputedStyle(el).fontSize,
+        parts: [...el.querySelectorAll('a, .access__row-extra')].map(node => node.getBoundingClientRect().width),
+      }));
+      expect(new Set(tops).size, JSON.stringify({ tops, reason })).toBe(lines);
+    }
     const { count, ...found } = await page.evaluate(tapAreas, {});
     expect(count).toBeGreaterThan(0);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
@@ -218,9 +291,21 @@ it.each([1440, 1100])('sets the fields of a new role at one height at %i px, tho
   } finally { await page.close(); }
 }, 60000);
 
-it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_ROLE]])('puts why somebody can use it under the name at %i px, its two links %i px apart', async (width, apart, names) => {
-  const page = await open('/permission/finance.reports.read', width, names, 'twoRoles');
+it.each([320, 390])('keeps two one-letter role links apart on a permission at %i px', async width => {
+  const names = [['tutor', 'A'], ['parent', 'B']];
+  const page = await openCatalog('/permission/finance.reports.read', width, names, 'twoRoles');
   try {
+    await checkPermissionSource(page, names);
+    const { count, ...found } = await page.evaluate(tapAreas, {});
+    expect(count).toBeGreaterThanOrEqual(6);
+    expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_ROLE]])('puts why somebody can use it under the name at %i px, its two links %i px apart', async (width, apart, names) => {
+  const page = await openCatalog('/permission/finance.reports.read', width, names, 'twoRoles');
+  try {
+    await checkPermissionSource(page, names);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.access__callers li')].map(row => {
       const [name, why] = [...row.children].map(part => { const range = document.createRange(); range.selectNodeContents(part); return [...range.getClientRects()].filter(rect => rect.width); });
       const links = [...row.querySelectorAll('.access__row-why a')].map(link => link.getBoundingClientRect().top);
@@ -231,7 +316,7 @@ it.each([[390, 0, false], [320, 0, false], [390, 44, LONG_ROLE], [320, 44, LONG_
     for (const { under, left } of rows) { expect(under).toBeGreaterThan(-3); expect(under).toBeLessThan(9); expect(Math.abs(left)).toBeLessThan(1); }
     const { links: [first, second], starts } = rows.find(row => row.links.length > 1);
     if (apart) expect(Math.abs(starts[0])).toBeLessThan(1);
-    expect(Math.abs(second - first - apart)).toBeLessThan(4);
+    expect(Math.abs(second - first - apart), JSON.stringify(rows)).toBeLessThan(4);
   } finally { await page.close(); }
 }, 60000);
 
@@ -248,31 +333,48 @@ it.each([1440, 390, 320])('says of the id of a new role on one line at %i px, be
 }, 60000);
 
 it.each([320, 390, 600, 1440])('gives every API method its own target and a readable path at %i px', async width => {
-  const page = await open('/apis?q=media.queue', width);
+  const page = await openCatalog('/apis?q=media.queue', width);
   try {
-    const tree = page.locator('.access-pane--tree');
-    const get = tree.getByRole('link', { name: 'GET /api/v1/media/queue', exact: true });
-    const post = tree.getByRole('link', { name: 'POST /api/v1/media/queue', exact: true });
+    const tree = page.getByRole('region', { name: 'Media', exact: true });
+    const get = tree.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    const post = tree.getByRole('link', { name: 'POST media.queue.post', exact: true });
     await get.waitFor();
-    expect(await tree.locator('.access-request__path').allTextContents()).toEqual(['/media/queue', '/media/queue/:id']);
-    const widths = await tree.locator('.access-request__method').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+    expect(await tree.locator('.access-map__api > code').allTextContents()).toEqual(['/media/queue', '/media/queue/:id']);
+    const links = tree.locator('.access-map__pair > a');
+    const requests = [
+      ['GET', 'get'], ['POST', 'post'], ['PUT', 'put'], ['DELETE', 'delete'],
+      ['GET', 'get.one'], ['PUT', 'put.one'], ['DELETE', 'delete.one'],
+    ];
+    expect(await links.count()).toBe(7);
+    for (const [i, [verb, id]] of requests.entries()) {
+      const link = links.nth(i);
+      const path = i < 4 ? '/media/queue' : '/media/queue/:id';
+      expect(await link.getAttribute('aria-label')).toBe(verb + ' media.queue.' + id);
+      expect(await link.locator('.access-map__method').innerText()).toBe(verb);
+      const description = await link.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent);
+      expect(description).toBe(path);
+      expect(await link.evaluate(el => el.closest('.access-map__pair').innerText)).toContain(
+        verb === 'GET' ? 'media.queue.read' : 'media.queue.write');
+    }
+    const widths = await tree.locator('.access-map__pair > a .access-map__method').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
     expect(widths).toHaveLength(7);
     expect(new Set(widths).size).toBe(1);
-    const styles = await tree.locator('.access-request__method').evaluateAll(nodes => nodes.map(node => {
+    const styles = await tree.locator('.access-map__pair > a .access-map__method').evaluateAll(nodes => nodes.map(node => {
       const style = getComputedStyle(node);
       return [style.color, style.backgroundColor, style.borderColor].join(' ');
     }));
     // A method opens its description. It has no action or selection colour.
     expect(new Set(styles).size).toBe(1);
-    const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-pane--tree :is(.access-tree__row a, .access-tree__row button, .access-tree__control)' });
+    const { count, ...found } = await page.evaluate(tapAreas, { include: '.access-map__pair > a, .access-map__group, .access-map__controls :is(input, select, button)' });
     expect(count).toBeGreaterThanOrEqual(7);
     expect(found).toEqual({ small: [], meeting: [], missed: [], sideways: [] });
     await post.tap();
-    await page.locator('h1[aria-label="POST /api/v1/media/queue"]').waitFor();
+    await expectEntry(page, 'media.queue.post', '/api/v1/media/queue', 'POST');
+    expect(new URL(page.url()).searchParams.get('operation')).toBe('media.queue.post');
     if (width === 1440) {
       await page.mouse.move(0, 0);
       expect(await post.getAttribute('aria-current')).toBe('page');
-      const backgrounds = await tree.locator('.access-request__method').evaluateAll(nodes =>
+      const backgrounds = await tree.locator('.access-map__pair > a .access-map__method').evaluateAll(nodes =>
         nodes.map(node => [node.closest('a').hasAttribute('aria-current'), getComputedStyle(node).backgroundColor]));
       const normal = new Set(backgrounds.filter(([selected]) => !selected).map(([, fill]) => fill));
       expect(normal.size).toBe(1);
@@ -282,74 +384,347 @@ it.each([320, 390, 600, 1440])('gives every API method its own target and a read
 }, 60000);
 
 it.each([320, 390, 600, 1440])('aligns the Views filter and selector within their own pane at %i px', async width => {
-  const page = await open('/views', width);
+  const page = await openCatalog('/views', width);
   try {
-    const nav = page.locator('.access-pane--tree');
-    const search = await nav.locator('input[type="search"]').boundingBox();
-    const select = await nav.locator('select').boundingBox();
-    expect(Math.min(search.height, select.height)).toBeGreaterThanOrEqual(44);
-    if (width === 600) expect(Math.abs(search.y - select.y)).toBeLessThan(1);
+    const nav = page.locator('.access-map__controls');
+    const search = nav.getByRole('searchbox', { name: 'Find an action, API or page', exact: true });
+    const rules = nav.getByRole('combobox', { name: 'Rules', exact: true });
+    const looking = nav.getByRole('combobox', { name: 'Looking at', exact: true });
+    const title = await nav.getByRole('heading', { name: 'Actions', exact: true, level: 1 }).boundingBox();
+    const field = await search.boundingBox();
+    const select = await rules.boundingBox();
+    const picker = await looking.boundingBox();
+    expect(Math.min(field.height, select.height, picker.height)).toBeGreaterThanOrEqual(44);
     if (width < 1440) {
-      const title = await page.getByRole('heading', { name: 'Views', exact: true, level: 1 }).boundingBox();
-      expect(Math.abs(search.x - title.x)).toBeLessThan(1);
-    }
-    if (Math.abs(search.y - select.y) > 1) {
-      expect(Math.abs(search.width - select.width)).toBeLessThan(1);
-      expect(Math.abs(search.x - select.x)).toBeLessThan(1);
+      const show = nav.getByRole('combobox', { name: 'Show', exact: true });
+      expect(await show.inputValue()).toBe('pages');
+      const mode = await show.boundingBox();
+      expect(Math.abs(mode.y - picker.y)).toBeLessThan(1);
+      expect(Math.abs(field.x - title.x)).toBeLessThan(1);
+      expect(Math.abs(field.x - select.x)).toBeLessThan(1);
+      expect(Math.abs(field.width - select.width)).toBeLessThan(1);
+      expect(Math.abs(field.x - mode.x)).toBeLessThan(1);
+      expect(Math.abs(field.x + field.width - picker.x - picker.width)).toBeLessThan(1);
+    } else {
+      expect(await nav.getByRole('button', { name: 'Pages', exact: true }).getAttribute('aria-pressed')).toBe('true');
+      const mode = await nav.getByRole('group', { name: 'Show', exact: true }).boundingBox();
+      expect(Math.abs(field.y - picker.y)).toBeLessThan(1);
+      expect(Math.abs(field.y - mode.y - mode.height + field.height)).toBeLessThan(1);
+      expect(Math.abs(select.x - title.x)).toBeLessThan(1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectFilterFit(looking);
+    await expectFilterFit(rules);
+    if (width < 1440) await expectFilterFit(nav.getByRole('combobox', { name: 'Show', exact: true }));
+    const controls = await page.evaluate(tapAreas, { include: '.access-map__controls :is(input, select, button)' });
+    expect(controls.count).toBeGreaterThanOrEqual(4);
+    expect(controls).toMatchObject({ small: [], meeting: [], missed: [], sideways: [] });
+    await search.fill('/media/detail/:id');
+    const row = page.locator('button[data-focus="browser.media.detail"]');
+    await row.waitFor();
+    expect(await row.innerText()).toContain('/media/detail/:id');
+    expect(await row.innerText()).toContain('Read media items');
+    expect(await page.locator('.access-map__row').count()).toBe(1);
+    await rules.selectOption('open');
+    await page.getByText(/No matches/).waitFor();
+    expect(await row.count()).toBe(0);
+    await rules.selectOption('');
+    await row.waitFor();
+    expect(await search.inputValue()).toBe('/media/detail/:id');
+  } finally { await page.close(); }
+}, 60000);
+
+async function expectEntry(page, id, address, method) {
+  const entry = page.locator('.access-map__entry');
+  await entry.getByText(id, { exact: true }).waitFor();
+  expect(await entry.count()).toBe(1);
+  expect(await entry.locator('.access-map__entry-title code').innerText()).toBe(address);
+  if (method) expect(await entry.locator('.access-map__entry-title .access-map__method').innerText()).toBe(method);
+  return entry;
+}
+
+async function expectVisibleSelection(page, control) {
+  const groups = page.getByRole('navigation', { name: 'Groups', exact: true });
+  const media = groups.locator('button[data-focus="media"]');
+  await media.waitFor();
+  expect(await media.getAttribute('aria-expanded')).toBe('true');
+  expect(await control.getAttribute('aria-current')).toBe('page');
+  const bounds = await control.evaluate(el => {
+    const main = el.closest('.ds-chrome__main');
+    const box = el.getBoundingClientRect();
+    const top = Math.max(...['.access-bar', '.access-map__mode', '.access-map__controls']
+      .map(selector => document.querySelector(selector).getBoundingClientRect().bottom));
+    const bottom = Math.min(innerHeight, main.getBoundingClientRect().bottom);
+    return { above: top - box.top, below: box.bottom - bottom, height: box.height, scroll: main.scrollTop, top, bottom,
+      hit: el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) };
+  });
+  expect(bounds.height).toBeGreaterThanOrEqual(44);
+  expect(bounds.above, JSON.stringify(bounds)).toBeLessThanOrEqual(1);
+  expect(bounds.below, JSON.stringify(bounds)).toBeLessThanOrEqual(1);
+  expect(bounds.hit).toBe(true);
+}
+
+it('reveals a deep API result after navigating from Search access and restores People on Back', async () => {
+  const page = await openCatalog('/people?q=adult', 1440);
+  try {
+    const search = page.getByRole('searchbox', { name: 'Search access', exact: true });
+    const list = page.getByRole('table');
+    await list.waitFor();
+    const before = await list.locator('tbody tr').count();
+    expect(before).toBe(4);
+    const beforeNames = await list.locator('tbody th a').allTextContents();
+    expect(beforeNames.every(name => name.startsWith('adult-'))).toBe(true);
+    await search.fill('media.queue.get');
+    const result = page.getByRole('region', { name: 'Search results' })
+      .locator('a[href="/admin/access/operation/media.queue.get"]');
+    await result.waitFor();
+    expect(await result.innerText()).toContain('GET /api/v1/media/queue');
+    await result.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/admin/access/operation/media.queue.get');
+    await expectEntry(page, 'media.queue.get', '/api/v1/media/queue', 'GET');
+    const get = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    await expectVisibleSelection(page, get);
+    expect(await page.locator('.access-map__body [aria-current="page"]').count()).toBe(1);
+    await page.goBack();
+    await page.waitForURL('**/admin/access/people?q=adult');
+    await list.waitFor();
+    expect(await list.locator('tbody tr').count()).toBe(before);
+    expect(await list.locator('tbody th a').allTextContents()).toEqual(beforeNames);
+    expect(await page.locator('.access-map__entry').count()).toBe(0);
   } finally { await page.close(); }
 }, 60000);
 
 it('shows the selected method on a deep link, and holds the side list still between adjacent methods', async () => {
-  const page = await open('/operation/media.queue.get', 1440);
+  const page = await openCatalog('/operation/media.queue.get', 1440);
   try {
-    const tree = page.locator('.access-pane--tree');
-    const get = tree.getByRole('link', { name: 'GET /api/v1/media/queue', exact: true });
-    const post = tree.getByRole('link', { name: 'POST /api/v1/media/queue', exact: true });
-    const pane = await tree.boundingBox();
-    const callers = page.locator('.access__callers');
+    const address = '/api/v1/media/queue';
+    const entry = await expectEntry(page, 'media.queue.get', address, 'GET');
+    const get = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    const post = page.getByRole('link', { name: 'POST media.queue.post', exact: true });
+    await expectVisibleSelection(page, get);
+    const records = entry.getByRole('button', { name: 'Who has it, warnings and changes' });
+    await records.click();
+    const callers = entry.locator('.access__callers');
+    const empty = callers.getByText('No services can use it.', { exact: true });
+    await empty.waitFor();
+    expect(await callers.getByRole('group', { name: 'People' }).getByRole('listitem').count()).toBe(6);
     const first = await callers.locator('h3').first().boundingBox();
-    const empty = await callers.getByText('No services can use it.').boundingBox();
-    expect(Math.abs(first.y - empty.y)).toBeLessThan(2);
-    const current = await get.boundingBox();
-    expect(current.y).toBeGreaterThanOrEqual(pane.y);
-    expect(current.y + current.height).toBeLessThanOrEqual(pane.y + pane.height);
-    const top = await tree.evaluate(el => el.scrollTop);
+    const notice = await empty.boundingBox();
+    expect(Math.abs(first.y - notice.y), JSON.stringify({ first, notice, width: (await callers.boundingBox()).width })).toBeLessThan(2);
+    await records.click();
+    await post.scrollIntoViewIfNeeded();
+    expect(await post.getAttribute('aria-current')).toBeNull();
+    const list = page.getByRole('region', { name: 'Media', exact: true });
+    const groups = page.getByRole('navigation', { name: 'Groups', exact: true });
+    const main = page.locator('.ds-chrome__main');
+    const before = await list.elementHandle();
+    const sidebar = await groups.elementHandle();
+    const top = await main.evaluate(el => el.scrollTop);
+    const sideTop = await groups.evaluate(el => el.scrollTop);
+    const position = await post.boundingBox();
     await post.click();
-    await page.locator('h1[aria-label="POST /api/v1/media/queue"]').waitFor();
-    expect(await tree.evaluate(el => el.scrollTop)).toBe(top);
+    await expectEntry(page, 'media.queue.post', address, 'POST');
+    expect(new URL(page.url()).searchParams.get('operation')).toBe('media.queue.post');
+    expect(await before.evaluate(el => el.isConnected)).toBe(true);
+    expect(await sidebar.evaluate(el => el.isConnected)).toBe(true);
+    expect(await main.evaluate(el => el.scrollTop)).toBe(top);
+    expect(await groups.evaluate(el => el.scrollTop)).toBe(sideTop);
+    expect(await post.boundingBox()).toEqual(position);
     expect(await post.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await get.getAttribute('aria-current')).toBeNull();
+    await expectVisibleSelection(page, post);
   } finally { await page.close(); }
 }, 60000);
 
-it.each([390, 1440])('offers one usable Retry at %i px when the API list failed and restores the tree', async width => {
-  const page = await open('/apis', width, false, 'failList');
+it('keeps the current scroll position when tapping a sibling of a legacy API at desktop width', async () => {
+  const page = await openCatalog('/operation/media.queue.get', 1440);
   try {
-    const retry = page.getByRole('button', { name: 'Retry' });
-    await retry.first().waitFor();
-    expect(await retry.count()).toBe(1);
-    expect(await page.getByRole('alert').count()).toBe(1);
-    expect(await page.getByRole('alert').textContent()).toContain('The API list could not be loaded.');
-    expect(await page.locator('.access-tree__row').count()).toBe(0);
-    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await page.evaluate(() => { window.failList = false; });
-    await retry.tap();
-    await page.getByRole('button', { name: 'Station core', exact: true }).waitFor();
-    expect(await retry.count()).toBe(0);
+    const address = '/api/v1/media/queue';
+    await expectEntry(page, 'media.queue.get', address, 'GET');
+    const list = page.getByRole('region', { name: 'Media', exact: true });
+    const get = list.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    const post = list.getByRole('link', { name: 'POST media.queue.post', exact: true });
+    await expectVisibleSelection(page, get);
+    const main = page.locator('.ds-chrome__main');
+    const original = await list.elementHandle();
+    await post.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.activeElement?.blur());
+    const position = await post.boundingBox();
+    const before = await main.evaluate(el => el.scrollTop);
+    expect(before).toBeGreaterThan(0);
+    await post.tap();
+    await expectEntry(page, 'media.queue.post', address, 'POST');
+    expect(await original.evaluate(el => el.isConnected)).toBe(true);
+    expect(await main.evaluate(el => el.scrollTop)).toBe(before);
+    expect(await post.boundingBox()).toEqual(position);
+    expect(await get.getAttribute('aria-current')).toBeNull();
+    expect(await list.locator('[aria-current="page"]').count()).toBe(1);
+    await expectVisibleSelection(page, post);
+  } finally { await page.close(); }
+}, 60000);
+
+it('keeps the desktop Groups sidebar and page rows on an exact browser entry', async () => {
+  const page = await openCatalog('/actions?mode=pages&operation=browser.media', 1440);
+  try {
+    const entry = await expectEntry(page, 'browser.media', '/media');
+    const media = page.locator('button[data-focus="browser.media"]');
+    const detail = page.locator('button[data-focus="browser.media.detail"]');
+    await expectVisibleSelection(page, media);
+    expect(await entry.innerText()).toContain('media.items.read');
+    expect(await detail.innerText()).toContain('/media/detail/:id');
+    await detail.focus();
+    await page.keyboard.press('Enter');
+    await expectEntry(page, 'browser.media.detail', '/media/detail/:id');
+    await expectVisibleSelection(page, detail);
+    expect(await detail.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await media.getAttribute('aria-current')).toBeNull();
+    expect(new URL(page.url()).searchParams.get('mode')).toBe('pages');
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([[900, 'dark'], [1440, 'light']])('opens a named action and its exact variant from a role with Enter at %i px in %s', async (width, scheme) => {
+  const page = await openCatalog('/role/owner?q=media.items.read', width, false, scheme);
+  try {
+    expect(await page.locator('html').getAttribute('data-mantine-color-scheme')).toBe(scheme);
+    const role = page.getByRole('combobox', { name: 'Looking at' });
+    const row = page.locator('button[data-focus="media.items.read"]');
+    await row.waitFor();
+    expect(await role.inputValue()).toBe('role:owner');
+    expect(await row.innerText()).toContain('Read media items');
+    expect(await row.innerText()).toContain('In this role');
+    await row.focus();
+    await page.keyboard.press('Enter');
+    const parent = page.locator('.access-map__item[data-open="true"]');
+    const source = parent.locator('.access-map__sources > div').filter({ has: page.getByRole('link', { name: 'Owner', exact: true }) });
+    expect(await source.locator('dd code').innerText()).toBe('*');
+    expect(await source.innerText()).toContain('Through a pattern');
+    const variant = parent.getByRole('link', { name: 'GET wide /media/clips/raw media.clips/raw.v2~wide', exact: true });
+    await variant.focus();
+    await page.keyboard.press('Enter');
+    const entry = await expectEntry(page, 'media.clips/raw.v2~wide', '/api/v1/media/clips/raw', 'GET');
+    expect(await variant.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await parent.locator('[aria-current="page"]').count()).toBe(1);
+    expect(await variant.getAttribute('aria-current')).toBe('page');
+    expect(await entry.locator('.access-map__entry-title strong').innerText()).toBe('wide');
+    expect(await entry.getByRole('heading', { name: 'Read media items' }).count()).toBe(1);
+    expect(await entry.locator('.access-map__sources > div').filter({ has: page.getByRole('link', { name: 'Owner', exact: true }) })
+      .locator('dd code').innerText()).toBe('*');
+    expect(await entry.innerText()).toContain('In this role');
+    expect(await entry.innerText()).toContain('media.items.read');
+    expect(await role.inputValue()).toBe('role:owner');
+    await entry.getByRole('button', { name: 'Who has it, warnings and changes' }).click();
+    await entry.locator('.access__callers').waitFor();
+    expect(await entry.getByRole('group', { name: 'People' }).getByRole('listitem').count()).toBe(6);
+    const layout = await entry.evaluate(el => {
+      const main = el.closest('.ds-chrome__main');
+      const box = el.getBoundingClientRect();
+      const cramped = [...el.querySelectorAll('h2, h3, code, dt, dd, a, button, li, .access__callers')]
+        .filter(node => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1)
+        .map(node => node.textContent);
+      const outside = [...el.querySelectorAll('h2, h3, code, dt, dd, a, button, li, .access__callers')]
+        .filter(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.left < box.left - 1 || rect.right > box.right + 1;
+        }).map(node => node.textContent);
+      return { cramped, outside, horizontal: main.scrollWidth - main.clientWidth };
+    });
+    expect(layout).toEqual({ cramped: [], outside: [], horizontal: 0 });
+    await page.goBack();
+    await variant.waitFor();
+    expect(await variant.evaluate(el => el === document.activeElement)).toBe(true);
+    expect(await entry.count()).toBe(0);
+    expect(await row.getAttribute('aria-expanded')).toBe('true');
+  } finally { await page.close(); }
+}, 60000);
+
+it('keeps a full-width API detail and Back on a phone', async () => {
+  const page = await openCatalog('/operation/media.queue.get', 390);
+  try {
+    const entry = await expectEntry(page, 'media.queue.get', '/api/v1/media/queue', 'GET');
+    const map = await page.locator('.access-map').boundingBox();
+    const box = await entry.boundingBox();
+    expect(box.x).toBeCloseTo(map.x);
+    expect(box.width).toBeCloseTo(map.width);
+    expect(await page.getByRole('navigation', { name: 'Groups' }).count()).toBe(0);
+    const back = entry.getByRole('link', { name: 'Back to the list', exact: true });
+    expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await back.tap();
+    const group = page.locator('button[data-focus="media"]');
+    await group.waitFor();
+    expect(await group.getAttribute('aria-expanded')).toBe('false');
+    await group.tap();
+    await page.getByRole('link', { name: 'GET media.queue.get', exact: true }).waitFor();
+    expect(await entry.count()).toBe(0);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+async function retryCatalog(page, flag) {
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  const alert = page.getByRole('alert');
+  expect(await retry.count()).toBe(1);
+  expect(await alert.count()).toBe(1);
+  expect(await alert.innerText()).toContain('Unknown. The full list of actions could not be read.');
+  expect(await page.locator('.access-map__group, .access-map__row, .access-map__api').count()).toBe(0);
+  const target = await retry.boundingBox();
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  // A 503 is transient. The shared reader makes the initial request and
+  // two scheduled transport attempts before exposing one explicit Retry.
+  expect(await page.evaluate(() => window.apiAttempts)).toBe(3);
+  await page.evaluate(name => { window[name] = false; }, flag);
+  if (flag === 'failList') await retry.tap();
+  else await retry.click();
+  await page.locator('button[data-focus="core"]').waitFor();
+  expect(await retry.count()).toBe(0);
+  expect(await alert.count()).toBe(0);
+  expect(await page.evaluate(() => window.apiAttempts)).toBe(4);
+}
+
+it.each([390, 1440])('offers one usable Retry at %i px when the API list failed and restores the tree', async width => {
+  const page = await openCatalog('/apis', width, false, 'failList');
+  try {
+    await retryCatalog(page, 'failList');
+    const core = page.locator('button[data-focus="core"]');
+    expect(await core.innerText()).toContain('Station core');
+    expect(await core.innerText()).toContain('87');
+    if (width === 390) {
+      expect(await core.getAttribute('aria-expanded')).toBe('false');
+      await core.tap();
+    } else {
+      await core.click();
+    }
+    expect(await core.getAttribute('aria-expanded')).toBe('true');
+    const ping = page.getByRole('link', { name: 'GET /ping status.ping', exact: true });
+    await ping.waitFor();
+    expect(await ping.evaluate(el => el.closest('.access-map__pair').innerText)).toContain('Open to anyone');
   } finally { await page.close(); }
 }, 60000);
 
 it.each([390, 1440])('keeps a standalone request inside its service at %i px', async width => {
-  const page = await open('/apis', width);
+  const page = await openCatalog('/apis', width);
   try {
-    const tree = page.locator('.access-pane--tree');
-    await tree.getByRole('button', { name: 'Expand hardware', exact: true }).click();
-    const branch = tree.getByRole('button', { name: '/hardware/sessions', exact: true }).locator('.access-tree__branch-name');
-    const single = tree.getByRole('link', { name: 'GET /api/v1/ping', exact: true }).locator('.access-request__method');
-    const left = await branch.boundingBox();
-    const right = await single.boundingBox();
+    const core = page.locator('button[data-focus="core"]');
+    await core.click();
+    const section = page.getByRole('region', { name: 'Station core', exact: true });
+    const hardware = section.locator('section').filter({ has: page.getByRole('heading', { name: /^Hardware/ }) });
+    const branch = hardware.locator('code').filter({ hasText: /^\/hardware\/sessions$/ });
+    const ping = hardware.getByRole('link', { name: 'GET /ping status.ping', exact: true });
+    await ping.waitFor();
+    expect(await hardware.getByRole('link').count()).toBe(85);
+    expect(await hardware.getByRole('link', { name: 'GET hardware.sessions.get', exact: true }).count()).toBe(1);
+    expect(await ping.locator('code').innerText()).toBe('/ping');
+    expect(await ping.evaluate(el => el.closest('.access-map__pair').innerText)).toContain('Open to anyone');
+    const left = await branch.evaluate(el => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return text.getBoundingClientRect().toJSON();
+    });
+    const right = await ping.locator('.access-map__method').boundingBox();
     expect(Math.abs(left.x - right.x)).toBeLessThan(1);
+    await ping.tap();
+    await expectEntry(page, 'status.ping', '/api/v1/ping', 'GET');
   } finally { await page.close(); }
 }, 60000);
 
@@ -367,29 +742,41 @@ it('keeps the time window close to the issue it qualifies', async () => {
 }, 60000);
 
 it('restores Permissions on browser Back when the three role answers arrive immediately', async () => {
-  const page = await open('/permissions', 1440, false, 'realHistory');
+  const page = await openCatalog('/permissions', 1440, false, 'realHistory');
   try {
-    const tree = page.locator('.access-pane--tree .access-tree');
-    await tree.waitFor();
+    const core = page.locator('button[data-focus="core"]');
+    expect(await core.getAttribute('aria-expanded')).toBe('true');
+    const tree = page.getByRole('region', { name: 'Station core', exact: true });
+    const row = tree.locator('button[data-focus="hardware.sessions.read"]');
+    await row.waitFor();
+    expect(await row.innerText()).toContain('Owner, Administrator, Member');
+    expect(await tree.locator('button.access-map__row').count()).toBe(24);
+    await row.focus();
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await page.waitForURL('**/admin/access/people');
+    await page.getByRole('table').waitFor();
     await page.goBack();
     await page.waitForURL('**/admin/access/permissions');
-    await tree.waitFor();
-    expect(await tree.getByRole('button', { name: 'Station core', exact: true }).count()).toBe(1);
+    await row.waitFor();
+    expect(await core.count()).toBe(1);
+    expect(await core.getAttribute('aria-expanded')).toBe('true');
+    expect(await row.innerText()).toContain('Owner, Administrator, Member');
+    expect(await tree.locator('button.access-map__row').count()).toBe(24);
+    expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
   } finally { await page.close(); }
 }, 60000);
 
 it('offers a full-size Retry for a failed group and recovers its rows', async () => {
-  const page = await open('/apis?show=open&at=core', 1440, false, 'failGroup');
+  const page = await openCatalog('/apis?show=open&at=core', 1440, false, 'failGroup');
   try {
-    const retry = page.getByRole('button', { name: 'Retry' });
-    await retry.waitFor();
-    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await page.evaluate(() => { window.failGroup = false; });
-    await retry.click();
-    await page.getByRole('link', { name: 'GET /api/v1/ping' }).waitFor();
-    expect(await retry.count()).toBe(0);
+    await retryCatalog(page, 'failGroup');
+    const ping = page.getByRole('link', { name: 'GET /ping status.ping', exact: true });
+    await ping.waitFor();
+    expect(await page.getByRole('combobox', { name: 'Rules' }).inputValue()).toBe('open');
+    expect(await page.locator('button[data-focus="core"]').getAttribute('aria-expanded')).toBe('true');
+    expect(await page.locator('.access-map__api a').count()).toBe(1);
+    expect(await ping.evaluate(el => el.closest('.access-map__pair').innerText)).toContain('Open to anyone');
+    expect(new URL(page.url()).searchParams.get('at')).toBe('core');
   } finally { await page.close(); }
 }, 60000);
 

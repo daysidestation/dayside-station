@@ -135,7 +135,8 @@ it.each(['missing', 'small', 'wide'])('preserves slash and percent with a %s fil
   catalogRead.mockResolvedValueOnce(new Response(JSON.stringify(model)));
   render(scoped());
   await looking();
-  expect(screen.getByText('POST')).toBeTruthy();
+  expect(within(screen.getByRole('article')).getByText('POST')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /wide/ })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(screen.getByRole('button', { name: /Who has it/ }));
   await waitFor(() => expect(read.mock.calls.filter(([path]) => path.includes('/operations/'))).toHaveLength(1));
   expect(read.mock.calls.filter(([path]) => path.includes('/operations/')).map(([path]) => path))
@@ -148,6 +149,85 @@ it.each(['missing', 'small', 'wide'])('preserves slash and percent with a %s fil
   expect(button('APIs').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('link', { name: /wide/ })).toBeTruthy();
 });
+
+it('reuses the verified Explorer catalog between variants and paths and links only the exact match', async () => {
+  render(scoped());
+  const wide = await screen.findByRole('link', { name: /wide/ });
+  const small = screen.getByRole('link', { name: /small/ });
+  const standalone = screen.getByRole('link', { name: /GET \/self/ });
+  const explorer = await screen.findByRole('link', { name: /explorer/i });
+  const href = '/admin/developer/api-explorer?operation=tags%2Fone%252F~wide';
+  expect(explorer).toHaveAttribute('href', href);
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  const calls = read.mock.calls.length;
+  fireEvent.click(small);
+  expect(small).toHaveAttribute('aria-current', 'page');
+  expect(within(screen.getByRole('article')).getByText('tags~small')).toBeTruthy();
+  expect(explorerLink()).toBeNull();
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  fireEvent.click(standalone);
+  expect(standalone).toHaveAttribute('aria-current', 'page');
+  expect(within(screen.getByRole('article')).getByText('tags.self')).toBeTruthy();
+  expect(explorerLink()).toBeNull();
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  fireEvent.click(wide);
+  expect(wide).toHaveAttribute('aria-current', 'page');
+  expect(explorerLink()).toHaveAttribute('href', href);
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  expect(read.mock.calls).toHaveLength(calls);
+});
+
+it.each([401, 403])('keeps a %i Explorer refusal across methods and a revision change', async status => {
+  const denied = Promise.withResolvers();
+  catalogRead.mockReturnValueOnce(denied.promise);
+  const { rerender } = render(scoped({ ...session, policyRevision: 1 }));
+  const small = await screen.findByRole('link', { name: /small/ });
+  await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
+  await act(async () => denied.resolve(new Response(null, { status })));
+  fireEvent.click(small);
+  rerender(scoped({ ...session, policyRevision: 2 }));
+  expect(small).toHaveAttribute('aria-current', 'page');
+  expect(explorerLink()).toBeNull();
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('link', { name: 'Back to the list' }));
+  expect(screen.queryByRole('article')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: /wide/ }));
+  expect(explorerLink()).toBeNull();
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+});
+
+it('discards a pending catalog on leaving the HTTP detail, then checks again on return', async () => {
+  const pending = Promise.withResolvers();
+  const next = filtered('small');
+  next.openApi.paths['/api/v1/tags/{id}'].post.operationId = 'tags';
+  catalogRead.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(Response.json(next));
+  render(scoped());
+  const wide = await screen.findByRole('link', { name: /wide/ });
+  await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('link', { name: 'Back to the list' }));
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(catalogRead.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(catalogRead).toHaveBeenCalledTimes(1);
+  fireEvent.click(wide);
+  await waitFor(() => expect(catalogRead).toHaveBeenCalledTimes(2));
+  await act(async () => pending.resolve(Response.json(filtered('wide'))));
+  expect(explorerLink()).toBeNull();
+  expect(wide).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByRole('link', { name: /small/ }));
+  expect(await screen.findByRole('link', { name: /explorer/i })).toHaveAttribute('href',
+    '/admin/developer/api-explorer?operation=tags~small');
+  expect(catalogRead).toHaveBeenCalledTimes(2);
+});
+
+it.each(['actions', 'operation/tags.page', 'operation/tags.cli', 'operation/missing'])(
+  'does not fetch the Explorer catalog for %s', async path => {
+    render(<PublicAuthContext.Provider value={{ data: { sessionMode: 'scoped', householdId: session.householdId } }}>
+      <AccessSessionContext.Provider value={session}>{inAccess(base + '/' + path)}</AccessSessionContext.Provider>
+    </PublicAuthContext.Provider>);
+    await looking();
+    expect(catalogRead).not.toHaveBeenCalled();
+    expect(explorerLink()).toBeNull();
+  });
 
 it('returns from a browser entry to Pages', async () => {
   open('/operation/tags.page?q=tags');
@@ -165,16 +245,16 @@ it.each(['signed-out', 'legacy', 'unscoped'])('does not read the catalog for %s 
   expect(explorerLink()).toBeNull();
 });
 
-it.each(['personId', 'householdId'])('removes the link immediately when %s changes and rejects a late catalog', async key => {
+it.each(['personId', 'householdId', 'policyRevision'])('removes the link immediately when %s changes and rejects a late catalog', async key => {
   let finish;
   catalogRead.mockResolvedValueOnce(new Response(JSON.stringify(filtered('wide'))))
     .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce(new Response(JSON.stringify(filtered('small'))));
   const { rerender } = render(scoped());
   await screen.findByRole('link', { name: /explorer/i });
-  rerender(scoped({ ...session, [key]: 'second' }));
+  rerender(scoped({ ...session, [key]: key === 'policyRevision' ? 2 : 'second' }));
   expect(explorerLink()).toBeNull();
-  rerender(scoped({ ...session, [key]: 'third' }));
+  rerender(scoped({ ...session, [key]: key === 'policyRevision' ? 3 : 'third' }));
   expect(catalogRead.mock.calls[1][1].signal.aborted).toBe(true);
   await act(async () => finish(new Response(JSON.stringify(filtered('wide')))));
   expect(explorerLink()).toBeNull();

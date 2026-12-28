@@ -4,8 +4,9 @@ import { useHotkeys } from '@mantine/hooks';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { IconChevronDown, IconChevronRight, IconFilter, IconLayoutDashboard, IconSearch } from '@tabler/icons-react';
 import { useAdminNavigationType } from '../shared/heldRoute.js';
+import { useExplorerCatalog } from '../Explorer/useExplorerCatalog.js';
 import { inputCount } from '../../../lib/ui/keyboardModality.js';
-import { API_TYPES } from './accessLinks.js';
+import { ACCESS_HOME, API_TYPES } from './accessLinks.js';
 import { useAccessShell } from './accessShell.js';
 import { ACTIONS_PATH, mapTo, readMapLocation } from './actionMapLinks.js';
 import { projectCoverage, selectActionRows, summarizeGroup } from './actionCatalog.js';
@@ -108,7 +109,7 @@ function revealFocus(root, scroller, target) {
 }
 
 // The router's history key distinguishes two visits to the same filtered list.
-function useRestoration(ref, location, ready) {
+function useRestoration(ref, location, ready, selected) {
   const pop = useAdminNavigationType() === 'POP';
   const { mapVisits } = useAccessShell();
   const local = useRef(new Map());
@@ -156,6 +157,23 @@ function useRestoration(ref, location, ready) {
         }
       }
     }
+    // Reveal a deep link once, after the actual list and its sticky header
+    // have mounted. A return trip or an interrupted visit owns its position.
+    if (ready && selected && pop && !previous?.focus && !history.pending && !interrupted && !row
+      && (!active || active === document.body || active === root.closest('.admin-content'))) {
+      const current = root.querySelector('.access-map__body [aria-current="page"]');
+      if (current && scroller) {
+        current.scrollIntoView?.({ block: 'start' });
+        revealFocus(root, scroller, current);
+        afterLayout.current = { scroller, top: scroller.scrollTop, inputs: inputCount() };
+      }
+    }
+    // Removing the preceding page's inline article can move the newly
+    // focused row up behind the sticky controls. Leave visible rows still.
+    if (ready && selected && !pop && !interrupted && active?.getAttribute('aria-current') === 'page'
+      && active.dataset.focus === selected && root.contains(active)) {
+      revealFocus(root, scroller, active);
+    }
     const remember = event => {
       if (history.pending) {
         if (event.type === 'scroll' && !scroller.scrollTop) return;
@@ -163,7 +181,7 @@ function useRestoration(ref, location, ready) {
       }
       if (event.type === 'focusin') revealFocus(root, scroller, event.target);
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
-      if (event.type === 'click' && location.pathname !== ACTIONS_PATH && event.target.closest('.access-map__row[aria-expanded]')) {
+      if (event.type === 'click' && location.pathname !== ACTIONS_PATH && event.target.closest('.access-map__row, .access-map__pair a[data-focus]')) {
         opening.current = { visits: history.current, key: location.key, focus, top: scroller?.scrollTop, inputs: inputCount() };
       }
       const old = history.current.get(location.key);
@@ -183,7 +201,7 @@ function useRestoration(ref, location, ready) {
       restored.current = null;
       afterLayout.current = null;
     };
-  }, [ready, location.key, location.pathname, pop, ref, history]);
+  }, [ready, location.key, location.pathname, pop, ref, history, selected]);
   // A legacy address changes pathname even for an in-place row expansion.
   // Correct only the frame's reset, once, before the next user interaction.
   useEffect(() => {
@@ -444,9 +462,9 @@ function GroupList({ map, groups, navigation, active, wide, change, renderMark }
   </div>;
 }
 
-function preferred(groups, state, catalog, wide, previous) {
+function preferred(groups, state, catalog, wide, previous, entry) {
   const match = id => groups.find(group => group.id === id && id !== pages.id);
-  const target = catalog.byPermission.get(state.permission)?.group || state.at.split('/')[0] || state.group;
+  const target = catalog.byPermission.get(state.permission)?.group || entry?.group || state.at.split('/')[0] || state.group;
   if (match(target)) return match(target);
   if (!wide && !state.q && !state.scope) return null;
   if (!target && match(previous)) return match(previous);
@@ -461,25 +479,48 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const root = useRef(null);
   const wide = useDesktop();
   const shell = useAccessShell();
-  const state = readMapLocation(location);
-  const selection = selectionOf(state);
+  const route = readMapLocation(location);
+  const selection = selectionOf(route);
   const [draft, setDraft] = useState(null);
-  const targetKey = JSON.stringify([state.who, state.targetType, state.targetId]);
-  const custom = draft === targetKey || Boolean(state.invalidTarget);
+  const targetKey = JSON.stringify([route.who, route.targetType, route.targetId]);
+  const custom = draft === targetKey || Boolean(route.invalidTarget);
   const setCustom = on => setDraft(on ? targetKey : null);
-  const map = { ...useActionCatalog(selection), state, selection, custom, setCustom };
+  const reads = useActionCatalog(selection);
+  const entry = reads.catalog?.byOperation.get(route.operation);
+  // A legacy operation address has no channel. Preserve its query while
+  // displaying the correct list. Children of an expanded action stay there.
+  const oldEntry = location.pathname.startsWith(ACCESS_HOME + '/operation/');
+  const type = API_TYPES.find(item => item.channel === entry?.channel)?.type;
+  const state = entry && oldEntry ? { ...route, mode: entry.channel === 'spa' ? 'pages' : 'apis',
+    type: type ?? route.type } : { ...route };
+  // All folds a protected API into its primary action. Resolve a bare deep
+  // link only when that exact API satisfies the current filters.
+  if (wide && type && state.mode === 'all' && !state.permission && entry.access === 'protected' && !entry.invalid
+    && reads.catalog.byPermission.has(entry.action)) {
+    const match = selectActionRows({ ...reads.catalog, operations: [entry] }, { ...state, mode: 'apis', type });
+    if (match.operations.length) state.permission = entry.action;
+  }
+  const map = { ...reads, state, selection, custom, setCustom };
   const roles = useActionRoles(map);
   map.roleRoster = roles.roster;
   map.canCreate = !roles.editing.policy || roles.canCreate;
   map.nameOf = (kind, id) => shell.nameOf(kind, id) ?? (kind === 'role' ? roles.nameOf(id) ?? roleName?.(id) : null);
-  map.records = useRecords(map);
   if (custom) map.coverage = projectCoverage(null);
   const { catalog, blocked, model } = map;
   useStickyHeader(root, Boolean(catalog));
   const listing = selection.kind === 'roles';
-  const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)));
+  const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)), wide && entry?.id);
   const groups = catalog && !listing ? outlineOf(map) : [];
-  const active = catalog && !listing && preferred(groups, state, catalog, wide, history.current.get(location.key)?.group);
+  const active = catalog && !listing ? preferred(groups, state, catalog, wide, history.current.get(location.key)?.group, entry) : null;
+  const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
+  // One verified catalog serves the current HTTP detail across method and
+  // path changes. Leaving that detail ends the read and drops its result.
+  const httpDetail = !blocked && !listing && !missing && entry?.channel === 'http';
+  map.explorerCatalog = useExplorerCatalog(null, httpDetail).catalog;
+  const inline = wide && !missing && entry && active?.rows.some(row => row === entry
+    || (!row.channel && row.id === state.permission && (catalog.uses.get(row.id).includes(entry)
+      || catalog.alsoNeededFor.get(row.id).includes(entry))));
+  map.records = useRecords({ ...map, inline });
   useLayoutEffect(() => {
     if (active) {
       const previous = history.current.get(location.key);
@@ -488,8 +529,6 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     if (!active || state.q || state.at || state.scope || state.mode !== 'all' || state.extra || state.show) return;
     try { sessionStorage.setItem(memory, active.id); } catch { /* Storage is optional. */ }
   }, [history, location.key, active?.id, state.q, state.at, state.scope, state.mode, state.extra, state.show]);
-  const entry = catalog?.byOperation.get(state.operation);
-  const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
   const change = (patch, replace = false) => {
     navigate(mapTo({ ...state, ...patch }), { replace });
   };
@@ -500,11 +539,11 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   };
   const navigation = {
     go: navigate,
+    selected: inline ? entry.id : null,
     permission: id => mapTo({ ...state, ...(state.operation ? { ...noFilters, mode: 'all' } : {}),
       operation: '', permission: id, group: catalog.byPermission.get(id)?.group ?? active?.id }),
     operation: id => mapTo({ ...state, operation: id }),
-    list: () => mapTo({ ...state, operation: '', mode: entry?.channel === 'spa' ? 'pages' : state.mode,
-      type: API_TYPES.find(item => item.channel === entry?.channel)?.type ?? state.type }),
+    list: () => mapTo({ ...state, operation: '' }),
     role: id => mapTo({ ...state, ...noTarget, who: 'role:' + id, edit: false, give: '' }),
     pages: id => mapTo({ ...state, ...noFilters, group: '', mode: 'pages', scope: id }),
   };
@@ -524,8 +563,8 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     <ActionRoles roles={roles} map={map} change={change}>
       {mark => catalog && <>
       {missing && <p role="alert">{ACTIONS.missing} <UnstyledButton unstyled type="button" onClick={() => change(noDetail)}>{ACTIONS.back}</UnstyledButton></p>}
-      {!missing && entry && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
-      {!missing && !entry && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}
+      {!missing && entry && !inline && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
+      {!missing && (!entry || wide) && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}
         navigation={navigation} renderMark={renderMark ?? mark} />}
       {!missing && !entry && !groups.length && <p role="status">{ACTIONS.noMatches}</p>}
     </>}

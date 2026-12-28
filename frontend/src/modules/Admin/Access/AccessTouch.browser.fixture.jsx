@@ -8,7 +8,7 @@ import AdminLayout from '../AdminLayout.jsx';
 import { AppThemeProvider } from '../../../lib/ui/AppThemeProvider.jsx';
 import { ADMIN_PACK } from '../adminTheme.js';
 import { inAccess } from './accessTestKit.jsx';
-import { actionFixture, answer, changeAreasFixture, currentModel, policyNow, previewFixture, seedGroups } from './accessFixtures.js';
+import { actionFixture, answer, changeAreasFixture, currentModel, entity, permissionTreeFixture, policyNow, previewFixture, seedFinanceRoles, seedGroups } from './accessFixtures.js';
 import AccessLayout from './AccessLayout.jsx';
 import { IndexPage } from './AccessLists.jsx';
 import ActionsPage from './ActionsPage.jsx';
@@ -18,7 +18,8 @@ import { isActionsPath } from './accessLinks.js';
 
 const at = new URLSearchParams(window.location.search);
 const address = at.get('at');
-const actions = address.startsWith(ACTIONS_PATH) || (window.mapFrame && isActionsPath(address.split('?')[0])) ? actionFixture() : null;
+const catalog = window.mapFrame && window.fullCatalog;
+const actions = !catalog && (address.startsWith(ACTIONS_PATH) || (window.mapFrame && isActionsPath(address.split('?')[0]))) ? actionFixture() : null;
 
 function longRoleTree({ model, tree, policy }) {
   const rows = Array.from({ length: 15 }, (_, i) => ({
@@ -75,14 +76,40 @@ function framedActions() {
     return read(path);
   };
 }
-const readActions = window.mapFrame ? framedActions() : actions?.read;
+// Use the larger invented household for the earlier browser journeys. Its
+// operation tree and individual records already share IDs and callers.
+function fullCatalog() {
+  const tree = permissionTreeFixture();
+  for (const row of tree.permissions) {
+    const data = entity('permissions', row.id);
+    row.roles = data.roles;
+    if (pair && row.id === 'finance.reports.read') {
+      const pattern = parent === 'member' ? {} : { pattern: 'finance.*' };
+      const rest = row.roles.filter(item => item.id !== role && item.id !== parent);
+      row.roles = [...rest, { id: parent, how: 'default', ...pattern }, { id: role, how: 'inherited', from: parent, ...pattern }];
+    }
+    if (row.id === 'media.items.read') row.label = 'Read media items';
+    row.extra = 0;
+    row.limited = 0;
+    row.exceptions = { allow: 0, deny: 0 };
+  }
+  return tree;
+}
+
 // The spec's tightest lists: people in groups, and screens that share an area, in one cell, under short names.
-const { tight } = window;
+const pair = catalog && window.twoRoles;
+const names = new Map(pair ? window.tight || [] : []);
+const role = names.get('tutor') ?? 'tutor';
+const parent = names.get('parent') ?? 'parent';
+if (pair) seedFinanceRoles(role, parent);
+const { tight } = pair ? {} : window;
 if (tight) {
   seedGroups();
   changeAreasFixture({ screenId: 'tablet-b', expectedVersion: 1, areas: [{ id: 'media', act: true }, { id: 'school', act: true }] });
 }
 // The spec's screens that want attention: the two with the shortest names stand unpaired, and the third is paired.
+const tree = catalog && fullCatalog();
+const readActions = actions && window.mapFrame ? framedActions() : actions?.read;
 const twoUnpaired = body => (!window.twoUnpaired ? body : { ...body, index: { ...body.index,
   screens: body.index.screens.map(row => ({ ...row, paired: row.id === 'panel-c', label: { 'screen-a': 'A', 'tablet-b': 'B' }[row.id] ?? row.label })) } });
 const named = text => ((tight ?? []).reduce((now, [from, to]) => now.replaceAll(JSON.stringify(from), JSON.stringify(to)), text));
@@ -90,6 +117,13 @@ const named = text => ((tight ?? []).reduce((now, [from, to]) => now.replaceAll(
 // The spec's reason with two roles in it: a permission that comes from the parent of a role, beside one that comes another way.
 const twoRoles = body => {
   if (!window.twoRoles) return body;
+  if (pair) {
+    if (body?.id !== 'finance.reports.read' || !body.holders) return body;
+    const person = role === 'admin' ? 'adult-two' : 'adult-one';
+    const holder = body.holders.people.find(item => item.id === person);
+    holder.via = { kind: 'role', id: role, from: parent, ...(parent === 'member' ? {} : { pattern: 'finance.*' }) };
+    return { ...body, roles: tree.permissions.find(item => item.id === body.id).roles };
+  }
   const via = { kind: 'role', id: 'tutor', from: 'parent', pattern: 'school.*' };
   const copy = structuredClone(body ?? {});
   for (const { branches = [] } of copy.services ?? []) {
@@ -100,15 +134,24 @@ const twoRoles = body => {
   return copy;
 };
 
+window.initialFailure = window.failGroup ? 'failGroup' : window.failList ? 'failList' : null;
+window.apiAttempts = 0;
+
 // Every read is answered from the invented household; nothing leaves the page.
 const json = (status, body) => new Response(named(JSON.stringify(body ?? {})), { status, headers: { 'content-type': 'application/json' } });
 window.fetch = async (url, { method = 'GET', body } = {}) => {
   const { pathname, search } = new URL(url, window.location.origin);
   if (readActions) return json(200, readActions(pathname + search));
+  if (tree && pathname.endsWith('/permission-tree')) return json(200, tree);
   if (method === 'POST') { const made = pathname.endsWith('/preview') ? previewFixture(JSON.parse(body).candidate) : null; return json(made ? 200 : 404, made); }
-  if (window.failList && pathname.endsWith('/operation-tree')) return json(503, { code: 'unavailable' });
-  if (window.failGroup && pathname.endsWith('/operation-tree') && new URLSearchParams(search).get('group') === 'core') {
-    return json(503, { code: 'unavailable' });
+  if (pathname.endsWith('/operation-tree')) {
+    const params = new URLSearchParams(search);
+    const outline = params.get('channel') === 'http' && !params.has('rows');
+    const core = params.get('channel') === 'http' && params.get('rows') === '1' && params.get('group') === 'core';
+    if (outline && window.initialFailure === 'failList' || core && window.initialFailure === 'failGroup') {
+      window.apiAttempts += 1;
+      if (window[window.initialFailure]) return json(503, { code: 'unavailable' });
+    }
   }
   const { status, body: found } = answer(pathname + search, { model: currentModel() });
   return json(status, twoRoles(found?.index ? twoUnpaired(found) : found));
@@ -121,9 +164,12 @@ const routes = actions ? <MemoryRouter initialEntries={[address]}><Routes>
 const frame = <BrowserRouter><RoleRoutes>
   <Route element={<AdminLayout />}><Route element={<AccessLayout />}>
     <Route path="/admin/access/people" element={<IndexPage kind="person" />} />
-    <Route path="/admin/access/*" element={<ActionsPage />} />
+    {['actions', 'roles', 'roles/new', 'new-role', 'permissions', 'apis', 'views',
+      'role', 'permission', 'operation', 'role/:id', 'permission/:id', 'operation/:id'].map(path =>
+      <Route key={path} path={'/admin/access/' + path} element={<ActionsPage />} />)}
   </Route></Route>
 </RoleRoutes></BrowserRouter>;
+if (window.realHistory && catalog) sessionStorage.setItem('access.actions.group', 'core');
 if (window.realHistory || window.mapFrame) window.history.replaceState(null, '', address);
 const pack = window.roleLayout ? { ...ADMIN_PACK, colors: { ...ADMIN_PACK.colors, textHigh: ADMIN_PACK.status.info } } : ADMIN_PACK;
 createRoot(document.getElementById('root')).render(<AppThemeProvider pack={pack} className="admin-theme" scopeId="admin-theme">

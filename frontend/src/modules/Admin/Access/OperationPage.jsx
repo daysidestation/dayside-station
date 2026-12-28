@@ -29,6 +29,10 @@ export function operationHead(data) {
 /** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
 export function TryIt({ row }) {
   const { catalog } = useExplorerCatalog();
+  return <ExplorerLink row={row} catalog={catalog} />;
+}
+
+export function ExplorerLink({ row, catalog }) {
   const openApi = catalog?.openApi;
   const { byId } = useMemo(() => operationsOf(openApi), [openApi]);
   const match = byId.get(row.id);

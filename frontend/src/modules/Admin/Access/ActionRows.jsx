@@ -5,7 +5,7 @@ import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
 import { ActionRules, Outcome, RuleDetails, additionalChecks, titleOf } from './ActionRules.jsx';
 import { endpoints, httpRequest } from './endpoints.js';
 import { PermissionRecords } from './PermissionPage.jsx';
-import { OperationRecords, TryIt } from './OperationPage.jsx';
+import { OperationRecords, ExplorerLink } from './OperationPage.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { DisclosureRefusal, useAccessShell } from './accessShell.js';
 import { isRefusal } from './accessLock.js';
@@ -19,14 +19,15 @@ const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
 // A refused read temporarily hides the whole map. Keep the disclosure and
 // its reader above that boundary so a successful policy check can show Retry.
-export function useRecords({ state, selection, model, catalog, blocked }) {
+export function useRecords({ state, selection, model, catalog, blocked, inline }) {
   const { saves, openings } = useAccessShell();
-  const kind = state.operation ? 'operation' : 'permission';
-  const id = state.operation || state.permission;
-  const key = JSON.stringify([kind, id]);
   const [opened, setOpened] = useState(null);
-  // All roles keeps the address and disclosure state for the return trip.
-  const open = selection.kind !== 'roles' && Boolean(id) && opened === key;
+  const { kind = 'permission', id = '' } = opened ?? {};
+  const key = JSON.stringify([kind, id]);
+  // A wide action can show both disclosures. Only the one explicitly opened
+  // and still visible owns the reader, including on a return from All roles.
+  const visible = state[kind] === id && (kind === 'operation' || !state.operation || inline);
+  const open = selection.kind !== 'roles' && Boolean(id) && visible;
   const [attempt, setAttempt] = useState(0);
   const [denied, setDenied] = useState(null);
   const verified = useRef(null);
@@ -47,7 +48,7 @@ export function useRecords({ state, selection, model, catalog, blocked }) {
   const refuse = error => setDenied({ visit, error });
   if (!refusal && read.error?.status === 403) refuse(read.error);
   const result = refusal ? { ...read, error: refusal, data: null } : read;
-  return { open, toggle: () => setOpened(open ? null : key), read: result, refuse, retry: () => setAttempt(value => value + 1) };
+  return { opened: open ? opened : null, toggle: setOpened, read: result, refuse, retry: () => setAttempt(value => value + 1) };
 }
 
 function Records({ item, kind, model, records }) {
@@ -65,9 +66,10 @@ function Records({ item, kind, model, records }) {
 }
 
 function Disclosure({ item, kind, map }) {
-  const { open, toggle } = map.records;
+  const { opened, toggle } = map.records;
+  const open = opened?.kind === kind && opened.id === item.id;
   return <div className="access-map__records">
-    <UnstyledButton unstyled type="button" aria-expanded={open} onClick={toggle}>
+    <UnstyledButton unstyled type="button" aria-expanded={open} onClick={() => toggle(open ? null : { kind, id: item.id })}>
       <IconChevronRight aria-hidden size={16} />{ACTIONS.details}
     </UnstyledButton>
     {open && <DisclosureRefusal.Provider value={map.records.refuse}>
@@ -95,6 +97,7 @@ function EntryLink({ entry, navigation, sharedPath, ruleId }) {
   const description = [sharedPath, ruleId].filter(Boolean).join(' ');
   const name = request ? ACTIONS.variant(request.method, variant, path, entry.id) : ACTIONS.actionName(entry.operation, entry.id);
   return <Link to={navigation.operation(entry.id)} data-focus={entry.id} aria-label={name}
+    aria-current={navigation.selected === entry.id ? 'page' : undefined}
     aria-describedby={description || undefined} title={entry.id}>
     {request ? <>
       <span className="access-map__method">{request.method}</span>
@@ -123,7 +126,7 @@ function entryRuleKey(entry, result) {
     result?.status, result?.reason, result?.missing, result?.limits]);
 }
 
-function UseGroup({ entries, navigation, resultFor, checks }) {
+function UseGroup({ entries, navigation, resultFor, checks, map }) {
   const prefix = useId();
   const groups = new Map();
   const ruleFor = new Map();
@@ -145,6 +148,7 @@ function UseGroup({ entries, navigation, resultFor, checks }) {
         {checks(entry)}
       </div>;
     }}</EntryGroup>
+    <InlineEntry entries={entries} map={map} navigation={navigation} />
   </div>;
 }
 
@@ -153,7 +157,8 @@ function UseList({ entries, navigation, map, heading, secondary }) {
   const principal = ['person', 'screen', 'service'].includes(selection.kind);
   const [all, setAll] = useState(false);
   const grouped = endpoints(entries);
-  const shown = all ? grouped : grouped.slice(0, 8);
+  const selected = grouped.findIndex(group => group.some(entry => entry.id === navigation.selected));
+  const shown = all ? grouped : grouped.slice(0, Math.max(8, selected + 1));
   const resultFor = entry => principal ? coverage.operation(entry) : null;
   const checks = entry => <>
     {principal && <div className="access-map__decision">
@@ -167,7 +172,7 @@ function UseList({ entries, navigation, map, heading, secondary }) {
   </>;
   return <section>
     <h3>{heading}<span className="access__count">{entries.length}</span></h3>
-    {shown.map(variants => <UseGroup key={variants[0].id} entries={variants} navigation={navigation}
+    {shown.map(variants => <UseGroup key={variants[0].id} entries={variants} navigation={navigation} map={map}
       resultFor={resultFor} checks={checks} />)}
     {!all && grouped.length > shown.length && <UnstyledButton unstyled type="button" onClick={() => setAll(true)}>{ACTIONS.more(entries.length)}</UnstyledButton>}
   </section>;
@@ -188,6 +193,11 @@ function Uses({ row, map, navigation }) {
     </Link>}
     {reverse.length > 0 && <UseList entries={reverse} navigation={navigation} map={map} heading={HEADING.alsoNeededFor} secondary={row.id} />}
   </div>;
+}
+
+function InlineEntry({ entries, map, navigation }) {
+  const entry = entries.find(item => item.id === navigation.selected);
+  return entry ? <EntryDetail key={entry.id} entry={entry} map={map} navigation={navigation} /> : null;
 }
 
 export function EntryDetail({ entry, map, navigation }) {
@@ -213,7 +223,7 @@ export function EntryDetail({ entry, map, navigation }) {
         <Requirements entry={entry} catalog={catalog} navigation={navigation} primary />
         <Requirements entry={entry} catalog={catalog} navigation={navigation} />
         {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
-        {entry.channel === 'http' && <ul><TryIt row={entry} /></ul>}
+        {entry.channel === 'http' && <ul><ExplorerLink row={entry} catalog={map.explorerCatalog} /></ul>}
       </div>
       <Disclosure item={entry} kind="operation" map={map} />
     </div>
@@ -238,6 +248,7 @@ function ActionRow({ item, detail, map, navigation, renderMark }) {
   return <div className="access-map__item" data-open={open} data-muted={Boolean(muted)}>
     {renderMark && !entry && renderMark({ permission: row, state: map.state })}
     <UnstyledButton unstyled type="button" className="access-map__row" data-focus={item.id} aria-expanded={entry ? undefined : open}
+      aria-current={entry && navigation.selected === entry.id ? 'page' : undefined}
       onClick={() => navigation.go(entry ? navigation.operation(entry.id) : navigation.permission(open ? '' : item.id))}>
       <span className="access-map__name">
         <IconChevronRight size={16} aria-hidden />
@@ -246,6 +257,7 @@ function ActionRow({ item, detail, map, navigation, renderMark }) {
       <ActionRules {...map} row={row} entry={entry} />
     </UnstyledButton>
     {open && <ActionDetail row={row} map={map} navigation={navigation} />}
+    {entry && <InlineEntry entries={[entry]} map={map} navigation={navigation} />}
   </div>;
 }
 
@@ -254,6 +266,7 @@ function ApiRow({ entries, map, navigation }) {
     <EntryGroup entries={entries} navigation={navigation}>{entry =>
       <ActionRules {...map} row={permissionFor(entry, map.catalog)} entry={entry} />
     }</EntryGroup>
+    <InlineEntry entries={entries} map={map} navigation={navigation} />
   </div>;
 }
 
