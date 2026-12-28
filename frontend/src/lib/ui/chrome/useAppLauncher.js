@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { createContext, createElement, useContext } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
   IconHeart, IconHome, IconMovie, IconNotes, IconPlayerPlay, IconRss,
@@ -24,14 +24,23 @@ const apps = [
   { id: 'study', label: 'Study', href: '/study', description: 'Read or listen to your next lesson.', icon: IconBooks },
 ];
 
+const StationLauncherContext = createContext(null);
+
+export function StationLauncherProvider({ children }) {
+  const launcher = useAppLauncher('Station');
+  return createElement(StationLauncherContext.Provider, { value: launcher }, children);
+}
+
 export function useAppLauncher(app) {
+  const shared = useContext(StationLauncherContext);
   const { data, owner, featuresOff = [], pending, error } = useContext(PublicAuthContext) ?? {};
   const admitted = useContext(AccessSessionContext);
   const scoped = data?.sessionMode === 'scoped';
   const ready = data && !pending && !error && !data.station;
   const householdId = ready && scoped ? data.householdId : null;
   const inherited = householdId && admitted?.householdId === householdId ? admitted : null;
-  const session = useAccessSession(inherited ? null : householdId ?? null);
+  const session = useAccessSession(shared || inherited ? null : householdId ?? null);
+  if (shared) return shared;
   const current = apps.find(({ id, label }) => label === app || id === app?.toLowerCase());
 
   // AuthGate controls only these three apps. Phone services check sign-in on demand.

@@ -16,7 +16,7 @@ import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { RouteLeaveGuard } from './lib/RouteLeaveGuard.jsx';
-import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
+import { PublicAuthContext, SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
 import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
@@ -67,6 +67,8 @@ const loadGamePage = () => import("../../__app_modules/games/emulator/browser/st
 const GamePage = React.lazy(loadGamePage);
 const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
+const loadStationApp = () => import('./Apps/StationApp.jsx');
+const StationApp = React.lazy(loadStationApp);
 const loadAdminApp = () => import('./Apps/AdminApp.jsx');
 const AdminApp = React.lazy(loadAdminApp);
 const loadCallApp = () => import("../../__app_modules/household/homeline/browser/kiosk.mjs");
@@ -106,7 +108,7 @@ const ROUTE_CHUNKS = [
   [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
   [/^\/study\/?$/, loadStudyApp],
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
-  [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
+  [/^\/$/, loadStationApp], [/^\/admin(\/|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
@@ -231,6 +233,12 @@ function BrowserAppViewport() {
   return <Outlet />;
 }
 
+function StationEntry() {
+  const { data, pending } = React.useContext(PublicAuthContext);
+  if (!pending && data?.needsSetup && data.setupAdmin) return <Navigate to="/admin" replace />;
+  return <RouteActivity appId="root"><StationApp /></RouteActivity>;
+}
+
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
   {pairing ? <React.Suspense fallback={null}><PairPage /></React.Suspense> : <BrowserRouter>
@@ -241,7 +249,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       <FeaturePages>
       <Routes>
         <Route element={<BrowserAppViewport />}>
-          <Route path="/" element={<Navigate to="/admin" replace />} />
+          <Route path="/" element={<StationEntry />} />
           <Route path="/admin/*" element={<AuthGate app="admin"><RouteActivity appId="admin"><AdminApp /></RouteActivity></AuthGate>} />
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
           <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />

@@ -102,3 +102,10 @@ it('shows unfinished setup and restart without revealing answers or identifiers'
   expect(screen.getByRole('link', { name: 'Restart the station' })).toBeVisible();
   expect(container.textContent).not.toContain('private');
 });
+
+it('identifies the unavailable section on each retry button', () => {
+  resources['/api/v1/screens'] = resources['/api/v1/admin/setup'] = { error: new Error('Offline') };
+  summary('one');
+  expect(screen.getByRole('button', { name: 'Retry Screens' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Retry App setup' })).toBeVisible();
+});

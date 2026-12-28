@@ -1,0 +1,82 @@
+#station-theme {
+  --ds-chrome-inset: max(var(--chrome-gutter, 16px), (100% - 74rem) / 2);
+
+  .ds-wordmark, a, button { min-height: 44px; min-width: 44px; }
+  .ds-wordmark, a { display: inline-flex; align-items: center; }
+  :is(a, button):focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+}
+
+.station-directory {
+  color: var(--ds-text-mid);
+  overflow-wrap: anywhere;
+  padding-block-end: 2rem;
+
+  h2 { color: var(--ds-text-high); font-size: 1.35rem; }
+  section + section {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid color-mix(in srgb, var(--ds-border) 50%, transparent);
+  }
+  a, button { color: var(--ds-accent); font-weight: 600; }
+  button { background: none; border: none; cursor: pointer; }
+  p, .mantine-Text-root { font-size: .9rem; color: var(--ds-text-mid); }
+}
+
+.station-status, .station-screens, .station-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+}
+
+.station-status {
+  margin-bottom: 1rem;
+  font-size: .875rem;
+  strong { color: var(--ds-text-high); }
+  span::before {
+    content: '';
+    display: inline-block;
+    background: var(--ds-success);
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    margin-right: .45rem;
+  }
+  a { margin-inline-start: auto; }
+}
+
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .3rem 1rem;
+  margin-top: .5rem;
+}
+
+.station-directory .station-launch {
+  gap: .875rem;
+  padding: .75rem .5rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+  border-radius: var(--ds-control-compact-radius);
+  text-decoration: none;
+  svg, img { flex-shrink: 0; }
+  strong { color: var(--ds-text-high); }
+  span span { display: block; color: var(--ds-text-mid); font-size: .875rem; }
+  &:hover, &:focus-visible { background: var(--ds-surface-alt); }
+}
+
+.station-trial { margin-bottom: 1.25rem; }
+
+.station-screens a {
+  gap: .5rem;
+  padding: .5rem 1rem;
+  background: var(--ds-accent);
+  color: var(--ds-background);
+  border-radius: var(--ds-control-compact-radius);
+  text-decoration: none;
+  &:hover { text-decoration: underline; }
+  #station-theme &:focus-visible { outline-color: var(--ds-background); outline-offset: -4px; }
+}
+
+.station-steps { margin-top: 1.5rem; }

@@ -82,3 +82,13 @@ it('limits private reads to current identified grants', () => {
   expect(launcher('Station', { data, owner }).result.current.adminScope).toBe(owner);
   expect(launcher('Station', { data, owner: '["house",null,null]' }).result.current.adminScope).toBeNull();
 });
+
+it('offers sign-in only after a confirmed signed-out result', () => {
+  const data = { browserAccess: { signedIn: false } };
+  expect(launcher('Station', { data }).result.current.signedOut).toBe(true);
+  expect(launcher('Station', { data, pending: true }).result.current.signedOut).toBe(false);
+  for (const state of ['loading', 'signed-out', 'unavailable', 'denied']) {
+    const session = { householdId: 'house', state };
+    expect(launcher('Station', { data: scoped }, session).result.current.signedOut).toBe(state === 'signed-out');
+  }
+});

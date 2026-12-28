@@ -25,12 +25,12 @@ function Section({ resource, label, to, children }) {
     return (
       <Group>
         <Text>{label} unavailable</Text>
-        <Button variant="subtle" onClick={resource.reload}>Retry</Button>
+        <Button aria-label={`Retry ${label}`} variant="subtle" onClick={resource.reload}>Retry</Button>
       </Group>
     );
   }
   return (
-    <Stack gap="xs">
+    <Stack gap={0}>
       <Anchor component={Link} to={to}>{label}</Anchor>
       {children}
     </Stack>
@@ -55,34 +55,37 @@ function HouseholdReader({ featuresOff }) {
   if (setup?.items && setup.data.restartRequired) steps.push(['Restart the station', destinations.setup]);
 
   return (
-    <Stack>
+    <section>
       <Title order={2}>Your Household</Title>
-      <Section resource={members} label="Members" to={destinations.members}>
-        <Group>
-          {members?.items?.map((member, index) => {
-            const name = member.display_name?.trim() || 'Member';
-            const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-            return <Group key={index} gap="xs"><Avatar>{initials}</Avatar><Text>{name}</Text></Group>;
-          })}
-        </Group>
-      </Section>
-      <Section resource={screens} label="Screens" to={destinations.screens}>
-        <Text>{screens?.items?.length} configured</Text>
-      </Section>
-      <Section resource={integrations} label="Integrations" to={destinations.integrations}>
-        <Text>{integrations?.items?.filter(item => item.hasAuth).length} configured</Text>
-      </Section>
-      <Section resource={setup} label="App setup" to={destinations.setup}>
-        {unfinished?.map(app => <Text key={app.id}>{app.title} needs setup</Text>)}
-        {setup?.data?.restartRequired && <Text>Restart required</Text>}
-      </Section>
+      <div className="station-grid">
+        <Section resource={members} label="Members" to={destinations.members}>
+          <Group>
+            {members?.items?.map((member, index) => {
+              const name = member.display_name?.trim() || 'Member';
+              const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+              return <Group key={index} gap="xs"><Avatar size="sm" aria-hidden="true">{initials}</Avatar><Text>{name}</Text></Group>;
+            })}
+          </Group>
+        </Section>
+        <Section resource={screens} label="Screens" to={destinations.screens}>
+          <Text>{screens?.items?.length} configured</Text>
+        </Section>
+        <Section resource={integrations} label="Integrations" to={destinations.integrations}>
+          <Text>{integrations?.items?.filter(item => item.hasAuth).length} configured</Text>
+        </Section>
+        <Section resource={setup} label="App setup" to={destinations.setup}>
+          {setup?.items && !unfinished.length && !setup.data.restartRequired && <Text>Complete</Text>}
+          {unfinished?.map(app => <Text key={app.id}>{app.title} needs setup</Text>)}
+          {setup?.data?.restartRequired && <Text>Restart required</Text>}
+        </Section>
+      </div>
       {steps.length > 0 && (
-        <Stack gap="xs">
+        <div className="station-steps">
           <Title order={2}>Getting Started</Title>
           {steps.map(([label, to]) => <Anchor key={label} component={Link} to={to}>{label}</Anchor>)}
-        </Stack>
+        </div>
       )}
-    </Stack>
+    </section>
   );
 }
 
