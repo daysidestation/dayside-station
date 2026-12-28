@@ -1,0 +1,147 @@
+import { createRequire } from 'node:module';
+import { posix } from 'node:path';
+
+// Resolve redirects with the same ranking as the browser, including static children.
+const { matchRoutes } = createRequire(new URL('../../../frontend/package.json', import.meta.url))('react-router-dom');
+const modes = new Set(['standalone', 'agenda', 'layout', 'fitness', 'remote']);
+const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) ||
+  byId(a, b);
+
+function claim(index, key, field, value = key) {
+  if (!key.trim() || key.trim() !== key || ['__proto__', 'constructor', 'prototype'].includes(key))
+    throw new Error(field + ' invalid key ' + value);
+  if (index.has(key)) throw new Error(field + ' ' + value + ' conflicts with ' + index.get(key));
+  index.set(key, field + ' ' + value);
+}
+
+function pattern(path, field) {
+  if (path === '*') return '/*';
+  if (!path.startsWith('/') || path.includes('\\') || path.split('/').some(s => s === '..' || s === '.'))
+    throw new Error(field + ' invalid path ' + path);
+  return path.toLowerCase().replace(/\/+$/, '').replace(/\/*\*$/, '/*').replace(/\/:[\w-]+/g, '/:') || '/';
+}
+
+function validateRoutes(routes) {
+  const paths = new Map(), redirects = new Map();
+  const patterns = [];
+  for (const {route, field} of routes) {
+    const key = pattern(route.path, field + '.path');
+    claim(paths, key, field + '.path', route.path);
+    patterns.push({path: route.path, key});
+  }
+  for (const {route, field} of routes) {
+    if (route.redirectTo === undefined) continue;
+    pattern(route.redirectTo, field + '.redirectTo');
+    const target = matchRoutes(patterns, route.redirectTo)?.[0].route;
+    if (target) redirects.set(pattern(route.path, field), target.key);
+  }
+  for (const start of redirects.keys()) {
+    const chain = new Set();
+    let key = start;
+    while (redirects.has(key)) {
+      if (chain.has(key)) throw new Error('redirect cycle ' + [...chain].map(p => paths.get(p)).join(' -> '));
+      chain.add(key);
+      key = redirects.get(key);
+    }
+  }
+}
+
+function resolveEntries(app, path, field, allowed) {
+  function check(parent, key, name = key) {
+    const entry = parent?.[key];
+    if (!entry) return;
+    const {file, exported} = entry;
+    const local = file.startsWith('./');
+    const target = local ? posix.join(posix.dirname(path), file) : file;
+    if ((!local && file !== '@tabler/icons-react') || file.includes('\\') || file.split('/').includes('..') ||
+        !allowed.get(target)?.includes(exported))
+      throw new Error(field + '.' + name + ' unapproved entry ' + file + ' export ' + exported);
+    parent[key] = {file: target, exported};
+  }
+  check(app, 'entry');
+  check(app, 'icon');
+  check(app.launch, 'entry', 'launch.entry');
+  check(app.launch, 'participant', 'launch.participant');
+  check(app.widget, 'entry', 'widget.entry');
+}
+
+function deriveCoverage(experiences, features, fields) {
+  function lookup(id, field) {
+    if (id === null) return;
+    if (!features.has(id)) throw new Error(field + ' unresolved feature ' + id);
+    return features.get(id);
+  }
+  const extras = new Map();
+  for (const feature of features.values()) {
+    extras.set(feature.id, feature.pages ?? []);
+    feature.pages = [];
+    feature.screenApps = [];
+  }
+  for (const app of experiences) {
+    const field = fields.get(app.id);
+    lookup(app.feature, field + '.feature');
+    for (const [i, route] of (app.routes ?? []).entries()) {
+      const id = route.feature === undefined ? app.feature : route.feature;
+      const feature = lookup(id, field + '.routes[' + i + '].feature');
+      if (!feature) continue;
+      // Retain narrower prefixes on other features even when the parent is gated.
+      const prefix = pattern(route.path, field).split(/\/[:*]/)[0] || '/';
+      if (feature.pages.some(page => prefix === page || prefix.startsWith(page + '/'))) continue;
+      feature.pages = feature.pages.filter(page => !page.startsWith(prefix + '/'));
+      feature.pages.push(prefix);
+    }
+  }
+  const launches = experiences.filter(app => app.launch?.appContainer);
+  launches.sort((a, b) => a.launch.order - b.launch.order || byId(a, b));
+  for (const app of launches) {
+    features.get(app.feature)?.screenApps.push(app.launch.key, ...(app.launch.aliases ?? []));
+  }
+  for (const feature of features.values()) {
+    feature.pages = [...new Set([...feature.pages, ...extras.get(feature.id)])];
+  }
+}
+
+export function resolve(records, {reserved, exports: allowed}) {
+  const owners = new Map(), featureIds = new Map(), fields = new Map();
+  const launches = new Map(), widgets = new Map(), homes = new Map();
+  const features = new Map(), experiences = [];
+  const routes = reserved.map((route, i) => ({route, field:'reserved[' + i + ']'}));
+  for (const {path, manifest} of records) claim(owners, manifest.owner, path + ' owner');
+  for (const {path, manifest} of structuredClone(records)) {
+    const owner = path + ' (' + manifest.owner + ')';
+    for (const [i, feature] of manifest.features.entries()) {
+      claim(featureIds, feature.id, owner + '.features[' + i + '].id');
+      features.set(feature.id, feature);
+    }
+    for (const [i, app] of manifest.experiences.entries()) {
+      const field = owner + '.experiences[' + i + ']';
+      claim(fields, app.id, field + '.id');
+      if (app.kind !== undefined && !['web','station'].includes(app.kind)) throw new Error(field + '.kind ' + app.kind);
+      if (app.kind && !app.home) throw new Error(field + ' missing home');
+      if (app.home !== undefined) {
+        const home = pattern(app.home, field + '.home');
+        claim(homes, home, field + '.home', app.home);
+        if (!app.routes?.some(route => {
+          const key = pattern(route.path, field + '.routes');
+          return key === home || key === home + '/*';
+        })) throw new Error(field + '.home missing route for ' + app.home);
+      }
+      for (const [j, route] of (app.routes ?? []).entries())
+        routes.push({route, field: field + '.routes[' + j + ']'});
+      if (app.launch) {
+        claim(launches, app.launch.key, field + '.launch.key');
+        for (const alias of app.launch.aliases ?? []) claim(launches, alias, field + '.launch.aliases');
+        for (const mode of app.launch.modes)
+          if (!modes.has(mode)) throw new Error(field + '.launch.modes ' + mode);
+      }
+      if (app.widget) claim(widgets, app.widget.key, field + '.widget.key');
+      resolveEntries(app, path, field, allowed);
+      experiences.push(app);
+    }
+  }
+  validateRoutes(routes);
+  experiences.sort(byOrder);
+  deriveCoverage(experiences, features, fields);
+  return {experiences, features: [...features.values()].sort(byOrder)};
+}
