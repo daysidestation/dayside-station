@@ -169,3 +169,19 @@ it('cleans up partial setup and checks the caller again after a failed mount', a
   expect(parent.restore).toHaveBeenCalledOnce();
   expect(child.onExit).not.toHaveBeenCalled();
 });
+
+it('retains the result when restoring focus starts another authorization check', async () => {
+  const stack = createStack(vi.fn());
+  const parent = frame(stack);
+  const child = frame(stack);
+  await parent.push();
+  await child.push();
+  let rechecking;
+  parent.restore.mockImplementation(() => { rechecking = stack.recheck(); });
+  await stack.active().close('done');
+  await vi.waitFor(() => expect(parent.restore).toHaveBeenCalledOnce());
+  await rechecking;
+  expect(child.onExit).toHaveBeenCalledExactlyOnceWith('done');
+  await stack.recheck();
+  expect(child.onExit).toHaveBeenCalledOnce();
+});

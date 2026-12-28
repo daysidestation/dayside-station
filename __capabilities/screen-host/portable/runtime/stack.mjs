@@ -75,13 +75,15 @@ export function createStack(home) {
     checking = false;
     const changed = focused !== next;
     focused = next;
-    const delivery = returning;
-    returning = undefined;
     if (changed) {
       if (next) next.restore();
       else home();
     }
-    if (delivery && version === revision && delivery.frame.caller === next && !next?.scope.signal.aborted) {
+    // Focus restoration can start a new check. Let its decision govern delivery.
+    if (version !== revision) return;
+    const delivery = returning;
+    returning = undefined;
+    if (delivery && delivery.frame.caller === next && !next?.scope.signal.aborted) {
       delivery.frame.host.onExit(delivery.result);
     }
   }
