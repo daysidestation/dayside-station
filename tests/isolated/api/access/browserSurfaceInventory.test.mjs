@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { iamContracts, nativePilotContract } from '#composition/access/policyAdministration.mjs';
 import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#composition/access/browserSurfaceInventory.mjs';
 import { browserRouteInventoryPlugin } from '../../../../frontend/scripts/browser-route-inventory.mjs';
@@ -42,6 +43,26 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   expect(report.mounted.some(row => row.operation.startsWith('/admin/') && row.operation !== '/admin/*')).toBe(true);
   expect(inspectBuiltBrowserSurfaces(null, catalog).opaque).toHaveLength(1);
   expect(inspectBuiltBrowserSurfaces({ ...manifest, nested: [] }, catalog).opaque).toHaveLength(1);
+});
+
+it('blocks a release whose shipped pages include one that nobody declared', () => {
+  const plugin = browserRouteInventoryPlugin({
+    sourceFile: resolve('frontend/src/main.jsx'),
+    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
+    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
+  });
+  const emitFile = vi.fn();
+  plugin.generateBundle.call({ emitFile });
+  const shipped = JSON.parse(emitFile.mock.calls[0][0].source);
+  const catalog = createBrowserSurfaceCatalog();
+  const unclassified = manifest => checkSurfaceCoverage({ catalog, ...inspectBuiltBrowserSurfaces(manifest, catalog) })
+    .unclassified.map(row => row.operation);
+  // Every declared page passes, so the one added below is the only reason to stop.
+  expect(shipped.routes.map(row => row.path)).toContain('/budget');
+  expect(unclassified(shipped)).toEqual([]);
+  const budget = shipped.routes.find(row => row.path === '/budget');
+  expect(unclassified({ ...shipped, routes: [...shipped.routes, { ...budget, path: '/nobody-declared-this' }] }))
+    .toEqual(['/nobody-declared-this']);
 });
 
 it('keeps new screen apps, development routes and changed production paths unresolved', () => {
