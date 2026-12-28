@@ -275,6 +275,10 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              member:
+                summary: See the tags of one phone as a member would. The end has to lie in the next 15 minutes.
+                value: {roleId: member, subjectId: sample-person, resource: {type: device, id: sample-phone, householdId: sample-home}, reason: Check a new role, expiresAt: 1767225600000}
             schema:
               type: object
               additionalProperties: false
@@ -368,6 +372,8 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              read: {value: {operationId: nfc.household, variant: read, params: {}}}
             schema:
               type: object
               additionalProperties: false
@@ -485,6 +491,8 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              person: {value: {subject: {kind: person, id: sample-person}, action: nfc.tags.read, resource: {type: device, id: sample-phone}, revision: 1}}
             schema:
               type: object
               additionalProperties: false
