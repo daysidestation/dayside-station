@@ -1,3 +1,5 @@
+import { builtInScreen } from '../../../../__capabilities/screen-host/server/application/builtInScreens.mjs';
+
 const user = { sub: 'sample', hid: 'fixture', aid: 'local', sid: 'sample', exp: 2000000000 };
 
 export async function installStationFixtures(context, overrides = {}) {
@@ -21,6 +23,7 @@ export async function installStationFixtures(context, overrides = {}) {
         sessionId: user.sid, apps: auth.browserAccess.apps, stepUpApps: [],
       }) : route.fulfill({ status: 401, json: {} });
       case '/api/v1/admin/household': return send({ members: [{ display_name: 'Sam' }] });
+      case '/api/v1/screens/adhoc': return send(builtInScreen('adhoc'));
       case '/api/v1/screens': return send({ screens: [] });
       case '/api/v1/admin/integrations': return send({ integrations: [] });
       case '/api/v1/admin/setup': return send({ apps: [], restartRequired: false });

@@ -60,6 +60,7 @@ function HouseholdReader({ featuresOff }) {
       <div className="station-grid">
         <Section resource={members} label="Members" to={destinations.members}>
           <Group>
+            {members?.items?.length === 0 && <Text>0 configured</Text>}
             {members?.items?.map((member, index) => {
               const name = member.display_name?.trim() || 'Member';
               const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();

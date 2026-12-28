@@ -233,6 +233,12 @@ function BrowserAppViewport() {
   return <Outlet />;
 }
 
+function ScreenRoute() {
+  const { pathname, state } = useLocation();
+  const trial = pathname === '/screen' && state?.stationTrial === true;
+  return <WebSocketProvider><ScreenRenderer captureBack={!trial} /></WebSocketProvider>;
+}
+
 function StationEntry() {
   const { data, pending } = React.useContext(PublicAuthContext);
   if (!pending && data?.needsSetup && data.setupAdmin) return <Navigate to="/admin" replace />;
@@ -300,7 +306,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/dev/game-presentation-harness" element={developmentRoute(<React.Suspense fallback={null}><GamePresentationHarness /></React.Suspense>)} />
         <Route path="/dev/ds-gallery" element={developmentRoute(<React.Suspense fallback={null}><DsGallery /></React.Suspense>)} />
         <Route path="/dev/decoder-swatches" element={developmentRoute(<React.Suspense fallback={null}><DecoderSwatches /></React.Suspense>)} />
-        {["/screen/:screenId/*", "/screens/:screenId/*", "/screen", "/screens"].map(p => <Route key={p} path={p} element={<WebSocketProvider><ScreenRenderer /></WebSocketProvider>} />)}
+        {["/screen/:screenId/*", "/screens/:screenId/*", "/screen", "/screens"].map(p => <Route key={p} path={p} element={<ScreenRoute />} />)}
         {/* Host companion talks to the singleton wsService directly (auto-connects on
             first subscription) — no WebSocketProvider needed. Commands go out via HTTP. */}
         {/* A child's page on the tablet (a tap on their photo panel): school today and chess. */}

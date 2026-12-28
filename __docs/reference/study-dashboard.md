@@ -15,7 +15,7 @@ The initial overview includes up to three available lists and favors a previousl
 
 ## Shared header
 
-Click or tap the Dayside name to return to the current app's home. Right-click, press and hold, or focus the link and press Shift+F10 or the context menu key to switch apps. Escape dismisses the picker. The launcher filters its links using disabled pages and session access. Each destination retains its own access checks.
+Click or tap the Dayside name to open the [app switcher](station-app.md). You can also focus the name and press Enter or Space. Escape closes the switcher. Choose the highlighted Study item or double-click the Dayside name to return to the dashboard. If you have unsaved changes, choose Stay to keep editing or Discard to leave.
 
 ## Verification
 

@@ -298,7 +298,7 @@ function screenLoadFailure(error) {
  * browser is drawn in a scaled frame; only the page inside the frame runs the screen,
  * and it runs without the device's identity.
  */
-export function ScreenRenderer({ screenId: propScreenId }) {
+export function ScreenRenderer({ screenId: propScreenId, captureBack = true }) {
   const params = useParams();
   // A bare /screen (or /screens) is the ad-hoc screen: /screen?queue=… plays in any browser.
   const screenId = propScreenId || routeScreenId(params.screenId);
@@ -320,10 +320,10 @@ export function ScreenRenderer({ screenId: propScreenId }) {
   if (preview && !framed) {
     return <ScreenPreviewFrame resolution={load.data.resolution} background={load.data.theme?.['screen-bg']} />;
   }
-  return <ScreenSurface screenId={screenId} configLoad={configLoad} />;
+  return <ScreenSurface screenId={screenId} configLoad={configLoad} captureBack={captureBack} />;
 }
 
-function ScreenSurface({ screenId, configLoad }) {
+function ScreenSurface({ screenId, configLoad, captureBack }) {
   useDocumentTitle('Screen');
   // `$browser` (an ad-hoc screen) becomes this browser's own id before anything
   // subscribes, publishes or acks under the device name.
@@ -630,7 +630,7 @@ function ScreenSurface({ screenId, configLoad }) {
                 nothing else. Read by SurroundHost at the two player seams. */}
             <SurroundSettingContext.Provider value={config.surround ?? 'auto'}>
             <ScreenAmbientProvider value={config.ambient}>
-            <MenuNavigationProvider>
+            <MenuNavigationProvider captureBack={captureBack}>
               <ScreenSceneProvider>
               {/* How this screen is operated, for the Player's held card
                   (touch / remote / numpad; undeclared = no input), and whether

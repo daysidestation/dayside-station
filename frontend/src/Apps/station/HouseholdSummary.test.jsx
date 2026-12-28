@@ -109,3 +109,9 @@ it('identifies the unavailable section on each retry button', () => {
   expect(screen.getByRole('button', { name: 'Retry Screens' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Retry App setup' })).toBeVisible();
 });
+
+it('shows a count for a confirmed empty member list', () => {
+  resources['/api/v1/admin/household'] = { data: { members: [] } };
+  summary('one');
+  expect(screen.getAllByText('0 configured')).toHaveLength(2);
+});

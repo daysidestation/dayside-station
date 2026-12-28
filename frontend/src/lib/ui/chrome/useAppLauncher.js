@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBooks, IconBuildingBank, IconCar, IconChecklist,
-  IconHeart, IconHome, IconMovie, IconNotes, IconPlayerPlay, IconRss,
+  IconHeart, IconHome, IconLayoutGrid, IconMovie, IconNotes, IconPlayerPlay, IconRss,
 } from '@tabler/icons-react';
 import { getUser } from '../../auth.js';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
@@ -24,6 +24,7 @@ const apps = [
   { id: 'study', label: 'Study', href: '/study', description: 'Read or listen to your next lesson.', icon: IconBooks },
 ];
 
+const station = { id: 'station', label: 'Station', href: '/', icon: IconLayoutGrid };
 const StationLauncherContext = createContext(null);
 
 export function StationLauncherProvider({ children }) {
@@ -41,7 +42,7 @@ export function useAppLauncher(app) {
   const inherited = householdId && admitted?.householdId === householdId ? admitted : null;
   const session = useAccessSession(shared || inherited ? null : householdId ?? null);
   if (shared) return shared;
-  const current = apps.find(({ id, label }) => label === app || id === app?.toLowerCase());
+  const current = [station, ...apps].find(({ id, label }) => label === app || id === app?.toLowerCase());
 
   // AuthGate controls only these three apps. Phone services check sign-in on demand.
   function available({ id, href }) {
@@ -78,9 +79,11 @@ export function useAppLauncher(app) {
     }
   }
 
+  const directory = apps.filter(available);
   return {
-    home: app?.toLowerCase() === 'station' ? '/' : current?.href ?? null,
-    apps: apps.filter(entry => entry !== current && available(entry)),
+    home: current?.href ?? null,
+    apps: directory,
+    switcher: available(station) ? [station, ...directory] : directory,
     adminScope,
     signedOut,
   };

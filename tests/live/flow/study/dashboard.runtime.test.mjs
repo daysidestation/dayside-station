@@ -18,20 +18,12 @@ for (const [width, height, colorScheme] of [[1440, 900, 'light'], [390, 844, 'da
         featuresOff: [{ pages: ['/feed'], title: 'Feed' }],
       } }));
       await page.goto('/study?settings=1');
-      const home = page.getByRole('link', { name: 'Dayside Study' });
+      const home = button(page, 'Dayside Study');
       const launcher = page.getByRole('dialog', { name: 'Dayside Station' });
       await expect(home).toHaveCSS('user-select', 'none');
-      if (width === 390) {
-        const client = await context.newCDPSession(page);
-        const rect = await home.boundingBox();
-        expect(rect.height).toBeGreaterThanOrEqual(44);
-        await client.send('Input.dispatchTouchEvent', { type: 'touchStart',
-          touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
-        await expect(launcher).toBeVisible();
-        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      } else {
-        await home.click({ button: 'right' });
-      }
+      expect((await home.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      if (width === 390) await home.tap();
+      else await home.click();
       await expect(launcher).toBeVisible();
       await expect(page).toHaveURL(/settings=1/);
       await expect(launcher.getByRole('link', { name: 'Finance' })).toBeVisible();
@@ -40,10 +32,18 @@ for (const [width, height, colorScheme] of [[1440, 900, 'light'], [390, 844, 'da
       await capture(page, 'launcher');
       await page.keyboard.press('Escape');
       await expect(home).toBeFocused();
-      if (width === 390) await home.tap();
-      else await home.click();
+      await home.press('Enter');
+      const current = launcher.getByRole('link', { name: 'Study' });
+      await expect(current).toHaveAttribute('aria-current', 'page');
+      await current.press('Enter');
       await expect(page).toHaveURL(/\/study$/);
-      await home.press('Shift+F10');
+      await page.goBack();
+      await expect(page).toHaveURL(/settings=1/);
+      await home.dblclick();
+      await expect(page).toHaveURL(/\/study$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/settings=1/);
+      await home.press('Space');
       await launcher.getByRole('link', { name: 'Notes' }).click();
       await expect(page).toHaveURL(/\/notes$/);
     });
@@ -117,4 +117,18 @@ test('keeps the draft open when another device saved first', async ({ context, p
   await expect(page.getByText('Layout changed elsewhere.')).toBeVisible();
   await expect(page.getByLabel('Watchlist', { exact: true })).toHaveValue('video');
   await expect(button(page, 'Reload')).toBeVisible();
+});
+
+test('guards dirty Study settings through either app home action', async ({ context, page }) => {
+  await installStudyFixtures(context);
+  await page.goto('/study?settings=1');
+  await button(page, 'Add Watchlist').click();
+  const trigger = button(page, 'Dayside Study');
+  await trigger.dblclick();
+  await button(page, 'Stay').click();
+  await expect(page).toHaveURL(/settings=1/);
+  await trigger.click();
+  await page.getByRole('link', { name: 'Study', exact: true }).click();
+  await button(page, 'Discard').click();
+  await expect(page).toHaveURL(/\/study$/);
 });

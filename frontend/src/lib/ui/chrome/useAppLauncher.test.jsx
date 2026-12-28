@@ -18,13 +18,13 @@ function launcher(app, context, session = null) {
   });
 }
 
-it('offers one canonical link per other app, using browser page flags and legacy Auto access', () => {
+it('offers one canonical link per enabled app, using browser page flags and legacy Auto access', () => {
   const { result } = launcher('Showtime', {
     data: { browserAccess: { signedIn: true, apps: ['admin'] } },
     featuresOff: [{ pages: ['/study', '/health/history', '/note'] }],
   });
   expect(result.current.home).toBe('/showtime');
-  expect(ids(result)).toEqual(['home', 'admin', 'auto', 'feed', 'health', 'life', 'media', 'notes']);
+  expect(ids(result)).toEqual(['home', 'admin', 'auto', 'feed', 'health', 'life', 'media', 'notes', 'showrunner']);
   for (const app of result.current.apps) expect(app.icon).toBeTruthy();
   expect(readAccessSession).not.toHaveBeenCalled();
 });
@@ -49,7 +49,7 @@ it('reuses scoped grants and excludes apps that still require verification', () 
   expect(result.current.adminScope).toBeNull();
   expect(ids(result)).toContain('auto');
   expect(ids(result)).not.toContain('admin');
-  expect(ids(result)).not.toContain('finance');
+  expect(ids(result)).toContain('finance');
   expect(readAccessSession).not.toHaveBeenCalled();
 });
 
@@ -91,4 +91,10 @@ it('offers sign-in only after a confirmed signed-out result', () => {
     const session = { householdId: 'house', state };
     expect(launcher('Station', { data: scoped }, session).result.current.signedOut).toBe(state === 'signed-out');
   }
+});
+
+it('omits revoked current destinations from the switcher', () => {
+  const { result } = launcher('Admin', { data: { browserAccess: { signedIn: false } } });
+  expect(result.current.switcher.map(entry => entry.id)).toEqual(['station', ...ids(result)]);
+  expect(ids(result)).not.toContain('admin');
 });

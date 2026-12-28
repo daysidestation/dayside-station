@@ -179,18 +179,21 @@ it('fits the launcher grid to small viewports without selecting the brand', asyn
   try {
     await page.route('**/*', html);
     await page.goto('http://fixture.test/home?Home');
-    const brand = page.getByRole('link', { name: 'Dayside Home' });
-    await brand.click({ button: 'right', timeout: 5000 });
+    const brand = page.getByRole('button', { name: 'Dayside Home' });
+    await brand.click({ timeout: 5000 });
     const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
     for (const [width, columns] of [[1024, 3], [260, 2]]) {
       await page.setViewportSize({ width, height: 280 });
       await expect.poll(() => dialog.evaluate(node => {
         const rect = node.getBoundingClientRect();
+        const trigger = document.querySelector('.ds-wordmark').getBoundingClientRect();
+        const links = [...node.querySelectorAll('a')];
         return {
-          fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
-          columns: new Set([...node.querySelectorAll('a')].map(link => link.offsetLeft)).size,
+          fits: rect.left >= 0 && rect.top >= trigger.bottom && rect.right <= innerWidth && rect.bottom <= innerHeight,
+          targets: links.every(link => link.offsetHeight >= 44 && link.offsetWidth >= 44),
+          columns: new Set(links.map(link => link.offsetLeft)).size,
         };
-      })).toEqual({ fits: true, columns });
+      })).toEqual({ fits: true, targets: true, columns });
     }
     await page.keyboard.press('Escape');
     expect(await brand.evaluate(node => getComputedStyle(node).userSelect)).toBe('none');

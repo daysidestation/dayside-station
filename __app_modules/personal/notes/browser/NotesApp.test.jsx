@@ -1,3 +1,4 @@
+import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -443,13 +444,15 @@ describe('editor and reader polish', () => {
 
   it('preserves a draft until navigation from the wordmark is confirmed', async () => {
     vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
-    mount();
+    render(<MemoryRouter><MantineProvider><NotesApp /></MantineProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Draft' } });
-    const home = screen.getByRole('link', { name: 'Dayside Notes' });
+    const home = screen.getByRole('button', { name: 'Dayside Notes' });
     fireEvent.click(home);
+    expect(window.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('link', { current: 'page' }));
     expect(screen.getByLabelText('Title')).toHaveValue('Draft');
-    fireEvent.click(home);
+    fireEvent.doubleClick(home);
     expect(screen.queryByLabelText('Title')).toBeNull();
     expect(window.confirm).toHaveBeenCalledTimes(2);
   });

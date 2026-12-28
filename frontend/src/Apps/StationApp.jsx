@@ -33,7 +33,7 @@ function Directory() {
   const screens = screenLinks(featuresOff);
   const trial = screens.find(link => link.id === 'screen');
   const experiences = screens.filter(link => link !== trial);
-  const openScreen = trial && <Link to={trial.href}>{trial.description}<IconArrowRight aria-hidden="true" size={18} /></Link>;
+  const openScreen = trial && <Link to={trial.href} state={{ stationTrial: true }}>{trial.description}<IconArrowRight aria-hidden="true" size={18} /></Link>;
   const signIn = signedOut && !featuresOff.some(feature => feature.pages?.some(page => isUnder('/admin', page)));
 
   return <AppChrome app="Station" appearance>

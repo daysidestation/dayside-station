@@ -23,7 +23,7 @@ const special = {
   '/scan': 'Camera capture',
   '/share': 'Incoming share target',
   '/share/screen': 'Screen destination picker',
-  '/': 'Admin redirect',
+  '/': 'Station directory and enrollment handoff',
   '/finance': 'Finance redirect',
 };
 

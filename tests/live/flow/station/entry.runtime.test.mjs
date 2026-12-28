@@ -102,3 +102,41 @@ test('puts the screen trial in reach before the app list on phones', async ({pag
   await expect(trial).toBeFocused()
   expect((await signIn.boundingBox()).width).toBeGreaterThanOrEqual(44)
 })
+
+for (const width of [1440, 390]) {
+  test.describe('Station at ' + width, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+    test('explores from setup, switches from Study, tries a screen and returns', async ({ page, context }) => {
+      await installStationFixtures(context);
+      await page.goto('/admin/household/setup');
+      const link = name => page.getByRole('link', { name, exact: true });
+      const launcher = page.getByRole('dialog', { name: 'Dayside Station' });
+      await link('Explore Dayside Station').click();
+      await expect(link('Station')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Dayside Station' }).press('Enter');
+      await expect(launcher.getByRole('link', { name: 'Station' })).toHaveAttribute('aria-current', 'page');
+      await page.keyboard.press('Escape');
+      await expect(launcher).toBeHidden();
+      await page.getByRole('main').getByRole('link', { name: 'Study' }).click();
+      await expect(page).toHaveURL(/\/study$/);
+      const trigger = page.getByRole('button', { name: 'Dayside Study' });
+      if (width === 390) await trigger.tap();
+      else await trigger.click();
+      await launcher.getByRole('link', { name: 'Station' }).click();
+      await link('Open a screen in this browser').click();
+      await expect(page.getByText('This browser is a screen')).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole('heading', { name: 'Screen Apps' })).toBeVisible();
+    });
+  });
+}
+
+test('keeps the switcher in the light Station theme', async ({ page, context }) => {
+  await installStationFixtures(context);
+  await context.addInitScript(() => localStorage.setItem('ds-color-scheme', 'light'));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Dayside Station' }).click();
+  const surface = node => getComputedStyle(node).getPropertyValue('--ds-surface').trim();
+  const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
+  expect(await dialog.evaluate(surface)).toBe(await page.locator('#station-theme').evaluate(surface));
+});

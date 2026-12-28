@@ -1,6 +1,7 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { MantineContext, Popover } from '@mantine/core';
 import { Link, useInRouterContext } from 'react-router-dom';
+import { AppThemeVars } from '../AppThemeProvider.jsx';
 import { useViewOverlaysActive } from '../AppFrame.jsx';
 import { useDismissLayer } from '../dismiss/useDismissLayer.js';
 import { useAppLauncher } from './useAppLauncher.js';
@@ -16,57 +17,30 @@ export function DaysideWordmark({ app, className, ...props }) {
     : <span className={classes}><Brand app={app} /></span>;
 }
 
+export function launcherColumns(count) {
+  return count === 8 || count === 10 ? 2 : Math.ceil(Math.sqrt(count));
+}
+
 function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNavigate, onHome }) {
-  const { home, apps } = useAppLauncher(app);
+  const { home, switcher } = useAppLauncher(app);
   const theme = useContext(MantineContext);
+  const vars = useContext(AppThemeVars);
   const active = useViewOverlaysActive();
   const [opened, setOpened] = useState(false);
-  const titleId = useId();
   const trigger = useRef(null);
-  const press = useRef(null);
-  const suppressClick = useRef(false);
-  const enabled = !!(theme && home && apps.length && active);
+  const currentLink = useRef(null);
+  const enabled = !!(theme && home && switcher.length && active);
+  const columns = launcherColumns(switcher.length);
 
-  function cancelPress() {
-    clearTimeout(press.current?.timer);
-    press.current = null;
-  }
   useEffect(() => {
     if (!enabled) setOpened(false);
-    return cancelPress;
   }, [enabled]);
-  function dismiss() {
+  useDismissLayer(opened && enabled, () => {
     setOpened(false);
     trigger.current?.focus({ preventScroll: true });
-  }
-  useDismissLayer(opened && enabled, dismiss);
+  });
 
-  function open(event) {
-    event?.preventDefault();
-    if (press.current) suppressClick.current = true;
-    cancelPress();
-    trigger.current?.focus({ preventScroll: true });
-    setOpened(true);
-  }
-  function startPress(event) {
-    cancelPress();
-    suppressClick.current = false;
-    if (event.pointerType !== 'touch' || event.isPrimary === false) return;
-    press.current = {
-      x: event.clientX, y: event.clientY,
-      timer: setTimeout(open, 500),
-    };
-  }
-  function checkMotion(event) {
-    const start = press.current;
-    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelPress();
-  }
   function navigate(event, href) {
-    if (href === home && suppressClick.current) {
-      suppressClick.current = false;
-      event.preventDefault();
-      return;
-    }
     setOpened(false);
     if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       onBrandNavigate?.(event, href);
@@ -74,30 +48,24 @@ function AppBrand({ app, className, linkComponent: AppLink = Link, onBrandNaviga
     }
   }
 
-  if (!home) return <span className={className}><Brand app={app} /></span>;
-  const link = <AppLink ref={trigger} to={home} className={className} draggable={false} onClick={event => navigate(event, home)}
-    {...enabled && {
-      title: 'Right-click or hold for Dayside Station apps',
-      'aria-keyshortcuts': 'Shift+F10 ContextMenu',
-      onContextMenu: open,
-      onKeyDown(event) {
-        suppressClick.current = false;
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) open(event);
-      },
-      onPointerDown: startPress, onPointerMove: checkMotion, onPointerUp: cancelPress,
-      onPointerCancel: cancelPress, onPointerLeave: cancelPress,
-    }}><Brand app={app} /></AppLink>;
-  if (!enabled) return link;
+  if (!enabled) return <span className={className}><Brand app={app} /></span>;
 
-  return <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" width={320}
-    middlewares={{ flip: true, shift: { crossAxis: true, padding: 8 } }}
-    trapFocus returnFocus transitionProps={{ duration: 0 }}>
-    <Popover.Target>{link}</Popover.Target>
-    <Popover.Dropdown className="ds-launcher" aria-labelledby={titleId}>
-      <div id={titleId} className="ds-wordmark"><Brand app="Station" /></div>
-      <div className="ds-launcher__apps">
-        {apps.map(({ id, label, href, icon: Icon }) =>
-          <AppLink key={id} to={href} onClick={event => navigate(event, href)}>
+  // Keep the current link mounted across both clicks. Activating it also runs
+  // app-specific link guards (including Admin's unsaved editor registry).
+  return <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" width={columns * 104 + 16}
+    middlewares={{ flip: true, shift: { padding: 8 }, size: { padding: 8 } }}
+    keepMounted trapFocus={opened} returnFocus transitionProps={{ duration: 0 }}>
+    <Popover.Target>
+      <button type="button" ref={trigger} className={className} onClick={() => setOpened(value => !value)}
+        onDoubleClick={() => currentLink.current?.click()}>
+        <Brand app={app} />
+      </button>
+    </Popover.Target>
+    <Popover.Dropdown className="ds-launcher" style={vars} aria-labelledby={null} aria-label="Dayside Station">
+      <div className="ds-launcher__apps" style={{ '--launcher-columns': columns }}>
+        {switcher.map(({ id, label, href, icon: Icon }) =>
+          <AppLink key={id} to={href} ref={href === home ? currentLink : undefined}
+            aria-current={href === home ? 'page' : undefined} onClick={event => navigate(event, href)}>
             <Icon size={20} aria-hidden="true" />{label}
           </AppLink>)}
       </div>

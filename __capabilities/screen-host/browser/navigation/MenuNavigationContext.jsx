@@ -21,7 +21,7 @@ export const MenuNavigationContext = createContext(null);
  * @property {number} index - Selected index
  * @property {string|null} key - Selected item key (for persistence)
  */
-export function MenuNavigationProvider({ children, onBackAtRoot }) {
+export function MenuNavigationProvider({ children, onBackAtRoot, captureBack = true }) {
   // Navigation stack: array of { type, props }
   const [stack, setStack] = useState([]);
 
@@ -162,6 +162,8 @@ export function MenuNavigationProvider({ children, onBackAtRoot }) {
 
   // Back button capture (browser popstate handling)
   useEffect(() => {
+    // A browser trial must be able to return to the page that launched it.
+    if (!captureBack) return;
     const handlePopState = (event) => {
       event.preventDefault();
       navLogger().info('nav.popstate', { historyLength: window.history.length });
@@ -185,7 +187,7 @@ export function MenuNavigationProvider({ children, onBackAtRoot }) {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [pop]);
+  }, [pop, captureBack]);
 
   const value = {
     // State
