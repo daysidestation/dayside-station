@@ -14,6 +14,8 @@ final class Recorder: @unchecked Sendable {
         var lastSaved: Date?
         /// Takes that are finished and not in the folder yet.
         var pending = 0
+        /// Saved takes without an MP3 yet.
+        var unrendered = 0
         var problem: String?
         var written = Date.distantPast
     }
@@ -33,14 +35,19 @@ final class Recorder: @unchecked Sendable {
     private var waiting: [Take] = []
     private var ticks = 0
     private var status = Status()
+    private var renderer: TakeRenderer?
 
     init(folder: URL, state: URL, rules: TakeRecorder = TakeRecorder(),
+         tools: @escaping () -> TakeRenderer.Tools? = TakeRenderer.Tools.installed,
          choose: @escaping ([MidiSource]) -> MidiSource? = Recorder.keyboard) {
         takes = TakeFolder(root: folder)
         journal = TakeJournal(folder: state.appending(path: "takes"))
         statusFile = state.appending(path: "status.json")
         recorder = rules
         self.choose = choose
+        renderer = TakeRenderer(state: state, tools: tools) { [weak self] count in
+            self?.queue.async { self?.status.unrendered = count }
+        }
     }
 
     /// The piano by name. Anything else plugged in is left alone.
@@ -56,6 +63,7 @@ final class Recorder: @unchecked Sendable {
             for var take in journal.pending() { take.release(); finish(take) }
         }
         try input.open()
+        renderer?.again()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 1, repeating: 1)
         timer.setEventHandler { [weak self] in self?.tick() }
@@ -69,8 +77,9 @@ final class Recorder: @unchecked Sendable {
         queue.sync {
             timer?.cancel()
             interrupt()
-            report()
         }
+        renderer?.stop()
+        queue.sync { report() }
     }
 
     private func take(_ event: MidiInput.Event) {
@@ -100,6 +109,7 @@ final class Recorder: @unchecked Sendable {
             waiting = []
             for take in again { finish(take) }
         }
+        if ticks % 600 == 0, status.unrendered > 0 { renderer?.again() }
     }
 
     /// Puts what was just played on the disk.
@@ -133,7 +143,7 @@ final class Recorder: @unchecked Sendable {
     private func finish(_ take: Take) {
         guard recorder.keeps(take) else { try? journal.remove(take.id); return }
         do {
-            _ = try takes.save(take)
+            renderer?.add(try takes.save(take))
             try? journal.remove(take.id)
             status.lastSaved = Date()
             if waiting.isEmpty, status.problem == Self.folderProblem { status.problem = nil }

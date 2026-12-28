@@ -125,10 +125,11 @@ operation's page in Admin.
 | `callerKind` | `person`, `screen`, `service`, `program` or `anonymous` |
 | `callerId` | The member id, the paired screen's id or the service's id. Absent for `program` and `anonymous`. |
 | `roles` | A person's roles |
-| `operationId` | The route's operation id in the contracts, with its variant after `~`; where a route has several variants, the first declared. Absent for a route no contract names, and for live updates. |
+| `operationId` | The route's operation id in the contracts, with its variant after `~`; where a route has several variants, the one this request selected. Absent when the request selected none, for a route no contract names, and for live updates. |
 | `route` | The route pattern, or `WS connect`, `WS subscribe <family>`, `WS send <name>` |
 | `permission`, `reason` | The permission asked for, and the reason from the table above |
 | `policyRevision` | The revision of the policy the request was judged by. On `repeated`, the latest. |
+| `catalogVersion` | A digest of the declared operations and permissions judged by. It starts with `warn-` and is not comparable with the enforced catalog's version. Absent when only live updates are watched. |
 
 A person is named by member id and never by display name. `WARN_WITH_MEMBER_ID` in
 `AccessWarnings.mjs` turns that off: people are then reported by their roles only. Somebody
@@ -141,7 +142,7 @@ kept in `device` and is not an id. `program` is the same with no page behind it.
 
 A kind is the fixed list of fields above together with `needs`, `caller`, `device`, `app`
 and `screenArea`. No address with its values, request id, credential or body is part of
-it. `policyRevision` is not either, so saving a policy does not start every kind again.
+it. `policyRevision` and `catalogVersion` are not either, so saving a policy does not start every kind again.
 `callerId` comes only from the member list, the pairings and the service list, so it adds
 no more kinds than there are callers. Three parts are short labels the request chooses:
 the device name it claims, the page that asked, and the name of a live topic or message.
@@ -158,7 +159,7 @@ A caller that varies them makes new kinds, which is why the list stops at 2,000.
 | `alreadyRefused` | Requests a route answered 400 or above today. They were not judged and are not in `checked`. A request stopped before it reached any route, such as one the sign-in in front of Admin and Finance turned away, is not seen and not counted. |
 | `kinds`, `listIsFull` | How many kinds are listed, and whether the list is full |
 | `live` | The live switch, `on` or `off`. With `off`, live connections stay open to the home network under enforcement and outside the rules. |
-| `policyRevision` | The revision judged by |
+| `policyRevision`, `catalogVersion` | The revision and the catalog judged by. `iam.warning.started` carries the catalog too. |
 
 The `iam.warning.unchecked` event counts each route and reason separately.
 `count` is the change since the last summary. `total` is cumulative for that pair.

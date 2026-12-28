@@ -60,7 +60,7 @@ public class DeviceStateTest {
             snapshot.getJSONObject("currentItem").put("duration",60).put("thumbnail","cover");
             JSONObject success = new JSONObject().put("status",200).put("snapshot",snapshot);
             boolean playing = "playing".equals(state);
-            String label = playing ? "Private" : "Private …";
+            String label = "Private";
             assertEquals(label,card.render(success,"Private",playing,100).secondLine());
             assertEquals(label,card.render(failed,"Private",playing,200).secondLine());
             assertEquals(true,card.usesActivity);
@@ -72,7 +72,7 @@ public class DeviceStateTest {
             assertEquals("playing".equals(state),restored.now.playing);
         }
         DeviceState.Card unknown = new DeviceState.Card("Speaker",false);
-        assertEquals("Private …",unknown.render(failed,"Private",false,100).status);
+        assertEquals("Private",unknown.render(failed,"Private",false,100).status);
         assertEquals("Status unavailable",unknown.render(failed,"",false,200).status);
     }
 
