@@ -1,8 +1,12 @@
 // @vitest-environment dayside-dom
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+
+import { bindControls, StationApp, useStation, useStationOwner } from '../../../../__capabilities/screen-host/browser/station.mjs';
+import * as gamepads from '../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
+import { wsService } from '../../services/WebSocketService.js';
 
 const file = vi.hoisted(() => ({ data: null }));
 vi.mock('./useScreenConfig.js', async original => ({
@@ -35,4 +39,111 @@ it('uses each configured menu on the same screen renderer', async () => {
   await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/list/watchlist/synthetic-books/recent_on_top'));
   view.rerender(configure('synthetic-west', 'synthetic-films'));
   await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/list/watchlist/synthetic-films/recent_on_top'));
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function renderNestedStations() {
+  let leases = 0, listeners = 0, station;
+  const acquire = gamepads.acquireGamepadInputHost;
+  const starts = vi.spyOn(gamepads, 'acquireGamepadInputHost').mockImplementation((...args) => {
+    const lease = acquire(...args);
+    leases++;
+    return { ...lease, release() { leases--; lease.release(); } };
+  });
+  const subscribe = wsService.subscribe.bind(wsService);
+  vi.spyOn(wsService, 'subscribe').mockImplementation((topics, ...args) => {
+    const release = subscribe(topics, ...args);
+    if (!topics[0]?.startsWith('device-mix:')) return release;
+    listeners++;
+    return () => { listeners--; release(); };
+  });
+  function Probe() {
+    station = useStation();
+    return useStationOwner() ? <span>owned</span> : null;
+  }
+  const tree = (child, station) => <React.StrictMode>
+    <StationApp config={{ kind: 'synthetic', deviceId: 'fixture-one', station }}>
+      {child && <StationApp config={{ deviceId: 'fixture-two' }}><Probe /></StationApp>}
+    </StationApp>
+  </React.StrictMode>;
+  const view = render(tree(true));
+  return {
+    gamepadLeases: () => leases, volumeListeners: () => listeners, starts,
+    unmountChild: () => view.rerender(tree(false)), unmount: view.unmount,
+    update: settings => view.rerender(tree(true, settings)), current: () => station,
+    root: view.container.firstElementChild,
+  };
+}
+
+it('has one owner across nested station mounts', async () => {
+  const h = renderNestedStations();
+  await screen.findByText('owned');
+  expect(h.gamepadLeases()).toBe(1);
+  expect(h.volumeListeners()).toBe(1);
+  h.unmountChild();
+  expect(h.gamepadLeases()).toBe(1);
+  h.unmount();
+  expect(h.gamepadLeases()).toBe(0);
+  expect(h.volumeListeners()).toBe(0);
+});
+
+it('updates orientation and provenance without restarting unrelated services', async () => {
+  const h = renderNestedStations();
+  await screen.findByText('owned');
+  const starts = h.starts.mock.calls.length;
+  for (const [width, height, orientation] of [[400, 800, 'portrait'], [800, 400, 'landscape']]) {
+    Object.defineProperties(h.root, { clientWidth: { configurable: true, value: width }, clientHeight: { configurable: true, value: height } });
+    h.root.getBoundingClientRect = () => ({ width, height, left: 0, top: 0 });
+    fireEvent.resize(window);
+    expect(h.current().geometry.orientation).toBe(orientation);
+    expect(h.root.style.getPropertyValue('--station-width')).toBe(width + 'px');
+  }
+  h.update({ controls: { mute: false } });
+  expect(h.current().settings.sources['controls.mute']).toBe('instance');
+  expect(h.current().controls.mute).toBeUndefined();
+  expect(h.starts).toHaveBeenCalledTimes(starts);
+  h.update({ input: { type: 'touch' } });
+  expect(h.starts).toHaveBeenCalledTimes(starts + 1);
+  expect(h.volumeListeners()).toBe(1);
+});
+
+it('leaves rescue armed when input cannot attach', async () => {
+  vi.spyOn(gamepads, 'acquireGamepadInputHost').mockImplementation(() => { throw new Error('offline'); });
+  const health = { current: true };
+  await act(async () => {
+    render(<StationApp inputHealthyRef={health}><div>still visible</div></StationApp>);
+  });
+  expect(screen.getByText('still visible')).toBeTruthy();
+  expect(health.current).toBe(false);
+});
+
+it('keeps hardware selectors and the same root while applying screen overrides', async () => {
+  const { DaysideAPI } = await import('../../lib/api.mjs');
+  const acquire = vi.spyOn(gamepads, 'acquireGamepadInputHost');
+  file.data = {
+    screen: 'fixture-pad', input: { type: 'numpad', keyboard_id: 'test-pad', gamepad_index: 3 },
+    station: { resolution: { width: 800, height: 400 } }, layout: { direction: 'row', children: [] },
+  };
+  const view = render(<MemoryRouter><ScreenRenderer screenId="fixture-pad" /></MemoryRouter>);
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/home/keyboard/test-pad'));
+  expect(acquire).toHaveBeenCalledWith(expect.anything(), { gamepadIndex: 3 });
+  expect(view.container.querySelector('.screen-root[data-station="screen"]').style.width).toBe('800px');
+});
+
+it('serializes an explicit power command with a replacement session for the same device', async () => {
+  const pending = Promise.withResolvers();
+  const api = vi.fn(path => path.endsWith('/on') ? pending.promise : { capabilities: { deviceControl: true } });
+  const options = { deviceId: 'fixture-screen', api, canControl: () => true };
+  const first = bindControls(options);
+  await first.ready;
+  const press = first.ports.power('on');
+  first.dispose();
+  const next = bindControls(options);
+  await next.ready;
+  expect(await next.powerOff()).toMatchObject({ result: 'busy' });
+  pending.resolve({ ok: true });
+  expect(await press).toBe('ok');
+  expect(await next.powerOff()).toMatchObject({ result: 'ok' });
+  next.dispose();
 });

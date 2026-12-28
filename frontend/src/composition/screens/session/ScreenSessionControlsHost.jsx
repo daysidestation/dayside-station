@@ -53,7 +53,7 @@ export function requestRestore(snapshot, { autoplay, reason }) {
   });
 }
 
-export function ScreenSessionControlsHost({ controls, source }) {
+export function ScreenSessionControlsHost({ controls, source, stationBinding }) {
   const { setFade } = useScreenVolume();
   const setFadeRef = useRef(setFade);
   setFadeRef.current = setFade;
@@ -97,7 +97,8 @@ export function ScreenSessionControlsHost({ controls, source }) {
   // device's power control — the same /device/:id/off the House view's Off uses.
   useEffect(() => {
     if (!controls || !ownerId || String(ownerId).startsWith('browser:')) return undefined;
-    const binding = bindControls({
+    if (stationBinding === null) return undefined;
+    const binding = stationBinding ?? bindControls({
       deviceId: ownerId, api: DaysideAPI, mix: null,
       canControl: () => (controls.ownerId ?? source?.ownerId) === ownerId
         && (source?.ownerId ?? ownerId) === ownerId,
@@ -112,11 +113,11 @@ export function ScreenSessionControlsHost({ controls, source }) {
     });
     return () => {
       cancelled = true;
-      binding.dispose();
+      if (!stationBinding) binding.dispose();
       controls.setPorts({ powerOff: undefined });
       controls.setPowerOffOffered(false);
     };
-  }, [controls, ownerId, source]);
+  }, [controls, ownerId, source, stationBinding]);
 
   // --- Commands ------------------------------------------------------------
   useEffect(() => {

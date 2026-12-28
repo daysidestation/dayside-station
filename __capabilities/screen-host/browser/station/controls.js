@@ -1,3 +1,5 @@
+const pendingPower = new Set();
+
 function failure(error) {
   const status = error?.status;
   const result = status === 401 || status === 403 ? 'denied'
@@ -13,7 +15,6 @@ export function bindControls({ deviceId, api, mix, canControl }) {
     && deviceId !== '.' && deviceId !== '..';
   const path = device && api ? `api/v1/device/${encodeURIComponent(deviceId)}` : null;
   let disposed = false;
-  let busy = false;
   let capability = 'unsupported';
   let timer;
   let finish;
@@ -45,15 +46,15 @@ export function bindControls({ deviceId, api, mix, canControl }) {
   async function requestPower(state) {
     if (!allowed() || capability === 'denied') return { ok: false, result: 'denied' };
     if (!path || (state !== 'on' && state !== 'off')) return { ok: false, result: 'unsupported' };
-    if (busy) return { ok: false, result: 'busy' };
-    busy = true;
+    if (pendingPower.has(deviceId)) return { ok: false, result: 'busy' };
+    pendingPower.add(deviceId);
     try {
       const response = await api(`${path}/${state}`);
       return response?.ok === false ? failure(response) : { ok: true, result: 'ok' };
     } catch (error) {
       return failure(error);
     } finally {
-      busy = false;
+      pendingPower.delete(deviceId);
     }
   }
 
