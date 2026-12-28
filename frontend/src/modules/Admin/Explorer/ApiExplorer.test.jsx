@@ -41,6 +41,42 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('shows the checked router in Simulation while the requested record still needs verification', async () => {
+  const model = structuredClone(catalog);
+  model.openApi.paths['/api/v1/fixture/{id}'] = { get: {
+    operationId: 'fixture.read', summary: 'Read fixture', parameters: [{ name: 'id', in: 'path', required: true }],
+    'x-dayside-iam': { variants: { '': { action: 'fixture.read', resourceType: 'router' } } },
+  } };
+  const { send, simulate } = install(model);
+  const result = { effect: 'deny', reason: 'forbidden', conditional: true, unmetConditions: ['verified_resource'],
+    resource: { type: 'router', id: 'fixture-service' } };
+  simulate.mockResolvedValueOnce(json(result)).mockResolvedValueOnce(json({ ...result, effect: 'allow', reason: 'granted' }));
+  render(ui());
+  fireEvent.click(await screen.findByRole('button', { name: /Read fixture/ }));
+  fireEvent.change(screen.getByLabelText(/id.*path/i), { target: { value: 'selected-record' } });
+  const role = screen.getByLabelText(/Simulated role/);
+  fireEvent.change(role, { target: { value: '  ' } });
+  const simulateButton = screen.getByRole('button', { name: 'Simulate access' });
+  fireEvent.click(simulateButton);
+  await screen.findByText('Conditional · deny');
+  const panel = screen.getByRole('heading', { name: 'Simulation' }).parentElement;
+  expect(panel).toHaveTextContent('fixture.read');
+  expect(panel).toHaveTextContent('router');
+  expect(panel).toHaveTextContent('fixture-service');
+  expect(panel).toHaveTextContent(/dispatch/i);
+  expect(panel).not.toHaveTextContent('selected-record');
+  expect(JSON.parse(simulate.mock.calls[0][1].body)).toEqual({
+    operationId: 'fixture.read', variant: '', params: { id: 'selected-record' },
+  });
+  fireEvent.change(role, { target: { value: ' member ' } });
+  expect(panel).not.toHaveTextContent('fixture-service');
+  fireEvent.click(simulateButton);
+  await screen.findByText('Conditional · allow');
+  expect(panel).toHaveTextContent('fixture-service');
+  expect(JSON.parse(simulate.mock.calls[1][1].body).roleId).toBe('member');
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('requires confirmation for the exact mutation', async () => {
   const { send: sendAfterEdit, simulate } = install();
   render(ui());
@@ -49,6 +85,7 @@ it('requires confirmation for the exact mutation', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
   await screen.findByText('grant-1');
   expect(simulate).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(simulate.mock.calls[0][1].body)).not.toHaveProperty('roleId');
   expect(sendAfterEdit).not.toHaveBeenCalled();
   expect(screen.getByText('Simulation')).toBeVisible();
   fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this exact request/ }));
@@ -390,8 +427,8 @@ it('separates a tap from its optional lookup and clears results on a role change
       additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } } } },
   } };
   const { simulate } = install(model);
-  const primary = { effect: 'allow', mode: 'simulation', policyRevision: 4, reason: 'granted', sources: ['primary-grant'] };
-  const lookup = { action: 'nfc.tags.read', effect: 'deny', reason: 'explicit_denial', sources: ['lookup-grant'] };
+  const primary = { effect: 'allow', mode: 'simulation', policyRevision: 4, reason: 'granted', sources: ['primary-grant'], resource: { type: 'router', id: 'tap-service' } };
+  const lookup = { action: 'nfc.tags.read', effect: 'deny', reason: 'explicit_denial', sources: ['lookup-grant'], resource: { type: 'app', id: 'admin' } };
   simulate.mockResolvedValueOnce(json({ ...primary, additionalPermissions: { unresolved: false, decisions: [lookup] } }))
     .mockResolvedValueOnce(json({ ...primary, additionalPermissions: { unresolved: false, decisions: [{ ...lookup, effect: 'allow', reason: 'granted' }] } }));
   navigate('nfc.taps');
@@ -405,8 +442,14 @@ it('separates a tap from its optional lookup and clears results on a role change
   expect(screen.getByText('allow')).toBeVisible();
   expect(screen.getByText('deny')).toBeVisible();
   expect(screen.getByText('Policy revision 4')).toBeVisible();
+  const panel = screen.getByRole('heading', { name: 'Simulation' }).parentElement;
+  const optional = screen.getByText('Optional tag lookup').parentElement;
+  expect(panel).toHaveTextContent('tap-service');
+  expect(optional).toHaveTextContent('app');
+  expect(optional).toHaveTextContent('admin');
+  expect(optional).not.toHaveTextContent('tap-service');
   fireEvent.change(screen.getByLabelText(/Simulated role/), { target: { value: 'reader' } });
-  expect(document.body.textContent).not.toMatch(/lookup-grant|primary-grant|explicit_denial|req-1/);
+  expect(document.body.textContent).not.toMatch(/lookup-grant|primary-grant|explicit_denial|req-1|tap-service/);
   fireEvent.click(screen.getByRole('button', { name: 'Simulate access' }));
   await screen.findByText('lookup-grant');
   expect(screen.getAllByText('allow')).toHaveLength(2);

@@ -50,8 +50,13 @@ function OperationBrowser({ rows, selected, onSelect }) {
   </Paper>;
 }
 
-function ResultDecision({ result }) {
+function ResultDecision({ result, action }) {
+  const resource = result.resource;
   return <Stack gap={4}>
+    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>Permission: {action ?? 'Public'}</Text>
+    {resource && <Text size="sm" style={{ overflowWrap: 'anywhere' }}>Checked resource: {resource.type} · {resource.id}</Text>}
+    {resource?.type === 'router' && result.unmetConditions?.includes('verified_resource') &&
+      <Text size="sm" c="dimmed">The requested record still needs verification at dispatch.</Text>}
     <Group gap="xs"><Badge color={result.conditional ? 'yellow' : result.effect === 'allow' ? 'green' : 'red'}>
       {result.conditional ? `Conditional · ${result.effect}` : result.effect}</Badge><Text size="sm">{result.reason}</Text></Group>
     {result.policyRevision !== undefined && <Text size="xs" c="dimmed">Policy revision {result.policyRevision}</Text>}
@@ -76,11 +81,11 @@ function Simulation({ allowed, result, busy, onSimulate, role, setRole, metadata
     {result?.error && <Alert role="alert" color="red">{result.error}</Alert>}
     {result?.data && <>
       {tap && <Text fw={600}>Ordinary tap</Text>}
-      <ResultDecision result={result.data} />
+      <ResultDecision result={result.data} action={metadata.action} />
     </>}
     {result?.data?.additionalPermissions?.decisions?.map(decision => <Paper key={decision.action} {...panel}>
       <Text fw={600}>{isLookup(decision.action) ? 'Optional tag lookup' : 'Additional permission'}</Text>
-      <Text>{decision.action}</Text><ResultDecision result={decision} /></Paper>)}
+      <ResultDecision result={decision} action={decision.action} /></Paper>)}
     {result?.data?.additionalPermissions?.unresolved && <Text size="sm">Additional permissions could not be resolved.</Text>}
     {result?.requestId && <Text size="xs" c="dimmed">Simulation request ID: {result.requestId}</Text>}
   </Stack></Paper>;
@@ -291,7 +296,8 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
         if (selector) targetParams[selector.name] = selector.value;
         const response = await explorerControl('explain', { method: 'POST', body: {
           operationId: operation['x-dayside-iam'].registeredOperationId ?? operation.operationId,
-          variant: operation.variant, params: targetParams, roleId: role.trim() || null }, signal: controller.signal });
+          variant: operation.variant, params: targetParams, ...(role.trim() && { roleId: role.trim() }),
+        }, signal: controller.signal });
         if (!controller.signal.aborted) setSimulation(response.ok ? response : { requestId: response.requestId, error: `Simulation refused (HTTP ${response.status}).` });
       }
     } catch {

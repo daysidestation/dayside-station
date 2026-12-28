@@ -4,6 +4,8 @@ import express from 'express';
 import request from 'supertest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
 import { describeRoles, rolePermissions } from '../../../../../__capabilities/iam/server/public.mjs';
@@ -16,17 +18,24 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   const member = { householdId, accountId: 'viewer', personId: 'viewer', active: true, ageClass: 'adult', roles: ['admin'] };
   ctx.membership = member;
   const descriptor = { scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
-  const ids = ['explorer.view', 'explorer.simulate', 'school.read', 'school.extra', 'school.hidden'];
+  const ids = ['explorer.view', 'explorer.simulate', 'school.read', 'school.extra', 'school.hidden', 'automotive.read'];
   const catalog = new ActionCatalog(ids.map(id => ({ id, ...descriptor })));
   const target = { type: 'app', id: 'admin', householdId };
-  const resolveTarget = vi.fn(async (_ctx, rule, params) => ({ ...target,
-    householdId: params.id === 'foreign' || (rule.action === 'school.extra' && params.id === 'withheld') ? 'other' : householdId,
-    id: rule.action.startsWith('explorer.') ? 'admin' : 'school' }));
+  const resolveTarget = vi.fn(async (_ctx, rule, params) => {
+    if (rule.action === 'automotive.read' && params.id === 'missing') return null;
+    const home = params.id === 'foreign' || (rule.action === 'school.extra' && params.id === 'withheld') ? 'other' : householdId;
+    if (rule.action === 'automotive.read') {
+      const ids = { private: 'private-record', path: 'private/record', long: 'a'.repeat(123) };
+      return { type: 'router', id: ids[params.id] ?? 'automotive', householdId: home,
+        ownerId: 'private-owner', binding: 'private-binding' };
+    }
+    return { ...target, householdId: home, id: rule.action === 'school.read' || rule.action === 'school.hidden' ? 'school' : 'admin' };
+  });
   const grant = action => ({ id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
   // An administrator holds what the household declares by membership. What is hidden from this one is denied by name.
   const keptBack = action => ({ ...grant(action), id: 'denied.' + action, effect: 'deny', grantee: { kind: 'account', id: 'viewer' } });
-  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read'), grant('school.extra'), keptBack('school.hidden'), keptBack('explorer.simulate')],
-    roles: [{ id: 'teacher', name: 'Teacher', direct: ['school.read'], parents: [] }], assignments: [], groups: [] };
+  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read'), grant('school.extra'), grant('automotive.read'), keptBack('school.hidden'), keptBack('explorer.simulate')],
+    roles: [{ id: 'teacher', name: 'Teacher', direct: ['school.read', 'automotive.read'], parents: [] }], assignments: [], groups: [] };
   const activate = vi.fn(), effect = vi.fn();
   const policies = { readForDecision: () => policy, activate };
   const logger = { info: vi.fn() };
@@ -37,6 +46,17 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   const operations = ids.map(id => ({ surfaceId: 'http.fixture', channel: 'http', operation: 'GET /' + id, variant: '',
     operationId: id, action: id, access: 'protected', http: { security: [{ session: [] }],
       responses: { 200: { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/' + id }, example: { $ref: '#/components/schemas/school.hidden' } } } } } } }));
+  const extra = permissions.find(row => row.id === 'school.extra');
+  extra.resolver = 'iam.admin';
+  const automotive = permissions.find(row => row.id === 'automotive.read');
+  Object.assign(automotive, { resourceType: 'router', serviceId: 'automotive', resolver: 'registered.dispatch' });
+  const route = operations.find(row => row.action === automotive.id);
+  const registeredDispatch = { owner: 'automotive', kind: 'data', projectionId: 'automotive.services' };
+  Object.assign(route, { operation: 'GET /automotive/:id', registeredDispatch,
+    http: { ...route.http, parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] } });
+  catalog.registerProjection({ id: registeredDispatch.projectionId, action: automotive.id, audience: 'actor' });
+  const binding = catalog.registerSurface({ ...route, ...registeredDispatch });
+  const { operationIdFor: _operationIdFor, ...observedBinding } = binding;
   const mixedHttp = { security: [{ session: [] }], summary: 'Private hidden description',
     parameters: [{ $ref: '#/components/parameters/MixedId' }],
     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['op'], properties: {
@@ -74,8 +94,16 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   });
   const compiled = compileContracts({ catalog, manifests: [{ version: 1, owner: '__capabilities/iam', permissions, operations,
     components: { parameters: { MixedId: { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'hidden parameter description' } }, schemas: Object.fromEntries(ids.map(id => [id, { type: 'object', properties: { token: { type: 'string', example: 'secret-canary' } } }])) } }],
-    rows: operations.map(row => ({ ...row, observed: true })), resolvers: { target: (_ctx, input) => ({ ...target, id: input.id ?? 'school' }) } });
+    rows: operations.map(row => ({ ...row, observed: true, ...(row === route && {
+      sourceOwner: '__capabilities/iam', source: '__capabilities/iam/server/api/fixture.mjs',
+      registeredBinding: observedBinding, mountedBinding: observedBinding,
+    }) })),
+    resolvers: { target: (_ctx, input) => ({ ...target, id: input.id ?? 'school' }), 'iam.admin': () => target } });
   expect(compiled.issues).toEqual([]);
+  const rules = catalog.inventory().contracts;
+  expect(rules.find(row => row.action === automotive.id).registeredDispatch.owner).toBe('automotive');
+  expect(rules.find(row => row.operationId === 'school.mixed' && row.variant === 'read').additionalPermissions[0])
+    .toMatchObject({ action: 'school.extra', resourceType: 'app', resolver: 'iam.admin' });
   const app = express().use(express.json(), withRequestContext((req, _res, next) => {
     req.authIdentity = ctx; req.householdId = householdId; next();
   }));
@@ -143,10 +171,28 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   await explain('school.refused').expect(404);
   await explain('school.unsupported').expect(404);
   for (const [, operationId] of health) {
-    expect((await explain(operationId).expect(200)).body).toMatchObject({ effect: 'allow', reason: 'public', mode: 'simulation' });
+    const publicResult = (await explain(operationId).expect(200)).body;
+    expect(publicResult).toMatchObject({ effect: 'allow', reason: 'public', mode: 'simulation' });
+    expect(publicResult).not.toHaveProperty('resource');
     await explain(operationId, { variant: 'read' }).expect(404);
   }
+  const params = { id: 'requested-record' };
+  const allowed = (await explain('automotive.read', { params }).expect(200)).body;
+  const deniedRole = (await explain('automotive.read', { params, roleId: 'member' }).expect(200)).body;
+  expect(allowed).toMatchObject({ effect: 'allow', conditional: true, unmetConditions: ['verified_resource'] });
+  expect(deniedRole).toMatchObject({ effect: 'deny', conditional: true, unmetConditions: ['verified_resource'] });
+  for (const answer of [allowed, deniedRole]) {
+    expect(answer.resource).toEqual({ type: 'router', id: 'automotive' });
+  }
+  for (const id of ['private', 'path', 'long']) {
+    const answer = (await explain('automotive.read', { params: { id } }).expect(200)).body;
+    expect(answer.effect).toBe('allow');
+    expect(answer).not.toHaveProperty('resource');
+  }
+  await explain('automotive.read', { params: { id: 'missing' } }).expect(404, { status: 404 });
+  await explain('automotive.read', { params: { id: 'foreign' } }).expect(404, { status: 404 });
   const preview = await explain('school.read').expect(200);
+  expect(preview.body).not.toHaveProperty('resource');
   expect(preview.body.mode).toBe('simulation');
   expect(preview.body.effect).toBe('allow');
   expect(preview.body.roleSources).toContainEqual(expect.objectContaining({ roleId: 'teacher' }));
@@ -165,6 +211,21 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     unresolved: true,
   });
   expect(optional.text).not.toContain('school.hidden');
+  expect(optional.body.additionalPermissions.decisions[0].resource).toEqual({ type: 'app', id: 'admin' });
+  const [iam] = loadContractManifests(['__capabilities/iam']);
+  const schema = iam.operations.find(row => row.operationId === 'explorer.operation.explain')
+    .http.responses[200].content?.['application/json'].schema;
+  expect(schema).toBeDefined();
+  for (const answer of [allowed, deniedRole, preview.body, optional.body]) {
+    expect(validateApiPayload(schema, answer, {})).toEqual([]);
+  }
+  for (const resource of [{ type: 'router', id: 'automotive', ownerId: 'private' },
+    { type: 'router', id: 'private/record' }, { type: 'router', id: 'a'.repeat(123) }, { type: 'router' }]) {
+    expect(validateApiPayload(schema, { ...allowed, resource }, {})).not.toEqual([]);
+    const secondary = { ...optional.body.additionalPermissions.decisions[0], resource };
+    const additionalPermissions = { decisions: [secondary], unresolved: true };
+    expect(validateApiPayload(schema, { ...optional.body, additionalPermissions }, {})).not.toEqual([]);
+  }
   const withheld = await explain('school.mixed', { variant: 'read', params: { id: 'withheld' } }).expect(200);
   expect(withheld.body).toMatchObject({ effect: 'allow', additionalPermissions: { decisions: [], unresolved: true } });
   expect(withheld.text).not.toMatch(/school.extra|school.hidden/);

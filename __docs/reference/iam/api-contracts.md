@@ -153,6 +153,14 @@ Substitute the actual inventory owner for the example. The scaffold defaults to 
 
 Scoped middleware capture identifies reviewed request preparation, admission and error handlers. Provider passthrough and development webhook forwarding mount an entire prefix and can receive every Node request-listener HTTP method (CONNECT uses a separate event). The inventory enumerates those methods against the Express optional suffix pattern, including when a forwarder is disabled or an upstream is unconfigured. Station room-seat creation is recorded at its concrete POST paths when the station origin is configured. These observations preserve existing runtime dispatch and carry `unboundTerminal: true`. The compiler and coverage checker report them until their terminal effect boundaries are integrated. Unreviewed scoped middleware produces an opaque inventory issue.
 
+### Explorer simulation
+
+`POST /api/v1/admin/api-explorer/explain` evaluates a visible operation without sending the request. Supply `operationId`, `variant` and `params`. Omit `roleId` to use the current browser session or send a role ID string to simulate that role. The signed-in viewer's permissions still determine which operations and targets the Explorer can reveal.
+
+The decision and each entry in `additionalPermissions.decisions` can include a separate `resource` with only `type` and `id`. The server reports the checked registered router or the fixed Admin app when it can safely name that target, even for a hypothetical denial. The ID uses the contract identifier grammar with a limit of 122 characters. Public operations, private identifiers, unresolved targets and unavailable decisions omit the field. A hidden or foreign target remains withheld.
+
+For example, `{"type":"router","id":"automotive"}` identifies the service that the permission covers. A record named in the request preview can still require verification at dispatch. In that case the decision is conditional and includes `verified_resource` in `unmetConditions`.
+
 ### Explorer role assumption
 
 With IAM contracts installed, the Explorer accepts a separately authorized `POST /api/v1/admin/api-explorer/assumption` containing `roleId`, `subjectId` (account ID), the exact `resource`, `reason` and `expiresAt` (epoch milliseconds). Grant `explorer.assume` explicitly to the authorized operator. Issuance requires recent strong proof and a current verified browser session, and the selected target and actions must be within the operator's current access. The response contains an `opaqueHandle` held in server memory. The handle expires no later than the session evidence or recent-proof boundary.

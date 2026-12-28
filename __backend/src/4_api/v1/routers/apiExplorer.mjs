@@ -17,6 +17,18 @@ function validResource(rule, ctx, resource) {
     && (rule.scope !== 'person' || resource.ownerId) ? resource : null;
 }
 
+// Only registered service names and the fixed Admin app are public identifiers.
+// A resolved record can still be private even when its ID has the same syntax.
+function displayResource(binding, target, decision, revision) {
+  if (!target || binding.scope !== 'household' || decision.policyRevision !== revision
+      || decision.effect === 'unavailable' || ['foreign_resource', 'stale_revision'].includes(decision.reason)) return null;
+  const { type, id } = target;
+  if (type === 'app' && binding.resolver === 'iam.admin' && id === 'admin') return { type, id };
+  if (type === 'router' && binding.resolver === 'registered.dispatch' && id === binding.registeredDispatch?.owner
+      && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$/.test(id)) return { type, id };
+  return null;
+}
+
 // Copy only reachable component entries. The original compiled document is
 // immutable and has already passed the compiler's example redaction.
 function reachableComponents(document, paths) {
@@ -268,12 +280,13 @@ export function createApiExplorerRouter({ catalog, accessService, resolveTarget,
     const namesTarget = binding => binding.registeredDispatch && rule.operation.includes(':') ? ['verified_resource'] : [];
     const missingTransport = browserTransport ? [] : [...new Set(transports.flatMap(requirement => Object.keys(requirement)))];
     async function explainPermission(binding, target, telemetryTrace) {
-      const { matchedGrants, ...decision } = await telemetryTrace.run(() => accessService.explain({
+      const { matchedGrants, resource: _resource, ...decision } = await telemetryTrace.run(() => accessService.explain({
         ctx, action: binding.action, policy, roleId: input.roleId ?? null, telemetryTrace,
         resource: target ?? { type: binding.resourceType, id: null, householdId: ctx.householdId },
       }));
       const open = [...missingTransport, ...namesTarget(binding)];
-      return { ...decision, conditional: decision.conditional || open.length > 0,
+      const resource = displayResource(binding, target, decision, policy.revision);
+      return { ...decision, ...(resource && { resource }), conditional: decision.conditional || open.length > 0,
         unmetConditions: [...new Set([...decision.unmetConditions, ...open])] };
     }
     const primary = await explainPermission(rule, resource, trace);

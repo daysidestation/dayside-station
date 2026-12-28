@@ -384,7 +384,44 @@ operations:
                 params: {type: object}
                 roleId: {type: string}
       responses:
-        '200': {description: Read-only simulated permission decision}
+        '200':
+          description: Read-only simulated permission decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, effect, reason, conditional]
+                properties:
+                  mode: {const: simulation}
+                  effect: {enum: [allow, deny, challenge, unavailable]}
+                  reason: {type: string}
+                  conditional: {type: boolean}
+                  resource: &simulationResource
+                    description: Checked public service or Admin app. Omitted for private, unresolved, public or unavailable decisions.
+                    type: object
+                    required: [type, id]
+                    additionalProperties: false
+                    properties:
+                      type: {enum: [router, app]}
+                      id: {type: string, minLength: 1, maxLength: 122, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}
+                    if: {properties: {type: {const: app}}}
+                    then: {properties: {id: {const: admin}}}
+                  additionalPermissions:
+                    type: object
+                    required: [decisions, unresolved]
+                    properties:
+                      unresolved: {type: boolean}
+                      decisions:
+                        type: array
+                        items:
+                          type: object
+                          required: [action, effect, reason, conditional]
+                          properties:
+                            action: {type: string}
+                            effect: {enum: [allow, deny, challenge, unavailable]}
+                            reason: {type: string}
+                            conditional: {type: boolean}
+                            resource: *simulationResource
         '403': {description: Explorer simulation or role unavailable}
         '404': {description: Selected operation unavailable}
         '409': {description: Policy revision changed}
