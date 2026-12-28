@@ -88,6 +88,80 @@ export const FEATURES = [
     "screenApps": []
   },
   {
+    "id": "health",
+    "title": "Health",
+    "group": "Health",
+    "order": 3,
+    "description": "Food log, weight, budget and daily health",
+    "api": [
+      "health",
+      "health-dashboard"
+    ],
+    "services": [
+      "health",
+      "nutrition"
+    ],
+    "jobs": [
+      "health",
+      "health:template-curation",
+      "health:catalog-audit",
+      "coaching:morning-brief",
+      "coaching:weekly-digest",
+      "health-coach:daily-dashboard",
+      "health-coach:morning-brief",
+      "health-coach:weekly-digest"
+    ],
+    "usedBy": [
+      "Fitness summary"
+    ],
+    "pages": [
+      "/health"
+    ],
+    "screenApps": []
+  },
+  {
+    "id": "life",
+    "title": "Life",
+    "group": "Personal",
+    "order": 5,
+    "description": "Goals, plans and reviews",
+    "api": [
+      "life"
+    ],
+    "services": [
+      "life"
+    ],
+    "jobs": [
+      "lifeplan:ceremony-check",
+      "lifeplan:drift-refresh",
+      "lifeplan-guide:cadence-check"
+    ],
+    "pages": [
+      "/life"
+    ],
+    "screenApps": []
+  },
+  {
+    "id": "notes",
+    "title": "Notes",
+    "group": "Personal",
+    "order": 7,
+    "description": "Personal notes",
+    "api": [
+      "notes"
+    ],
+    "services": [
+      "notes"
+    ],
+    "usedBy": [
+      "Saving a share as a note"
+    ],
+    "pages": [
+      "/notes"
+    ],
+    "screenApps": []
+  },
+  {
     "id": "weekly-review",
     "title": "Weekly Review",
     "group": "Personal",
@@ -100,6 +174,74 @@ export const FEATURES = [
     "screenApps": [
       "weekly-review"
     ]
+  },
+  {
+    "id": "finance",
+    "title": "Finance",
+    "group": "Money",
+    "order": 13,
+    "description": "Budgets, accounts and purchases",
+    "api": [
+      "finance"
+    ],
+    "admin": [
+      "/admin/apps/finance",
+      "/admin/apps/shopping"
+    ],
+    "jobs": [
+      "budget",
+      "buxfer",
+      "shopping"
+    ],
+    "services": [
+      "finance"
+    ],
+    "pages": [
+      "/finance",
+      "/budget",
+      "/finances"
+    ],
+    "screenApps": []
+  },
+  {
+    "id": "feed",
+    "title": "Feed",
+    "group": "Media",
+    "order": 16,
+    "description": "Headlines and reading",
+    "api": [
+      "feed"
+    ],
+    "jobs": [
+      "feed-headlines"
+    ],
+    "services": [
+      "feed"
+    ],
+    "pages": [
+      "/feed"
+    ],
+    "screenApps": []
+  },
+  {
+    "id": "auto",
+    "title": "Auto",
+    "group": "Home",
+    "order": 19,
+    "description": "Vehicle records, trips and fuel",
+    "api": [
+      "automotive"
+    ],
+    "services": [
+      "automotive"
+    ],
+    "usedBy": [
+      "The sensor in the car"
+    ],
+    "pages": [
+      "/auto"
+    ],
+    "screenApps": []
   },
   {
     "id": "homeline",

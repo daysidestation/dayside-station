@@ -3,13 +3,17 @@ import { "default" as Widget0 } from "../../modules/Time/Time.jsx";
 import { "default" as Widget1 } from "../screens/widgets/ScreenIdentity.jsx";
 import { "default" as Widget2 } from "../../modules/Weather/Weather.jsx";
 import { "default" as Widget3 } from "../../modules/Weather/WeatherForecast.jsx";
-import { "default" as Widget4 } from "../screens/widgets/OwnedPiano.jsx";
-import { "default" as Widget5 } from "../screens/widgets/MenuWidget.jsx";
-import { "default" as Widget6 } from "../screens/widgets/ArtMode.jsx";
-import { "default" as Widget7 } from "../../../../__app_modules/personal/weekly-review/browser/widget.mjs";
-import { "default" as Widget8 } from "../../../../__app_modules/learning/school/browser/kiosk.mjs";
-import { "default" as Widget9 } from "../../../../__app_modules/learning/school/browser/reading.mjs";
-import { "default" as Widget10 } from "../../../../__app_modules/learning/school/browser/lesson.mjs";
+import { "default" as Widget4 } from "../../../../__app_modules/household/home/browser/upcoming.mjs";
+import { "FinanceChart" as Widget5 } from "../../../../__app_modules/money/finance/browser/widget.mjs";
+import { "default" as Widget6 } from "../../../../__app_modules/wellness/health/browser/weight-widget.mjs";
+import { "default" as Widget7 } from "../../../../__app_modules/household/home/browser/entropy/EntropyPanel.jsx";
+import { "default" as Widget8 } from "../screens/widgets/OwnedPiano.jsx";
+import { "default" as Widget9 } from "../screens/widgets/MenuWidget.jsx";
+import { "default" as Widget10 } from "../screens/widgets/ArtMode.jsx";
+import { "default" as Widget11 } from "../../../../__app_modules/personal/weekly-review/browser/widget.mjs";
+import { "default" as Widget12 } from "../../../../__app_modules/learning/school/browser/kiosk.mjs";
+import { "default" as Widget13 } from "../../../../__app_modules/learning/school/browser/reading.mjs";
+import { "default" as Widget14 } from "../../../../__app_modules/learning/school/browser/lesson.mjs";
 import { bindWidgets } from './widgetGroups.mjs';
 export { installWidgets } from './widgetGroups.mjs';
 bindWidgets('builtin', [
@@ -17,11 +21,15 @@ bindWidgets('builtin', [
   ["screen-identity", Widget1, null, 1],
   ["weather", Widget2, null, 2],
   ["weather-forecast", Widget3, null, 3],
-  ["piano", Widget4, null, 8],
-  ["menu", Widget5, null, 9],
-  ["art", Widget6, null, 10],
-  ["weekly-review", Widget7, null, 11],
-  ["school", Widget8, null, 14],
-  ["school-reading", Widget9, null, 15],
-  ["school-lesson", Widget10, null, 16],
+  ["calendar", Widget4, null, 4],
+  ["finance", Widget5, null, 5],
+  ["health", Widget6, null, 6],
+  ["entropy", Widget7, null, 7],
+  ["piano", Widget8, null, 8],
+  ["menu", Widget9, null, 9],
+  ["art", Widget10, null, 10],
+  ["weekly-review", Widget11, null, 11],
+  ["school", Widget12, null, 14],
+  ["school-reading", Widget13, null, 15],
+  ["school-lesson", Widget14, null, 16],
 ]);

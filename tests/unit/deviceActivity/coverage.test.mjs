@@ -190,7 +190,7 @@ it('replays the actual app IDs declared by route wrappers and checks delegated h
   expect(main).toMatch(/function ScreenRoute\(\) \{[^]*?<ScreenRenderer\b/);
   const ids = new Set();
   for (const row of rows.filter(r=>r.owner==='route' && r.emitter)) {
-    const line = routes.split('\n').find(l=>l.includes('"'+row.id+'"') && l.includes('<Route '));
+    const line = routes.split('\n').find(l=>l.includes('path="'+row.id+'"') && l.includes('<Route '));
     expect(line,row.id).toBeTruthy();
     if (row.emitter==='RouteActivity') {
       const host = line.includes('<TeacherConsoleRoute') ? main.split('\n').find(l=>l.includes('<TeacherConsole />')) : line;

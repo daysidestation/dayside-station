@@ -9,8 +9,6 @@ import { launchDefinitions, launchOrder } from '../../../shared/registration/gen
  */
 const legacy = {
   gratitude: { order: 3, label: 'Gratitude & Hope', param: null },
-  wrapup: { order: 4, label: 'Wrap Up', param: null },
-  office_off: { order: 5, label: 'Office Off', param: null },
   'party-games': { order: 11, label: 'Party Games', param: { name: 'definitionId' } },
   lesson: { order: 12, label: 'Lesson', param: { name: 'lessonPath' } },
   controllers: { order: 14, label: 'Controllers', param: null },

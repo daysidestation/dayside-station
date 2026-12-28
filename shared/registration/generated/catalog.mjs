@@ -16,6 +16,14 @@ export const launchDefinitions = {
       "name": "device"
     }
   },
+  "wrapup": {
+    "label": "Wrap Up",
+    "param": null
+  },
+  "office_off": {
+    "label": "Office Off",
+    "param": null
+  },
   "keycode": {
     "label": "Key Test",
     "param": null
@@ -53,6 +61,8 @@ export const launchOrder = {
   "webcam": 0,
   "videocall": 1,
   "screen-view": 2,
+  "wrapup": 4,
+  "office_off": 5,
   "keycode": 6,
   "family-selector": 7,
   "glympse": 8,
@@ -208,6 +218,15 @@ export const capabilities = {
       "inputs": []
     }
   },
+  "calendar": {
+    "feature": null,
+    "widget": {
+      "key": "calendar",
+      "requires": [],
+      "optional": [],
+      "inputs": []
+    }
+  },
   "fitness:pose-demo": {
     "feature": "fitness",
     "launch": {
@@ -217,6 +236,15 @@ export const capabilities = {
       "modes": [
         "fitness"
       ]
+    }
+  },
+  "finance": {
+    "feature": "finance",
+    "widget": {
+      "key": "finance",
+      "requires": [],
+      "optional": [],
+      "inputs": []
     }
   },
   "fitness:vibration": {
@@ -239,6 +267,24 @@ export const capabilities = {
       "modes": [
         "fitness"
       ]
+    }
+  },
+  "health": {
+    "feature": "health",
+    "widget": {
+      "key": "health",
+      "requires": [],
+      "optional": [],
+      "inputs": []
+    }
+  },
+  "entropy": {
+    "feature": null,
+    "widget": {
+      "key": "entropy",
+      "requires": [],
+      "optional": [],
+      "inputs": []
     }
   },
   "fitness:session": {
@@ -630,6 +676,19 @@ export const capabilities = {
       ]
     }
   },
+  "office_off": {
+    "feature": null,
+    "launch": {
+      "key": "office_off",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
+        "remote"
+      ]
+    }
+  },
   "screen-view": {
     "feature": "homeline",
     "launch": {
@@ -680,6 +739,19 @@ export const capabilities = {
         "standalone",
         "agenda",
         "layout",
+        "remote"
+      ]
+    }
+  },
+  "wrapup": {
+    "feature": null,
+    "launch": {
+      "key": "wrapup",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
+        "agenda",
         "remote"
       ]
     }

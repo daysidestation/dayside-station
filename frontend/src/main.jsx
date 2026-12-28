@@ -45,24 +45,6 @@ const PersonalSessions = React.lazy(async () => {
   const { default: Sessions, SessionRevocationProvider } = await import('./modules/Admin/Household/SessionsIndex.jsx');
   return { default: () => <SessionRevocationProvider><Sessions /></SessionRevocationProvider> };
 });
-const loadHomeApp = () => import("../../__app_modules/household/home/browser/kiosk.mjs");
-const HomeApp = React.lazy(loadHomeApp);
-const loadFinanceApp = () => import("../../__app_modules/money/finance/browser/kiosk.mjs");
-const FinanceApp = React.lazy(loadFinanceApp);
-const loadHealthApp = () => import("../../__app_modules/wellness/health/browser/kiosk.mjs");
-const HealthApp = React.lazy(loadHealthApp);
-const loadAutoApp = () => import("../../__app_modules/household/auto/browser/kiosk.mjs");
-const AutoApp = React.lazy(loadAutoApp);
-const loadLifeApp = () => import("../../__app_modules/personal/life/browser/kiosk.mjs");
-const LifeApp = React.lazy(loadLifeApp);
-const loadNotesApp = () => import("../../__app_modules/personal/notes/browser/NotesApp.jsx");
-const loadStudyApp = () => import("../../__app_modules/learning/study/browser/StudyApp.jsx");
-const NotesApp = React.lazy(loadNotesApp);
-const StudyApp = React.lazy(loadStudyApp);
-const loadShowrunnerApp = () => import("../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
-const ShowrunnerApp = React.lazy(loadShowrunnerApp);
-const loadFeedApp = () => import("../../__app_modules/media/feed/browser/kiosk.mjs");
-const FeedApp = React.lazy(loadFeedApp);
 // One web game, full screen, outside Fitness (phones, TVs, browsers).
 const loadGamePage = () => import("../../__app_modules/games/emulator/browser/standalone.mjs");
 const GamePage = React.lazy(loadGamePage);
@@ -70,8 +52,6 @@ const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
 const loadStationApp = () => import('./Apps/StationApp.jsx');
 const StationApp = React.lazy(loadStationApp);
-const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk.mjs");
-const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import('./composition/share.jsx');
 const SharePage = React.lazy(loadShare);
 const loadScreenShare = () => import("../../__app_modules/household/homeline/browser/screen-share.mjs");
@@ -98,13 +78,9 @@ const ScreenRenderer = React.lazy(() => loadScreenRenderer().then(module => ({ d
 // answered and <Routes> first renders: the two then load side by side.
 // React.lazy's later import() of the same module reuses this download.
 const ROUTE_CHUNKS = [
-  [/^\/health(\/|$)/, loadHealthApp],
-  [/^\/(budget|finances)$/, loadFinanceApp], [/^\/life(\/|$)/, loadLifeApp],
-  [/^\/notes\/?$/, loadNotesApp], [/^\/auto(\/|$)/, loadAutoApp], [/^\/home$/, loadHomeApp], [/^\/media$/, loadMediaApp],
-  [/^\/study\/?$/, loadStudyApp],
-  [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp],
+  [/^\/media\/channels\//, loadLiveStreamApp],
   [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
-  [/^\/(?:showrunner|showtime)\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
+  [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
   [/^\/share\/screen$/, loadScreenShare],
 ];
 const preload = loadForPath(window.location.pathname) ?? ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1];
@@ -258,24 +234,9 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/settings/sessions" element={<AuthGate app="settings" scopedOnly><RouteActivity appId="settings"><PersonalSessions /></RouteActivity></AuthGate>} />
           {/* Calls retain Home Line’s house-network/VPN boundary, including the native /call shortcut. */}
           {registeredRoutes({ StationEntry })}
-          <Route path="/home" element={<PhoneServiceAuth><RouteActivity appId="home"><HomeApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/health" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/health/*" element={<PhoneServiceAuth><RouteActivity appId="health"><HealthApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/scan" element={<PhoneServiceAuth><RouteActivity appId="scan"><PhoneScanPage /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/auto" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
-          <Route path="/auto/*" element={<AuthGate app="auto" LegacyBoundary={React.Fragment}><RouteActivity appId="auto"><AutoApp /></RouteActivity></AuthGate>} />
-          <Route path="/notes" element={<PhoneServiceAuth><RouteActivity appId="notes"><NotesApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/study" element={<PhoneServiceAuth><RouteActivity appId="study"><StudyApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/showrunner" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/showtime" element={<PhoneServiceAuth><RouteActivity appId="showrunner"><ShowrunnerApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
-          <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
-          <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
-          <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
-          <Route path="/finance" element={<Navigate to="/finances" replace />} />
         </Route>
         {registeredStationRoutes({ SchoolDeepLinkRedirect, TeacherConsoleRoute, TeacherNextRedirect, ScreenRoute })}
         <Route path="/office" element={<OfficeRedirect />} />

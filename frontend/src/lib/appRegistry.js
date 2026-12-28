@@ -7,15 +7,11 @@ import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../__app_modules/games/party-
 
 // App icon SVGs (Vite resolves these to hashed URLs)
 import { gratitudeIcon } from '../../../__app_modules/personal/gratitude/browser/assets.mjs';
-import wrapupIcon from "../../../__app_modules/household/home/browser/assets/wrap-up-icon.mjs";
-import officeOffIcon from "../../../__app_modules/household/home/browser/assets/office-off-icon.mjs";
 
 // Optional participantLaunch: {consumer:{id,version}, outputSchema}; only an
 // exact matching ready result is forwarded by AppContainer to that app.
 export const APP_REGISTRY = mergeLaunches({
   'gratitude':       { label: 'Gratitude & Hope', icon: gratitudeIcon,      param: null, component: () => import('../../../__app_modules/personal/gratitude/browser/public.mjs') },
-  'wrapup':          { label: 'Wrap Up',          icon: wrapupIcon,         param: null, component: () => import("../../../__app_modules/household/home/browser/wrap-up.mjs") },
-  'office_off':      { label: 'Office Off',       icon: officeOffIcon,      param: null, component: () => import("../../../__app_modules/household/home/browser/office-off.mjs") },
   lesson: { participantLaunch:LESSON_PARTICIPANT_KEY, label:'Lesson', icon:null, param:{name:'lessonPath'}, component:()=>import('../composition/participants/LessonApp.jsx') },
   'party-games':      { participantLaunch:{consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,outputSchema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
   // The garage kid Bank on its own page, for testing: /app/bank, /app/bank/<child id>.
