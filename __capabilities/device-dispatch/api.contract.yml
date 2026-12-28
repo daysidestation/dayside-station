@@ -162,6 +162,8 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              join: {summary: Replace the address with your own meeting link, value: {url: 'https://example.invalid/j/000000000', dispatchId: a9f34503-020b-4aa9-a7f1-db5dff3f176d}}
             schema:
               type: object
               required: [url, dispatchId]
@@ -233,6 +235,9 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              parents: {summary: List who can approve, value: {op: parents}}
+              ask: {summary: Ask one of them, value: {op: ask, approverId: sample-parent}}
             schema:
               type: object
               required: [op]
@@ -265,6 +270,8 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              options: {summary: List who can own a card, value: {op: options}}
             schema:
               type: object
               required: [op]
@@ -324,6 +331,7 @@ operations:
                 lockState: {type: string, enum: [locked, unlocked, unknown]}
                 proof: {$ref: '#/components/schemas/NfcProof'}
             examples:
+              read: {value: {op: read, requestId: req-example0}}
               map:
                 value: {op: map, requestId: req-example1, uid: '04aa', contentId: 'plex:123', lockState: unlocked}
               remove:
@@ -405,6 +413,10 @@ operations:
         required: true
         content:
           application/json:
+            examples:
+              read: {summary: List the tags, value: {op: read}}
+              map: {summary: Give a tag something to play, value: {op: map, uid: 04cc, revision: sample-revision, contentId: 'sample:1'}}
+              remove: {summary: Forget a tag, value: {op: remove, uid: 04cc, revision: sample-revision}}
             schema:
               type: object
               required: [op]

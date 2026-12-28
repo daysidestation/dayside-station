@@ -383,6 +383,24 @@ public class ScreenRemoteTest {
         assertFalse(byId.get("den-tv").has("capabilities"));
     }
 
+    /** Home merged two screens: one row, with the older ids beside it. */
+    @Test public void aScreenThatTookOverAnOlderIdIsListedOnce() throws Exception {
+        Http byUrl = new Http() {
+            @Override public Reply get(String url) {
+                if (url.endsWith("/api/v1/device/config")) return new Reply(200, "{\"devices\":{\"den-tv\":{\"fleet\":true},\"den-monitor\":{\"fleet\":true}}}");
+                if (url.endsWith("/api/v1/media/screens")) return new Reply(200, "{\"screens\":[{\"id\":\"fleet:den-tv\",\"screenId\":\"den-tv\","
+                        + "\"wakeable\":false,\"aliases\":[\"fleet:den-monitor\",\"browser:abc123\",7,\"bad id\"]}]}");
+                return new Reply(404, "");
+            }
+            @Override public Reply postJson(String url, String json) { throw new AssertionError(); }
+            @Override public Reply postFile(String url, String contentType, File file, Map<String, String> headers) { throw new AssertionError(); }
+        };
+        org.json.JSONArray items = new ScreenRemote(byUrl, path -> "https://home.example" + path, () -> "Phone").screens().getJSONArray("items");
+        assertEquals(1, items.length());
+        assertEquals("den-tv", items.getJSONObject(0).getString("id"));
+        assertTrue(items.getJSONObject(0).getJSONArray("aliases").toString().startsWith("[\"den-monitor\""));
+    }
+
     @Test public void theScreenListStillAnswersWhenTheBrowserListCannot() throws Exception {
         Http half = new Http() {
             @Override public Reply get(String url) {

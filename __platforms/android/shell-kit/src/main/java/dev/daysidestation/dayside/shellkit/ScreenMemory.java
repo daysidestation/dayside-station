@@ -19,7 +19,7 @@ public final class ScreenMemory {
     /** The remote-control prefs file (RemoteControlService keeps its session there too). */
     public static final String PREFS = "dayside.remote";
     public static final long KEEP_MS = 30 * 60_000L;
-    private static final String KEY = "snap.";
+    static final String KEY = "snap.";
 
     /** A remembered answer: the payload's screen-session reply and when it was read (wall clock). */
     public static final class Record {

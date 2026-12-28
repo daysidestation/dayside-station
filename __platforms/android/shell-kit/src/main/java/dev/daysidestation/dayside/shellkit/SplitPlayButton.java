@@ -308,7 +308,7 @@ public final class SplitPlayButton {
         SharedPreferences prefs = host.prefs();
         // Each screen's short name (devices.yml short_name) as the phone home's last screens list gave it.
         List<TargetPicker.Target> known = cachedTargets(a);
-        String onTarget = nz(host.scopedTarget());
+        String onTarget = nz(ScreenAliases.now(a, host.scopedTarget()));
         PlayButton.Candidate scoped = new PlayButton.Candidate(onTarget, host.scopedTargetName(), TargetPicker.shortNameOf(known, onTarget),
                 TargetPicker.prepositionOf(known, onTarget), PlayButton.Reach.UNKNOWN);
         NowPlayingNote.Entry e = NowPlayingNote.current();
@@ -324,7 +324,7 @@ public final class SplitPlayButton {
                         PlayButton.PHONE.equals(id) ? PlayButton.Reach.ON : reachOf(id));
         PlayButton.Candidate pickedHere = host.picked();
         PlayButton.Candidate picked = pickedHere == null ? null
-                : new PlayButton.Candidate(pickedHere.id, pickedHere.name, pickedHere.shortName, pickedHere.preposition,
+                : new PlayButton.Candidate(ScreenAliases.now(a, pickedHere.id), pickedHere.name, pickedHere.shortName, pickedHere.preposition,
                         PlayButton.PHONE.equals(pickedHere.id) ? PlayButton.Reach.ON : reachOf(pickedHere.id));
         boolean holds = controlling != null && PlayButton.pickHolds(prefs.getString(PREF_TARGET_OVER, ""), prefs.getLong(PREF_TARGET_AT, 0),
                 controlling.id, System.currentTimeMillis());
@@ -394,11 +394,9 @@ public final class SplitPlayButton {
         host.action("play_target");
         Activity a = host.activity();
         PlayButton.Target now = targetNow();
-        SharedPreferences home = a.getSharedPreferences("dayside.home", android.content.Context.MODE_PRIVATE);
-        String cachedJson = home.getString("screens", "");
         List<TargetPicker.Target> targets = new ArrayList<>();
         targets.add(new TargetPicker.Target(TargetPicker.LOCAL, PlayButton.PHONE_NAME, ""));
-        targets.addAll(TargetPicker.cachedScreens(cachedJson));
+        targets.addAll(cachedTargets(a));
         TargetPicker.Shown shown = TargetPicker.show(a, host.theme(), targets, now.id, targets.size() == 1 ? "Looking for screens…" : "",
                 host.sessions(), host.main(), (id, label, snapshot) -> {
                     ScreenMemory.Record r = ScreenMemory.decode(snapshot);
@@ -414,7 +412,7 @@ public final class SplitPlayButton {
                     tapNotice = "";
                     bind();
                 });
-        TargetPicker.refreshScreens(a, host.sessions(), host.screenIo(), host.main(), home, cachedJson, targets, 1, shown);
+        TargetPicker.refreshScreens(a, host.sessions(), host.screenIo(), host.main(), targets, 1, shown);
     }
 
     // ── small parts ──

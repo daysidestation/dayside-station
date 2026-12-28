@@ -2,7 +2,6 @@ package dev.daysidestation.dayside.shellkit;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -41,8 +40,8 @@ public final class TargetPicker {
      * Asks home for the screens list (off the main thread, on {@code io}), saves it as the phone home's cached list,
      * and adds its rows to the open picker. {@code mine}: how many of {@code targets} are the phone's own rows.
      */
-    public static void refreshScreens(Activity a, Sessions media, ExecutorService io, Handler main, SharedPreferences home,
-                                      String cachedJson, List<Target> targets, int mine, Shown shown) {
+    public static void refreshScreens(Activity a, Sessions media, ExecutorService io, Handler main,
+                                      List<Target> targets, int mine, Shown shown) {
         io.execute(() -> {
             String fresh = null, problem = "";
             try {
@@ -53,7 +52,7 @@ public final class TargetPicker {
             String list = fresh, note = problem;
             main.post(() -> {
                 if (a.isFinishing()) return;
-                if (list != null && !list.equals(cachedJson)) home.edit().putString("screens", list).apply();
+                ScreenAliases.save(a, list);
                 shown.add(list == null ? new java.util.ArrayList<>() : cachedScreens(list),
                         list == null && targets.size() > mine ? "" : note);
             });

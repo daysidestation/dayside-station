@@ -223,8 +223,18 @@ const meetings = ['GET', 'HEAD', 'POST'].map(method => ({
 // The owner's session, sent to an address that is not this household's.
 const elsewhere = ['/auth/sessions', '/calendar/events', '/admin/people', '/finance/accounts'].map(path => one('elsewhere', 'owner-elsewhere', 'GET', path));
 
+// The same callers as in cases above whose sample stops today's handler (400 or 409)
+// before anything is decided about access. These name something it accepts, and stand
+// beside the originals.
+const withTarget = [
+  ...['member', 'child', 'anonymous'].map(as => one('service.weekly-review', as, 'GET', '/weekly-review/extent?before=2026-01-04')),
+  one('service-key', 'service-outside', 'POST', '/play/log', { type: 'sample', assetId: 'sample:1', percent: 50, seconds: 45 }),
+  // Each caller its own name: the owner's case has already made the channel 'sample'.
+  ...['member', 'anonymous'].map(as => one('service.livestream', as, 'POST', '/livestream/channels', { name: 'sample-' + as, ambient: 'silence' })),
+].map(row => ({ ...row, id: row.id + '.target' }));
+
 export const requests = [...byService, ...byArea, ...ownScreen, ...meantRefused, ...stillOpen, ...byBackgroundService, ...outside, ...phone,
-  ...administration, ...projection, ...meetings, ...stateGates, ...elsewhere];
+  ...administration, ...projection, ...meetings, ...stateGates, ...elsewhere, ...withTarget];
 
 const seen = new Set();
 for (const { id } of requests) {

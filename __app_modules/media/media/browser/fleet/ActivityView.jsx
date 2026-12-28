@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
 import { isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
-import { currentAt, progressText } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
-import { activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
+import { currentAt } from '../../../../../frontend/src/lib/deviceActivity/progress.js';
+import { activityLine, activityNext, activityTitle as title, joinParts as join } from '../../../../../frontend/src/lib/deviceActivity/activityTitle.js';
 
 const measure = (value, unit) => Number.isFinite(value) ? value + ' ' + unit : null;
 
@@ -56,19 +56,19 @@ function Details({ entry, readAt }) {
     ?? entry.contexts?.find(c => c.schema === 'audience' && c.version === 1)?.payload.people;
   const riders = entry.schema === 'fitness.workout' && entry.version === 1 ? p.participants : null;
   const progress = progressOf(entry);
-  const playback = entry.schema === 'media.playback' && entry.version === 1;
+  const next = activityNext(entry);
   const picture = entry.primary ? pictureOf(entry) : null;
   return <>
     {picture && <img className="fleet-card-thumb" src={normalizeImageUrl(picture)} alt="" loading="lazy" />}
     <Moving progress={progress} readAt={readAt}>{at => <>
-      <div>{join([title(entry), playback ? p.state : null, progressText(progress, at),
-        progress?.label, entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
+      <div>{join([title(entry), activityLine(entry, at),
+        entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>
       {entry.primary && progress?.total > 0 && at !== null && <div className="fleet-activity-bar" role="progressbar"
         aria-label={`Progress of ${title(entry)}`} aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={Math.floor(progress.to ?? at)}>
         <span style={{ width: `${100 * (progress.to ?? at) / progress.total}%` }} />
       </div>}
     </>}</Moving>
-    {playback && p.upNext?.title && <div>Up next · {p.upNext.title}</div>}
+    {next && <div>Up next · {next}</div>}
     {people?.map((person, i) => <Person key={i} person={person}
       rider={riders?.find(r => r.personId === person.id)}/>)}
   </>;

@@ -196,7 +196,8 @@ public class RemoteControlService extends MediaSessionService {
         return PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private void target(String device, String name, String snapshot) {
+    private void target(String asked, String name, String snapshot) {
+        String device = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, asked);
         // What the screen was last seen doing (the picker's check, or this remote's last read):
         // shown greyed until the first read, rather than "Nothing playing".
         ScreenMemory.Record seed = ScreenMemory.decode(snapshot);
@@ -327,6 +328,12 @@ public class RemoteControlService extends MediaSessionService {
      */
     private void syncWatched() {
         if (player == null || link == null) return;
+        // Home may have said that the screen this remote holds has another id now (ScreenAliases): the remote follows it.
+        String held = player.device(), now = dev.daysidestation.dayside.shellkit.ScreenAliases.now(this, held);
+        if (held != null && !held.equals(now)) {
+            target(now, prefs.getString(EXTRA_NAME, now), null);
+            return;
+        }
         java.util.Map<String, String> want = new java.util.LinkedHashMap<>();
         for (dev.daysidestation.dayside.shellkit.WatchList.Watched w : dev.daysidestation.dayside.shellkit.WatchList.all(this)) {
             if (!w.id.equals(player.device())) want.put(w.id, w.name);

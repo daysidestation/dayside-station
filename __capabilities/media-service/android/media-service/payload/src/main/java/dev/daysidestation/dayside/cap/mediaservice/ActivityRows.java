@@ -223,22 +223,49 @@ final class ActivityRows {
             if (!contextPayload(schema,row.optString("schema"),c.optJSONObject("payload"))) return null;
             supported.put(c);
         }
-        if (supported.length() == values.length()) return row;
+        return supported.length() == values.length() ? row : with(row,"contexts",supported);
+    }
+
+    private static JSONObject with(JSONObject row, String name, JSONArray value) {
         Map<String,Object> fields = new LinkedHashMap<>();
         java.util.Iterator<String> keys = row.keys();
         while (keys.hasNext()) {
             String key = keys.next();
             fields.put(key,row.opt(key));
         }
-        fields.put("contexts",supported);
+        fields.put(name,value);
         return new JSONObject(fields);
     }
 
-    private static JSONObject labelOnly(JSONObject row) {
+    /** The progress this version knows: one counted in a way that came later is left out, as a later context is. */
+    private static JSONArray knownProgress(JSONArray values) {
+        JSONArray known = new JSONArray();
+        for (int i=0; i<values.length(); i++) {
+            JSONObject v = values.optJSONObject(i);
+            if (v == null || !text(v,"kind") || oneOf(v,"kind","elapsed sequence pages tasks rounds goals allowance countdown "
+                    + "indeterminate continuous")) known.put(values.opt(i));
+        }
+        return known;
+    }
+
+    /**
+     * An activity of a kind, or a version, this phone has never seen: its name, how far it is and what may be done to it
+     * are said the same way by every kind, so they stay. Its payload is not read.
+     */
+    private static JSONObject unfamiliar(JSONObject row) {
         Map<String,Object> fields = new LinkedHashMap<>();
         for (String key : new String[]{"id","schema","version","label"}) fields.put(key,row.opt(key));
         fields.put("primary",row.optBoolean("primary"));
         fields.put("payload",new JSONObject());
+        JSONArray steps = row.optJSONArray("progress"), contexts = row.optJSONArray("contexts"), actions = new JSONArray();
+        steps = steps == null ? new JSONArray() : knownProgress(steps);
+        if (steps.length() > 0 && progress(steps)) fields.put("progress",steps);
+        for (int i=0; contexts != null && i<contexts.length(); i++) {
+            JSONObject c = contexts.optJSONObject(i);
+            if (c != null && "controlTarget".equals(c.opt("schema")) && number(c,"version",1,true) && c.optLong("version") == 1
+                    && contextPayload("controlTarget",row.optString("schema"),c.optJSONObject("payload"))) actions.put(c);
+        }
+        if (actions.length() > 0) fields.put("contexts",actions);
         return new JSONObject(fields);
     }
 
@@ -248,7 +275,12 @@ final class ActivityRows {
                 || !optional(row,"parentId","text")) return null;
         JSONObject p = row.optJSONObject("payload");
         if (p == null) return null;
-        if (row.optLong("version") != 1) return labelOnly(row);
+        if (row.optLong("version") != 1) return unfamiliar(row);
+        JSONArray steps = row.optJSONArray("progress");
+        if (steps != null) {
+            JSONArray known = knownProgress(steps);
+            if (known.length() < steps.length()) row = with(row,"progress",known);
+        }
         boolean valid;
         switch (row.optString("schema")) {
             case "app.running": valid = text(p,"appId") && optional(p,"mode","text"); break;
@@ -279,7 +311,7 @@ final class ActivityRows {
                     && p.optLong("photoCount",0)<=p.optLong("count",Long.MAX_VALUE); break;
             case "fitness.workout": valid = workout(p); break;
             case "media.playback": valid = playback(p); break;
-            default: return labelOnly(row);
+            default: return unfamiliar(row);
         }
         if (!valid || row.optString("id").equals(row.optString("parentId"))
                 || (row.has("progress") && !progress(row.optJSONArray("progress")))

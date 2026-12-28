@@ -121,6 +121,7 @@ final class ScreenRemote {
         JSONArray household = householdScreens();
         addLiveBrowsers(items, household);
         addHomeControls(items, household);
+        items = merged(items);
         if (includeMix) addMixAdverts(items);
         return Replies.ok().put("items", items);
     }
@@ -202,6 +203,14 @@ final class ScreenRemote {
             // What the screen's command handler said it takes (home's `capabilities`): carried as said, never made up.
             JSONObject advertised = capabilitiesOf(s.optJSONObject("capabilities"));
             if (advertised != null) controls.put("capabilities", advertised);
+            // The older ids that now mean this screen, in the form the phone knows a screen by.
+            JSONArray older = s.optJSONArray("aliases"), aliases = new JSONArray();
+            for (int j = 0; older != null && j < older.length(); j++) {
+                String was = older.optString(j, "");
+                if (was.startsWith("fleet:")) was = was.substring("fleet:".length());
+                if (ID.matcher(was).matches() || BROWSER.matcher(was).matches()) aliases.put(was);
+            }
+            if (aliases.length() > 0) controls.put("aliases", aliases);
             // A configured screen by its fleet id, a browser screen by its own ("browser:<token>").
             String id = s.optString("screenId", "");
             if (s.isNull("screenId")) id = "";
@@ -216,6 +225,21 @@ final class ScreenRemote {
                 item.put(key, controls.get(key));
             }
         }
+    }
+
+    /** The list without a row for an id that another row says it now stands for ({@code aliases}): one screen, one row. */
+    private static JSONArray merged(JSONArray items) {
+        java.util.Set<String> older = new java.util.HashSet<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            JSONArray aliases = item.optJSONArray("aliases");
+            for (int k = 0; aliases != null && k < aliases.length(); k++) {
+                if (!aliases.optString(k).equals(item.optString("id"))) older.add(aliases.optString(k));
+            }
+        }
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < items.length(); i++) if (!older.contains(items.optJSONObject(i).optString("id"))) kept.put(items.optJSONObject(i));
+        return kept;
     }
 
     /** The capability groups home's screen list names (shared/contracts/media/capabilities.mjs); others are dropped. */
