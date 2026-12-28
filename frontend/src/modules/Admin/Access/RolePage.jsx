@@ -7,7 +7,7 @@ import { GivesEditing, LockedRoleDraft, MadeOfFields, draftChange, givePath, use
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
-import GivenTree, { addPath, inheritedPath, inheritedPatterns, patternFuture, RoleOutline, Sources } from './GivenTree.jsx';
+import GivenTree, { addPath, inheritedPatterns, patternFuture, RoleOutline, roleSources, Sources } from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf, useRoleGuard, useTyped } from './accessShell.js';
@@ -112,34 +112,23 @@ function Gives({ data, stored }) {
   const declared = outline?.data.byPermission;
   const ids = outline?.actions ? [...outline.actions, ...detailed.filter(id => !declared.has(id))] : detailed;
   const extra = outline?.actions ? detailed.filter(id => declared.has(id) && !outline.actions.has(id)) : [];
-  const paths = new Map();
-  const patterns = new Map();
+  const summary = outline?.policy.roles?.find(role => role.id === data.id);
+  const sources = roleSources(summary, outline?.actions, data.builtIn);
+  const { paths } = sources;
   if (outline) {
-    const summary = outline.policy.roles?.find(role => role.id === data.id);
-    if (Array.isArray(summary?.covered)) {
-      for (const entry of summary.covered) {
-        if (entry?.path?.length !== 1 || entry.path[0] !== data.id || typeof entry.pattern !== 'string') continue;
-        const labels = patterns.get(entry.action) ?? new Set();
-        labels.add(entry.pattern);
-        patterns.set(entry.action, labels);
-      }
-    }
-    const inherited = Array.isArray(summary?.inherited) ? summary.inherited : [];
-    for (const entry of inherited) {
-      const path = inheritedPath(summary, entry);
-      if (path) addPath(paths, entry.action, path);
-    }
     // Older detail answers identify the source but omit the intermediate roles.
     for (const { id, from } of data.inherited) {
       if (from && !paths.get(id)?.some(source => source.path.at(-1) === from)) addPath(paths, id, [from]);
     }
   }
   const from = new Map(data.inherited.map(row => [row.id, row.from]));
-  const direct = new Set(data.direct.filter(id => !extra.includes(id)));
+  const direct = outline ? sources.named : new Set(data.direct);
   const own = id => {
-    if (direct.has(id)) return outline ? { word: ACTIONS.direct, node: ACTIONS.direct } : { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
+    const reported = sources.own(id);
+    if (reported) return reported;
+    if (direct.has(id)) return { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
     if (data.selected.includes(id)) {
-      const by = outline ? [...(patterns.get(id) ?? [])].join(', ') : standalonePattern(id, holds);
+      const by = outline ? null : standalonePattern(id, holds);
       const word = by || (data.builtIn ? ROLE_PAGE.defaults : ROLE_PAGE.aPattern);
       return { word, node: by ? <>{COMMON.through} <span className="access__id">{by}</span></> : data.builtIn ? ROLE_PAGE.aDefault : ROLE_PAGE.throughPattern };
     }
@@ -151,7 +140,8 @@ function Gives({ data, stored }) {
     if (ways) return { node: <Sources own={source?.node} paths={ways} /> };
     if (source) return source;
     const parent = from.get(id);
-    return parent ? { word: nameOf('role', parent) ?? parent, node: <>{ROLE_PAGE.from} <EntityLink kind="role" id={parent} /></> } : null;
+    if (parent) return { word: nameOf('role', parent) ?? parent, node: <>{ROLE_PAGE.from} <EntityLink kind="role" id={parent} /></> };
+    return outline ? { node: ACTIONS.sourceUnknown } : null;
   };
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
   const title = outline ? ACTIONS.gives(outline.counts.get(data.id), outline.data.byPermission.size) : HEADING.gives;

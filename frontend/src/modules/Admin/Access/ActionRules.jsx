@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { IconCircleCheck, IconCircleMinus, IconHelpCircle, IconQuestionMark } from '@tabler/icons-react';
 import { ACTIONS, HEADING, PERMISSION_PAGE, TREE, andList, capital, counted, orList, quoted } from './words.js';
 import { reasonText } from './useAccessModel.js';
-import { RoleOutline } from './GivenTree.jsx';
+import { RoleOutline, roleSources, Sources } from './GivenTree.jsx';
 
 const marks = { covered: IconCircleCheck, not_covered: IconCircleMinus, depends: IconHelpCircle, unknown: IconQuestionMark };
 const rank = ['owner', 'admin', 'member'];
@@ -131,9 +131,14 @@ function source(role, nameOf, action, outline) {
   if (via || role.how !== 'direct') return via || PERMISSION_PAGE.how[role.how];
   // The map combines named actions and separate grants under the same source.
   const definition = outline?.definitions?.get(role.id);
-  if (definition && !definition.has(action)) return ACTIONS.separateGrant;
-  const named = outline?.policy?.roles?.find(item => item.id === role.id)?.definition?.direct;
-  return Array.isArray(named) && named.includes(action) ? ACTIONS.direct : ACTIONS.directOrGrant;
+  if (!definition) return outline?.policy ? ACTIONS.sourceUnknown : ACTIONS.directOrGrant;
+  if (!definition.has(action)) return ACTIONS.separateGrant;
+  const summary = outline.policy.roles.find(item => item.id === role.id);
+  const builtIn = outline.roster?.find(item => item.id === role.id)?.builtIn;
+  const sources = roleSources(summary, definition, builtIn);
+  const own = sources.own(action)?.node;
+  const paths = sources.paths.get(action);
+  return paths ? <Sources own={own} paths={paths} /> : own ?? ACTIONS.sourceUnknown;
 }
 
 export function RuleDetails({ row, toRole, nameOf }) {

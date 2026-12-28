@@ -1052,7 +1052,7 @@ export const ACTIONS = {
   byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
   otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
   roleCounts: 'Counts include any separate grants.',
-  separateGrant: 'Separate grant', directOrGrant: 'By name or separate grant',
+  separateGrant: 'Separate grant', directOrGrant: 'By name or separate grant', sourceUnknown: 'Source unknown',
   pickerJob: 'Branch counts cover actions in this picker. A branch tick includes future actions.',
   pickerCount: (held, total) => `${held.toLocaleString()} of ${counted(total, 'action')} held`,
   from: 'From', via: 'via', route: 'Via', originUnknown: '(origin unknown)', actions: 'actions',

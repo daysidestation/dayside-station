@@ -79,6 +79,42 @@ export function inheritedPath(role, entry) {
   return path?.length > 1 ? path.slice(1) : null;
 }
 
+// A direct allow in the role detail can hide the definition's original source.
+// Only the checked policy distinguishes names, patterns, defaults and parents.
+export function roleSources(summary, actions, builtIn) {
+  const named = new Set();
+  const patterns = new Map();
+  const paths = new Map();
+  if (actions) {
+    const direct = new Set(summary.direct);
+    const stored = summary.definition?.direct;
+    if (Array.isArray(stored)) {
+      for (const id of stored) if (direct.has(id) && actions.has(id)) named.add(id);
+    }
+    if (Array.isArray(summary.covered)) {
+      for (const entry of summary.covered) {
+        if (policyPath(summary, entry)?.length !== 1 || typeof entry.pattern !== 'string' || !entry.pattern.trim()
+          || !direct.has(entry.action) || !actions.has(entry.action)) continue;
+        const labels = patterns.get(entry.action) ?? new Set();
+        labels.add(entry.pattern);
+        patterns.set(entry.action, labels);
+      }
+    }
+    for (const entry of summary.inherited) {
+      const path = inheritedPath(summary, entry);
+      if (path) addPath(paths, entry.action, path);
+    }
+  }
+  const own = id => {
+    if (named.has(id)) return { word: ACTIONS.direct, node: ACTIONS.direct };
+    const by = [...(patterns.get(id) ?? [])].join(', ');
+    if (by) return { word: by, node: <>{COMMON.through} <span className="access__id">{by}</span></> };
+    if (builtIn && actions?.has(id) && summary.direct.includes(id)) return { word: ROLE_PAGE.defaults, node: ROLE_PAGE.aDefault };
+    return null;
+  };
+  return { named, paths, own };
+}
+
 // A future pattern can have no current actions. The policy supplies its
 // complete route, including each distinct way of reaching the same source.
 export function inheritedPatterns(policy, ids, draft = false) {
