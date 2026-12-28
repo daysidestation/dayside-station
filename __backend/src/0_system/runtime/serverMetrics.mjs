@@ -16,7 +16,7 @@ export function bytes(value) {
 }
 
 function traffic(text) {
-  if (!text || text.length >= 65536 || !text.endsWith('\n')) return;
+  if (!text || Buffer.byteLength(text) >= 65536 || !text.endsWith('\n')) return;
   let rx = 0, tx = 0, found = false;
   for (const line of text.split('\n')) {
     const [name, counters] = line.split(':');

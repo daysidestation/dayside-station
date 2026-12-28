@@ -233,6 +233,29 @@ for (const sessionMode of ['legacy', 'scoped']) {
   });
 }
 
+test('rechecks a scoped account changed in another tab before showing private data', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped' });
+  await page.goto('/');
+  await expect(page.getByText('Sam')).toBeVisible();
+  await expect(page.getByText('Server', { exact: true })).toBeVisible();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/auth/me', async route => {
+    await pending;
+    await route.fulfill({ json: {
+      householdId: 'fixture', accountId: 'other', personId: 'member', sessionId: 'new', apps: [],
+    } });
+  });
+  // A cookie change in another tab produces neither pageshow nor a storage event.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Checking station…')).toBeVisible();
+  await expectPublicDirectory(page);
+  release();
+  await expect(page.getByText('Maple House')).toBeVisible();
+  await expect(page.getByText(/Sam\b|Your Household|Getting Started|^Server$/)).toHaveCount(0);
+  await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+});
+
 test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
   await installStationFixtures(context, { sessionMode: 'scoped' });
   await page.goto('/');
@@ -283,6 +306,37 @@ test('hides legacy admin details while rechecking a restored page', async ({ pag
   expect(reads).toHaveLength(2);
 });
 
+test('keeps the scoped guest form intact during a tab recheck', async ({ page, context }) => {
+  await installStationFixtures(context, { sessionMode: 'scoped', browserAccess: null, user: null });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByLabel('Username').fill('member');
+  const check = page.waitForResponse('**/auth/me');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await check;
+  await expect(page.getByLabel('Username')).toHaveValue('member');
+  await expect(page.getByText('Maple House')).toHaveCount(0);
+});
+
+async function stationHome(page, gesture) {
+  const brand = page.getByRole('button', { name: 'Dayside Station' });
+  if (gesture === 'double click') return brand.dblclick();
+  await brand.click();
+  await page.getByRole('dialog', { name: 'Dayside Station' }).getByRole('link', { name: 'Station', exact: true }).click();
+}
+
+for (const gesture of ['double click', 'switcher link']) {
+  test(gesture + ' returns from idle sign-in to the Station directory', async ({ page, context }) => {
+    await installStationFixtures(context, { sessionMode: 'scoped', browserAccess: null, user: null });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByLabel('Username').fill('member');
+    await stationHome(page, gesture);
+    await expect(page.getByLabel('Username')).toHaveCount(0);
+    await expectPublicDirectory(page);
+  });
+}
+
 test('prevents cancellation until the sign-in request settles', async ({ page, context }) => {
   await installStationFixtures(context, { browserAccess: { signedIn: false } });
   await page.goto('/');
@@ -300,7 +354,10 @@ test('prevents cancellation until the sign-in request settles', async ({ page, c
   await signIn.click();
   await request;
   const cancel = page.getByRole('button', { name: 'Cancel' });
-  await expect(cancel).toBeDisabled();
+  for (const gesture of ['double click', 'switcher link']) {
+    await stationHome(page, gesture);
+    await expect(cancel).toBeDisabled();
+  }
   release();
   await expect(cancel).toBeEnabled();
   await cancel.click();

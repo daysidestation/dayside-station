@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { serverMetrics } from './serverMetrics.mjs';
 
@@ -49,4 +50,31 @@ it('skips Linux counters on other systems', async () => {
   const result = await serverMetrics({ ...fixture, read, container:false, system:{ ...system, platform: () => 'darwin' } });
   expect(result.runtime).toBe('Native');
   expect(read).not.toHaveBeenCalled();
+});
+
+it('includes interfaces after a short kernel read ending at a line boundary', async () => {
+  const first = 'eth0: 12 0 0 0 0 0 0 0 21 0 0 0 0 0 0 0\n';
+  const second = 'eth1: 20 0 0 0 0 0 0 0 40 0 0 0 0 0 0 0\n';
+  const open = vi.spyOn(fs.promises, 'open').mockImplementation(async path => {
+    if (path !== '/proc/net/dev') throw new Error('No counter');
+    return {
+      read: async (buffer, offset, length, position) => {
+        const row = position === 0 ? first : position === first.length ? second : '';
+        return { bytesRead: buffer.write(row, offset, length) };
+      },
+      close: async () => {},
+    };
+  });
+  try {
+    expect((await serverMetrics(fixture)).traffic).toBe('32 B RX · 61 B TX');
+  } finally {
+    open.mockRestore();
+  }
+});
+
+it('omits totals when the network read reaches its byte cap at a line boundary', async () => {
+  const row = 'é: 12 0 0 0 0 0 0 0 21 0 0 0 0 0 0 0\n';
+  const read = async (path, limit) => path === '/proc/net/dev'
+    ? ' '.repeat(limit - Buffer.byteLength(row)) + row : undefined;
+  expect((await serverMetrics({ ...fixture, read })).traffic).toBeUndefined();
 });

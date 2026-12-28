@@ -481,8 +481,13 @@ export async function readTextPrefixAsync(filePath, maxBytes) {
   const handle = await fs.promises.open(filePath, 'r');
   try {
     const buffer = Buffer.alloc(Math.max(0, maxBytes));
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).toString('utf8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset).toString('utf8');
   } finally {
     await handle.close();
   }

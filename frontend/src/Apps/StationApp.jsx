@@ -29,14 +29,21 @@ function LaunchGrid({ links }) {
 }
 
 function StationLogin({ onClose }) {
+  const [submitting, setSubmitting] = useState(false);
   const auth = useContext(PublicAuthContext);
   // AuthFrame normally brands the form with the household name.
-  const publicContext = { ...auth, data: { ...auth.data, householdName: null } };
-  return <div className="station-login">
-    <PublicAuthContext.Provider value={publicContext}>
-      <LoginScreen onLogin={onClose} onCancel={onClose} />
-    </PublicAuthContext.Provider>
-  </div>;
+  const publicContext = { ...auth, data: auth.data && { ...auth.data, householdName: null } };
+  function home(event) {
+    event.preventDefault();
+    if (!submitting) onClose();
+  }
+  return <AppChrome app="Station" appearance onHome={home}>
+    <div className="station-login">
+      <PublicAuthContext.Provider value={publicContext}>
+        <LoginScreen onLogin={onClose} onCancel={onClose} onSubmittingChange={setSubmitting} />
+      </PublicAuthContext.Provider>
+    </div>
+  </AppChrome>;
 }
 
 function Directory() {
@@ -47,8 +54,14 @@ function Directory() {
     const restore = event => {
       if (event.persisted && data?.sessionMode !== 'scoped') void reload();
     };
+    // Scoped cookies can change in another tab without a storage event.
+    const resume = () => {
+      if (document.visibilityState === 'visible' && data?.sessionMode === 'scoped') void reload();
+    };
+    document.addEventListener('visibilitychange', resume);
     window.addEventListener('pageshow', restore);
     return () => {
+      document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('pageshow', restore);
       unsubscribe();
     };
@@ -62,9 +75,10 @@ function Directory() {
   const experiences = screens.filter(link => link !== trial);
   const openScreen = trial && <Link to={trial.href} state={{ stationTrial: true }}>{trial.description}<IconArrowRight aria-hidden="true" size={18} /></Link>;
   const guest = sessionState === 'signed-out';
-  if (login && guest) return <AppChrome app="Station" appearance>
-    <StationLogin onClose={() => setLogin(false)} />
-  </AppChrome>;
+  if (login && (guest || sessionState === 'loading')) {
+    return <StationLogin onClose={() => setLogin(false)} />;
+  }
+  if (login) setLogin(false);
 
   return <AppChrome app="Station" appearance>
     <div className="station-directory">
