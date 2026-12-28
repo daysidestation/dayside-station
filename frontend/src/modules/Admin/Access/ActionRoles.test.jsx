@@ -436,9 +436,8 @@ it('distinguishes a selected parent from an unknown origin when its inheritance 
   expect(screen.getByRole('heading', { name: 'Gives 2 of 6 actions' })).toBeTruthy();
 });
 
-function inheritedFutureFixture() {
+function inheritedFutureFixture(pattern = { pattern: 'archive.*', effects: ['read'] }, detailLabel = 'archive.* (read)') {
   const { automatic } = inheritanceFixture();
-  const pattern = { pattern: 'archive.*', effects: ['read'] };
   const role = id => policy.roles.find(row => row.id === id);
   role('reader').definition.patterns = [pattern];
   role('reader').future = [{ ...pattern, path: ['reader'] }];
@@ -446,15 +445,15 @@ function inheritedFutureFixture() {
   role('tutor').future = ['older-reader', 'coach'].map(id => ({ ...pattern, path: ['tutor', id, 'reader'] }));
   const original = read.getMockImplementation();
   read.mockImplementation(path => path === api + '/roles/tutor' ? {
-    ...original(path), patterns: [{ ...pattern, label: 'archive.* (read)', from: 'reader', inherited: true }],
+    ...original(path), patterns: detailLabel ? [{ ...pattern, label: detailLabel, from: 'reader', inherited: true }] : [],
   } : original(path));
   return automatic;
 }
 
-function checkInheritedFuture() {
+function checkInheritedFuture(label = 'archive.* (read)', wording = 'including future matching actions') {
   const holds = within(screen.getByRole('group', { name: 'Holds' }));
-  const row = holds.getByText('archive.* (read)').closest('li');
-  expect(row.textContent).toContain('including future matching actions');
+  const row = holds.getByText(label).closest('li');
+  expect(row.querySelector('.access-through__state').textContent).toBe(wording);
   expect(row.textContent).toContain('From Reader via Older reader. From Reader via Coach.');
   expect([...row.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(
     ['reader', 'older-reader', 'reader', 'coach'].map(role => base + '/role/' + role));
@@ -473,6 +472,23 @@ it('traces a future-only reads wildcard through both parents before and during e
   fireEvent.click(button('Edit'));
   await screen.findByRole('checkbox', { name: automatic });
   checkInheritedFuture();
+  expect(read.mock.calls.filter(([path]) => path === api + '/catalog')).toHaveLength(1);
+});
+
+it.each([
+  [{ pattern: '*' }, '*', 'everything a role can hold, and whatever is declared later'],
+  [{ pattern: '*', effects: ['read'] }, '* (read)', 'including future matching actions'],
+  [{ pattern: '*', ordinary: true }, '* (ordinary only)', 'including future matching actions'],
+  [{ pattern: '*', effects: ['read'], ordinary: true }, '* (read; ordinary only)', 'including future matching actions'],
+])('describes the inherited root wildcard %s in saved and editing views', async (pattern, label, wording) => {
+  // The policy alone carries the future pattern and its two inheritance paths.
+  const automatic = inheritedFutureFixture(pattern, null);
+  open('/role/tutor');
+  await screen.findByRole('heading', { name: 'Gives 2 of 6 actions' });
+  checkInheritedFuture(label, wording);
+  fireEvent.click(button('Edit'));
+  await screen.findByRole('checkbox', { name: automatic });
+  checkInheritedFuture(label, wording);
   expect(read.mock.calls.filter(([path]) => path === api + '/catalog')).toHaveLength(1);
 });
 

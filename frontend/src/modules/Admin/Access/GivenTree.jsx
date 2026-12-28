@@ -9,7 +9,7 @@ import { TreeControls, TreeRows, useOpenRows } from './AccessTree.jsx';
 import { buildPermissionTree, openableKeys, wordsOf } from './treeShapes.js';
 import { useAccessRead } from './useAccessModel.js';
 import { pathOf, patternLabel } from './rolePatterns.js';
-import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
+import { ACTIONS, COMMON, KIND, LOG_NAME, ROLE_EDIT, ROLE_PAGE, TREE, WHO, capital, counted } from './words.js';
 
 const leafRows = node => (node.leaf ? [node.leaf] : (node.full ?? node).children.flatMap(leafRows));
 const leavesUnder = node => leafRows(node).map(row => row.id);
@@ -116,7 +116,11 @@ export function Sources({ own, paths }) {
   </span>;
 }
 
-export const patternFuture = (entry, outline) => outline && (entry.effects || entry.ordinary) ? ACTIONS.matchingLater : ROLE_EDIT.later;
+export function patternFuture(entry, outline) {
+  const narrowed = Boolean(entry.effects || entry.ordinary || entry.without);
+  if (entry.pattern === '*') return narrowed ? ACTIONS.matchingLater : ROLE_PAGE.everything;
+  return outline && narrowed ? ACTIONS.matchingLater : ROLE_EDIT.later;
+}
 
 export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
   // Only what a permission is called and where it stands is shown of it, which no save changes.
