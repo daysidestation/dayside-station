@@ -42,9 +42,11 @@ it.each([
 
 it('reuses scoped grants and excludes apps that still require verification', () => {
   const { result } = launcher('Finance', { data: scoped }, {
-    householdId: 'house', apps: ['finance', 'auto'], stepUpApps: ['admin'],
+    state: 'signed-in', accountId: 'a', personId: 'p', sessionId: 's',
+    householdId: 'house', apps: ['finance', 'auto', 'admin'], stepUpApps: ['admin'],
   });
   expect(result.current.home).toBe('/finances');
+  expect(result.current.adminScope).toBeNull();
   expect(ids(result)).toContain('auto');
   expect(ids(result)).not.toContain('admin');
   expect(ids(result)).not.toContain('finance');
@@ -60,4 +62,23 @@ it('checks scoped grants on phone pages without using another household’s sess
   expect(ids(result)).not.toContain('finance');
   await waitFor(() => expect(ids(result)).toContain('finance'));
   expect(readAccessSession).toHaveBeenCalledTimes(1);
+});
+
+it('includes all enabled web destinations on Station', () => {
+  const { result } = launcher('Station', { data: { browserAccess: { signedIn: true, apps: ['finance'] } } })
+  expect(result.current.home).toBe('/')
+  expect(result.current.apps.map(a => a.id)).toEqual(['home','feed','finance','health','life','media','notes','showrunner','study'])
+  expect(result.current.apps.every(a => a.description && a.icon)).toBe(true)
+  expect(result.current.adminScope).toBeNull()
+})
+
+it('limits private reads to current identified grants', () => {
+  const session = { state: 'signed-in', householdId: 'house', accountId: 'a', personId: 'p', sessionId: 's', apps: ['admin'] };
+  expect(launcher('Station', { data: scoped }, session).result.current.adminScope).toBe('["house","a","p","s"]');
+  const { result } = launcher('Station', { data: scoped, pending: true }, session);
+  expect(result.current.adminScope).toBeNull();
+  const data = { browserAccess: { signedIn: true, apps: ['admin'] } };
+  const owner = '["house","user","house"]';
+  expect(launcher('Station', { data, owner }).result.current.adminScope).toBe(owner);
+  expect(launcher('Station', { data, owner: '["house",null,null]' }).result.current.adminScope).toBeNull();
 });
