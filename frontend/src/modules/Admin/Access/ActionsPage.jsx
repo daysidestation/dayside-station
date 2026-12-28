@@ -172,8 +172,14 @@ function useRestoration(ref, location, ready, selected, wide) {
       // Back can return to GET with the departing POST link saved as focus.
       // On a phone neither method is mounted beside the selected detail.
       const fallback = !control && !wide && selected && previous.focus && root.querySelector('.access-map__entry > a');
-      if (fallback || (control && previous.wide !== undefined && previous.wide !== wide)) {
+      const moved = fallback || (control && previous.wide !== undefined && previous.wide !== wide);
+      if (moved) {
         focusVisibleControl(root, fallback || control);
+        // Admin resets the main scroll on a pathname change after this
+        // layout effect. Preserve the position native focus just revealed.
+        if (scroller && location.pathname !== ACTIONS_PATH) {
+          afterLayout.current = { scroller, top: scroller.scrollTop, inputs: inputCount() };
+        }
       } else if (control) {
         control.focus({ preventScroll: true });
       }
@@ -187,11 +193,15 @@ function useRestoration(ref, location, ready, selected, wide) {
     }
     // Reveal a deep link once, after the actual list and its sticky header
     // have mounted. A return trip or an interrupted visit owns its position.
-    if (ready && selected && pop && !previous?.focus && !history.pending && !interrupted && !row
+    // A result chosen in Search access arrives as a PUSH. A new input
+    // during the catalog read takes precedence over that initial selection.
+    const unchanged = history.inputs === undefined || history.inputs === inputCount();
+    if (ready && selected && (pop || unchanged) && !previous?.focus && !history.pending && !interrupted && !row
       && (!active || active === document.body || active === root.closest('.admin-content'))) {
       const current = root.querySelector('.access-map__body [aria-current="page"]');
       if (current && scroller) {
-        current.scrollIntoView?.({ block: 'start' });
+        const bottom = Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom);
+        if (pop || current.getBoundingClientRect().bottom > bottom) current.scrollIntoView?.({ block: 'start' });
         revealFocus(root, scroller, current);
         afterLayout.current = { scroller, top: scroller.scrollTop, inputs: inputCount() };
       }
@@ -492,8 +502,10 @@ function preferred(groups, state, catalog, wide, previous, entry) {
   const match = id => groups.find(group => group.id === id && id !== pages.id);
   const target = catalog.byPermission.get(state.permission)?.group || entry?.group || state.at.split('/')[0] || state.group;
   if (match(target)) return match(target);
-  if (!wide && !state.q && !state.scope) return null;
-  if (!target && match(previous)) return match(previous);
+  // On a compact return, mount the group that held the saved method before
+  // restoring its focus. A new compact visit has no such saved control.
+  if (!wide && !state.q && !state.scope) return catalog.byOperation.has(previous?.focus) ? match(previous.group) : null;
+  if (!target && match(previous?.group)) return match(previous.group);
   let saved;
   try { saved = sessionStorage.getItem(memory); } catch { saved = null; }
   return (!target && match(saved)) || match('services') || groups.find(group => group.id !== pages.id);
@@ -523,7 +535,9 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   // All folds a protected API into its primary action. Use the same match
   // as the visible list, including branches named by permission path.
   if (wide && type && state.mode === 'all' && !state.permission && filtered?.matchingUses.has(entry)) {
-    state.permission = entry.action;
+    const parent = filtered.actions.find(row => row.id === entry.action)
+      ?? filtered.actions.find(row => entry.alsoNeeds?.includes(row.id));
+    if (parent) state.permission = parent.id;
   }
   const map = { ...reads, state, selection, custom, setCustom, filtered };
   const roles = useActionRoles(map);
@@ -536,7 +550,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const listing = selection.kind === 'roles';
   const history = useRestoration(root, location, Boolean(catalog && (!listing || roles.editing.policy)), entry?.id, wide);
   const groups = catalog && !listing ? outlineOf(map) : [];
-  const active = catalog && !listing ? preferred(groups, state, catalog, wide, history.current.get(location.key)?.group, entry) : null;
+  const active = catalog && !listing ? preferred(groups, state, catalog, wide, history.current.get(location.key), entry) : null;
   const missing = (state.operation && !entry) || (state.permission && !catalog?.byPermission.has(state.permission));
   // One verified catalog serves the current HTTP detail across method and
   // path changes. Leaving that detail ends the read and drops its result.

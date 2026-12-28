@@ -228,6 +228,32 @@ it('keeps all uses and the separate requirement on an exact permission search', 
   expect(article.getByRole('link', { name: /See what a tag does/ })).toBeTruthy();
 });
 
+it('opens a secondary-only match inline and returns to the visible permission', async () => {
+  await open({ q: 'nfc.tags.read', operation: 'tags~small' });
+  const action = row('See what a tag does');
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByRole('button', { name: /^Map a tag/ })).toBeNull();
+  const parent = within(action.closest('.access-map__item'));
+  const reverse = within(parent.getByRole('heading', { name: 'Also needed for 2' }).closest('section'));
+  const small = reverse.getByRole('link', { name: /small/ });
+  expect(small).toHaveAttribute('aria-current', 'page');
+  expect(reverse.getByRole('link', { name: /wide/ })).not.toHaveAttribute('aria-current');
+  expect(document.querySelectorAll('.access-map__body [aria-current="page"]')).toHaveLength(1);
+  const detail = within(reverse.getByRole('article'));
+  expect(detail.getByText('tags~small')).toBeTruthy();
+  expect(detail.getByRole('heading', { name: 'Main permission' })).toBeTruthy();
+  expect(detail.getByRole('link', { name: /Map a tag/ })).toBeTruthy();
+  expect(detail.getByRole('heading', { name: 'Also needs' })).toBeTruthy();
+  expect(detail.getByRole('link', { name: /See what a tag does/ })).toBeTruthy();
+  const calls = read.mock.calls.length;
+  fireEvent.click(detail.getByRole('link', { name: 'Back to the list' }));
+  expect(address()).toMatchObject({ mode: 'all', q: 'nfc.tags.read', operation: '', permission: 'nfc.tags.read' });
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  expect(small).not.toHaveAttribute('aria-current');
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(read.mock.calls).toHaveLength(calls);
+});
+
 it('opens the selected method under its dotted permission branch in All', async () => {
   await open({ at: 'services/nfc.tags', operation: 'tags~small' });
   const action = row('Map a tag');
