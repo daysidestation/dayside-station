@@ -1,7 +1,7 @@
 @use "../feedMixins.scss" as *;
 
 // =========================================================================
-// Scroll — card feed. One gap per breakpoint (8px mobile, 12px desktop),
+// Scroll — card feed. 8px between cards,
 // one card radius (flush mobile, --feed-radius-md desktop).
 // =========================================================================
 
@@ -12,10 +12,10 @@
 }
 
 .scroll-view {
-  max-width: 540px;
+  box-sizing: border-box;
   width: 100%;
   margin: 0 auto;
-  padding: 0.75rem 0;
+  padding: 0 0 max(10rem, 18dvh);
   min-height: 100vh;
   background: var(--feed-canvas);
 }
@@ -24,10 +24,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-
-  @media (min-width: 600px) {
-    gap: 12px;
-  }
 }
 
 .scroll-item-wrapper {
@@ -62,7 +58,7 @@
   .scroll-view {
     max-width: none;
     flex: 1;
-    padding: 1rem 2rem;
+    padding-inline: var(--ds-chrome-inset, 0.75rem);
     border: none;
   }
 
@@ -139,7 +135,7 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 0.4rem;
-  padding: 0.55rem;
+  padding: 0.3rem;
 
   button {
     @include feed-chip;
@@ -191,41 +187,34 @@
 
 .scroll-card-surface { cursor: pointer; }
 
-// Card footer: plain text actions on the card's own surface. No boxes, no rule.
-.scroll-card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.15rem;
-  padding: 0 0.6rem 0.3rem;
-  color: var(--feed-text-3);
-  font-size: 0.7rem;
+.scroll-card-actions { flex: none; }
 
-  // Shared inline buttons take this line's type; the line keeps its 28px height.
-  > .ds-touch {
-    min-height: 28px;
-    padding-inline: 0.4rem;
-
-    @media (pointer: coarse) { min-height: 44px; }
-  }
-
-  // Full-size touch targets, without a tall empty band under the text.
-  @media (pointer: coarse) { margin-top: -0.5rem; }
+.scroll-card-open,
+.scroll-card-more {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  color: var(--feed-text-2);
+  cursor: pointer;
 }
 
-.scroll-card-foot > .scroll-card-why[aria-expanded='true'] { color: var(--feed-text-1); }
+.scroll-card-more {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  font-size: 1.2rem;
+  line-height: 1;
 
-// The card already opens on click or tap. Open is for the keyboard, and a
-// hover cue for the mouse; it keeps its place in the line either way.
+  &:hover, &[aria-expanded="true"] { color: var(--feed-text-1); }
+  @media (pointer: coarse) { min-width: 44px; height: 44px; }
+}
+
 .scroll-card-open {
-  margin-left: auto;
-  opacity: 0;
-
-  &:focus-visible { opacity: 1; color: var(--feed-accent-strong); }
-
-  @media (hover: hover) {
-    .scroll-item-wrapper:hover & { opacity: 1; color: var(--feed-accent-strong); }
-  }
+  text-align: start;
+  &:focus-visible { color: var(--feed-accent-strong); }
 }
 
 .scroll-card-new {
@@ -237,8 +226,7 @@
 }
 
 .scroll-card-reason {
-  flex-basis: 100%;
-  padding: 0.1rem 0.4rem 0.45rem;
+  padding: 0.1rem 0.625rem 0.5rem;
   color: var(--feed-text-2);
   font-size: 0.8rem;
   line-height: 1.4;

@@ -14,7 +14,7 @@ const storedPreferences = browserPreference('feed:reading-preferences', {}, JSON
 const storedDensity = browserPreference('feed:density', null);
 const lastVisit = mode => browserPreference(`feed:last-visit:${mode}`, null);
 const PENDING_PREFIX = 'feed:pending-mutations:';
-const DEFAULT_READING_PREFERENCES = Object.freeze({ theme: 'dark', density: 'comfortable', fontScale: 1, lineHeight: 1.65, measure: 72, sessionBudget: 0 });
+const DEFAULT_READING_PREFERENCES = Object.freeze({ theme: 'dark', density: 'comfortable', typeface: 'sans', fontScale: 1, lineHeight: 1.65, measure: 72, sessionBudget: 0 });
 const READING_PREFERENCES_PATH = '/api/v1/feed/workspace/preferences';
 const workspaceTails = new Map();
 const pendingVisits = new Map();

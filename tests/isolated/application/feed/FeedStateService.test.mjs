@@ -168,11 +168,11 @@ describe('FeedStateService', () => {
 
   test('persists normalized reading preferences and per-mode checkpoints', async () => {
     const service = createService({ store: createStore(), historyStore: createHistory() });
-    await service.updatePreferences('alice', { theme: 'sepia', fontScale: 99, measure: 57, unknown: 'ignored' });
+    await service.updatePreferences('alice', { theme: 'sepia', typeface: 'serif', fontScale: 99, measure: 57, unknown: 'ignored' });
     const checkpoint = await service.recordCheckpoint('alice', 'reader', { itemId: 'article-9', scrollOffset: 123.6 });
 
     expect(service.getWorkspace('alice')).toEqual({
-      preferences: { theme: 'sepia', density: 'comfortable', fontScale: 1.5, lineHeight: 1.65, measure: 57, sessionBudget: 0 },
+      preferences: { theme: 'sepia', density: 'comfortable', typeface: 'serif', fontScale: 1.5, lineHeight: 1.65, measure: 57, sessionBudget: 0 },
       preferencesStored: true,
       sourcePreferences: {},
       checkpoints: { reader: checkpoint },

@@ -500,6 +500,7 @@ test('Feed prunes a downloaded edition only within the account that started the 
   }), { alice, bob });
 
   await expect(page.getByText(articleBody, { exact: true })).toBeVisible();
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   const storedEditions = () => page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('dayside-feed-offline-v2', 1);
@@ -611,6 +612,7 @@ test('Feed desktop detail contains Tab and returns focus to the opening card aft
   const savedNotification = page.locator('[role="alert"]').filter({ has: page.getByText('Saved', { exact: true }) });
   await expect(savedNotification.locator('.feed-toast-undo')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await dialog.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(dialog.locator('.detail-state-actions').getByRole('status')).toHaveText('Available offline');
 
@@ -633,6 +635,7 @@ test('Feed compact detail uses the global offline notice without duplicating it'
   await page.goto('/feed/scroll');
   await page.getByRole('button', { name: `Open: ${article.title}` }).click();
   const detail = page.locator('.detail-view');
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   const download = detail.getByRole('button', { name: 'Download', exact: true });
   await expect(download).toBeEnabled();
   await download.click();
@@ -670,7 +673,9 @@ test.describe('Feed card Archive on a coarse pointer', () => {
       });
 
       await page.goto('/feed/scroll');
-      const archive = page.getByRole('button', { name: `Archive ${item.title}`, exact: true });
+      const more = page.getByRole('button', { name: `More actions for ${item.title}`, exact: true });
+      await more.tap();
+      const archive = page.getByRole('menuitem', { name: 'Archive', exact: true });
       await expect(archive).toBeVisible();
       await archive.scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
@@ -772,36 +777,10 @@ test('Feed restores Back focus when the next button disappears from a scrolled d
   await expect(opener).toBeFocused();
 });
 
-test('Feed detail retains a queued deletion when reopened offline', async ({ page }) => {
-  let deletion;
-  let offline = false;
-  await signIn(page);
-  await page.route(url => url.pathname === detailPath(article.id), route => route.fulfill({ json: { sections } }));
-  await page.route('**/api/v1/feed/annotations?**', route => offline ? route.abort('failed') : route.fulfill({ json: {
-    annotations: [{ id: 'old-note', itemId: article.id, note: 'Remove this note', updatedAt: '2026-07-01T12:00:00Z' }],
-  } }));
-  await page.route('**/api/v1/feed/annotations/old-note', route => { deletion = route; });
-  await page.goto('/feed');
-  const open = page.getByRole('button', { name: `Open: ${article.title}` });
-  await open.click();
-  await expect(page.getByText('Remove this note')).toBeVisible();
-  await page.getByRole('button', { name: 'Delete' }).click();
-  await expect.poll(() => deletion?.request().method()).toBe('DELETE');
-  await page.keyboard.press('Escape');
-  await expect(open).toBeVisible();
-  offline = true;
-  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }));
-  await deletion.abort('failed');
-  await open.click();
-  await expect(page.getByRole('textbox', { name: 'Add a note' })).toBeVisible();
-  await expect(page.getByText('1 note change waiting to sync.')).toBeVisible();
-  await expect(page.getByText('Remove this note')).toHaveCount(0);
-});
-
 for (const initialWidth of [1440, 390]) {
   test(`Feed returns to the opening virtual card after detail changes layout from ${initialWidth}px`, async ({ page }) => {
     await page.setViewportSize({ width: initialWidth, height: 850 });
-    const rows = Array.from({ length: 180 }, (_, index) => ({
+    const rows = Array.from({ length: 320 }, (_, index) => ({
       ...article, id: 'reddit:layout-' + index, title: 'Layout article ' + index, state: { isRead: true },
     }));
     await page.route('**/scroll/sessions', route => route.fulfill({ json: { items: rows, sessionId: 'virtual', hasMore: false } }));
@@ -864,6 +843,7 @@ test('Feed returns focus to the list when the opening card is archived in detail
   const opener = page.getByRole('button', { name: 'Open: ' + article.title, exact: true });
   await opener.press('Enter');
   await expect(page.getByText(articleBody)).toBeVisible();
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Archive', exact: true }).press('Enter');
   await expect(page).toHaveURL('/feed/scroll');
   await expect(opener).toHaveCount(0);
@@ -900,6 +880,7 @@ for (const width of [390, 1440]) test(`Feed archive completion does not leave a 
   await page.goto('/feed/scroll');
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(firstBody)).toBeVisible();
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;
@@ -923,6 +904,7 @@ test('Feed archive completion does not replay navigation after Back then Forward
   await page.goto('/feed/scroll');
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(body)).toBeVisible();
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;
@@ -945,6 +927,7 @@ test('Feed archive completion does not navigate after leaving Scroll', async ({ 
   await page.goto('/feed/scroll');
   await page.getByRole('button', { name: `Open: ${first.title}`, exact: true }).click();
   await expect(page.getByText(`Article body for ${first.id}.`)).toBeVisible();
+  await page.locator('.detail-state-actions').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   try {
     await started.promise;

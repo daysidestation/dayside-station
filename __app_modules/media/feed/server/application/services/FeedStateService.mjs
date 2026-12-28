@@ -6,7 +6,7 @@ const MODES = new Set(['reader', 'headlines', 'scroll', 'search']);
 const THEMES = new Set(['dark', 'sepia', 'light']);
 const ANNOTATION_COLORS = new Set(['yellow', 'blue', 'green', 'pink', 'none']);
 const SOURCE_PREFERENCE_LEVELS = new Set(['more', 'less', 'mute']);
-const DEFAULT_PREFERENCES = Object.freeze({ theme: 'dark', density: 'comfortable', fontScale: 1, lineHeight: 1.65, measure: 72, sessionBudget: 0 });
+const DEFAULT_PREFERENCES = Object.freeze({ theme: 'dark', density: 'comfortable', typeface: 'sans', fontScale: 1, lineHeight: 1.65, measure: 72, sessionBudget: 0 });
 const IMPORT_LIMITS = Object.freeze({ states: 20_000, annotations: 20_000, items: 50_000 });
 
 function validateImportLimits(payload) {
@@ -32,6 +32,7 @@ function normalizePreferences(value = {}) {
   return {
     theme: THEMES.has(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
     density: value.density === 'compact' ? 'compact' : DEFAULT_PREFERENCES.density,
+    typeface: value.typeface === 'serif' ? 'serif' : DEFAULT_PREFERENCES.typeface,
     fontScale: finiteIn(value.fontScale, 0.8, 1.5, DEFAULT_PREFERENCES.fontScale),
     lineHeight: finiteIn(value.lineHeight, 1.3, 2.2, DEFAULT_PREFERENCES.lineHeight),
     measure: Math.round(finiteIn(value.measure, 40, 100, DEFAULT_PREFERENCES.measure)),

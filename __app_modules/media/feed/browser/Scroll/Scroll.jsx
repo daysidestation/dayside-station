@@ -1,3 +1,5 @@
+import { Menu } from '@mantine/core';
+import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useFeedListShortcuts } from '../useFeedListShortcuts.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation, useOutletContext } from 'react-router-dom';
@@ -158,19 +160,22 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
       onTouchCancel={handleTouchCancel}
     >
       <div className="scroll-card-surface" onClick={onClick}>
-        {renderFeedCard(item, colors, { onPlay })}
+        {renderFeedCard(item, colors, {
+          onPlay, isNew, openLabel: title ? `Open: ${title}` : 'Open item',
+          actions: (
+            <div className="scroll-card-actions" onClick={event => event.stopPropagation()}>
+              <ActionMenu position="bottom-end" trigger={
+                <Button bare className="scroll-card-more" aria-label={`More actions for ${title || sourceLabel}`}>⋯</Button>
+              }>
+                <Menu.Item aria-expanded={whyOpen} aria-controls={whyId} onClick={() => setWhyOpen(open => !open)}>
+                  {whyOpen ? 'Hide explanation' : 'Why shown'}
+                </Menu.Item>
+                {onDismiss && <Menu.Item onClick={() => onDismiss(item, wrapperRef.current)}>Archive</Menu.Item>}
+              </ActionMenu>
+            </div>
+          ),
+        })}
       </div>
-      {/* One low-emphasis line of card actions. The card itself opens on click or tap;
-          Open stays a real button for the keyboard and shows on hover or focus. */}
-      <div className="scroll-card-foot">
-        {isNew && <span className="scroll-card-new">New</span>}
-        <Button variant="plain" density="inline" tone="muted" className="scroll-card-why" aria-expanded={whyOpen} aria-controls={whyId}
-          onClick={() => setWhyOpen(open => !open)}>Why shown</Button>
-        {/* Swipe-left also archives; onDismiss is absent when a card cannot be archived. (F-08) */}
-        {onDismiss && <Button variant="plain" density="inline" tone="muted" className="scroll-card-archive ds-touch-target"
-          aria-label={title ? `Archive ${title}` : 'Archive item'}
-          onClick={() => onDismiss(item, wrapperRef.current)}>Archive</Button>}
-        <Button variant="plain" density="inline" tone="muted" className="scroll-card-open" onClick={onClick} aria-label={title ? `Open: ${item.title}` : 'Open item'}>Open</Button>
         {whyOpen && <div className="scroll-card-reason" id={whyId}>
           <p>
             <strong>{sourceLabel}</strong> is in your {item.tier ? <strong>{TIER_LABELS[item.tier] || item.tier}</strong> : 'personalized'} mix.
@@ -184,7 +189,6 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
             <Button variant="secondary" density="compact" tone="muted" onClick={() => onFilter?.(item.source)}>Only this source</Button>
           </div>}
         </div>}
-      </div>
     </div>
   );
 }
@@ -785,7 +789,7 @@ export default function Scroll() {
   useFeedListShortcuts(containerRef, '.scroll-card-open', !urlSlug);
 
   const { containerStyle, getItemStyle, getItemMetrics, measureRef } = useMasonryLayout(containerRef, visibleItems, isDesktop);
-  const mobileWindow = useVirtualFeedWindow(containerRef, visibleItems, !isDesktop, { scrollRef });
+  const mobileWindow = useVirtualFeedWindow(containerRef, visibleItems, !isDesktop, { scrollRef, gap: 8 });
   const desktopWindow = useMasonryVirtualWindow(containerRef, visibleItems, isDesktop, getItemMetrics, scrollRef);
   const renderedItems = isDesktop ? desktopWindow : mobileWindow.items;
   const renderedContainerStyle = isDesktop ? containerStyle : {

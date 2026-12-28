@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useReaderMenu } from './useReaderMenu.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -15,7 +16,12 @@ import { safeImage } from "../Scroll/cards/utils.js";
  * @param {Function} props.onToggleCategory - (feedIds, multiSelect) => void
  * @param {Function} props.onClearFilters - () => void
  */
-export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed, onToggleCategory, onClearFilters }) {
+export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed, onToggleCategory, onClearFilters, onShowOnly, onBulk }) {
+  const menu = useReaderMenu();
+  const bulkActions = (label, feedIds) => ['read', 'unread'].map(action => ({
+    label: `Mark all as ${action}…`,
+    onSelect: () => onBulk({ label, feedIds, action }),
+  }));
   const { sourcePreferences, setSourcePreference } = useFeedWorkspace();
   const [collapsed, setCollapsed] = useState({});
   const [initialized, setInitialized] = useState(false);
@@ -70,6 +76,7 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
 
   return (
     <div className="reader-sidebar">
+      {menu.popup}
       <h4 className="reader-sidebar-title">Feeds</h4>
       {/* Present while a filter is set even before the feeds arrive, so the
           way back to everything never drops out of the Tab order. */}
@@ -78,6 +85,13 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
           type="button"
           className={`reader-view-all ${activeFeeds.size === 0 ? 'active' : ''}`}
           onClick={onClearFilters}
+          {...menu.bind([
+            { title: 'All feeds' },
+            { label: 'Show all feeds', onSelect: onClearFilters },
+            { label: 'Expand all categories', onSelect: () => setCollapsed({}) },
+            { label: 'Collapse all categories', onSelect: () => setCollapsed(Object.fromEntries(grouped.map(([name]) => [name, true]))) },
+            'divider', ...bulkActions('All feeds', []),
+          ])}
           aria-pressed={activeFeeds.size === 0}
         >
           All feeds{feeds.length > 0 && <span className="reader-count" aria-hidden="true">{feeds.length}</span>}
@@ -85,9 +99,15 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
       )}
       {grouped.map(([category, catFeeds]) => {
         const pressed = categoryPressState(catFeeds);
+        const ids = catFeeds.map(feed => feed.id);
         return (
           <div key={category} className="reader-category">
-            <div className={`reader-category-header ${pressed === true ? 'active' : ''}`}>
+            <div className={`reader-category-header ${pressed === true ? 'active' : ''}`} {...menu.bind([
+              { title: category },
+              { label: 'Show only this category', onSelect: () => onShowOnly(ids) },
+              { label: collapsed[category] ? 'Expand category' : 'Collapse category', onSelect: () => toggleCollapse(category) },
+              'divider', ...bulkActions(category, ids),
+            ])}>
               <Button bare
                 type="button"
                 className={`reader-category-arrow ${collapsed[category] ? 'collapsed' : ''}`}
@@ -105,7 +125,12 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
             {!collapsed[category] && catFeeds.map(feed => {
               const preference = 'reader:' + feed.id;
               const starred = sourcePreferences?.[preference] === 'more';
-              return <div className="reader-subscription" key={feed.id}>
+              const toggleStar = () => setSourcePreference(preference, starred ? 'normal' : 'more').catch(() => {});
+              return <div className="reader-subscription" key={feed.id} {...menu.bind([
+                { label: 'Show only this feed', onSelect: () => onShowOnly([feed.id]) },
+                { label: starred ? 'Remove priority' : 'Prioritize for 7 days', onSelect: toggleStar },
+                'divider', ...bulkActions(feed.title, [feed.id]),
+              ])}>
                 <Button bare
                   className={`reader-feed-item ${activeFeeds.has(feed.id) ? 'active' : ''}`}
                   onClick={() => handleFeedClick(feed.id)}
@@ -119,7 +144,7 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
                 <Button bare className="reader-star" aria-pressed={starred}
                   aria-label={`Prioritize ${feed.title}`}
                   title="Starred publications stay eligible for daily picks for 7 days instead of 3."
-                  onClick={() => setSourcePreference(preference, starred ? 'normal' : 'more').catch(() => {})}
+                  onClick={toggleStar}
                 ><UiIcon name={starred ? 'starFilled' : 'star'} size={16} /></Button>
               </div>;
             })}

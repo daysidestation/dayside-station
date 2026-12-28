@@ -63,8 +63,9 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
     await expect(page.getByText('Recovered body')).toBeVisible();
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await expect(page.locator('.article-expanded script')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Download', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Downloaded', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Download for offline reading' }).click();
+    await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
     await row.press('Enter');
     await expect(row).toContainText(later.title);
     await expect(page.getByText('Today’s lead')).toHaveCount(0);
@@ -92,3 +93,68 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
     expect(unexpected).toEqual([]);
   });
 }
+
+test('Reader menus target the selected category across pages, retain the row and create a Notes draft', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.routeWebSocket('**/*', () => {});
+  const mutations = [];
+  const preferences = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.open = url => { window.noteDraft = url; }; });
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    const send = json => route.fulfill({ json });
+    if (isShellRead(pathname)) return send(shellAnswer(pathname));
+    if (pathname.endsWith('/workspace')) return send({ preferencesStored: true, preferences: {} });
+    if (pathname.endsWith('/preferences')) {
+      preferences.push(request.postDataJSON());
+      return send({ preferences: request.postDataJSON() });
+    }
+    if (pathname.endsWith('/reader/feeds')) return send([
+      { id: 'feed/1', title: 'Science', categories: [{ label: 'Ideas' }] },
+      { id: 'feed/2', title: 'Other', categories: [{ label: 'Places' }] },
+    ]);
+    if (pathname.endsWith('/reader/stream')) {
+      if (!searchParams.has('excludeRead')) return send({ items: [{ ...lead, content: '<p>Full text</p>' }], exhausted: true });
+      if (searchParams.get('continuation')) return send({ items: [lead, later] });
+      return send({ items: [{ ...later, id: 'excluded', feedId: 'feed/2' }], continuation: 'next' });
+    }
+    if (pathname.endsWith('/items/state')) {
+      const data = request.postDataJSON();
+      mutations.push(data);
+      return send({ items: data.itemIds.map(id => ({ id, state: { isRead: true } })) });
+    }
+    return send({});
+  });
+  await page.goto('/feed/reader?view=all');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const option = name => page.getByRole('menuitem', { name, exact: true });
+  await button('All feeds').click({ button: 'right' });
+  await option('Expand all categories').click();
+  await button('Science').press('Shift+F10');
+  await expect(option('Show only this feed')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button('Ideas').click({ button: 'right' });
+  await option('Mark all as read…').click();
+  await expect(page.getByText(/2 articles will change/)).toBeVisible();
+  expect(mutations).toEqual([]);
+  await button('Mark all as read').click();
+  await expect.poll(() => mutations).toEqual([{ itemIds: [lead.id, later.id], action: 'read' }]);
+  const row = page.locator('.article-row-header').first();
+  await expect(row).toContainText(lead.title);
+  await row.click({ button: 'right' });
+  await option('Create note').click();
+  const url = new URL(await page.evaluate(() => window.noteDraft), page.url());
+  expect(url.pathname).toBe('/notes');
+  expect(url.searchParams.get('new')).toBe([lead.title, lead.feedTitle, lead.link, lead.preview].join('\n'));
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await row.click();
+  await page.locator('.feed-reading-settings summary').click();
+  await page.getByLabel('Typeface').selectOption('serif');
+  await expect(page.locator('.article-content')).toHaveCSS('font-family', /Bitter/);
+  await expect.poll(() => preferences).toContainEqual({ typeface: 'serif' });
+  expect(errors).toEqual([]);
+});

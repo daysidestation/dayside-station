@@ -628,6 +628,17 @@
     }
   }
 }
+.detail-note-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-inline: 0.25rem;
+  color: var(--feed-accent-strong);
+  text-decoration: none;
+  &:hover { text-decoration: underline; }
+  @media (pointer: coarse) { min-height: 44px; }
+}
+
 .detail-state-actions {
   display: flex;
   flex-wrap: wrap;

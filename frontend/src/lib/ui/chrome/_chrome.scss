@@ -19,6 +19,12 @@
   }
 }
 
+.ds-playback-frame[data-width='fluid'] {
+  --ds-chrome-inset: 0.75rem;
+
+  > .ds-playback-body { margin-inline: 0; }
+}
+
 .ds-chrome[data-width][data-navigation] {
   --chrome-cap: 100%;
   --chrome-default-inset: max(var(--chrome-gutter, 16px), (100% - var(--chrome-cap)) / 2);

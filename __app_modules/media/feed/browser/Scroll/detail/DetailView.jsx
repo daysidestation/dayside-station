@@ -10,7 +10,8 @@ import { renderSection } from "./sections/index.jsx";
 import { feedLog } from "../feedLog.js";
 import { FeedReadOn, FeedVideo } from "../../players/FeedPlayback.jsx";
 import { feedMedia, youtubeVideoId } from "../../players/feedMedia.js";
-import AnnotationPanel from "../../Annotations/AnnotationPanel.jsx";
+import { noteDraftUrl } from '../../noteDraft.js';
+import SourceIcon from '../SourceIcon.jsx';
 import OfflineEditionButton from "../../offline/OfflineEditionButton.jsx";
 import { webLink, frameableLink } from "../../../shared/webLink.mjs";
 import "./DetailView.scss";
@@ -34,8 +35,10 @@ function isEditableTarget(target) {
 export default function DetailView({ renderDialog, focusOnEntry = false, item, sections, detailActions, ogImage, ogDescription, loading, error, onRetry, onBack, onNext, onPrev, onPlay, activeMedia, playback, onNavigateToItem, onStateAction }) {
   const inModal = Boolean(renderDialog);
   const usesDismissStack = useDismissLayer(!inModal, onBack);
-  const sourceName = item.meta?.sourceName || item.source || '';
-  const iconUrl = proxyIcon(item.meta?.sourceIcon);
+  const [moreFor, setMoreFor] = useState(null);
+  const more = moreFor === item.id;
+  const sourceName = item.meta?.sourceName || item.meta?.feedTitle || item.sourceInfo?.label || item.source || '';
+  const iconUrl = proxyIcon(item.meta?.sourceIcon || item.sourceInfo?.iconUrl);
   const borderColor = colorFromLabel(sourceName);
   const timestampDate = item.timestamp == null || item.timestamp === '' ? null : new Date(item.timestamp);
   const validTimestamp = timestampDate && Number.isFinite(timestampDate.getTime()) ? timestampDate : null;
@@ -269,13 +272,13 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           aria-label="Back to feed" tabIndex={stickyVisible ? undefined : -1} data-autofocus={inModal && stickyVisible || undefined}>
           <UiIcon name="back" size={18} />
         </Button>
-        {iconUrl && <img key={iconUrl} src={iconUrl} alt="" className="detail-sticky-icon" onError={(e) => { e.target.style.display = 'none'; }} />}
+        <SourceIcon url={iconUrl} label={sourceName} className="detail-sticky-icon" />
         <span className="detail-sticky-title">{item.title}</span>
       </div>
       <div className="detail-content-clip">
       <div ref={contentRef} className="detail-content">
         <div className="detail-source-bar" style={{ borderTop: `2px solid ${borderColor}` }}>
-          {iconUrl && <img key={iconUrl} src={iconUrl} alt="" className="detail-source-icon" onError={(e) => { e.target.style.display = 'none'; }} />}
+          <SourceIcon url={iconUrl} label={sourceName} className="detail-source-icon" />
           <span className="detail-source-label">{sourceName}</span>
           {age && <span className="detail-source-age">{age}</span>}
         </div>
@@ -365,9 +368,15 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
               </a>
             )}
             <Button variant="plain" density="compact" tone="muted" aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
-            <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-            <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
-            <OfflineEditionButton variant="plain" density="compact" tone="muted" item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
+            <a className="detail-note-link" href={noteDraftUrl(item, item.preview || item.summary || ogDescription)}
+              target="_blank" rel="noopener noreferrer">Create note</a>
+            <Button variant="plain" density="compact" tone="muted" aria-expanded={more}
+              onClick={() => setMoreFor(more ? null : item.id)}>More</Button>
+            {more && <>
+              <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+              <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
+              <OfflineEditionButton variant="plain" density="compact" tone="muted" item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
+            </>}
           </div>
           {item.link && !openUrl && <span className="detail-link-text">{item.link}</span>}
           {reading && readingOpen && <DocumentOverlay reading={reading} title={item.title} onClose={() => setReadingOpen(false)} />}
@@ -407,10 +416,6 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
             />
           </div>
         )}
-
-        <div className="detail-section">
-          <AnnotationPanel item={item} />
-        </div>
 
         {!inModal && (onPrev || onNext) && <nav className="detail-mobile-nav" aria-label="Article navigation">
           <Button variant="secondary" density="compact" onClick={() => navigateWithAnimation(-1, onPrev)} disabled={!onPrev}>Previous</Button>

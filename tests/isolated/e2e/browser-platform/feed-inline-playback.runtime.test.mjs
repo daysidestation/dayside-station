@@ -152,6 +152,7 @@ test('Reader retries a failed lookup, then switches publications without restart
   await signIn(page);
   await installPlaybackFixture(page);
   const articles = ['fixture', 'second'].map(id => ({
+    content: '<img src="https://images.example/poster.jpg"><p>Video description</p>',
     id: 'reader:' + id, title: 'Report ' + id, feedTitle: 'Publication ' + id, feedId: id,
     source: 'freshrss', meta: { youtubeId: id }, state: { isRead: true },
     link: 'https://www.youtube.com/watch?v=' + id,
@@ -182,6 +183,9 @@ test('Reader retries a failed lookup, then switches publications without restart
   await row('second').locator('.article-row-header').click();
   await expect.poll(() => playing('second')).toBe(true);
   await expect(row('fixture').locator('video')).toHaveCount(0);
+  await expect(row('fixture').locator('img[src="https://images.example/poster.jpg"]')).toHaveCount(1);
+  await expect(row('fixture').getByRole('button', { name: 'Play video' }).locator('img')).toHaveCount(1);
+  await expect(row('fixture')).toContainText('Video description');
   await expect(page.locator('.feed-mini-bar')).toHaveCount(1);
   await expect(page.locator('iframe')).toHaveCount(0);
   expect(attempts).toEqual(['youtube:fixture', 'youtube:fixture', 'youtube:second']);

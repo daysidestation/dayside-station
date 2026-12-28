@@ -233,7 +233,7 @@ export default function Headlines({ pageId }) {
           )}
           {cells.map((row, r) => (
             <div key={`${pageId}:${rows[r] ?? r}`} className={`matrix-band${r === 0 ? ' matrix-band--front' : ''}`}>
-              {isNamedRow(rows[r]) && <h2 className="matrix-row-label">{rows[r]}</h2>}
+              {isNamedRow(rows[r]) && <h2 className="feed-visually-hidden">{rows[r]}</h2>}
               <div className="matrix-row">
                 {row.map((cell, c) => <SourcePanel key={cell?.id || `empty-${r}-${c}`} source={cell} col={c} totalCols={cols.length} colLabel={cols[c]} editionHarvest={data?.lastHarvest} paywallProxy={data?.paywallProxy || null} onRefresh={refreshAfterHarvest} onStateAction={updateHeadlineState} colColors={data?.col_colors || null} />)}
               </div>

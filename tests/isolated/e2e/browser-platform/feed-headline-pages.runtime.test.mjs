@@ -414,3 +414,32 @@ test('Feed reads headline editions and Reader subscriptions for the replacement 
   expect(reads).toEqual({ editions: ['amy', 'bob'], subscriptions: ['amy', 'bob', 'bob'] });
   await switcher.close();
 });
+
+for (const width of [390, 1900]) {
+  test('Headlines uses the full window and leaves room below the final story at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.routeWebSocket('**/*', () => {});
+    const data = editionResponse('local', 'A long headline '.repeat(10));
+    data.grid.rows = ['Mainstream', 'Established', 'Known', 'Other'];
+    data.grid.cols = ['Left', 'Center-left', 'Center', 'Center-right', 'Right'];
+    const { daily } = data.sources;
+    data.sources = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['source' + i, {
+      ...daily, row: Math.floor(i / 5), col: i % 5,
+      items: Array.from({ length: 12 }, (_, j) => ({ ...daily.items[0], id: i + '-' + j, title: j ? 'Story ' + j : daily.items[0].title })),
+    }]));
+    await page.route('**/api/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/headlines/pages')) return route.fulfill({ json: [{ id: 'local', label: 'Local news' }] });
+      return route.fulfill({ json: pathname.endsWith('/headlines') ? data : shellAnswer(pathname) });
+    });
+    await page.goto('/feed/headlines/local');
+    const feed = page.locator('.feed-content');
+    const last = feed.locator('.source-headline').last();
+    await expect(last).toBeVisible();
+    expect(await last.evaluate(el => getComputedStyle(el, '::before').width)).toBe('3px');
+    expect(await feed.evaluate(el => el.clientWidth)).toBeGreaterThan(width - 25);
+    expect(await feed.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(() => last.evaluate(el => innerHeight - el.getBoundingClientRect().bottom)).toBeGreaterThan(150);
+  });
+}

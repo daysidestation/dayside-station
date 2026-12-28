@@ -1,3 +1,4 @@
+import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
@@ -63,7 +64,7 @@ const detail = { sections: [{ type: 'article', data: { html: '<p>Full prose</p><
 
 test('decodes a lead, opens sanitized history in one step and downloads the recovered prose', async () => {
   DaysideAPI.mockClear().mockResolvedValueOnce(detail);
-  render(<ArticleRow history article={{ ...story, summary: '<p>Rock &amp; roll</p>' }} />);
+  render(<MantineProvider><ArticleRow history article={{ ...story, summary: '<p>Rock &amp; roll</p>' }} /></MantineProvider>);
   expect(screen.getByText('Rock & roll')).toBeInTheDocument();
   expect(DaysideAPI).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Story'));
@@ -71,7 +72,8 @@ test('decodes a lead, opens sanitized history in one step and downloads the reco
   expect(document.querySelector('.article-content script, .feed-annotations, .article-readmore')).toBeNull();
   expect(DaysideAPI).toHaveBeenCalledTimes(1);
   expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/feed/items/' + Buffer.from(story.id).toString('base64url'), {}, 'GET', expect.anything());
-  fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Download for offline reading' }));
   expect(saveOfflineEdition.mock.calls[0][1].sections[0].data.html).toContain('Last paragraph');
 });
 
@@ -105,9 +107,9 @@ test('offline prose renders without network reads', async () => {
   expect(DaysideAPI).not.toHaveBeenCalled();
 });
 
-test('explains a failed offline check and retries local storage', async () => {
-  getOfflineEdition.mockRejectedValueOnce(new Error('unavailable'));
+test('reading never probes the offline store', () => {
+  getOfflineEdition.mockClear();
   render(<ArticleRow article={{ ...story, content: '<p>Stored copy</p>' }} initiallyExpanded />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Offline check failed. Retry' }));
-  expect(await screen.findByRole('button', { name: 'Download' })).toBeEnabled();
+  expect(getOfflineEdition).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Offline check/)).toBeNull();
 });

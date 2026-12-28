@@ -343,6 +343,10 @@
   --feed-reading-link: #0b5cad; /* data-color: reading theme link */
 }
 
+.feed-app[data-reading-typeface="serif"] :is(.article-row.expanded .article-title, .article-content, .detail-article) {
+  font-family: 'Bitter', serif;
+}
+
 .feed-app :is(.article-expanded, .detail-article) {
   background: var(--feed-reading-surface);
   color: var(--feed-reading-ink);

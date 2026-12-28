@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import DetailView from "./DetailView.jsx";
 
-vi.mock("../../Annotations/AnnotationPanel.jsx", () => ({ default: () => <div>Annotations</div> }));
 vi.mock("../../offline/OfflineEditionButton.jsx", () => ({ default: () => <button>Download</button> }));
 vi.mock("./sections/index.jsx", () => ({ renderSection: () => null }));
 vi.mock("../../players/FeedPlayback.jsx", () => ({
@@ -136,6 +135,9 @@ describe('DetailView recovery and navigation', () => {
     render(<DetailView item={article} sections={[]} loading error="Reader failed." onRetry={vi.fn()} onBack={vi.fn()} />);
     expect(screen.getByRole('status', { name: 'Loading the article' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Create note' }).getAttribute('href')).toMatch(/^\/notes\?new=/);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     for (const name of ['Save', 'Archive', 'Mark read']) {
       expect(screen.getByRole('button', { name })).toHaveClass('ds-touch--plain');
     }

@@ -159,7 +159,8 @@ test.describe('Feed product acceptance', () => {
     await expect(page.getByRole('link', { name: 'Open in browser' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Next' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to feed' }).first().click();
-    await firstCard.getByText('Why shown', { exact: true }).click();
+    await firstCard.getByRole('button', { name: /^More actions for / }).click();
+    await page.getByRole('menuitem', { name: 'Why shown' }).click();
     await firstCard.getByRole('button', { name: 'Mute' }).click();
     await expect(page.getByRole('button', { name: 'Open: Discovery story 0' })).toHaveCount(0);
     await expect(page.getByText('You’re caught up', { exact: false })).toBeVisible();
