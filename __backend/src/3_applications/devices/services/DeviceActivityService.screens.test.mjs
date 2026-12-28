@@ -16,6 +16,7 @@ beforeEach(() => {
   now = 1000;
   screens = new DeviceScreens({ list: () => [{ deviceId: 'den', screens: [
     { id: 'tv', page: 'den', display: 'tv' }, { id: 'desk', page: 'den-desk', display: null }] }] });
+  screens.setMain('den~tv');
   service = new DeviceActivityService({ clock: { now: () => now }, screens, acceptsPublisher: id => id === 'den' });
 });
 

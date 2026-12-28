@@ -15,7 +15,8 @@ const MARK = '~';
 export class DeviceScreens {
   #listed;
   #main = new Map();
-  #held = new Set();
+  #held = new Map();
+  #loading = new Map();
 
   /** @param {{ list: () => Array<{ deviceId: string, screens: Array<{ id, name, page, display }> }> }} deps */
   constructor({ list = () => [] } = {}) { this.#listed = list; }
@@ -51,13 +52,22 @@ export class DeviceScreens {
     return (found.screen ?? this.#mainOf(found)).page;
   }
 
-  /** The address of the device's main screen; the first one until the station has said. Null for a device with one page. */
+  /**
+   * The one place an id means now: an address is itself; a device, and a page's id used by anybody but that page, is
+   * the device's main screen.
+   */
+  placeOf(id) { return this.isInside(id) ? id : this.mainOf(id) ?? id; }
+
+  /**
+   * The address of the device's main screen. Until the station has said which, the one nobody has to switch on. Null
+   * for a device with one page.
+   */
   mainOf(deviceId) {
     const found = this.#find(deviceId);
     return found ? found.deviceId + MARK + this.#mainOf(found).id : null;
   }
 
-  #mainOf({ deviceId, screens }) { return screens.find(({ id }) => id === this.#main.get(deviceId)) ?? screens[0]; }
+  #mainOf({ deviceId, screens }) { return screens.find(({ id }) => id === this.#main.get(deviceId)) ?? screens.find(({ display }) => !display) ?? screens[0]; }
 
   setMain(address) {
     const found = this.#find(address);
@@ -65,8 +75,33 @@ export class DeviceScreens {
   }
 
   /** While something moves from one screen to another neither page speaks for the device: it stays as it last was. */
-  hold(deviceId) { this.#held.add(deviceId); }
-  release(deviceId) { this.#held.delete(deviceId); }
+  hold(deviceId) {
+    if (this.#held.has(deviceId)) return;
+    let over; const done = new Promise(resolve => { over = resolve; });
+    this.#held.set(deviceId, { done, over });
+  }
+  release(deviceId) {
+    const held = this.#held.get(deviceId);
+    this.#held.delete(deviceId);
+    held?.over();
+  }
+
+  /** What is sent to a device whose screens are changing places waits for this. Null when there is nothing to wait for. */
+  settled(id) { return this.isInside(id) ? null : this.#held.get(this.deviceOf(id))?.done ?? null; }
+
+  /** A load has begun: until the returned function is called the device's screens do not change places. */
+  loading(id) {
+    const deviceId = this.deviceOf(id);
+    this.#loading.set(deviceId, (this.#loading.get(deviceId) ?? 0) + 1);
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      const left = this.#loading.get(deviceId) - 1;
+      if (left) this.#loading.set(deviceId, left); else this.#loading.delete(deviceId);
+    };
+  }
+  isLoading(deviceId) { return this.#loading.has(deviceId); }
 
   /** The ids something said by a page counts for: its screen's address, and the device's own when it is the main one. */
   heardAs(page) {

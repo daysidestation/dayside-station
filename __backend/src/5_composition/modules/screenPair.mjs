@@ -27,6 +27,7 @@ export function createScreenPairs({ grants, configService, deviceService, activi
       reports.nudge(id);
       eventBus.broadcast(SCREEN_PAIR_TOPIC(id), { tv, lead, other, epoch, revision, ready });
     },
+    isLoading: ({ deviceId }) => screens.isLoading(deviceId),
     onHold({ deviceId }) { screens.hold(deviceId); activityService.freeze(deviceId); },
     onSettled({ deviceId }, page) {
       screens.setMain(at(page));

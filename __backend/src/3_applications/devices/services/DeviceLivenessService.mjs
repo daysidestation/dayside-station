@@ -137,7 +137,7 @@ export class DeviceLivenessService {
     // Observe all semantic device-state changes through the presence gateway.
     if (typeof this.#presenceGateway.subscribeDeviceStates === 'function') {
       this.#unsubscribe = this.#presenceGateway.subscribeDeviceStates(
-        (state) => this.#handleDeviceState(state),
+        (state) => this.#handleDeviceState(state), { everyScreen: true },
       );
     } else {
       this.#logger.warn?.('device-liveness.no_subscribe_pattern', {

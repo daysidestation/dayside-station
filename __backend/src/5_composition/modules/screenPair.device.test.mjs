@@ -56,3 +56,25 @@ it('says what its screens are doing', async () => {
   expect(said()).toEqual([['den', 'on', 'main'], ['den-desk', 'on', 'sidecar']]);
   expect(service.screens('hall')).toEqual([]);
 });
+
+it('does not change places while something is loading, and does right after', async () => {
+  const loaded = screens.loading('den');
+  power = 'on';
+  await service.tick();
+  expect(sent).toEqual([]);
+  expect(screens.pageOf('den')).toBe('den-desk');
+  loaded(); loaded();
+  await service.tick();
+  expect(screens.pageOf('den')).toBe('den');
+});
+
+it('lets what is sent meanwhile wait for the main screen to be settled', async () => {
+  power = 'on';
+  let waited = null;
+  const release = screens.release.bind(screens);
+  screens.release = id => { waited = screens.settled('den'); release(id); };
+  await service.tick();
+  await waited;
+  expect(screens.settled('den')).toBe(null);
+  expect(screens.placeOf('den')).toBe('den~tv');
+});

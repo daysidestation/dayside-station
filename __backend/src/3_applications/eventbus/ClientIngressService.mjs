@@ -1,4 +1,5 @@
 import { shouldRelayBtTopic, shouldRelayKioskLaunchTopic, shouldRelayFitnessDiagnosticTopic } from './ClientRelayPolicy.mjs';
+import { readdressHandoffAck } from '#shared-contracts/media/handoff.mjs';
 import { HOMELINE_CALL_TOPIC_PREFIX } from '#shared-contracts/media/topics.mjs';
 import {
   controlTargetFromTopic,
@@ -117,7 +118,7 @@ export class ClientIngressService {
       return;
     }
     if (message.topic === 'device-ack' && typeof message.deviceId === 'string' && message.deviceId) {
-      for (const deviceId of this.heardAs(message.deviceId)) this.publications.publishDeviceAck(deviceId, { ...message, deviceId });
+      for (const deviceId of this.heardAs(message.deviceId)) this.publications.publishDeviceAck(deviceId, { ...readdressHandoffAck(message, message.deviceId, deviceId), deviceId });
       return;
     }
     if (message.source === 'playback-logger' || message.topic === 'logging') {

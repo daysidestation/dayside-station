@@ -15,6 +15,7 @@ describe('DeviceScreens', () => {
   it.each(['den', 'den-desk', 'den~tv', 'den~desk'])('knows the device of %s', id => expect(screens.deviceOf(id)).toBe('den'));
 
   it('sends to the main screen, and to a named one', () => {
+    screens.setMain('den~tv');
     expect(screens.pageOf('den')).toBe('den');
     screens.setMain('den~desk');
     expect(screens.pageOf('den')).toBe('den-desk');
@@ -22,12 +23,14 @@ describe('DeviceScreens', () => {
   });
 
   it('hears the device only through its main screen', () => {
+    screens.setMain('den~tv');
     expect([screens.heardAs('den'), screens.heardAs('den-desk')]).toEqual([['den~tv', 'den'], ['den~desk']]);
     screens.setMain('den~desk');
     expect([screens.heardAs('den'), screens.heardAs('den-desk')]).toEqual([['den~tv'], ['den~desk', 'den']]);
   });
 
   it('hears nothing for the device while something moves', () => {
+    screens.setMain('den~tv');
     screens.hold('den');
     expect([screens.heardAs('den'), screens.heardAs('den-desk')]).toEqual([['den~tv'], ['den~desk']]);
     screens.release('den');

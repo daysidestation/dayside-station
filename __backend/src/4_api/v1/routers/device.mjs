@@ -315,7 +315,9 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       return res.status(400).json(buildErrorBody({ error: 'Invalid browser screen id' }));
     }
     // A further screen of a device is no device to anybody but its own page, which signs in and reports under that id.
-    const itself = req.screen?.id === id || req.deviceId === 'fleet:' + id || /\/(pair(\/grant)?|activities)$/.test(req.path);
+    // What it plays and is told to play is the device's, also when the page itself asks.
+    const itself = /\/(pair(\/grant)?|activities)$/.test(req.path)
+      || (!/^\/[^/]+\/(session|load)(\/|$)/.test(req.path) && (req.screen?.id === id || req.deviceId === 'fleet:' + id));
     if (!itself) req.params.deviceId = deviceScreens?.deviceOf(id) ?? id;
     return next();
   });

@@ -147,6 +147,9 @@ const OBSERVED_STATE_LIMIT = 100;
 const CONTENT_PROVEN = new Set(['item-action', 'candidate', 'queue-overlap']);
 const UNWATCHED = Object.freeze({ claim: () => null, release: () => {} });
 
+/** How long after a load its screen is given to report what it plays. */
+const REPORTED_MS = 5000;
+
 export class WakeAndLoadService {
   #deviceService;
   #readinessPolicy;
@@ -247,6 +250,8 @@ export class WakeAndLoadService {
    * @returns {Promise<Object>} - Result with per-step outcomes + dispatchId
    */
   async execute(deviceId, query = {}, options = {}) {
+    // A further screen's page id, saved somewhere before the two were one device, means the device.
+    if (this.#deviceScreens && !this.#deviceScreens.isInside(deviceId)) deviceId = this.#deviceScreens.deviceOf(deviceId);
     const ambient = typeof options.guardAmbience === 'function';
     if (ambient && this.#inflight.has(deviceId)) {
       return { ok: false, error: 'load already in flight', deviceId, dispatchId: options.dispatchId ?? null };
@@ -347,6 +352,9 @@ export class WakeAndLoadService {
     // 8.5 s before the URL-ack wait ended), and the outcome watchdog replays
     // what was seen here when it arms. Only a dispatch the watchdog can arm
     // for is watched: one naming content, or a hand-off that plays on arrival.
+    // The screens of a device do not change places during a load, so all of it goes to one of them.
+    while (this.#deviceScreens?.settled(deviceId)) await this.#deviceScreens.settled(deviceId);
+    const loaded = this.#deviceScreens?.loading(deviceId) ?? null;
     const adopt = options.adoptSnapshot ?? null;
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
@@ -356,6 +364,8 @@ export class WakeAndLoadService {
       return await this.#runDispatch(deviceId, query, options, observer);
     } finally {
       observer.release();
+      // The page says what it plays shortly after it took it; only then can it be moved.
+      if (loaded) this.#scheduler.after(REPORTED_MS, loaded);
     }
   }
 
@@ -422,7 +432,7 @@ export class WakeAndLoadService {
     const isAdopt = !!adoptSnapshot;
     // On a device with several screens it is the main one that loads: with the TV off that is the one beside it,
     // which has nothing to switch on.
-    const device = this.#deviceService.get(this.#deviceScreens?.pageOf(deviceId) ?? deviceId);
+    const device = this.#deviceService.get(this.#deviceScreens?.pageOf(this.#deviceScreens.placeOf(deviceId)) ?? deviceId);
 
     if (!device) {
       if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {
@@ -1058,8 +1068,6 @@ export class WakeAndLoadService {
 
     // --- Kiosk URL load (primary or fallback) ---
     if (!wsDelivered) {
-      // The main screen may have changed since the start; what is loaded goes to the one that is it now.
-      const receiver = this.#deviceService.get(this.#deviceScreens?.pageOf(deviceId) ?? deviceId) ?? device;
       // verifyAsync: don't block on the kiosk's currentUrl read. The playback
       // receiver outcome state is the authoritative "user is seeing media"
       // signal — strictly more useful than currentUrl. The verify
@@ -1094,7 +1102,7 @@ export class WakeAndLoadService {
       if (stopIfCancelled('load')) return result;
       const loadResult = briefOnly
         ? { ok: false, error: 'brief-needs-websocket' }
-        : await receiver.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
+        : await device.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
 
       if (loadResult.ok) {
         if (urlAckPromise) {
@@ -1111,7 +1119,7 @@ export class WakeAndLoadService {
             });
             // A queued command no one collected in time (the phone): take it back and
             // say not delivered, so it never starts late and no retry sends it twice.
-            if (typeof receiver.cancelPendingContent === 'function' && receiver.cancelPendingContent(dispatchId)) {
+            if (typeof device.cancelPendingContent === 'function' && device.cancelPendingContent(dispatchId)) {
               this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error: 'Not picked up' });
               this.#logger.warn?.('wake-and-load.load.not-picked-up', { deviceId, dispatchId });
               result.error = ack?.ok === false && ack?.error && !/time(?:d )?out/i.test(ack.error) ? ack.error : 'Not picked up';
@@ -1177,7 +1185,7 @@ export class WakeAndLoadService {
 
         // Load the base URL first if it hasn't loaded yet
         if (stopIfCancelled('load')) return result;
-        const baseLoadResult = await receiver.loadContent(screenPath, {});
+        const baseLoadResult = await device.loadContent(screenPath, {});
         if (baseLoadResult.ok) {
           this.#logger.info?.('wake-and-load.load.baseUrlLoaded', { deviceId, dispatchId });
         } else if (this.#screenGateway?.screenSubscriberCount(deviceId) === 0) {

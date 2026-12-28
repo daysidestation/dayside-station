@@ -1,5 +1,5 @@
 import { buildCommandEnvelope, buildDeviceStateBroadcast, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
-import { validateHandoffCommandAck } from '#shared-contracts/media/handoff.mjs';
+import { readdressHandoffAck, validateHandoffCommandAck } from '#shared-contracts/media/handoff.mjs';
 import { normalizeCapabilities } from '#shared-contracts/media/capabilities.mjs';
 import { COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX, DEVICE_ACK_TOPIC, DEVICE_START_TOPIC, DEVICE_STATE_TOPIC, HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, parseDeviceTopic } from '#shared-contracts/media/topics.mjs';
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
@@ -13,7 +13,7 @@ const openAppOf = (app) => (shortText(app?.id) ? { app: {
 } } : {});
 
 /** Every device is one page, known by the device's own id. */
-const ONE_PAGE_EACH = { pageOf: id => id, addressOf: id => id, heardAs: id => [id], isInside: () => false };
+const ONE_PAGE_EACH = { pageOf: id => id, addressOf: id => id, placeOf: id => id, deviceOf: id => id, heardAs: id => [id], isInside: () => false, settled: () => null };
 
 export class EventBusDeviceTransportGateway {
   #eventBus; #broadcastEvent; #setTimer; #clearTimer; #screens;
@@ -30,36 +30,44 @@ export class EventBusDeviceTransportGateway {
     if (!validation.valid) {
       return Promise.resolve({ ok: false, commandId, code: 'INVALID_ENVELOPE', error: validation.errors[0] || 'Invalid command envelope' });
     }
-    // The page that is meant now answers, also if another screen becomes the main one meanwhile.
-    const page = this.#screens.pageOf(deviceId);
-    const answersOn = DEVICE_ACK_TOPIC(this.#screens.addressOf(page));
     return new Promise((resolve) => {
-      let unsubscribe = null; let timer = null; let settled = false;
+      let unsubscribe = null; let timer = null; let settled = false; let place = null;
       const cleanup = () => { if (settled) return; settled = true; if (timer != null) this.#clearTimer(timer); try { unsubscribe?.(); } catch {} };
       const finish = (payload) => {
         if (settled || payload?.commandId !== commandId) return;
         // A receipt proves only delivery for legacy commands. Handoff must
         // carry a matching owner-produced typed result before it can settle.
-        if (command.command === 'handoff' && !validateHandoffCommandAck(command, payload, { target: { kind: 'device', id: deviceId } }).valid) return;
+        if (command.command === 'handoff' && !validateHandoffCommandAck(command, payload, { target: { kind: 'device', id: place } }).valid) return;
         cleanup();
+        const { handoff } = readdressHandoffAck(payload, place, this.#screens.isInside(deviceId) ? place : this.#screens.deviceOf(deviceId));
         resolve({ ok: payload.ok === true, commandId,
           ...(payload.appliedAt !== undefined ? { appliedAt: payload.appliedAt } : {}),
           ...(payload.error !== undefined ? { error: payload.error } : {}),
           ...(payload.code !== undefined ? { code: payload.code } : {}),
-          ...(payload.handoff !== undefined ? { handoff: payload.handoff } : {}),
+          ...(handoff !== undefined ? { handoff } : {}),
           ...(payload.appliedAs !== undefined ? { appliedAs: payload.appliedAs } : {}),
           ...(payload.requestedOp !== undefined ? { requestedOp: payload.requestedOp } : {}) });
       };
       if (typeof this.#eventBus?.subscribePattern !== 'function') {
         resolve({ ok: false, code: 'BUS_MISCONFIGURED', error: 'eventBus lacks subscribePattern' }); return;
       }
-      unsubscribe = this.#eventBus.subscribePattern((topic) => topic === answersOn, finish);
       timer = this.#setTimer(() => { cleanup(); resolve({ ok: false, code: ERROR_CODES.DEVICE_REFUSED, error: 'Timeout waiting for ack', commandId }); }, timeoutMs);
-      try {
-        const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
-        if (!publish) throw new Error('eventBus has no broadcast/publish method');
-        publish(SCREEN_COMMAND_TOPIC(page), forPage(command, page));
-      } catch (error) { cleanup(); resolve({ ok: false, code: 'BUS_PUBLISH_ERROR', error: error.message || 'publish failed' }); }
+      const send = () => {
+        if (settled) return;
+        // The screen that is meant now answers, also if another one becomes the main one meanwhile.
+        place = this.#screens.placeOf(deviceId);
+        const page = this.#screens.pageOf(place);
+        const answersOn = DEVICE_ACK_TOPIC(place);
+        unsubscribe = this.#eventBus.subscribePattern((topic) => topic === answersOn, finish);
+        try {
+          const publish = this.#eventBus.broadcast?.bind(this.#eventBus) ?? this.#eventBus.publish?.bind(this.#eventBus);
+          if (!publish) throw new Error('eventBus has no broadcast/publish method');
+          publish(SCREEN_COMMAND_TOPIC(page), forPage(command, page));
+        } catch (error) { cleanup(); resolve({ ok: false, code: 'BUS_PUBLISH_ERROR', error: error.message || 'publish failed' }); }
+      };
+      // While two screens change places it is not sent to the one being left; the time limit runs on.
+      const moved = this.#screens.settled(deviceId);
+      if (moved) moved.then(send); else send();
     });
   }
 
@@ -86,10 +94,11 @@ export class EventBusDeviceTransportGateway {
     });
   }
 
-  subscribeDeviceStates(listener) {
+  /** @param {boolean} [options.everyScreen] also each screen of a device with several, by its address */
+  subscribeDeviceStates(listener, { everyScreen = false } = {}) {
     if (typeof this.#eventBus?.subscribePattern !== 'function') return null;
     return this.#eventBus.subscribePattern((topic) => parseDeviceTopic(topic)?.kind === 'device-state',
-      (payload, topic) => listener({ deviceId: payload?.deviceId, snapshot: payload?.snapshot, reason: payload?.reason, ts: payload?.ts, topic }));
+      (payload, topic) => (everyScreen || !this.#screens.isInside(payload?.deviceId)) && listener({ deviceId: payload?.deviceId, snapshot: payload?.snapshot, reason: payload?.reason, ts: payload?.ts, topic }));
   }
   /** WakeAndLoad `wake-progress` events on homeline:<deviceId> (RQ-HOUSE-04): the only thing that topic carries. */
   subscribeWakeProgress(listener) {
@@ -134,6 +143,7 @@ export class EventBusDeviceTransportGateway {
       listener({
         clientId,
         deviceId: message.deviceId,
+        countsFor: this.#screens.heardAs(message.deviceId),
         ...(scene ? {scene} : {}),
         active: message.active === true,
         playing: message.playing === true,
@@ -146,7 +156,7 @@ export class EventBusDeviceTransportGateway {
   /** Subscribers on the topic every command to the device goes on (`screen:<id>`); null when the bus cannot count them. */
   screenSubscriberCount(deviceId) {
     if (typeof this.#eventBus?.getTopicSubscriberCount !== 'function') return null;
-    return this.#eventBus.getTopicSubscriberCount(SCREEN_COMMAND_TOPIC(this.#screens.pageOf(deviceId)));
+    return this.#eventBus.getTopicSubscriberCount(SCREEN_COMMAND_TOPIC(this.#screens.pageOf(this.#screens.placeOf(deviceId))));
   }
   /**
    * Deliver an already-built command envelope to the device: `screen:<id>`, the one topic every command goes on
@@ -154,7 +164,7 @@ export class EventBusDeviceTransportGateway {
    */
   publishScreenCommand(deviceId, envelope) {
     const emit = this.#broadcastEvent ?? ((payload) => this.#eventBus.broadcast(payload.topic, payload));
-    const page = this.#screens.pageOf(deviceId);
+    const page = this.#screens.pageOf(this.#screens.placeOf(deviceId));
     emit({ topic: SCREEN_COMMAND_TOPIC(page), ...forPage(envelope, page) });
   }
   /**
@@ -164,7 +174,7 @@ export class EventBusDeviceTransportGateway {
    */
   awaitCommandAck(deviceId, commandId, timeoutMs) {
     if (typeof this.#eventBus?.subscribePattern !== 'function') return null;
-    const answersOn = DEVICE_ACK_TOPIC(this.#screens.addressOf(this.#screens.pageOf(deviceId)));
+    const answersOn = DEVICE_ACK_TOPIC(this.#screens.placeOf(deviceId));
     return new Promise((resolve, reject) => {
       let unsubscribe = null; let timer = null; let settled = false;
       const cleanup = () => { settled = true; if (timer != null) this.#clearTimer(timer); try { unsubscribe?.(); } catch {} };
@@ -181,6 +191,8 @@ export class EventBusDeviceTransportGateway {
     return this.#eventBus.subscribe(DEVICE_STATE_TOPIC(deviceId), listener);
   }
   async deliverQueue({ deviceId, commandId, params, awaitAck = false, timeoutMs = 4000 }) {
+    const moved = this.#screens.settled(deviceId);
+    if (moved) await moved;
     const envelope = this.buildCommand({ targetDevice: deviceId, command: 'queue', commandId, params });
     if (!awaitAck) { this.publishScreenCommand(deviceId, envelope); return { ok: true }; }
     const startedAt = Date.now();

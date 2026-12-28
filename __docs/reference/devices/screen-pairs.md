@@ -32,7 +32,11 @@ den:
 [DeviceScreens](../../../__backend/src/3_applications/devices/services/DeviceScreens.mjs) turns one into another. Each screen
 keeps its own record, and the device reports the record of its main one. While something moves between them the device's
 report stays as it was, so nobody sees a gap or two players. With the TV off, a load plays on the monitor and does not turn
-the TV on.
+the TV on. That includes a scanned code. Before the station has seen whether the TV is on, the monitor counts as the main one.
+
+- The screens do not change places during a load or in the five seconds after it, so all of a load goes to one screen.
+- What is sent while they change places waits, then goes to the new main screen. It is dropped when its time limit runs out.
+- A page signs a handoff receipt with its own id. The station passes it on made out to the device.
 
 Each screen reads what the other is doing. [Pair both with the station](../iam/shared-screens.md), then list both as
 `publishers` and as `readers` in [hardware/device-activity.yml](device-snapshot.md). A screen left out of `readers` cannot

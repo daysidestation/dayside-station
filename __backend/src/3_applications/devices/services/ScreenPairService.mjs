@@ -41,12 +41,13 @@ export class ScreenPairService {
    * @param {{ getSnapshot, transport, queue, adoptSnapshot }} deps.sessions
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
+   * @param {(pair: object) => boolean} [deps.isLoading] something is being loaded on the device: the charge changes after it
    * @param {(pair: object) => void} [deps.onHold] something is about to move from one screen to the other
    * @param {(pair: object, page: string) => void} [deps.onSettled] the charge has changed, and the move is over
    */
-  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, onHold = () => {}, onSettled = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, onHold = () => {}, onSettled = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, onHold, onSettled, nameOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, onHold, onSettled, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -90,7 +91,7 @@ export class ScreenPairService {
     const monitor = officeLearn(activitiesOf(pair.monitor));
     const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
       open: monitor.active });
-    if (lead === pair.lead) return;
+    if (lead === pair.lead || this.#deps.isLoading(pair)) return;
     const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
     if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
   }

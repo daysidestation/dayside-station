@@ -3722,6 +3722,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Command-handler liveness tracker — gates WS-first warm-switch on positive
   // proof a frontend command handler (useCommandAckPublisher) is mounted.
   const commandHandlerLivenessService = new CommandHandlerLivenessService({
+    placeOf: id => deviceScreens.placeOf(id),
     presenceGateway: devicePresenceGateway,
     logger: rootLogger.child({ module: 'command-handler-liveness' }),
   });
