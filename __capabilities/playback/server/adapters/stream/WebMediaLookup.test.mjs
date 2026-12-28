@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WebMediaLookup } from './WebMediaLookup.mjs';
+import { WebMediaLookup, shortTitle } from './WebMediaLookup.mjs';
 import { WebMediaContentSource } from './WebMediaContentSource.mjs';
 import { webMediaAddress, webMediaId } from '../../domain/webMediaId.mjs';
 
@@ -185,4 +185,15 @@ describe('a file that answers and will not play on the screen', () => {
     const next = await content.getItem(webMediaId(film), { unplayable: true });
     expect(next).toMatchObject({ id: webMediaId(film), title: 'Sent', mediaType: 'audio', mediaUrl: { sourceUrl: song } });
   });
+});
+
+describe('shortTitle', () => {
+  it.each([
+    ['33K views · 1K reactions | We are in the thick of it. But a lot of people have not noticed yet, and there is much more to say about it here. | Ann Example', 'Ann Example', 'We are in the thick of it.'],
+    ['12 reactions | A short caption | Ann Example', 'Ann Example', 'A short caption'],
+    ['1.2M views | Ann Example', 'Ann Example', 'Ann Example'],
+    ['Tour of the house | Part 2', 'Ann Example', 'Tour of the house | Part 2'],
+    ['word '.repeat(40).trim(), null, `${'word '.repeat(18).trim()}…`],
+    ['', null, null], [null, null, null],
+  ])('%s', (title, author, expected) => expect(shortTitle(title, author)).toBe(expected));
 });
