@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { feedToken, signIn } from './feed-session.fixture.mjs';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
@@ -26,7 +27,7 @@ async function installPlaybackFixture(page, items = [item]) {
     if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
     if (path.endsWith('/scroll/sessions')) return route.fulfill({ json: { items, sessionId: 'fixture', hasMore: false } });
     if (path.endsWith('/reader/feeds')) return route.fulfill({ json: [] });
-    if (path.endsWith('/reader/stream')) return route.fulfill({ json: { items: [item], exhausted: true } });
+    if (path.endsWith('/reader/stream') || path.endsWith('/feed/search')) return route.fulfill({ json: { items: [item], exhausted: true } });
     if (decodeURIComponent(path).endsWith('/play/plex:42')) return route.fulfill({ json: {
       ...song, format: 'audio', mediaType: 'audio', duration: 16, mediaUrl: '/fixture-persistent.wav',
     } });
@@ -114,13 +115,13 @@ test('Feed Scroll parks the original audio and transfers controls when a differe
 });
 
 test('Feed Reader preempts persistent audio and keeps the same player when collapsed', async ({ page }) => {
-  const token = 'header.' + Buffer.from(JSON.stringify({ sub: 'reader-fixture' })).toString('base64url') + '.signature';
-  await page.addInitScript(value => localStorage.setItem('ds_token', value), token);
+  const token = feedToken('reader-fixture');
+  await signIn(page, 'reader-fixture');
   const original = await startPersistentAudio(page);
   const mini = page.getByRole('button', { name: /Open player/ });
   await expect(mini).toBeVisible();
   const readerRequest = page.waitForRequest(request =>
-    new URL(request.url()).pathname.endsWith('/reader/stream') && request.headers().authorization === `Bearer ${token}`);
+    new URL(request.url()).pathname.endsWith('/feed/search') && request.headers().authorization === `Bearer ${token}`);
   await page.getByRole('link', { name: 'Reader', exact: true }).click();
   await readerRequest;
   const row = page.locator('.article-row-header').filter({ hasText: item.title });
@@ -128,12 +129,62 @@ test('Feed Reader preempts persistent audio and keeps the same player when colla
   const inline = page.locator('.feed-video-host video');
   await expect.poll(() => inline.evaluate(video => video.currentTime)).toBeGreaterThan(0.2);
   await expect.poll(() => original.evaluate(audio => audio.isConnected)).toBe(false);
-  await expect(mini).toBeVisible();
+  await expect(page.locator('.reader-video .feed-mini-bar')).toHaveCount(1);
+  await expect(page.locator('.feed-mini-bar')).toHaveCount(1);
+  await expect(page.locator('.reader-video .feed-mini-bar-thumb')).toHaveCount(0);
+  const decoder = await inline.elementHandle();
+  await mini.click();
+  await expect(page.locator('.feed-player-sheet video')).toBeVisible();
+  await page.getByRole('button', { name: 'Close player' }).click();
+  await expect(inline).toBeVisible();
 
   await row.click();
   await expect(inline).toHaveCount(0);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(mini).toBeVisible();
+  await expect.poll(() => decoder.evaluate(el => el.isConnected && !el.paused)).toBe(true);
+});
+
+test('Reader retries a failed lookup, then switches publications without restarting the old clip', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await signIn(page);
+  await installPlaybackFixture(page);
+  const articles = ['fixture', 'second'].map(id => ({
+    id: 'reader:' + id, title: 'Report ' + id, feedTitle: 'Publication ' + id, feedId: id,
+    source: 'freshrss', meta: { youtubeId: id }, state: { isRead: true },
+    link: 'https://www.youtube.com/watch?v=' + id,
+  }));
+  await page.route('**/reader/stream?**', route => route.fulfill({ json: { items: articles, exhausted: true } }));
+  const attempts = [];
+  await page.route('**/play/**', route => {
+    const contentId = decodeURIComponent(new URL(route.request().url()).pathname.split('/play/').pop());
+    attempts.push(contentId);
+    if (attempts.length === 1) return route.fulfill({ status: 404, json: { error: 'Video unavailable' } });
+    return route.fulfill({ json: { contentId, title: contentId, format: 'video', mediaType: 'video',
+      duration: 15, mediaUrl: '/fixture-inline.webm?' + contentId } });
+  });
+  await page.route('**/fixture-inline.webm?*', route => route.fulfill({
+    path: fileURLToPath(new URL('../../../_fixtures/media/video/content-filter-preview.webm', import.meta.url)),
+    contentType: 'video/webm',
+  }));
+  await page.goto('/feed/reader?view=all');
+  const row = id => page.locator('.article-row').filter({ hasText: 'Report ' + id });
+  await row('fixture').locator('.article-row-header').click();
+  await expect(row('fixture').getByRole('link', { name: /Open on YouTube/ })).toHaveAttribute('href', articles[0].link);
+  await row('fixture').getByRole('button', { name: 'Retry video' }).click();
+  const playing = id => row(id).locator('video').evaluate(video => !video.paused && video.currentTime > 0 && video.currentSrc.includes(id));
+  await expect.poll(() => playing('fixture')).toBe(true);
+  await row('fixture').getByRole('button', { name: 'Pause', exact: true }).click();
+  await row('fixture').getByRole('slider', { name: 'Playback position' }).press('ArrowRight');
+  await row('fixture').getByRole('button', { name: 'Play', exact: true }).click();
+  await row('second').locator('.article-row-header').click();
+  await expect.poll(() => playing('second')).toBe(true);
+  await expect(row('fixture').locator('video')).toHaveCount(0);
+  await expect(page.locator('.feed-mini-bar')).toHaveCount(1);
+  await expect(page.locator('iframe')).toHaveCount(0);
+  expect(attempts).toEqual(['youtube:fixture', 'youtube:fixture', 'youtube:second']);
+  expect(errors).toEqual([]);
 });
 
 test('card, sheet and collapsed bar retain a single playing video', async ({ page }) => {

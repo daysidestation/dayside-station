@@ -20,6 +20,7 @@ export default function ArticleRow({ article, history = false, isLead = false, i
   const sourceLink = webLink(article.link);
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const rowRef = useRef(null);
+  const [playOnOpen, setPlayOnOpen] = useState(false);
   const [detail, setDetail] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const videoId = youtubeVideoId(article);
@@ -49,6 +50,7 @@ export default function ArticleRow({ article, history = false, isLead = false, i
 
   const handleExpand = (event) => {
     if (!expanded) {
+      setPlayOnOpen(true);
       setExpanded(true);
       if (!isRead) {
         onMarkRead(article);
@@ -116,7 +118,7 @@ export default function ArticleRow({ article, history = false, isLead = false, i
       {expanded && (
         <div className="article-expanded" id={`article-${encodeURIComponent(article.id)}`}>
           {author && <div className="article-meta">{author}</div>}
-          {videoId && <ReaderYouTubePlayer key={videoId} article={article} />}
+          {videoId && <ReaderYouTubePlayer key={videoId} article={article} playOnOpen={playOnOpen} />}
           {html ? <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} />
             : cleanPreview && <p className="article-content">{cleanPreview}</p>}
           {loading && <div role="status" className="article-meta">Loading article…</div>}

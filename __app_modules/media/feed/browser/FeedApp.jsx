@@ -157,9 +157,9 @@ function FeedLayout() {
   const currentHeadlinePage = isHeadlines ? location.pathname.split('/').filter(Boolean)[2] : '';
   const { density, setDensity, readingPreferences, summary, retrySync, pendingMutations, workspaceReady } = useFeedWorkspace();
 
-  const { activeMedia, stop } = useFeedPlayer();
+  const { activeMedia, stop, inlineOwnerId } = useFeedPlayer();
   const playback = useFeedPlayback();
-  const showMiniBar = Boolean(activeMedia);
+  const showMiniBar = Boolean(activeMedia) && !(isReader && inlineOwnerId);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const playerOpenerRef = useRef(null);
@@ -284,7 +284,7 @@ function FeedLayout() {
       <main className="feed-content ds-playback-body" ref={scrollRef} tabIndex={-1} aria-label="Feed">
         {workspaceReady ? (
           <FeedErrorBoundary route={location.pathname}>
-            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback }} /></Suspense>
+            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback, playerOpenerRef, openPlayer: () => setSheetOpen(true), sheetOpen }} /></Suspense>
           </FeedErrorBoundary>
         ) : <LoadingState className="feed-state" role="status" label="your reading workspace" />}
       </main>
