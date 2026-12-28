@@ -19,6 +19,10 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
   const foundation = createBrowserSurfaceCatalog();
   const installed = inspectBuiltBrowserSurfaces(manifest, foundation);
+  expect(installed.classifications['/']).toBe('public');
+  for (const path of ['/screen', '/screen/:screenId/*', '/screens', '/screens/:screenId/*']) {
+    expect(installed.classifications[path]).toBe('shared');
+  }
   expect(installed.mounted.map(row => row.operation).sort()).toEqual(
     foundation.surfaces().filter(row => row.channel === 'spa').map(row => row.operation).sort(),
   );
@@ -60,6 +64,14 @@ it('blocks a release whose shipped pages include one that nobody declared', () =
   // Every declared page passes, so the one added below is the only reason to stop.
   expect(shipped.routes.map(row => row.path)).toContain('/budget');
   expect(unclassified(shipped)).toEqual([]);
+  for (const [path, render] of [
+    ['/', 'SetupCheck>UnknownWrapper'],
+    ['/', 'SetupCheck>ScreenRoute'],
+    ['/screen', 'SetupCheck>StationEntry'],
+  ]) {
+    const routes = shipped.routes.map(row => row.path === path ? { ...row, render } : row);
+    expect(unclassified({ ...shipped, routes })).toEqual([path]);
+  }
   const budget = shipped.routes.find(row => row.path === '/budget');
   expect(unclassified({ ...shipped, routes: [...shipped.routes, { ...budget, path: '/nobody-declared-this' }] }))
     .toEqual(['/nobody-declared-this']);

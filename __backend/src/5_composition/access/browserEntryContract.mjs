@@ -43,12 +43,14 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'FitnessApp':
     case 'PianoApp':
     case 'WebSocketProvider':
+    case 'ScreenRoute':
     case 'TabletKidPage':
     case 'LessonPhone':
     case 'PartyGamesHost':
     case 'PartyGamesVerifier': return 'shared';
     case 'Navigate': return 'redirect';
     case 'SetupPage': return 'setup-only';
+    case 'StationEntry':
     case 'InviteAccept':
     case 'CallApp': return 'public';
     case 'Blank':

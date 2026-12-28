@@ -26,6 +26,26 @@ export function builtManifest() {
   return manifest;
 }
 
+it('declares the public Station shell and the four protected shared screen entries', () => {
+  const [browser] = loadContractManifests(['frontend']);
+  const root = browser.operations.find(row => row.operation === '/');
+  expect(root).toMatchObject({
+    operationId: 'browser.root', action: 'browser.public.view', access: 'public', surfaceId: 'public',
+    browserEntry: { render: 'SetupCheck>StationEntry', resourceType: 'app', scope: 'system', proof: ['open'] },
+  });
+  for (const [operation, operationId] of [
+    ['/screen', 'browser.screen'],
+    ['/screen/:screenId/*', 'browser.screen.screenId.splat'],
+    ['/screens', 'browser.screens'],
+    ['/screens/:screenId/*', 'browser.screens.screenId.splat'],
+  ]) {
+    expect(browser.operations.find(row => row.operation === operation)).toMatchObject({
+      operationId, action: 'browser.shared.view', access: 'protected', surfaceId: 'shared',
+      browserEntry: { render: 'SetupCheck>ScreenRoute', resourceType: 'app', scope: 'household', proof: ['session', 'device'] },
+    });
+  }
+});
+
 it('declares every built SPA entry once, including the three existing IAM pages', () => {
   const catalog = createBrowserSurfaceCatalog();
   const manifests = loadContractManifests(['frontend', ...iamContracts.owners]);
@@ -192,7 +212,7 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
     text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} {...unknown}>'),
     text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={<RouteBootSurface />} children={unknown}>'),
     text => text.replace('<SetupCheck fallback={<RouteBootSurface />}>', '<SetupCheck fallback={unknown}>'),
-    text => text.replace("import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';", "import { SetupCheck } from './other.jsx';"),
+    text => text.replace("import { PublicAuthContext, SetupCheck } from './modules/Auth/PublicAuthContext.jsx';", "import { PublicAuthContext, SetupCheck } from './other.jsx';"),
     text => {
       const route = text.split('\n').find(line => line.includes('<Route path="/setup"'));
       return text.replace(route, '').replace('</SetupCheck>', '</SetupCheck><Routes>' + route + '</Routes>');
