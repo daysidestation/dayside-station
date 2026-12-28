@@ -76,7 +76,7 @@
   align-items: center;
   min-width: 0;
 
-  a {
+  a:where(:not(.ds-wordmark)) {
     padding: 0.75rem 1.5rem;
     color: var(--feed-text-3);
     text-decoration: none;
@@ -313,7 +313,7 @@
   --feed-tabs-gutter: 0.5rem;
   background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
 
-  a {
+  a:where(:not(.ds-wordmark)) {
     padding: 0.4rem 0.9rem;
     font-size: 0.78rem;
   }
@@ -368,7 +368,7 @@
   .feed-tabs--compact {
     --feed-tabs-gutter: 0.35rem;
 
-    a { display: inline-flex; align-items: center; min-height: 44px; padding: 0.7rem 0.45rem; font-size: 0.78rem; }
+    a:where(:not(.ds-wordmark)) { display: inline-flex; align-items: center; min-height: 44px; padding: 0.7rem 0.45rem; font-size: 0.78rem; }
   }
 
   .feed-tabs .feed-density-toggle { display: none; }

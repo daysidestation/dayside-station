@@ -13,7 +13,7 @@ const apps = {
   Finance: ['money/finance', '.finance-year'],
   Notes: ['personal/notes', '.notes-app'],
   Showrunner: ['household/showrunner', '.sr-list'],
-  Study: ['learning/study', '.study-placeholder'],
+  Study: ['learning/study', '.study-theme .ds-chrome__main'],
   Home: ['household/home', '.home-app__page'],
 };
 let browser, html;
@@ -173,3 +173,28 @@ it('keeps Showtime usable from a phone, including games for a non-admin host', a
     await page.close();
   }
 }, 30000);
+
+it('fits the launcher grid to small viewports without selecting the brand', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/*', html);
+    await page.goto('http://fixture.test/home?Home');
+    const brand = page.getByRole('link', { name: 'Dayside Home' });
+    await brand.click({ button: 'right', timeout: 5000 });
+    const dialog = page.getByRole('dialog', { name: 'Dayside Station' });
+    for (const [width, columns] of [[1024, 3], [260, 2]]) {
+      await page.setViewportSize({ width, height: 280 });
+      await expect.poll(() => dialog.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return {
+          fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+          columns: new Set([...node.querySelectorAll('a')].map(link => link.offsetLeft)).size,
+        };
+      })).toEqual({ fits: true, columns });
+    }
+    await page.keyboard.press('Escape');
+    expect(await brand.evaluate(node => getComputedStyle(node).userSelect)).toBe('none');
+  } finally {
+    await page.close();
+  }
+});

@@ -142,7 +142,7 @@ function HomeApp() {
       {/* One Escape handler for the app: it closes the topmost drawer. */}
       <DismissStackProvider>
         <div className="home-app">
-          <AppChrome app="Home" navigation="tabs" tabs={TABS} activeTab={view} onTabChange={changeView} mainRef={mainRef}>
+          <AppChrome app="Home" onHome={() => changeView('today')} navigation="tabs" tabs={TABS} activeTab={view} onTabChange={changeView} mainRef={mainRef}>
             <div className="home-app__page">
               {showCameras ? <CameraGrid contentRef={setCameraGrid} /> : <HomeView view={view} house={house} />}
             </div>

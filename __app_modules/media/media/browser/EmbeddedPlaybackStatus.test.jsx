@@ -27,3 +27,14 @@ it('controls the pages of a document in place of the transport, and the transpor
   expect(screen.getByText('transport')).toBeTruthy();
   expect(screen.queryByText(/pages on/)).toBeNull();
 });
+
+it('lets the dispatch tray own pending and failed sends until playback starts', () => {
+  snapshot = {};
+  reading = null;
+  const view = <EmbeddedPlaybackStatus activeOnly target="office-tv" setTarget={vi.fn()} />;
+  const { rerender } = render(view);
+  expect(screen.queryByText('Waiting for playback')).toBeNull();
+  snapshot = { currentItem: { title: 'A lecture' } };
+  rerender(<EmbeddedPlaybackStatus activeOnly target="office-tv" setTarget={vi.fn()} />);
+  expect(screen.getByText('A lecture')).toBeTruthy();
+});

@@ -14,7 +14,7 @@ import { SeekBar } from './shell/SeekBar.jsx';
 import { ReadingControls } from './shell/ReadingControls.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 
-function RemoteControls({ deviceId, onClose }) {
+function RemoteControls({ deviceId, onClose, activeOnly }) {
   const { device, entry } = useDevice(deviceId);
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
@@ -25,6 +25,8 @@ function RemoteControls({ deviceId, onClose }) {
   const { snapshot } = useSessionController(target);
   const openDocument = useOpenDocument(deviceId);
   const reading = !!openDocument || showsDocument(snapshot);
+  // Keep observing while the dispatch tray handles pending and failed sends.
+  if (activeOnly && !reading && !snapshot?.currentItem) return null;
   const name = deviceName(device, deviceId);
   const available = !entry?.offline && !entry?.isStale;
   return (
@@ -45,7 +47,7 @@ function RemoteControls({ deviceId, onClose }) {
   );
 }
 
-export function EmbeddedPlaybackStatus({ target, setTarget }) {
+export function EmbeddedPlaybackStatus({ target, setTarget, activeOnly = false }) {
   const nav = useMemo(() => ({
     push(view, params) { if (view === 'peek') setTarget(params.deviceId); },
   }), [setTarget]);
@@ -53,7 +55,7 @@ export function EmbeddedPlaybackStatus({ target, setTarget }) {
     <NavContext.Provider value={nav}>
       <LocalPlaybackOutcomes />
       <div className="embedded-playback-status">
-        {target && <RemoteControls key={target} deviceId={target} onClose={() => setTarget(null)} />}
+        {target && <RemoteControls activeOnly={activeOnly} key={target} deviceId={target} onClose={() => setTarget(null)} />}
         <DispatchProgressTray />
       </div>
     </NavContext.Provider>

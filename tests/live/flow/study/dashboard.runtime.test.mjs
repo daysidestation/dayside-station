@@ -11,6 +11,43 @@ const capture = async (page, view) => {
 for (const [width, height, colorScheme] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
   test.describe('Study ' + width, () => {
     test.use({ viewport: { width, height }, colorScheme, hasTouch: width === 390 });
+    test('launches enabled apps and links back to the Study home', async ({ context, page }) => {
+      await installStudyFixtures(context);
+      await context.route('**/api/v1/auth/context', route => route.fulfill({ json: {
+        needsSetup: false, browserAccess: { signedIn: true, apps: ['study', 'finance'] },
+        featuresOff: [{ pages: ['/feed'], title: 'Feed' }],
+      } }));
+      await page.goto('/study?settings=1');
+      const home = page.getByRole('link', { name: 'Dayside Study' });
+      const launcher = page.getByRole('dialog', { name: 'Dayside Station' });
+      await expect(home).toHaveCSS('user-select', 'none');
+      if (width === 390) {
+        const client = await context.newCDPSession(page);
+        const rect = await home.boundingBox();
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        await client.send('Input.dispatchTouchEvent', { type: 'touchStart',
+          touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+        await expect(launcher).toBeVisible();
+        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await home.click({ button: 'right' });
+      }
+      await expect(launcher).toBeVisible();
+      await expect(page).toHaveURL(/settings=1/);
+      await expect(launcher.getByRole('link', { name: 'Finance' })).toBeVisible();
+      await expect(launcher.getByRole('link', { name: /Admin|Feed/ })).toHaveCount(0);
+      expect(await launcher.locator('.ds-launcher__apps').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(3);
+      await capture(page, 'launcher');
+      await page.keyboard.press('Escape');
+      await expect(home).toBeFocused();
+      if (width === 390) await home.tap();
+      else await home.click();
+      await expect(page).toHaveURL(/\/study$/);
+      await home.press('Shift+F10');
+      await launcher.getByRole('link', { name: 'Notes' }).click();
+      await expect(page).toHaveURL(/\/notes$/);
+    });
+
     test('shows next lessons, opens review and restores keyboard focus', async ({ context, page }) => {
       await installStudyFixtures(context);
       await page.goto('/study');

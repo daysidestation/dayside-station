@@ -96,7 +96,7 @@ function Session({ children, scope, onChange }) {
       {!pending && <Button variant="plain" onClick={() => playLocal(launch.input)}>Play here</Button>}
     </div>}
     {children}
-    <EmbeddedPlaybackStatus target={target} setTarget={setTarget} />
+    <EmbeddedPlaybackStatus activeOnly target={target} setTarget={setTarget} />
   </Playback.Provider>;
 }
 

@@ -317,7 +317,20 @@ export default function NotesApp() {
     logger().debug('notes.pane.back', {});
   };
 
-  return <AppChrome app="Notes" width="wide"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
+  function navigateFromBrand(event) {
+    if (busy || !leaveEditor()) {
+      event.preventDefault();
+      return;
+    }
+    resetReader();
+    setDraft(null);
+    setNote(null);
+    setSearch('');
+    setQuery('');
+    setFolder('');
+  }
+
+  return <AppChrome app="Notes" width="wide" onBrandNavigate={navigateFromBrand}><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
     {!compact && filed && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
     {showList && <NoteList ref={searchRef}
       title={(folder && notebookName(folder)) || 'All notes'}

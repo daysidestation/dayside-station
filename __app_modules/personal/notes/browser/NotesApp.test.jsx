@@ -441,6 +441,19 @@ describe('editor and reader polish', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+  it('preserves a draft until navigation from the wordmark is confirmed', async () => {
+    vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Draft' } });
+    const home = screen.getByRole('link', { name: 'Dayside Notes' });
+    fireEvent.click(home);
+    expect(screen.getByLabelText('Title')).toHaveValue('Draft');
+    fireEvent.click(home);
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+  });
+
   it('edits with the design-system inputs under a header holding Cancel and a primary Save', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'New note' }));

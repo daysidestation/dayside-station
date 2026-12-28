@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { usePlayerHost, usePlaybackPosition, useSessionController } from '../../../media/media/browser/embedded.mjs';
 
@@ -12,7 +12,26 @@ export default function Listening({ onChange }) {
   const item = snapshot?.currentItem;
   usePlayerHost(host, 1, !!item);
   const position = usePlaybackPosition(controller);
-  const playing = ['playing', 'buffering', 'stalled'].includes(snapshot?.state);
+  // A read-along may start before the session observer attaches. Use the
+  // mounted decoder's state when present, leaving commands with Media.
+  const [decoder, setDecoder] = useState(null);
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const selector = ':is(audio,video):not([data-role="ambient"])';
+    function sync(event) {
+      const media = event.target;
+      if (!media.matches?.(selector)) return;
+      const playing = !media.paused && !media.ended;
+      setDecoder(old => old?.node === media && old.playing === playing ? old : { node: media, playing });
+    }
+    const events = ['playing', 'pause', 'ended', 'timeupdate'];
+    events.forEach(type => node.addEventListener(type, sync, true));
+    for (const media of node.querySelectorAll(selector)) if (!media.paused) sync({ target: media });
+    return () => events.forEach(type => node.removeEventListener(type, sync, true));
+  }, [item?.contentId, item?.listId]);
+  const playing = decoder && host.current?.contains(decoder.node)
+    ? decoder.playing : ['playing', 'buffering', 'stalled'].includes(snapshot?.state);
   const previous = useRef(null);
   const changed = useRef(onChange);
   changed.current = onChange;

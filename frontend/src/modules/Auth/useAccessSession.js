@@ -9,6 +9,7 @@ export function scopedSessionKey({ householdId, accountId, personId, sessionId }
   return JSON.stringify([householdId, accountId, personId, sessionId]);
 }
 
+// Pass null when a parent already supplies the session or scoped access is off.
 export function useAccessSession(householdId) {
   const [session, setSession] = useState(loading);
   const onTimeout = useCallback(() => {
@@ -33,15 +34,19 @@ export function useAccessSession(householdId) {
   }, [householdId]);
   const { reload } = useRefreshableRead(read, { timeoutMs: 10000, onTimeout });
   useEffect(() => {
+    if (householdId === null) {
+      setSession(loading);
+      return;
+    }
     const refresh = () => void reload();
     refresh();
     window.addEventListener('pageshow', refresh);
     return () => window.removeEventListener('pageshow', refresh);
-  }, [reload]);
+  }, [householdId, reload]);
   useEffect(() => {
-    if (!Number.isSafeInteger(session.expiresInMs)) return;
+    if (householdId === null || !Number.isSafeInteger(session.expiresInMs)) return;
     const timer = setTimeout(() => void reload(), Math.min(2147483647, session.expiresInMs));
     return () => clearTimeout(timer);
-  }, [session, reload]);
+  }, [householdId, session, reload]);
   return { ...session, refresh: reload };
 }

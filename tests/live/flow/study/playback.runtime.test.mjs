@@ -45,6 +45,7 @@ test('one local transport resumes a reading and survives a failed cast and retry
   await expect(button(family(page), 'Cast')).toBeFocused();
   await button(family(page), 'Cast').click();
   await picker.getByTestId('picker-device-fixture').click();
+  await expect(page.getByText('Waiting for playback')).toHaveCount(0);
   await button(page, 'Retry').click();
   await expect.poll(() => attempts.length).toBe(2);
   expect(attempts[0]).toMatchObject({ listId: 'family', resume: false });
@@ -64,6 +65,10 @@ test('detached playback owns the only playing element', async ({ page, context }
   await expect(popup.locator('.content-scroller')).toBeVisible();
   await expect(popup.locator('[data-dashboard-grid]')).toHaveCount(0);
   await expect(popup.locator('.content-scroller .textpanel')).toBeVisible();
+  await advancing(popup);
+  await button(popup, 'Pause').click();
+  await expect.poll(() => playingElements(context)).toBe(0);
+  await button(popup, 'Resume').click();
   await advancing(popup);
   await expect.poll(() => playingElements(context)).toBe(1);
   await expect(page.locator('.study-window-status')).toContainText('is open');

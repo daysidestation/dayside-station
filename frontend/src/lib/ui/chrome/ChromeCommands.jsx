@@ -1,7 +1,6 @@
-import { Button, Menu, Stack, TextInput, UnstyledButton } from '@mantine/core';
+import { Button, Stack, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import { useHotkey } from '../../hooks/useHotkey.js';
-import { ActionMenu } from '../ActionMenu.jsx';
 import { useViewOverlaysActive } from '../AppFrame.jsx';
 import { Sheet } from '../Sheet.jsx';
 
@@ -10,14 +9,6 @@ function activate(commands, id, close) {
   if (!entry) return;
   close?.();
   entry.run();
-}
-
-export function ChromeAppSwitcher({ app, commands, children }) {
-  const apps = commands.filter(command => command.enabled && command.kind === 'app');
-  if (!apps.length) return children;
-  return <ActionMenu trigger={<UnstyledButton className="ds-touch-target" aria-label="Switch app" title={app}>{children}</UnstyledButton>}>
-    {apps.map(app => <Menu.Item key={app.id} onClick={() => activate(apps, app.id)}>{app.label}</Menu.Item>)}
-  </ActionMenu>;
 }
 
 export function ChromeCommands({ commands }) {
