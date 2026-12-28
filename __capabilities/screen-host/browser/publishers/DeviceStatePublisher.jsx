@@ -29,7 +29,7 @@ export function RouteActivity({ appId, label, embedded = false, children, local,
   return children ?? null;
 }
 
-export function DeviceStatePublisher({ deviceId, appId }) {
+export function DeviceStatePublisher({ deviceId, appId, label }) {
   const source = useMemo(() => {
     if (!deviceId) return null;
     try {
@@ -46,7 +46,7 @@ export function DeviceStatePublisher({ deviceId, appId }) {
     }
   }, [deviceId]);
 
-  useDeviceActivity(appId ? {schema:"app.running", foreground:true, label:appId, payload:{appId}} : null);
+  useDeviceActivity(appId ? {schema:"app.running", foreground:true, label:label || appId, payload:{appId}} : null);
   useActivityPublisher(deviceId ?? (appId ? getDeviceId() : null),source);
   if (!deviceId || !source) return null;
   return <SessionStatePublisher deviceId={deviceId} source={source} />;

@@ -60,11 +60,11 @@ export class AccessWarnings {
 
   /**
    * `operationIdOf(route)` gives the route's operation id in the contracts,
-   * `policyRevision()` the revision judged by and `live()` the live switch.
+   * `policyRevision()` the revision and `catalogVersion()` the catalog judged by, and `live()` the live switch.
    */
   constructor({ logger, clock, limit = 2000, uncheckedLimit = 500, withMemberId = WARN_WITH_MEMBER_ID,
-    operationIdOf = () => null, policyRevision = () => null, live = () => null }) {
-    Object.assign(this, { logger, clock, limit, uncheckedLimit, withMemberId, operationIdOf, policyRevision, live });
+    operationIdOf = () => null, policyRevision = () => null, catalogVersion = () => null, live = () => null }) {
+    Object.assign(this, { logger, clock, limit, uncheckedLimit, withMemberId, operationIdOf, policyRevision, catalogVersion, live });
   }
 
   #operationId(route) {
@@ -74,6 +74,11 @@ export class AccessWarnings {
   #revision() {
     const revision = quietly(() => this.policyRevision());
     return Number.isSafeInteger(revision) ? revision : null;
+  }
+
+  /** Which rules a request was judged by. */
+  #judgedBy() {
+    return { policyRevision: this.#revision(), catalogVersion: label(quietly(() => this.catalogVersion())) };
   }
 
   /** A request today's checks had already answered 400 or above. It is counted and not judged. */
@@ -127,7 +132,7 @@ export class AccessWarnings {
     if (outcome.effect !== 'refuse') return;
     this.#totals.wouldRefuse += 1;
     const row = {
-      route: outcome.route, operationId: this.#operationId(outcome.route), permission: outcome.permission ?? null, reason: outcome.reason,
+      route: outcome.route, operationId: operationLabel(outcome.operationId) ?? this.#operationId(outcome.route), permission: outcome.permission ?? null, reason: outcome.reason,
       needs: [...(outcome.needs ?? [])].sort().join(' or ') || null,
       caller: outcome.caller, ...callerOf(outcome, this.withMemberId),
       roles: [...(outcome.roles ?? [])].map(label).filter(Boolean).sort().join(',') || null,
@@ -139,7 +144,7 @@ export class AccessWarnings {
     if (known) {
       known.count += 1;
       known.lastAt = this.clock();
-      known.policyRevision = this.#revision();
+      Object.assign(known, this.#judgedBy());
       return;
     }
     // Past the limit the totals still count, and the summary says some are not listed.
@@ -149,9 +154,9 @@ export class AccessWarnings {
       return;
     }
     const now = this.clock();
-    const policyRevision = this.#revision();
-    this.#rows.set(key, { ...row, policyRevision, count: 1, reported: 1, firstAt: now, lastAt: now });
-    this.logger?.warn?.('iam.warning.would_refuse', { ...row, policyRevision, count: 1 });
+    const judgedBy = this.#judgedBy();
+    this.#rows.set(key, { ...row, ...judgedBy, count: 1, reported: 1, firstAt: now, lastAt: now });
+    this.logger?.warn?.('iam.warning.would_refuse', { ...row, ...judgedBy, count: 1 });
   }
 
   /** Logged on a timer even when nothing is wrong, so no warnings never means not looking. */
@@ -159,7 +164,7 @@ export class AccessWarnings {
     for (const row of this.#rows.values()) {
       if (row.count === row.reported) continue;
       this.logger?.warn?.('iam.warning.repeated', {
-        ...Object.fromEntries(fields.map(field => [field, row[field]])), policyRevision: row.policyRevision,
+        ...Object.fromEntries(fields.map(field => [field, row[field]])), policyRevision: row.policyRevision, catalogVersion: row.catalogVersion,
         count: row.count - row.reported, total: row.count });
       row.reported = row.count;
     }
@@ -176,7 +181,7 @@ export class AccessWarnings {
     const failedRoutes = this.#apiDeltas(this.#failed);
     this.logger?.info?.('iam.warning.summary', { ...since, kinds: this.#rows.size, listIsFull: this.#rows.size >= this.limit,
       ...(alreadyRefusedRoutes && { alreadyRefusedRoutes }), ...(failedRoutes && { failedRoutes }),
-      live: label(quietly(() => this.live())), policyRevision: this.#revision() });
+      live: label(quietly(() => this.live())), ...this.#judgedBy() });
   }
 
   list() {

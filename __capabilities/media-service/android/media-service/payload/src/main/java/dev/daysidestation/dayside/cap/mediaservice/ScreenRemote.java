@@ -568,12 +568,14 @@ final class ScreenRemote {
             String cursor = "";
             java.util.Set<String> seen = new java.util.HashSet<>();
             while (seen.add(cursor)) {
-                Http.Reply answer = activityRead(device, path + "&view=detail&revision=" + revision
-                        + (cursor.isEmpty() ? "" : "&cursor=" + ContentPath.encode(cursor)));
+                // The first page says which revision it is of, so a screen that changes all the time is read in one try.
+                Http.Reply answer = activityRead(device, path + "&view=detail"
+                        + (cursor.isEmpty() ? "" : "&revision=" + revision + "&cursor=" + ContentPath.encode(cursor)));
                 if (answer.status == 409) break;
                 refuse(answer.status);
                 if (!answer.ok()) return null;
                 JSONObject page = new JSONObject(answer.body);
+                if (cursor.isEmpty()) revision = page.getLong("revision");
                 if (page.getLong("revision") != revision || !device.equals(page.getString("deviceId"))
                         || page.getInt("version") != 1) return null;
                 JSONArray next = page.getJSONArray("activities");

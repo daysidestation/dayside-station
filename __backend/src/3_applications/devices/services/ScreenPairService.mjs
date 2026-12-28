@@ -38,7 +38,7 @@ export class ScreenPairService {
    * @param {(deviceId: string) => Promise<Record<string, string>>} deps.readPower each display's power, by its id
    * @param {(deviceId: string) => { report: object, online: boolean } | null} deps.readReport
    * @param {(deviceId: string) => object[]} deps.activitiesOf what a screen has open
-   * @param {{ getSnapshot, transport, adoptSnapshot }} deps.sessions
+   * @param {{ getSnapshot, transport, queue, adoptSnapshot }} deps.sessions
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
    */
@@ -107,7 +107,12 @@ export class ScreenPairService {
     // Asked again: a pause says exactly where it stopped.
     const snapshot = { ...(this.#open(from) ?? open), state: open.state === 'paused' ? 'paused' : 'playing' };
     const taken = await sessions.adoptSnapshot(to, moveId, snapshot, { autoplay: open.state !== 'paused' }).catch(error => ({ ok: false, error: error.message }));
-    if (taken?.ok) { await tell('stop').catch(() => {}); return; }
+    if (taken?.ok) {
+      await tell('stop').catch(() => {});
+      // A stop keeps the queue, to play again here. This one went along, and left behind it reads as a second player.
+      await sessions.queue(from, uuid(), { op: 'clear' }).catch(() => {});
+      return;
+    }
     logger?.warn?.('screen-pair.move_failed', { moveId, from, to, error: taken?.error ?? null });
     // A lit monitor keeps it, paused and in sight. A TV that is off cannot, so the monitor stays in charge.
     if (lead === 'tv') { pair.refused = lead; this.#select(pair, was, moveId); }

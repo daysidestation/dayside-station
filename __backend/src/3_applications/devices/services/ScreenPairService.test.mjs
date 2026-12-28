@@ -16,6 +16,7 @@ beforeEach(() => {
       if (action === 'stop') delete snapshots[id];
       return { ok: true };
     }),
+    queue: vi.fn(async (id, _command, { op }) => { sessions.calls.push(op + ' ' + id); return { ok: true }; }),
     adoptSnapshot: vi.fn(async (id, _command, snapshot) => { sessions.calls.push('adopt ' + id); if (sessions.accept) snapshots[id] = snapshot; return { ok: sessions.accept }; }) };
   readPower = vi.fn(async () => ({ tv: power }));
   pairs = make();
@@ -64,7 +65,7 @@ it('takes what is playing along, from where it stopped', async () => {
   await after(0);
   sessions.snapshots['den-desk'] = film;
   power = 'on'; await after(3000); // the first look that sees it on
-  expect(sessions.calls).toEqual(['pause den-desk', 'adopt den-tv', 'stop den-desk']);
+  expect(sessions.calls).toEqual(['pause den-desk', 'adopt den-tv', 'stop den-desk', 'clear den-desk']);
   expect(sessions.snapshots).toEqual({ 'den-tv': { ...film, position: 61.5 } });
   const [, moveId] = sessions.adoptSnapshot.mock.calls[0];
   expect(sessions.transport.mock.calls.map(([, { move }]) => move.moveId)).toEqual([moveId, moveId]);
@@ -74,7 +75,7 @@ it('leaves a paused item paused', async () => {
   await after(0);
   sessions.snapshots['den-desk'] = { ...film, state: 'paused' };
   await settle('on');
-  expect(sessions.calls).toEqual(['adopt den-tv', 'stop den-desk']);
+  expect(sessions.calls).toEqual(['adopt den-tv', 'stop den-desk', 'clear den-desk']);
   expect(sessions.adoptSnapshot.mock.calls[0][3]).toEqual({ autoplay: false });
 });
 

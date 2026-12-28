@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { AccessWarnings } from '#apps/auth/AccessWarnings.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { inheritHttp } from './inheritedHttp.mjs';
-import { appOf, createJudge, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
+import { appOf, createJudge, declaredCatalogVersion, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
 import { routeOperationIds } from './warningOperations.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -293,6 +293,35 @@ it('a caller with no id is still judged, and is one kind however often it asks',
   expect(logger.warn).toHaveBeenCalledTimes(2);
 });
 
+const nfcWarningContracts = () => ({ operations: ['read', 'map', 'remove'].map(variant => ({ operation: 'POST /api/v1/admin/household/nfc',
+  operationId: 'nfc.household', variant, action: 'nfc.household.' + variant, access: 'protected' })) });
+
+it('the catalog version follows what is declared, not the order it is read in', () => {
+  const one = { operations: [{ operationId: 'a', operation: 'GET /a' }], permissions: [{ id: 'a.read', defaultRoles: ['owner'] }] };
+  const two = { operations: [{ operationId: 'b', operation: 'GET /b' }], permissions: [] };
+  const version = declaredCatalogVersion([one, two]);
+  expect(version).toMatch(/^warn-[0-9a-f]{16}$/);
+  expect(declaredCatalogVersion([two, one])).toBe(version);
+  expect(declaredCatalogVersion([{ ...one, permissions: [{ id: 'a.read', defaultRoles: ['owner', 'member'] }] }, two])).not.toBe(version);
+});
+
+it('names the variant a request asked for, and none where the route alone cannot tell', async () => {
+  const contracts = nfcWarningContracts();
+  const operationIdOf = routeOperationIds({ owners: () => ['nfc'], load: () => [contracts], expand: manifest => ({ declaration: manifest }) });
+  const { logger, warnings } = recorder({ operationIdOf, catalogVersion: () => 'warn-0123456789abcdef' });
+  const route = 'POST /api/v1/admin/household/nfc';
+  for (const variant of ['map', 'remove', null]) {
+    const entry = variant && contracts.operations.find(row => row.variant === variant);
+    const runtime = { primary: 'home', identityFor: () => null, withoutContract: () => false, accessService: {},
+      nativeWarningFor: () => ({ select: () => entry ? { entry } : null }) };
+    const judge = createJudge({ runtime, rules: { ruleFor: () => ({ ...memberRule, nativeContract: Boolean(entry) }), authorize: refusing }, appRoutes: {} });
+    warnings.record({ ...await judge(asked(route, {})), app: null });
+  }
+  const events = logger.warn.mock.calls.filter(([event]) => event === 'iam.warning.would_refuse').map(([, value]) => value);
+  expect(events.map(row => row.operationId)).toEqual(['nfc.household~map', 'nfc.household~remove', null]);
+  expect(events.map(row => row.catalogVersion)).toEqual(Array(3).fill('warn-0123456789abcdef'));
+});
+
 it('finds a route\'s operation id in the contracts, and skips an owner whose contract cannot be read', () => {
   const manifests = { good: { operations: [
     { operation: 'GET /api/v1/things', operationId: 'things.list', variant: '' },
@@ -301,7 +330,7 @@ it('finds a route\'s operation id in the contracts, and skips an owner whose con
   const load = vi.fn(([owner]) => { if (owner === 'broken') throw new Error('unreadable'); return [manifests[owner]]; });
   const idOf = routeOperationIds({ owners: () => ['broken', 'good'], load, expand: manifest => ({ declaration: manifest }) });
   expect(idOf('GET /api/v1/things')).toBe('things.list');
-  expect(idOf('GET /api/v1/things/:id')).toBe('things.one~mobile');
+  expect(idOf('GET /api/v1/things/:id')).toBeNull();
   expect(idOf('GET /api/v1/unnamed')).toBeNull();
   expect(idOf('WS connect')).toBeNull();
   expect(idOf(null)).toBeNull();
