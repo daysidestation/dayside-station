@@ -180,6 +180,10 @@ function LifeAppShell() {
         app="Life" navigation="tabs" appearance={Boolean(PACKS.life.light)}
         mainRef={mainRef}
         tabs={tabs}
+        commands={tabs.map(tab => ({
+          id: tab.id, label: tab.label, kind: 'page', enabled: Boolean(lifeUser),
+          run: () => navigate(tab.href, { state: tab.state }),
+        }))}
         activeTab={activeTab}
         account={account}
         notices={<Notifications

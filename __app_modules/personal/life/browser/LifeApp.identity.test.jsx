@@ -164,6 +164,10 @@ it('keeps the settled page mounted when its identity refresh fails', async () =>
     <Route path="/life/*" element={<LifeApp />} />
   </Routes></MemoryRouter>);
   const marker = await screen.findByText('If Bob only');
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  expect(screen.getByRole('button', { name: 'Log' })).toBeVisible();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   act(() => invalidateApiResources(path => path === identityPath));
   await waitFor(() => expect(marker.closest('[aria-busy="true"]')).toBeTruthy());
   await act(async () => rejectRefresh(new Error('Offline')));
