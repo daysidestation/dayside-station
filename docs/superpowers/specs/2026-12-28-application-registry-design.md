@@ -1,6 +1,6 @@
-# Application taxonomy and registration for Dayside Station
+# Application taxonomy, registration and runtime contracts for Dayside Station
 
-December 28, 2026 · Taxonomy and registration direction agreed. Implementation details proposed for review.
+December 28, 2026 · Taxonomy, compiled registration and composable runtime contracts agreed. Implementation details proposed for review.
 
 ## Intent
 
@@ -49,6 +49,50 @@ Host capabilities describe what a host can supply. Presentation requirements des
 The proposed compatibility rule keeps menu placement independent of access. Omitting an Applet from a menu only hides that shortcut. Preserve explicit station restrictions wherever they exist, including remote and direct launches targeting that station. A standalone browser launch keeps its own reviewed access boundary. All paths must honor required capabilities, feature switches and authorization.
 
 A disabled feature prevents its presentations from mounting or starting hardware. For a configured Widget, preserve the layout slot and render a quiet unavailable state. Keep sibling panels working. If the disabled presentation owns the entire screen, use the existing feature-off view and its recovery behavior. Keep the configuration unchanged so re-enabling the feature restores the presentation. Test both cases, including a switch changed during use. Treat newly enforced layout checks as an intentional change to verify during migration.
+
+## Runtime contracts
+
+### Approaches
+
+- A universal host object makes every operation easy to find but exposes unrelated services and invites checks for the current environment.
+- **Chosen approach.** Compose small capability contracts per presentation. Hosts adapt existing services. A child can run wherever its declared requirements are met. This adds adapter and compatibility tests during migration.
+- Separate interfaces for each host preserve today's integrations with less initial work but leave portable children responsible for translating between callers.
+
+### Ownership and delivery
+
+Registration describes requirements. At launch or placement the host supplies the actual services for that instance. An Applet receives lifecycle support and only the additional capabilities it declares. A Widget receives a placement lifetime and only its requested capabilities. A Widget that launches an Applet needs launch permission through navigation. It gains no authority to close the station.
+
+| Contract | Responsibility | Existing integration to preserve |
+| --- | --- | --- |
+| Lifecycle | Request dismissal, protect pending work, return a result and dispose instance resources | AppContainer, Weekly Review exit paths, FitnessModuleContainer close guards |
+| Navigation | Request a launch by stable ID and parameters, restore the caller when it ends | Agenda, screen navigation, standalone history and Fitness menu |
+| Input | Deliver scoped actions and release focus | ActionBus, scoped remote controls, keyboard and gamepad adapters |
+| Data | Read or subscribe to named sources and unsubscribe | ScreenDataProvider, existing Widget subscriptions |
+| Playback | Request playback and observe or release the caller's session | Existing player and queue owners |
+| Domain capabilities | Supply narrowly scoped operations such as workout measurements or instrument events | Fitness and Piano providers |
+
+Keep shared behavior contracts portable. Bind them to React at the host boundary. Domain modules own their capability definitions and adapters. Avoid passing a complete Fitness context, a raw device handle, a router or a registry to a portable child. Capability IDs and requirements are data. Their implementations stay with the provider. No general service locator, host-name checks or replacement event bus. Preserve existing device integrations, workout tracking, recording, playback engines and persistence formats.
+
+### Invocation and lifetime
+
+1. Resolve the presentation, validate parameters and check authorization, supervision, feature availability, station restrictions and capabilities before invoking child code. Enforce the same restrictions for menus, deep links, remote launches and layout placement. A missing required capability prevents startup with an actionable reason. Optional capabilities retain documented degraded behavior. Capability availability never grants permission.
+2. Create a distinct lifetime for each invocation, even for repeated launches of the same ID. Acquire only its scoped subscriptions and resources. Route a handled input to one active recipient. Restore the previous focus and input scope when a nested Applet closes. Keep independent layout panels alive.
+3. Route normal exits through the same host operation, including Back, Escape, remote dismissal and child completion. Coalesce repeated requests while an asynchronous guard runs. Keep the child mounted until its guard resolves. A veto or rejected guard leaves it open with a recovery path. The domain decides whether an incomplete save permits exit. Fitness can require a confirmed final save. Weekly Review can permit exit after its existing finalization timeout or error, preserving the local draft for later recovery. Distinguish permission to close from confirmation of persistence. Ignore late results from an obsolete guard or instance. On success return the result once and restore the caller once.
+4. On forced teardown, including access revocation, stop delivery immediately and release resources even if a guard is pending. Invalidate outstanding callbacks, cancel pending work where supported and run registered disposers once, including after partial setup failure. Never report an unacknowledged save as successful. Do not rely on asynchronous work completing during browser shutdown. Loss of a required device follows existing domain recovery policy. A missing optional device does not terminate the host.
+
+A replacement launch is a normal exit. Check eligibility first and wait for the current guard before replacing the child. Cancel the replacement on veto and recheck eligibility before mounting. Reject further replacements as busy while one is pending. A remote command alone cannot force teardown.
+
+Recheck access before returning focus or results. Dispose a revoked caller immediately. A nested Applet may continue only while independently authorized with all required capabilities still available. Otherwise dispose it too. Return focus to the nearest eligible caller or the safe host home. Deliver results only to the original, still-authorized recipient.
+
+The host owns shared devices and session lifetimes. The child owns its domain work and registers cleanup for its own acquisitions. Removing a Weight Widget releases its subscription without ending the workout. Closing a video call releases its media without stopping other station services. A host that lacks a meaningful suspend operation need not implement one.
+
+### Migration and proof
+
+Keep the registration migration independently shippable. First adapt the existing AppContainer, PanelRenderer and FitnessModuleContainer paths. Inspect actual mount sites before reusing WidgetWrapper because panels can render components directly. Translate legacy callbacks at one boundary per path. Keep each child on one exit path during migration and retire the adapter when its last legacy consumer migrates.
+
+Use Weekly Review as the first portable child. Exercise agenda return, layout dismissal and standalone exit, including recording finalization. Use Fitness to prove guarded saves, failed saves, duplicate exits and replacement while a save is pending. Verify that removing one panel leaves sibling subscriptions and the workout intact. Exercise missing and optional capabilities, denied remote launches, focus restoration, forced revocation and partial startup failure. Reuse the same behavioral tests across compatible hosts. A new host must be able to run a migrated child without modifying that child.
+
+Leave method names, type notation, adapter filenames and test harness details to the builder. Add capabilities only for demonstrated consumers. Existing framework services remain the implementation behind these contracts.
 
 ## Registration design
 
