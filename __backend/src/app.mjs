@@ -424,6 +424,7 @@ import { AuthPublicContextService } from '#apps/auth/AuthPublicContextService.mj
 import { ContentAccessService } from "../../__capabilities/content-catalog/server/application/ContentAccessService.mjs";
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
+import { createDeviceOwnerCheck } from '#apps/auth/ownedDevice.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
 import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
@@ -441,6 +442,7 @@ import { createRoomActivities } from './5_composition/access/roomActivities.mjs'
 import { installedDispatch } from './5_composition/access/verifiedDispatch.mjs';
 import { createWorkloads, serviceFacts } from './5_composition/access/workloads.mjs';
 import { createPairAhead } from './5_composition/access/pairAhead.mjs';
+import { storedPairings } from './5_composition/access/storedPairings.mjs';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver.mjs';
 
@@ -813,12 +815,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const startRuntime = registerRuntimeStart ?? (start => start());
   const selectedContracts = typeof contractRegistry === 'function'
     ? contractRegistry({ configService, dataService, scopedHouseholds }) : contractRegistry;
+  const ownerOfDevice = deviceId => configService.getDeviceConfig?.(deviceId)?.owner ?? null;
+  const pairings = storedPairings({ dataService, householdIds: () => [configService.getDefaultHouseholdId()], logger: rootLogger });
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
     browserCutover, contractRegistry: selectedContracts, deferContractInstall: Boolean(registerRuntimeStart),
     clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
     deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
+    deviceOwner: ownerOfDevice, pairingHolds: pairings.holds,
     // Asked at each decision, long after device trust below is built.
     deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
       && deviceTrustModule.hasActiveKey(deviceId, 'unlock'),
@@ -972,6 +977,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }), deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
+    deviceOwner: ownerOfDevice, pairingHolds: pairings.holds,
   });
   const resolveToken = tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
@@ -5811,12 +5817,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
     deviceProofs: deviceTrustModule,
-    // Devices are this household's own, so they sign nobody in to another one.
-    deviceOwner: ({ deviceId, token, householdId: requestHousehold }) => {
-      if (requestHousehold && requestHousehold !== configService.getDefaultHouseholdId()) return null;
-      const owner = configService.getDeviceConfig?.(deviceId)?.owner;
-      return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
-    },
+    deviceOwner: createDeviceOwnerCheck({
+      device: deviceId => configService.getDeviceConfig?.(deviceId), householdId: () => configService.getDefaultHouseholdId(),
+      tokenAccepted: ownedDeviceTokenCheck, isLost: isLostDevice, pairings,
+      verifyStation: (credential, home) => (pairAhead?.registry ?? workloads).verifyStation(credential, home),
+    }),
     deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,

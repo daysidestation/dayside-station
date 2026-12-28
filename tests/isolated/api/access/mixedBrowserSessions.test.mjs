@@ -75,7 +75,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
     app.use('/api/v1/auth', createAuthRouter({
       ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
-      deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? owner : null),
+      deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? { owner, pairing: null } : null),
       authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
     }));
     app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));

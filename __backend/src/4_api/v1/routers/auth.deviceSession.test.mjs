@@ -22,7 +22,7 @@ beforeEach(() => {
     authService: { needsSetup: () => false, accountForDeviceOwner: username => ({ username, householdId: 'default', roles: ['sysadmin'] }) }, jwtSecret, jwtConfig, sessionStore, logger: quiet,
     authPublicContext: { get: () => ({ householdId: 'default', householdName: 'Home', setupAdmin: null }) },
     // Only the owned phone with its own token is somebody.
-    deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'test-parent' : null),
+    deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? { owner: 'test-parent', pairing: null } : null),
   }));
 });
 
@@ -42,6 +42,12 @@ describe('POST /auth/device-session', () => {
     expect(res.headers['set-cookie'][0]).toMatch(/HttpOnly.*Secure/);
     expect((await context(cookieOf(res))).body.user).toEqual({ sub: 'test-parent', hid: 'default', roles: ['sysadmin'] });
     expect((await context()).body.user).toBeUndefined();
+  });
+
+  it('gives a program its token in the answer, and no cookie', async () => {
+    const res = await request(app).post('/auth/device-session').set({ 'X-Forwarded-Proto': 'https', 'X-Dayside-Device': 'fleet:phone', Authorization: 'Bearer phone-token' }).send({ token: true });
+    expect([res.status, res.headers['set-cookie'], res.body.renewed]).toEqual([200, undefined, true]);
+    expect((await request(app).get('/auth/context').set('Authorization', `Bearer ${res.body.token}`)).body.user.sub).toBe('test-parent');
   });
 
   it('keeps a session that still works, and replaces one that was revoked', async () => {

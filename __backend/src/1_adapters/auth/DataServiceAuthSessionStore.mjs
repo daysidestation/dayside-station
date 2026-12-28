@@ -34,13 +34,22 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   #logger;
   #policyFor;
   #deviceLost;
+  #deviceOwner;
+  #pairingHolds;
 
-  /** `deviceLost(deviceId)`: a session on a device the household marked lost has ended, however it was marked. */
-  constructor({ dataService, deviceLost = () => false, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
+  /**
+   * `deviceLost(deviceId)`: a session on a device the household marked lost has ended, however it was marked.
+   * `deviceOwner(deviceId)`: a session a device opened lasts only while that person owns it.
+   * `pairingHolds(pairing)`: one opened with a pairing ends with that pairing. All three are asked at every read,
+   * so it does not matter who changed them, or in which process.
+   */
+  constructor({ dataService, deviceLost = () => false, deviceOwner = null, pairingHolds = () => false, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
     super();
     if (!dataService) throw new Error('DataServiceAuthSessionStore requires dataService');
     this.#data = dataService.system;
     this.#deviceLost = deviceLost;
+    this.#deviceOwner = deviceOwner;
+    this.#pairingHolds = pairingHolds;
     this.#clock = clock;
     this.#idFn = idFn;
     this.#logger = logger;
@@ -48,7 +57,14 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   }
 
   #all() {
-    return this.#stored().filter(row => !row.deviceId || !this.#lost(row.deviceId));
+    return this.#stored().filter(row => !row.deviceId || (!this.#lost(row.deviceId) && this.#owned(row)));
+  }
+
+  #owned(row) {
+    try {
+      return (!this.#deviceOwner || this.#deviceOwner(row.deviceId) === row.username)
+        && (!row.pairing || this.#pairingHolds(row.pairing) === true);
+    } catch { return false; }
   }
 
   // A mark that cannot be read ends the session: that device signs itself in again.
@@ -84,14 +100,14 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, deviceId = null, replaceSid = null }) {
+  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, deviceId = null, pairing = null, replaceSid = null }) {
     const now = Number(this.#clock());
     const at = new Date(now).toISOString();
     let row = {
       id, username, createdAt: at, lastSeenAt: at,
       userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 180) : null,
       ip: typeof ip === 'string' ? ip.slice(0, 60) : null,
-      ...(deviceId && { deviceId }),
+      ...(deviceId && { deviceId }), ...(deviceId && pairing && { pairing }),
     };
     if (accountId !== undefined || householdId !== undefined) {
       if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
