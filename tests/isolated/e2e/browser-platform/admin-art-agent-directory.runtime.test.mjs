@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({
-    json: new URL(route.request().url()).pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {},
+    json: shellAnswer(new URL(route.request().url()).pathname),
   }));
 });
 

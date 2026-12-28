@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconAlertTriangle, IconChevronLeft, IconDotsVertical, IconFlag, IconRefresh, IconWifiOff } from '@tabler/icons-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Showtime, tabs } from './Showtime.jsx';
 import { AppChrome, AppThemeProvider, BootSurface, Button, Sheet } from '@/lib/ui';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
@@ -64,7 +66,7 @@ function ShowMenu({ show }) {
   </>;
 }
 
-function RunningShow({ show }) {
+function RunningShow({ show, onBrowse }) {
   const { live, taps, offline } = show;
   // null follows the live scene; an id is a scene being looked at.
   const [lookingAt, setLookingAt] = useState(null);
@@ -97,7 +99,7 @@ function RunningShow({ show }) {
 
   return <div className="sr-show-page" data-offline={offline || undefined}>
     <header className="sr-head">
-      <Button bare className="sr-icon-button" aria-label="All shows" onClick={() => show.choose(true)}><IconChevronLeft size={28} aria-hidden="true" /></Button>
+      <Button bare className="sr-icon-button" aria-label="All shows" onClick={onBrowse}><IconChevronLeft size={28} aria-hidden="true" /></Button>
       {offline
         ? <p className="sr-head__offline" role="alert"><IconWifiOff size={22} aria-hidden="true" />Can&apos;t reach home. Trying again.</p>
         : <h1>{live.show.title}</h1>}
@@ -130,24 +132,33 @@ function RunningShow({ show }) {
 }
 
 function Page() {
-  const show = useShow();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const legacy = pathname.replace(/\/$/, '') === '/showrunner';
+  const requested = new URLSearchParams(search).get('tab');
+  const tab = legacy ? 'shows' : tabs.find(item => item.id === requested)?.id ?? 'live';
+  const show = useShow({ browsing: !legacy, tab });
   const { live, list, access, offline } = show;
-  useDocumentTitle(live?.show?.title ?? 'Showrunner');
-  useScreenOn(Boolean(live?.show));
+  const running = live?.show && !show.choosing && !access;
+  useDocumentTitle(running ? live.show.title : 'Dayside Showtime');
+  useScreenOn(Boolean(running));
+  if (running) return <RunningShow show={show} onBrowse={() => {
+    show.choose(true);
+    if (!legacy) navigate('/showtime?tab=shows', { replace: true });
+  }} />;
+  const frame = content => <AppChrome app="Showtime" width="compact" tabs={tabs} activeTab={tab}>{content}</AppChrome>;
+  if (tab !== 'shows') return frame(<Showtime show={show} tab={tab} />);
 
-  if (access === 'sign-in') return <main className="sr-sign-in">
-    <h1>Sign in to run the show</h1>
+  if (access === 'sign-in') return frame(<section className="sr-sign-in">
+    <h2>Sign in to run the show</h2>
     <LoginScreen onLogin={show.signedIn} />
-  </main>;
-  if (access === 'not-allowed') return <main className="sr-gate">
-    <h1>Only an admin can run a show.</h1>
+  </section>);
+  if (access === 'not-allowed') return frame(<section className="sr-gate">
+    <h2>Only an admin can run a show.</h2>
     <Button bare className="sr-button sr-button--primary" onClick={() => show.setAccess('sign-in')}>Sign in as an admin</Button>
-  </main>;
-  // Live operation takes the full viewport. All shows restores the browsing shell.
-  if (live?.show && !show.choosing) return <RunningShow show={show} />;
-  if (list || show.choosing) return <AppChrome app="Showrunner" width="compact"><ShowList show={show} /></AppChrome>;
-  if (offline) return <main className="sr-gate"><IconWifiOff size={40} aria-hidden="true" /><h1>Can&apos;t reach home. Trying again.</h1></main>;
-  return <BootSurface tone="app" />;
+  </section>);
+  if (list || offline) return frame(<ShowList show={show} />);
+  return frame(<BootSurface tone="app" />);
 }
 
 export default function ShowrunnerApp() {

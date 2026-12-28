@@ -2602,6 +2602,8 @@ and the screen remote.
   (`GET /api/v1/media/screens`) seen in the last 2 minutes or reported online, as
   `{id: "browser:<token>", name, type: "browser"}`; their session and D-pad go to the same
   device routes with the id's colon encoded.
+- **A device with several screens** says them in one line, "TV on, Desk off", where its remote's status line has nothing
+  else to say (`status.screens` of its activities). The line cannot be pressed: a play goes to the device, and home picks the screen.
 - **A screen that took over another's id** (`aliases` on its row in home's screen list). The list shows one row. When it
   arrives, `ScreenAliases` corrects every choice saved under the older id: the remote's screen, the target of Now playing,
   the last Play on pick, the watched players and the speaker widgets. Two that became one end as one. A notification or widget

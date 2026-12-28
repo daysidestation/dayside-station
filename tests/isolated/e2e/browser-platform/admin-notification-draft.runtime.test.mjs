@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -32,7 +33,7 @@ async function mockNotifications(page, baseURL, { startAtDevices = false } = {})
       }
       return route.fulfill({ status: 405 });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto(startAtDevices ? '/admin/household/devices' : pagePath);

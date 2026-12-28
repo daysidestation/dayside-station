@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -23,7 +24,7 @@ test('Admin Playback Hub preserves the newer snapshot and recovers on the next c
       await held.promise;
       return route.fulfill({ json: { ok: true, slots: [slot('Earlier HTTP')], fetchedAt: older } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   const publish = (socket, status, fetchedAt) => socket.send(JSON.stringify({
     topic: 'playback-hub:status',

@@ -357,3 +357,12 @@ it('gives a phone that came from the show a way back, whatever state the page is
   at('/party-games/host/game:three');
   expect(screen.queryByRole('link', { name: 'Back to the show' })).toBeNull();
 });
+
+it('returns to Showtime and reconciles the session when the phone comes online', async () => {
+  fetchSession.mockImplementation(() => new Promise(() => {}));
+  mount();
+  expect(screen.getByRole('link', { name: 'Dayside Showtime' }).getAttribute('href')).toBe('/showtime');
+  const before = fetchSession.mock.calls.length;
+  fireEvent(window, new Event('online'));
+  expect(fetchSession.mock.calls.length).toBe(before + 1);
+});

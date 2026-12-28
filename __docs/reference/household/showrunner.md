@@ -1,4 +1,12 @@
-# Showrunner
+# Dayside Showtime
+
+Open `/showtime` on a phone. **Live** resumes a running show and lists screens. Tap **Host** beside a game to control the session already on that screen. **Shows** opens the existing Showrunner list. **Games** lists valid titles with a registered phone controller. Choose a title and a screen, then tap **Open on screen**. Finish team or buzzer setup on the audience screen. A busy screen asks for confirmation before replacement.
+
+The game host reads `GET /api/v1/gaming/environments/party-games/profile?view=screens`. Only game hosts receive the list. Each entry contains the screen name, device ID, connection status and any current party game title and session ID. The ordinary device load endpoint checks permission to control the selected screen. The controller follows replacement sessions and refreshes on reconnect. Live sessions come from screen heartbeats and the show service. Returning to the tabs leaves playback running.
+
+Keep `/showrunner` for direct access to a running show and `/party-games/host/:sessionId?back=show` for returning from a game to its show. Player, audience and verifier interfaces retain their own routes.
+
+## Showrunner
 
 Showrunner runs a live family event from an admin's phone. The phone page `/showrunner` lists the scenes of the
 evening; a tap puts something on the piano tablet or the TV. Showrunner sends commands to apps the household already

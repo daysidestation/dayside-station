@@ -55,7 +55,7 @@ describe('opening a show', () => {
     server.post.mockImplementation(async () => { server.live = sampleLive(); return server.live; });
     mount();
     const tonight = await screen.findByRole('button', { name: /Tonight/ });
-    expect(screen.getByRole('banner')).toHaveTextContent('Dayside Showrunner');
+    expect(screen.getByRole('banner')).toHaveTextContent('Dayside Showtime');
     expect(screen.getByRole('main')).toContainElement(tonight);
     expect(button(/Old/)).toBeEnabled();
     expect(posts('open')).toEqual([]);
@@ -610,4 +610,26 @@ it('ends the show after asking, and shows the list', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End show' }));
   expect(await screen.findByRole('button', { name: /Other/ })).toBeInTheDocument();
   expect(posts('end')).toHaveLength(1);
+});
+
+describe('Showtime', () => {
+  it('resumes without reopening the show and returns to Shows without ending it', async () => {
+    render(<MemoryRouter initialEntries={['/showtime']}><ShowrunnerApp /><Where /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /Resume/ }));
+    await screen.findByRole('navigation', { name: 'Scenes' });
+    expect(document.querySelector('.ds-chrome')).toBeNull();
+    fireEvent.click(button('All shows'));
+    await screen.findByRole('heading', { name: 'Shows' });
+    expect(where.search).toBe('?tab=shows');
+    expect(server.post).not.toHaveBeenCalled();
+  });
+
+  it('refreshes immediately when the phone comes online', async () => {
+    await open();
+    server.down = network();
+    await refetch();
+    server.down = null;
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(screen.queryByText("Can't reach home. Trying again.")).toBeNull();
+  });
 });

@@ -111,9 +111,58 @@ it.each(Object.keys(apps))('%s aligns its live shell and keeps controls reachabl
         expect(year.x + year.width / 2).toBeCloseTo(width / 2, 0);
       }
       const body = ['Media', 'Feed'].includes(name) && width < 768 ? 0 : inset;
-      expect(layout, name + ' at ' + width).toEqual({ title: name, left: inset, body, end: body, outside: [], overflow: 0 });
+      expect(layout, name + ' at ' + width).toEqual({ title: name === 'Showrunner' ? 'Showtime' : name, left: inset, body, end: body, outside: [], overflow: 0 });
     }
     expect(errors).toEqual([]);
+  } finally {
+    await page.close();
+  }
+}, 30000);
+
+it('keeps Showtime usable from a phone, including games for a non-admin host', async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+  const loads = [];
+  page.on('pageerror', err => console.error(err.message));
+  let session = null;
+  try {
+    await page.route('**/*', html);
+    await page.route('**/api/v1/showrunner/**', route => route.fulfill({ status: 403, json: { error: 'forbidden' } }));
+    await page.route('**/party-games/profile*', route => route.fulfill({ json: {
+      screens: [{ id: 'den', name: 'Family room', online: true, game: session }],
+    } }));
+    await page.route('**/party-games/catalog', route => route.fulfill({ json: { entries: [
+      { definition_id: 'jeopardy:family', experience_id: 'jeopardy', valid: true, title: 'Family quiz' },
+      { definition_id: 'unknown:set', experience_id: 'unknown', valid: true, title: 'No presenter' },
+    ] } }));
+    await page.route('**/device/den/load*', route => {
+      const params = new URL(route.request().url()).searchParams;
+      loads.push(Object.fromEntries(params));
+      if (!params.has('replaceOk')) return route.fulfill({ status: 409, json: { code: 'SCREEN_BUSY' } });
+      session = { sessionId: 'session:1', title: 'Family quiz' };
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto('http://fixture.test/showtime?Showrunner');
+    await page.getByText('Family room').waitFor({ timeout: 5000 });
+    await page.getByRole('link', { name: 'Games', exact: true }).click();
+    const game = page.getByRole('combobox', { name: 'Game', exact: true });
+    await game.selectOption('jeopardy:family', { timeout: 5000 });
+    expect(await game.locator('option').count()).toBe(2);
+    await page.getByRole('combobox', { name: 'Screen', exact: true }).selectOption('den');
+    expect(await page.locator('.st-hub').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.getByRole('button', { name: 'Open on screen' }).click();
+    const replace = page.getByRole('button', { name: 'Replace and open' });
+    await replace.waitFor({ timeout: 5000 });
+    expect(loads).toEqual([{ open: 'party-games/jeopardy:family', ifBusy: 'ask' }]);
+    await replace.click();
+    const host = page.getByRole('link', { name: /Family quiz/ });
+    await host.waitFor({ timeout: 7000 });
+    expect(await host.getAttribute('href')).toBe('/party-games/host/session%3A1?back=showtime');
+    expect(loads[1].replaceOk).toBe('1');
+    await page.getByRole('link', { name: 'Live', exact: true }).click();
+    await host.waitFor({ timeout: 5000 });
+    expect(loads).toHaveLength(2);
+  } catch (error) {
+    throw new Error(error.message + ' — ' + await page.locator('body').innerText());
   } finally {
     await page.close();
   }

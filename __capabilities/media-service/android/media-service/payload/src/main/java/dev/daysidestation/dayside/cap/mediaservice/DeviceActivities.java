@@ -8,6 +8,8 @@ final class DeviceActivities {
     final JSONObject primary;
     final boolean stale;
     private final JSONArray activities;
+    /** The device's screens in one line ("TV on, Desk off"); "" for a device that names none. */
+    final String screens;
 
     static DeviceActivities read(JSONObject page) {
         return new DeviceActivities(page);
@@ -16,9 +18,24 @@ final class DeviceActivities {
     private DeviceActivities(JSONObject page) {
         stale = page.optBoolean("stale") || (page.optJSONObject("status") != null
                 && !page.optJSONObject("status").optBoolean("reachable", true));
+        screens = screens(page.optJSONObject("status"));
         JSONArray rows = page.optInt("version") == 1 ? page.optJSONArray("activities") : null;
         activities = putOn(ActivityRows.accept(rows));
         primary = ActivityRows.selectPrimary(activities);
+    }
+
+    private static String screens(JSONObject status) {
+        JSONArray listed = status == null ? null : status.optJSONArray("screens");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; listed != null && i < listed.length(); i++) {
+            JSONObject screen = listed.optJSONObject(i);
+            if (screen == null || !(screen.opt("name") instanceof String) || screen.optString("name").trim().isEmpty()) continue;
+            String power = screen.optString("power");
+            if (out.length() > 0) out.append(", ");
+            out.append(screen.optString("name").trim()).append("on".equals(power) ? " on" : "off".equals(power) ? " off"
+                    : "no-picture".equals(power) ? " has no picture" : "");
+        }
+        return out.toString();
     }
 
     /**

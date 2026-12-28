@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardsLine, counts, dayMarks, facts, headline, lastUse, resting, sections, useRuns, when } from './devicesModel.js';
+import { boardsLine, commandRefusal, counts, dayMarks, facts, headline, lastUse, resting, screenLine, screenshotSource, sections, useRuns, when } from './devicesModel.js';
 
 const now = new Date(2026, 11, 24, 15, 0).getTime();
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();
@@ -96,5 +96,24 @@ describe('a kiosk lock', () => {
     expect(lock(kiosk('locked'))).toBe('Fully locked');
     expect(lock(kiosk('not-watched'))).toBe('Lock not watched');
     expect(lock(device('lamp', { lock: null }))).toBeUndefined();
+  });
+});
+
+describe('a device with several screens', () => {
+  it('says which is the main one and what each is doing', () => {
+    expect(screenLine({ role: 'main', power: 'no-picture', connection: 'online' })).toBe('Main screen, no picture');
+    expect(screenLine({ role: 'sidecar', power: 'off', connection: 'online' })).toBe('Off');
+    expect(screenLine({ role: 'sidecar', power: 'unknown', connection: 'online' })).toBe('');
+    expect(screenLine({ role: 'main', power: 'on', connection: 'offline' })).toBe('Main screen, not connected');
+    expect(screenLine({ role: null, power: 'on', connection: 'quiet' })).toBe('Not connected');
+    expect(screenLine({ role: null, power: 'on', connection: 'unknown' })).toBe('Not heard from yet');
+  });
+
+  it('shows only a picture, and says why a command was not done', () => {
+    expect(screenshotSource({ type: 'text/html', data: 'AAAA' })).toBeNull();
+    expect(screenshotSource(undefined)).toBeNull();
+    expect(commandRefusal({ status: 401, body: { error: 'operator_required' } }).text).toBe('Sign in as an administrator to do this.');
+    expect(commandRefusal({ status: 409, body: { state: 'offline' } }).inUse).toBeUndefined();
+    expect(commandRefusal({ status: 502 }).text).toBe('Station didn\'t answer. Try again in a moment.');
   });
 });

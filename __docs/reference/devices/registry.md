@@ -84,3 +84,7 @@ Needs a look has one row per cause. A hub that is missing explains its speakers,
 
 `?device=<id>` opens one device: beside the list where there is room, in its place on a phone. The panel shows only what
 the device has reported, and only the actions that work for it today.
+
+A device with several screens is one row. Its panel lists them by name (`screens`), says which is the main one and whether
+each is on, and offers Reload and Screenshot where the screen takes them. These go to that screen's page
+(`POST /api/v1/fleet/<page>/commands`). A screen in use is not reloaded until somebody chooses Reload anyway.

@@ -459,6 +459,29 @@ public class DeviceActivitiesTest {
         assertEquals("summary, first page, second page",3,asked.size());
     }
 
+    @Test public void aDeviceWithSeveralScreensSaysThemInOneLine() throws Exception {
+        String[] status = {"{\"reachable\":true,\"screens\":[{\"id\":\"tv\",\"name\":\"TV\",\"power\":\"on\",\"role\":\"main\"},"
+                + "{\"id\":\"desk\",\"name\":\"Desk\",\"power\":\"no-picture\",\"role\":\"sidecar\"},{\"id\":\"wall\",\"name\":\"Wall\",\"power\":\"unknown\"},{\"id\":\"x\"}]}"};
+        int[] session = {204};
+        Wire wire = new Wire() {
+            @Override public Reply get(String path) {
+                if (path.contains("/session?")) return new Reply(session[0],"{\"sessionId\":\"s\"}");
+                return new Reply(200,"{\"version\":1,\"deviceId\":\"den\",\"revision\":1,\"activities\":[],\"status\":" + status[0] + "}");
+            }
+        };
+        ScreenRemote remote = new ScreenRemote(wire,s -> s,() -> "").withAside(Runnable::run);
+        remote.session("den");
+        assertEquals("idle","TV on, Desk has no picture, Wall",remote.session("den").getString("screens"));
+        assertEquals("the device is still idle",204,remote.session("den").getInt("status"));
+        session[0] = 200;
+        assertEquals("playing","TV on, Desk has no picture, Wall",remote.session("den").getString("screens"));
+
+        status[0] = "{\"reachable\":true}";
+        remote = new ScreenRemote(wire,s -> s,() -> "").withAside(Runnable::run);
+        remote.session("den");
+        assertFalse("a device that names none is as before",remote.session("den").has("screens"));
+    }
+
     @Test public void aForbiddenDeviceIsNotAskedAboutAgainUntilTheSignInChangesOrThePersonComesBack() throws Exception {
         long[] now = {0};
         int[] person = {7};

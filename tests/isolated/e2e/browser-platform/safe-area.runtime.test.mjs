@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 const shellViewport = 'width=device-width, initial-scale=1.0';
 const browserViewport = shellViewport + ', viewport-fit=cover';
@@ -13,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/health/context')) return route.fulfill({ json: { userId: member.username } });
     if (pathname.endsWith('/life/user')) return route.fulfill({ json: member });
     if (pathname.endsWith('/life/users')) return route.fulfill({ json: { users: [member] } });

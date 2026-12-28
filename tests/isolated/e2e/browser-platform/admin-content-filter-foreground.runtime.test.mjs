@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -19,7 +20,7 @@ test('Admin Content Filter keeps its recovery region through a failed first read
       if (reads === 2) { heldRetry = route; return; }
       return route.fulfill({ json: { films: [{ ratingKey: '77', title: 'Recovered film', stage: 'parent', job: null }] } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.setViewportSize({ width: 390, height: 850 });
@@ -74,7 +75,7 @@ test('Admin Content Filter retains search and focus through a failed foreground 
       if (calls.length === 3) { heldRetry = route; return; }
       return route.fulfill({ json: films });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   const showDocument = visibility => page.evaluate(visibility => {
     window.filterVisibility = visibility;
@@ -135,7 +136,7 @@ test('Admin Content Filter discovers a remotely queued job on foreground return 
     if (pathname === library) return route.fulfill({ json: { films: [{
       ratingKey: '77', title: 'Foreground fixture', stage: open ? 'running' : 'parent', job,
     }] } });
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   const showDocument = visibility => page.evaluate(visibility => {
     window.filterVisibility = visibility;

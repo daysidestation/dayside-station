@@ -229,7 +229,7 @@ export default function DevicesIndex() {
 
         {open && (
           <DevicePanel device={open} names={names} now={now} inHousehold={household.has(open.id)}
-            hasConsole={household.get(open.id)?.content_control?.provider === 'dayside-android'} onClose={() => setParams({})} />
+            hasConsole={household.get(open.id)?.content_control?.provider === 'dayside-android'} onClose={() => setParams({})} onChanged={fleet.reload} />
         )}
       </div>
       <AddDevice opened={adding} onClose={() => setAdding(false)} onAdded={roster.invalidateAfterWrite} />

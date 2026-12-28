@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -7,7 +8,7 @@ test('Admin wraps keyboard focus through the compact navigation and its header',
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/admin/notifications')) {
       return route.fulfill({ json: { quiet_hours: { enabled: false, start: '21:00', end: '07:00' }, cooldowns: {} } });
     }
@@ -45,7 +46,7 @@ test('Admin transfers focus from the desktop rail when compact navigation replac
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/admin/notifications')) {
       return route.fulfill({ json: { quiet_hours: { enabled: false, start: '21:00', end: '07:00' }, cooldowns: {} } });
     }
@@ -73,7 +74,7 @@ test('Escape cancels the discard dialog before closing compact navigation', asyn
     if (path === '/api/v1/admin/household/members/alice') {
       return route.fulfill({ json: { member: { username: 'alice', display_name: 'Alice', email: 'alice@example.invalid', type: 'family_member' } } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto('/admin/household/members/alice');
   await page.getByLabel('Display Name', { exact: true }).fill('Alice draft');

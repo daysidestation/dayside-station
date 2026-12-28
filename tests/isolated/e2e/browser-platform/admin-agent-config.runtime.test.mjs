@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -27,7 +28,7 @@ test('Health Coach config saves only to the selected member after the previous r
       }
       return route.fulfill({ json: { parsed: { weight: { target_lbs: 175 }, owner: 'beta' } } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto('/admin/agents/health-coach#config');
   await expect.poll(() => Boolean(pendingGoals)).toBe(true);
@@ -63,7 +64,7 @@ test('the config directory groups files and opens the chosen editable path', asy
         { name: 'sample.yml', path: 'household/sample.yml', directory: 'household' },
       ] } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto('/admin/system/config');
   const main = page.getByRole('main');
@@ -85,7 +86,7 @@ test('the config directory retries a failed read and keeps focus through recover
       retryRead = route;
       return;
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/admin/system/config');
@@ -119,7 +120,7 @@ test('the config editor retains focus in its region while Retry replaces the fai
       retryRead = route;
       return;
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/system/config/household/sample.yml');
@@ -147,7 +148,7 @@ test('Admin opens the raw editor when a loaded app config has no structured valu
       reads.push(path);
       return route.fulfill({ json: { parsed: null, raw: 'categories: [\n' } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/apps/gratitude');
@@ -173,7 +174,7 @@ test('Admin keeps a valid YAML scalar out of the Shopping structured editor', as
       return route.fulfill({ json: { parsed: false, raw: 'false\n' } });
     }
     if (request.method() === 'PUT') writes.push(path);
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/apps/shopping');
@@ -195,7 +196,7 @@ test('Admin preserves a non-mapping Shopping section and opens it in the raw edi
       return route.fulfill({ json: { parsed: { shopping: 17 }, raw: 'shopping: 17\n' } });
     }
     if (request.method() === 'PUT') writes.push(path);
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/apps/shopping');
@@ -217,7 +218,7 @@ test('Admin allows a missing Shopping section to be configured', async ({ page }
       return route.fulfill({ json: { parsed: {}, raw: '{}\n' } });
     }
     if (request.method() === 'PUT') writes.push(request.postDataJSON());
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/apps/shopping');
@@ -236,7 +237,7 @@ test('config Back preserves a dirty YAML draft until discard is confirmed', asyn
       return route.fulfill({ json: { parsed: { enabled: true }, raw: 'enabled: true\n' } });
     }
     if (request.method() === 'PUT') writes.push(path);
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/system/config/household/sample.yml');
@@ -277,7 +278,7 @@ test('Config Files keeps a YAML draft through native Back and Forward and clears
       return route.fulfill({ json: { parsed: { enabled: true }, raw: 'enabled: true\n' } });
     }
     if (request.method() === 'PUT') writes.push(path);
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/system/config');
@@ -325,7 +326,7 @@ test('Config Files drops a history draft when the server baseline changed while 
         ? { parsed: { enabled: true }, raw: 'enabled: true\n' }
         : { parsed: { enabled: false }, raw: 'enabled: false\n' } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/system/config');
@@ -356,7 +357,7 @@ test('Finance ClickUp IDs reject lossy input and preserve existing IDs on save',
       } }, raw: 'clickup: {}\n' } });
     }
     if (request.method() === 'PUT') writes.push(request.postDataJSON());
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/admin/apps/finance');

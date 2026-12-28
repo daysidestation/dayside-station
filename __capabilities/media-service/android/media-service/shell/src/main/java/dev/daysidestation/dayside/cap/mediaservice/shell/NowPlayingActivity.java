@@ -179,6 +179,8 @@ public class NowPlayingActivity extends Activity {
     private ListenableFuture<MediaController> pending;
     private MediaController controller;
     private String remoteStatus = "";
+    /** The screens of a device with several ("TV on, Desk off"): said where the status line has nothing else. Only words. */
+    private String remoteScreens = "";
     /** The screen's reach as its session last said (IDLE, OFF, NOT_ON, …); empty for this phone. */
     private String remoteReach = "";
     /** The service's extras that came before the controller was ours (see onExtrasChanged). */
@@ -192,6 +194,7 @@ public class NowPlayingActivity extends Activity {
                     dev.daysidestation.dayside.shellkit.FailureWords.networkValidated(this));
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
+        remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         remoteLocked = extras.getString(RemoteControlService.EXTRA_LOCKED, "");
         remoteNextSong = extras.getBoolean(RemoteControlService.EXTRA_NEXT_SONG, false);
@@ -1605,6 +1608,7 @@ public class NowPlayingActivity extends Activity {
         reconnectMs = 1000;
         connectionLine = "";
         remoteStatus = "";
+        remoteScreens = "";
         remoteReach = "";
         remoteLocked = "";
         remoteNextSong = false;
@@ -4092,6 +4096,8 @@ public class NowPlayingActivity extends Activity {
         if (line.isEmpty() && !remote() && hasItem && textStage.notKept() && textStage.id().equals(c.getCurrentMediaItem().mediaId)) {
             line = TextStage.Rules.statusLine(true);
         }
+        boolean screensSaid = line.isEmpty() && remote() && c != null && !remoteScreens.isEmpty();
+        if (screensSaid) line = remoteScreens;
         // A kept track says where it plays from (the spec's offline mark).
         boolean offlineMark = false;
         if (line.isEmpty() && !remote() && hasItem && fromPhone(c.getCurrentMediaItem())) {
@@ -4105,7 +4111,7 @@ public class NowPlayingActivity extends Activity {
         status.setVisibility(line.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         status.setContentDescription(line);
         // A failure or a volume change still speaks on a bare deck; the idle state itself is the title's.
-        boolean quietStatus = bareDeck && failedStart == null && volumeLine.isEmpty();
+        boolean quietStatus = bareDeck && failedStart == null && volumeLine.isEmpty() && !screensSaid;
         if (quietStatus) status.setVisibility(View.GONE);
         // A screen's zone keeps its height with nothing loaded: the D-pad opens in it (DeviceSurface.autoFace), and
         // a pad it opened by itself goes back to the player when something loads. This phone and a speaker have no

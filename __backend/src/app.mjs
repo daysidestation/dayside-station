@@ -2619,7 +2619,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     catalogsDir: join(mediaBasePath, 'games/_common/catalog'),
     assetRoot: join(mediaBasePath, 'games/_common'),
   });
-  const { gamingRouter } = createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger });
+  const { gamingRouter } = createPartyGamesHttpRuntime({
+    gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger,
+    // Read on request, after the screen receivers below have started.
+    screenSources: () => ({ devices: deviceServices.deviceService.listDevices(), tracker: screenContentTracker, receivers: commandHandlerLivenessService }),
+  });
 
   v1Routers.gaming = gamingRouter;
   // Self-hosted Wikipedia (kiwix-backed, plain-text) proxy. URL from services.yml;

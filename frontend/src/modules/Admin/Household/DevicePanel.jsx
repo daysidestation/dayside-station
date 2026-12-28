@@ -5,13 +5,14 @@ import { Link } from 'react-router-dom';
 import { LoadingState } from '../../../lib/ui/states.jsx';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
+import { DeviceScreens } from './DeviceScreens.jsx';
 import { facts, when } from './devicesModel.js';
 import { progressText } from '../../../lib/deviceActivity/progress.js';
 
 const EVENTS = 8;
 
 /** One device: what it says about itself, what can be done to it from here, and its latest events. */
-export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClose }) {
+export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClose, onChanged }) {
   const [events, setEvents] = useState(null);
   const heading = useRef(null);
   const { id } = device;
@@ -43,6 +44,7 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
           {inHousehold && <Anchor component={Link} to={`/admin/household/devices/${encodeURIComponent(id)}`}>Settings</Anchor>}
         </div>
       )}
+      {device.screens?.length > 0 && <DeviceScreens key={id} screens={device.screens} onChanged={onChanged} />}
       <dl>{facts(device, names, now).map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {sources && (events === null || events.length > 0) && (
         <section aria-label="Latest events">

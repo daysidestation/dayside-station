@@ -90,6 +90,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private ScreenSnapshot snap = ScreenSnapshot.unreachable();
     /** The document open on the screen, read with {@link #snap}; null when none is. */
     private DeviceSurface.Reading document;
+    /** The screens of a device with several, in one line ("TV on, Desk off"), read with {@link #snap}; else "". */
+    private String screens = "";
     private long snapAt;
     /** The screen says it plays but its position has not moved between two answers. */
     private boolean stalled;
@@ -177,6 +179,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         boolean seeded = seed != null && !seed.failed();
         snap = seeded ? seed : ScreenSnapshot.unreachable();
         document = null;
+        screens = "";
         snapAt = seeded ? seedAt : SystemClock.elapsedRealtime();
         unconfirmed = seeded;
         reading = false;
@@ -236,20 +239,22 @@ final class ScreenPlayer extends SimpleBasePlayer {
     private static final class Answer {
         final ScreenSnapshot snapshot;
         final DeviceSurface.Reading document;
-        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document) {
+        final String screens;
+        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document, String screens) {
             this.snapshot = snapshot;
             this.document = document;
+            this.screens = screens;
         }
     }
 
     private Answer read(String target) {
         try {
             JSONObject reply = link.session(target);
-            return new Answer(ScreenSnapshot.parse(reply), readingOf(reply));
+            return new Answer(ScreenSnapshot.parse(reply), readingOf(reply), reply.optString("screens", ""));
         } catch (dev.daysidestation.dayside.api.PayloadPort.NotReadyException starting) {
-            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null);
+            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null, "");
         } catch (Exception unreachable) {
-            return new Answer(ScreenSnapshot.unreachable(), null);
+            return new Answer(ScreenSnapshot.unreachable(), null, "");
         }
     }
 
@@ -289,6 +294,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         long nowMs = SystemClock.elapsedRealtime();
         snap = answer;
         document = read.document;
+        screens = read.screens;
         if (!repeat) snapAt = nowMs;
         pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs);
         reportIntents(answer, nowMs, false);
@@ -408,6 +414,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The document last published with the line. */
     private String shownDocument = "";
+    String screensWords() { return screens; }
+
+    /** The screens last published with the line. */
+    private String shownScreens = "";
     /** Whether Play anyway was on offer when the line was last published. */
     private boolean shownOffer;
 
@@ -432,11 +442,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay) && open.equals(shownDocument) && offer == shownOffer && nextSong == shownNextSong) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && open.equals(shownDocument) && screens.equals(shownScreens) && offer == shownOffer && nextSong == shownNextSong) return;
         shownNextSong = nextSong;
         shownRate = rate;
         shownDisplay = display;
         shownDocument = open;
+        shownScreens = screens;
         shownOffer = offer;
         shownLine = line;
         shownLocked = locked;

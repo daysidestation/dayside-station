@@ -11,6 +11,7 @@ import { createGamingApiModule } from "./gamingApi.mjs";
 import { scopedGateway } from "#apps/common/ports/IAIGateway.mjs";
 import { broadcastEvent } from "#composition/bootstrap.mjs";
 import { YamlGamingAssetCatalog } from "../../../../../__capabilities/gaming/server/adapters/persistence/YamlGamingAssetCatalog.mjs";
+import { listHostScreens } from "../application/listHostScreens.mjs";
 import { createGamingRouter } from "../api/gaming.mjs";
 import { GamingMediaService } from "../application/GamingMediaService.mjs";
 import { FilesystemGamingMediaRepository } from "../adapters/FilesystemGamingMediaRepository.mjs";
@@ -90,8 +91,13 @@ export function createPartyGamesSessionRuntime({ gamingDefinitionStore, gamingMa
   return { gamingModule, gamingAssetCatalog };
 }
 
-export function createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger }) {
+export function createPartyGamesHttpRuntime({ screenSources, gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger }) {
   const gamingRouter = createGamingRouter({
+    hostScreens: () => {
+      if (!screenSources) return [];
+      const { devices, tracker, receivers } = screenSources();
+      return listHostScreens(devices, tracker, receivers);
+    },
     gamingApplication: gamingModule.gamingApplication,
     gamingDiagnostics: gamingModule.gamingDiagnostics,
     gamingSessionRestarts: gamingModule.gamingSessionRestarts,

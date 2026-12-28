@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -10,7 +11,7 @@ async function installFixtures(page) {
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
     let json = {};
-    if (pathname.endsWith('/supervision/bootstrap')) json = { enabled: false };
+    if (isShellRead(pathname)) json = shellAnswer(pathname);
     else if (pathname.endsWith('/members/fixture')) json = { member: { username: 'fixture', display_name: 'Fixture Member' } };
     else if (pathname.endsWith('/devices/fixture')) json = { device: { id: 'fixture', type: 'linux-pc' } };
     else if (pathname.endsWith('/harvest/config.yml')) json = { parsed: shopping };
@@ -763,7 +764,7 @@ test('Admin list parameter lookup keeps the latest app, retries its read, and co
       writes.push({ method: request.method(), body: request.postDataJSON() });
       return route.fulfill({ json: {} });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/admin/content/lists/menus/app-param-fixture');
