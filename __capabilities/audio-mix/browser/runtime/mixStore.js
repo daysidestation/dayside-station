@@ -83,7 +83,7 @@ function createMixStore() {
       };
     }
     const locks = allLocks();
-    if (localLocks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
+    if (locks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
     else if (channels.master?.level > masterLimit()) channels.master = { ...channels.master, level: masterLimit() };
     effective = withTrims({ ...base, channels, locks });
   };
