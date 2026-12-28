@@ -23,7 +23,9 @@ export class HouseholdMixSettings extends IMixSettingsSource {
   forDevice(deviceId) {
     const household = this.#configService.getHouseholdAppConfig(this.#householdId, 'audio-mix') ?? null;
     const devices = this.#configService.getHouseholdDevices(this.#householdId)?.devices ?? {};
-    const device = typeof deviceId === 'string' && Object.hasOwn(devices, deviceId) ? devices[deviceId] : null;
+    // A further screen of a device mixes by that device's settings.
+    const all = { ...devices, ...this.#configService.getScreenPages?.(this.#householdId) };
+    const device = typeof deviceId === 'string' && Object.hasOwn(all, deviceId) ? all[deviceId] : null;
     const known = device !== null && typeof device === 'object';
     const configured = known && device.mix !== null && typeof device.mix === 'object' && !Array.isArray(device.mix);
     return { known, configured, settings: effectiveMixSettings({ household, device: known ? device : null }) };

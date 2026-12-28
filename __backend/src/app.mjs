@@ -931,7 +931,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
-  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [] };
+  const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [],
+    screens: id => (pairService?.screens(id) ?? []).map(({ page, ...screen }) => {
+      const { id: screenId, name } = deviceScreens.list().flatMap(device => device.screens).find(row => row.page === page);
+      return { id: screenId, name, page, ...screen };
+    }) };
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
     clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
@@ -1319,6 +1323,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { livenessService: deviceLivenessService } = createDeviceLivenessService({
     activityRollout,
     deviceScreens,
+    screensFor: id => screenPairs.screens(id),
     canonicalize:canonicalActivityDevice,
     configService, eventBus,
     presenceGateway: devicePresenceGateway,
@@ -5319,12 +5324,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
   const readNow = (deviceId) => nowOn(deviceLivenessService.activityService, deviceId);
   const deviceCommands = createDeviceCommands({ reports: deviceReports, configService,
-    readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceId),
+    readHeld: (deviceId) => heldOn(deviceLivenessService.activityService, deviceScreens.addressOf(deviceId)),
     android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-    readScreen, readNow, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readCommands: (deviceId) => deviceCommands.commands(deviceId),
+    readScreen, readNow, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readScreens: screenPairs.screens, readCommands: (deviceId) => deviceCommands.commands(deviceId),
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),

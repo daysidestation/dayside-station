@@ -90,7 +90,7 @@ export class DeviceLivenessService {
     this.activityService = deps.activityService ?? new DeviceActivityService({
       clock:this.#clock, scheduler:this.#scheduler, canonicalize:deps.canonicalize,
       acceptsPublisher:deps.acceptsPublisher,
-      capabilitiesFor:deps.capabilitiesFor, screens:deps.screens, logger:this.#logger,
+      capabilitiesFor:deps.capabilitiesFor, screens:deps.screens, screensFor:deps.screensFor, logger:this.#logger,
     });
     this.#offlineTimeoutMs =
       typeof deps.offlineTimeoutMs === 'number' && deps.offlineTimeoutMs > 0

@@ -171,6 +171,15 @@ export class ScreenPairService {
       displays: this.displays(pair.tv), companion: this.#deps.companion() };
   }
 
+  /** Each screen of a device with two, for its report: on or off as far as known, and which one is the main one. */
+  screens(deviceId) {
+    const pair = this.#of(deviceId);
+    if (!pair) return [];
+    const role = screen => (pair.lead ? (pair.lead === screen ? 'main' : 'sidecar') : null);
+    return [{ page: pair.tv, power: pair.state ?? 'unknown', role: role('tv') },
+      { page: pair.monitor, power: this.#deps.readReport(pair.monitor)?.online ? 'on' : 'unknown', role: role('monitor') }];
+  }
+
   /** The displays of a device that is the TV of a pair, with their state. */
   displays(deviceId) {
     const pair = this.#pairs.get(deviceId);

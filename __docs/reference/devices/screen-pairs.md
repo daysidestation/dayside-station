@@ -1,18 +1,38 @@
-# Two screens in one room
+# One device with two screens
 
-A TV and a monitor fed by the same machine can be two screens, each with its own page, size and device id. One of them
-is in charge at a time: it has the sound, the keys and the piano. The other goes with it.
+A TV and a monitor fed by the same machine are one device with two screens. People and apps see and send to the device:
+one name, one queue, one volume. The station picks the screen. The main one has the sound, the keys and the piano. The
+other goes with it, and never plays or queues anything.
 
-## Setting up a pair
-
-The TV's record in the household's `hardware/devices.yml` names the other screen. Both need a record of their own.
+## Setting it up
 
 ```yaml
-den-tv:
-  pair: { with: den-monitor, display: tv }   # `display` is one of its own device_control.displays
+den:
+  name: Den
+  screens:                              # in order: the first one that is on is the main one
+    tv:      { page: den, display: tv, name: TV }     # `display` is one of its own device_control.displays
+    monitor: { page: den-monitor, name: Monitor }
 ```
 
-A pair that names a device or display that is not there is ignored.
+- Every screen is a browser page with its own id: for its sign-in, its `/screen/<id>` and the topic it listens on.
+- The first page has the device's own id. Another page is not a device and must have no record of its own. It takes its
+  settings from the device, without the power, the computer's volume, Plex and presence.
+- Written wrongly, `screens` is ignored whole and the device works as a single screen. More than two is not supported yet.
+- A page's id used from outside means the device, so a saved target or a scheduled job goes on working. In the list of
+  screens it is an alias of the device.
+
+## Which id means what
+
+| Id | Means | Who sees it |
+|---|---|---|
+| `den` | The device: its main screen, whichever that is | Everybody |
+| `den~monitor` | One screen of it | Only the station itself. It never goes out on the socket |
+| `den-monitor` | The page on that screen | The page, pairing, and `dscli` for a command to that one screen |
+
+[DeviceScreens](../../../__backend/src/3_applications/devices/services/DeviceScreens.mjs) turns one into another. Each screen
+keeps its own record, and the device reports the record of its main one. While something moves between them the device's
+report stays as it was, so nobody sees a gap or two players. With the TV off, a load plays on the monitor and does not turn
+the TV on.
 
 Each screen reads what the other is doing. [Pair both with the station](../iam/shared-screens.md), then list both as
 `publishers` and as `readers` in [hardware/device-activity.yml](device-snapshot.md). A screen left out of `readers` cannot
@@ -57,4 +77,5 @@ switched off and on. All of it carries one `moveId`, and the log lines start wit
 `lead` is null while the station does not know yet, just after it starts. A screen then stays as it was.
 What the page not in charge shows is the household's choice: see
 [companion views](../content/content-configuration.md#companion-views).
-`dscli device status <tv>` shows the TV's state under `displays`.
+`dscli device status <device>` names both screens with their power, role and version, and the TV's state under `displays`.
+The device's [snapshot](device-snapshot.md) has the same under `status.screens`.

@@ -43,18 +43,20 @@ export class DeviceActivityService {
   #acceptsPublisher;
   #scheduler;
   #capabilitiesFor;
+  #screensFor;
   #logger;
   #screens;
   #revision = 0;
   // A device whose screens are changing over, by id: its record as it was.
   #frozen = new Map();
 
-  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], screens = ONE_PAGE_EACH, logger = console} = {}) {
+  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], screensFor = () => [], screens = ONE_PAGE_EACH, logger = console} = {}) {
     this.#clock = clock;
     this.#canonicalize = canonicalize;
     this.#acceptsPublisher = acceptsPublisher;
     this.#scheduler = scheduler;
     this.#capabilitiesFor = capabilitiesFor;
+    this.#screensFor = screensFor;
     this.#logger = logger;
     this.#screens = screens;
   }
@@ -387,6 +389,8 @@ export class DeviceActivityService {
     const {activities,status} = mergeReports(reports,reachable);
     const configured = this.#capabilitiesFor(deviceId);
     if (configured?.length) status.capabilities = [...new Set([...configured,...status.capabilities ?? []])];
+    const screens = this.#screensFor(deviceId);
+    if (screens.length) status.screens = screens;
     const snapshot = {version:1,deviceId,revision,activities,status,
       ...(!hasReported && {contactOnly:true}),
       ...(observedAt !== undefined && {observedAt}),
