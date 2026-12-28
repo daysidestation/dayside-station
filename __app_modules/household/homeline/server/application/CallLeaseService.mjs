@@ -55,10 +55,10 @@ const publicLease = lease => ({
 });
 
 export class CallLeaseService {
-  #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold;
+  #devices; #wake; #logger; #clock; #scheduler; #identityIssuer; #volumeHold; #deviceOf;
   #byCall = new Map(); #byDevice = new Map(); #credentials = new Map(); #restoring = new Map();
 
-  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, volumeHold = null } = {}) {
+  constructor({ deviceService, wakeAndLoadService, logger = console, clock, scheduler, identityIssuer, volumeHold = null, deviceOf = id => id } = {}) {
     if (!clock?.now || !scheduler?.after || !scheduler?.wait || !identityIssuer?.newCallId
       || !identityIssuer?.newDispatchId || !identityIssuer?.newTvPeerId || !identityIssuer?.newCredential) {
       throw new Error('CallLeaseService requires clock, scheduler, and identityIssuer');
@@ -71,6 +71,8 @@ export class CallLeaseService {
     this.#identityIssuer = identityIssuer;
     // Optional: the TV volume held around the call (CallVolumeHold).
     this.#volumeHold = volumeHold;
+    // The device a page is a screen of: a call is for the device, and any of its screens may join it.
+    this.#deviceOf = deviceOf;
   }
 
   async reserve({ deviceId, attemptId, phonePeerId, callerId, kind = 'call' }) {
@@ -157,8 +159,9 @@ export class CallLeaseService {
   }
 
   joinActive({ deviceId, declaredDeviceId, isLocal }) {
-    if (!isLocal || declaredDeviceId !== deviceId) return { kind: 'forbidden' };
-    const lease = this.#activeForDevice(deviceId);
+    const device = this.#deviceOf(deviceId);
+    if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
+    const lease = this.#activeForDevice(device);
     if (!lease) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');

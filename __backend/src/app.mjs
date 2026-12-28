@@ -3785,7 +3785,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: Date, newId: () => crypto.randomUUID(), logger: ambienceLogger,
   });
   const ambienceRemote = await ambienceRuntime.configureRemote();
-  callLeaseService = createHomelineLease({ deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createHomelineVolumeHoldStore({ configService }), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
+  callLeaseService = createHomelineLease({ deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createHomelineVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
   // ==========================================================================

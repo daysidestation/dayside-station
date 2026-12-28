@@ -39,6 +39,18 @@ describe('CallLeaseService', () => {
     expect(wake.execute).not.toHaveBeenCalled();
   });
 
+  it('lets a page of the called device join under its own id, and no other page', async () => {
+    const service = new CallLeaseService({ deviceService: { get: id => (id === 'tv' ? device() : null) },
+      wakeAndLoadService: { execute: vi.fn(async () => ({ ok: true })) }, logger: { info() {}, warn() {} },
+      deviceOf: id => (id === 'desk' ? 'tv' : id), ...testPorts() });
+    const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
+    const join = (deviceId, declaredDeviceId) => service.joinActive({ deviceId, declaredDeviceId, isLocal: true });
+    expect(join('desk', 'desk').body?.callId).toBe(body.callId);
+    expect(join('tv', 'desk').body?.callId).toBe(body.callId);
+    expect(join('tv', 'hall').kind).toBe('forbidden');
+    expect(join('tv', null).kind).toBe('forbidden');
+  });
+
   it('uses the correlated wake dispatch and disables deferred retry', async () => {
     const { service, wake } = make();
     const reserved = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });

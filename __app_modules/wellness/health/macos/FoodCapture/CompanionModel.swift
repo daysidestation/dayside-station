@@ -109,7 +109,7 @@ import UserNotifications
     init(profile: Profile, bundleID: String) {
         self.profile = profile
         keychain = KeychainStore(service: bundleID)
-        defaults = UserDefaults(suiteName: bundleID) ?? .standard
+        defaults = UserDefaults.app(bundleID)
         serverText = defaults.string(forKey: "server") ?? profile.serverURL?.absoluteString ?? ""
         username = defaults.string(forKey: "username") ?? profile.username ?? ""
         times = profile.reminders

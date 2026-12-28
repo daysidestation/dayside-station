@@ -55,6 +55,8 @@ While listening is on, Home has a rail for the piano at the very bottom. Its key
 
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
+To keep the recordings with the station's, choose a folder under its media `midi/piano/log`, such as `media/midi/piano/log/office`. The MP3 then goes to the matching folder under `media/audio/piano`, where the station looks before making one itself. It also draws a piano-roll picture of each take there.
+
 ## Add a feature
 
 Add a profile under the owner's `device-profiles/macos/` and a flat folder of Swift files at `macos/<Target>/`, with a `Module.swift`. The target name starts with an uppercase letter. `Module.swift` exports a public enum named `Registration` with a static `install()`. Give the profile a `constraints.feature` name so app profiles can select it. Use profile dependencies for Swift imports. A feature that needs the account watches `SessionWatch` in `DesktopCore`, and adds to the popover from `DesktopShell`: `HeaderMenu.contribute` for a settings command, `HomeSection.contribute` for a row on Home and `DesktopShortcuts.contribute` for an assignable action. A feature can declare a shortcut in its defaults and request the microphone with `constraints.microphone`. Exactly one selected profile sets `constraints.shell` to true, and its `Registration` also exports `run()`.

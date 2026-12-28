@@ -24,7 +24,7 @@ public enum Registration {
     init(profile: Profile, bundleID: String) {
         self.profile = profile
         self.id = bundleID
-        defaults = UserDefaults(suiteName: bundleID) ?? .standard
+        defaults = UserDefaults.app(bundleID)
         shortcuts = DesktopShortcuts(profile: profile, bundleID: bundleID)
         super.init()
         item.button?.title = profile.label
