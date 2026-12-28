@@ -9,7 +9,6 @@ export class FeedReaderTimelineService {
   async getTimeline(username, {
     feedIds = [], count = null, continuation = null, excludeRead = false, days = 3,
   } = {}) {
-    this.state?.ensureHistoryBackfill(username);
     const filtered = feedIds.length > 0;
     const streamId = filtered && feedIds.length === 1
       ? feedIds[0]
@@ -24,14 +23,11 @@ export class FeedReaderTimelineService {
     for (const feed of allFeeds) {
       if (feed.id && feed.url) feedUrlById.set(feed.id, feed.url);
     }
-    const readTag = 'user/-/state/com.google/read';
     let result = items.map((item) => {
       const feedUrl = feedUrlById.get(item.feedId) || null;
-      const articleUrl = item.canonical?.[0]?.href || item.alternate?.[0]?.href || null;
+      const articleUrl = item.link || null;
       return {
         ...item,
-        isRead: (item.categories || []).some((category) => category === readTag),
-        preview: (item.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200),
         tags: (item.categories || []).filter((category) => category.includes('/label/'))
           .map((category) => category.split('/label/').pop()),
         iconUrl: this.content.resolveIconPath(feedUrl, articleUrl),
