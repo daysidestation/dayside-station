@@ -691,6 +691,35 @@ async function expectVisibleKeyboardFocus(control) {
   expect(bounds.below).toBeLessThanOrEqual(1);
 }
 
+it.each([1440, 390])('Actions moves by initial and into and out of the open category at %i px', async width => {
+  const page = await openCatalog('/apis?q=queue&group=media', width);
+  try {
+    const groups = page.getByRole('navigation', { name: 'Groups', exact: true });
+    const core = groups.getByRole('button', { name: /^Station core/ });
+    const shared = groups.getByRole('button', { name: /^Shared services/ });
+    const media = groups.getByRole('button', { name: /^Media/ });
+    const first = page.getByRole('link', { name: 'GET media.queue.get', exact: true });
+    await first.waitFor();
+    const url = page.url();
+    await core.focus();
+    await page.keyboard.press('s');
+    await expectVisibleKeyboardFocus(shared);
+    await page.keyboard.press('s');
+    await expectVisibleKeyboardFocus(core);
+    await page.keyboard.press('z');
+    await expectVisibleKeyboardFocus(core);
+    await page.keyboard.press('m');
+    await expectVisibleKeyboardFocus(media);
+    await page.keyboard.press('ArrowRight');
+    await expectVisibleKeyboardFocus(first);
+    await page.keyboard.press('ArrowLeft');
+    await expectVisibleKeyboardFocus(media);
+    expect(await media.getAttribute('aria-expanded')).toBe('true');
+    expect(await page.getByRole('article').count()).toBe(0);
+    expect(page.url()).toBe(url);
+  } finally { await page.close(); }
+}, 60000);
+
 it('restores the unfiltered API group and its exact method on Back after resizing to a phone', async () => {
   const page = await openCatalog('/apis', 900);
   try {

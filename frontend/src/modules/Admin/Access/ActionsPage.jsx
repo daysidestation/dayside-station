@@ -14,6 +14,7 @@ import { DomainIcon } from './catalogGroups.js';
 import { ActionRoles, useActionRoles } from './ActionRoles.jsx';
 import { ActionRows, EntryDetail, useRecords } from './ActionRows.jsx';
 import { roleOrder } from './ActionRules.jsx';
+import { nextByInitial } from './treeKeys.js';
 import { useActionCatalog } from './useActionCatalog.js';
 import { ACTIONS, COMMON, INDEX, KIND, MODE, ROLE_EDIT, TREE, capital } from './words.js';
 import './ActionMap.scss';
@@ -87,23 +88,54 @@ function useStickyHeader(ref, ready) {
   }, [ref, ready]);
 }
 
-function movement(event) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,select')) return;
+const categoryRow = '.access-map__group, .access-map__row, .access-map__pair > a, .access-map__pages';
+
+function rowName(row) {
+  return row.getAttribute('aria-label')
+    ?? (row.querySelector('.access-map__name strong, .access-map__group > span') ?? row).textContent;
+}
+
+function movement(event, wide) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey
+    || event.target.matches('input,select,textarea') || event.target.isContentEditable) return;
   const current = event.target.closest('[data-focus]');
   if (!current) return;
   const items = [...event.currentTarget.querySelectorAll('a[data-focus], button[data-focus]')]
     .filter(el => !el.closest('.access-index__edit'));
   const at = items.indexOf(current);
   if (at < 0) return;
+  const go = target => {
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  };
   const index = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
-  if (items[index]) {
-    event.preventDefault();
-    items[index].focus();
-  } else if ((event.key === 'ArrowRight' && current.getAttribute('aria-expanded') === 'false')
-    || (event.key === 'ArrowLeft' && current.getAttribute('aria-expanded') === 'true')) {
-    event.preventDefault();
-    current.click();
+  if (items[index]) return go(items[index]);
+  if (!current.matches(categoryRow)) return;
+
+  const body = current.closest('.access-map__body');
+  const group = current.matches('.access-map__group');
+  const expanded = current.getAttribute('aria-expanded');
+  const item = current.closest('.access-map__item');
+  if (event.key === 'ArrowRight') {
+    if (expanded === 'true') {
+      const list = group ? body.querySelector('.access-map__rows') : item.querySelector('.access-map__details');
+      return go(list?.querySelector(categoryRow));
+    }
+    if (expanded !== 'false') return;
+  } else if (event.key === 'ArrowLeft') {
+    if (group && wide) return;
+    if (expanded !== 'true' || item?.querySelector('[aria-current="page"]')) {
+      if (group) return;
+      const parent = !current.matches('.access-map__row') && item?.querySelector('.access-map__row');
+      return go(parent || body.querySelector('.access-map__group[aria-expanded="true"]'));
+    }
+  } else {
+    const rows = items.filter(el => el.matches(categoryRow));
+    return go(nextByInitial(rows, rows.indexOf(current), event.key, rowName));
   }
+  event.preventDefault();
+  current.click();
 }
 
 // A control can be inside the viewport but behind the sticky strip. Native
@@ -589,7 +621,7 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
   const count = isDefaultList(state)
     ? ACTIONS.count(catalog?.permissions.length ?? 0, groups.length - 1)
     : ACTIONS.results(groups.reduce((sum, group) => sum + group.rows.length, 0));
-  return <div className="access access-map" ref={root} onKeyDown={movement}>
+  return <div className="access access-map" ref={root} onKeyDown={event => movement(event, wide)}>
     {map.readers}
     {model && !blocked && <div className="access-map__mode" data-mode={model.mode}>{MODE.means[model.mode] ?? MODE.unread}</div>}
     {map.incomplete && <div className="access-map__problem" role="alert">

@@ -70,6 +70,116 @@ it('opens the shared group on a wide screen, with NFC first and a separate page 
   expect(document.activeElement).toBe(row('See what a tag does'));
 });
 
+function press(key, options) {
+  return fireEvent.keyDown(document.activeElement, { key, ...options });
+}
+
+it('cycles through visible names by initial and skips missing letters without changing the group', async () => {
+  await open();
+  const shared = row('Shared services');
+  const core = row('Station core');
+  const calls = read.mock.calls.length;
+  core.focus();
+  press('S');
+  expect(shared).toHaveFocus();
+  press('s');
+  expect(row('See what a tag does')).toHaveFocus();
+  press('s');
+  expect(core).toHaveFocus();
+  press('n');
+  expect(core).toHaveFocus();
+  press('z');
+  expect(core).toHaveFocus();
+  expect(shared).toHaveAttribute('aria-expanded', 'true');
+  expect(address()).toMatchObject({ group: '', operation: '', permission: '' });
+  expect(read.mock.calls).toHaveLength(calls);
+});
+
+it('walks a folded phone group, its action and the exact method, closing only on the branch itself', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+  await open();
+  const group = row('Shared services');
+  group.focus();
+  press('ArrowRight');
+  expect(group).toHaveAttribute('aria-expanded', 'true');
+  expect(group).toHaveFocus();
+  const action = row('Map a tag');
+  press('ArrowRight');
+  expect(action).toHaveFocus();
+  press('ArrowRight');
+  expect(action).toHaveAttribute('aria-expanded', 'true');
+  expect(action).toHaveFocus();
+  const method = screen.getByRole('link', { name: /POST wide/ });
+  press('ArrowRight');
+  expect(method).toHaveFocus();
+  press('ArrowRight');
+  expect(method).toHaveFocus();
+  expect(address()).toMatchObject({ group: 'services', permission: 'nfc.tags.map', operation: '' });
+  press('ArrowLeft');
+  expect(action).toHaveFocus();
+  press('ArrowLeft');
+  expect(action).toHaveAttribute('aria-expanded', 'false');
+  press('ArrowLeft');
+  expect(group).toHaveFocus();
+  press('ArrowLeft');
+  expect(group).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('keeps the expanded group and the selected variant while stepping through the filtered desktop list', async () => {
+  await open({ q: 'nfc.tags.read', operation: fixture.variant });
+  const group = row('Shared services');
+  const action = row('See what a tag does');
+  const method = screen.getByRole('link', { name: /POST wide/ });
+  const calls = read.mock.calls.length;
+  group.focus();
+  press('ArrowLeft');
+  expect(group).toHaveFocus();
+  press('ArrowRight');
+  expect(action).toHaveFocus();
+  press('ArrowRight');
+  expect(screen.getByRole('link', { name: /GET.*tags.read/ })).toHaveFocus();
+  press('p');
+  expect(method).toHaveFocus();
+  press('ArrowLeft');
+  expect(action).toHaveFocus();
+  press('ArrowLeft');
+  expect(group).toHaveFocus();
+  expect(method).toHaveAttribute('aria-current', 'page');
+  expect(group).toHaveAttribute('aria-expanded', 'true');
+  expect(address()).toMatchObject({ q: 'nfc.tags.read', operation: fixture.variant });
+  expect(read.mock.calls).toHaveLength(calls);
+});
+
+it('leaves search, filters, composing text and modified keys to their own controls', async () => {
+  await open();
+  const field = screen.getByRole('searchbox', { name: /find an action/i });
+  const picker = screen.getByRole('combobox', { name: 'Looking at' });
+  for (const control of [field, picker]) {
+    control.focus();
+    expect(press('s')).toBe(true);
+    expect(press('ArrowRight')).toBe(true);
+    expect(control).toHaveFocus();
+  }
+  const group = row('Shared services');
+  group.focus();
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'isComposing']) {
+    expect(press('s', { [modifier]: true })).toBe(true);
+    expect(press('ArrowRight', { [modifier]: true })).toBe(true);
+    expect(group).toHaveFocus();
+  }
+  for (const key of ['Tab', 'Enter', ' ']) expect(press(key)).toBe(true);
+  expect(group).toHaveFocus();
+  press('/');
+  expect(field).toHaveFocus();
+  search('notes.mine');
+  const core = row('Station core');
+  core.focus();
+  press('s');
+  expect(core).toHaveFocus();
+  press('ArrowRight');
+  expect(row('Read private notes')).toHaveFocus();
+});
+
 it('starts folded on a phone and opens a single full-width group with the same figures', async () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
   await open();
