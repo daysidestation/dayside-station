@@ -98,3 +98,29 @@ it('uses layout bounds without visual viewport and reports missing display', () 
   delete win.screen;
   expect(measure(root, win)).toMatchObject({ visible: { width: 400, height: 500 }, display: null });
 });
+
+it('excludes both scrollbar gutters while preserving fractional CSS dimensions', () => {
+  const { root, win, style, rect } = fakeDisplay(400.25, 300.75, 2);
+  Object.assign(style, {
+    borderLeftWidth: '2px', borderRightWidth: '1px', paddingLeft: '4px', paddingTop: '3px',
+  });
+  // A left-side 15px scrollbar and a bottom 12px scrollbar.
+  Object.assign(root, { clientWidth: 382, clientHeight: 289, clientLeft: 17, clientTop: 0 });
+  rect.left = -12;
+  expect(measure(root, win)).toMatchObject({
+    layout: { width: 378.25, height: 285.75 },
+    visible: { width: 378.25, height: 285.75 },
+    pixels: { width: 757, height: 572 },
+  });
+});
+
+it('updates visible intersection on document scroll alone', () => {
+  const env = fakeDisplay(800, 400);
+  const stop = observeGeometry(env.root, env.changed);
+  env.rect.top = -125;
+  env.win.fire('scroll');
+  expect(env.last().visible.height).toBe(275);
+  expect(env.last().layout.height).toBe(400);
+  stop();
+  expect(env.listeners()).toBe(0);
+});

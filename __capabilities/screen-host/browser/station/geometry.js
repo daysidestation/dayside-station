@@ -7,12 +7,21 @@ function overlap(start, length, offset = 0, extent) {
 export function measure(root, win) {
   const rect = root.getBoundingClientRect();
   const style = win.getComputedStyle(root);
-  const inset = side => (parseFloat(style[`padding${side}`]) || 0)
-    + (parseFloat(style[`border${side}Width`]) || 0);
-  const left = inset('Left');
-  const top = inset('Top');
-  const width = Math.max(0, rect.width - left - inset('Right'));
-  const height = Math.max(0, rect.height - top - inset('Bottom'));
+  // Client metrics are integers. Round only the inferred scrollbar gutters
+  // so subpixel dimensions from the bounding rectangle survive.
+  function axis(start, end, size, clientSize, clientStart) {
+    const border = parseFloat(style[`border${start}Width`]) || 0;
+    const inner = size - border - (parseFloat(style[`border${end}Width`]) || 0);
+    const gutter = Math.max(0, Math.round(inner) - (clientSize ?? Math.round(inner)));
+    const leading = Math.max(0, (clientStart ?? 0) - Math.round(border));
+    const padding = parseFloat(style[`padding${start}`]) || 0;
+    return {
+      offset: border + leading + padding,
+      length: Math.max(0, inner - gutter - padding - (parseFloat(style[`padding${end}`]) || 0)),
+    };
+  }
+  const { offset: left, length: width } = axis('Left', 'Right', rect.width, root.clientWidth, root.clientLeft);
+  const { offset: top, length: height } = axis('Top', 'Bottom', rect.height, root.clientHeight, root.clientTop);
   const layout = { width, height };
   const viewport = win.visualViewport;
   const visible = viewport ? {
@@ -51,8 +60,10 @@ export function observeGeometry(root, notify) {
 
   const observer = win.ResizeObserver && new win.ResizeObserver(update);
   observer?.observe(root);
+  win.addEventListener('scroll', update);
   const stopViewport = observeVisualViewport(update, win);
   return () => {
+    win.removeEventListener('scroll', update);
     stopViewport();
     observer?.disconnect();
     resolution?.removeEventListener('change', update);
