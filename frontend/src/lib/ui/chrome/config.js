@@ -11,10 +11,17 @@ function checkText(value, key) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(key);
 }
 
+function checkId(value, key) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value)) {
+    throw new Error(key);
+  }
+}
+
 export function parseChrome(source, expectedApp, allowedTabs) {
   const config = parse(source, { strict: true, uniqueKeys: true, maxAliasCount: 10 });
   checkKeys(config, ['app', 'name', 'layout', 'header', 'capabilities', 'tabs'], 'chrome');
   const { app, name, tabs = [] } = config;
+  checkId(app, 'app');
   if (app !== expectedApp) throw new Error('app');
   checkText(name, 'name');
 
@@ -41,7 +48,7 @@ export function parseChrome(source, expectedApp, allowedTabs) {
     checkKeys(config.capabilities, [...Object.keys(capabilities), 'assistant'], 'capabilities');
   }
   for (const [key, value] of Object.entries({ ...config.header, ...config.capabilities })) {
-    if (key === 'assistant') checkText(value, key);
+    if (key === 'assistant') checkId(value, 'capabilities.assistant');
     else if (typeof value !== 'boolean') throw new Error(key);
   }
 
@@ -49,11 +56,11 @@ export function parseChrome(source, expectedApp, allowedTabs) {
   const ids = new Set();
   for (const tab of tabs) {
     checkKeys(tab, ['id', 'label', 'icon'], 'tabs');
-    checkText(tab.id, 'tabs.id');
+    checkId(tab.id, 'tabs.id');
     if (!allowedTabs.includes(tab.id) || ids.has(tab.id)) throw new Error('tabs.id');
     ids.add(tab.id);
     checkText(tab.label, 'tabs.label');
-    if (tab.icon !== undefined) checkText(tab.icon, 'tabs.icon');
+    if (tab.icon !== undefined) checkId(tab.icon, 'tabs.icon');
   }
   return {
     app, name, layout, tabs,
