@@ -92,6 +92,20 @@ describe('reviewed baseline without inventory', () => {
 });
 
 describe('contract drift', () => {
+  it('does not take a skipped owner test for a passed one', () => {
+    const files = [owner + '/api.contract.test.mjs'];
+    const run = (result, mode = 'ci') => checkApiContracts({ ...fixture(), mode, tests: { [owner]: { files, passed: 3, failed: 0, pending: 0, ...result } } });
+    expect(run({}).exitCode).toBe(0);
+    for (const result of [{ pending: 1 }, { failed: 1 }, { passed: 0 }]) {
+      const checked = run(result);
+      expect(checked.exitCode).toBe(1);
+      expect(checked.issues.filter(issue => issue.code === 'integration-tests')).toEqual([expect.objectContaining({ owner, source: files[0] })]);
+    }
+    const local = run({ pending: 1 }, 'local');
+    expect(local.exitCode).toBe(0);
+    expect(local.issues.map(issue => issue.code)).toContain('integration-tests');
+  });
+
   it('accepts a clean fixture and identifies a new operation and selector separately', () => {
     const input = fixture();
     expect(checkApiContracts(input).exitCode).toBe(0);

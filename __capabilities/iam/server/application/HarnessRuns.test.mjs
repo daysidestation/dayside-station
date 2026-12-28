@@ -34,6 +34,21 @@ it('needs every effect of an action covered, and never grants an installation-wi
   expect(grants(['oculusDei', 'spiritusDei'], { id: 'notes.sync', scope: 'system' })).toEqual([]);
 });
 
+it('goes by what an action does, not by the HTTP method in front of it', () => {
+  const at = (id, serviceId, effects, operation) => ({ id, serviceId, effects, operations: [{ channel: 'http', operation }] });
+  const permissions = [at('notes.search', 'notes', ['read'], 'POST /notes/search'), at('notes.reset', 'notes', ['write'], 'GET /notes/reset')];
+  const held = (roles, id) => harnessGrants({ held: roles, action: { id, scope: 'household' }, permissions,
+    actor: { kind: 'service', id: 'runner' } }).map(row => row.roleId);
+  expect(held(['oculusDei'], 'notes.search')).toEqual(['oculusDei']);
+  expect(held(['oculusDei'], 'notes.reset')).toEqual([]);
+  expect(held(['spiritusDei'], 'notes.reset')).toEqual(['spiritusDei']);
+  // A service that arrives later brings its reads with it, and nothing else.
+  expect(held(['oculusDei'], 'laundry.status')).toEqual([]);
+  permissions.push(at('laundry.status', 'laundry', ['read'], 'GET /laundry'), at('laundry.start', 'laundry', ['execute'], 'POST /laundry'));
+  expect(held(['oculusDei'], 'laundry.status')).toEqual(['oculusDei']);
+  expect(held(['oculusDei'], 'laundry.start')).toEqual([]);
+});
+
 it.each([
   ['another installation', { ins: 'two' }], ['a run longer than four hours', { exp: START / 1000 + 4 * 3600 + 1 }],
   ['no end', { exp: undefined }], ['an ordinary role', { roles: ['owner'] }], ['a different kind of token', { kind: 'installation' }],

@@ -247,7 +247,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     for (const entry of entries) report(code, entry, code === 'pendingEnforcement');
   }
   for (const [owner, result] of Object.entries(tests)) {
-    if (result.failed || !result.passed) report('integration-tests', { owner, source: result.files.join(', ') }, false, result);
+    if (result.failed || result.pending || !result.passed) report('integration-tests', { owner, source: result.files.join(', ') }, false, result);
   }
   const review = checkReviewedBaseline({ permissions: compiled.permissions ?? [], baseline, previousBaseline, syntheticRoles, counts });
   const { retiredGaps, roleDeltas } = review;
@@ -327,6 +327,9 @@ export function compileInventory(inventory) {
 }
 
 const registeredTests = {
+  '__app_modules/household/homebot': ['tests/isolated/api/access/intakeDispatch.test.mjs'],
+  '__app_modules/household/supervision': ['__app_modules/household/supervision/api.contract.installed.test.mjs'],
+  '__app_modules/learning/school': ['__app_modules/learning/school/api.contract.installed.test.mjs'],
   '__backend': ['tests/isolated/composition/accessAdministrationContract.test.mjs', 'tests/isolated/composition/backendContract.director.test.mjs', 'tests/isolated/composition/backendContract.hardware.test.mjs', 'tests/isolated/composition/backendContract.household.test.mjs', 'tests/isolated/composition/backendContract.installation.test.mjs', 'tests/isolated/composition/backendContract.signIn.test.mjs', 'tests/isolated/composition/platformContract.test.mjs', '__backend/src/5_composition/access/workloadPolicies.test.mjs', 'tests/isolated/api/access/iamRollout3.test.mjs', 'tests/isolated/api/access/scopedDelivery.test.mjs'],
   'tools': ['tests/isolated/api/access/scopedCli.test.mjs'],
   '__capabilities/iam': ['tests/isolated/api/access/membershipChanges.test.mjs', 'tests/isolated/composition/iamCatalog.test.mjs', 'tests/isolated/composition/accessAdministrationContract.test.mjs',
@@ -358,7 +361,7 @@ function runIntegrationTests(operations) {
         ...(run.signal ? [`runner: stopped by ${run.signal} (180 s limit)`] : []),
       ] : [];
       if (failed && !failures.length) failures.push(`runner exit ${run.status}: ${String(run.stderr ?? '').trim().split('\n').slice(-12).join(' | ')}`);
-      return [owner, { files, passed: result.numPassedTests ?? 0, failed, pending: result.numPendingTests ?? 0, ...(failures.length ? { failures } : {}) }];
+      return [owner, { files, passed: result.numPassedTests ?? 0, failed, pending: (result.numPendingTests ?? 0) + (result.numTodoTests ?? 0), ...(failures.length ? { failures } : {}) }];
     }));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
