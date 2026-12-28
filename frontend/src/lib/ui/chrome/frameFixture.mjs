@@ -6,6 +6,7 @@ export async function buildFrameFixture() {
   const entry = resolve(root, 'frame-fixture.jsx');
   const { output } = await build({
     root, configFile: false, logLevel: 'error', publicDir: false,
+    resolve: { alias: { '@shared-contracts': resolve('shared/contracts') } },
     esbuild: { jsxDev: false, jsx: 'automatic' },
     plugins: [{
       name: 'fixture',
@@ -14,6 +15,12 @@ export async function buildFrameFixture() {
         import { createRoot } from 'react-dom/client';
         import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
         import AppChrome from './src/lib/ui/AppChrome.jsx';
+        import { AppFrame } from './src/lib/ui/AppFrame.jsx';
+        import AdminHeader from './src/modules/Admin/AdminHeader.jsx';
+        import adminCss from './src/modules/Admin/Admin.scss?inline';
+        document.head.appendChild(document.createElement('style')).textContent = adminCss;
+        import { MantineProvider } from '@mantine/core';
+        import '@mantine/core/styles.css';
         const { width, navigation } = window.fixture;
         const tabs = navigation === 'sidebar' ? [{ id: 'study', label: 'Study', href: '/study' }] : [];
         function Life() {
@@ -28,7 +35,12 @@ export async function buildFrameFixture() {
           </AppChrome>;
         }
         createRoot(document.getElementById('root')).render(
-          navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>
+          navigation === 'admin' ? <MemoryRouter initialEntries={['/admin/access']}><MantineProvider>
+            <AppFrame className="admin-layout" layout={{ width, navigation: 'sidebar', mobileNavigation: 'drawer' }}
+              header={<AdminHeader />} navigation={<a href="/admin">Admin</a>}>
+              <section>Content</section>
+            </AppFrame>
+          </MantineProvider></MemoryRouter> : navigation === 'tabs' ? <BrowserRouter><Life /></BrowserRouter> : <MemoryRouter>
             <AppChrome app="Study" width={width} navigation={navigation} tabs={tabs}
               headerActions={<button>Menu</button>}>
               <section>Content</section>

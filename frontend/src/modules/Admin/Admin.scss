@@ -6,10 +6,6 @@
 // ──────────────────────────────────────────────
 
 .admin-layout {
-  grid-template-columns: 260px minmax(0, 1fr);
-  grid-template-rows: 48px minmax(0, 1fr);
-  grid-template-areas: "header header" "nav main";
-
   > .ds-chrome__nav {
     display: block;
     min-height: 0;
@@ -23,8 +19,6 @@
   }
 
   > .ds-chrome__header {
-    display: block;
-    padding: 0;
     background: var(--ds-surface);
   }
 
@@ -52,12 +46,10 @@
 
   @include bp.mobile-only {
     .admin-navigation-toggle { display: inline-flex; }
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "header" "main";
 
     > .ds-chrome__nav {
       display: none;
-      grid-area: main;
+      grid-row: 3;
       z-index: var(--admin-z-sticky);
     }
 

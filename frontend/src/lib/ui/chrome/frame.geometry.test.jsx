@@ -18,9 +18,10 @@ async function measure(width, preset, nav) {
       await document.fonts.ready;
       const rect = selector => document.querySelector(selector)?.getBoundingClientRect();
       return {
+        rail: Math.round(rect('nav[aria-label=Primary]')?.left),
         logo: Math.round(rect('.ds-wordmark img')?.left),
         body: Math.round(rect('main > :first-child').left),
-        right: Math.round(rect('header button').right),
+        right: Math.round(rect('header button[aria-label="Appearance"], header button:not([aria-label])').right),
         height: Math.round(rect('header').height),
       };
     });
@@ -32,6 +33,7 @@ async function measure(width, preset, nav) {
 it('shares the outer grid', async () => {
   expect(await measure(1920, 'standard', 'none')).toMatchObject({logo:280, body:280, right:1640, height:56})
   expect(await measure(1920, 'wide', 'sidebar')).toMatchObject({logo:160, body:384, right:1760})
+  expect(await measure(1920, 'wide', 'admin')).toMatchObject({logo:160, rail:160, body:384, right:1760})
   expect((await measure(1920, 'fluid', 'none')).logo).toBe(24)
   expect((await measure(320, 'standard', 'none')).logo).toBe(16)
 }, 30000);
