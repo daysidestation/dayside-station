@@ -62,7 +62,7 @@ struct PianoPage: View {
         VStack(alignment: .leading, spacing: 18) {
             if piano.mode != nil {
                 HStack(spacing: 10) {
-                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), isPlaying: live.isPlaying, strikes: live.strikes)
+                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), strikes: live.strikes)
                     PianoSignsView(piano: piano, live: live)
                 }
             }

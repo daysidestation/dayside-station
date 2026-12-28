@@ -13,7 +13,7 @@ struct PianoRow: View {
             if piano.mode != nil {
                 Divider()
                 HStack(spacing: 10) {
-                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), isPlaying: live.isPlaying, strikes: live.strikes)
+                    PianoLight(isConnected: PianoSigns.isConnected(piano.status, now: .now), strikes: live.strikes)
                     PianoSignsView(piano: piano, live: live)
                     Spacer(minLength: 0)
                     Button { Panel.open("piano") } label: {
@@ -34,21 +34,20 @@ struct PianoRow: View {
     }
 }
 
-/// Piano keys: grey while nobody plays, green during a take, and glowing with every key struck.
+/// Piano keys: grey with no piano, white while it is connected, and glowing green with every key struck.
 struct PianoLight: View {
     let isConnected: Bool
-    var isPlaying = false
     let strikes: Int
 
     var body: some View {
-        let isOn = isConnected && isPlaying
         Image(systemName: "pianokeys").font(.title3)
-            .foregroundStyle(isOn ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary)).opacity(isOn ? 1 : 0.55)
+            .foregroundStyle(isConnected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary)).opacity(isConnected ? 1 : 0.5)
             // Each key starts it again from full, so a fast run flickers and none is skipped.
             .keyframeAnimator(initialValue: 0.0, trigger: strikes) { keys, glow in Self.lit(keys, glow) } keyframes: { _ in
                 MoveKeyframe(1)
                 LinearKeyframe(1, duration: 0.04)
-                CubicKeyframe(0, duration: 0.32)
+                // Long enough that steady playing stays green, and each key still shows.
+                CubicKeyframe(0, duration: 0.6)
             }
             .frame(width: 26, height: 24)
             .accessibilityElement()
