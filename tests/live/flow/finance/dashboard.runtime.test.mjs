@@ -121,6 +121,10 @@ async function checkGeometry(page, columns) {
 
 test('aligns the header with the full grid and adapts dense charts to both themes', async ({ page }, testInfo) => {
   const sample = budget(2026)
+  sample.monthlyBudget = Object.fromEntries([
+    ...Object.entries(sample.monthlyBudget).slice(3),
+    ...Object.entries(budget(2027).monthlyBudget).slice(0, 3),
+  ])
   sample.shortTermBuckets = Object.fromEntries(
     ['Household', 'Trips', 'Education', 'Equipment', 'Projects', 'Wellness', 'Gifts', 'Other']
       .map((name, i) => [name, { budget: 1200, debits: 1100 - i * 120, credits: 20, balance: 120 + i * 120, transactions: [] }]))
@@ -142,6 +146,22 @@ test('aligns the header with the full grid and adapts dense charts to both theme
     await button(page, 'Appearance').click()
     await page.getByRole('menuitem', { name }).click()
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', name.toLowerCase())
+    const headings = page.locator('.budget-block > h2')
+    await expect(headings).toHaveCount(6)
+    for (const heading of await headings.all()) {
+      await expect(heading).toHaveCSS('background-color', name === 'Light' ? 'rgb(68, 68, 68)' : 'rgb(10, 14, 18)')
+      await expect(heading).toHaveCSS('color', name === 'Light' ? 'rgb(255, 255, 255)' : 'rgb(232, 238, 243)')
+      await checkContrast(heading)
+    }
+    const table = page.locator('.overviewTable')
+    expect(await table.locator('tr:not(.sum) > *').evaluateAll(cells =>
+      cells.every(cell => getComputedStyle(cell).borderWidth === '0px'))).toBe(true)
+    await expect(table.locator('tr.sum td').first()).toHaveCSS('border-top-width', '1px')
+    for (const [period, badge] of [['past', 'spent'], ['present', 'gained']]) {
+      const tint = await page.locator('.status-badge .' + badge).evaluate(el => getComputedStyle(el).backgroundColor)
+      await expect(table.locator('tr.' + period).first()).toHaveCSS('background-color', tint)
+    }
+    await checkContrast(table.locator('tr.future td').first())
     await checkContrast(page.locator('.surplus.positive').first())
     for (const badge of ['amount', 'gained', 'spent', 'remaining']) {
       await checkContrast(page.locator('.status-badge .' + badge))
@@ -150,7 +170,7 @@ test('aligns the header with the full grid and adapts dense charts to both theme
     const unspent = page.locator('[data-tile-id="savings"] .highcharts-series-2 .highcharts-point').first()
     await expect(unspent).toHaveCSS('fill', await surplus.evaluate(el => getComputedStyle(el).backgroundColor))
     const labels = page.locator('.drill-chart-wrap .highcharts-data-label text')
-    await expect(labels.first()).toHaveCSS('fill', await page.locator('.budget-block h2').first().evaluate(el => getComputedStyle(el).color))
+    await expect(labels.first()).toHaveCSS('fill', await page.locator('.budget-block').first().evaluate(el => getComputedStyle(el).color))
     for (const id of ['dayToDay', 'savings']) {
       await expect(page.locator(`[data-tile-id="${id}"] .highcharts-column-series .highcharts-point, [data-tile-id="${id}"] .highcharts-bar-series .highcharts-point`).first()).toHaveCSS('stroke-width', '0px')
     }

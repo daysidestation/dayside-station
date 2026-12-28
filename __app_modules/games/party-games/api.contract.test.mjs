@@ -1,3 +1,5 @@
+import express from 'express';
+import request from 'supertest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -212,4 +214,19 @@ it('changes games only with the write grant and shows a session only to its play
   await member.get(url).expect(403);
   expect(stored()).toBe(files);
   expect(broadcastEvent).not.toHaveBeenCalled();
+});
+
+it('returns only screens for a network game host without a signed-in person', async () => {
+  const hostScreens = vi.fn(() => [{ id: 'den', name: 'Den', online: true, game: null }]);
+  const app = express();
+  app.use((req, res, next) => {
+    if (req.headers.station) req.screen = { shared: true };
+    else req.roles = ['sysadmin'];
+    next();
+  });
+  app.use(base, createGamingRouter({ hostScreens, gamingApplication: {} }));
+  const path = base + '/environments/party-games/profile?view=screens';
+  await request(app).get(path).expect(200, { screens: [{ id: 'den', name: 'Den', online: true, game: null }] });
+  await request(app).get(path).set('station', 'yes').expect(200, { screens: [] });
+  expect(hostScreens).toHaveBeenCalledTimes(1);
 });
