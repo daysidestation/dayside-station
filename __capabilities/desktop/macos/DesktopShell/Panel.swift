@@ -1,3 +1,5 @@
+import Foundation
+
 /// The menu bar panel, for a feature that has no window of its own.
 @MainActor package enum Panel {
     /// The panel floats above every other window, so a question from macOS would open behind it where nobody can
@@ -10,4 +12,6 @@
 /// This Mac as the household lists it, when it is one of its screens.
 @MainActor package enum ThisScreen {
     package static var id: String?
+    /// The station, and a session there as this screen. Nil when this Mac is not paired. It is never a person's.
+    package static var signIn: () async throws -> (server: URL, credential: String)? = { nil }
 }

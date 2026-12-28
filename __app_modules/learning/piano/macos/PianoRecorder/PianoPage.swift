@@ -56,6 +56,7 @@ import SwiftUI
 struct PianoPage: View {
     @ObservedObject var piano: PianoRecording
     @ObservedObject var played: PlayedSessions
+    @ObservedObject var live: LiveNotes
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -69,6 +70,11 @@ struct PianoPage: View {
                 setting("Save recordings", mode.folder.map { "In " + $0.lastPathComponent } ?? "Off") {
                     if mode.folder == nil { Button("Choose Folder…") { pick() } }
                     else { Button("Stop Saving") { Task { await piano.change(to: .init(folder: nil)) } } }
+                }
+            }
+            if piano.mode != nil {
+                setting("Show on screens", live.problem ?? live.line) {
+                    Button(live.isOn ? "Turn Off" : "Turn On") { live.turn(!live.isOn) }
                 }
             }
             if let problem = piano.problem { Text(problem).font(.callout).foregroundStyle(.secondary) }

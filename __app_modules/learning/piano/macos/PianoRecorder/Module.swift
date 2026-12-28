@@ -1,3 +1,4 @@
+import AppKit
 import DesktopCore
 import DesktopShell
 import Foundation
@@ -12,11 +13,18 @@ public enum Registration {
         if let bundleID = Bundle.main.bundleIdentifier, let program = Bundle.main.executableURL {
             let piano = PianoRecording(job: RecorderJob(bundleID: bundleID, program: program), state: state(bundleID))
             let played = PlayedSessions(notes: SessionNotes(folder: state(bundleID).appending(path: "sessions")))
+            let live = LiveNotes(defaults: UserDefaults(suiteName: bundleID) ?? .standard, file: LiveWay.file(bundleID))
             if InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) == nil {
-                SessionWatch.watch { played.sessionChanged($0) }
+                SessionWatch.watch { session in
+                    played.sessionChanged(session)
+                    if session == nil { live.stop() } else { live.start() }
+                }
                 played.start()
+                _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { live.wake() }
+                }
             }
-            AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played)) })
+            AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played, live: live)) })
         }
         // The page's switch, for an installer: a folder turns recording on, `sessions` listens without
         // keeping recordings, `off` turns both off.
@@ -36,7 +44,7 @@ public enum Registration {
             let lock = Darwin.open(state.appending(path: "lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Refused(errorDescription: "The recorder is already running.") }
             defer { Darwin.close(lock) }
-            let recorder = Recorder(folder: mode.folder, state: state)
+            let recorder = Recorder(folder: mode.folder, state: state, live: LiveWay.file(bundleID))
             try recorder.start()
             await stopped()
             recorder.stop()

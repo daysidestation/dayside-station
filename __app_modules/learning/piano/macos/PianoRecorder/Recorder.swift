@@ -26,6 +26,8 @@ final class Recorder: @unchecked Sendable {
     private let journal: TakeJournal
     private let sessions: SessionNotes
     private let statusFile: URL
+    /// Tells the menu bar app what is being played, for the station's screens.
+    private let live: LiveWay.Out?
     private let choose: ([MidiSource]) -> MidiSource?
     private var recorder: TakeRecorder
     private var input: MidiInput?
@@ -40,13 +42,14 @@ final class Recorder: @unchecked Sendable {
     private var status = Status()
     private var renderer: TakeRenderer?
 
-    init(folder: URL?, state: URL, rules: TakeRecorder = TakeRecorder(),
+    init(folder: URL?, state: URL, live: URL? = nil, rules: TakeRecorder = TakeRecorder(),
          tools: @escaping () -> TakeRenderer.Tools? = TakeRenderer.Tools.installed,
          choose: @escaping ([MidiSource]) -> MidiSource? = Recorder.keyboard) {
         takes = folder.map { TakeFolder(root: $0) }
         journal = TakeJournal(folder: state.appending(path: "takes"))
         sessions = SessionNotes(folder: state.appending(path: "sessions"))
         statusFile = state.appending(path: "status.json")
+        self.live = live.map(LiveWay.Out.init)
         recorder = rules
         self.choose = choose
         renderer = TakeRenderer(state: state, tools: tools) { [weak self] count in
@@ -97,7 +100,12 @@ final class Recorder: @unchecked Sendable {
         case .message(let time, let bytes):
             guard let event = MidiEvent(time: time, bytes: bytes) else { return }
             let now = Date()
+            let playing = recorder.take?.id
             if let ended = recorder.add(event, at: now) { close(ended) }
+            if let live, let take = recorder.take {
+                if take.id != playing { live.send(.began(take, on: status.input ?? "")) }
+                if let message = LiveMessage(event, in: take.id, at: now) { live.send(message) }
+            }
             unsaved.append(event)
             status.lastPlayed = now
         }
@@ -133,10 +141,16 @@ final class Recorder: @unchecked Sendable {
     private static let diskProblem = "This Mac's disk did not take the recording."
     private static let folderProblem = "The recordings folder cannot be reached. Finished takes are kept on this Mac."
 
-    private func interrupt() { if let cut = recorder.interrupt() { close(cut) } }
+    private func interrupt() {
+        let heard = recorder.take?.events.count ?? 0
+        guard let cut = recorder.interrupt() else { return }
+        for event in cut.events.dropFirst(heard) { if let message = LiveMessage(event, in: cut.id, at: .now) { live?.send(message) } }
+        close(cut)
+    }
 
     /// A take ended while the recorder was running.
     private func close(_ take: Take) {
+        live?.send(.ended(take, kept: recorder.keeps(take), at: .now))
         unsaved = []
         // One that ended before its first checkpoint is not in the journal yet.
         if journaled != take.id, recorder.keeps(take) { try? journal.begin(take) }

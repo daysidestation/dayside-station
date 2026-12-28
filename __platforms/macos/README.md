@@ -49,6 +49,8 @@ It listens to the first source named Digital Keyboard or Yamaha, and finds it ag
 
 Each take of 30 seconds or more is also noted as a session in `piano/sessions`: its start, last played time, note count and instrument, never the notes themselves. That works with recordings off too. The menu bar app sends these to the station while someone is signed in, and tries again later when it cannot. A session belongs to nobody until a person ticks **I played this** on the Piano page. See [Piano sessions](../../__docs/reference/piano/sessions.md).
 
+**Show on screens** on the Piano page sends what is played to the station as it is played, so the household's screens can follow. It is off until a person turns it on. The recorder hands each note to the menu bar app through a socket file only this user can reach, and never waits for it. The app sends the notes signed in as this Mac's own paired screen, never as a person, so a Mac that is not paired sends nothing. Notes played while the station cannot be reached are not sent later; only the release of a key or pedal a screen still holds is. Only one program may send the piano's notes: when the app hears another one, it turns itself off and says so.
+
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
 ## Add a feature

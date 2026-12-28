@@ -428,7 +428,7 @@ enum ReaderChecks {
         precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
         let body = try JSONSerialization.jsonObject(with: AnnounceProtocol.bodies[0]) as? [String: String]
         precondition(body == ["id": "browser:a1b2c3d4e5f60718", "name": "Study Mac"])
-        let upgrade = ReaderStation.socketRequest(session)!
+        let upgrade = LiveSocket.request(session.server, session.token)!
         precondition(upgrade.url?.absoluteString == "wss://test.example/ws")
         precondition(upgrade.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
         precondition(upgrade.value(forHTTPHeaderField: "Origin") == "https://test.example")
@@ -436,7 +436,8 @@ enum ReaderChecks {
 
     /// Stands in for the socket, the clock and the station, and records what the receiver does.
     @MainActor final class Bench {
-        final class Socket: ReaderConnection {
+        final class Socket: LiveConnection {
+            let unsent = 0
             var sent: [[String: Any]] = []
             var closed = false
             func send(_ text: String) {

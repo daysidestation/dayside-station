@@ -73,7 +73,7 @@ public enum Registration {
         let report = StationReport(client: client, pairing: pairing)
         window = ReaderWindow(identity: identity, settings: settings)
         receiver = ReaderReceiver(identity: identity, environment: .init(
-            connect: { session, receiver in StationSocket(session: session, receiver: receiver) },
+            connect: { session, receiver in LiveSocket(server: session.server, credential: session.token, listener: receiver) },
             announce: { [pairing] session, identity in
                 if case .refused = pairing.state { Task { _ = try? await pairing.signIn() } }
                 Task { try? await ReaderStation.announce(client: client, session: session, identity: identity) }
@@ -130,6 +130,7 @@ public enum Registration {
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Listening for documents to read")
         }
         pairing.use(session.server)
+        ThisScreen.signIn = { [pairing] in try await pairing.signIn().map { (session.server, $0) } }
         identify()
         receiver.start(session: session)
         checkPairing()
@@ -152,6 +153,7 @@ public enum Registration {
     private func signedOut() {
         session = nil
         pairing.use(nil)
+        ThisScreen.signIn = { nil }
         receiver.stop()
         window.forget()
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
