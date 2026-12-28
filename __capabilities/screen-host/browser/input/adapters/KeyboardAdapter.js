@@ -30,9 +30,10 @@ export class KeyboardAdapter {
     this.handler = null;
   }
 
-  attach() {
+  attach({ acceptKey } = {}) {
     logger().info('keyboard.attach', {});
     this.handler = (event) => {
+      if (acceptKey && !acceptKey(event)) return;
       if (event.__gamepadSynthetic) return;
       const mapped = KEY_MAP[event.key];
       if (mapped && mapped.action === 'home' && isEditableTarget(event.target)) return;

@@ -29,7 +29,7 @@ export class RemoteAdapter {
     this.handler = null;
   }
 
-  async attach() {
+  async attach({ acceptKey, signal } = {}) {
     if (this.keyboardId) {
       try {
         this.keymap = await this.fetchFn(`/api/v1/home/keyboard/${this.keyboardId}`);
@@ -39,9 +39,15 @@ export class RemoteAdapter {
       }
     }
 
+    if (signal?.aborted) {
+      this.keymap = null;
+      return;
+    }
+
     logger().info('remote.attach', { keyboardId: this.keyboardId, keymapSize: this.keymap ? Object.keys(this.keymap).length : 0 });
 
     this.handler = (event) => {
+      if (acceptKey && !acceptKey(event)) return;
       // Keymap entries take priority
       if (this.keymap) {
         const entry = this.keymap[event.key];

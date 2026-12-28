@@ -4,7 +4,11 @@ const dimension = value => Number.isSafeInteger(value) && value > 0;
 const inputType = value => ['keyboard', 'numpad', 'remote', 'touch', 'gamepad'].includes(value);
 const schema = {
   diagnostics: boolean,
-  input: { type: inputType, types: value => Array.isArray(value) && value.every(inputType) },
+  input: {
+    type: inputType,
+    types: value => Array.isArray(value) && value.every(inputType),
+    gestures: { tap: value => value === 'select' },
+  },
   resolution: { width: dimension, height: dimension },
   audio: { level, ceiling: level, mute: boolean },
   controls: { volume: boolean, mute: boolean },

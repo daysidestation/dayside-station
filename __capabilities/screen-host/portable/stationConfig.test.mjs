@@ -89,3 +89,12 @@ it('uses legacy touch and resolution, discards late loads and hides retained dat
   expect(hook.result.current.values.audio.level).toBe(0.1);
   hook.unmount();
 });
+
+it('accepts only select for opt-in background taps', () => {
+  const { values, issues } = resolveStationConfig({
+    fleet: { input: { gestures: { tap: 'select' } } },
+    instance: { input: { gestures: { tap: 'display:sleep' } } },
+  });
+  expect(values.input.gestures.tap).toBe('select');
+  expect(issues).toEqual([{ layer: 'instance', path: 'input.gestures.tap' }]);
+});

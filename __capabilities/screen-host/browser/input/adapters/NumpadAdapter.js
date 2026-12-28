@@ -18,7 +18,7 @@ export class NumpadAdapter {
     this.handler = null;
   }
 
-  async attach() {
+  async attach({ acceptKey, signal } = {}) {
     if (this.keyboardId) {
       try {
         this.keymap = await this.fetchFn(`/api/v1/home/keyboard/${this.keyboardId}`);
@@ -28,9 +28,15 @@ export class NumpadAdapter {
       }
     }
 
+    if (signal?.aborted) {
+      this.keymap = null;
+      return;
+    }
+
     logger().info('numpad.attach', { keyboardId: this.keyboardId, keymapSize: this.keymap ? Object.keys(this.keymap).length : 0, healthy: this.isHealthy() });
 
     this.handler = (event) => {
+      if (acceptKey && !acceptKey(event)) return;
       if (!this.keymap) return;
       // Try event.key first ("4"), then last char of event.code ("Digit4" → "4")
       const entry = this.keymap[event.key]
