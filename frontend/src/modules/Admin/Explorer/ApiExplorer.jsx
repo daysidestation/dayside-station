@@ -179,15 +179,17 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
     setNotice('');
   }
   useEffect(() => {
-    if (!assumption) return;
+    if (!assumption?.handle) return;
     const timer = setTimeout(() => {
       invalidate();
-      setAssumption(null);
+      // An issued role still in use expires normally. A retained handle
+      // becomes a local lock so expiry cannot silently enable session sends.
+      setAssumption(assumptionDetails ? null : { expired: true });
       setAssumptionDetails(null);
-      setAssumptionError('Assumption expired. Select current session or request a new assumption.');
+      if (assumptionDetails) setAssumptionError('Assumption expired. Select current session or request a new assumption.');
     }, Math.max(0, assumption.expiresAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [assumption]);
+  }, [assumption, assumptionDetails]);
 
   const { operation, metadata } = selected?.documentationOnly ? {} : selected ?? {};
   const requestBody = resolveReference(document, operation?.requestBody);
@@ -195,6 +197,8 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
   const assumptionControl = ['explorer.assumption.issue', 'explorer.assumption.revoke'].includes(operation?.operationId);
   const mutation = !metadata?.effects?.length || metadata.effects.some(effect => effect !== 'read');
   const permitted = id => catalog.permissions.some(permission => permission.id === id);
+  const canAssume = permitted('explorer.assume');
+  const localLock = assumption && (!canAssume || assumption.expired);
   const errors = [];
   const params = {};
   let unsupportedInput = false;
@@ -251,6 +255,11 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
     setFields(defaults.fields);
     setBodyText(defaults.body);
   }
+  function discardLocalHandle() {
+    invalidate();
+    setAssumption(null);
+  }
+
   function loadExample() {
     invalidate();
     const values = {};
@@ -366,6 +375,14 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
             <Group><Button variant="light" onClick={loadExample}>Load example</Button></Group>
             {exampleSummary && <Text size="sm">{exampleSummary}</Text>}
             <details><summary>Request and response schemas</summary><Code block style={displayCode}>{pretty({ parameters: operation.parameters, requestBody, responses: operation.responses })}</Code></details>
+            {localLock && <Alert color="yellow">
+              <Text size="sm">{assumption.expired
+                ? 'The previous assumption expired. Choose Continue to use your browser session.'
+                : 'You can no longer end the previous assumption on the server. Forget it in this browser to continue. This won’t send a request.'}</Text>
+              <Button variant="light" onClick={discardLocalHandle}>
+                {assumption.expired ? 'Continue with browser session' : 'Forget previous assumption'}
+              </Button>
+            </Alert>}
             <Select label="Authentication" value={mode} allowDeselect={false} disabled={!!assumption || assumptionBusy} onChange={value => { invalidate(); setMode(value); setToken(''); }}
               data={[{ value: 'session', label: 'Current browser session' }, { value: 'token', label: 'Memory-only bearer token' }, ...(mode === 'assumption' ? [{ value: 'assumption', label: 'Assumed role' }] : [])]} />
             {mode === 'token' && <PasswordInput label="Bearer token" autoComplete="off" value={token} onChange={event => { invalidate(); setToken(event.currentTarget.value); }} />}
@@ -384,7 +401,7 @@ function Workspace({ catalog, identity, wanted, assumption, setAssumption }) {
         <ResponsePanel result={result} />
         {operation && <Simulation metadata={metadata} blocked={unsupportedInput} allowed={permitted('explorer.simulate')} busy={busy === 'simulate'} role={role}
           setRole={value => { invalidate(); setRole(value); }} result={simulation} onSimulate={() => run('simulate')} />}
-        {!missing && !selected?.documentationOnly && permitted('explorer.assume') &&
+        {!missing && !selected?.documentationOnly && canAssume && !localLock &&
           <Assumption key={selected?.key} identity={identity} active={assumption} details={assumptionDetails}
             busy={assumptionBusy} error={assumptionError} requestId={assumptionRequestId}
             onIssue={changeAssumption} onExit={() => changeAssumption()} />}

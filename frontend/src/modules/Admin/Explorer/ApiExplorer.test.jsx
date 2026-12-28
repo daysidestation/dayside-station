@@ -709,7 +709,7 @@ function withHealthCheck() {
   return model;
 }
 
-it('keeps assumption details private after a revision and allows only explicit exit on a later eligible operation', async () => {
+async function openReducedCatalog() {
   const model = withHealthCheck();
   const reduced = { ...model, permissions: model.permissions.filter(row => row.id !== 'explorer.assume') };
   const { fetcher, send, simulate } = install(model);
@@ -727,7 +727,7 @@ it('keeps assumption details private after a revision and allows only explicit e
 
   const hidden = () => {
     expect(document.body.textContent).not.toMatch(/old-subject|old-resource|reader|fixture-handle|Assumption request ID/);
-    expect(screen.queryByRole('button', { name: /assumption/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Exit assumption|Request assumption/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Live assumption' })).toBeNull();
   };
   fetcher.mockResolvedValueOnce(json(reduced));
@@ -736,17 +736,24 @@ it('keeps assumption details private after a revision and allows only explicit e
   hidden();
   expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
   expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  return { fetcher, send, simulate, hidden };
+}
 
+it('keeps assumption details private after a revision and allows only explicit exit on a later eligible operation', async () => {
+  const { fetcher, send, simulate, hidden } = await openReducedCatalog();
   follow('Missing link');
   await screen.findByText('This operation is unavailable.');
   hidden();
+  expect(screen.queryByRole('button', { name: 'Forget previous assumption' })).toBeNull();
   follow('Documentation link');
   await screen.findByText(/Documentation only/);
   hidden();
+  expect(screen.queryByRole('button', { name: 'Forget previous assumption' })).toBeNull();
   expect(screen.queryByLabelText('Authentication')).toBeNull();
 
   follow('New link');
   await screen.findByRole('button', { name: 'Exit assumption' });
+  expect(screen.queryByRole('button', { name: 'Forget previous assumption' })).toBeNull();
   expect(document.body.textContent).not.toMatch(/old-subject|old-resource|reader|fixture-handle|Assumption request ID/);
   expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
   expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
@@ -779,5 +786,56 @@ it.each([
   expect(screen.getByLabelText('Authentication', { selector: 'input' })).toHaveValue('Current browser session');
   expect(document.body.textContent).not.toMatch(/reader|Assumption request ID|fixture-handle/);
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/assumption'))).toHaveLength(1);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('requires deliberate local discard and fresh confirmation to resume after losing permission', async () => {
+  const { fetcher, send, simulate, hidden } = await openReducedCatalog();
+  load();
+  const auth = screen.getByLabelText('Authentication', { selector: 'input' });
+  const submit = screen.getByRole('button', { name: 'Send request' });
+  const confirm = screen.getByRole('checkbox', { name: /Confirm this exact request/ });
+  expect(auth).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(submit).toBeDisabled();
+  expect(screen.getByText(/Forget it in this browser to continue\. This won’t send a request\./)).toBeVisible();
+  const before = fetcher.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Forget previous assumption' }));
+  expect(fetcher).toHaveBeenCalledTimes(before);
+  expect(send).not.toHaveBeenCalled();
+  expect(simulate).not.toHaveBeenCalled();
+  hidden();
+  expect(screen.queryByRole('button', { name: 'Forget previous assumption' })).toBeNull();
+  expect(auth).toBeEnabled();
+  expect(auth).toHaveValue('Current browser session');
+  expect(confirm).toBeEnabled();
+  expect(confirm).not.toBeChecked();
+  expect(submit).toBeDisabled();
+  fireEvent.click(confirm);
+  fireEvent.click(submit);
+  await screen.findByText('Request ID: req-1');
+  expect(send).toHaveBeenCalledTimes(1);
+  const request = send.mock.calls[0][1];
+  expect(request.credentials).toBe('same-origin');
+  expect(request.headers).not.toHaveProperty('X-Explorer-Assumption');
+  expect(request.headers).not.toHaveProperty('Authorization');
+  expect(JSON.parse(request.body)).toEqual({ count: 1 });
+});
+
+it('clears an expired credential while keeping the reduced catalog locked until acknowledgement', async () => {
+  const timer = vi.spyOn(globalThis, 'setTimeout');
+  const { fetcher, send, hidden } = await openReducedCatalog();
+  const expiry = timer.mock.calls.findLast(([, delay]) => delay > 240000);
+  expect(expiry).toBeDefined();
+  act(() => expiry[0]());
+  hidden();
+  const auth = screen.getByLabelText('Authentication', { selector: 'input' });
+  expect(auth).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  const before = fetcher.mock.calls.length;
+  expect(screen.getByText('The previous assumption expired. Choose Continue to use your browser session.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with browser session' }));
+  expect(fetcher).toHaveBeenCalledTimes(before);
+  expect(auth).toBeEnabled();
   expect(send).not.toHaveBeenCalled();
 });
