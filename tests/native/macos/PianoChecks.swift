@@ -1,0 +1,126 @@
+import CoreMIDI
+import Foundation
+@testable import MidiBridge
+@testable import PianoRecorder
+
+/// Checks for the piano recorder. They play on a made-up keyboard and save in a folder of their own.
+enum PianoChecks {
+    @MainActor static func run() async throws {
+        checkTakes()
+        try checkStore()
+        try await checkRecorder()
+    }
+
+    private static let day = Date(timeIntervalSince1970: 1_798_400_000)
+    private static func event(_ time: Double, _ bytes: UInt8...) -> MidiEvent { MidiEvent(time: time, bytes: bytes)! }
+
+    static func checkTakes() {
+        precondition(MidiEvent(time: 0, bytes: [0xFE]) == nil && MidiEvent(time: 0, bytes: [0x90, 60]) == nil)
+        precondition(!event(0, 0x90, 60, 0).isPress && event(0, 0x93, 60, 1).isPress)
+        // 30 seconds of silence end a take, and one that lasts 30 seconds is kept.
+        var rules = TakeRecorder()
+        precondition(rules.add(event(100, 0x90, 60, 80), at: day) == nil && rules.finish(at: 129.99) == nil)
+        _ = rules.add(event(129.99, 0x80, 60, 0), at: day)
+        let short = rules.finish(at: 159.99)!
+        precondition(!rules.keeps(short) && short.presses == 1 && rules.take == nil)
+        _ = rules.add(event(0, 0x90, 60, 80), at: day)
+        _ = rules.add(event(15, 0x90, 60, 0), at: day)
+        _ = rules.add(event(30, 0x80, 60, 0), at: day)
+        let late = rules.add(event(90, 0x90, 61, 80), at: day.addingTimeInterval(90))!
+        precondition(rules.keeps(late) && late.duration == 30 && rules.take?.events.count == 1)
+        // Cut off with a note and the pedal held: both are let go.
+        _ = rules.add(event(91, 0xB2, 64, 127), at: day)
+        precondition(rules.interrupt()!.events.suffix(2).map(\.bytes) == [[0x80, 61, 0], [0xB2, 64, 0]])
+        // Two seconds are 1920 ticks, which take two bytes.
+        let file = [UInt8](MidiFile.data([event(5, 0x90, 60, 64), event(7, 0x80, 60, 0)]))
+        precondition(file.suffix(13) == [0, 0x90, 60, 64, 0x8F, 0, 0x80, 60, 0, 0, 0xFF, 0x2F, 0])
+    }
+
+    private static func scratch() -> URL { FileManager.default.temporaryDirectory.appending(path: "piano-checks-\(UUID().uuidString)") }
+
+    static func checkStore() throws {
+        let place = scratch(), root = place.appending(path: "Sessions")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let folder = TakeFolder(root: root, zone: TimeZone(identifier: "UTC")!)
+        var one = Take(started: day, first: event(0, 0x90, 60, 64)), other = one
+        one.add(event(31, 0x80, 60, 0))
+        other.add(event(32, 0x80, 60, 0))
+        do { _ = try folder.save(one); preconditionFailure("A folder that is not there is not made") } catch {}
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let first = try folder.save(one), again = try folder.save(one), second = try folder.save(other)
+        precondition(first == again && second != first && second.lastPathComponent.hasSuffix(" (2).mid"))
+        precondition(first.path.hasSuffix("/2026-12/2026-12-27/2026-12-27 19.33.20.mid"))
+        // A line cut short ends its take there.
+        let journal = TakeJournal(folder: place.appending(path: "journal"))
+        try journal.begin(one)
+        let file = place.appending(path: "journal/\(one.id.uuidString).take")
+        try (Data(contentsOf: file) + Data("{\"time\":3".utf8)).write(to: file)
+        precondition(journal.pending() == [one])
+        try journal.remove(one.id)
+        precondition(journal.pending().isEmpty)
+    }
+
+    /// The whole way, from a keyboard that comes and goes to a file.
+    @MainActor static func checkRecorder() async throws {
+        let place = scratch(), root = place.appending(path: "Sessions"), state = place.appending(path: "state")
+        defer { try? FileManager.default.removeItem(at: place) }
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        let name = "Dayside Check \(UUID().uuidString.prefix(6))"
+        var client = MIDIClientRef(), keyboard = MIDIEndpointRef()
+        guard MIDIClientCreate("Dayside Check" as CFString, nil, nil, &client) == noErr else { return print("No MIDI here, recorder not checked") }
+        defer { MIDIClientDispose(client) }
+        func plug() { precondition(MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &keyboard) == noErr) }
+        func play(_ words: UInt32...) {
+            for word in words {
+                var list = MIDIEventList(), word = word
+                let packet = MIDIEventListInit(&list, ._1_0)
+                _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, mach_absolute_time(), 1, &word)
+                precondition(MIDIReceivedEventList(keyboard, &list) == noErr)
+            }
+        }
+        func status() -> Recorder.Status? {
+            (try? Data(contentsOf: state.appending(path: "status.json"))).flatMap { try? JSONDecoder().decode(Recorder.Status.self, from: $0) }
+        }
+        func files() -> [URL] {
+            (FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "mid" }
+        }
+        func wait(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<150 where !done() { try await Task.sleep(for: .milliseconds(100)) }
+            precondition(done(), what)
+        }
+        precondition(Recorder.keyboard([]) == nil)
+        let recorder = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3)) { $0.first { $0.name == name } }
+        try recorder.start()
+        plug()
+        try await wait("A keyboard plugged in later is found") { status()?.input == name && status()?.state == .listening }
+
+        // The folder is away, so the take waits on this Mac.
+        play(0x2090_3C40, 0x20B0_407F, 0x20F8_0000)
+        try await Task.sleep(for: .milliseconds(400))
+        play(0x2090_3C00, 0x20B0_4000)
+        try await wait("A take that cannot be saved is kept") { status()?.pending == 1 && status()?.state == .degraded }
+        precondition(TakeJournal(folder: state.appending(path: "takes")).pending().first?.events.map(\.bytes)
+            == [[0x90, 60, 64], [0xB0, 64, 127], [0x90, 60, 0], [0xB0, 64, 0]])
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // Unplugged in the middle: the take ends there with its note let go.
+        play(0x2090_4040)
+        try await Task.sleep(for: .milliseconds(400))
+        play(0x2090_4140)
+        try await Task.sleep(for: .milliseconds(100))
+        MIDIEndpointDispose(keyboard)
+        try await wait("An unplugged keyboard ends the take") { files().count == 1 && status()?.input == nil }
+        let cut = [UInt8](try Data(contentsOf: files()[0]))
+        precondition(cut.suffix(12) == [0, 0x80, 0x40, 0, 0, 0x80, 0x41, 0, 0, 0xFF, 0x2F, 0])
+        plug()
+        try await wait("It is found again") { status()?.input == name }
+        recorder.stop()
+
+        // A new start saves what the last one could not.
+        let next = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3)) { _ in nil }
+        try next.start()
+        try await wait("The waiting take is saved") { files().count == 2 && status()?.pending == 0 }
+        next.stop()
+        precondition(TakeJournal(folder: state.appending(path: "takes")).pending().isEmpty)
+    }
+}
