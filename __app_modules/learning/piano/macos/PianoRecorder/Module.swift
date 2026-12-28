@@ -11,7 +11,12 @@ public enum Registration {
     @MainActor public static func install() {
         if let bundleID = Bundle.main.bundleIdentifier, let program = Bundle.main.executableURL {
             let piano = PianoRecording(job: RecorderJob(bundleID: bundleID, program: program), state: state(bundleID))
-            AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano)) })
+            let played = PlayedSessions(notes: SessionNotes(folder: state(bundleID).appending(path: "sessions")))
+            if InstallerCommand.named(in: Array(CommandLine.arguments.dropFirst())) == nil {
+                SessionWatch.watch { played.sessionChanged($0) }
+                played.start()
+            }
+            AppSection.contribute(.init(id: "piano", title: "Piano", symbol: "pianokeys", order: 45) { AnyView(PianoPage(piano: piano, played: played)) })
         }
         // The page's switch, for an installer: a folder turns recording on, `off` turns it off.
         InstallerCommand.contribute("--piano-recording") { arguments, _, bundleID in

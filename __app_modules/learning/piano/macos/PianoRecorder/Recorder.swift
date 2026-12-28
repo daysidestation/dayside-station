@@ -23,6 +23,7 @@ final class Recorder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.daysidestation.desktop.piano-recorder", qos: .userInitiated)
     private let takes: TakeFolder
     private let journal: TakeJournal
+    private let sessions: SessionNotes
     private let statusFile: URL
     private let choose: ([MidiSource]) -> MidiSource?
     private var recorder: TakeRecorder
@@ -34,6 +35,7 @@ final class Recorder: @unchecked Sendable {
     /// Finished takes whose folder could not be reached.
     private var waiting: [Take] = []
     private var ticks = 0
+    private var lastInput: String?
     private var status = Status()
     private var renderer: TakeRenderer?
 
@@ -42,6 +44,7 @@ final class Recorder: @unchecked Sendable {
          choose: @escaping ([MidiSource]) -> MidiSource? = Recorder.keyboard) {
         takes = TakeFolder(root: folder)
         journal = TakeJournal(folder: state.appending(path: "takes"))
+        sessions = SessionNotes(folder: state.appending(path: "sessions"))
         statusFile = state.appending(path: "status.json")
         recorder = rules
         self.choose = choose
@@ -86,7 +89,7 @@ final class Recorder: @unchecked Sendable {
         switch event {
         case .source(let name):
             // Unplugged: what was held is let go, and the take ends there.
-            if name == nil { interrupt() }
+            if name == nil { interrupt() } else { lastInput = name }
             status.input = name
             Diagnostics.app.notice(name == nil ? "piano.input_lost" : "piano.input_found")
             report()
@@ -142,6 +145,10 @@ final class Recorder: @unchecked Sendable {
 
     private func finish(_ take: Take) {
         guard recorder.keeps(take) else { try? journal.remove(take.id); return }
+        // What was played is told whether or not the file can be saved.
+        if let session = PlayedSession(take, instrument: status.input ?? lastInput) {
+            do { try sessions.add(session) } catch { Diagnostics.app.error("piano.session_not_kept", ["reason": Diagnostics.failure(error)]) }
+        }
         do {
             renderer?.add(try takes.save(take))
             try? journal.remove(take.id)

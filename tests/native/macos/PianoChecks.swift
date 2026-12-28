@@ -1,4 +1,5 @@
 import CoreMIDI
+import DesktopCore
 import Foundation
 @testable import MidiBridge
 @testable import PianoRecorder
@@ -9,6 +10,7 @@ enum PianoChecks {
         checkTakes()
         try checkStore()
         try checkJob()
+        try await checkSessions()
         try await checkRecorder()
         try await checkRenderer()
     }
@@ -80,6 +82,13 @@ enum PianoChecks {
                 precondition(MIDIReceivedEventList(keyboard, &list) == noErr)
             }
         }
+        /// A keyboard says now and then that it is still there, and macOS puts that in one packet with a note.
+        func playTogether(_ words: [UInt32]) {
+            var list = MIDIEventList()
+            let packet = MIDIEventListInit(&list, ._1_0)
+            _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, mach_absolute_time(), words.count, words)
+            precondition(MIDIReceivedEventList(keyboard, &list) == noErr)
+        }
         func status() -> Recorder.Status? {
             (try? Data(contentsOf: state.appending(path: "status.json"))).flatMap { try? JSONDecoder().decode(Recorder.Status.self, from: $0) }
         }
@@ -97,7 +106,8 @@ enum PianoChecks {
         try await wait("A keyboard plugged in later is found") { status()?.input == name && status()?.state == .listening }
 
         // The folder is away, so the take waits on this Mac.
-        play(0x2090_3C40, 0x20B0_407F, 0x20F8_0000)
+        playTogether([0x10FE_0000, 0x2090_3C40])
+        play(0x20B0_407F, 0x20F8_0000)
         try await Task.sleep(for: .milliseconds(400))
         play(0x2090_3C00, 0x20B0_4000)
         try await wait("A take that cannot be saved is kept") { status()?.pending == 1 && status()?.state == .degraded }
@@ -124,6 +134,8 @@ enum PianoChecks {
         try await wait("The waiting take is saved") { files().count == 2 && status()?.pending == 0 }
         next.stop()
         precondition(TakeJournal(folder: state.appending(path: "takes")).pending().isEmpty)
+        let told = SessionNotes(folder: state.appending(path: "sessions")).all()
+        precondition(told.count == 2 && told.allSatisfy { !$0.isSent && $0.player == nil && $0.instrument != nil }, "Each take is one session, and nobody's")
     }
 
     /// With stand-ins for the two tools: the first writes a file, the second copies it.
@@ -186,5 +198,54 @@ enum PianoChecks {
         status.written = day
         precondition(PianoRecording.line(status, now: day.addingTimeInterval(10)) == "Listening to Piano")
         precondition(PianoRecording.line(status, now: day.addingTimeInterval(21)) == "The recorder is not running.")
+    }
+
+    /// Sessions are kept without a sign-in, sent once, and marked only by the person who says so.
+    @MainActor static func checkSessions() async throws {
+        let place = scratch()
+        defer { try? FileManager.default.removeItem(at: place) }
+        let notes = SessionNotes(folder: place, kept: 1)
+        var take = Take(started: day, first: event(5, 0x90, 60, 64))
+        take.add(event(65, 0x80, 60, 0))
+        let session = PlayedSession(take, instrument: "Piano")!
+        precondition(session.lastPlayed == day.addingTimeInterval(60) && session.notes == 1)
+        precondition(PlayedSession(Take(started: day, first: event(0, 0xB0, 64, 127)), instrument: nil) == nil, "A pedal alone is not playing")
+        try notes.add(session)
+        var asked: [String] = [], failure: Error?, player: String?, during: (() async -> Void)?
+        let played = PlayedSessions(notes: notes) { _, _, path, body in
+            if let failure { throw failure }
+            asked.append(path.hasSuffix("/player") ? "player" : "session")
+            if let more = during { during = nil; await more() }
+            if path.hasSuffix("/player") { player = try JSONDecoder().decode([String: Bool].self, from: body)["mine"]! ? "one" : nil }
+            return player
+        }
+        await played.sendWaiting()
+        precondition(asked.isEmpty && !notes.all()[0].isSent, "Nobody is signed in")
+        func signIn(_ name: String) throws -> Session {
+            try JSONDecoder().decode(Session.self, from: Data(#"{"server":"https://station.example","token":"t","account":{"username":"\#(name)","householdId":"h","householdName":"H"}}"#.utf8))
+        }
+        func settle(_ what: String, _ done: () -> Bool) async throws {
+            for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+            precondition(done(), what)
+        }
+        failure = URLError(.notConnectedToInternet)
+        played.sessionChanged(try signIn("one"))
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(!notes.all()[0].isSent && asked.isEmpty)
+        failure = nil
+        // Said while the session itself is on its way: neither is lost.
+        during = { await played.say(true, session.id) }
+        await played.sendWaiting(now: .now.addingTimeInterval(31))
+        try await settle("Sent once, then marked") { asked == ["session", "player"] && notes.all()[0].player == "one" && notes.all()[0].answer == nil }
+        precondition(notes.all()[0].isMine("one") && !notes.all()[0].isMine("two"))
+        // Saved again by the recorder: what is known stays, and nothing is sent twice.
+        try notes.add(session)
+        await played.sendWaiting(now: .now.addingTimeInterval(7200))
+        precondition(asked.count == 2 && notes.all()[0].player == "one")
+        // One the station will not take is not sent for ever.
+        try notes.add(PlayedSession(Take(started: day.addingTimeInterval(900), first: event(0, 0x90, 60, 64)), instrument: nil)!)
+        failure = APIError(status: 400, code: nil)
+        await played.sendWaiting(now: .now.addingTimeInterval(7200))
+        precondition(notes.all().count == 1 && notes.all()[0].isRefused, "Only the newest settled ones stay")
     }
 }

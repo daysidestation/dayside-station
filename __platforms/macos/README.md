@@ -47,6 +47,8 @@ It listens to the first source named Digital Keyboard or Yamaha, and finds it ag
 
 `~/Library/Application Support/<bundle ID>/piano/status.json` says whether it is `waiting`, `listening`, `recording` or `degraded`. It is written every five seconds, so an old one means the recorder has stopped. A second recorder refuses to start. **Turn On…** on the Piano page asks for the folder and adds a launchd job of this user, `<bundle ID>.piano-recorder`, that runs it from login on. Quitting the menu bar app does not stop it. **Turn Off** saves the take being played and removes the job. An installer does the same with `--piano-recording "<folder>"` or `--piano-recording off`. After an update, restart it with `launchctl kickstart -k gui/$UID/<bundle ID>.piano-recorder`.
 
+Each take kept is also noted as a session in `piano/sessions`: its start, last played time, note count and instrument, never the notes themselves. The menu bar app sends these to the station while someone is signed in, and tries again later when it cannot. A session belongs to nobody until a person ticks **I played this** on the Piano page. See [Piano sessions](../../__docs/reference/piano/sessions.md).
+
 With TiMidity and FFmpeg from Homebrew installed, each saved take also gets an MP3 of the same name. A failed one is tried again every ten minutes and at the next start, and an MP3 that is already there is kept. Without the two tools only the MIDI files are made.
 
 ## Add a feature

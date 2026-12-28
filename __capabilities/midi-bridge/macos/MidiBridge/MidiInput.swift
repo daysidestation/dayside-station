@@ -81,14 +81,22 @@ package final class MidiInput: @unchecked Sendable {
         report(.source(name: next.name))
     }
 
+    /// How many words a message has, by its type.
+    private static let lengths = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]
+
     private static func messages(_ list: UnsafePointer<MIDIEventList>) -> [Event] {
         var found: [Event] = []
         for packet in list.unsafeSequence() {
             let stamp = packet.pointee.timeStamp == 0 ? mach_absolute_time() : packet.pointee.timeStamp
+            var rest = 0
             for word in packet.words() {
-                // Type 2 is a channel message of the first MIDI version, one word long. Other types are not music.
-                // The first word decides, and longer types are never mixed with it in one packet.
-                guard word >> 28 == 2 else { break }
+                // What is left of a longer message.
+                if rest > 0 { rest -= 1; continue }
+                let type = Int(word >> 28)
+                rest = lengths[type] - 1
+                // Type 2 is a channel message of the first MIDI version. Other types are not music, and can come first in
+                // the same packet: a keyboard's "still here" often does.
+                guard type == 2 else { continue }
                 let status = UInt8(word >> 16 & 0xFF), one = UInt8(word >> 8 & 0x7F), two = UInt8(word & 0x7F)
                 let short = status >> 4 == 0xC || status >> 4 == 0xD
                 found.append(.message(time: seconds(stamp), bytes: short ? [status, one] : [status, one, two]))

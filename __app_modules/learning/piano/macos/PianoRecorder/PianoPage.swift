@@ -54,6 +54,7 @@ import SwiftUI
 
 struct PianoPage: View {
     @ObservedObject var piano: PianoRecording
+    @ObservedObject var played: PlayedSessions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -81,13 +82,43 @@ struct PianoPage: View {
                 }
                 Button("Show in Finder") { Panel.close(); NSWorkspace.shared.open(folder) }
             }
+            if !played.recent.isEmpty { sessions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task {
             while !Task.isCancelled {
                 piano.look()
+                played.look()
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
+        }
+    }
+
+    @ViewBuilder private var sessions: some View {
+        Divider()
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Recent playing").font(.headline)
+            Text("What you mark as yours goes into your Lifelog.").font(.callout).foregroundStyle(.secondary)
+        }
+        if let problem = played.problem { Text(problem).font(.callout).foregroundStyle(.secondary) }
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
+            ForEach(played.recent.prefix(8)) { session in
+                GridRow {
+                    Text(session.started.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()))
+                    Text(Duration.seconds(session.lastPlayed.timeIntervalSince(session.started)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)))
+                        .foregroundStyle(.secondary)
+                    if let username = played.username { claim(session, username) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func claim(_ session: PlayedSession, _ username: String) -> some View {
+        if !session.isMine(username), session.player != nil {
+            Text("Someone else’s").foregroundStyle(.secondary)
+        } else {
+            Toggle("I played this", isOn: Binding(get: { session.isMine(username) }, set: { mine in Task { await played.say(mine, session.id) } }))
+                .toggleStyle(.checkbox)
         }
     }
 

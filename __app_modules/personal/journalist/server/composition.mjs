@@ -24,6 +24,7 @@ export function createJournalistServices(config, {
     dataService,
     logger,
     workActivityReader: config.workRuntime?.activities,
+    pianoSessionReader: config.pianoSessionReader,
     userTimezone: config.userTimezone
   });
 
