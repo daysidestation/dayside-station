@@ -1,7 +1,13 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { act, configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { BrowserRouter, Route } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import { useHeldRoute } from '../shared/heldRoute.js';
+import { RoleRoutes } from './ActionRoles.jsx';
+import AccessLayout from './AccessLayout.jsx';
+import ActionsPage from './ActionsPage.jsx';
 import { actionFixture, currentModel, policyNow, resetFixtures } from './accessFixtures.js';
 import { inAccess, policyServer } from './accessTestKit.jsx';
 
@@ -230,6 +236,63 @@ it('cancels browser Back with a dirty role, then accepts the same move just once
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('role:tutor'));
   expect(window.confirm).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+});
+
+function CheckedRoutes() {
+  const route = useHeldRoute();
+  return <RoleRoutes route={route}>
+    <Route element={<AccessLayout />}>
+      <Route path="/admin/access/roles" element={<ActionsPage />} />
+      <Route path="/admin/access/actions" element={<ActionsPage />} />
+    </Route>
+  </RoleRoutes>;
+}
+
+it.each(['back', 'forward'])('cancels %s only once when the restored entry is still being checked', async direction => {
+  const draft = { key: 'draft', idx: direction === 'back' ? 1 : 0 };
+  const list = { key: 'list', idx: 1 - draft.idx };
+  const draftUrl = base + '/actions?who=new';
+  const listUrl = base + '/roles';
+  const entries = direction === 'back' ? [[list, listUrl], [draft, draftUrl]] : [[draft, draftUrl], [list, listUrl]];
+  const [[first, firstUrl], [second, secondUrl]] = entries;
+  window.history.replaceState(first, '', firstUrl);
+  window.history.pushState(second, '', secondUrl);
+  if (direction === 'forward') {
+    window.history.back();
+    await waitFor(() => expect(window.history.state.key).toBe('draft'));
+  }
+  let hold;
+  function Check() {
+    const [pending, setPending] = React.useState(false);
+    hold = setPending;
+    return <PublicAuthContext.Provider value={{ pending }}><CheckedRoutes /></PublicAuthContext.Provider>;
+  }
+  render(<BrowserRouter><MantineProvider><Check /></MantineProvider></BrowserRouter>);
+  await changeName('Draft name');
+  const replace = vi.spyOn(window.history, 'replaceState');
+  try {
+    window.confirm.mockImplementationOnce(() => {
+      hold(true);
+      return false;
+    });
+    window.history[direction]();
+    await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(window.history.state).toEqual(draft));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+    expect((await name()).value).toBe('Draft name');
+    await act(async () => { hold(false); });
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.history.state).toEqual(draft);
+    window.confirm.mockReturnValue(true);
+    window.history[direction]();
+    await waitFor(() => expect(window.history.state).toEqual(list));
+    expect(await screen.findByRole('searchbox', { name: 'Filter roles' })).toBeTruthy();
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+  } finally {
+    replace.mockRestore();
+  }
 });
 
 it('guards Back from a new role with a branch to a new role without it', async () => {

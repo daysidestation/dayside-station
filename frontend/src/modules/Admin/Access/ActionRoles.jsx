@@ -44,6 +44,9 @@ export function RoleRoutes({ route, children }) {
   const held = changes.current && !sameRole(shown.location, next.location);
   const current = held ? shown : next;
   useLayoutEffect(() => {
+    // The gate may still hold the rejected address when history.go restores
+    // the original entry. Wait for the checked route to catch up with history.
+    if (next.held || next.location.key !== location.key) return;
     if (shown.location === next.location || shown.location.key === next.location.key) return;
     if (held && !window.confirm(ACTIONS.leaveRole)) {
       const delta = shown.index - index;
@@ -52,7 +55,7 @@ export function RoleRoutes({ route, children }) {
       return;
     }
     setShown({ ...next, index });
-  }, [held, index, navigator, next.location, next.type, shown]);
+  }, [held, index, location.key, navigator, next.held, next.location, next.type, shown]);
 
   // A push or replace can be stopped before it touches browser history.
   const guarded = useMemo(() => {
