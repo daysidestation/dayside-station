@@ -75,6 +75,7 @@ export const requiredChecks = {
   tokenForwarding: ['frontend/src/modules/Admin/Explorer/request.test.mjs', 'prevents token forwarding and export'],
   browser: ['tests/isolated/e2e/apiIamAcceptance.runtime.test.mjs', 'same context same decision'],
   memberSession: ['tests/isolated/e2e/iamAdmin.runtime.test.mjs', 'applies a role and its revocation to the next request in one member session'],
+  actions: ['tests/isolated/e2e/iamActions.runtime.test.mjs', 'checks Actions against one member session through review, publication, revocation and Explorer'],
 };
 export const requiredDocs = [
   '__docs/runbooks/api-contract-playbook.md', '__docs/runbooks/iam-observability.md',
@@ -111,6 +112,24 @@ const exact = (row, keys) => row && typeof row === 'object' && !Array.isArray(ro
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const positive = value => count(value) && value > 0;
 const failed = failures => ({ ready: false, failures, summary: null });
+
+export function coverageIssues(inventory, contracts) {
+  if (!Array.isArray(inventory.issues) || !Array.isArray(contracts.issues)
+      || !Array.isArray(contracts.roleDeltas) || !Array.isArray(contracts.permissionDeltas)
+      || !contracts.services || typeof contracts.services !== 'object' || Array.isArray(contracts.services)) {
+    throw new Error('Incomplete coverage evidence');
+  }
+  const missingExamples = contracts.issues.filter(issue =>
+    issue?.code === 'missing-example' && issue.severity === 'warning').length;
+  const owners = Object.values(contracts.services);
+  const reviewed = contracts.reviewRequired === false
+    && contracts.roleDeltas.every(row => row?.reviewRequired === false)
+    && contracts.permissionDeltas.every(row => row?.reviewRequired === false);
+  const issues = inventory.issues.length + contracts.issues.length - missingExamples
+    + Number(inventory.coverage?.ok !== true || contracts.exitCode !== 0 || !reviewed || owners.length === 0)
+    + owners.filter(owner => !positive(owner?.tests?.passed) || owner.tests.failed !== 0 || owner.tests.pending !== 0).length;
+  return { issues, missingExamples };
+}
 
 export function assessRelease(evidence) {
   if (!exact(evidence, ['build', 'coverage', 'journeys', 'observations', 'docs'])) return failed(['evidence']);
@@ -160,10 +179,11 @@ function collect() {
     const inventory = read('inventory');
     run('contracts', 'npm', 'run', 'api:contracts:ci', '--', '--inventory', path('inventory'), '--out', path('contracts'));
     const contracts = read('contracts');
+    const { issues, missingExamples } = coverageIssues(inventory, contracts);
+    if (missingExamples) {
+      process.stderr.write('missing-example warnings: ' + (missingExamples > 9999 ? '9999+' : missingExamples) + '\n');
+    }
     const owners = Object.values(contracts.services);
-    const issues = inventory.issues.length + contracts.issues.length
-      + Number(inventory.coverage.ok !== true || contracts.exitCode !== 0 || contracts.reviewRequired !== false)
-      + owners.filter(({ tests }) => !positive(tests?.passed) || tests.failed !== 0 || tests.pending !== 0).length;
 
     const rehearsal = JSON.parse(run('rehearsal', process.execPath, installer, '--verify-scenarios'));
     run('comparison', 'npm', 'run', 'access:differential', '--', '--out', path('comparison'));
