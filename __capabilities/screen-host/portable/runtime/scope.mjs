@@ -10,8 +10,9 @@ export function createScope(onExit) {
       if (!disposers.delete(dispose)) return;
       try {
         stop();
-      } catch {
-        // A failed release must not prevent cleanup of other resources.
+      } catch (error) {
+        // Let the host observe cleanup failures without interrupting the drain.
+        signal.dispatchEvent(new CustomEvent('disposeerror', { detail: error }));
       }
     }
     disposers.add(dispose);

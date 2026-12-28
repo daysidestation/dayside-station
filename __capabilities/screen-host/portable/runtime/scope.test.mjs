@@ -87,11 +87,15 @@ it('aborts before reverse cleanup, tolerates failures and disposes late resource
   const dispose = scope.own(() => events.push('early'));
   dispose();
   dispose();
-  scope.own(() => { throw new Error('cleanup'); });
+  const failure = new Error('cleanup');
+  const diagnostic = vi.fn();
+  scope.signal.addEventListener('disposeerror', event => diagnostic(event.detail));
+  scope.own(() => { throw failure; });
   scope.own(() => events.push('last'));
   scope.revoke();
   scope.revoke();
   const late = scope.own(() => events.push('late'));
   late();
+  expect(diagnostic).toHaveBeenCalledExactlyOnceWith(failure);
   expect(events).toEqual(['early', 'abort', 'last', 'first', 'late']);
 });
