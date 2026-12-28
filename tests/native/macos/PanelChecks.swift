@@ -55,7 +55,7 @@ enum PanelChecks {
           {"id":"browser:gone","name":"Old tab","online":null}]}
         """#
         Station.answers["/api/v1/device/den/session"] =
-            #"{"state":"playing","position":61.5,"currentItem":{"title":"Rivers","grandparentTitle":"Planet","duration":3000,"format":"dash_video"},"config":{"volume":30}}"#
+            #"{"state":"playing","position":61.5,"currentItem":{"title":"Rivers","grandparentTitle":"Planet","duration":3000,"format":"dash_video"},"config":{"volume":30,"playbackRate":1}}"#
         Station.answers["/api/v1/device/lamp/session"] = #"{"state":"paused","position":0,"currentItem":{"title":"Song"}}"#
         Station.answers["/api/v1/device/mac/session"] = #"{"state":"paused","currentItem":{"title":"Monthly","format":"readable_paged"}}"#
         await house.refresh()
@@ -75,23 +75,74 @@ enum PanelChecks {
         precondition(house.shown?.session.title == "Song")
 
         // One press is one command. A control the screen does not take sends nothing.
-        let den = house.screens[0], lamp = house.screens[1]
+        func on(_ title: String) -> Playing { house.playing.first { $0.screen.title == title }! }
+        func sent() -> [String] { Station.seen.filter { !$0.hasPrefix("GET") }.map { $0.replacingOccurrences(of: "/api/v1/device/", with: "") } }
         Station.seen = []; Station.bodies = []
-        await house.press(.pause, on: den)?.value
-        await house.press(.seek(to: 90), on: den)?.value
-        await house.setVolume(140, on: den)?.value
-        precondition(house.press(.next, on: den) == nil && house.setVolume(10, on: lamp) == nil)
-        precondition(Station.seen.filter { !$0.hasPrefix("GET") } == [
-            "POST /api/v1/device/den/session/transport", "POST /api/v1/device/den/session/transport", "PUT /api/v1/device/den/session/volume"])
+        let pausing = house.press(.pause, on: on("Den TV"))
+        precondition(on("Den TV").session.state == "paused", "Shows at once")
+        await pausing?.value
+        precondition(on("Den TV").session.state == "paused", "And stays until the screen has caught up")
+        await house.press(.seek(to: 90), on: on("Den TV"))?.value
+        await house.setVolume(140, on: on("Den TV"))?.value
+        precondition(house.press(.next, on: on("Den TV")) == nil && house.setVolume(10, on: on("Lamp")) == nil && house.press(.rate(2), on: on("Den TV")) == nil)
+        precondition(sent() == ["POST den/session/transport", "POST den/session/transport", "PUT den/session/volume"])
         precondition(Station.bodies.map { $0["action"] as? String } == ["pause", "seekAbs", nil])
         precondition(Station.bodies[1]["value"] as? Double == 90 && Station.bodies[2]["level"] as? Int == 100)
         precondition(Set(Station.bodies.compactMap { $0["commandId"] as? String }).count == 3)
 
         Station.refuse = 409
-        await house.press(.pause, on: den)?.value
+        await house.press(.play, on: on("Den TV"))?.value
         precondition(house.trouble == "Den TV is not connected." && house.problem == nil)
+        precondition(on("Den TV").session.state == "playing", "What did not happen no longer shows")
         Station.refuse = nil
-        precondition(RemoteControls.clock(61) == "1:01" && RemoteControls.clock(3725) == "1:02:05")
+
+        // A speaker never says what it takes. What it plays and what it locks decide.
+        Station.answers["/api/v1/device/lamp/session"] = #"""
+        {"state":"paused","position":0,"currentItem":{"title":"Two","artist":"Band","album":"Songs","duration":200,"format":"audio","queueItemId":"b","terms":{"kind":"music"},"art":{"url":"/cover"}},
+         "queue":{"items":[{"queueItemId":"a","title":"One"},{"queueItemId":"b","title":"Two"},{"queueItemId":"c","title":"Three"}],"currentIndex":1},
+         "config":{"volume":86,"shuffle":false,"repeat":"all","playbackRate":1,"locked":["shuffle","queueEdit","rate","subtitles","input"]},"actions":null}
+        """#
+        await house.refresh()
+        var lamp = on("Lamp")
+        precondition([.play, .stop, .next, .previous, .skip(10), .seek(to: 1)].allSatisfy(lamp.takes) && lamp.takesVolume && lamp.takesRepeat && lamp.takesJump)
+        precondition(!lamp.takes(.rate(2)) && !lamp.takesShuffle && !lamp.takesEdit("remove"))
+        precondition(lamp.session.detail == "Band, Songs" && lamp.session.cover == "/cover")
+        Station.seen = []; Station.bodies = []
+        let going = house.press(.next, on: lamp)
+        precondition(on("Lamp").session.title == "Three" && on("Lamp").neighbour(1)?.title == "One", "After the last comes the first")
+        await going?.value
+        lamp = on("Lamp")
+        await house.queue(.jump, lamp.session.queue!.items[0], on: lamp)?.value
+        await house.setRepeat("one", on: on("Lamp"))?.value
+        precondition(house.queue(.remove, lamp.session.queue!.items[0], on: lamp) == nil && house.setShuffle(true, on: lamp) == nil)
+        precondition(sent() == ["POST lamp/session/transport", "POST lamp/session/queue/jump", "PUT lamp/session/repeat"], "\(sent())")
+        precondition(Station.bodies[0]["action"] as? String == "skipNext" && Station.bodies[1]["queueItemId"] as? String == "a" && Station.bodies[2]["mode"] as? String == "one")
+
+        // The clock runs on while it plays, and a queue can be put in order where the screen allows it.
+        Station.answers["/api/v1/device/lamp/session"] = #"""
+        {"state":"playing","position":30,"currentItem":{"title":"Two","duration":200,"format":"audio"},
+         "queue":{"items":[{"queueItemId":"a","title":"One"},{"queueItemId":"b","title":"Two"},{"queueItemId":"c","title":"Three"}],"currentIndex":1},"config":{"repeat":"off","playbackRate":2}}
+        """#
+        house.sessionChanged(ReaderChecks.session)
+        await house.refresh()
+        lamp = on("Lamp")
+        precondition(abs(lamp.session.position(at: .now.addingTimeInterval(10)) - 50) < 1 && lamp.session.position(at: .now.addingTimeInterval(900)) == 200)
+        precondition(lamp.takes(.rate(2)))
+        Station.seen = []; Station.bodies = []
+        let moving = house.queue(.move(before: lamp.session.queue!.items[0]), lamp.session.queue!.items[2], on: lamp)
+        precondition(on("Lamp").session.queue!.items.map(\.id) == ["c", "a", "b"] && on("Lamp").session.current?.id == "b", "What plays stays marked")
+        await moving?.value
+        precondition(sent() == ["POST lamp/session/queue/reorder"] && Station.bodies[0]["items"] as? [String] == ["c", "a", "b"])
+
+        // Arrows go to a screen that takes them, playing or not.
+        func screen(_ more: String) throws -> HouseholdScreen { try JSONDecoder().decode(HouseholdScreen.self, from: Data(#"{"id":"x","online":true\#(more)}"#.utf8)) }
+        let plain = try screen(""), speaker = try screen(#","type":"speaker""#), closed = try screen(#","capabilities":{"input":[]}"#)
+        precondition(plain.takesKeys && !speaker.takesKeys && !closed.takesKeys)
+        Station.seen = []; Station.bodies = []
+        await house.key(.left, on: plain)?.value
+        await house.key(.select, on: plain)?.value
+        precondition(sent() == ["POST x/input", "POST x/input"] && Station.bodies[0]["direction"] as? String == "left" && Station.bodies[1]["action"] as? String == "select")
+        precondition(PlaceBar.clock(61) == "1:01" && PlaceBar.clock(3725) == "1:02:05")
         house.sessionChanged(nil)
         precondition(house.playing.isEmpty && house.screens.isEmpty)
     }

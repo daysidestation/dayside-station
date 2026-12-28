@@ -142,6 +142,26 @@ public final class SessionClient {
         let _: Reply = try await request(session.server, "/api/v1/auth/logout", method: "POST", token: session.token)
     }
 
+    /// A file of the station's, such as a cover. It may point to another path there, and never to another place.
+    package func file(_ server: URL, _ path: String, token: String) async throws -> Data {
+        var path = path
+        for _ in 0..<4 {
+            guard path.hasPrefix("/"), let url = ServerOrigin.link(path, at: server) else { throw URLError(.badURL) }
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            request.setValue("DaysideDesktop/0.1", forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await transport.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if (300..<400).contains(response.statusCode), let next = response.value(forHTTPHeaderField: "Location") {
+                path = next
+                continue
+            }
+            guard response.statusCode == 200 else { throw APIError(status: response.statusCode, code: nil) }
+            return data
+        }
+        throw URLError(.httpTooManyRedirects)
+    }
+
     public func request<T: Decodable>(_ server: URL, _ path: String, method: String = "GET",
                                token: String? = nil, body: Data? = nil, contentType: String? = nil,
                                inputID: String? = nil, timeout: TimeInterval? = nil) async throws -> T {
