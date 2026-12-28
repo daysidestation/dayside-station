@@ -10,6 +10,8 @@ const { apiMock, workspaceMock } = vi.hoisted(() => ({
   apiMock: vi.fn(),
   workspaceMock: {
     getSnapshot: () => null,
+    refreshSummary: vi.fn(),
+    setSourcePreference: vi.fn().mockResolvedValue({}),
     setSnapshot: vi.fn(),
     getLastVisit: () => null,
     markVisited: vi.fn(),
@@ -66,6 +68,7 @@ function observeSentinel() {
 }
 
 afterEach(() => {
+  delete workspaceMock.sourcePreferences;
   delete workspaceMock.itemSyncRevision;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -84,6 +87,119 @@ describe('Reader history views', () => {
     });
   });
 
+  test('opens daily Unread and links to the complete All stream', async () => {
+    mountReader();
+    const all = await screen.findByRole('link', { name: 'View all articles' });
+    expect(all).toHaveAttribute('href', '/feed/reader?view=all');
+    expect(screen.getByText('You’re caught up for today')).toBeInTheDocument();
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/feed/search?state=unread&mode=reader&limit=100&daily=1', {}, 'GET', expect.anything());
+    expect(workspaceMock.refreshSummary).toHaveBeenCalled();
+    allViewWithOneArticle();
+    fireEvent.click(all);
+    expect(await screen.findByText('Saved from last month')).toBeInTheDocument();
+  });
+
+  test('a source URL without a view includes archived items and identifies the source', async () => {
+    apiMock.mockImplementation(async path => path.includes('/feeds') ? [{ id: 'science', title: 'Science' }]
+      : { items: [{ ...article('Older story'), state: { isArchived: true } }] });
+    mountReader('?feeds=science');
+    expect(await screen.findByText('Older story')).toBeInTheDocument();
+    expect(screen.getByText('Science', { selector: '.reader-source' })).toBeInTheDocument();
+    expect(apiMock.mock.calls.some(([path]) => path.includes('feeds=science'))).toBe(true);
+  });
+
+  test('waits for import completion before reporting an empty day', async () => {
+    let reads = 0;
+    apiMock.mockImplementation(async path => path.includes('/feeds') ? [] : ++reads === 1
+      ? { items: [], coverage: { status: 'running' } }
+      : { items: [article('Imported')], coverage: { status: 'complete' } });
+    mountReader();
+    await screen.findByText('Updating articles…');
+    expect(screen.queryByText('You’re caught up for today')).toBeNull();
+    expect(await screen.findByText('Imported', {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.getByText('Today’s picks')).toBeInTheDocument();
+  });
+
+  test.each(['saved', 'archived'])('does not skip a story after removing the last %s item', async view => {
+    const intersect = observeSentinel();
+    const flag = view === 'saved' ? 'isSaved' : 'isArchived';
+    let removed = false;
+    apiMock.mockImplementation(async path => {
+      if (path.includes('/feeds')) return [];
+      if (!path.includes('/search?') || path.includes('cursor=')) return { items: [] };
+      const item = article(removed ? 'Next story' : 'First story');
+      return { items: [{ ...item, state: { isRead: true, [flag]: true } }], nextCursor: removed ? null : 'MQ' };
+    });
+    workspaceMock.mutateItems.mockImplementationOnce(async ([item], action, { onApply }) => {
+      removed = true;
+      onApply([{ ...item, state: { ...item.state, [flag]: false } }]);
+    });
+    mountReader('?view=' + view);
+    fireEvent.click(await screen.findByText('First story'));
+    fireEvent.click(screen.getByRole('button', { name: view === 'saved' ? 'Saved' : 'Restore' }));
+    await intersect();
+    expect(await screen.findByText('Next story')).toBeInTheDocument();
+  });
+
+  test('keeps the selected lead ahead of newer picks without promoting a replacement', async () => {
+    apiMock.mockImplementation(async path => path.includes('/feeds') ? [] : {
+      daily: { leadId: 'Lead' },
+      items: [{ ...article('Lead'), published: '2026-01-01', content: 'Body' }, article('Other')],
+    });
+    workspaceMock.mutateItems.mockImplementationOnce(async ([item], action, { onApply }) => {
+      onApply([{ ...item, state: { ...item.state, isRead: true } }]);
+    });
+    mountReader();
+    expect((await screen.findByText('Today’s lead')).closest('button')).toHaveTextContent('Lead');
+    expect(document.querySelector('.article-title')).toHaveTextContent('Lead');
+    fireEvent.click(screen.getByText('Lead'));
+    fireEvent.click(screen.getByText('Lead'));
+    expect(screen.queryByText('Today’s lead')).toBeNull();
+    expect(screen.getByText('Other')).toBeInTheDocument();
+  });
+
+  test('stars a publication independently of the subscription filter', async () => {
+    apiMock.mockImplementation(async path => path.includes('/feeds')
+      ? [{ id: 'feed/1', title: 'Science' }] : { items: [] });
+    mountReader('?view=all');
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand Uncategorized' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prioritize Science' }));
+    expect(workspaceMock.setSourcePreference).toHaveBeenCalledWith('reader:feed/1', 'more');
+    expect(screen.getByRole('button', { name: 'Science' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('an open story remains readable through a daily refresh until collapsed', async () => {
+    let first = true;
+    apiMock.mockImplementation(async path => {
+      if (path.includes('/feeds')) return [];
+      const items = first ? [{ ...article('Story'), content: '<p>Prose</p>' }] : [article('New arrival')];
+      first = false;
+      return { items };
+    });
+    workspaceMock.mutateItems.mockImplementationOnce(async ([item], action, { onApply }) => {
+      onApply([{ ...item, state: { ...item.state, isRead: true } }]);
+    });
+    mountReader();
+    fireEvent.click(await screen.findByText('Story'));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('New arrival');
+    expect(screen.getByText('Prose')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Story'));
+    expect(screen.queryByText('Story')).toBeNull();
+  });
+
+  test('removing priority restores the normal window without filtering', async () => {
+    workspaceMock.sourcePreferences = { 'reader:feed/1': 'more' };
+    apiMock.mockImplementation(async path => path.includes('/feeds')
+      ? [{ id: 'feed/1', title: 'Science' }] : { items: [] });
+    mountReader('?view=all');
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand Uncategorized' }));
+    const star = screen.getByRole('button', { name: 'Prioritize Science', pressed: true });
+    fireEvent.click(star);
+    expect(workspaceMock.setSourcePreference).toHaveBeenCalledWith('reader:feed/1', 'normal');
+    expect(screen.getByRole('button', { name: 'Science' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('subscription failure leaves the inbox available and Retry reloads subscriptions', async () => {
     let attempts = 0;
     apiMock.mockImplementation(path => {
@@ -97,7 +213,7 @@ describe('Reader history views', () => {
       return Promise.resolve({ items: [], nextCursor: null });
     });
 
-    mountReader();
+    mountReader('?view=all');
     // The Reader also owns an empty polite live region (role=status), so wait on the
     // message itself rather than on whichever status node exists first.
     const message = await screen.findByText(/Subscriptions are unavailable\. The inbox can still be used\./);
@@ -198,7 +314,7 @@ describe('Reader history views', () => {
       expect(action).toBe('unsave');
       onApply([{ ...item, state: { isRead: true, isSaved: false } }]);
     });
-    const view = () => <MemoryRouter initialEntries={['/feed/reader']}><Reader /></MemoryRouter>;
+    const view = () => <MemoryRouter initialEntries={['/feed/reader?view=all']}><Reader /></MemoryRouter>;
     const { rerender } = render(view());
     fireEvent.click((await screen.findByText('edited')).closest('button'));
     workspaceMock.itemSyncRevision = 1;
@@ -256,7 +372,7 @@ describe('Reader history views', () => {
       }
       return Promise.resolve({ items: [article('first page')], continuation: 'next' });
     });
-    mountReader();
+    mountReader('?view=all');
     await screen.findByText('first page');
     await intersect();
     await screen.findByRole('alert');
@@ -341,7 +457,7 @@ describe('Reader history views', () => {
   test('keeps article shortcuts inactive while subscriptions has modal focus', async () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} });
     allViewWithOneArticle();
-    mountReader();
+    mountReader('?view=all');
     const title = await screen.findByText('Saved from last month');
     const header = title.closest('button');
     header.scrollIntoView = vi.fn();
@@ -366,7 +482,7 @@ describe('Reader history views', () => {
       removeEventListener() {},
     });
     allViewWithOneArticle();
-    mountReader();
+    mountReader('?view=all');
     await screen.findByText('Saved from last month');
 
     compact = true;
@@ -401,7 +517,7 @@ describe('Reader history views', () => {
       if (path.startsWith('/api/v1/feed/reader/stream')) return first.promise;
       return Promise.resolve({ annotations: [] });
     });
-    const { unmount } = mountReader();
+    const { unmount } = mountReader('?view=all');
     expect(screen.getByLabelText('Loading articles')).toHaveAttribute('aria-busy', 'true');
     await act(async () => first.resolve({ items: [], exhausted: true }));
     expect(screen.getByText('No articles')).toHaveClass('ds-state__title');

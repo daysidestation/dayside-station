@@ -1,10 +1,9 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import { formatAge, safeImage } from "../Scroll/cards/utils.js";
-import { FeedVideo } from "../players/FeedPlayback.jsx";
-import { useFeedPlayer } from "../players/FeedPlayerContext.jsx";
-import { feedMedia, youtubeVideoId } from "../players/feedMedia.js";
-import AnnotationPanel from "../Annotations/AnnotationPanel.jsx";
+import ReaderYouTubePlayer from './ReaderYouTubePlayer.jsx';
+import { youtubeVideoId } from "../players/feedMedia.js";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import OfflineEditionButton from "../offline/OfflineEditionButton.jsx";
 import { webLink } from "../../shared/webLink.mjs";
 import { Button } from '@/lib/ui/Button.jsx';
@@ -16,42 +15,37 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
  * @param {Object} props.article - article object from /reader/stream
  * @param {Function} props.onMarkRead - (article) => void
  */
-export default function ArticleRow({ article, isNew = false, initiallyExpanded = false, onMarkRead, onCollapse, onStateAction, onOfflineRemoved }) {
+export default function ArticleRow({ article, history = false, isLead = false, isNew = false, initiallyExpanded = false, onMarkRead, onCollapse, onStateAction, onOfflineRemoved }) {
   // Feed links are other people's data: only an absolute http(s) URL is linked.
   const sourceLink = webLink(article.link);
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const [fullHeight, setFullHeight] = useState(false);
-  const contentRef = useRef(null);
   const rowRef = useRef(null);
-  const readMoreOwnsFocus = useRef(false);
-  const [overflows, setOverflows] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const videoId = youtubeVideoId(article);
+  const recover = expanded && history && !videoId && !article.content?.trim();
+  const result = recover && detail?.id === article.id ? detail : null;
+  const loading = recover && !result;
   const publishedDate = article.published ? new Date(article.published) : null;
   const hasPublishedDate = Number.isFinite(publishedDate?.getTime());
   const isRead = article.state?.isRead ?? article.isRead;
 
   useEffect(() => {
-    const content = contentRef.current;
-    if (!expanded || !content) {
-      setOverflows(false);
-      return;
-    }
-
-    const measureOverflow = () => {
-      setOverflows(content.scrollHeight > content.clientHeight);
-    };
-    measureOverflow();
-
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measureOverflow);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [article.content, article.preview, expanded]);
-
-  useEffect(() => {
-    if (!fullHeight || !readMoreOwnsFocus.current) return;
-    readMoreOwnsFocus.current = false;
-    contentRef.current?.focus({ preventScroll: true });
-  }, [fullHeight]);
+    if (!recover) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const id = article.id;
+    const slug = btoa(String.fromCharCode(...new TextEncoder().encode(id)))
+      .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    DaysideAPI(`/api/v1/feed/items/${slug}`, {}, 'GET', { signal })
+      .then(data => {
+        if (signal.aborted) return;
+        const html = data.sections?.find(section => section.type === 'article')?.data?.html;
+        setDetail({ id, html });
+      })
+      .catch(() => { if (!signal.aborted) setDetail({ id, failed: true }); });
+    return () => controller.abort();
+  }, [article.id, recover, attempt]);
 
   const handleExpand = (event) => {
     if (!expanded) {
@@ -61,7 +55,7 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
       }
     } else {
       setExpanded(false);
-      setFullHeight(false);
+      setDetail(null);
       onCollapse?.(article, event.currentTarget);
     }
   };
@@ -84,137 +78,97 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
     return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
-  const primaryTag = article.tags?.[0];
-  // The row already names the source; the open article adds who, when and which folder.
-  const metaParts = [
-    article.author !== article.feedTitle && article.author,
-    hasPublishedDate && publishedDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
-    primaryTag,
-  ].filter(Boolean);
-  if (!metaParts.length && article.feedTitle) metaParts.push(article.feedTitle);
-  const contentClassName = `article-content${fullHeight ? ' full' : ''}${overflows && !fullHeight ? ' capped' : ''}`;
-
-  // Strip emojis from preview text; some sources send it with entities still encoded
-  const cleanPreview = decodeEntities(article.preview || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').replace(/\s+/g, ' ').trim();
-
+  const author = article.author !== article.feedTitle && article.author;
+  const cleanPreview = useMemo(() => articleLead(article, expanded), [article, expanded]);
   const faviconUrl = safeImage(article.iconUrl);
-  const videoId = youtubeVideoId(article);
+  const html = useMemo(() => expanded && DOMPurify.sanitize(result?.html || article.content || '', {
+    USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'],
+  }), [expanded, result?.html, article.content]);
+  const downloadable = !loading && !result?.failed && (cleanPreview || (html && plainText(html)));
+  const offlineDetail = html ? { sections: [{ type: 'article', data: { html } }] } : null;
+
+  const dateLabel = hasPublishedDate && (expanded
+    ? publishedDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+    : formatTime());
+  const rowLabel = [article.feedTitle, article.title, isRead ? 'Read' : 'Unread',
+    isLead ? 'Today’s lead' : isNew && 'New', !expanded && cleanPreview, dateLabel].filter(Boolean).join(', ');
 
   return (
     <div ref={rowRef} className={`article-row ${expanded ? 'expanded' : ''} ${isRead ? 'read' : 'unread'}`}>
-      <Button bare className="article-row-header" onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
+      <Button bare className="article-row-header" aria-label={rowLabel} onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
         {faviconUrl
           ? <img className="article-favicon" src={faviconUrl} alt="" width="16" height="16" />
           : <span className="article-favicon-slot" aria-hidden="true" />}
         {article.feedTitle && (
-          <span className="article-feed-name">{article.feedTitle}<span className="article-feed-sep" aria-hidden="true"> &middot;</span></span>
+          <span className="article-feed-name">{article.feedTitle}</span>
         )}
         <span className="article-headline">
           <span className="article-title">{article.title}</span>
-          <span className="feed-visually-hidden">{isRead ? 'Read' : 'Unread'}</span>
-          {isNew && <span className="article-new-marker">New</span>}
+          {isLead && <span className="article-lead-marker">Today’s lead</span>}
+          {!isLead && isNew && <span className="article-new-marker">New</span>}
           {!expanded && cleanPreview && (
             <span className="article-preview">{cleanPreview}</span>
           )}
         </span>
-        {hasPublishedDate && <span className="article-time">{formatTime()}</span>}
+        {dateLabel && <span className="article-time">{dateLabel}</span>}
       </Button>
 
       {expanded && (
         <div className="article-expanded" id={`article-${encodeURIComponent(article.id)}`}>
-          <div className="article-byline">
-            <div className="article-meta">{metaParts.join(' \u00b7 ')}</div>
-            <div className="article-state-actions">
-              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
-              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
-              <OfflineEditionButton variant="plain" density="inline" tone="inherit" className="ds-touch-target" item={article} onRemoved={() => {
-                const row = rowRef.current;
-                const activeElement = row?.ownerDocument?.activeElement;
-                onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
-              }} />
+          {author && <div className="article-meta">{author}</div>}
+          {videoId && <ReaderYouTubePlayer key={videoId} article={article} />}
+          {html ? <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} />
+            : cleanPreview && <p className="article-content">{cleanPreview}</p>}
+          {loading && <div role="status" className="article-meta">Loading article…</div>}
+          {result?.failed ? (
+            <div role="alert" className="article-retry">
+              Couldn’t load the article.
+              <Button variant="plain" tone="inherit" onClick={() => {
+                setDetail(null);
+                setAttempt(current => current + 1);
+              }}>Retry</Button>
             </div>
-          </div>
-          {videoId ? (
-            <>
-              <ReaderYouTubePlayer key={videoId} article={article} />
-              {article.preview && (
-                <p className="article-content">{decodeEntities(article.preview)}</p>
-              )}
-              {sourceLink && (
-                <div className="article-footer">
-                  <a
-                    className="article-source-link"
-                    href={sourceLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    Open on YouTube <UiIcon name="external" size={14} />
-                  </a>
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {article.content ? <div
-                  ref={contentRef}
-                  tabIndex={-1}
-                  className={contentClassName}
-                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(article.content) }}
-                /> : <p ref={contentRef} tabIndex={-1} className={contentClassName}>{article.preview || 'No article text is available.'}</p>}
-              {((overflows && !fullHeight) || sourceLink) && (
-                <div className="article-footer">
-                  {overflows && !fullHeight && (
-                    <Button variant="secondary" density="compact" tone="inherit" className="article-readmore" onClick={(e) => {
-                      e.stopPropagation();
-                      readMoreOwnsFocus.current = document.activeElement === e.currentTarget;
-                      setFullHeight(true);
-                    }}>
-                      Read more
-                    </Button>
-                  )}
-                  {sourceLink && (
-                    <a
-                      className="article-source-link"
-                      href={sourceLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      Open original <UiIcon name="external" size={14} />
-                    </a>
-                  )}
-                </div>
-              )}
-            </>
+          ) : !loading && !html && !videoId && !cleanPreview && !sourceLink && <p>No article text is available.</p>}
+          {sourceLink && (
+            <div className="article-footer">
+              <a className="article-source-link" href={sourceLink} target="_blank" rel="noopener noreferrer">
+                {videoId ? 'Open on YouTube' : 'Open original'} <UiIcon name="external" size={14} />
+              </a>
+            </div>
           )}
-          <AnnotationPanel item={article} />
+          <div className="article-state-actions">
+            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
+            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+            <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
+            <OfflineEditionButton canDownload={!!downloadable} detail={offlineDetail} variant="plain" density="inline" tone="inherit" className="ds-touch-target" item={article} onRemoved={() => {
+              const row = rowRef.current;
+              const activeElement = row?.ownerDocument?.activeElement;
+              onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
+            }} />
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-/** Decode HTML entities in plain text. The parsed document is inert: nothing in it runs or loads. */
-function decodeEntities(text) {
-  if (!/&[a-z#0-9]+;/i.test(text) || typeof DOMParser === 'undefined') return text;
-  return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent || '';
+// Extract text in an inert template. Feed markup never enters a live row.
+function plainText(value) {
+  if (!/[<&]/.test(value)) return value;
+  const template = document.createElement('template');
+  template.innerHTML = value;
+  template.content.querySelectorAll('style, script').forEach(node => node.remove());
+  return template.content.textContent.trim();
 }
 
-function ReaderYouTubePlayer({ article }) {
-  const { activeMedia, play } = useFeedPlayer();
-  const { contentId } = feedMedia(article);
-  const active = activeMedia?.contentId === contentId;
-  // Expanding a row starts its video once. A metadata refresh or another
-  // player taking over must never restart an already expanded row.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!opened.current && !active) play(article, contentId);
-    opened.current = true;
-  }, [active, article, contentId, play]);
-
-  return active ? <FeedVideo active /> : (
-    <Button onClick={() => play(article, contentId)}>Play video</Button>
-  );
+function articleLead(article, expanded) {
+  const fields = expanded
+    ? [article.body, article.summary, article.preview]
+    : [article.preview, article.summary, article.body, article.content];
+  for (const value of fields) {
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const text = plainText(value).replace(/\s+/g, ' ').trim();
+    if (text) return expanded ? text : text.slice(0, 200);
+  }
+  return '';
 }

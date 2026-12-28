@@ -7,7 +7,7 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useFocusAfterRemoval, useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { keepTabInPanel } from '@/lib/ui/dismiss/useDialogFocus.js';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
@@ -21,12 +21,11 @@ import "./Reader.scss";
 import { Button } from '@/lib/ui/Button.jsx';
 
 const log = getLogger().child({ app: 'feed', module: 'reader' });
-const READER_VIEWS = ['all', 'unread', 'saved', 'archived', 'offline'];
+const READER_VIEWS = ['unread', 'all', 'saved', 'archived', 'offline'];
 const HISTORY_VIEWS = new Set(['unread', 'saved', 'archived']);
 const streamTimeoutMs = 10_000;
 // How an article gets into each view, shown when that view has none.
 const EMPTY_VIEW_HELP = {
-  unread: 'Everything in your Reader history has been read.',
   saved: 'Open an article and choose Save to keep it here.',
   archived: 'Open an article and choose Archive to move it here.',
 };
@@ -54,8 +53,7 @@ function isArticleVisibleInReaderView(article, view, expandedUnreadIds) {
   if (view === 'unread') return !(article.state?.isRead ?? article.isRead) || expandedUnreadIds.has(article.id);
   if (view === 'saved') return article.state?.isSaved;
   if (view === 'archived') return article.state?.isArchived;
-  if (view === 'offline') return true;
-  return !article.state?.isArchived;
+  return true;
 }
 
 /** Group articles by day label */
@@ -216,8 +214,8 @@ function smartGroup(articles, isFiltered) {
 
 export default function Reader() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { getSnapshot, setSnapshot, getLastVisit, markVisited, mutateItems, applyPendingMutations, pendingItemOperations, itemSyncRevision, checkpoints } = useFeedWorkspace();
-  const requestedView = searchParams.get('view') || 'all';
+  const { getSnapshot, setSnapshot, refreshSummary, getLastVisit, markVisited, mutateItems, applyPendingMutations, pendingItemOperations, itemSyncRevision, checkpoints } = useFeedWorkspace();
+  const requestedView = searchParams.get('view') || (searchParams.get('feeds') ? 'all' : 'unread');
   const activeView = READER_VIEWS.includes(requestedView) ? requestedView : 'all';
   const feedsParam = searchParams.get('feeds') || '';
   const cached = getSnapshot('reader');
@@ -227,7 +225,7 @@ export default function Reader() {
   const visitStarted = useRef(new Date().toISOString());
   const {
     data: feedsData, hasResult: feedsLoaded, error: feedsReadError, loading: feedsLoading, revalidating: feedsRevalidating, reload: reloadFeeds,
-  } = useApiResource('/api/v1/feed/reader/feeds', { label: 'Feed subscriptions', dedupe: false });
+  } = useApiResource('/api/v1/feed/reader/feeds', { label: 'Feed subscriptions', dedupe: false, enabled: activeView === 'all' });
   const { regionProps: feedsRegion, focus: focusFeeds, retry: retryFeeds } = useRetryRegion(reloadFeeds, feedsLoading || feedsRevalidating);
   const feeds = feedsData || [];
   const [articles, setArticles] = useState(() => applyPendingMutations(initialSnapshot.current?.articles || []));
@@ -244,6 +242,8 @@ export default function Reader() {
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   // Keep read-on-expand rows present until they are collapsed or the view changes.
   const [expandedUnreadIds, setExpandedUnreadIds] = useState(new Set());
+  const openPicks = useRef(expandedUnreadIds);
+  useLayoutEffect(() => { openPicks.current = expandedUnreadIds; }, [expandedUnreadIds]);
   const compact = useCompactViewport();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const supportsSubscriptionFilters = activeView === 'all';
@@ -255,6 +255,9 @@ export default function Reader() {
   const sidebarRef = useRef(null);
   const inFlightEdits = useRef(null);
   const loadedPages = useRef(1);
+  const [leadId, setLeadId] = useState(initialSnapshot.current?.leadId);
+  const [importRunning, setImportRunning] = useState(false);
+  const importChecks = useRef(0);
   const lastItemSync = useRef(itemSyncRevision);
   const streamFilter = useRef({
     view: initialSnapshot.current?.view ?? 'all',
@@ -265,7 +268,7 @@ export default function Reader() {
   const checkpointRestoredRef = useRef(false);
   snapshotRef.current = activeView === 'offline'
     ? { view: activeView, feeds: feedsParam }
-    : { articles, continuation, exhausted, view: activeView, feeds: feedsParam };
+    : { articles, leadId, continuation, exhausted, view: activeView, feeds: feedsParam };
 
   useEffect(() => { markVisited('reader', visitStarted.current, initialCheckpoint.current); }, [markVisited]);
 
@@ -318,9 +321,16 @@ export default function Reader() {
   const readPage = useCallback(async (cursor, signal) => {
     if (HISTORY_VIEWS.has(activeView)) {
       const params = new URLSearchParams({ state: activeView, mode: 'reader', limit: '100' });
+      if (activeView === 'unread') params.set('daily', '1');
       if (cursor) params.set('cursor', cursor);
       const data = await DaysideAPI(`/api/v1/feed/search?${params}`, {}, 'GET', { signal });
-      return { items: (data.items || []).map(historyItemToArticle), next: data.nextCursor || null, exhausted: !data.nextCursor };
+      return {
+        items: (data.items || []).map(historyItemToArticle),
+        next: data.nextCursor || null,
+        exhausted: !data.nextCursor,
+        importing: data.coverage?.status === 'running',
+        leadId: data.daily?.leadId,
+      };
     }
     const params = activeFeeds.size
       ? new URLSearchParams({ count: '50', feeds: [...activeFeeds].join(',') })
@@ -360,6 +370,7 @@ export default function Reader() {
         cursor = page.next;
       } while (cursor && !page.exhausted && results.length < pages);
       loadedPages.current = (append ? loadedPages.current : 0) + results.length;
+      const pinned = openPicks.current;
       setArticles(prev => {
         const rows = append ? [...prev] : [];
         for (const items of results) {
@@ -372,8 +383,23 @@ export default function Reader() {
             : incoming;
           rows.push(...accepted);
         }
+        // A picked story leaves Unread as soon as it is opened. Keep the
+        // reading surface mounted even when a background refresh omits it.
+        if (activeView === 'unread' && pinned.size) {
+          prev.forEach((article, index) => {
+            if (!pinned.has(article.id)) return;
+            const at = rows.findIndex(row => row.id === article.id);
+            if (at >= 0) rows.splice(at, 1);
+            rows.splice(index, 0, article);
+          });
+        }
         return rows;
       });
+      setImportRunning(!!page.importing);
+      if (activeView === 'unread') {
+        setLeadId(page.leadId);
+        refreshSummary?.();
+      }
       setContinuation(cursor);
       setExhausted(page.exhausted);
     } catch (err) {
@@ -381,7 +407,7 @@ export default function Reader() {
     } finally {
       if (isCurrent()) finishStreamRead();
     }
-  }, [activeView, applyPendingMutations, readPage, reportStreamError, finishStreamRead]);
+  }, [activeView, applyPendingMutations, readPage, reportStreamError, finishStreamRead, refreshSummary]);
   const onStreamTimeout = useCallback(({ cursor = null, pages = 1 } = {}) => {
     reportStreamError(cursor, pages, 'Reader request timed out');
     finishStreamRead();
@@ -409,6 +435,8 @@ export default function Reader() {
 
   // Initial load + reload on filter change
   useLayoutEffect(() => {
+    importChecks.current = 0;
+    setImportRunning(false);
     const reconciled = lastItemSync.current !== itemSyncRevision;
     lastItemSync.current = itemSyncRevision;
     if (activeView === 'offline') {
@@ -460,6 +488,22 @@ export default function Reader() {
     };
   }, [markVisited, setSnapshot]);
 
+  // The history import runs independently of the first search. Back off and
+  // leave manual refresh available even if the import takes several minutes.
+  useEffect(() => {
+    if (!importRunning || loading || loadingMore || streamError || importChecks.current >= 5) return;
+    const timer = setTimeout(() => {
+      importChecks.current++;
+      loadMore({ pages: loadedPages.current });
+    }, 1000 * 2 ** importChecks.current);
+    return () => clearTimeout(timer);
+  }, [importRunning, loading, loadingMore, streamError, loadMore]);
+
+  // History cursors count matching rows. Removing a saved or archived article
+  // shifts every subsequent page. Re-read the prefix before growing it.
+  const shifted = HISTORY_VIEWS.has(activeView) && articles.some(article =>
+    !isArticleVisibleInReaderView(article, activeView, expandedUnreadIds));
+
   // Infinite scroll via IntersectionObserver
   useEffect(() => {
     if (loading || loadingMore || streamError || !sentinelRef.current) return;
@@ -467,7 +511,7 @@ export default function Reader() {
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (active && entry.isIntersecting && continuation) {
-          loadMore({ cursor: continuation });
+          loadMore(shifted ? { pages: loadedPages.current + 1 } : { cursor: continuation });
         }
       },
       { rootMargin: '200px' }
@@ -477,7 +521,7 @@ export default function Reader() {
       active = false;
       observer.disconnect();
     };
-  }, [continuation, loading, loadingMore, streamError, loadMore]);
+  }, [continuation, loading, loadingMore, streamError, loadMore, shifted]);
 
   // Sidebar filter toggle (single feed)
   const handleToggleFeed = (feedId, multiSelect) => {
@@ -488,6 +532,7 @@ export default function Reader() {
         next.add(feedId);
       }
     const params = new URLSearchParams(searchParams);
+    params.set('view', 'all');
     if (next.size) params.set('feeds', [...next].join(',')); else params.delete('feeds');
     setSearchParams(params);
   };
@@ -506,6 +551,7 @@ export default function Reader() {
         for (const id of feedIds) next.add(id);
       }
       const params = new URLSearchParams(searchParams);
+      params.set('view', 'all');
       if (next.size) params.set('feeds', [...next].join(',')); else params.delete('feeds');
       setSearchParams(params);
     }
@@ -589,7 +635,11 @@ export default function Reader() {
   const isFiltered = (supportsSubscriptionFilters && activeFeeds.size > 0) || HISTORY_VIEWS.has(activeView);
   const visibleArticles = (activeView === 'offline' ? offlineItems : articles)
     .filter(article => isArticleVisibleInReaderView(article, activeView, expandedUnreadIds));
-  const dayGroups = smartGroup(visibleArticles, isFiltered);
+  const selectedSource = supportsSubscriptionFilters && activeFeeds.size === 1
+    ? feeds.find(feed => activeFeeds.has(feed.id))?.title || visibleArticles[0]?.feedTitle : null;
+  const dayGroups = activeView === 'unread'
+    ? (visibleArticles.length ? [{ key: 'daily', label: 'Today’s picks', articles: visibleArticles }] : [])
+    : smartGroup(visibleArticles, isFiltered);
   const readerRows = dayGroups.flatMap(group => {
     const header = { id: `group:${group.key}`, type: 'group', group };
     if (collapsedGroups.has(group.key)) return [header];
@@ -638,6 +688,7 @@ export default function Reader() {
   const handleMobileClearFilters = () => {
     focusFeeds();
     const params = new URLSearchParams(searchParams);
+    params.set('view', 'all');
     params.delete('feeds');
     setSearchParams(params);
   };
@@ -690,16 +741,23 @@ export default function Reader() {
           <div className="reader-view-tabs" role="group" aria-label="Article state">
             {READER_VIEWS.map(view => <Button bare key={view} type="button" aria-pressed={activeView === view} className={activeView === view ? 'active' : ''} onClick={() => {
               const params = new URLSearchParams(searchParams);
-              if (view === 'all') params.delete('view'); else params.set('view', view);
+              params.set('view', view);
               setSearchParams(params);
             }}>{view}</Button>)}
           </div>
           {activeView !== 'offline' && <Button variant="plain" density="compact" tone="muted" wrapLabel={false}
-            className="reader-refresh"
-            onClick={() => reloadStream({ pages: Math.max(1, loadedPages.current) })}
+            className="reader-refresh" aria-label="Refresh"
+            onClick={() => {
+              importChecks.current = 0;
+              reloadStream({ pages: Math.max(1, loadedPages.current) });
+            }}
             disabled={loading}
           ><UiIcon name="refresh" className="reader-refresh-glyph" size={20} /><span className="reader-refresh-label">Refresh</span></Button>}
         </div>
+        {selectedSource && <div className="reader-source">{selectedSource}</div>}
+        {importRunning && !errorMessage && <div role="status" className="reader-notice">
+          {importChecks.current >= 5 ? 'Still importing. Refresh to check again.' : 'Updating articles…'}
+        </div>}
         {errorMessage && !listFailed && <Callout tone="warning" role="alert" className="reader-notice" action={retryButton}>{errorMessage}</Callout>}
         {/* The offline shelf is this device's own storage, so the connection hint does not apply. */}
         {listFailed && <ErrorState title={errorMessage} onRetry={retry}
@@ -708,12 +766,14 @@ export default function Reader() {
           <LoadingState label={activeView === 'offline' ? 'downloaded articles' : 'articles'} rows={5} />
         ) : (
           <>
-            <div ref={listRef} className={`reader-virtual-list ${supportsSubscriptionFilters && activeFeeds.size === 1 ? 'reader-virtual-list--one-feed' : ''}`} style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
+            <div ref={listRef} className={`reader-virtual-list ${selectedSource ? 'reader-virtual-list--one-feed' : ''}`} style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
               {virtualRows.items.map(row => {
                 if (row.type === 'article') return (
                   <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-virtual-row" data-feed-item-id={row.article.id}>
                     <ArticleRow
                       article={row.article}
+                      history={HISTORY_VIEWS.has(activeView)}
+                      isLead={activeView === 'unread' && row.article.id === leadId}
                       isNew={!!previousVisit.current && new Date(row.article.publishedAt || row.article.published || 0).getTime() > new Date(previousVisit.current).getTime()}
                       initiallyExpanded={activeView === 'unread' && expandedUnreadIds.has(row.article.id)}
                       onMarkRead={handleMarkRead}
@@ -754,10 +814,12 @@ export default function Reader() {
             {activeView === 'offline' && offlineItems.length === 0 && !errorMessage && (
               <EmptyState title="No downloaded articles" hint="Open an article and choose Download to keep it on this device." />
             )}
-            {activeView !== 'offline' && !continuation && visibleArticles.length === 0 && !errorMessage && (
-              <EmptyState title={activeView === 'all' ? 'No articles' : `No ${activeView} articles`} hint={EMPTY_VIEW_HELP[activeView]} />
+            {activeView !== 'offline' && !importRunning && !continuation && visibleArticles.length === 0 && !errorMessage && (
+              activeView === 'unread'
+                ? <EmptyState title="You’re caught up for today" hint={<Link className="reader-all-link" to="?view=all">View all articles</Link>} />
+                : <EmptyState title={activeView === 'all' ? 'No articles' : `No ${activeView} articles`} hint={EMPTY_VIEW_HELP[activeView]} />
             )}
-            {activeView !== 'offline' && !continuation && exhausted && articles.length > 0 && (
+            {activeView !== 'offline' && activeView !== 'unread' && !importRunning && !continuation && exhausted && visibleArticles.length > 0 && (
               <div className="reader-end">End of Available Articles</div>
             )}
           </>

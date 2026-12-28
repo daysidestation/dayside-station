@@ -71,6 +71,8 @@ function HeadlinesPage() {
 
 function ReadingAppearance({ pathname }) {
   const { readingPreferences, setReadingPreference, refreshWorkspace, refreshSummary, sourcePreferences, setSourcePreference } = useFeedWorkspace();
+  // Reader publication priorities are managed with the stars next to the feed names.
+  const adjustedSources = Object.entries(sourcePreferences).filter(([key]) => !key.startsWith('reader:'));
   const [open, setOpen] = useState(false);
   const disclosure = useRef(null);
   const summary = useRef(null);
@@ -106,7 +108,7 @@ function ReadingAppearance({ pathname }) {
         </FieldRow>
         <label>Scroll session<Select density="compact" value={readingPreferences.sessionBudget} onChange={event => setReadingPreference('sessionBudget', Number(event.target.value))}><option value="0">Until caught up</option><option value="30">30 items</option><option value="60">60 items</option><option value="100">100 items</option></Select></label>
         <FeedDataControls onImported={() => Promise.all([refreshWorkspace(), refreshSummary()])} />
-        {!!Object.keys(sourcePreferences).length && <div className="feed-source-preferences"><span>Adjusted sources</span>{Object.entries(sourcePreferences).map(([source, level]) => <div key={source}><span>{source} · {level}</span><Button variant="secondary" density="compact" aria-label={`Reset ${source} to normal`} onClick={() => setSourcePreference(source, 'normal').catch(() => {})}>Reset</Button></div>)}</div>}
+        {!!adjustedSources.length && <div className="feed-source-preferences"><span>Adjusted sources</span>{adjustedSources.map(([source, level]) => <div key={source}><span>{source} · {level}</span><Button variant="secondary" density="compact" aria-label={`Reset ${source} to normal`} onClick={() => setSourcePreference(source, 'normal').catch(() => {})}>Reset</Button></div>)}</div>}
       </div>
     </details>
   );
