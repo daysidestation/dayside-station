@@ -14,8 +14,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
+import yaml from 'js-yaml';
 import { ORIGIN, ask, openBrowser, readState, sessionFor } from './browser.mjs';
-import { cameraEvidence, REFUSED } from './cameraEvidence.mjs';
+import { cameraAllows, cameraEvidence, cameraInReport, cameraTag, REFUSED } from './cameraEvidence.mjs';
 
 const { values } = parseArgs({ options: { state: { type: 'string' }, shots: { type: 'string', default: '/tmp/access-e2e' }, only: { type: 'string' } } });
 if (!values.state) throw new Error('Usage: walk.mjs --state <file> [--shots <dir>] [--only step,step]');
@@ -100,8 +101,8 @@ async function checkPolicy(page, step, name, revision) {
   const policy = await ask(state, await sessionFor(state, OWNER), 'GET', 'admin/access');
   const recent = region(page, 'Recent changes');
   await ready(recent);
-  const saved = await text(recent);
-  const shown = policy.value?.history?.length ? saved.includes('Revision ' + revision) : saved.includes('Nothing has been published yet.');
+  const label = policy.value?.history?.length ? 'Revision ' + revision : 'Nothing has been published yet.';
+  const shown = await recent.getByText(label, { exact: true }).count() === 1;
   check(step, name, policy.status === 200 && policy.value?.revision === revision && shown
     && !await page.getByText('No policy is saved yet', { exact: true }).count(), 'revision ' + revision);
 }
@@ -152,14 +153,27 @@ async function legacyLinks(page) {
   await open(page, HOME + '/role/admin?edit=1', region(page, 'Who has it').getByRole('link').first());
   check(2, 'a built-in role stays read only through edit=1', await picker(page).inputValue() === 'role:admin'
     && await button(page, 'Retire this role').count() === 0 && await control(page, 'textbox', 'Name').count() === 0);
+  const grants = control(page, 'group', /^Gives [\d,]+ of [\d,]+ actions$/);
+  const branch = control(grants, 'checkbox', 'Everything in automotive');
+  const remove = button(control(page, 'group', 'Holds'), 'Stop holding automotive.*');
   for (const path of ['/roles/new', '/new-role']) {
     const name = control(page, 'textbox', 'Name');
     await open(page, HOME + path, name);
     check(2, 'new role ' + path, await name.inputValue() === '' && await picker(page).inputValue() === 'new');
   }
-  await open(page, HOME + '/new-role?give=automotive', page.getByText(/automotive\.\*/));
+  // An empty role lists the same branch in its picker. Only a grant has both controls.
+  await enter(button(grants, 'Collapse all'));
+  await ready(grants.getByText(/automotive\.\*/));
+  await enter(button(grants, 'Expand all'));
+  await ready(branch);
+  check(2, 'the empty draft lists the branch without holding it', await remove.count() === 0
+    && await branch.getAttribute('aria-checked') === 'false' && !await branch.isChecked());
+  await open(page, HOME + '/new-role?give=automotive', remove);
+  await enter(button(grants, 'Expand all'));
+  await ready(branch);
   check(2, 'give prepares the named branch for review', await picker(page).inputValue() === 'new'
-    && await control(page, 'textbox', 'Name').inputValue() === '');
+    && await control(page, 'textbox', 'Name').inputValue() === '' && await remove.isEnabled()
+    && await branch.isChecked() && await branch.getAttribute('aria-checked') === 'true');
   await enter(button(control(page, 'group', 'Changes not yet published'), 'Cancel'));
 }
 
@@ -230,6 +244,15 @@ async function checkHolder() {
     && await holders.getByText('given in the access policy', { exact: true }).count() === 1
     && await linksTo(holders, 'person').count() === 1);
   await page.context().close();
+}
+
+// Membership rewrites the fixture's initial JSON profile as YAML.
+const memberDisplayName = () => yaml.load(readFileSync(join(state.data, 'users', MEMBER, 'profile.yml'), 'utf8')).display_name;
+
+async function readCamera(member) {
+  const tag = cameraTag();
+  const { status } = await ask(state, { ...member, referer: ORIGIN + '/' + tag }, 'GET', REFUSED.path);
+  return { status, tag };
 }
 
 const steps = {
@@ -419,17 +442,17 @@ const steps = {
     const traces = () => readFileSync(state.env.DAYSIDE_DIFFERENTIAL_VERDICTS, 'utf8').split('\n').filter(Boolean)
       .map(row => JSON.parse(row)).filter(row => row.route === REFUSED.route);
     requireCheck(4, 'the first camera request has no earlier trace or warning', !warnings().length && !traces().length);
-    const first = await ask(state, member, 'GET', REFUSED.path);
+    const first = await readCamera(member);
     for (let waited = 0; !warnings().length && waited < 10000; waited += 250) await delay(250);
     const logged = warnings();
     const [warning] = logged;
-    const displayName = JSON.parse(readFileSync(join(state.data, 'users', MEMBER, 'profile.yml'), 'utf8')).display_name;
+    const displayName = memberDisplayName();
     check(4, 'the request is answered today and the judge warns', first.status === 200
       && warning?.data.reason === 'not_permitted' && warning.data.permission === REFUSED.permission);
     requireCheck(4, 'the warning carries the member id and no display name', warning?.data.callerId === MEMBER
       && displayName && displayName !== MEMBER && !JSON.stringify(warning).includes(displayName));
     requireCheck(4, 'Warn camera.get matches the member decision, one refusal trace and one not_permitted event before edits',
-      cameraEvidence({ status: first.status, traces: traces(), warnings: logged, revision: answer.policyRevision }));
+      cameraEvidence({ ...first, traces: traces(), warnings: logged, revision: answer.policyRevision }));
 
     writeFileSync(state.logStoreSwitch, '');
     const report = await ask(state, owner, 'GET', 'admin/access/refusals?since=3d');
@@ -503,14 +526,13 @@ const steps = {
 
     // Wait for the judge to take the new revision, then ask twice and watch a minute.
     await delay(8000);
-    const again = await ask(state, member, 'GET', REFUSED.path);
+    const again = await readCamera(member);
     await delay(30000);
-    const third = await ask(state, member, 'GET', REFUSED.path);
+    const third = await readCamera(member);
     await delay(Math.max(0, publishedAt + 75000 - Date.now()));
     const verdicts = traces().slice(previous);
-    check(4, 'the same request brings no new warning for that person in the minute after', again.status === 200
-      && third.status === 200 && warnings().length === before && verdicts.length === 2
-      && verdicts.every(row => row.effect === 'allow' && row.caller === 'member' && row.permission === REFUSED.permission),
+    check(4, 'the same request brings no new warning for that person in the minute after', warnings().length === before
+      && cameraAllows([again, third], verdicts),
     'new verdicts ' + verdicts.length + ', warnings ' + before + ' to ' + warnings().length);
     const after = await text(personWarnings);
     check(4, 'the person page says the policy moved on and the warning is an old one', /Revision 3 was published at/.test(after)
@@ -691,7 +713,9 @@ const steps = {
     writeFileSync(state.logStoreSwitch, '');
     const report = cli('report', '--since', '24h');
     writeFileSync(join(values.shots, '08-report.txt'), report.stdout + report.stderr);
-    check(8, 'the report lists the refusal kinds by member id', report.status === 0 && report.stdout.includes(MEMBER) && report.stdout.includes(REFUSED.route));
+    const displayName = memberDisplayName();
+    check(8, 'the report lists the refusal kinds by member id', report.status === 0 && displayName && displayName !== MEMBER
+      && cameraInReport(report.stdout, displayName));
     check(8, 'and what was not judged', /not judged/i.test(report.stdout));
     rmSync(state.logStoreSwitch, { force: true });
     const unreachable = cli('report', '--since', '24h');
