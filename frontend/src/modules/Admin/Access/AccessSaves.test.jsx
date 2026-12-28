@@ -108,6 +108,31 @@ it('opens the page of a new role at once, and lists it', async () => {
   expect(within(picker).getByRole('option', { name: 'Gardener' })).toBeTruthy();
 });
 
+it.each([
+  ['permission', 'school.items.write'],
+  ['operation', 'school.items.post'],
+])('refreshes an open %s once after a role publish with a delayed summary', async (kind, id) => {
+  const detail = `${POLICY}/${kind}s/${id}`;
+  const paths = [MODEL, POLICY, POLICY + '/roles/helper', POLICY + '/permission-tree', detail];
+  const counts = () => paths.map(asked);
+  await open('/admin/access/role/helper?edit=1&' + kind + '=' + id);
+  await click(button(/Who has it/));
+  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  expect(counts()).toEqual([1, 1, 1, 1, 1]);
+  await typeName('Reading helper');
+  await click(button('Review'));
+  const release = holdRead(MODEL);
+  await click(button('Publish'));
+  expect(asked(MODEL)).toBe(2);
+  expect(screen.queryByRole('region', { name: 'Who can use it' })).toBeNull();
+  await release();
+  expect(screen.getByRole('heading', { name: 'Reading helper' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  expect(counts()).toEqual([2, 2, 2, 2, 2]);
+  await settle(LONG);
+  expect(counts()).toEqual([2, 2, 2, 2, 2]);
+});
+
 it('takes the answer of the last of two quick saves, and reads nothing late after the page is left', async () => {
   await open('/admin/access/person/adult-three');
   const answers = [];
@@ -827,6 +852,36 @@ it.each([401, 403])('protects a role being made when an action detail answers %i
     expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY]);
     isOpen();
   }
+});
+
+it('keeps a successful disclosure available after a rejected preview and successful policy check', async () => {
+  const detail = POLICY + '/permissions/school.items.write';
+  await open('/admin/access/role/helper?edit=1&permission=school.items.write');
+  await click(button(/Who has it/));
+  expect(asked(detail)).toBe(1);
+  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  await typeName('Reading helper');
+  let allow;
+  refuse(403, () => new Promise(resolve => {
+    allow = () => resolve(Response.json(policyNow()));
+  }));
+  const before = respond.mock.calls.length;
+  await click(button('Review'));
+  expect(screen.queryByRole('region', { name: 'Who can use it' })).toBeNull();
+  expect(asked(detail)).toBe(1);
+  await act(async () => { allow(); });
+  await settle(1000);
+  expect(respond.mock.calls.slice(before).map(([path]) => path)).toEqual([POLICY + '/preview', POLICY]);
+  expect(document.querySelector('.access__lock')).toBeNull();
+  expect(nameField().value).toBe('Reading helper');
+  expect(button(/Who has it/).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByRole('region', { name: 'Who can use it' })).toBeTruthy();
+  expect(asked(detail)).toBe(2);
+  await click(button('Close'));
+  expect(button('Review').disabled).toBe(false);
+  await settle(LONG);
+  expect(asked(detail)).toBe(2);
 });
 
 it.each(['roles', 'new'])('uses the newer policy after a 403 on an action while looking at %s', async who => {

@@ -7,7 +7,7 @@ import { endpoints, httpRequest } from './endpoints.js';
 import { PermissionRecords } from './PermissionPage.jsx';
 import { OperationRecords, TryIt } from './OperationPage.jsx';
 import { useAccessEntity } from './useAccessModel.js';
-import { useAccessShell } from './accessShell.js';
+import { DisclosureRefusal, useAccessShell } from './accessShell.js';
 import { isRefusal } from './accessLock.js';
 import { AccessProblem } from './EntityPage.jsx';
 import { ACTIONS, API_PAGE, COMMON, HEADING, KIND, capital } from './words.js';
@@ -19,8 +19,8 @@ const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
 // A refused read temporarily hides the whole map. Keep the disclosure and
 // its reader above that boundary so a successful policy check can show Retry.
-export function useRecords({ state, model, blocked }) {
-  const { saves, openings, lock } = useAccessShell();
+export function useRecords({ state, model, catalog, blocked }) {
+  const { saves, openings } = useAccessShell();
   const kind = state.operation ? 'operation' : 'permission';
   const id = state.operation || state.permission;
   const key = JSON.stringify([kind, id]);
@@ -28,21 +28,25 @@ export function useRecords({ state, model, blocked }) {
   const open = Boolean(id) && opened === key;
   const [attempt, setAttempt] = useState(0);
   const [denied, setDenied] = useState(null);
-  const lastRevision = useRef(null);
-  useLayoutEffect(() => {
-    if (model) lastRevision.current = model.policyRevision;
-  }, [model]);
-  const revision = model ? model.policyRevision : lastRevision.current;
+  const verified = useRef(null);
+  const revision = model ? model.policyRevision : verified.current?.revision;
   const visit = JSON.stringify([key, saves, openings, attempt]);
-  if (open && lock?.reason === 'checking' && denied !== visit) setDenied(visit);
+  const refusal = denied?.visit === visit ? denied.error : null;
   const generation = JSON.stringify([visit, revision]);
+  useLayoutEffect(() => {
+    if (catalog && model) verified.current = { generation, revision };
+  }, [catalog, model, generation, revision]);
+  const waiting = !catalog && verified.current?.generation !== generation;
   const read = useAccessEntity(kind, open ? id : null, {
-    // Only an opened detail has a reader. Keep it alive while the outline
-    // reloads so the same Retry cannot issue two requests during that gap.
-    generation, paused: blocked || denied === visit, follows: false, reopens: false,
+    // A save advances before the model arrives. Wait for the matching
+    // catalog on a new revision, but keep a verified reader mounted through
+    // brief outline gaps while the same revision is being checked again.
+    generation, paused: blocked || waiting || Boolean(refusal), follows: false, reopens: false,
   });
-  const result = denied === visit ? { ...read, error: { status: 403 }, data: null } : read;
-  return { open, toggle: () => setOpened(open ? null : key), read: result, retry: () => setAttempt(value => value + 1) };
+  const refuse = error => setDenied({ visit, error });
+  if (!refusal && read.error?.status === 403) refuse(read.error);
+  const result = refusal ? { ...read, error: refusal, data: null } : read;
+  return { open, toggle: () => setOpened(open ? null : key), read: result, refuse, retry: () => setAttempt(value => value + 1) };
 }
 
 function Records({ item, kind, model, records }) {
@@ -65,7 +69,9 @@ function Disclosure({ item, kind, map }) {
     <UnstyledButton unstyled type="button" aria-expanded={open} onClick={toggle}>
       <IconChevronRight aria-hidden size={16} />{ACTIONS.details}
     </UnstyledButton>
-    {open && <Records item={item} kind={kind} model={map.model} records={map.records} />}
+    {open && <DisclosureRefusal.Provider value={map.records.refuse}>
+      <Records item={item} kind={kind} model={map.model} records={map.records} />
+    </DisclosureRefusal.Provider>}
   </div>;
 }
 

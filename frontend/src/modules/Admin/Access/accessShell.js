@@ -37,10 +37,19 @@ export function useTyped(holds) {
     return () => { all.delete(me); };
   }, [holds, typed]);
 }
+// A disclosure may be unmounted during a policy check. Its parent keeps
+// the denied read through that check, including nested warnings and history.
+export const DisclosureRefusal = createContext(null);
+
 /** A read that is answered 401 or 403 closes every editor under Access, not only the one that asked. */
 export function useRefusedRead(error, policy = null) {
   const { refused } = useContext(Shell);
-  useEffect(() => { if (error?.status) void refused(error.status, policy); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRefusal = useContext(DisclosureRefusal);
+  useEffect(() => {
+    if (!error?.status) return;
+    if (error.status === 403) onRefusal?.(error);
+    void refused(error.status, policy);
+  }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** Runs `then` once whenever Retry has opened Access again: what was refused and is still wanted is read, what was said of it is taken away. */
 export function useReopened(then) {
