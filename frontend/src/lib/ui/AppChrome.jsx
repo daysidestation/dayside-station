@@ -1,3 +1,4 @@
+import { ChromeTools, FocusModeControl } from './chrome/ChromeTools.jsx';
 import { ChromeCommands, ChromeAppSwitcher } from './chrome/ChromeCommands.jsx';
 import { ColorSchemeMenu } from './ColorSchemeMenu.jsx';
 import { ChromeStatus } from './chrome/ChromeStatus.jsx';
@@ -13,10 +14,12 @@ export function DaysideWordmark({ app, className = '' }) {
 }
 
 export function AppChrome({
-  commands, app, width = 'standard', tabs = [], navigation = tabs.length ? 'tabs' : 'none',
+  commands, tools, focusMode, app, width = 'standard', tabs = [], navigation = tabs.length ? 'tabs' : 'none',
   mobileNavigation = 'bottom', brand, title, activeTab, onTabChange, account, appearance = false, headerActions, status, notices, footer, mainRef, sidebarRef, sidebarActive = false, children }) {
   const actions = Array.isArray(headerActions) ? headerActions : (headerActions ? [headerActions] : []);
-  const actionCount = actions.length + Number(!!account) + Number(!!appearance);
+  const { notifications, ...viewTools } = tools ?? {};
+  const focused = focusMode?.active;
+  const actionCount = actions.length + Number(!!account) + Number(!!appearance) + Number(!!notifications);
   if (actionCount > 3) {
     throw new Error('AppChrome allows at most 3 header actions — quiet chrome is the contract');
   }
@@ -24,7 +27,8 @@ export function AppChrome({
   const wordmark = commands && logo ? <ChromeAppSwitcher commands={commands}>{logo}</ChromeAppSwitcher> : logo;
   return (
     <AppFrame
-      layout={app ? { width, navigation, mobileNavigation } : undefined}
+      hideNavigation={focused}
+      layout={app ? { width, navigation: focused ? 'none' : navigation, mobileNavigation } : undefined}
       mainRef={mainRef}
       expandedContext={sidebarActive}
       header={<>
@@ -32,16 +36,17 @@ export function AppChrome({
         <h1 className="ds-chrome__title">{title ?? (app && wordmark)}</h1>
         {actionCount > 0 && <div className="ds-chrome__actions">
           {actions}
+          {notifications}
           {appearance && <ColorSchemeMenu />}
           {account && <ChromeAccount account={account} />}
         </div>}
       </>}
       navigation={(!app || navigation !== 'none') && tabs.length > 0 && <AppNavigation tabs={tabs} activeTab={activeTab} onTabChange={onTabChange} />}
       context={sidebarRef && <div ref={sidebarRef} className="ds-chrome__context" hidden={!sidebarActive} />}
-      notices={notices}
+      notices={focusMode ? <><FocusModeControl {...focusMode} />{notices}</> : notices}
       footer={footer}
     >
-      {children}
+      <ChromeTools tools={viewTools}>{children}</ChromeTools>
       {commands && <ChromeCommands commands={commands} />}
       {status && <ChromeStatus status={status} />}
     </AppFrame>

@@ -26,7 +26,7 @@ export function AppView({ active, suspendOverlays = false, children }) {
 }
 
 /** A new `mainKey` starts the main area afresh, scrolled to its top, inside the same frame. */
-export function AppFrame({ className = '', layout, header, navigation, context, notices, footer, mainRef, mainKey, expandedContext = false, onKeyDown, children }) {
+export function AppFrame({ className = '', layout, header, navigation, hideNavigation = false, context, notices, footer, mainRef, mainKey, expandedContext = false, onKeyDown, children }) {
   const headerTabs = header && layout?.navigation === 'tabs' && navigation && !context;
   const headerRef = useRef(null);
   useLayoutEffect(() => {
@@ -52,7 +52,7 @@ export function AppFrame({ className = '', layout, header, navigation, context, 
   }, [headerTabs, navigation, header]);
 
   const primary = (navigation || context) && (
-    <nav className="ds-chrome__nav" aria-label="Primary">
+    <nav className="ds-chrome__nav" aria-label="Primary" hidden={hideNavigation} style={hideNavigation ? { display: 'none' } : undefined}>
       {navigation}
       {context}
     </nav>
