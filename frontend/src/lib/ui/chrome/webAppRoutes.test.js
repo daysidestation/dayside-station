@@ -13,7 +13,7 @@ const apps = {
   Study: ['learning/study', ['/study']],
   Notes: ['personal/notes', ['/notes']],
   Finance: ['money/finance', ['/budget', '/finances']],
-  Showrunner: ['household/showrunner', ['/showrunner']], // Live cues take the whole screen.
+  Showrunner: ['household/showrunner', ['/showrunner', '/showtime']], // Live cues take the whole screen.
 };
 const special = {
   '/admin/*': 'AppFrame with guarded drawer and breadcrumbs',
