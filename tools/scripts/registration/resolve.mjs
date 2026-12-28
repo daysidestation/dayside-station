@@ -50,7 +50,7 @@ function validateRoutes(routes) {
 // Keep shell references scoped to their owner and role. In particular a shell
 // component cannot become a static icon import in the launcher bundle.
 const shellFiles = {
-  entry: ['Apps/StationApp.jsx', 'Apps/AdminApp.jsx'],
+  entry: ['Apps/LauncherApp.jsx', 'Apps/AdminApp.jsx'],
   icon: ['webcam', 'keycode', 'family-selector', 'glympse', 'websocket']
     .map(name => 'assets/app-icons/' + name + '.svg'),
   'launch.entry': ['Webcam', 'KeyTest', 'Glympse', 'WebSocket']

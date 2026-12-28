@@ -310,7 +310,7 @@ export const webApps = [
       "exported": "IconLayoutGrid"
     },
     "entry": {
-      "file": "../../Apps/StationApp.jsx",
+      "file": "../../Apps/LauncherApp.jsx",
       "exported": "default"
     }
   }

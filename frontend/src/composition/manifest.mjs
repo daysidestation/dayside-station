@@ -5,7 +5,7 @@ export default {
       id: 'station', label: 'Station', kind: 'web', feature: null,
       home: '/', routes: [{path: '/'}],
       icon: {file: '@tabler/icons-react', exported: 'IconLayoutGrid'},
-      entry: {file: '@shell/Apps/StationApp.jsx', exported: 'default'},
+      entry: {file: '@shell/Apps/LauncherApp.jsx', exported: 'default'},
     },
     {
       id: 'admin', label: 'Admin', kind: 'web', feature: null, order: 1,

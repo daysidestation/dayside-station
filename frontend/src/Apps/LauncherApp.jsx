@@ -116,7 +116,7 @@ function Directory() {
   </AppChrome>;
 }
 
-export default function StationApp() {
+export default function LauncherApp() {
   useDocumentTitle();
   return <AppThemeProvider pack="front" scopeId="station-theme">
     <DismissStackProvider>

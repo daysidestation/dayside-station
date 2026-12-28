@@ -15,7 +15,7 @@ const load12 = () => import("../../../../__app_modules/household/showrunner/brow
 const load13 = () => import("../../../../__app_modules/learning/study/browser/StudyApp.jsx");
 const load14 = () => import("../../../../__app_modules/wellness/fitness/browser/kiosk.mjs");
 const load15 = () => import("../screens/index.js").then(m => ({ default: m["ScreenRenderer"] }));
-const load16 = () => import("../../Apps/StationApp.jsx");
+const load16 = () => import("../../Apps/LauncherApp.jsx");
 const routes = [
   { path: "/home", load: load1 },
   { path: "/admin/*", load: load2 },

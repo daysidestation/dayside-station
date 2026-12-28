@@ -50,8 +50,8 @@ const loadGamePage = () => import("../../__app_modules/games/emulator/browser/st
 const GamePage = React.lazy(loadGamePage);
 const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
-const loadStationApp = () => import('./Apps/StationApp.jsx');
-const StationApp = React.lazy(loadStationApp);
+const loadLauncherApp = () => import('./Apps/LauncherApp.jsx');
+const LauncherApp = React.lazy(loadLauncherApp);
 const loadShare = () => import('./composition/share.jsx');
 const SharePage = React.lazy(loadShare);
 const loadScreenShare = () => import("../../__app_modules/household/homeline/browser/screen-share.mjs");
@@ -217,7 +217,7 @@ function ScreenRoute() {
 function StationEntry() {
   const { data, pending } = React.useContext(PublicAuthContext);
   if (!pending && data?.needsSetup && data.setupAdmin) return <Navigate to="/admin" replace />;
-  return <RouteActivity appId="root"><StationApp /></RouteActivity>;
+  return <RouteActivity appId="root"><LauncherApp /></RouteActivity>;
 }
 
 const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
