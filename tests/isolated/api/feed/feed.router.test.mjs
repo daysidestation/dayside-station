@@ -1,3 +1,5 @@
+import { readerItemId } from '../../../../__app_modules/media/feed/server/adapters/FreshRSSFeedAdapter.mjs';
+import { FeedReaderService } from '../../../../__app_modules/media/feed/server/application/services/FeedReaderService.mjs';
 // tests/isolated/api/feed/feed.router.test.mjs
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import express from 'express';
@@ -12,6 +14,7 @@ describe('Feed Router', () => {
 
   beforeEach(() => {
     mockFreshRSSAdapter = {
+      readerItemId,
       getCategories: vi.fn().mockResolvedValue([
         { id: 'user/-/label/Tech', type: 'folder' },
       ]),
@@ -196,6 +199,7 @@ describe('Feed Router', () => {
 
   describe('unified state, search, and scroll sessions', () => {
     let featureApp;
+    let feedDailyReader;
     let feedStateService;
     let feedAssemblyService;
 
@@ -228,10 +232,12 @@ describe('Feed Router', () => {
         sessionHasMore: vi.fn().mockReturnValue(true),
         getSessionMetadata: vi.fn().mockReturnValue({ colors: { wire: '#fff' } }),
       };
+      feedDailyReader = { getDaily: vi.fn(), remaining: vi.fn() };
       featureApp = express();
       featureApp.use(express.json());
       featureApp.use('/api/v1/feed', createFeedRouter({
-        freshRSSAdapter: mockFreshRSSAdapter,
+        feedDailyReader,
+        feedReaderService: new FeedReaderService({ readerGateway: mockFreshRSSAdapter }),
         headlineService: mockHeadlineService,
         feedAssemblyService,
         feedStateService,
@@ -244,6 +250,92 @@ describe('Feed Router', () => {
       const summary = await request(featureApp).get('/api/v1/feed/items/state/summary');
       expect(mutation.status).toBe(200);
       expect(summary.body).toMatchObject({ unread: 4, readerUnread: 2, saved: 1 });
+    });
+
+    test('preserves complete All pages and the upstream continuation across day boundaries', async () => {
+      const continuation = 'page+/2=';
+      const items = [1, 2, 3, 4].map(id => ({ id, published: new Date(2026, 10, 10 - id) }));
+      mockFreshRSSAdapter.getItems.mockResolvedValueOnce({ items, continuation }).mockResolvedValueOnce({ items, continuation: null });
+      const path = '/api/v1/feed/reader/stream?count=4';
+      const first = await request(featureApp).get(path);
+      expect(first.body.items.map(item => item.id)).toEqual([1, 2, 3, 4]);
+      expect(first.body).toMatchObject({ continuation, exhausted: false });
+      const second = await request(featureApp).get(path + '&continuation=' + encodeURIComponent(continuation));
+      expect(mockFreshRSSAdapter.getItems.mock.calls[1][2].continuation).toBe(continuation);
+      expect(second.body).toMatchObject({ continuation: null, exhausted: true });
+    });
+
+    test('continues an explicit day window inside a page before advancing upstream', async () => {
+      const items = [1, 2, 3, 4].map(id => ({ id, published: new Date(2026, 10, 10 - id) }));
+      mockFreshRSSAdapter.getItems.mockResolvedValue({ items, continuation: 'next' });
+      const path = '/api/v1/feed/reader/stream?days=2';
+      const first = await request(featureApp).get(path);
+      expect(first.body.items.map(item => item.id)).toEqual([1, 2]);
+      const second = await request(featureApp).get(path + '&continuation=' + encodeURIComponent(first.body.continuation));
+      expect(second.body.items.map(item => item.id)).toEqual([3, 4]);
+      expect(second.body.continuation).toBe('next');
+    });
+
+    test('uses the daily count after retrying source sync', async () => {
+      feedDailyReader.remaining.mockReturnValue(1);
+      const retry = await request(featureApp).post('/api/v1/feed/items/state/retry');
+      expect(retry.body).toMatchObject({ readerUnread: 1, unread: 4 });
+    });
+
+    test('serves daily picks and count without launching imports or querying local history', async () => {
+      feedDailyReader.getDaily.mockResolvedValue({ items: [], total: 0, nextCursor: null, daily: { date: '2026-12-27', limit: 12, leadId: null } });
+      feedDailyReader.remaining.mockReturnValue(0);
+      const daily = await request(featureApp).get('/api/v1/feed/search?mode=reader&state=unread&daily=1');
+      expect(daily.body.daily).toEqual({ date: '2026-12-27', limit: 12, leadId: null });
+      expect(feedDailyReader.getDaily).toHaveBeenCalledWith('user_1');
+      expect(feedStateService.search).not.toHaveBeenCalled();
+      const summary = await request(featureApp).get('/api/v1/feed/items/state/summary');
+      expect(summary.body).toMatchObject({ readerUnread: 0, unread: 4 });
+      expect(feedDailyReader.remaining).toHaveBeenCalledWith('user_1');
+      await request(featureApp).get('/api/v1/feed/reader/stream');
+      await request(featureApp).get('/api/v1/feed/search?mode=reader&state=archived');
+      expect(feedStateService.ensureHistoryBackfill).not.toHaveBeenCalled();
+      await request(featureApp).get('/api/v1/feed/search?mode=headlines');
+      expect(feedStateService.ensureHistoryBackfill).toHaveBeenCalledOnce();
+    });
+
+    test('uses one scoped lookup in Reader search and reports coverage for that snapshot', async () => {
+      const id = 'tag:google.com,2005:reader/item/0123456789abcdef';
+      feedStateService.search.mockReturnValue({ items: [{ id }], total: 1, nextOffset: null });
+      feedStateService.historyBackfillStatus.mockReturnValue({ status: 'running' });
+      mockFreshRSSAdapter.getItemsByIds = vi.fn(async () => {
+        feedStateService.historyBackfillStatus.mockReturnValue({ status: 'complete' });
+        return [{ id, preview: 'Article' }];
+      });
+      const response = await request(featureApp).get('/api/v1/feed/search?mode=reader&state=saved');
+      expect(response.body.items).toEqual([{ id, preview: 'Article' }]);
+      expect(response.body.coverage.status).toBe('running');
+      await request(featureApp).get('/api/v1/feed/search?mode=scroll');
+      expect(mockFreshRSSAdapter.getItemsByIds).toHaveBeenCalledTimes(1);
+      expect(mockFreshRSSAdapter.getItemsByIds).toHaveBeenCalledWith([id], 'user_1');
+    });
+
+    test('checks local ownership before fetching RSS detail and distinguishes empty from unavailable', async () => {
+      const id = 'tag:google.com,2005:reader/item/1234';
+      const item = { id: 'freshrss:' + id };
+      const route = '/api/v1/feed/items/' + Buffer.from(item.id).toString('base64url');
+      feedStateService.find = vi.fn().mockReturnValueOnce(null).mockReturnValue(item);
+      feedAssemblyService.getDetail = vi.fn();
+      mockFreshRSSAdapter.getItemsByIds = vi.fn()
+        .mockResolvedValueOnce([{ id, preview: 'Lead', content: '<p>Full</p>' }])
+        .mockResolvedValueOnce([{ id, preview: '', content: '<br />' }])
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('timeout'));
+      const get = () => request(featureApp).get(route);
+      expect((await get()).status).toBe(404);
+      expect(mockFreshRSSAdapter.getItemsByIds).not.toHaveBeenCalled();
+      expect((await get()).body.sections).toEqual([{ type: 'article', data: { html: '<p>Full</p>' } }]);
+      expect(feedStateService.find).toHaveBeenCalledWith('user_1', item.id);
+      expect(mockFreshRSSAdapter.getItemsByIds).toHaveBeenCalledWith([id], 'user_1');
+      expect((await get()).body.sections).toEqual([]);
+      expect((await get()).body.sections).toEqual([]);
+      expect((await get()).status).toBe(503);
+      expect(feedAssemblyService.getDetail).not.toHaveBeenCalled();
     });
 
     test('passes indexed search filters and reports coverage', async () => {

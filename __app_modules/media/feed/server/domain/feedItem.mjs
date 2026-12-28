@@ -115,10 +115,22 @@ export function defaultFeedItemState() {
 }
 
 /** A local state override wins; otherwise retain the read flag stored with history. */
-export function effectiveFeedItemState(item, override = null) {
-  return override
+export function effectiveFeedItemState(item, override = null, nowMs, sourcePreferences = {}) {
+  const state = override
     ? { ...defaultFeedItemState(), ...override }
     : { ...defaultFeedItemState(), isRead: item?.isRead === true };
+  // Expiration is a view of Reader state. Never write it to the user's overrides.
+  if (!item?.origins?.includes('reader') || state.isSaved || state.isArchived || state.unarchivedAt) return state;
+  const date = item.publishedAt ?? item.published ?? item.timestamp;
+  if (date == null || !Number.isFinite(nowMs)) return state;
+  const feedId = item.feedId || item.sourceInfo?.id;
+  const days = sourcePreferences?.['reader:' + feedId] === 'more' ? 7 : 3;
+  const expiresAt = new Date(date).getTime() + days * 86400000;
+  if (nowMs > expiresAt) {
+    state.isArchived = true;
+    state.archivedAt = new Date(expiresAt).toISOString();
+  }
+  return state;
 }
 
 export function applyFeedStateAction(previous, action, now) {
@@ -128,8 +140,8 @@ export function applyFeedStateAction(previous, action, now) {
   else if (action === 'unread') { next.isRead = false; next.readAt = null; }
   else if (action === 'save') { next.isSaved = true; next.savedAt = now; }
   else if (action === 'unsave') { next.isSaved = false; next.savedAt = null; }
-  else if (action === 'archive') { next.isArchived = true; next.archivedAt = now; }
-  else if (action === 'unarchive') { next.isArchived = false; next.archivedAt = null; }
+  else if (action === 'archive') { next.isArchived = true; next.archivedAt = now; delete next.unarchivedAt; }
+  else if (action === 'unarchive') { next.isArchived = false; next.archivedAt = null; next.unarchivedAt = now; }
   else throw new Error(`Unsupported feed state action: ${action}`);
   next.updatedAt = now;
   return next;

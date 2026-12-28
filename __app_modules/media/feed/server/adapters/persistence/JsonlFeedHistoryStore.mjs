@@ -39,6 +39,8 @@ export class JsonlFeedHistoryStore {
       const merged = prior ? {
         ...prior,
         ...item,
+        preview: item.preview?.trim() ? item.preview : prior.preview,
+        summary: item.summary?.trim() ? item.summary : prior.summary,
         origins: [...new Set([...(prior.origins || []), ...(item.origins || [])])],
         sourceRefs: [...new Set([...(prior.sourceRefs || []), item.id])],
         sourceLinks: uniqueSourceLinks,
@@ -66,6 +68,11 @@ export class JsonlFeedHistoryStore {
       }
     }
     return fresh.length;
+  }
+
+  findByStateKey(username, stateKey) {
+    this.#load(username);
+    return this.#docs.get(`${username}:${stateKey}`) ?? null;
   }
 
   findById(username, id) {
@@ -110,12 +117,12 @@ export class JsonlFeedHistoryStore {
     return [...keys].map(stateKey => this.#docs.get(`${username}:${stateKey}`)).filter(Boolean);
   }
 
-  summarize(username, states = new Map()) {
+  summarize(username, states = new Map(), nowMs, sourcePreferences) {
     this.#load(username);
     const summary = { unread: 0, readerUnread: 0, saved: 0, archived: 0 };
     for (const stateKey of this.#indexes.get(username)?.documents || []) {
       const doc = this.#docs.get(`${username}:${stateKey}`);
-      const state = effectiveFeedItemState(doc, states.get(stateKey));
+      const state = effectiveFeedItemState(doc, states.get(stateKey), nowMs, sourcePreferences);
       if (!state.isRead && !state.isArchived) {
         summary.unread += 1;
         if (doc?.origins?.includes('reader')) summary.readerUnread += 1;
@@ -126,7 +133,7 @@ export class JsonlFeedHistoryStore {
     return summary;
   }
 
-  search(username, { query = '', state = null, mode = null, source = null, from = null, to = null, limit = 30, offset = 0, states = new Map() } = {}) {
+  search(username, { query = '', state = null, mode = null, source = null, from = null, to = null, limit = 30, offset = 0, states = new Map(), nowMs, sourcePreferences } = {}) {
     this.#load(username);
     const tokens = this.#tokens(query);
     const hasQuery = String(query || '').trim().length > 0;
@@ -141,9 +148,9 @@ export class JsonlFeedHistoryStore {
     for (const stateKey of candidateKeys) {
       const doc = this.#docs.get(`${username}:${stateKey}`);
       if (!doc) continue;
-      const itemState = effectiveFeedItemState(doc, states.get(doc.stateKey));
+      const itemState = effectiveFeedItemState(doc, states.get(doc.stateKey), nowMs, sourcePreferences);
       if (state === 'read' && !itemState.isRead) continue;
-      if (state === 'unread' && itemState.isRead) continue;
+      if (state === 'unread' && (itemState.isRead || (doc.origins?.includes('reader') && itemState.isArchived))) continue;
       if (state === 'saved' && !itemState.isSaved) continue;
       if (state === 'archived' && !itemState.isArchived) continue;
       if (mode && !doc.origins?.includes(mode)) continue;

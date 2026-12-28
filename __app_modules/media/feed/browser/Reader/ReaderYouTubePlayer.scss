@@ -1,0 +1,35 @@
+.reader-video {
+  --video-width: min(48rem, calc(54dvh * var(--video-ratio)));
+  width: min(100%, max(20rem, var(--video-width)));
+  margin-inline: auto;
+
+  .feed-video-host {
+    width: min(100%, var(--video-width));
+    aspect-ratio: var(--video-ratio);
+    margin-inline: auto;
+  }
+
+  .feed-mini-bar {
+    position: static;
+    justify-content: center;
+    gap: 0.125rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  .feed-mini-bar-open {
+    flex: 0 0 44px;
+    justify-content: center;
+  }
+
+  .feed-mini-bar-time {
+    font-size: 0.75rem;
+    color: var(--feed-text-2);
+  }
+
+  .feed-mini-bar-progress {
+    order: -1;
+    margin: 0;
+  }
+}

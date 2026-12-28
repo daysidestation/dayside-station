@@ -14,6 +14,44 @@ import { webLink } from '../../shared/webLink.mjs';
 
 const GREADER_BASE = '/api/greader.php/reader/api/0';
 
+// Reader stores the GReader tag directly. Scroll adds its source prefix.
+export function readerItemId(value) {
+  if (typeof value !== 'string') return null;
+  return /^(?:freshrss:)?(tag:google\.com,2005:reader\/item\/[a-fA-F0-9]{1,16})$/.exec(value)?.[1] || null;
+}
+
+function normalizeItem(item) {
+  let content = '';
+  let preview = '';
+  for (const field of [item.content, item.summary]) {
+    const html = sanitizeFeedHtml(field?.content ?? field);
+    if (!html) continue;
+    // sanitize-html has already decoded entities and escaped the text nodes.
+    // Decode only the remaining HTML escapes, once, after removing markup.
+    const lead = html.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, 200);
+    content ||= html;
+    if (lead) {
+      content = html;
+      preview = lead;
+      break;
+    }
+  }
+  return {
+    id: item.id,
+    title: item.title,
+    content,
+    preview,
+    link: webLink(item.canonical?.[0]?.href || item.alternate?.[0]?.href) || '',
+    published: item.published ? new Date(item.published * 1000) : null,
+    author: item.author || null,
+    feedTitle: item.origin?.title || null,
+    feedId: item.origin?.streamId || null,
+    categories: item.categories || [],
+    isRead: (item.categories || []).some(tag => tag.endsWith('/state/com.google/read')),
+  };
+}
+
 export class FreshRSSFeedAdapter {
   #freshrssHost;
   #configService;
@@ -61,6 +99,11 @@ export class FreshRSSFeedAdapter {
     if (!response.ok) {
       throw new Error(`FreshRSS API error: ${response.status}`);
     }
+    if (path === '/edit-tag') {
+      // GReader acknowledges successful tag edits with plain text.
+      if ((await response.text()).trim() !== 'OK') throw new Error('FreshRSS tag edit was not acknowledged');
+      return;
+    }
     return response.json();
   }
 
@@ -88,31 +131,37 @@ export class FreshRSSFeedAdapter {
    * Get items for a feed/category stream
    * @param {string} streamId - e.g., 'feed/1' or 'user/-/label/Tech'
    * @param {string} username
-   * @param {Object} [options] - { count, continuation, excludeRead }
+   * @param {Object} [options] - { count, continuation, excludeRead, signal }
    * @returns {Promise<{ items: Array, continuation: string|null }>}
    */
   async getItems(streamId, username, options = {}) {
     const count = options.count || 50;
     const exclude = options.excludeRead ? '&xt=user/-/state/com.google/read' : '';
-    const cont = options.continuation ? `&c=${options.continuation}` : '';
+    const cont = options.continuation ? `&c=${encodeURIComponent(options.continuation)}` : '';
     const path = `/stream/contents/${encodeURIComponent(streamId)}?output=json&n=${count}${exclude}${cont}`;
 
-    const data = await this.#greaderRequest(path, username);
+    const data = await this.#greaderRequest(path, username, { signal: options.signal });
 
-    const items = (data.items || []).map(item => ({
-      id: item.id,
-      title: item.title,
-      content: sanitizeFeedHtml(item.summary?.content || ''),
-      // http(s) only: the link becomes an anchor and an iframe src in the app.
-      link: webLink(item.canonical?.[0]?.href || item.alternate?.[0]?.href) || '',
-      published: item.published ? new Date(item.published * 1000) : null,
-      author: item.author || null,
-      feedTitle: item.origin?.title || null,
-      feedId: item.origin?.streamId || null,
-      categories: item.categories || [],
-    }));
-
+    const items = (data.items || []).map(normalizeItem);
     return { items, continuation: data.continuation || null };
+  }
+
+  readerItemId(value) { return readerItemId(value); }
+
+  async getItemsByIds(ids, username) {
+    const requested = new Set(ids.map(readerItemId).filter(Boolean));
+    if (!requested.size) return [];
+    if (requested.size > 100) throw new RangeError('FreshRSS lookup exceeds one search page');
+    const body = new URLSearchParams();
+    for (const id of requested) body.append('i', id);
+    const data = await this.#greaderRequest('/stream/items/contents?output=json', username, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!Array.isArray(data?.items)) throw new Error('Invalid FreshRSS item response');
+    return data.items.filter(item => requested.has(item?.id)).map(normalizeItem);
   }
 
   /**

@@ -65,6 +65,7 @@ function normalizeImportedState(value = {}, nowIso) {
     readAt: isRead ? validTimestamp(value.readAt) : null,
     savedAt: isSaved ? validTimestamp(value.savedAt) : null,
     archivedAt: isArchived ? validTimestamp(value.archivedAt) : null,
+    ...(!isArchived && validTimestamp(value.unarchivedAt) ? { unarchivedAt: validTimestamp(value.unarchivedAt) } : {}),
     syncStatus: 'synced',
     updatedAt: nowIso,
   };
@@ -169,12 +170,13 @@ export class FeedStateService {
     const normalized = items.map(item => normalizeFeedItem(item, { origin, nowMs }));
     const states = this.#store.getMany(username, normalized.map(item => item.stateKey));
     const legacyDismissed = this.#legacyDismissedStore?.load() || new Set();
+    const sourcePreferences = origin === 'reader' ? this.getSourcePreferences(username) : {};
     const enriched = normalized.map(item => normalizeFeedItem(item, {
       origin,
       nowMs,
-      state: states.get(item.stateKey) || (legacyDismissed.has(item.id)
+      state: effectiveFeedItemState(item, states.get(item.stateKey) || (legacyDismissed.has(item.id)
         ? { ...defaultFeedItemState(), isArchived: true, archivedAt: nowIso, updatedAt: nowIso }
-        : item.state || defaultFeedItemState()),
+        : item.state || defaultFeedItemState()), nowMs, sourcePreferences),
     }));
     const migrations = enriched.filter(item => legacyDismissed.has(item.id) && !states.get(item.stateKey) && !this.#legacyMigrations.has(`${username}:${item.stateKey}`));
     if (migrations.length) {
@@ -189,7 +191,7 @@ export class FeedStateService {
         return data;
       }).catch(error => this.#logger.warn?.('feed.state.legacy_migration_failed', { username, count: migrations.length, error: error.message }));
     }
-    this.#history.record(username, enriched.map(item => this.#historyDocument(item)));
+    this.#history.record(username, enriched.map(item => this.#historyDocument(item, origin)));
     this.retryPending(username).catch(error => this.#logger.warn?.('feed.state.retry_cycle_failed', { username, error: error.message }));
     return enriched;
   }
@@ -227,10 +229,15 @@ export class FeedStateService {
       data.items ||= {};
       data.aliases ||= {};
       updated = resolved.map(item => {
-        const state = applyFeedStateAction(data.items[item.stateKey], action, now);
+        // Seed from source read status, without persisting a derived age-based archive.
+        const previous = data.items[item.stateKey] ?? effectiveFeedItemState(item);
+        const state = applyFeedStateAction(previous, action, now);
         data.items[item.stateKey] = state;
         data.aliases[item.id] = item.stateKey;
-        return { id: item.id, stateKey: item.stateKey, state };
+        return {
+          id: item.id, stateKey: item.stateKey,
+          state: effectiveFeedItemState(item, state, resolutionNowMs, data.sourcePreferences),
+        };
       });
       return data;
     });
@@ -298,13 +305,14 @@ export class FeedStateService {
   search(username, options) {
     const all = this.#store.load(username);
     const states = new Map(Object.entries(all.items || {}));
-    const result = this.#history.search(username, { ...options, states });
+    const nowMs = this.#nowMs();
+    const result = this.#history.search(username, { ...options, states, nowMs, sourcePreferences: all.sourcePreferences });
     return {
       ...result,
       items: result.items.map(item => normalizeFeedItem(item, {
         origin: item.origins?.[0] || 'search',
-        nowMs: this.#nowMs(),
-        state: effectiveFeedItemState(item, states.get(item.stateKey)),
+        nowMs,
+        state: effectiveFeedItemState(item, states.get(item.stateKey), nowMs, all.sourcePreferences),
       })),
     };
   }
@@ -312,13 +320,15 @@ export class FeedStateService {
   find(username, id) {
     const item = this.#history.findById(username, id);
     if (!item) return null;
-    const state = this.#store.getMany(username, [item.stateKey]).get(item.stateKey);
-    return normalizeFeedItem(item, { origin: item.origins?.[0] || 'history', state: effectiveFeedItemState(item, state), nowMs: this.#nowMs() });
+    const data = this.#store.load(username);
+    const nowMs = this.#nowMs();
+    const state = effectiveFeedItemState(item, data.items?.[item.stateKey], nowMs, data.sourcePreferences);
+    return normalizeFeedItem(item, { origin: item.origins?.[0] || 'history', state, nowMs });
   }
 
   summary(username) {
     const data = this.#store.load(username);
-    const historySummary = this.#history.summarize?.(username, new Map(Object.entries(data.items || {}))) || { unread: 0, readerUnread: 0, saved: 0, archived: 0 };
+    const historySummary = this.#history.summarize?.(username, new Map(Object.entries(data.items || {})), this.#nowMs(), data.sourcePreferences) || { unread: 0, readerUnread: 0, saved: 0, archived: 0 };
     return {
       ...historySummary,
       pendingSync: (data.pendingSync || []).length,
@@ -570,9 +580,11 @@ export class FeedStateService {
 
   ensureHistoryBackfill(username) {
     const existing = this.#backfills.get(username);
-    if (existing?.status === 'running' || existing?.status === 'complete') return existing;
+    const fresh = status => status?.status === 'complete'
+      && this.#nowMs() - new Date(status.completedAt || 0).getTime() < 86400000;
+    if (existing?.status === 'running' || fresh(existing)) return existing;
     const persisted = this.#history.getBackfillStatus?.(username);
-    if (persisted?.status === 'complete' && this.#nowMs() - new Date(persisted.completedAt || 0).getTime() < 24 * 60 * 60 * 1000) {
+    if (fresh(persisted)) {
       this.#backfills.set(username, persisted);
       return persisted;
     }
@@ -621,8 +633,15 @@ export class FeedStateService {
     }
   }
 
-  #historyDocument(item) {
+  #historyDocument(item, origin) {
     const { content, html, state, ...safe } = item;
+    if (origin === 'reader') {
+      // Reader text belongs to FreshRSS. Keep identifiers and display metadata for actions.
+      delete safe.preview;
+      delete safe.summary;
+      delete safe.body;
+      delete safe.description;
+    }
     return safe;
   }
 }

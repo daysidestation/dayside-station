@@ -27,7 +27,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
  * @returns {express.Router}
  */
 export function createFeedRouter(config) {
-  const { feedReaderService, headlineService, feedAssemblyService, feedContentService,
+  const { feedReaderService, feedDailyReader = null, headlineService, feedAssemblyService, feedContentService,
     feedStateService = null, feedPrincipalResolver, feedReaderTimelineService,
     feedScrollSessionService, logger = console } = config;
   const required = {
@@ -121,7 +121,7 @@ export function createFeedRouter(config) {
       count: count === undefined ? null : toBoundedInt(count, { min: 1, max: 500, def: 50 }),
       continuation,
       excludeRead: excludeRead === 'true',
-      days: daysParam === undefined ? 3 : toBoundedInt(daysParam, { min: 1, max: 30, def: 3 }),
+      days: daysParam === undefined ? null : toBoundedInt(daysParam, { min: 1, max: 30, def: 3 }),
     });
     res.json({ ...result, nextCursor: result.continuation });
   }));
@@ -185,16 +185,22 @@ export function createFeedRouter(config) {
     res.json({ items, failed: [] });
   }));
 
+  function stateSummary(username) {
+    const summary = feedStateService.summary(username);
+    const remaining = feedDailyReader?.remaining(username);
+    return { ...summary, readerUnread: remaining ?? summary.readerUnread };
+  }
+
   router.get('/items/state/summary', asyncHandler(async (req, res) => {
     if (!feedStateService) return res.status(503).json({ error: 'Feed state service unavailable' });
-    res.json(feedStateService.summary(getUsername(req)));
+    res.json(stateSummary(getUsername(req)));
   }));
 
   router.post('/items/state/retry', asyncHandler(async (req, res) => {
     if (!feedStateService) return res.status(503).json({ error: 'Feed state service unavailable' });
     const username = getUsername(req);
     await feedStateService.retryPending(username, { force: true });
-    res.json(feedStateService.summary(username));
+    res.json(stateSummary(username));
   }));
 
   router.get('/workspace', asyncHandler(async (req, res) => {
@@ -297,7 +303,12 @@ export function createFeedRouter(config) {
       ? toBoundedInt(Buffer.from(String(req.query.cursor), 'base64url').toString('utf8'), { min: 0, max: 1_000_000, def: 0 })
       : 0;
     const username = getUsername(req);
-    feedStateService.ensureHistoryBackfill(username);
+    const reader = req.query.mode === 'reader';
+    if (reader && req.query.state === 'unread' && req.query.daily === '1' && feedDailyReader) {
+      const daily = await feedDailyReader.getDaily(username);
+      return res.json({ ...daily, coverage: { retentionMonths: 0, status: 'complete', indexed: daily.total } });
+    }
+    if (!reader) feedStateService.ensureHistoryBackfill(username);
     const result = feedStateService.search(username, {
       query: String(req.query.q || '').slice(0, 200),
       state: req.query.state || null,
@@ -308,11 +319,14 @@ export function createFeedRouter(config) {
       limit,
       offset,
     });
+    // Capture coverage with the page, before an import can finish during the lookup.
+    const coverage = { retentionMonths: 12, ...feedStateService.historyBackfillStatus(username) };
+    const items = reader ? await feedReaderService.recoverPreviews(result.items, username) : result.items;
     res.json({
-      items: result.items,
+      items,
       total: result.total,
       nextCursor: result.nextOffset === null ? null : Buffer.from(String(result.nextOffset)).toString('base64url'),
-      coverage: { retentionMonths: 12, ...feedStateService.historyBackfillStatus(username) },
+      coverage,
     });
   }));
 
@@ -321,11 +335,17 @@ export function createFeedRouter(config) {
     let id;
     try { id = Buffer.from(req.params.slug, 'base64url').toString('utf8'); }
     catch { return res.status(400).json({ error: 'Invalid slug' }); }
-    const item = feedStateService.find(getUsername(req), id);
+    const username = getUsername(req);
+    const item = feedStateService.find(username, id);
     if (!item) return res.status(404).json({ error: 'Item not found' });
-    const detail = feedAssemblyService
-      ? await feedAssemblyService.getDetail(item.id, item.meta || {}, getUsername(req))
-      : null;
+    let detail;
+    try {
+      detail = await feedReaderService.getArticleDetail(item, username);
+    } catch (error) {
+      logger.warn?.('feed.reader.article_unavailable', { error: error.message });
+      return res.status(503).json({ error: 'Article temporarily unavailable' });
+    }
+    detail ??= await feedAssemblyService.getDetail(item.id, item.meta || {}, username);
     res.json({ item, sections: detail?.sections || [], ogImage: detail?.ogImage || null, ogDescription: detail?.ogDescription || null });
   }));
 

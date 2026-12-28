@@ -86,6 +86,36 @@ describe('Feed inline YouTube playback', () => {
     expect(controller.getSnapshot().currentItem).toBe(initial);
   });
 
+  test('a restored Reader row leaves another video playing and a late failure alone', () => {
+    const { controller, update } = mount(<ArticleRow article={readerVideo} />);
+    fireEvent.click(screen.getByRole('button', { name: /First video/ }));
+    act(() => controller.onLookupFailure('youtube:first123456'));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry video' }));
+    expect(controller.getSnapshot().currentItem.contentId).toBe('youtube:first123456');
+    expect(screen.queryByRole('button', { name: 'Retry video' })).toBeNull();
+    update(<ArticleRow key="second" article={secondVideo} />);
+    fireEvent.click(screen.getByRole('button', { name: /Second video/ }));
+    const playing = controller.getSnapshot().currentItem;
+    expect(playing.contentId).toBe('youtube:second12345');
+    update(<ArticleRow key="first" article={readerVideo} initiallyExpanded />);
+    act(() => controller.onLookupFailure('youtube:first123456'));
+    expect(controller.getSnapshot().currentItem).toBe(playing);
+  });
+
+  test('Reader measures portrait metadata and subsequent changes from the hosted decoder', () => {
+    const { container } = mount(<ArticleRow article={readerVideo} />);
+    fireEvent.click(screen.getByRole('button', { name: /First video/ }));
+    const decoder = document.createElement('video');
+    const frame = container.querySelector('.reader-video');
+    frame.querySelector('.feed-video-host').appendChild(decoder);
+    Object.defineProperties(decoder, { videoWidth: { value: 360, writable: true }, videoHeight: { value: 640 } });
+    fireEvent.loadedMetadata(decoder);
+    expect(frame.style.getPropertyValue('--video-ratio')).toBe('0.5625');
+    decoder.videoWidth = 640;
+    fireEvent(decoder, new Event('resize'));
+    expect(frame.style.getPropertyValue('--video-ratio')).toBe('1');
+  });
+
   test('a recycled card releases the host without replacing the playing item', () => {
     const { controller, container, update } = mount(<FeedCard item={cardVideo} />);
     fireEvent.click(screen.getByRole('button', { name: 'Play First video' }));

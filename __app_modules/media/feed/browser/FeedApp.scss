@@ -364,15 +364,15 @@
   .feed-tabs--compact {
     --feed-tabs-gutter: 0.35rem;
 
-    a { padding: 0.7rem 0.45rem; font-size: 0.78rem; }
+    a { display: inline-flex; align-items: center; min-height: 44px; padding: 0.7rem 0.45rem; font-size: 0.78rem; }
   }
 
   .feed-tabs .feed-density-toggle { display: none; }
-  .feed-reading-settings { margin-left: 0; }
+  .feed-reading-settings { margin-left: 8px; }
   // The picker keeps room for its whole label; the rail gives up the width and scrolls.
   .feed-edition-picker { flex: none; max-width: 8rem; }
   .feed-tabs .feed-edition-picker select { font-size: 0.78rem; }
-  .feed-reading-settings summary { min-width: 32px; padding-inline: 0.3rem; font-size: 0.78rem; }
+  .feed-reading-settings summary { min-width: 44px; min-height: 44px; padding-inline: 0.3rem; font-size: 0.78rem; }
   // The count alone: the icon and the warning fill say what it counts.
   .feed-sync-status__word { display: none; }
 }

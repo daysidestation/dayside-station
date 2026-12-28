@@ -401,7 +401,7 @@ test('Feed reads headline editions and Reader subscriptions for the replacement 
   await context.route('**/edition-test-tab', route => route.fulfill({ contentType: 'text/html', body: '<title>Account switch</title>' }));
   const switcher = await context.newPage();
   await switcher.goto('/edition-test-tab');
-  await page.goto('/feed/reader');
+  await page.goto('/feed/reader?view=all');
   await expect.poll(() => reads).toEqual({ editions: ['amy'], subscriptions: ['amy'] });
   await switcher.evaluate(bob => localStorage.setItem('ds_token', bob), token('bob'));
   await expect.poll(() => workspaces).toContain('bob');
