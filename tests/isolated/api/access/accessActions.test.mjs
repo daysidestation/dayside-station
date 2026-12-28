@@ -77,7 +77,9 @@ describe('the outline of the actions map', () => {
     for (const row of outline) {
       const own = view.permission(row.id);
       expect([row.id, row.roles, row.path, row.label, row.operations]).toEqual([row.id, own.roles, own.path, own.label, own.operations.length]);
-      expect([row.id, row.extra]).toEqual([row.id, own.operations.filter(entry => view.operation(entry.id).alsoNeeds.length).length]);
+      const uses = own.operations.map(entry => view.operation(entry.id));
+      expect([row.id, row.extra]).toEqual([row.id, uses.filter(entry => entry.alsoNeeds.some(id => !entry.additionalActionConditions?.[id])).length]);
+      expect([row.id, row.conditionalExtra ?? 0]).toEqual([row.id, uses.filter(entry => entry.alsoNeeds.some(id => entry.additionalActionConditions?.[id])).length]);
     }
     const roles = outline.flatMap(row => row.roles);
     expect(new Set(roles.map(row => row.how))).toEqual(new Set(['direct', 'default', 'inherited']));
@@ -86,6 +88,46 @@ describe('the outline of the actions map', () => {
     for (const row of [find(view, 'nfc.tags.map'), view.permission('nfc.tags.map')]) expect(row.roles).toContainEqual({ id: 'teacher', how: 'inherited', from: 'mapper' });
     for (const row of roles.filter(entry => entry.how === 'inherited')) expect(row.from).toEqual(expect.any(String));
     expect(roles.some(row => row.id === 'empty')).toBe(false);
+  });
+
+  it('shows the conditional read in both directions and counts only the ordinary tap for a Member without read', () => {
+    const view = model({ policy: { ...policy, grants: [], assignments: [] } });
+    const tap = { id: 'nfc.taps', action: 'nfc.taps.submit', alsoNeeds: ['nfc.tags.read'],
+      additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } };
+    expect(view.operation(tap.id)).toMatchObject(tap);
+    expect(view.operationTree({ channel: 'http', rows: true }).items.find(row => row.id === tap.id)).toMatchObject(tap);
+    expect(view.permission(tap.action).operations).toContainEqual(expect.objectContaining(tap));
+    expect(view.permission('nfc.tags.read').alsoNeededFor).toContainEqual(expect.objectContaining(tap));
+    expect(find(view, tap.action)).toMatchObject({ operations: 1, extra: 0, conditionalExtra: 1 });
+    expect(view.operation(tap.id).callers.people.map(row => row.id)).toContain('pat');
+    expect(view.permission('nfc.tags.read').holders.people.map(row => row.id)).not.toContain('pat');
+    const { requirements } = view.coverageSubject('person', 'pat');
+    expect(requirements.some(row => row.id === tap.id)).toBe(false);
+    for (const id of ['nfc.admin~map', 'nfc.admin~remove']) {
+      expect(requirements.find(row => row.id === id).needs).toEqual([view.operation(id).action, 'nfc.tags.read']);
+    }
+    for (const id of ['nfc.household~map', 'nfc.household~remove']) {
+      expect(requirements.find(row => row.id === id).needs).toEqual([view.operation(id).action, 'nfc.household.read', 'admin.enter']);
+    }
+    const gated = model({ alsoNeeds: row => row.id === tap.id ? ['admin.enter', 'nfc.tags.read'] : [] });
+    expect(gated.coverageSubject('person', 'pat').requirements.find(row => row.id === tap.id).needs)
+      .toEqual([tap.action, 'nfc.tags.read', 'admin.enter']);
+    expect(gated.operation(tap.id).additionalActionConditions).toBeUndefined();
+  });
+
+  it('treats an unannotated secondary as required and an invalid contract as unknown', () => {
+    const device = structuredClone(manifests.find(row => row.owner === '__capabilities/device-dispatch'));
+    const tap = device.operations.find(row => row.operationId === 'nfc.taps');
+    delete tap.additionalActionConditions;
+    const plain = model({ manifests: [device], policy: { ...policy, grants: [], assignments: [] } });
+    expect(plain.coverageSubject('person', 'pat').requirements.find(row => row.id === 'nfc.taps').needs)
+      .toEqual(['nfc.taps.submit', 'nfc.tags.read']);
+    expect(plain.operation('nfc.taps').callers.people.map(row => row.id)).not.toContain('pat');
+    expect(find(plain, 'nfc.taps.submit').extra).toBe(1);
+    tap.additionalActionConditions = { 'nfc.tags.read': 'unknown' };
+    const invalid = model({ manifests: [{ ...device, invalid: true }] });
+    expect(invalid.operation('nfc.taps')).toMatchObject({ invalid: true, access: 'invalid', callers: { people: [] } });
+    expect(invalid.operation('nfc.taps')).not.toHaveProperty('additionalActionConditions');
   });
 
   it('keeps a personal denial visible beside the role that gives the action, and counts only personal grants', () => {

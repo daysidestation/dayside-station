@@ -259,15 +259,17 @@ function figures(group, map) {
   const counts = summarizeGroup(rows, {
     rolesOf: item => rules(item).roles,
     statusOf: item => (item.channel ? coverage.operation(item) : coverage.permission(item.id)).status,
-    extraOf: item => item.channel ? Boolean(item.alsoNeeds?.length) : item.extra > 0,
+    extraOf: item => item.channel ? item.alsoNeeds?.some(id => !item.additionalActionConditions?.[id]) : item.extra > 0,
+    conditionalOf: item => item.channel ? Boolean(item.additionalActionConditions) : item.conditionalExtra > 0,
   });
-  const { total, roles, covered, notCovered, depends, unknown, extra } = counts;
+  const { total, roles, covered, notCovered, depends, unknown, extra, conditionalExtra } = counts;
   const outcomes = { covered, not_covered: notCovered, depends, unknown };
   const { nameOf } = map;
   let summary;
   if (principal) summary = Object.entries(outcomes).filter(([, count]) => count).map(([key, count]) => ACTIONS.filterFor(ACTIONS.totals[key], count));
   else summary = roles ? roles.slice().sort(roleOrder).map(role => ACTIONS.filterFor(nameOf('role', role.id) || role.id, TREE.some(role.count, total))) : [ACTIONS.roleUnknown];
   if (extra) summary.push(ACTIONS.second(extra));
+  if (conditionalExtra) summary.push(ACTIONS.conditionalSecond(conditionalExtra));
   const role = selection.kind === 'role' && roles?.find(item => item.id === selection.id);
   const count = principal ? (unknown ? ACTIONS.statuses.unknown : TREE.some(covered, total))
     : selection.kind === 'role' ? (roles ? TREE.some(role?.count ?? 0, total) : ACTIONS.statuses.unknown) : group.rows.length;

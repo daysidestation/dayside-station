@@ -32,12 +32,26 @@ function settings(row) {
 
 const label = (catalog, id) => catalog.byPermission.get(id)?.label || id;
 
+export function additionalChecks(uses) {
+  const groups = new Map();
+  for (const use of uses) {
+    for (const id of use.alsoNeeds ?? []) {
+      const heading = ACTIONS.alsoWhen[use.additionalActionConditions?.[id]] ?? ACTIONS.also;
+      if (!groups.has(heading)) groups.set(heading, new Set());
+      groups.get(heading).add(id);
+    }
+  }
+  return [...groups].map(([heading, ids]) => {
+    const some = heading === ACTIONS.also && [...ids].some(id =>
+      uses.some(use => !use.alsoNeeds?.includes(id) || use.additionalActionConditions?.[id]));
+    return { heading: some ? ACTIONS.someAlso : heading, ids: [...ids] };
+  });
+}
+
 function extras(row, entry, catalog) {
   const uses = entry ? [entry] : catalog.uses.get(row.id) ?? [];
-  const required = [...new Set(uses.flatMap(use => use.alsoNeeds ?? []))];
-  if (!required.length) return null;
-  const each = required.every(id => uses.every(use => use.alsoNeeds?.includes(id)));
-  return [each ? ACTIONS.also : ACTIONS.someAlso, andList(required.map(id => quoted(label(catalog, id))))].join(' ');
+  return join(additionalChecks(uses).map(({ heading, ids }) =>
+    heading + ' ' + andList(ids.map(id => quoted(label(catalog, id))))));
 }
 
 function limitText(limit, row) {

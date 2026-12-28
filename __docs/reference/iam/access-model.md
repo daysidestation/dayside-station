@@ -50,16 +50,23 @@ A grant on a named resource needs a check against that specific resource.
 The summary marks person-scoped permissions with `own: true`. The relationship
 and any delegation determine whose records the person may use.
 
-The **Needs** section shows the operation's main permission. **Also needs**
-lists every other permission for that exact variant, including those in the
-contract's `additionalActions` and the `admin.enter` check on Admin requests.
-Each appears once. A person must hold all of them to appear on that operation.
+The **Needs** section shows the operation's main permission. `alsoNeeds` lists
+the other permissions for that exact variant, including the contract's
+`additionalActions` and the `admin.enter` check on Admin requests. Each appears
+once. `additionalActionConditions` gives the condition for a secondary
+permission by ID. A person must hold the main permission and every mandatory
+secondary permission to appear on an operation. Coverage uses the same set.
 In Warn this describes the policy. The existing request checks still decide.
 
 For example, the map and remove variants of the device NFC request have
-different main permissions. Both require `nfc.tags.read`, as does submitting
-a tap. The page for `nfc.tags.read` links to those three uses under **Also
-needed for**. Its **Opens** count includes only the read operation.
+different main permissions. Both require `nfc.tags.read`. An ordinary tap
+uses `nfc.taps.submit` subject to the phone and owner checks. Looking up a
+tag first also needs `nfc.tags.read` (`tag_lookup`). This includes inspection,
+running an inspected revision and reading tag details. An admin-enabled
+phone can run an action sticker without read and return a generic receipt.
+It refuses a fresh lookup of a non-action tag without read. The page for
+`nfc.tags.read` links to all three uses under **Also needed for**. Its **Opens**
+count includes only the read operation.
 
 Only `protected` operations list callers. A `public` operation is open and a
 `refused` one is closed; `access` says which.
@@ -144,7 +151,7 @@ An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
 built answers 503 `{ code: 'access_model_unavailable' }`.
 
 ```
-OperationRow  { id, channel, operation, serviceId, action, access }
+OperationRow  { id, channel, operation, serviceId, action, access, alsoNeeds?, additionalActionConditions? }
               plus invalid: true, or unchecked: true, where they apply
 Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id, pattern?, from? }, own? }],
                 screens:  [{ id, via: { area, kind } }],
@@ -492,11 +499,15 @@ permission-tree
                     operations,                       // how many operations need it
                     roles: [{ id, how, pattern?, from? }],   // as on permissions/:id
                     exceptions: { allow, deny },      // personal grants
-                    extra,                            // operations needing a further permission
+                    extra,                            // operations always needing a further permission
+                    conditionalExtra?,                // operations needing a further permission in some cases
                     limited,                          // assignments bound to one target
                     holders: { people, screens, services } }],
     reasons: { people?, roles?, screens? } }
 ```
+
+An operation with both kinds of secondary check contributes once to each
+count. The Extra rules filter includes both kinds.
 
 `holders.people` is null when there is no member list or no policy, and
 `holders.screens` when pairing cannot be read. `roles`, `exceptions` and `limited`

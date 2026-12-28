@@ -4,7 +4,7 @@ import EntityPage, { EditSlot, EntityLink, OperationRow, PagedRows, Section } fr
 import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
 import RefusalsFor from './Refusals.jsx';
-import { COMMON, HEADING, PERMISSION_PAGE, TREE, WORD } from './words.js';
+import { ACTIONS, COMMON, HEADING, PERMISSION_PAGE, TREE, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { useNameOf } from './accessShell.js';
 
@@ -30,7 +30,10 @@ export function PermissionView({ data, model }) {
     {data.alsoNeededFor?.length > 0 && <Section title={HEADING.alsoNeededFor} count={data.alsoNeededFor.length}>
       <PagedRows rows={data.alsoNeededFor} label={HEADING.alsoNeededFor}
         textOf={row => `${row.operation} ${row.id} ${row.channel} ${row.action}`}
-        renderRow={row => <OperationRow key={row.id} row={row} showPermission repeated={row.id.includes('~')} />} />
+        renderRow={row => <OperationRow key={row.id} row={row} showPermission repeated={row.id.includes('~')}
+          reason={row.additionalActionConditions?.[data.id] && <>
+            {ACTIONS.alsoWhen[row.additionalActionConditions[data.id]]} {data.label || data.id}
+          </>} />} />
     </Section>}
     <Section title={HEADING.rolesGive} count={data.roles.length}>
       <PagedRows rows={data.roles} label={PERMISSION_PAGE.roles} none={PERMISSION_PAGE.noRole}

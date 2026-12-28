@@ -197,6 +197,77 @@ it('recovers a previous group, keeps explicit branch filters, and starts at the 
   expect(row('Shared services').getAttribute('aria-expanded')).toBe('true');
 });
 
+function addLookup() {
+  const action = 'fixture.tap';
+  const id = 'fixture/tap~wide';
+  const original = fixture.tree.permissions[0];
+  fixture.tree.permissions.push({ ...original, id: action, label: 'Tap a tag', roles: [{ id: 'member', how: 'default' }],
+    extra: 0, conditionalExtra: 1, limited: 0 });
+  fixture.entries.push({ ...fixture.entries[0], id, action, operation: 'POST /api/v1/fixture',
+    additionalActionConditions: { 'nfc.tags.read': 'tag_lookup' } });
+  fixture.model.counts.permissions += 1;
+  fixture.model.counts.apis += 1;
+  fixture.tree.groups.find(group => group.id === original.group).permissions += 1;
+  return id;
+}
+
+it('shows the lookup separately in the extra filter, group totals and both directions of the exact link', async () => {
+  const id = addLookup();
+  await open({ extra: true });
+  const group = screen.getByRole('heading', { name: 'Shared services' }).parentElement.textContent;
+  expect(group).toContain('1 needs a second action');
+  expect(group).toContain('1 may need a second action');
+  expect(row('Map a tag').textContent).toContain('Some requests also need');
+  expect(row('Tap a tag').textContent).toContain('Looking up a tag first also needs');
+  fireEvent.click(button('Extra rules'));
+  fireEvent.click(row('Tap a tag'));
+  expect(screen.getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: /See what a tag does/ }));
+  expect(address().permission).toBe('nfc.tags.read');
+  expect(row('See what a tag does').getAttribute('aria-expanded')).toBe('true');
+  const reverse = screen.getByRole('link', { name: new RegExp(id) });
+  expect(reverse.closest('.access-map__use').textContent).toContain('Looking up a tag first');
+  fireEvent.click(reverse);
+  expect(address().operation).toBe(id);
+  expect(screen.getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Also needs' })).toBeNull();
+});
+
+it('keeps a mandatory and a conditional use of the same permission distinct on variants', async () => {
+  fixture.entries[0].additionalActionConditions = { 'nfc.tags.read': 'tag_lookup' };
+  Object.assign(fixture.tree.permissions[0], { extra: 1, conditionalExtra: 1, roles: [] });
+  await open({ permission: 'nfc.tags.map' });
+  expect(row('Map a tag').textContent).toContain('Some requests also need');
+  expect(row('Map a tag').textContent).toContain('Looking up a tag first also needs');
+  expect(screen.getByText('No role gives this action')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Also needs' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Looking up a tag first also needs' })).toBeTruthy();
+});
+
+it('keeps the server decision for a tap separate from a missing read and an unknown answer', async () => {
+  const id = addLookup();
+  const original = fixture.read;
+  read.mockImplementation(path => {
+    const body = original(path);
+    if (!path.includes('/coverage/')) return body;
+    const permissions = body.permissions.map(row => {
+      if (row.id === 'fixture.tap') return { id: row.id, status: 'depends', limits: [{ kind: 'owner', of: 'own' }] };
+      if (row.id === 'nfc.tags.read') return { id: row.id, status: 'not_covered' };
+      return row;
+    });
+    return { ...body, permissions };
+  });
+  await open({ who: 'person:lee', mode: 'apis', extra: true, scope: 'nfc.tags.read' });
+  const tap = () => screen.getByRole('link', { name: new RegExp(id) }).closest('.access-map__api').textContent;
+  await waitFor(() => expect(tap()).toContain('Depends'), { timeout: 1500 });
+  expect(tap()).toContain('Looking up a tag first also needs');
+  expect(tap()).not.toContain('Not covered');
+  expect(screen.getByRole('link', { name: /tags\/one/ }).closest('.access-map__api').textContent).toContain('Not covered');
+  pick('Target', 'custom');
+  expect(tap()).toContain('Unknown');
+  expect(tap()).not.toContain('Depends');
+});
+
 it('keeps secondary requirements separate and links back to exact entries', async () => {
   await open({ permission: 'nfc.tags.read' });
   expect(screen.getByText('Also needed for')).toBeTruthy();

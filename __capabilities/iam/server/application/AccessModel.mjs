@@ -104,9 +104,20 @@ export function createAccessModel({
       };
       operations.set(id, operation);
       if (operation.access !== 'protected') continue;
-      const extra = new Set([...(row.additionalActions ?? []), ...alsoNeeds(operation)]);
+      const independent = new Set(alsoNeeds(operation));
+      const extra = new Set([...(row.additionalActions ?? []), ...independent]);
       extra.delete(action);
-      if (extra.size) prerequisites.set(id, [...extra]);
+      if (!extra.size) continue;
+      const all = [...extra];
+      // A separate check, such as Admin entry, takes precedence over a conditional use.
+      const conditions = Object.fromEntries(Object.entries(row.additionalActionConditions ?? {})
+        .filter(([id]) => extra.has(id) && !independent.has(id)));
+      const mandatory = all.filter(id => !Object.hasOwn(conditions, id));
+      if (mandatory.length) prerequisites.set(id, mandatory);
+      if (mandatory.length !== all.length) {
+        operation.alsoNeeds = all;
+        operation.additionalActionConditions = conditions;
+      }
       for (const required of extra) {
         if (!secondaryUses.has(required)) secondaryUses.set(required, []);
         secondaryUses.get(required).push(operation);
@@ -540,12 +551,14 @@ export function createAccessModel({
       const reached = needing.filter(called);
       const granting = rolesGranting(row.id);
       const conditions = compactConditions(row);
+      const conditionalExtra = needing.filter(entry => entry.additionalActionConditions).length;
       return {
         id: row.id, label: row.label ?? null, path: pathOf(row.id), group: grouping.groupOf(row.owner, row.serviceId), serviceId: row.serviceId, effects: row.effects ?? [],
         scope: row.scope, sensitive: row.sensitive === true, defaultRoles: row.defaultRoles ?? [], operations: needing.length,
         ...(conditions && { conditions }),
         roles: why.roles ? null : granting, exceptions: policy ? { allow: 0, deny: 0, ...exceptionCounts.get(row.id) } : null,
         extra: needing.filter(entry => prerequisites.has(entry.id)).length, limited: why.roles ? null : limitedTo(row, granting),
+        ...(conditionalExtra && { conditionalExtra }),
         holders: {
           people: why.people ? null : peopleHolding(row.id).length,
           screens: why.screens ? null : distinct(reached.map(entry => screensOpening(entry.operation))),
@@ -596,9 +609,9 @@ export function createAccessModel({
     };
   }
 
-  // The operations with several requirements, each with all of them.
+  // Only the checks needed for every request belong in the joint policy question.
   const requirements = [...prerequisites].map(([id, extra]) => ({ id, needs: [operations.get(id).action, ...extra].filter(Boolean) }));
-  const withNeeds = row => prerequisites.has(row.id) ? { ...row, alsoNeeds: prerequisites.get(row.id) } : row;
+  const withNeeds = row => !row.alsoNeeds && prerequisites.has(row.id) ? { ...row, alsoNeeds: prerequisites.get(row.id) } : row;
   /** What a screen's areas or a service's list open: by operation, or the reason that cannot be known. */
   function listFor(kind, id) {
     if (kind === 'person') return { opens: new Map() };
@@ -691,7 +704,7 @@ export function createAccessModel({
       return {
         ...row,
         permission: permission ? { id: permission.id, path: pathOf(permission.id), serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
-        alsoNeeds: prerequisites.get(row.id) ?? [],
+        alsoNeeds: row.alsoNeeds ?? prerequisites.get(row.id) ?? [],
         callers: callers(row),
       };
     },

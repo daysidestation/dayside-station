@@ -94,7 +94,7 @@ export function selectActionRows(catalog, { mode = 'all', type = 'http', q = '',
       }
       if (!inBranch(row, at, true)) continue;
       if (exactOperation || show || (scope && row.id !== scope)) continue;
-      if (extra && !(row.extra > 0 || uses.get(row.id).some(entry => needs(entry).length))) continue;
+      if (extra && !(row.extra > 0 || row.conditionalExtra > 0 || uses.get(row.id).some(entry => needs(entry).length))) continue;
       if (hasWords(words, row.id, row.label, row.name, row.serviceId, labels.get(row.group),
         ...(row.effects ?? []), row.sensitive ? 'sensitive' : '')) actions.push(row);
     }
@@ -156,7 +156,7 @@ export function projectCoverage(answer, selection, revision) {
   return { permission, operation };
 }
 
-export function summarizeGroup(items, { rolesOf, statusOf, extraOf }) {
+export function summarizeGroup(items, { rolesOf, statusOf, extraOf, conditionalOf }) {
   const counts = new Map();
   const seen = new Set();
   const stats = { total: 0, roles: null, unknownRoles: 0, extra: 0, covered: 0, depends: 0, unknown: 0, notCovered: 0 };
@@ -170,6 +170,7 @@ export function summarizeGroup(items, { rolesOf, statusOf, extraOf }) {
       for (const id of new Set(roles.map(role => role.id))) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     if (extraOf(row) === true) stats.extra += 1;
+    if (conditionalOf?.(row)) stats.conditionalExtra = (stats.conditionalExtra ?? 0) + 1;
     const status = statusOf(row);
     if (status === 'not_covered') stats.notCovered += 1;
     else if (status === 'covered' || status === 'depends') stats[status] += 1;

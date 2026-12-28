@@ -4,7 +4,7 @@ import { httpRequest } from './endpoints.js';
 import EntityPage, { EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
-import { API_PAGE, HEADING, KIND, TREE, WORD } from './words.js';
+import { ACTIONS, API_PAGE, HEADING, KIND, TREE, WORD } from './words.js';
 import { channelWord } from './accessLinks.js';
 import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
@@ -48,7 +48,7 @@ export function OperationView({ data, model }) {
           <span className="access-through__value">{ACCESS_LINE[data.access] ?? data.access}</span>
         </li>}
         {data.alsoNeeds?.map(id => <li className="access-through__row" key={id}>
-          <span className="access-through__label">{API_PAGE.alsoNeeds}</span>
+          <span className="access-through__label">{ACTIONS.alsoWhen[data.additionalActionConditions?.[id]] ?? API_PAGE.alsoNeeds}</span>
           <span className="access-through__value"><EntityLink kind="permission" id={id} /></span>
           {id === 'admin.enter' && <span className="access-through__state">{API_PAGE.inAdmin}</span>}
         </li>)}

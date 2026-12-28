@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
-import { ActionRules, Outcome, RuleDetails, titleOf } from './ActionRules.jsx';
+import { ActionRules, Outcome, RuleDetails, additionalChecks, titleOf } from './ActionRules.jsx';
 import { endpoints, httpRequest } from './endpoints.js';
 import { PermissionRecords } from './PermissionPage.jsx';
 import { OperationRecords, TryIt } from './OperationPage.jsx';
@@ -76,15 +76,15 @@ function Disclosure({ item, kind, map }) {
 }
 
 function Requirements({ entry, catalog, navigation, primary = false }) {
-  const ids = primary ? [entry.action] : entry.alsoNeeds;
-  if (!ids?.length || entry.access !== 'protected' || entry.invalid) return null;
-  return <div className="access-map__needed">
-    <h4>{primary ? ACTIONS.primary : ACTIONS.also}</h4>
+  if (entry.access !== 'protected' || entry.invalid) return null;
+  const checks = primary ? [{ heading: ACTIONS.primary, ids: [entry.action] }] : additionalChecks([entry]);
+  return checks.map(({ heading, ids }) => <div key={heading} className="access-map__needed">
+    <h4>{heading}</h4>
     {ids.map(id => <Link key={id} to={navigation.permission(id)} data-focus={id}>
       <span>{related(id, catalog)}<code>{id}</code></span>
       <IconArrowRight size={17} aria-hidden />
     </Link>)}
-  </div>;
+  </div>);
 }
 
 function EntryLink({ entry, navigation, method }) {
@@ -122,7 +122,11 @@ function UseList({ entries, navigation, map, heading, secondary }) {
       </div>)}
       {variants.filter((entry, index) => !variants.slice(0, index).some(prior =>
         prior.action === entry.action && prior.unchecked === entry.unchecked && JSON.stringify(prior.alsoNeeds) === JSON.stringify(entry.alsoNeeds)
+        && JSON.stringify(prior.additionalActionConditions) === JSON.stringify(entry.additionalActionConditions)
       )).map(entry => <React.Fragment key={entry.id}>
+        {secondary && entry.additionalActionConditions?.[secondary] && <p>
+          {ACTIONS.alsoWhen[entry.additionalActionConditions[secondary]]} {related(secondary, catalog)}
+        </p>}
         {secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} primary />}
         {!secondary && <Requirements entry={entry} navigation={navigation} catalog={catalog} />}
         {entry.unchecked && <p>{API_PAGE.ownProof}</p>}
@@ -145,7 +149,7 @@ function Uses({ row, map, navigation }) {
     {pages.length > 0 && <Link className="access-map__pages" to={navigation.pages(row.id)} data-focus={row.id + '/pages'}>
       {ACTIONS.opens(pages.length)}<IconArrowRight size={17} aria-hidden />
     </Link>}
-    {reverse.length > 0 && <UseList entries={reverse} navigation={navigation} map={map} heading={HEADING.alsoNeededFor} secondary />}
+    {reverse.length > 0 && <UseList entries={reverse} navigation={navigation} map={map} heading={HEADING.alsoNeededFor} secondary={row.id} />}
   </div>;
 }
 
