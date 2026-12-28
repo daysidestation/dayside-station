@@ -108,7 +108,10 @@ RUN cd frontend && PREPARE_ASSETS_STRICT=1 NODE_OPTIONS=--max-old-space-size=409
 
 # Layer 9: Setup entrypoint and permissions
 COPY tools/docker/entrypoint.sh tools/docker/supervise.sh tools/docker/copy-certificate.sh /usr/src/app/
+# A private checkout can supply mode 0600. The entrypoint reads the supervisor as node.
 RUN chmod +x /usr/src/app/entrypoint.sh \
+    && chmod 0644 /usr/src/app/supervise.sh \
+    && su-exec node sh -ec 'test -r /usr/src/app/supervise.sh && sh -n /usr/src/app/supervise.sh' \
     && touch /usr/src/app/known_hosts \
     && chown node:node /usr/src/app/known_hosts \
     && mkdir -p /home/node/.cache/yt-dlp \
