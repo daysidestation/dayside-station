@@ -14,7 +14,7 @@
 // tablet-up-gated in MediaShell.scss); the fleet signal mobile still needs
 // moved to a badge on the Devices tab (PrimaryNav.jsx) instead. The settings
 // gear is the one control both layouts keep, so it renders once, unscoped.
-import { DaysideWordmark } from '@/lib/ui/AppChrome.jsx';
+import { PlaybackHeader } from '@/lib/ui/AppChrome.jsx';
 import { UiIcon } from '../../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
 import { useCompactViewport } from '@/lib/ui/useCompactViewport.js';
@@ -46,8 +46,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
 
   return (
     <DestinationInteractionContext.Provider value={destinationInteraction}>
-    <header className="media-dock" data-testid="media-dock">
-      <DaysideWordmark app="Media" />
+    <PlaybackHeader app="Media" className="media-dock" data-testid="media-dock">
       {/* Phone: the launcher looks like the search box it opens, with the
           compact destination control at its right end. The first-use naming
           popover anchors to it. */}
@@ -86,7 +85,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
       <FleetIndicator />
       <SettingsMenu onResetSession={openStartFresh} />
       <StartFreshDialog open={startFreshOpen} onClose={() => setStartFreshOpen(false)} />
-    </header>
+    </PlaybackHeader>
     </DestinationInteractionContext.Provider>
   );
 }

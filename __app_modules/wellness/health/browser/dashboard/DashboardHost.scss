@@ -34,7 +34,7 @@
     background: var(--ds-accent);
     box-shadow: var(--mantine-shadow-md);
 
-    @media (min-width: 900px) { bottom: calc(var(--browser-safe-area-bottom, 0px) + 1rem); }
+    @media (min-width: 768px) { bottom: calc(var(--browser-safe-area-bottom, 0px) + 1rem); }
     &:hover { background: var(--ds-text-high); }
     &[hidden] { display: none; }
   }

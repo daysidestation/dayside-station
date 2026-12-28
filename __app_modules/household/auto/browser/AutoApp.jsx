@@ -20,7 +20,7 @@ import '@mantine/core/styles.css';
 import { ActionIcon } from '@mantine/core';
 import { Button } from '@/lib/ui/Button.jsx';
 import {
-  AppThemeProvider, AppChrome, DaysideWordmark, DismissStackProvider, LoadingState, ErrorState, EmptyState, UiIcon, useRetryRegion, useViewScroll,
+  AppThemeProvider, AppChrome, DismissStackProvider, LoadingState, ErrorState, EmptyState, UiIcon, useRetryRegion, useViewScroll,
 } from '@/lib/ui';
 import {
   useVehicles, useOverview, useJourneys, useFuel, useService, useDocuments, useServiceTypes,
@@ -151,7 +151,7 @@ function AutoAppShell() {
 
   return (
     <AppChrome
-      brand={<DaysideWordmark app="Auto" />}
+      app="Auto"
       title={garageOpen ? 'Garage' : vehicleLabel}
       mainRef={mainRef}
       tabs={garageOpen ? undefined : TABS}

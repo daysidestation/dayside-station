@@ -21,19 +21,18 @@
   }
   .finance-year select { font-weight: 700; cursor: pointer; }
   @media (min-width: 768px) {
-    .finance-year { position: absolute; left: 50%; transform: translateX(-50%); }
+    // Dashboard tabs take priority in the center of a multi-tab header.
+    .ds-chrome[data-navigation="none"] .finance-year { position: absolute; left: 50%; transform: translateX(-50%); }
     .ds-sheet--side .ds-sheet__panel { width: 90vw; }
   }
   @media (max-width: 620px) {
-    .ds-chrome__header { flex-wrap: wrap; padding: var(--ds-space-sm); }
     .ds-wordmark { font-size: 1rem; }
-    .ds-wordmark img { display: none; }
     .ds-chrome__actions { gap: 0; margin-left: auto; }
     .finance-year select { font-size: 0.8rem; padding-left: 0.35rem; padding-right: 1.35rem; }
   }
   .ds-chrome__tab-icon { display: none; }
   .ds-chrome__tab-label { overflow-wrap: anywhere; min-width: 0; }
-  .ds-chrome__main { padding: var(--ds-space-sm); }
+  .ds-chrome__main { padding-block: var(--ds-space-sm); }
   .ds-chrome__main > div:has(> .finance-dashboard-grid) { height: 100%; }
   .finance-dashboard-tile {
     box-shadow: none;

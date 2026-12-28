@@ -26,7 +26,7 @@ export function parseChrome(source, expectedApp, allowedTabs) {
   checkText(name, 'name');
 
   const options = {
-    width: ['standard', 'wide', 'fluid'],
+    width: ['standard', 'wide', 'fluid', 'compact'],
     navigation: ['none', 'tabs', 'sidebar'],
     mobileNavigation: ['bottom', 'drawer'],
   };

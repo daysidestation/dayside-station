@@ -128,20 +128,18 @@ async function customFrame(app, width) {
       await document.fonts.ready;
       const logo = document.querySelector('.ds-wordmark img').getBoundingClientRect();
       const health = document.querySelector('.health-shell');
-      const healthRow = health?.querySelector(innerWidth >= 900 ? '.ds-chrome__title' : '.ds-chrome__header');
+      const healthRow = health?.querySelector(innerWidth >= 768 ? '.ds-chrome__header' : '.ds-chrome__bar');
       const feed = document.querySelector('.feed-tabs');
       const regularHeight = feed?.getBoundingClientRect().height;
       feed?.classList.add('feed-tabs--compact');
       const compactHeight = feed?.getBoundingClientRect().height;
       feed?.classList.remove('feed-tabs--compact');
-      const action = document.querySelector('button').getBoundingClientRect();
+      const action = document.querySelector('.ds-chrome__actions button, .mantine-ActionIcon-root').getBoundingClientRect();
       return {
+        bodyInset: Math.round(document.querySelector('main').getBoundingClientRect().left),
         left: Math.round(logo.left),
         top: logo.top,
-        healthGap: health && innerWidth >= 900
-          ? health.querySelector('.ds-chrome__actions').getBoundingClientRect().left
-            - health.querySelector('.ds-chrome__nav').getBoundingClientRect().right
-          : 0,
+        headerWidth: healthRow?.getBoundingClientRect().width,
         healthHeight: healthRow?.getBoundingClientRect().height,
         regularHeight,
         compactHeight,
@@ -159,6 +157,7 @@ it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => 
   const desktop = await customFrame(app,1920)
   expect(desktop).toMatchObject({left:280,rightInset:280,overflow:0,mounts:1})
   expect(desktop.top).toBeLessThan(56)
+  if (app !== 'Health') expect(desktop.bodyInset).toBe(desktop.left)
   if (app === 'Feed') {
     expect(desktop.regularHeight).toBeGreaterThanOrEqual(56)
     expect(desktop.compactHeight).toBeGreaterThanOrEqual(56)
@@ -166,8 +165,8 @@ it.each(['Health','Media','Feed'])('aligns %s without remounting', async app => 
   const mobile = await customFrame(app,320)
   expect(mobile).toMatchObject({overflow:0,left:16,rightInset:16})
   if (app === 'Health') {
-    expect(desktop.healthGap).toBe(0)
-    expect((await customFrame(app,1487)).healthGap).toBe(0)
+    expect(desktop.headerWidth).toBe(1920)
+    expect((await customFrame(app,1487)).headerWidth).toBe(1487)
     expect(desktop.healthHeight).toBeGreaterThanOrEqual(56)
     expect(mobile.healthHeight).toBeGreaterThanOrEqual(56)
   }

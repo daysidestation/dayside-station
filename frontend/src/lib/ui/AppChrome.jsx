@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { ChromeTools, FocusModeControl } from './chrome/ChromeTools.jsx';
 import { ChromeCommands, ChromeAppSwitcher } from './chrome/ChromeCommands.jsx';
 import { ColorSchemeMenu } from './ColorSchemeMenu.jsx';
@@ -12,6 +13,17 @@ export function DaysideWordmark({ app, className = '' }) {
     </span>
   );
 }
+
+// Playback owns its controls and their lifetime. Keep the existing landmark
+// and forward its ref so a wrapping bar can still report its measured height.
+export const PlaybackHeader = forwardRef(function PlaybackHeader(
+  { app, as: Landmark = 'header', className = '', children, ...props }, ref
+) {
+  return <Landmark {...props} ref={ref} className={`ds-playback-header ${className}`.trim()}>
+    <DaysideWordmark app={app} />
+    {children}
+  </Landmark>;
+});
 
 export function AppChrome({
   commands, tools, focusMode, app, width = 'standard', tabs = [], navigation = tabs.length ? 'tabs' : 'none',

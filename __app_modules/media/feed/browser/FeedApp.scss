@@ -72,7 +72,6 @@
   gap: 0;
   background: var(--feed-surface-1);
   border-bottom: 1px solid var(--feed-border);
-  padding: 0 var(--ds-chrome-inset);
   > .ds-wordmark { margin-inline-end: var(--ds-space-sm); }
   align-items: center;
   min-width: 0;
@@ -221,8 +220,8 @@
   position: absolute;
   z-index: 40;
   top: calc(100% + 0.4rem);
-  right: var(--feed-tabs-gutter);
-  width: min(20rem, calc(100% - 2 * var(--feed-tabs-gutter)));
+  right: var(--ds-chrome-inset, var(--feed-tabs-gutter));
+  width: min(20rem, calc(100% - 2 * var(--ds-chrome-inset, var(--feed-tabs-gutter))));
   max-block-size: calc(100vh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--feed-tabs-height) - var(--ds-space-md));
   max-block-size: calc(100dvh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--feed-tabs-height) - var(--ds-space-md));
   box-sizing: border-box;
