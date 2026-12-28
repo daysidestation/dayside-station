@@ -1,0 +1,47 @@
+@use '../../../styles/breakpoints' as bp;
+
+.ds-chrome[data-width][data-navigation] {
+  --chrome-gutter: 16px;
+  --chrome-cap: 100%;
+  --chrome-inset: max(var(--chrome-gutter), (100% - var(--chrome-cap)) / 2);
+  --chrome-left: calc(var(--chrome-inset) + var(--browser-safe-area-left));
+  --chrome-right: calc(var(--chrome-inset) + var(--browser-safe-area-right));
+  --chrome-rail: 0px;
+  --chrome-gap: 0px;
+
+  &[data-width='standard'] { --chrome-cap: 1360px; }
+  &[data-width='wide'] { --chrome-cap: 1600px; }
+
+  padding-inline: 0;
+  grid-template-areas: none;
+  grid-template-columns:
+    var(--chrome-left) [content-start] var(--chrome-rail) var(--chrome-gap)
+    [main-start] minmax(0, 1fr) [content-end] var(--chrome-right);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+
+  > .ds-chrome__header {
+    grid-area: 1 / 1 / 2 / -1;
+    min-height: 56px;
+    padding-inline: var(--chrome-left) var(--chrome-right);
+  }
+
+  > :is(.ds-chrome__notices, .ds-chrome__main, .ds-chrome__footer, .ds-chrome__nav) {
+    grid-column: content-start / content-end;
+    padding-inline: 0;
+    min-width: 0;
+  }
+
+  > .ds-chrome__notices { grid-row: 2; }
+  > .ds-chrome__main { grid-row: 3; grid-column-start: main-start; }
+  > .ds-chrome__footer { grid-row: 4; }
+  > .ds-chrome__nav { grid-row: 5; }
+
+  @include bp.tablet-up {
+    --chrome-gutter: 24px;
+    &[data-navigation='sidebar']:has(> .ds-chrome__nav) {
+      --chrome-rail: 200px;
+      --chrome-gap: var(--chrome-gutter);
+      > .ds-chrome__nav { grid-area: 3 / content-start / 4 / 3; }
+    }
+  }
+}

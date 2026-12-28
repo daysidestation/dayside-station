@@ -3,6 +3,7 @@
 // (set by AppThemeProvider); breakpoints ONLY via the shared mixins.
 @use '../../styles/breakpoints' as bp;
 @use 'controls';
+@use 'chrome/chrome';
 
 .ds-root {
   @include bp.mobile-only { --control-row-height: var(--ds-control-touch-target); }
