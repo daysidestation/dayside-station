@@ -1,3 +1,4 @@
+import { emitInput } from '../../station/inputTrace.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -37,12 +38,7 @@ export class KeyboardAdapter {
       if (event.__gamepadSynthetic) return;
       const mapped = KEY_MAP[event.key];
       if (mapped && mapped.action === 'home' && isEditableTarget(event.target)) return;
-      if (mapped) {
-        logger().debug('keyboard.key', { key: event.key, action: mapped.action });
-        this.actionBus.emit(mapped.action, mapped.payload);
-      } else {
-        logger().debug('keyboard.unmapped', { key: event.key });
-      }
+      emitInput(this.actionBus, 'keyboard', mapped, event.repeat);
     };
     window.addEventListener('keydown', this.handler);
   }

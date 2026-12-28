@@ -1,3 +1,5 @@
+import { emitInput } from '../station/inputTrace.js';
+
 // One way a remote-style press reaches a screen's apps, for every device that is not
 // the keyboard itself: a gamepad (GamepadAdapter) and another device's D-pad (the phone,
 // through an `input` command in useScreenCommands).
@@ -27,8 +29,14 @@ export function keyForPress(action, payload = {}) {
  * @param {object} [marks]         extra flags set on the synthetic event (e.g. { __remoteSynthetic: true })
  * @returns {'bus'|'keydown'|'none'} where the press went
  */
-export function deliverPress(bus, mapping, marks = {}) {
-  if (bus?.emit(mapping.action, mapping.payload) === true) return 'bus';
+export function deliverPress(bus, mapping, marks = {}, source, repeat = false) {
+  const device = marks.__remoteSynthetic ? 'remote' : source;
+  if (!device) return dispatchPress(() => bus?.emit(mapping.action, mapping.payload), bus, mapping, marks);
+  return emitInput(bus, device, mapping, repeat, send => dispatchPress(send, bus, mapping, marks));
+}
+
+function dispatchPress(send, bus, mapping, marks) {
+  if (send() === true) return 'bus';
   const key = mapping.key ?? keyForPress(mapping.action, mapping.payload);
   // A press with no key of its own (`home`) is the bus's alone: its subscriber ran.
   if (!key) return bus?.hasSubscribers?.(mapping.action) ? 'bus' : 'none';

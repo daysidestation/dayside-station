@@ -1,3 +1,4 @@
+import { gamepadSignal } from '../../station/inputTrace.js';
 // frontend/src/screen-framework/input/adapters/GamepadAdapter.js
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { getActiveGamepads } from '../gamepadFiltering.js';
@@ -98,8 +99,7 @@ function logger() {
 
 // Button indices follow W3C Standard Gamepad mapping. The 8Bitdo SN30 Pro
 // reports `mapping: ""` (non-standard) on Shield TV but empirically uses
-// Standard indices for A (0) and the d-pad (12-15) — verified via
-// gamepad.button-pressed logs. See plan: gamepad-input-reliability.
+// Standard indices for A (0) and the d-pad (12-15). See plan: gamepad-input-reliability.
 const BUTTON_MAP = {
   // Face buttons all confirm (arcade-style any-button-selects).
   0:  { key: 'Enter',      action: 'select',   payload: {},                        repeats: false }, // A
@@ -179,8 +179,9 @@ export class GamepadAdapter {
   attach() {
     this._onConnected = (e) => {
       const gp = e.gamepad;
+      gamepadSignal(this.actionBus, 'connected');
       logger().info('gamepad.connected', {
-        index: gp.index, id: gp.id, buttons: gp.buttons.length, axes: gp.axes.length, mapping: gp.mapping,
+        buttons: gp.buttons.length, axes: gp.axes.length,
       });
       // A (re)connect makes our last-known button state untrustworthy: on the
       // RetroArch→kiosk app handoff `gamepadconnected` re-fires (often with no
@@ -191,7 +192,7 @@ export class GamepadAdapter {
       this._startPolling();
     };
     this._onDisconnected = (e) => {
-      logger().info('gamepad.disconnected', { index: e.gamepad.index, id: e.gamepad.id });
+      gamepadSignal(this.actionBus, 'disconnected');
       this._handleDisconnect(e);
     };
     // When the WebView is backgrounded (an Android app like RetroArch takes the
@@ -219,7 +220,7 @@ export class GamepadAdapter {
     if (existing.length > 0) {
       for (const gp of existing) {
         logger().info('gamepad.already-connected', {
-          index: gp.index, id: gp.id, buttons: gp.buttons.length, axes: gp.axes.length, mapping: gp.mapping,
+          buttons: gp.buttons.length, axes: gp.axes.length,
         });
       }
       this._startPolling();
@@ -342,7 +343,7 @@ export class GamepadAdapter {
     const gamepads = getActiveGamepads().filter(gp => gp.connected !== false).sort((a, b) => Number(roleBindings.has(`${b.index}:${b.id}`)) - Number(roleBindings.has(`${a.index}:${a.id}`)));
     const slots = gamepads.map(gp => `gamepad:${gp.index}:${gp.id}`);
     if (JSON.stringify(slots) !== JSON.stringify(this._observedSlots)) {
-      logger().info('gamepad.presence-changed', { slots });
+      logger().info('gamepad.presence-changed', { count: slots.length });
       this._modelPeers.clear();
       for (const gp of gamepads) {
         if (!this._modelPeers.has(gp.id)) this._modelPeers.set(gp.id, []);
@@ -399,7 +400,7 @@ export class GamepadAdapter {
       if (pressed && !wasPressed) {
         if (this._claimFire(gp, `btn${idx}`)) {
           semanticEdgeAccepted = true;
-          this._emit(mapping, idx);
+          this._emit(mapping);
           if (mapping.repeats) this._startRepeat(repeatKey, mapping);
         }
       } else if (!pressed && wasPressed) {
@@ -419,9 +420,7 @@ export class GamepadAdapter {
       const key = `unmapped_${idx}`;
       const wasPressed = !!prev[key];
       if (pressed && !wasPressed && this._claimFire(gp, key)) {
-        logger().debug('gamepad.button-pressed', {
-          buttonIndex: idx, mapped: false, gamepadId: gp.id,
-        });
+        gamepadSignal(this.actionBus, 'received', 'unmapped');
       }
       prev[key] = pressed;
     }
@@ -455,6 +454,7 @@ export class GamepadAdapter {
       const pressed = !!gp.buttons[idx]?.pressed;
       if (pressed !== !!prev[idx] && this._claimFire(gp, `btn${idx}${pressed ? '' : ':release'}`)) {
         this._emitSemantic(gp, idx, pressed ? 'press' : 'release');
+        if (pressed) gamepadSignal(this.actionBus, 'received', 'captured');
       }
       prev[idx] = pressed; prev[`unmapped_${idx}`] = pressed;
     }
@@ -464,6 +464,7 @@ export class GamepadAdapter {
       const stickKey = `stick_${dir.key}`;
       if (active !== !!prevStick[stickKey] && this._claimFire(gp, `${stickKey}${active ? '' : ':release'}`)) {
         this._emitSemantic(gp, null, active ? 'press' : 'release', `stick.${dir.payload.direction}`);
+        if (active) gamepadSignal(this.actionBus, 'received', 'captured');
       }
       prevStick[stickKey] = active;
     }
@@ -505,7 +506,11 @@ export class GamepadAdapter {
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const controllerId = `${gamepad.index}:${gamepad.id}`;
     const bound = roleBindings.has(controllerId);
-    if (captures.length) return this._claimCapturedEdge(gamepad, key, now, bound);
+    if (captures.length) {
+      const accepted = this._claimCapturedEdge(gamepad, key, now, bound);
+      if (!accepted && !key.endsWith(':release')) gamepadSignal(this.actionBus, 'received', 'suppressed');
+      return accepted;
+    }
     const modelKey = `${gamepad.id}__${key}`;
     // Independently bound pads are distinct devices even with identical models.
     // Still stamp the model guard so an unbound mirrored slot cannot navigate.
@@ -516,10 +521,7 @@ export class GamepadAdapter {
     // cooldown here would discard a legitimate release/repress across the
     // opening of a clue. Only an unbound model twin needs the phantom guard.
     if (!bound && lastFire != null && now - lastFire < SAME_ID_DUPLICATE_WINDOW_MS) {
-      logger().sampled?.('gaming.input.suppressed', {
-        controller_id: controllerId, action: key,
-        reason: 'unbound-phantom-or-repeat',
-      }, { maxPerMinute: 10, aggregate: true });
+      if (!key.endsWith(':release')) gamepadSignal(this.actionBus, 'received', 'suppressed');
       return false;
     }
     history[fireKey] = now;
@@ -527,21 +529,13 @@ export class GamepadAdapter {
     return true;
   }
 
-  _emit(mapping, buttonIndex) {
-    if (buttonIndex != null) {
-      logger().debug('gamepad.button-pressed', {
-        buttonIndex, mapped: true, key: mapping.key, action: mapping.action,
-      });
-    }
-
-    // ActionBus first (a scoped owner may consume and unmount on Back), else a synthetic
-    // keydown for direct listeners: the same path a phone's D-pad press takes.
-    deliverPress(this.actionBus, mapping);
+  _emit(mapping, repeat = false) {
+    deliverPress(this.actionBus, mapping, {}, 'gamepad', repeat);
   }
 
   _emitSemantic(gamepad, buttonIndex, phase, action = SEMANTIC_BUTTON_ACTIONS[buttonIndex] || `button.${buttonIndex}`) {
     const controllerId = `${gamepad.index}:${gamepad.id}`;
-    if (!captures.length && phase === 'press' && pendingRole && (!roleBindings.has(controllerId) || roleBindings.get(controllerId) === pendingRole)) { roleBindings.set(controllerId, pendingRole); logger().info('gamepad.role-bound', { controllerId, role: pendingRole }); pendingRole = null; }
+    if (!captures.length && phase === 'press' && pendingRole && (!roleBindings.has(controllerId) || roleBindings.get(controllerId) === pendingRole)) { roleBindings.set(controllerId, pendingRole); logger().info('gamepad.role-bound', {}); pendingRole = null; }
     const button = buttonIndex == null ? null : gamepad.buttons[buttonIndex];
     const intent = interactionIntent({
       action,
@@ -555,7 +549,7 @@ export class GamepadAdapter {
     });
     if (captures.length) captures.at(-1).onInput(intent, 'gamepad:' + controllerId);
     else window.dispatchEvent(new CustomEvent('gaming:interaction', { detail: intent }));
-    logger().sampled?.('gaming.input.intent', { action: intent.action, phase: intent.phase, controller_id: controllerId, role_binding: intent.role_binding }, { maxPerMinute: 30, aggregate: true });
+    logger().sampled?.('gaming.input.intent', { action: intent.action, phase: intent.phase }, { maxPerMinute: 30, aggregate: true });
   }
 
   _startRepeat(id, mapping) {
@@ -564,7 +558,7 @@ export class GamepadAdapter {
     repeatingAdapters.add(this);
     this._repeatTimers[id] = setTimeout(() => {
       this._repeatTimers[id] = setInterval(() => {
-        this._emit(mapping);
+        this._emit(mapping, true);
       }, REPEAT_INTERVAL_MS);
     }, REPEAT_INITIAL_MS);
   }

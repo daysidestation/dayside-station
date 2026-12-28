@@ -1,3 +1,5 @@
+import { bindInputTrace } from './inputTrace.js';
+import { emitTap } from '../input/adapters/TouchAdapter.js';
 import { createInputManager } from '../input/InputManager.js';
 import { isEditableTarget } from '../input/adapters/KeyboardAdapter.js';
 
@@ -15,16 +17,21 @@ function acceptsKey(root, event) {
   return true;
 }
 
-export function attachStationInput(root, bus, input) {
+export function attachStationInput(root, bus, input, trace) {
   const manager = createInputManager(bus, input, event => acceptsKey(root, event));
-  if (input?.gestures?.tap !== 'select') return manager;
+  const unbind = bindInputTrace(bus, trace);
+  if (input?.gestures?.tap !== 'select') {
+    return { ...manager, destroy() { unbind(); manager.destroy(); } };
+  }
 
   // Only the bare background opts in. Let the browser produce the click
   // after pointerup so a compatibility click cannot activate a second view.
+  let pointerType;
   let pending = null;
   let tapped = false;
   function down(event) {
     tapped = false;
+    pointerType = event.pointerType;
     pending = event.target === root && !event.defaultPrevented && event.button === 0 && event.isPrimary
       ? event.pointerId : null;
   }
@@ -39,7 +46,7 @@ export function attachStationInput(root, bus, input) {
   function click(event) {
     const activate = tapped && event.target === root && !event.defaultPrevented;
     cancel();
-    if (activate) bus.emit('select', {});
+    if (activate) emitTap(bus, pointerType);
   }
   const listeners = { pointerdown: down, pointerup: up, pointercancel: cancel, click };
   for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
@@ -47,6 +54,7 @@ export function attachStationInput(root, bus, input) {
     ...manager,
     destroy() {
       for (const [name, fn] of Object.entries(listeners)) root.removeEventListener(name, fn);
+      unbind();
       manager.destroy();
     },
   };

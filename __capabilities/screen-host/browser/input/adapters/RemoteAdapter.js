@@ -1,3 +1,4 @@
+import { emitInput } from '../../station/inputTrace.js';
 // frontend/src/screen-framework/input/adapters/RemoteAdapter.js
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { translateAction, translateSecondary } from '../actionMap.js';
@@ -33,8 +34,8 @@ export class RemoteAdapter {
     if (this.keyboardId) {
       try {
         this.keymap = await this.fetchFn(`/api/v1/home/keyboard/${this.keyboardId}`);
-      } catch (err) {
-        logger().warn('remote.keymap-fetch-failed', { keyboardId: this.keyboardId, error: err.message });
+      } catch {
+        logger().warn('remote.keymap-fetch-failed', {});
         this.keymap = {};
       }
     }
@@ -44,7 +45,7 @@ export class RemoteAdapter {
       return;
     }
 
-    logger().info('remote.attach', { keyboardId: this.keyboardId, keymapSize: this.keymap ? Object.keys(this.keymap).length : 0 });
+    logger().info('remote.attach', { keymapSize: this.keymap ? Object.keys(this.keymap).length : 0 });
 
     this.handler = (event) => {
       if (acceptKey && !acceptKey(event)) return;
@@ -54,15 +55,13 @@ export class RemoteAdapter {
         if (entry) {
           const result = translateAction(entry.function, entry.params);
           if (result) {
-            logger().debug('remote.key', { key: event.key, action: result.action, source: 'keymap' });
-            this.actionBus.emit(result.action, result.payload);
+            emitInput(this.actionBus, 'remote', result, event.repeat);
             return;
           }
           if (entry.secondary) {
             const fallback = translateSecondary(entry.secondary);
             if (fallback) {
-              logger().debug('remote.key', { key: event.key, action: fallback.action, source: 'secondary' });
-              this.actionBus.emit(fallback.action, fallback.payload);
+              emitInput(this.actionBus, 'remote', fallback, event.repeat);
               return;
             }
           }
@@ -72,10 +71,7 @@ export class RemoteAdapter {
       // Fall through to built-in navigation keys
       const nav = NAV_KEYS[event.key];
       if (nav && nav.action === 'home' && isEditableTarget(event.target)) return;
-      if (nav) {
-        logger().debug('remote.key', { key: event.key, action: nav.action, source: 'nav' });
-        this.actionBus.emit(nav.action, nav.payload);
-      }
+      emitInput(this.actionBus, 'remote', nav, event.repeat);
     };
     window.addEventListener('keydown', this.handler);
   }

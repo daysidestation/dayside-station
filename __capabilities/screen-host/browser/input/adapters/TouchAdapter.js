@@ -1,3 +1,4 @@
+import { emitInput } from '../../station/inputTrace.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -28,4 +29,9 @@ export class TouchAdapter {
   isHealthy() {
     return this.attached;
   }
+}
+
+export function emitTap(bus, pointerType) {
+  const source = ['mouse', 'pen'].includes(pointerType) ? pointerType : 'touch';
+  emitInput(bus, source, { action: 'select', payload: {} });
 }
