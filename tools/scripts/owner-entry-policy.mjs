@@ -29,6 +29,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/content-catalog/server/list-artwork.mjs': 'adapters',
   '__capabilities/screen-host/portable/appIds.mjs': null,
   '__capabilities/screen-host/portable/routePersistence.mjs': null,
+  '__capabilities/screen-host/portable/stationConfig.mjs': null,
   '__app_modules/household/agenda/server/agenda.mjs': 'composition',
   '__app_modules/household/agenda/server/composition.mjs': 'composition',
   '__app_modules/household/agenda/server/public.mjs': 'application',

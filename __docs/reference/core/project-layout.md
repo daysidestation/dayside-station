@@ -104,3 +104,32 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
    Run `npm run registration:check` and
    `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
    Review any deliberate compatibility changes against the observed baseline.
+
+## Configure a StationApp
+
+Pass the resolved layout to `useStationConfig(kind, deviceId, layout)` in
+`__capabilities/screen-host/browser/station/`. The portable resolver applies
+these layers in order. Later settings win by leaf, including zero and false.
+Arrays replace earlier arrays.
+
+| Source | Settings |
+| --- | --- |
+| `builtin` | Diagnostics off |
+| `fleet` | `stationDefaults` in [hardware/devices.yml](../../../__config/templates/household/hardware/devices.example.yml) |
+| `kind` | `stationTypes[kind]` alongside `devices` in that file |
+| `legacy` | Existing layout settings such as `input.type` and `resolution` |
+| `device` | `devices[id].station` in the hardware file |
+| `instance` | Top-level `station` in the [screen layout](../../../__config/templates/household/screens/kitchen.example.yml) |
+
+Use `values` for effective settings and `sources['audio.level']` to see which
+layer supplied a value. Invalid settings are skipped and listed by layer and
+path in `issues`. Input accepts a primary `type` and a `types` list of keyboard,
+numpad, remote, touch or gamepad. Resolution width and height are positive
+integers. Audio level and ceiling use 0–1. The lowest ceiling applies across
+all layers. A false `controls.volume` or `controls.mute` stays disabled.
+`audio.mute` and `diagnostics` are booleans.
+
+`useDeviceConfig(options, kind, deviceId)` retains the device directory and
+returns the selected fleet, kind and device overrides under `stationSettings`.
+Keep hardware bindings, IDs and permissions in their existing owners. Settings
+grant no access and leave [DeviceSnapshot enrollment](../devices/device-snapshot.md) unchanged.

@@ -26,3 +26,8 @@ layout:
       grow: 1
       children:
         - widget: calendar
+
+# Optional top-level instance settings. Existing input and resolution still apply.
+# station:
+#   audio: { level: 0.2, mute: false }
+#   diagnostics: false
