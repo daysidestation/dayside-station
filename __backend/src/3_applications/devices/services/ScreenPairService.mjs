@@ -85,7 +85,7 @@ export class ScreenPairService {
     }
     const monitor = officeLearn(activitiesOf(pair.monitor));
     const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: keepsScreen(monitor.others),
-      open: monitor.active || Boolean(this.#open(pair.monitor)) });
+      open: monitor.active });
     if (lead === pair.lead) return;
     const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
     if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
