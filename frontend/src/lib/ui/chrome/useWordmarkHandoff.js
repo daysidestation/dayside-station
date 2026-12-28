@@ -11,6 +11,12 @@ export function handOffWordmark(event, trigger, href, pointerDownType) {
 
   const origin = trigger.getBoundingClientRect();
   const menu = event.currentTarget.closest('.ds-launcher').getBoundingClientRect();
+  const gap = {
+    left: Math.max(origin.left, menu.left),
+    right: Math.min(origin.right, menu.right),
+    top: Math.min(origin.bottom, menu.bottom),
+    bottom: Math.max(origin.top, menu.top),
+  };
   pending?.cancel();
   const controller = new AbortController();
   const handoff = { href, origin, cancel: () => finish(false) };
@@ -27,8 +33,8 @@ export function handOffWordmark(event, trigger, href, pointerDownType) {
     if (pointerType === 'mouse') {
       // Include the short gap, and any wider trigger/menu after reopening.
       if (target.closest?.('.ds-launcher, button.ds-wordmark')) return;
-      if (x >= Math.min(origin.left, menu.left) && x <= Math.max(origin.right, menu.right)
-          && y >= Math.min(origin.top, menu.top) && y <= Math.max(origin.bottom, menu.bottom)) return;
+      if ([origin, menu, gap].some(rect =>
+        x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)) return;
     }
     finish(true);
   }
@@ -36,7 +42,7 @@ export function handOffWordmark(event, trigger, href, pointerDownType) {
   const options = { capture: true, signal: controller.signal };
   window.addEventListener('pointermove', track, options);
   window.addEventListener('pointerdown', track, options);
-  document.documentElement.addEventListener('pointerleave', handoff.cancel, { signal: controller.signal });
+  document.documentElement.addEventListener('pointerleave', () => finish(true), { signal: controller.signal });
   for (const type of ['blur', 'resize', 'popstate', 'pagehide', 'keydown']) {
     window.addEventListener(type, handoff.cancel, { signal: controller.signal });
   }

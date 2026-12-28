@@ -337,9 +337,17 @@ test('keeps the switcher clickable across wide headers until the mouse leaves', 
   expect(await position('Feed')).toEqual(feed);
 
   await brand('Feed').click();
+  const dropdown = await menu.boundingBox();
   await link('Station').click();
   expect(await position('Station')).toEqual(feed);
-  await page.mouse.move(1800, 800);
+  // Beside the button, inside the former menu's horizontal span.
+  const beside = dropdown.x + dropdown.width - 12;
+  const held = await brand('Station').boundingBox();
+  expect(beside).toBeGreaterThan(held.x + held.width);
+  await page.mouse.move(beside, dropdown.y + 12);
+  await page.mouse.move(held.x + 20, (held.y + held.height + dropdown.y) / 2);
+  expect(await position('Station')).toEqual(feed);
+  await page.mouse.move(beside, held.y + held.height / 2);
   expect(await brand('Station').evaluate(button => button.getAnimations().some(animation =>
     animation.effect.getTiming().duration === 180))).toBe(true);
   await expect.poll(() => position('Station')).toEqual(station);
@@ -391,7 +399,12 @@ for (const width of [1920, 390]) {
         const bounds = await tab.boundingBox();
         expect(bounds.x >= held.x + held.width || bounds.y >= held.y + held.height).toBe(true);
       }
-      if (!touch) await page.mouse.move(1800, 700);
+      if (!touch) {
+        expect(await brand('Showtime').evaluate(button => {
+          document.documentElement.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+          return button.getAnimations().length;
+        })).toBe(1);
+      }
       await expect.poll(() => position('Showtime')).toEqual(showtime);
       await switchTo('Showtime', 'Station');
       expect(await position('Station')).toEqual(touch ? station : showtime);
