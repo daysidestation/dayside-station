@@ -224,6 +224,7 @@ export async function installFeedApi({ configService, dataService, userService, 
 
     const { FeedFilterResolver } = await import("../application/services/FeedFilterResolver.mjs");
     const { FeedPrincipalResolver } = await import("../application/services/FeedPrincipalResolver.mjs");
+    const { FeedDailyReader } = await import("../application/services/FeedDailyReader.mjs");
     const { FeedReaderService } = await import("../application/services/FeedReaderService.mjs");
     const { FeedReaderTimelineService } = await import("../application/services/FeedReaderTimelineService.mjs");
     const { FeedScrollSessionService } = await import("../application/services/FeedScrollSessionService.mjs");
@@ -277,6 +278,22 @@ export async function installFeedApi({ configService, dataService, userService, 
       contentPluginRegistry,
       logger: rootLogger.child({ module: 'feed-reader' }),
     });
+    const feedDailyReader = new FeedDailyReader({
+      readerGateway: feedServices.freshRSSAdapter,
+      readingList: 'user/-/state/com.google/reading-list',
+      sourceType: freshRSSFeedAdapter.sourceType,
+      decisionGateway: feedServices.decisionGateway,
+      feedItemStateStore,
+      feedHistoryStore,
+      feedContentService,
+      feedStateService,
+      feedReaderService,
+      dismissedItemsStore,
+      clock: { now: () => Date.now() },
+      timezone: username => configService.getHouseholdTimezone?.(configService.getUserHouseholdId?.(username)),
+      scheduler: new NodeApplicationScheduler(),
+      logger: rootLogger.child({ module: 'feed-daily' }),
+    });
     const feedPrincipalResolver = new FeedPrincipalResolver({
       defaultUsername: () => configService.getHeadOfHousehold?.(),
     });
@@ -292,6 +309,7 @@ export async function installFeedApi({ configService, dataService, userService, 
       createId: crypto.randomUUID,
     });
     v1Routers.feed = createFeedRouter({
+      feedDailyReader,
       feedReaderService,
       headlineService: feedServices.headlineService,
       feedAssemblyService,
