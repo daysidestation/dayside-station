@@ -1,6 +1,9 @@
 app: study
 name: Study
 layout:
-  navigation: none
+  navigation: tabs
 header:
   appearance: true
+  settings: true
+capabilities:
+  configurableDashboard: true

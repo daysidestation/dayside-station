@@ -74,7 +74,28 @@
 // The Cast button portals this picker near the viewport edge: there it is a
 // floating surface of its own, and the whole instance scrolls so a long list
 // never pushes the footer off screen.
+.cast-button {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: .5rem;
+  cursor: pointer;
+  color: var(--media-accent, var(--ds-info));
+}
+
 .cast-button-popover-portal {
+  --media-surface: var(--mantine-color-body);
+  --media-text: var(--mantine-color-text);
+  --media-muted: color-mix(in srgb, var(--mantine-color-text) 78%, var(--mantine-color-body));
+  --media-accent: var(--mantine-primary-color-filled);
+  --media-line: var(--mantine-color-default-border);
+
+  .cast-row__button:hover, .cast-row--asking { background: var(--mantine-color-default-hover); }
+  .cast-row__button:active { background: var(--mantine-color-default); }
+  .cast-row__meta--off { color: var(--media-muted); }
+
   position: fixed;
   z-index: 1000;
 }
@@ -256,7 +277,7 @@
 
 .cast-row-confirm__go {
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: 44px;
   color: $on-accent;
 }
 

@@ -50,6 +50,10 @@ describe('useCommonMediaController — a handed-off start', () => {
     expect(startAt({ assetId: 'plex:618975', handedOff: true }, 56, 66.8)).toBe(56);
   });
 
+  it('honors a caller-selected timestamp on a short lesson when server resume is disabled', () => {
+    expect(startAt({ assetId: 'plex:lesson', resume: false, seconds: 78 }, 78, 312)).toBe(78);
+  });
+
   it('still starts a short track over when the place is only a saved resume', () => {
     expect(startAt({ assetId: 'plex:618976' }, 56, 66.8)).toBe(0);
   });

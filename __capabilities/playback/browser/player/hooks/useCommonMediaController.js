@@ -1433,11 +1433,14 @@ export function useCommonMediaController({
         // below (only video and 12-minute audio resume; nearly finished starts over) are for a place
         // the screen found for itself. A 67 s track handed over at 56 s started at 0, the phone never
         // saw it at the place it handed over, and said it did not start (2026-12-12).
-        const handedOff = meta?.handedOff === true;
-        const shouldApplyStart = (duration > (12 * 60) || isVideo || handedOff);
+        // Study and other callers can also choose an explicit timestamp
+        // while disabling the server's automatic resume.
+        const explicitStart = meta?.handedOff === true
+          || (meta?.resume === false && Number.isFinite(meta.seconds) && meta.seconds === start);
+        const shouldApplyStart = duration > (12 * 60) || isVideo || explicitStart;
         startTime = shouldApplyStart ? start : 0;
 
-        if (duration > 0 && startTime > 0 && !segment && !handedOff) {
+        if (duration > 0 && startTime > 0 && !segment && !explicitStart) {
           const progressPercent = (startTime / duration) * 100;
           const secondsRemaining = duration - startTime;
           if (progressPercent > 95 || secondsRemaining < 30) {

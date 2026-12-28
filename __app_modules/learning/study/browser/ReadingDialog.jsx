@@ -19,31 +19,31 @@ export default function ReadingDialog({ chapter, edition, onClose, onSave, busy,
     }
   }, [verses]);
 
-  return <FormDialog opened title={chapter.title + ' · ' + editionName(edition.version)}
+  return <FormDialog opened closeOnClickOutside={false} title={edition.version ? chapter.title + ' · ' + editionName(edition.version) : chapter.title}
     size="44rem" onClose={onClose} className="study-reader" closeButtonProps={{ 'aria-label': 'Close chapter', size: 44 }}>
     {error || (data && (!Array.isArray(verses) || !verses.length))
       ? <ErrorState label="Chapter" error={error} onRetry={reload} />
       : !data ? <LoadingState label="chapter" />
         : <>
-          <div className="study-reader-tools">
+          {onSave && <div className="study-reader-tools">
             {feedback || <span>Choose a verse number to save your place.</span>}
-          </div>
+          </div>}
           <article ref={article} aria-label={chapter.title}>
             {verses.map(({ verse, text, headings }, index) => {
               const saved = Number(edition.verse) === Number(verse);
               return <div key={index}>
                 {headings?.heading && <h3>{headings.heading}</h3>}
                 <p>
-                  <Button bare aria-label={'Bookmark verse ' + verse} aria-pressed={saved}
+                  {onSave && <Button bare aria-label={'Bookmark verse ' + verse} aria-pressed={saved}
                     disabled={busy || !Number(verse)} onClick={() => onSave('bookmark', Number(verse))}>
                     {verse}
-                  </Button>
+                  </Button>}
                   <span>{String(text ?? '').replace(/^[§¶]+/, '')}</span>
                 </p>
               </div>;
             })}
           </article>
-          {edition.complete
+          {!onSave || edition.complete
             ? <Button onClick={onClose}>Back to watchlist</Button>
             : <Button density="compact" disabled={busy} onClick={() => onSave('complete')}>Mark complete</Button>}
         </>}

@@ -1,0 +1,57 @@
+.study-theme {
+  .study-listening, .study-window-status {
+    margin-inline: auto;
+    width: min(100%, 52rem);
+    padding: .5rem;
+    color: var(--ds-text-high);
+  }
+
+  .study-listening .study-actions, .study-window-status, .embedded-remote-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    button { min-height: 44px; }
+    strong { margin-right: auto; overflow-wrap: anywhere; }
+  }
+  .study-seek { display: flex; align-items: center; gap: .75rem; font-variant-numeric: tabular-nums; }
+  .study-seek input { flex: 1; min-width: 0; height: 44px; accent-color: var(--ds-info); }
+  .study-seek + .study-player .content-scroller .controls,
+  .study-player .content-scroller.scriptures .scroller-header { display: none; }
+  .study-player .media-player-host, .study-player .player, .study-player .readalong-scroller {
+    width: 100%;
+    height: 100%;
+  }
+  .study-player .content-scroller.scriptures {
+    .content-container { background: var(--ds-surface); }
+    .textpanel { transition: none; opacity: 1; }
+    .scrolled-content { padding-inline: 0; }
+    .scripture-text { margin-top: 0; padding-inline: clamp(1rem, 4vw, 2rem); }
+    .verse-number { color: var(--ds-text-mid); top: -.5em; margin: 0 .5em 0 0; }
+    .verse-text { color: var(--ds-text-high); font: 400 clamp(1.125rem, 2.4vw, 1.625rem)/1.55 Bitter, serif; }
+  }
+  .study-player { position: relative; height: min(40dvh, 24rem); overflow: hidden; }
+  .study-player[data-format="audio"] { height: 0; }
+  .study-window {
+    min-height: 100dvh;
+    background: var(--ds-background);
+    .study-listening { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box; }
+    .study-player { flex: 1; min-height: 0; }
+  }
+  .embedded-playback-status {
+    position: fixed;
+    z-index: 101;
+    inset-inline: 0;
+    bottom: var(--browser-safe-area-bottom, 0px);
+    margin-inline: auto;
+    width: min(100%, 40rem);
+    max-height: 42dvh;
+    overflow: auto;
+    color: var(--ds-text-high);
+    background: var(--ds-surface-alt);
+  }
+  .embedded-remote { padding: .75rem; }
+  .embedded-remote-title span { flex: 1; }
+  .embedded-queue, .embedded-queue .queue-items { max-width: 100%; min-width: 0; }
+  .embedded-queue summary { cursor: pointer; padding-block: .75rem; }
+}

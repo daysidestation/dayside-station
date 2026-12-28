@@ -14,19 +14,24 @@ export default function Listening({ onChange }) {
   const position = usePlaybackPosition(controller);
   const playing = ['playing', 'buffering', 'stalled'].includes(snapshot?.state);
   const previous = useRef(null);
+  const changed = useRef(onChange);
+  changed.current = onChange;
   useEffect(() => {
-    if (previous.current && (previous.current !== item?.contentId || !playing)) onChange();
-    previous.current = item?.contentId;
-  }, [item?.contentId, playing, onChange]);
+    const last = previous.current;
+    if (last && (last.contentId !== item?.contentId || last.listId !== item?.listId || (last.playing && !playing))) {
+      changed.current?.(last.listId);
+    }
+    previous.current = item && { listId: item.listId, contentId: item.contentId, playing };
+  }, [item?.listId, item?.contentId, playing]);
   if (!item) return null;
   const duration = Number(item.duration) || 0;
-  return <section className="study-listening" aria-label="Listening">
+  return <section className="study-listening" aria-label="Playback">
     <div className="study-actions">
       <strong>{item.title}</strong>
-      <Button variant="secondary" onClick={() => playing ? transport.pause() : transport.play()}>
+      <Button density="compact" variant="secondary" onClick={() => playing ? transport.pause() : transport.play()}>
         {playing ? 'Pause' : 'Resume'}
       </Button>
-      <Button variant="plain" onClick={() => transport.stop()}>Stop</Button>
+      <Button density="compact" variant="plain" onClick={() => transport.stop()}>Stop</Button>
     </div>
     {duration > 0 && <div className="study-seek">
       {clock(position.seconds || 0)}
@@ -35,6 +40,6 @@ export default function Listening({ onChange }) {
         onChange={event => transport.seekAbs(Number(event.target.value))} />
       {clock(duration)}
     </div>}
-    <div className="study-player" ref={host} />
+    <div className="study-player" data-format={item.format} ref={host} />
   </section>;
 }

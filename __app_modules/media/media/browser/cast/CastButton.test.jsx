@@ -40,6 +40,12 @@ describe('CastButton viewport-bounded picker', () => {
       itemAction: { kind: 'playNow', item: { contentId: 'plex:arrival' }, clearRest: false },
     });
   });
+  it('preserves a Study lesson and its scoped resume position for dispatch', () => {
+    const item = { contentId: 'plex:lesson', listId: 'course', seconds: 78, resume: false };
+    render(<CastButton contentId={item.contentId} item={item} title="Lesson" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cast' }));
+    expect(JSON.parse(screen.getByTestId('picker-stub').dataset.source).itemAction.item).toMatchObject(item);
+  });
   it('caps a below-trigger picker to the remaining viewport height', () => {
     setViewport({ height: 900 });
     const popover = openCastPopover({ top: 570, bottom: 600, right: 1200 });
