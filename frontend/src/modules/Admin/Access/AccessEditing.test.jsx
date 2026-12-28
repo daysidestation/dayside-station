@@ -260,8 +260,13 @@ it('ticks the tree with three states, and a tick above a permission holds a patt
   expect(tick('school.items.write').closest('li').textContent).toMatch(/through school\.\*/);
   // A row below an app is a narrower pattern.
   filter('finance.reports');
-  await click(tick('Everything in finance.reports'));
+  expect(tick('Everything in reports').disabled).toBe(true);
+  filter('');
+  await click(screen.getByRole('button', { name: 'Expand all' }));
+  const money = within(tick('Everything in Money').closest('li'));
+  await click(money.getByRole('checkbox', { name: 'Everything in reports' }));
   expect(holds.getByText('finance.reports.*')).toBeTruthy();
+  await click(screen.getByRole('button', { name: 'Collapse all' }));
   // A sensitive permission cannot be named one by one from here, only held through a row above it.
   filter('finance.drafts.write');
   // It has no box at all, and the editor says why once, under the heading, not on every such row.

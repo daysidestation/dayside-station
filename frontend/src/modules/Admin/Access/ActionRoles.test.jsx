@@ -481,14 +481,14 @@ it('counts a draft’s inherited and patterned actions once, including overlap w
   expect(screen.queryByText('Covers today')).toBeNull();
 });
 
-async function openFilteredPicker() {
+async function openFilteredPicker(reads = ['nfc.tags.read', 'nfc.tags.list']) {
   const { permissions, groups } = fixture.tree;
   const shared = groups.find(group => group.id === 'services');
   permissions.push({ id: 'nfc.tags.list', group: shared.id, serviceId: 'nfc', scope: 'household', roles: [], extra: 0 });
   for (const action of ['press', 'release', 'add', 'remove', 'rename', 'save', 'reset', 'pair', 'show', 'hide', 'test']) {
     permissions.push({ id: 'buttons.' + action, group: shared.id, serviceId: 'buttons', scope: 'household', roles: [], extra: 0 });
   }
-  for (const row of permissions) row.effects = ['nfc.tags.read', 'nfc.tags.list'].includes(row.id) ? ['read'] : ['write'];
+  for (const row of permissions) row.effects = reads.includes(row.id) ? ['read'] : ['write'];
   shared.permissions = 15;
   fixture.model.counts.permissions = permissions.length;
   policy.roleActions = permissions.filter(row => row.scope === 'household').map(row => row.id);
@@ -537,6 +537,21 @@ it('protects hidden actions and a reads-only pattern when filtering the role pic
   fireEvent.click(tick('nfc.tags.map'));
   await review();
   expect(sent('preview')).toEqual(tagPreview(['buttons.press', 'nfc.tags.map'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
+});
+
+it('shows zero held under a future reads-only wildcard over a write-only branch', async () => {
+  const { tick, search } = await openFilteredPicker([]);
+  search('nfc.tags.map');
+  const branch = tick('Everything in nfc.tags');
+  expect(branch.checked).toBe(false);
+  expect(branch.getAttribute('data-state')).toBe('none');
+  expect(branch.disabled).toBe(true);
+  const row = branch.closest('.access-tree__row');
+  expect(row.textContent).toContain('0 of 4');
+  expect(row.textContent).toContain('nfc.tags.* (read), and whatever is added under it later');
+  expect(tick('nfc.tags.map').checked).toBe(false);
+  await review();
+  expect(sent('preview')).toEqual(tagPreview(['buttons.press'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
 });
 
 it.each([
