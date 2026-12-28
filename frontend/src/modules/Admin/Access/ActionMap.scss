@@ -33,7 +33,7 @@
     outline-offset: 2px;
   }
   select { cursor: pointer; }
-  .access-map__controls > :has(> label), .access-map__target :has(> label), .access-map__modes {
+  :is(.access-map__controls, .access-map__filters) > :has(> label), .access-map__target :has(> label), .access-map__modes {
     display: grid;
     min-width: 0;
     gap: 5px;
@@ -133,6 +133,7 @@
   [data-position='right'] { right: 11px; }
   select { appearance: none; padding-right: 34px; }
 }
+.access-map__filters { display: contents; }
 .access-map__heading {
   padding-block: 2px;
   > span { display: block; color: var(--ds-text-mid); font-size: .875rem; margin-top: 4px; }
@@ -602,6 +603,17 @@
   .access-map__details { padding: 15px 0; }
   .access-map__controls { grid-template-columns: minmax(87px, .7fr) minmax(0, 1.3fr); gap: 10px; }
   .access-map__search, .access-map__heading, .access-map__target { grid-column: 1 / -1; }
+  // Size the filters independently of Show and Looking at. Keep their
+  // selected labels and the clear button together when the row has room.
+  .access-map__filters {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    > * { flex: 1 1 auto; max-width: 100%; }
+    select { width: auto; field-sizing: content; }
+  }
   .access-map__heading {
     display: flex;
     align-items: center;

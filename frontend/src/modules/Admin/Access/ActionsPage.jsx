@@ -314,8 +314,18 @@ function Controls({ map, change, switchTo, wide, count }) {
   const { state, selection } = map;
   const modes = { all: ACTIONS.all, pages: ACTIONS.pages, apis: KIND.operation.many };
   const setMode = mode => change({ ...noDetail, mode, scope: '', at: '', group: '' });
+  const clear = (state.at || state.scope || state.show || state.q || state.extra)
+    && <UnstyledButton unstyled type="button" onClick={() => change(noFilters)}>{ACTIONS.clear}</UnstyledButton>;
   const search = useRef(null);
   useHotkeys([['/', () => search.current?.focus()]]);
+  // Typing can move the results without a new focus event. Reveal the field
+  // once for that edit, leaving deliberate scrolling alone.
+  useLayoutEffect(() => {
+    const field = search.current;
+    if (field !== document.activeElement) return;
+    const root = field.closest('.access-map');
+    revealFocus(root, root.closest('.ds-chrome__main') ?? document.scrollingElement, field);
+  }, [state.q]);
   return <div className="access-map__controls">
     <div className="access-map__heading">
       <h1 className="access__title">{ACTIONS.title}</h1>
@@ -335,16 +345,18 @@ function Controls({ map, change, switchTo, wide, count }) {
     </NativeSelect>}
     <Picker map={map} switchTo={switchTo} />
     {principals.includes(selection.kind) && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change} />}
-    {state.mode === 'apis' && <NativeSelect unstyled rightSection={caret} label={TREE.typeOfApi} value={state.type}
-      onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
-      {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{channel === 'http' ? TREE.overHttp : ACTIONS.channel[channel]}</option>)}
-    </NativeSelect>}
-    {(state.mode !== 'all' || state.show) && <NativeSelect unstyled rightSection={caret} label={ACTIONS.rules} value={state.show}
-      onChange={event => change({ ...noDetail, show: event.target.value })}>
-      <option value="">{ACTIONS.all}</option>
-      {Object.entries(ACTIONS.filter).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-    </NativeSelect>}
-    {(state.at || state.scope || state.show || state.q || state.extra) && <UnstyledButton unstyled type="button" onClick={() => change(noFilters)}>{ACTIONS.clear}</UnstyledButton>}
+    {(state.mode !== 'all' || state.show) ? <div className="access-map__filters">
+      {state.mode === 'apis' && <NativeSelect unstyled rightSection={caret} label={TREE.typeOfApi} value={state.type}
+        onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
+        {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{channel === 'http' ? TREE.overHttp : ACTIONS.channel[channel]}</option>)}
+      </NativeSelect>}
+      <NativeSelect unstyled rightSection={caret} label={ACTIONS.rules} value={state.show}
+        onChange={event => change({ ...noDetail, show: event.target.value })}>
+        <option value="">{ACTIONS.all}</option>
+        {Object.entries(ACTIONS.filter).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </NativeSelect>
+      {clear}
+    </div> : clear}
   </div>;
 }
 

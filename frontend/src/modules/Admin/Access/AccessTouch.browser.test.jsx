@@ -636,6 +636,106 @@ it.each([[320, 'dark', 'sticky'], [1440, 'light', 'static']])(
   }, 60000,
 );
 
+const room = select => select.evaluate(el => {
+  const style = getComputedStyle(el);
+  const ruler = document.createElement('canvas').getContext('2d');
+  ruler.font = style.font;
+  const text = ruler.measureText(el.selectedOptions[0].textContent).width;
+  return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - text;
+});
+
+it.each(phones)('Actions keeps the selected Pages rule readable with Clear filters at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/views', width, scheme);
+  try {
+    const rules = page.getByRole('combobox', { name: 'Rules', exact: true });
+    const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+    await rules.selectOption('refused');
+    await clear.waitFor();
+    expect(await rules.locator('option:checked').textContent()).toBe('Refused for everyone');
+    expect.soft(await room(rules)).toBeGreaterThanOrEqual(0);
+    const rule = await rules.boundingBox();
+    const button = await clear.boundingBox();
+    expect.soft(Math.min(rule.height, button.height, rule.width, button.width)).toBeGreaterThanOrEqual(44);
+    expect.soft(rule.x + rule.width <= button.x || rule.y + rule.height <= button.y).toBe(true);
+    if (width === 390) expect.soft(rule.y + rule.height).toBeCloseTo(button.y + button.height);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await clear.tap();
+    expect(await rules.inputValue()).toBe('');
+    expect(await clear.count()).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each(phones)('Actions keeps the NFC search and selected API labels visible while entering the path at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/actions', width, scheme);
+  try {
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    const show = page.getByRole('combobox', { name: 'Show', exact: true });
+    const type = page.getByRole('combobox', { name: 'Type of API' });
+    const rules = page.getByRole('combobox', { name: 'Rules', exact: true });
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    await page.locator('.access-map__group[data-focus=services]').tap();
+    await row.tap();
+    await row.and(page.locator('[aria-expanded=true]')).waitFor();
+    await page.goBack();
+    await row.and(page.locator('[aria-expanded=false]')).waitFor();
+    await show.selectOption('pages');
+    await search.fill('Tags');
+    await page.getByRole('button', { name: /^Tags/ }).waitFor();
+    await search.fill('');
+    await show.selectOption('apis');
+    const address = '/api/v1/device/:deviceId/nfc/admin';
+    const variant = page.locator('.access-map__api a[data-focus="tags~map"]');
+    await search.fill(address);
+    await variant.waitFor();
+    await expectSearchVisible(search);
+    expect(await search.inputValue()).toBe(address);
+    expect(await type.inputValue()).toBe('http');
+    expect(await type.locator('option:checked').textContent()).toBe('Over HTTP');
+    const first = await show.boundingBox();
+    const looking = await page.getByRole('combobox', { name: 'Looking at' }).boundingBox();
+    const api = await type.boundingBox();
+    const filter = await rules.boundingBox();
+    expect.soft(first.y).toBeCloseTo(looking.y);
+    expect.soft(first.x + first.width).toBeLessThan(looking.x);
+    expect.soft(api.y).toBeCloseTo(filter.y);
+    expect.soft(api.x + api.width).toBeLessThan(filter.x);
+    expect.soft(await room(type), 'Over HTTP').toBeGreaterThanOrEqual(0);
+    expect.soft(await room(rules), 'All').toBeGreaterThanOrEqual(0);
+
+    await variant.focus();
+    await page.keyboard.press('/');
+    await expectSearchVisible(search);
+    expect(await search.inputValue()).toBe(address);
+
+    // A touch can leave the field focused while the page moves. The next
+    // typed character should reveal the field again, without locking scroll.
+    await search.tap();
+    const before = await positionOf(search);
+    await page.mouse.move(width / 2, 500);
+    await page.mouse.wheel(0, 140);
+    await page.waitForFunction(top => document.querySelector('.ds-chrome__main').scrollTop > top, before.scroll);
+    const scrolled = await positionOf(search);
+    expect(scrolled.scroll).toBeGreaterThan(before.scroll);
+    expect(scrolled.focused).toBe(true);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('n');
+    await variant.waitFor();
+    expect(await search.inputValue()).toBe(address);
+    await expectSearchVisible(search);
+
+    for (const value of ['live', 'command', 'job', 'http']) {
+      await type.selectOption(value);
+      expect.soft(await room(type), value).toBeGreaterThanOrEqual(0);
+    }
+    for (const value of ['open', 'refused', 'uncovered']) {
+      await rules.selectOption(value);
+      expect.soft(await room(rules), value).toBeGreaterThanOrEqual(0);
+    }
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each(phones)('Actions reveals the whole search field after keyboard return at %i px in %s', async (width, scheme) => {
   const page = await openMap('/permissions?permission=nfc.tags.map', width, scheme);
   try {
