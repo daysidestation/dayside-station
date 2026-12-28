@@ -145,8 +145,8 @@ private struct Accepted: Decodable {}
                     group.addTask {
                         guard let path = Self.path(screen, "session") else { return nil }
                         do {
-                            let now: PlayingSession = try await client.request(session.server, path, token: session.token, timeout: 5)
-                            return now.isMedia ? Playing(screen: screen, session: now) : nil
+                            let now: PlayingSession? = try await client.request(session.server, path, token: session.token, timeout: 5)
+                            return now.flatMap { $0.isMedia ? Playing(screen: screen, session: $0) : nil }
                         } catch is URLError {
                             // No answer says nothing about what is on, so what was last seen stays.
                             return before.first { $0.id == screen.id }
