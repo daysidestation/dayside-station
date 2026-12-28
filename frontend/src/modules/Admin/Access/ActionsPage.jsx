@@ -50,15 +50,18 @@ function useStickyHeader(ref, ready) {
   useLayoutEffect(() => {
     if (!ready || !ref.current) return;
     const root = ref.current;
+    const bar = root.closest('.access-shell')?.querySelector('.access-bar');
     const mode = root.querySelector('.access-map__mode');
     const controls = root.querySelector('.access-map__controls');
     const size = () => {
+      if (bar) root.style.setProperty('--access-bar-height', bar.offsetHeight + 'px');
       root.style.setProperty('--mode-height', (mode?.offsetHeight ?? 0) + 'px');
       root.style.setProperty('--filters-height', (controls?.offsetHeight ?? 0) + 'px');
     };
     size();
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(size);
+    if (bar) watch.observe(bar);
     if (mode) watch.observe(mode);
     if (controls) watch.observe(controls);
     return () => watch.disconnect();
@@ -82,6 +85,19 @@ function movement(event) {
   }
 }
 
+// A control can be inside the viewport but behind the sticky strip. Native
+// focus only scrolls it into the viewport, so reveal the covered part too.
+function revealFocus(root, scroller, target) {
+  if (!scroller) return;
+  const mode = root.querySelector('.access-map__mode');
+  const controls = root.querySelector('.access-map__controls');
+  const heading = controls?.querySelector('.access-map__heading');
+  const sticky = [mode, controls, heading].filter(el => el && !el.contains(target) && getComputedStyle(el).position === 'sticky');
+  const edge = Math.max(...sticky.map(el => el.getBoundingClientRect().bottom));
+  const hidden = edge - target.getBoundingClientRect().top;
+  if (hidden > 0) scroller.scrollTop -= hidden + 6;
+}
+
 // The router's history key distinguishes two visits to the same filtered list.
 function useRestoration(ref, location, ready) {
   const pop = useAdminNavigationType() === 'POP';
@@ -101,10 +117,14 @@ function useRestoration(ref, location, ready) {
       if (scroller) scroller.scrollTop = previous.top;
     }
     const remember = event => {
+      if (event.type === 'focusin') revealFocus(root, scroller, event.target);
       const focus = event.target.closest?.('[data-focus]')?.dataset.focus;
       const old = history.current.get(location.key);
       history.current.set(location.key, { ...old, focus: focus ?? old?.focus, top: scroller?.scrollTop });
     };
+    // Opening a row can keep the very same button focused. Save this visit
+    // even if neither a focus nor a scroll event follows the navigation.
+    if (ready) remember({ target: document.activeElement });
     root.addEventListener('click', remember, true);
     root.addEventListener('focusin', remember);
     scroller?.addEventListener('scroll', remember);
@@ -239,7 +259,12 @@ function Controls({ map, change, switchTo, wide, count }) {
   const search = useRef(null);
   useHotkeys([['/', () => search.current?.focus()]]);
   return <div className="access-map__controls">
-    <div className="access-map__heading"><h1 className="access__title">{ACTIONS.title}</h1><span>{count}</span></div>
+    <div className="access-map__heading">
+      <h1 className="access__title">{ACTIONS.title}</h1>
+      <span>{count}</span>
+      {selection.kind === 'everyone' && <Link className="access-map__all-roles"
+        to={mapTo({ ...state, ...noTarget, who: 'roles', edit: false, give: '', roleQuery: '' })}>{ACTIONS.allRoles}</Link>}
+    </div>
     <TextInput unstyled className="access-map__search" label={ACTIONS.search}
       leftSection={<IconSearch size={18} aria-hidden />} ref={search} type="search" value={state.q}
       placeholder={ACTIONS.prompt} onChange={event => change({ ...noDetail, q: event.target.value }, true)} />

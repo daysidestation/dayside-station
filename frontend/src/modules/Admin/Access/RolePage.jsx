@@ -7,13 +7,14 @@ import { GivesEditing, LockedRoleDraft, MadeOfFields, draftChange, givePath, use
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
-import GivenTree, { RoleOutline } from './GivenTree.jsx';
+import GivenTree, { addPath, inheritedPath, patternFuture, RoleOutline, Sources } from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf, useRoleGuard, useTyped } from './accessShell.js';
 import { ACTIONS, COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
+import { linkTo } from './accessLinks.js';
 
 const THROUGH = { membership: WORD.comesWithPlace, assignment: PERSON.through.assignment };
 const WITHHELD = ROLE_PAGE.withheld;
@@ -28,7 +29,7 @@ export function holdsOf(data, stored = null) {
 export function roleHead(data, nameOf = () => null, map = false) {
   const people = data.holders.length;
   const states = [data.builtIn ? INDEX.builtIn : INDEX.custom, people ? ROLE_PAGE.people(people) : ROLE_PAGE.nobodyHas];
-  if (map) return { states };
+  if (map) return { states: data.builtIn ? states.slice(1) : states };
   const total = data.covers?.total ?? allOf(data).length;
   return {
     states,
@@ -40,6 +41,7 @@ export function roleHead(data, nameOf = () => null, map = false) {
 /** "Made of": what the role is built from. Its parents, its limits and the groups it is given to. */
 function MadeOf({ data, stored, editing, state, edit }) {
   const policy = editing?.policy;
+  const outline = useContext(RoleOutline);
   const groups = (policy?.assignments ?? []).filter(row => row.roleId === data.id && row.subject?.kind === 'group');
   const lines = stored ? limitLines(stored.content, stored.definition?.content) : [];
   const note = lines.length ? limitsNotApplied(policy?.mode) : null;
@@ -55,7 +57,9 @@ function MadeOf({ data, stored, editing, state, edit }) {
       {!(edit && state.draft) && <>
         <li className="access-through__row">
           <span className="access-through__label">{ROLE_EDIT.parents}</span>
-          <span className="access-through__value"><LinkRun kind="role" ids={data.parents} none={COMMON.none} /></span>
+          <span className="access-through__value">{outline && data.parents.length
+            ? <span className="access__run">{data.parents.map(id => <Link key={id} to={linkTo({ kind: 'role', id })}>{outline.nameOf('role', id) || id}</Link>)}</span>
+            : <LinkRun kind="role" ids={data.parents} none={COMMON.none} />}</span>
           <span className="access-through__state">{data.parents.length ? ROLE_PAGE.alsoGives : null}</span>
         </li>
         {!data.builtIn && (lines.length ? lines.map(line => <li key={line.key} className="access-through__row">
@@ -93,12 +97,28 @@ function Gives({ data, stored }) {
   const outline = useContext(RoleOutline);
   const nameOf = useNameOf();
   const holds = holdsOf(data, stored);
-  const ids = allOf(data);
+  const detailed = allOf(data);
+  const declared = outline?.data.byPermission;
+  const ids = outline?.actions ? [...outline.actions, ...detailed.filter(id => !declared.has(id))] : detailed;
+  const extra = outline?.actions ? detailed.filter(id => declared.has(id) && !outline.actions.has(id)) : [];
+  const paths = new Map();
+  if (outline) {
+    const summary = outline.policy.roles.find(role => role.id === data.id);
+    const inherited = Array.isArray(summary?.inherited) ? summary.inherited : [];
+    for (const entry of inherited) {
+      const path = inheritedPath(summary, entry);
+      if (path) addPath(paths, entry.action, path);
+    }
+    // Older detail answers identify the source but omit the intermediate roles.
+    for (const { id, from } of data.inherited) {
+      if (from && !paths.get(id)?.some(path => path.at(-1) === from)) addPath(paths, id, [from]);
+    }
+  }
   const from = new Map(data.inherited.map(row => [row.id, row.from]));
   const direct = new Set(data.direct);
   const blankets = holds.filter(entry => !entry.inherited && String(entry.pattern).endsWith('*'));
-  const through = id => {
-    if (direct.has(id)) return { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
+  const own = id => {
+    if (direct.has(id)) return outline ? { word: ACTIONS.direct, node: ACTIONS.direct } : { word: ROLE_EDIT.named, node: ROLE_PAGE.namedHere };
     if (data.selected.includes(id)) {
       // The role says which permissions it covers; which of its patterns does it is read from the path, the narrowest first.
       const path = pathOf({ id, serviceId: id.split('.')[0] }).split('.');
@@ -107,12 +127,19 @@ function Gives({ data, stored }) {
       const word = by?.label ?? (data.builtIn ? ROLE_PAGE.defaults : ROLE_PAGE.aPattern);
       return { word, node: by ? <>{COMMON.through} <span className="access__id">{by.label}</span></> : data.builtIn ? ROLE_PAGE.aDefault : ROLE_PAGE.throughPattern };
     }
+    return null;
+  };
+  const through = id => {
+    const ways = paths.get(id);
+    const source = own(id);
+    if (ways) return { node: <Sources own={source?.node} paths={ways} /> };
+    if (source) return source;
     const parent = from.get(id);
     return parent ? { word: nameOf('role', parent) ?? parent, node: <>{ROLE_PAGE.from} <EntityLink kind="role" id={parent} /></> } : null;
   };
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
   const title = outline ? ACTIONS.gives(outline.counts.get(data.id), outline.data.byPermission.size) : HEADING.gives;
-  return <Section title={title}>
+  return <Section title={title} job={outline && (ids.length || extra.length) ? ACTIONS.roleRequirements : null}>
     {(!outline || holds.length > 0 || data.direct.length > 0) && <div role="group" aria-label={ROLE_EDIT.holds}>
       <h3>{ROLE_EDIT.holds}</h3>
       {!holds.length && !data.direct.length && <p className="access__none">{data.builtIn ? ROLE_PAGE.noPattern : ROLE_PAGE.nothingOwn}</p>}
@@ -120,11 +147,11 @@ function Gives({ data, stored }) {
         {holds.map(entry => <li key={`${entry.from}:${entry.label}`} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
           <span className="access-through__state">{entry.pattern === '*' ? ROLE_PAGE.everything
-            : String(entry.pattern).endsWith('*') ? ROLE_EDIT.later : ROLE_EDIT.onePermission}</span>
+            : String(entry.pattern).endsWith('*') ? patternFuture(entry, outline) : ROLE_EDIT.onePermission}</span>
           {entry.inherited && <span className="access-through__edit">{ROLE_PAGE.from} <EntityLink kind="role" id={entry.from} /></span>}
         </li>)}
         {data.direct.length > 0 && <li className="access-through__row">
-          <span className="access-through__value">{outline ? ACTIONS.byName(data.direct.length) : ROLE_EDIT.byName(data.direct.length)}</span>
+          <span className="access-through__value">{outline ? ACTIONS.byName : ROLE_EDIT.byName(data.direct.length)}</span>
           <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
         </li>}
       </ul>
@@ -132,6 +159,8 @@ function Gives({ data, stored }) {
     <div role="group" aria-label={outline ? title : ROLE_EDIT.coversToday}>
       {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{ids.length}</span></h3>}
       {(!outline || ids.length > 0) && <GivenTree name={`role.${data.id}`} ids={ids} through={through} none={COMMON.nothing} />}
+      {extra.length > 0 && <p className="access__row-note">{ACTIONS.otherGrants}{' '}
+        <span className="access__run">{extra.map(id => <Link key={id} to={outline.permissionLink(id)}>{id}</Link>)}</span></p>}
       {kept.length > 0 && <p className="access__row-note">{ROLE_PAGE.kept(kept.map(([reason, count]) => `${count.toLocaleString()} ${WITHHELD[reason] ?? reason}`).join(', '))}</p>}
     </div>
     {data.denied?.length > 0 && <div role="group" aria-label={ROLE_PAGE.denied}>

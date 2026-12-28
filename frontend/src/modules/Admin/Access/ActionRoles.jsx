@@ -89,7 +89,7 @@ function savedActions(role, declared) {
   if (!Array.isArray(role.direct) || !Array.isArray(role.inherited)) return null;
   const ids = [...role.direct, ...role.inherited.map(entry => entry?.action)];
   if (ids.some(id => typeof id !== 'string' || !id)) return null;
-  return new Set(ids.filter(id => declared.has(id))).size;
+  return new Set(ids.filter(id => declared.has(id)));
 }
 
 // The picker and the table must agree on the roster before either sorts it.
@@ -130,12 +130,13 @@ export function useActionRoles(map) {
   }, [mismatch, checked, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const policy = enabled && catalog && !blocked && !lock && model && !mismatch && !editing.error && refused !== round ? editing.policy : null;
   const names = useMemo(() => new Map(policy?.roles?.map(row => [row.id, row.name])), [policy]);
-  const counts = useMemo(() => new Map(policy?.roles?.map(role => [role.id, savedActions(role, catalog.byPermission)])), [policy, catalog]);
+  const actions = useMemo(() => new Map(policy?.roles?.map(role => [role.id, savedActions(role, catalog.byPermission)])), [policy, catalog]);
+  const counts = useMemo(() => new Map([...actions].map(([id, ids]) => [id, ids?.size ?? null])), [actions]);
   const retry = () => {
     setAttempt(value => value + 1);
     reloadModel();
   };
-  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, roster: roleRoster(model), retry, round, enabled,
+  return { editing: { ...editing, policy }, nameOf: id => names.get(id), counts, actions, roster: roleRoster(model), retry, round, enabled,
     unavailable: enabled && Boolean(editing.error || refused === round || (mismatch && checked === round)) };
 }
 
@@ -215,7 +216,8 @@ export function ActionRoles({ map, roles, change, children }) {
   }, [state.who]); // eslint-disable-line react-hooks/exhaustive-deps
   const missingList = kind === 'roles' && ready && !roles.roster;
   const problem = unavailable || (enabled && kind === 'role' && (resource.error || (resource.data && resource.data.id !== id)));
-  const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts,
+  const outline = { data: catalog, error: null, reload: map.retry, round, counts: roles.counts, actions: roles.actions.get(id),
+    policy: editing.policy, nameOf: map.nameOf,
     permissionLink: permission => mapTo({ ...state, permission, operation: '', mode: 'all', q: '', scope: '', at: '' }) };
   return <RoleOutline.Provider value={outline}>
     {problem && <p role="alert">{ACTIONS.incomplete} <Button size="xs" onClick={retry}>{COMMON.retry}</Button></p>}

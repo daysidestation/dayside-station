@@ -136,6 +136,15 @@
 .access-map__heading {
   padding-block: 2px;
   > span { display: block; color: var(--ds-text-mid); font-size: .875rem; margin-top: 4px; }
+  .access-map__all-roles {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    color: var(--map-ink);
+    font-size: .875rem;
+    font-weight: 600;
+  }
 }
 .access-map__search, .access-map__role-search {
   input { padding-left: 37px; }
@@ -466,6 +475,52 @@
 // Keep the artwork at Mantine's size and extend the active area around it.
 .access.access-map {
   .access--entity > .access__page { padding-top: 14px; }
+  .access--entity .access__kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .access--entity :is(.access-head__edit button, .access-through a, .access__section-link, .access__row-note a) {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .access-tree--given {
+    .access-tree__controls { align-items: center; margin-bottom: 0; }
+    .access-tree__filter {
+      margin: 0;
+      .mantine-Input-input { min-height: 44px; padding-inline-start: 36px; }
+      .mantine-Input-section { pointer-events: none; }
+    }
+    .access-tree__control { min-width: 44px; min-height: 44px; }
+    &:not(.access-tree--pick) {
+      .access-tree__row--leaf { align-items: center; }
+      .access-tree__leaf-name { min-height: 44px; align-content: center; }
+    }
+    .access-tree__rows:first-of-type { margin-top: 8px; }
+    &:has(.access-tree__filter) {
+      display: grid;
+      grid-template-columns: minmax(0, 320px) auto;
+      align-items: center;
+      gap: 8px 16px;
+      > .access-tree__controls { grid-column: 2; grid-row: 1; justify-self: end; }
+      > .access-tree__filter { grid-column: 1; grid-row: 1; }
+      > :not(.access-tree__controls, .access-tree__filter) { grid-column: 1 / -1; }
+    }
+  }
+  .access-map__paths {
+    display: grid;
+    > span { min-width: 0; }
+    a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; max-width: 100%; }
+  }
+  .access-tree .access-tree__row:has(.access-map__paths) {
+    .access-tree__leaf-name { position: relative; min-height: 44px; align-content: center; }
+    .access-tree__leaf-name::after { inset: 0; }
+    .access-map__paths a::after { content: none; }
+  }
   .access__form--role .mantine-InputWrapper-description { margin-bottom: 6px; }
   .access__form--role {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 320px));
@@ -505,6 +560,12 @@
   .access-map__details > div, .access-map__details > div:first-child { padding-inline: 10px; }
   .access-map__entry-title { flex-wrap: wrap; }
 }
+@container (max-width: 540px) {
+  .access.access-map .access-tree--given:has(.access-tree__filter) {
+    grid-template-columns: minmax(0, 1fr);
+    > .access-tree__controls { grid-column: 1; grid-row: 2; }
+  }
+}
 @media (max-width: 899px) {
   .access-map__body { display: block; }
   .access-map__body > nav { position: static; max-height: none; overflow: visible; }
@@ -536,7 +597,17 @@
   .access-map__details { padding: 15px 0; }
   .access-map__controls { grid-template-columns: minmax(87px, .7fr) minmax(0, 1.3fr); gap: 10px; }
   .access-map__search, .access-map__heading, .access-map__target { grid-column: 1 / -1; }
-  .access-map__heading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .access-map__heading {
+    display: flex;
+    align-items: center;
+    gap: 4px 8px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: var(--top);
+    z-index: 10;
+    background: var(--ds-surface);
+  }
+  .access-map__all-roles { margin-inline-start: auto; }
   .access-map__target > :has(> label), .access-map__target form > :has(> label) { flex-basis: 100%; }
   .access-map__heading > span { margin: 0; }
   .access-map__target form { gap: 8px; }

@@ -49,13 +49,45 @@ export function tickState(ids, ticked) {
  *   pick.nameable      Set of ids that may be named one by one
  *   pick.reach         Set of ids a pattern may hand over
  *   pick.locked(id)    why a permission is held without a tick here (a parent role), or null
- *   pick.blanket(path) the label of the role's own pattern on that row, or null
+ *   pick.blanket(path) the label and scope of the role's own pattern on that row, or null
  *   pick.onPaths(paths, on)   a tick on a row: its path, or an app's few paths
  *   pick.onId(id, on)         a tick on one permission
  *
  * `plain` counts the permissions alone, for the page of a household group: there "groups" are people.
  */
 export const RoleOutline = createContext(null);
+
+// Policy paths start with the role being described. Never guess a missing
+// hop from the roster or combine separate paths through the same source.
+export function addPath(paths, id, path) {
+  const known = paths.get(id) ?? [];
+  if (!known.some(other => other.length === path.length && other.every((part, i) => part === path[i]))) {
+    paths.set(id, [...known, path]);
+  }
+}
+
+export function inheritedPath(role, entry) {
+  const path = entry?.path;
+  if (!Array.isArray(path) || path.length < 2 || path[0] !== role.id ||
+    path.some(id => typeof id !== 'string' || !id.trim()) || new Set(path).size !== path.length) return null;
+  return path.slice(1);
+}
+
+export function Sources({ own, paths }) {
+  const outline = useContext(RoleOutline);
+  return <span className="access-map__paths">
+    {own && <span>{own}.{' '}</span>}
+    {paths.map((path, position) => <span key={JSON.stringify(path)}>
+      {ACTIONS.from}{' '}
+      {path.slice().reverse().map((id, index) => <React.Fragment key={id}>
+        {index > 0 && <> {ACTIONS.via} </>}
+        <Link to={linkTo({ kind: 'role', id })}>{outline.nameOf('role', id) || id}</Link>
+      </React.Fragment>)}.{position < paths.length - 1 && ' '}
+    </span>)}
+  </span>;
+}
+
+export const patternFuture = (entry, outline) => outline && (entry.effects || entry.ordinary) ? ACTIONS.matchingLater : ROLE_EDIT.later;
 
 export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
   // Only what a permission is called and where it stands is shown of it, which no save changes.
@@ -92,7 +124,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     if (node.leaf) { if (covered) quiet.add(node.leaf.id); return; }
     const ways = [...new Set(leavesUnder(node).map(id => through(id)?.word ?? ''))];
     const one = !covered && ways.length === 1 && ways[0] ? ways[0] : null;
-    if (one) says.set(node.key, WHO.through(one));
+    if (one) says.set(node.key, outline && one === ACTIONS.direct ? one : WHO.through(one));
     node.children.forEach(child => settle(child, covered || Boolean(one)));
   };
   if (!pick) tree.forEach(node => settle(node, false));
@@ -118,11 +150,13 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     branchCells: node => {
       const under = leavesUnder(node);
       const paths = pick ? pathsOf(node) : [];
-      const own = paths.length > 0 && paths.every(path => pick.blanket(path)) ? paths.map(path => pick.blanket(path)).join(', ') : null;
+      const patterns = paths.map(path => pick.blanket(path));
+      const own = patterns.length > 0 && patterns.every(Boolean) ? patterns.map(entry => entry.label).join(', ') : null;
+      const later = patterns.some(entry => entry?.narrowed) ? ACTIONS.matchingLater : ROLE_EDIT.later;
       return <>
         <span className="access-tree__figure" data-label={pick ? ROLE_EDIT.held : TREE.figure.permissions(under.length)}>
           {pick ? TREE.some(under.filter(id => ticked.has(id)).length, under.length) : under.length.toLocaleString()}</span>
-        <span className="access-tree__through">{pick ? (own ? <><span className="access__id">{own}</span>, {ROLE_EDIT.later}</> : null) : wordsOfNode(node)}</span>
+        <span className="access-tree__through">{pick ? (own ? <><span className="access__id">{own}</span>, {later}</> : null) : wordsOfNode(node)}</span>
       </>;
     },
     leafRow: (node, under) => {
@@ -131,6 +165,9 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       const locked = pick?.locked(row.id) ?? null;
       const held = pick?.held.get(row.id) ?? null;
       const covered = held?.by && !held.named ? <>{COMMON.through} <span className="access__id">{held.by}</span></> : null;
+      const paths = pick?.paths?.get(row.id);
+      const own = held?.named ? (outline ? ACTIONS.direct : ROLE_EDIT.named) : covered;
+      const source = paths ? <Sources own={own} paths={paths} /> : locked ?? own;
       const cannot = pick && !pick.nameable.has(row.id) && !held && !locked;
       return <>
         {/* A permission that is held only through a row above it has no box of its own: the editor says so once. */}
@@ -141,8 +178,8 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
         <Link className="access-tree__leaf-name access__id" to={outline?.permissionLink?.(row.id) ?? linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>
           {prefix && <><span className="access-tree__prefix">{softId(under)}.</span><wbr /></>}{softId(row.id.slice(prefix.length))}</Link>
         <span className="access-tree__effect">{(row.effects ?? []).join(', ')}{row.sensitive ? `, ${TREE.sensitiveWord}` : ''}</span>
-        <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? null : ROLE_EDIT.neverThroughRole)
-          : held?.named ? ROLE_EDIT.named : null) : quiet.has(row.id) ? through(row.id)?.also ?? null : through(row.id)?.node ?? null}</span>
+        <span className="access-tree__through">{pick ? source ?? (cannot && !pick.reach.has(row.id) ? ROLE_EDIT.neverThroughRole : null)
+          : quiet.has(row.id) ? through(row.id)?.also ?? null : through(row.id)?.node ?? null}</span>
       </>;
     } };
   return <div className={`access-tree access-tree--given${pick ? ' access-tree--pick' : ''}`}>
@@ -150,7 +187,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       summary={outline ? (words.length ? ACTIONS.listed(total) : null) : pick ? ROLE_EDIT.heldOf(ticked.size, total)
         : words.length ? WHO.match(total, rows.length, label)
           : plain ? counted(rows.length, KIND.permission.one.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
-    {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(label)} placeholder={TREE.filter(label)}
+    {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(outline ? ACTIONS.actions : label)} placeholder={TREE.filter(outline ? ACTIONS.actions : label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
     {filteringPicker && total > 0 && <p className="access__row-note" id={filterNote} role="status">{ROLE_EDIT.clearBranchFilter}</p>}
     {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}

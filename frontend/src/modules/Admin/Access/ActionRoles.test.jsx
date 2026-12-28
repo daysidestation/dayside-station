@@ -241,6 +241,136 @@ it('does not show stale saved counts on a mismatched role list read', async () =
   expect(await screen.findByRole('link', { name: 'Tutor' }, { timeout: 3500 })).toBeTruthy();
 });
 
+it('opens All roles from the map while retaining the Looking at selector', async () => {
+  open('/actions');
+  const link = await screen.findByRole('link', { name: 'All roles' });
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('everyone');
+  fireEvent.click(link);
+  expect(await screen.findByRole('table')).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('roles');
+  expect(screen.getByRole('heading', { name: 'Actions', level: 1 })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'All roles' })).toBeNull();
+});
+
+it('describes the actions in the policy count separately from older grants and patterns', async () => {
+  const role = policy.roles.find(row => row.id === 'owner');
+  role.direct = ['nfc.tags.map', 'nfc.tags.read'];
+  role.inherited = [];
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/roles/owner' ? {
+    ...original(path), direct: ['nfc.tags.map', 'archive.read', 'archive.write', 'nfc.tags.remove'], selected: ['nfc.tags.read'],
+    inherited: [], patterns: [{ pattern: '*', label: '*', from: 'owner', inherited: false }],
+    covers: { total: 5, withheld: { personal: 1 } },
+  } : original(path));
+  open('/roles');
+  const link = await screen.findByRole('link', { name: 'Owner' });
+  expect(roleCells('Owner')[3]).toBe('2');
+  fireEvent.click(link);
+  const gives = within(await screen.findByRole('region', { name: 'Gives 2 of 6 actions' }));
+  expect(gives.queryByText(/\d+ actions? by name/)).toBeNull();
+  expect(gives.getByText('By name')).toBeTruthy();
+  expect(gives.getByText('*', { selector: '.access-through__value .access__id' })).toBeTruthy();
+  expect(gives.getByText(/a person’s own records/)).toBeTruthy();
+  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.read');
+  expect(gives.getByText(/Not declared by any contract now/).textContent).toContain('archive.write');
+  expect(gives.getByText('A role alone isn’t enough. Each action can have other requirements.')).toBeTruthy();
+  expect(gives.getByRole('link', { name: 'nfc.tags.map' })).toBeTruthy();
+  expect(gives.getByRole('link', { name: 'nfc.tags.read' })).toBeTruthy();
+  const extra = gives.getByRole('link', { name: 'nfc.tags.remove' });
+  expect(extra.closest('p').textContent).toContain('Additional grants outside the policy count');
+  expect(new URL(extra.href).searchParams.get('permission')).toBe('nfc.tags.remove');
+  expect(screen.getAllByText(/^built in$/i)).toHaveLength(1);
+  expect(screen.getByText(/Nothing is stored for it/)).toBeTruthy();
+  expect(read.mock.calls.filter(([path]) => path.startsWith(api + '/roles/')).map(([path]) => path)).toEqual([api + '/roles/owner']);
+  expect(read.mock.calls.filter(([path]) => path === api + '/permission-tree')).toHaveLength(1);
+});
+
+function inheritanceFixture() {
+  const named = 'nfc.tags.map';
+  const automatic = 'nfc.tags.read';
+  const sources = ['older-reader', 'coach'];
+  const define = (id, parents, direct, inherited, patterns = []) => {
+    const role = policy.roles.find(row => row.id === id);
+    role.definition = { id, name: role.name, parents, direct, patterns };
+    Object.assign(role, { parents, direct, inherited });
+  };
+  define('reader', [], [named, automatic], []);
+  for (const id of sources) define(id, ['reader'], [], [named, automatic].map(action => ({ action, path: [id, 'reader'] })));
+  const inherited = [named, automatic].flatMap(action => sources.map(parent => ({ action, path: ['tutor', parent, 'reader'] })));
+  define('tutor', sources, [named], inherited);
+  policy.roleActions = [named, automatic, 'nfc.tags.remove'];
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/roles/tutor' ? {
+    ...original(path), parents: sources, direct: [named], selected: [], patterns: [],
+    inherited: inherited.map(({ action }) => ({ id: action, from: 'reader' })),
+  } : original(path));
+  return { named, automatic, inherited };
+}
+
+function expectPaths(id, own) {
+  const row = screen.getByRole('link', { name: id }).closest('li');
+  const reason = row.querySelector('.access-tree__through');
+  expect(reason.textContent).toBe((own ? 'Named directly. ' : '') + 'From Reader via Older reader. From Reader via Coach.');
+  expect([...reason.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(
+    ['reader', 'older-reader', 'reader', 'coach'].map(role => base + '/role/' + role));
+  expect(within(reason).getAllByRole('link', { name: 'Reader' })).toHaveLength(2);
+}
+
+it('shows every inherited path and direct overlap once per action in saved and editing states', async () => {
+  const { named, automatic } = inheritanceFixture();
+  open('/role/tutor');
+  await screen.findByRole('heading', { name: 'Gives 2 of 6 actions' });
+  const check = () => {
+    expectPaths(named, true);
+    expectPaths(automatic, false);
+    expect(screen.getByRole('heading', { name: 'Gives 2 of 6 actions' })).toBeTruthy();
+    expect(read.mock.calls.filter(([path]) => path.startsWith(api + '/roles/')).map(([path]) => path)).toEqual([api + '/roles/tutor']);
+    expect(read.mock.calls.filter(([path]) => path === api)).toHaveLength(1);
+  };
+  check();
+  fireEvent.click(button('Edit'));
+  await screen.findByRole('checkbox', { name: automatic });
+  check();
+  expect(screen.getByRole('checkbox', { name: named }).disabled).toBe(false);
+  expect(screen.getByRole('checkbox', { name: automatic }).disabled).toBe(true);
+  expect(read.mock.calls.filter(([path]) => path === api + '/catalog')).toHaveLength(1);
+});
+
+it('uses only the reported source when an intermediate inheritance path is missing', async () => {
+  const { automatic, inherited } = inheritanceFixture();
+  for (const entry of inherited) if (entry.action === automatic) delete entry.path;
+  open('/role/tutor');
+  const row = (await screen.findByRole('link', { name: automatic })).closest('li');
+  expect(row.querySelector('.access-tree__through').textContent).toBe('From Reader.');
+  expect(within(row).getByRole('link', { name: 'Reader' }).getAttribute('href')).toBe(base + '/role/reader');
+});
+
+it('keeps a malformed inheritance summary unknown and uses only the reported source', async () => {
+  const { automatic } = inheritanceFixture();
+  policy.roles.find(role => role.id === 'tutor').inherited = {};
+  policy.roles.find(role => role.id === 'coach').name = '';
+  open('/role/tutor');
+  expect(await screen.findByRole('heading', { name: 'Action count unavailable' })).toBeTruthy();
+  const parents = within(screen.getByRole('region', { name: 'Made of' }));
+  expect(parents.getByRole('link', { name: 'Older reader' }).getAttribute('href')).toBe(base + '/role/older-reader');
+  expect(parents.getByRole('link', { name: 'coach' }).getAttribute('href')).toBe(base + '/role/coach');
+  const row = screen.getByRole('link', { name: automatic }).closest('li');
+  expect(row.querySelector('.access-tree__through').textContent).toBe('From Reader.');
+});
+
+it('names direct grants completely on a collapsed Actions branch', async () => {
+  const role = policy.roles.find(row => row.id === 'tutor');
+  role.direct = ['nfc.tags.map', 'nfc.tags.read'];
+  role.inherited = [];
+  const original = read.getMockImplementation();
+  read.mockImplementation(path => path === api + '/roles/tutor' ? { ...original(path), direct: role.direct } : original(path));
+  open('/role/tutor');
+  const group = await screen.findByRole('button', { name: 'Shared services' });
+  fireEvent.click(group);
+  expect(group.closest('li').textContent).toContain('Named directly');
+  expect(group.closest('li').textContent).not.toContain('through named');
+});
+
 it('counts the server expansion once per declared action, including parents and patterns, on the table and the role', async () => {
   const tutor = policy.roles.find(role => role.id === 'tutor');
   Object.assign(tutor, { direct: ['nfc.tags.map', 'nfc.tags.map', 'old.id'], inherited: [
@@ -475,7 +605,7 @@ it('counts a draft’s inherited and patterned actions once, including overlap w
   fireEvent.click(within(screen.getByRole('listbox', { hidden: true })).getByRole('option', { name: 'Reader', hidden: true }));
   expect(screen.getByText('Gives 4 of 6 actions')).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'notes.mine' }).disabled).toBe(true);
-  expect(screen.getByText('from Reader')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'notes.mine' }).closest('li').textContent).toContain('From Reader.');
   expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('nfc.*')).toBeTruthy();
   expect(screen.queryByText(/permissions held, of/)).toBeNull();
   expect(screen.queryByText('Covers today')).toBeNull();
@@ -497,7 +627,8 @@ async function openFilteredPicker(reads = ['nfc.tags.read', 'nfc.tags.list']) {
 
   open('/actions?who=new&give=nfc.tags');
   await changeName('Tag editor');
-  const filter = await screen.findByRole('searchbox', { name: 'Filter permissions' });
+  const filter = await screen.findByRole('searchbox', { name: 'Filter actions' });
+  expect(filter.placeholder).toBe('Filter actions');
   const tree = within(filter.closest('.access-tree'));
   fireEvent.click(tree.getByRole('button', { name: 'Expand all' }));
   const tick = name => tree.getByRole('checkbox', { name });
@@ -548,7 +679,8 @@ it('shows zero held under a future reads-only wildcard over a write-only branch'
   expect(branch.disabled).toBe(true);
   const row = branch.closest('.access-tree__row');
   expect(row.textContent).toContain('0 of 4');
-  expect(row.textContent).toContain('nfc.tags.* (read), and whatever is added under it later');
+  expect(row.textContent).toContain('nfc.tags.* (read), including future matching actions');
+  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('including future matching actions')).toBeTruthy();
   expect(tick('nfc.tags.map').checked).toBe(false);
   await review();
   expect(sent('preview')).toEqual(tagPreview(['buttons.press'], [{ pattern: 'nfc.tags.*', effects: ['read'] }]));
@@ -694,7 +826,7 @@ it('walks from a role tree to its action and exact API by keyboard', async () =>
   expect(action.textContent).toContain('In this role');
   expect(button(/^Shared services 2 of 3/)).toBeTruthy();
   expect(button(/^Remove a tag/).textContent).toContain('Not in this role');
-  expect(screen.getByText('Named directly')).toBeTruthy();
+  expect(within(action.closest('.access-map__item')).getByText('Named directly')).toBeTruthy();
   action.focus();
   key('ArrowDown');
   expect(document.activeElement).toBe(screen.getByRole('link', { name: /wide/ }));

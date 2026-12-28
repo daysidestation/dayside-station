@@ -19,10 +19,24 @@ const at = new URLSearchParams(window.location.search);
 const address = at.get('at');
 const actions = address.startsWith(ACTIONS_PATH) || (window.mapFrame && isActionsPath(address.split('?')[0])) ? actionFixture() : null;
 
+function longRoleTree({ model, tree, policy }) {
+  const rows = Array.from({ length: 15 }, (_, i) => ({
+    id: 'tags.queue.' + i, label: 'Queue ' + i, serviceId: 'tags', group: 'services', scope: 'household', roles: [], extra: 0,
+  }));
+  tree.permissions.push(...rows);
+  tree.groups.find(group => group.id === 'services').permissions += rows.length;
+  model.counts.permissions += rows.length;
+  const direct = rows.map(row => row.id);
+  const inherited = [{ action: 'nfc.tags.map', path: ['tutor', 'older-reader', 'reader'] }];
+  Object.assign(policy.roles.find(role => role.id === 'tutor'), { direct, inherited, parents: ['older-reader'] });
+  return { direct, inherited: [{ id: 'nfc.tags.map', from: 'reader' }], parents: ['older-reader'], patterns: [], selected: [] };
+}
+
 function framedActions() {
   const { entries, model, tree, read } = actions;
   const policy = policyNow();
   policy.revision = model.policyRevision;
+  const detail = window.roleTree && longRoleTree({ model, tree, policy });
   policy.roleActions.push(...tree.permissions.map(row => row.id));
   if (window.roleLayout) {
     model.index.roles = currentModel().index.roles;
@@ -50,6 +64,7 @@ function framedActions() {
     const { pathname } = new URL(path, window.location.origin);
     if (pathname === '/api/v1/admin/access') return policy;
     if (pathname === '/api/v1/admin/access/catalog') return catalog;
+    if (detail && pathname === '/api/v1/admin/access/roles/tutor') return { ...read(path), ...detail };
     return read(path);
   };
 }

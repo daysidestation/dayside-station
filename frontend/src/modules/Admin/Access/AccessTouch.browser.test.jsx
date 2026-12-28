@@ -471,6 +471,99 @@ it.each([320, 390])('keeps the folded and expanded Actions map tappable at %i px
 const longName = 'Keeper of the garden and shed';
 const openMap = (at, width, scheme, names) => open(at, width, names, scheme, true);
 
+it.each([[390, 'dark'], [320, 'light']])('Actions layout keeps the title clear of Warn when opening an action at %i px in %s', async (width, scheme) => {
+  const page = await openMap('/actions', width, scheme, [['mentor', 'mentor-for-the-older-ones']]);
+  try {
+    await page.setViewportSize({ width, height: 840 });
+    const group = page.locator('.access-map__group[data-focus=services]');
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    const main = page.locator('.ds-chrome__main');
+    await group.tap();
+    await row.waitFor();
+    // Scroll just far enough for the warning to meet the first line of the title.
+    await page.mouse.move(width / 2, 550);
+    await page.mouse.wheel(0, 65);
+    await page.waitForFunction(() => document.querySelector('.ds-chrome__main').scrollTop > 0);
+    // Playwright walks a partially visible target into view before dispatching a tap.
+    await row.scrollIntoViewIfNeeded();
+    const before = await row.boundingBox();
+    await page.touchscreen.tap(before.x + before.width / 2, before.y + before.height / 2);
+    await page.locator('.access-map__row[aria-expanded=true]').waitFor();
+    const bounds = await main.evaluate(el => {
+      const box = selector => el.querySelector(selector).getBoundingClientRect();
+      const warn = box('.access-map__mode[data-mode=warn]');
+      const title = box('.access-map__heading h1');
+      const action = el.querySelector('.access-map__row[aria-expanded=true]');
+      return { scroll: el.scrollTop, bar: box('.access-bar').bottom, warn: warn.top,
+        gap: title.top - warn.bottom, action: action.getBoundingClientRect().top,
+        focused: document.activeElement === action };
+    });
+    expect.soft(bounds.gap).toBeGreaterThanOrEqual(0);
+    expect.soft(Math.abs(bounds.warn - bounds.bar)).toBeLessThanOrEqual(1);
+    expect.soft(bounds.scroll).toBeGreaterThan(0);
+    expect.soft(Math.abs(bounds.action - before.y)).toBeLessThan(1);
+    expect.soft(bounds.focused).toBe(true);
+    await page.goBack();
+    await row.and(page.locator('[aria-expanded=false]')).waitFor();
+    expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
+    await page.goForward();
+    await page.locator('.access-map__row[aria-expanded=true]').waitFor();
+    expect(await row.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await main.evaluate(el => el.scrollTop)).toBeCloseTo(bounds.scroll);
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox', { name: 'Find an action, API or page' });
+    expect(await search.evaluate(el => document.activeElement === el)).toBe(true);
+    const clear = await search.evaluate(el => el.getBoundingClientRect().top
+      - document.querySelector('.access-map__heading').getBoundingClientRect().bottom);
+    expect(clear).toBeGreaterThanOrEqual(0);
+    const picker = page.getByRole('combobox', { name: 'Looking at' });
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    expect(await picker.evaluate(el => el === document.activeElement)).toBe(true);
+    expect(await picker.evaluate(el => el.getBoundingClientRect().top
+      - document.querySelector('.access-map__heading').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+    await row.focus();
+    await page.keyboard.press('Home');
+    const first = page.locator('.access-map__group').first();
+    expect(await first.evaluate(el => el === document.activeElement)).toBe(true);
+    expect(await first.evaluate(el => el.getBoundingClientRect().top
+      - document.querySelector('.access-map__mode').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([1440, 320])('Actions layout aligns the role tree filter and keeps parent links tappable at %i px', async width => {
+  const page = await open('/role/tutor', width, false, 'roleTree', true);
+  try {
+    const tree = page.locator('.access-tree--given');
+    const filter = tree.getByRole('searchbox', { name: 'Filter actions' });
+    await filter.waitFor();
+    expect(await filter.getAttribute('placeholder')).toBe('Filter actions');
+    const controls = await tree.evaluate(el => [...el.querySelectorAll('.access-tree__control, input')]
+      .map(node => node.getBoundingClientRect().toJSON()));
+    expect(controls).toHaveLength(3);
+    for (const box of controls) expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
+    const [expand, collapse, search] = controls;
+    if (width === 1440) {
+      expect(Math.abs(search.top - expand.top)).toBeLessThan(2);
+      expect(Math.abs(search.top - collapse.top)).toBeLessThan(2);
+      expect(search.right).toBeLessThan(expand.left);
+    } else {
+      expect(search.bottom).toBeLessThanOrEqual(expand.top);
+    }
+    await tree.getByRole('button', { name: 'Expand all' }).tap();
+    const role = tree.getByRole('link', { name: 'Reader', exact: true });
+    await role.waitFor();
+    expect(await role.getAttribute('href')).toBe('/admin/access/role/reader');
+    expect(await tree.getByRole('link', { name: 'Older reader', exact: true }).count()).toBe(1);
+    const hit = await page.evaluate(tapAreas, { include: '.access-tree__control, .access-tree__filter input' });
+    expect.soft(hit.small).toEqual([]);
+    expect.soft(hit.meeting).toEqual([]);
+    expect.soft(hit.missed).toEqual([]);
+    expect.soft(hit.sideways).toEqual([]);
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  } finally { await page.close(); }
+}, 60000);
+
 it.each([[2520, 'light'], [1440, 'dark']])('Actions layout fits the initial controls and columns in Admin at %i px in %s', async (width, scheme) => {
   const page = await openMap('/actions', width, scheme, [['Lee', longName]]);
   try {

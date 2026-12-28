@@ -8,7 +8,7 @@ import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EditSlot, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import GivenTree, { RoleOutline } from './GivenTree.jsx';
+import GivenTree, { addPath, inheritedPath, patternFuture, RoleOutline } from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
@@ -138,7 +138,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
         const parsed = parsePattern(entry);
         return <li key={patternKey(entry)} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{patternLabel(entry)}</span></span>
-          <span className="access-through__state">{parsed.blanket ? ROLE_EDIT.later : ROLE_EDIT.onePermission}</span>
+          <span className="access-through__state">{parsed.blanket ? patternFuture(parsed, outline) : ROLE_EDIT.onePermission}</span>
           <span className="access-through__edit">
             {parsed.blanket && !parsed.ordinary && <Checkbox size="xs" label={ROLE_EDIT.readsOnly} disabled={disabled} checked={same(parsed.effects ?? [], ['read'])}
               aria-label={ROLE_EDIT.readsOnlyFor(parsed.pattern)} onChange={event => onChange(narrowPattern(draft, entry, event.currentTarget.checked))} />}
@@ -147,7 +147,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
         </li>;
       })}
       {draft.direct.length > 0 && <li className="access-through__row">
-        <span className="access-through__value">{outline ? ACTIONS.byName(draft.direct.length) : ROLE_EDIT.byName(draft.direct.length)}</span>
+        <span className="access-through__value">{outline ? ACTIONS.byName : ROLE_EDIT.byName(draft.direct.length)}</span>
         <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
       </li>}
     </ul>
@@ -202,6 +202,7 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
     const held = heldBy(draft, listed);
     // What arrives through a parent role is held already, and is changed on that role.
     const from = new Map();
+    const paths = new Map();
     let complete = true;
     for (const parent of draft.parents ?? []) {
       const summary = (policy.roles ?? []).find(role => role.id === parent);
@@ -210,14 +211,21 @@ export function useRolePick({ draft, onChange, policy, disabled = false }) {
         continue;
       }
       for (const id of [...summary.direct, ...summary.inherited.map(row => row?.action)]) if (!from.has(id)) from.set(id, summary.name ?? parent);
+      if (outline) {
+        for (const id of summary.direct) addPath(paths, id, [parent]);
+        for (const entry of summary.inherited) addPath(paths, entry?.action, [parent, ...(inheritedPath(summary, entry) ?? [])]);
+      }
     }
     const declared = outline?.data?.byPermission;
     const actions = complete && declared && listed.length === rows.length && completeRoleCatalog(declared, catalog, policy, draft)
       ? [...declared.keys()].filter(id => held.has(id) || from.has(id)).length : null;
     return {
-      shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions,
+      shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled, actions, paths,
       locked: id => (from.has(id) && !held.has(id) ? ROLE_EDIT.fromRole(from.get(id)) : null),
-      blanket: path => { const entry = blanketAt(draft, path); return entry ? patternLabel(entry) : null; },
+      blanket: path => {
+        const entry = blanketAt(draft, path);
+        return entry ? { label: patternLabel(entry), narrowed: patternFuture(parsePattern(entry), outline) === ACTIONS.matchingLater } : null;
+      },
       onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, listed), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),
     };
@@ -292,7 +300,7 @@ export function NewRoleEditor({ editing, copy, ready = true, renderRows, onRetur
   return <><div className="access access--entity">
     <div className="access__page">
       <header className="access__head access-head">
-        <p className="access__kind">{KIND.role.one}</p>
+        {!renderRows && <p className="access__kind">{KIND.role.one}</p>}
         <div className="access-head__top">
           <h1 className="access__name access__name--words">{ROLE_EDIT.newRole}</h1>
           <EditSlot done={change.done} />
