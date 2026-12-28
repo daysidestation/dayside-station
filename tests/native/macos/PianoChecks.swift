@@ -9,6 +9,7 @@ enum PianoChecks {
         checkTakes()
         try checkStore()
         try await checkRecorder()
+        try await checkRenderer()
     }
 
     private static let day = Date(timeIntervalSince1970: 1_798_400_000)
@@ -89,7 +90,7 @@ enum PianoChecks {
             precondition(done(), what)
         }
         precondition(Recorder.keyboard([]) == nil)
-        let recorder = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3)) { $0.first { $0.name == name } }
+        let recorder = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3), tools: { nil }) { $0.first { $0.name == name } }
         try recorder.start()
         plug()
         try await wait("A keyboard plugged in later is found") { status()?.input == name && status()?.state == .listening }
@@ -117,10 +118,45 @@ enum PianoChecks {
         recorder.stop()
 
         // A new start saves what the last one could not.
-        let next = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3)) { _ in nil }
+        let next = Recorder(folder: root, state: state, rules: TakeRecorder(silence: 1.5, shortest: 0.3), tools: { nil }) { _ in nil }
         try next.start()
         try await wait("The waiting take is saved") { files().count == 2 && status()?.pending == 0 }
         next.stop()
         precondition(TakeJournal(folder: state.appending(path: "takes")).pending().isEmpty)
+    }
+
+    /// With stand-ins for the two tools: the first writes a file, the second copies it.
+    static func checkRenderer() async throws {
+        let place = scratch(), state = place.appending(path: "state"), folder = place.appending(path: "Sessions")
+        defer { try? FileManager.default.removeItem(at: place) }
+        for one in [state, folder] { try FileManager.default.createDirectory(at: one, withIntermediateDirectories: true) }
+        func tool(_ name: String, _ script: String) throws -> URL {
+            let file = place.appending(path: name)
+            try Data("#!/bin/sh\n\(script)\n".utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+            return file
+        }
+        let synth = try tool("synth", "cp \"$1\" \"$4\""), broken = try tool("broken", "exit 1")
+        let encoder = try tool("encoder", "while [ $# -gt 1 ]; do [ \"$1\" = -i ] && in=\"$2\"; shift; done; cp \"$in\" \"$1\"")
+        let take = folder.appending(path: "one.mid"), had = folder.appending(path: "two.mid"), kept = folder.appending(path: "two.mp3")
+        try Data("take".utf8).write(to: take)
+        try Data("take".utf8).write(to: had)
+        try Data("mine".utf8).write(to: kept)
+        func left(_ renderer: TakeRenderer) -> Int {
+            renderer.stop()
+            return (try? JSONDecoder().decode([String].self, from: Data(contentsOf: state.appending(path: "to-render.json"))))?.count ?? -1
+        }
+        func settle(_ renderer: TakeRenderer) async throws { try await Task.sleep(for: .milliseconds(700)) }
+        let failing = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: broken) }) { _ in }
+        failing.add(take)
+        try await settle(failing)
+        precondition(left(failing) == 1 && (try? FileManager.default.contentsOfDirectory(atPath: folder.path).count) == 3, "A failure leaves nothing behind")
+        let working = TakeRenderer(state: state, tools: { .init(synth: synth, encoder: encoder) }) { _ in }
+        working.again()
+        working.add(had)
+        try await settle(working)
+        precondition(left(working) == 0, "The next start makes what is missing")
+        let made = try Data(contentsOf: folder.appending(path: "one.mp3")), same = try Data(contentsOf: kept)
+        precondition(made == Data("take".utf8) && same == Data("mine".utf8), "An MP3 that is there stays")
     }
 }
