@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -12,6 +13,7 @@ async function installDayCloseFixtures(page) {
   const writes = [];
   let dayStatus = { today: date, status: null, minCalories: 1800, fastedMeals: [] };
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.route('**/health/day?date=*', route => route.fulfill({ json: {
     date: new URL(route.request().url()).searchParams.get('date'),
     items: [],

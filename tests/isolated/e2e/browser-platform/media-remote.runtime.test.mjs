@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -20,7 +21,7 @@ test('a remote screen supplies its own clock and recovers a missed start outcome
   });
   await page.route('**/api/**', route => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.endsWith('/device/config')) {
       return route.fulfill({ json: { devices: { fixture: { name: 'Fixture screen', fleet: true } } } });
     }
@@ -96,7 +97,7 @@ test('Media Fleet updates the same playing item’s attribution after reconnect 
   });
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/device/config')) return route.fulfill({ json: { devices: {} } });
     if (pathname.endsWith('/media/started-by')) {
       reads.push(connections);

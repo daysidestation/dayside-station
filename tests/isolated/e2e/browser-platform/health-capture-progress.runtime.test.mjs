@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 }, timezoneId: 'UTC' });
 
@@ -9,6 +10,7 @@ test('Health pauses hidden food progress without interrupting the pending submis
   const fixture = await installHealthFixtures(page);
   fixture.holdCapture = pending.promise;
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.clock.install({ time: new Date('2026-11-22T18:00:00Z') });
   await page.goto('/health');
 

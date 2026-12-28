@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -33,7 +34,7 @@ for (const width of [390, 1440]) {
         if (!search && returnRead && !revisitRead) { revisitRead = route; return; }
         return route.fulfill({ json: { journeys: search ? [...recorded, short] : recorded, hidden: search ? 0 : 1 } });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto('/auto');

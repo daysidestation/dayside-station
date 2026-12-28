@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -11,6 +12,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
 });
 
 async function exerciseChoice(page, checkbox) {
@@ -62,6 +64,7 @@ for (const mode of ['membership', 'suggestion']) {
       { ...entry, uuid: 'beans', name: 'Beans' },
     ] });
     await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+    await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
     const suggestions = [];
     await page.route('**/api/v1/health/nutrition/meal-suggestions', route => {
       const request = route.request();

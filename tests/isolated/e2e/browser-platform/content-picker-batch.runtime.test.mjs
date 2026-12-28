@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -55,7 +56,7 @@ test('Admin Content picker retires batch searches on typing and Escape', async (
       return route.fulfill({ json: { items: [result('plex:2', 'New result')] } });
     }
     if (url.pathname.endsWith('/content/sources')) return route.fulfill({ json: { sources: ['plex'] } });
-    return route.fulfill({ json: url.pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(url.pathname) });
   });
 
   await page.goto(listRoute);
@@ -107,7 +108,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
         return route.fulfill({ json: { items: Array.from({ length: 16 }, (_, i) =>
           result(`plex:${i + 1}`, `Keyboard result ${i + 1}`)) } });
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(listRoute);
@@ -179,7 +180,7 @@ test('Admin picker reveals a late-layout item and clears a canceled wrap animati
       return route.fulfill({ json: { items: tracks(61, 21), referenceIndex: 10 } });
     }
     if (pathname === searchPath) return route.fulfill({ json: { items: tracks(1, 16) } });
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto(listRoute);
@@ -265,7 +266,7 @@ test('Admin dismisses pending picker pagination and can page on reopening', asyn
       return route.fulfill({ json: { items: [result('plex:144', 'Current additional title')] } });
     }
     if (pathname.endsWith('/content/sources')) return route.fulfill({ json: { sources: ['plex'] } });
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto(listRoute);
@@ -325,7 +326,7 @@ for (const width of [390, 1440]) {
           return;
         }
       }
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     });
 
     await page.goto(listRoute);
@@ -407,7 +408,7 @@ test('Media Content picker retires a prior scope and does not search again when 
       held.set(text, route);
       return;
     }
-    return route.fulfill({ json: url.pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(url.pathname) });
   });
   await page.goto('/media');
   await page.getByTestId('app-nav-browse').click();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -13,7 +14,7 @@ test.beforeEach(async ({ page }) => {
       const user = users.find(member => member.username === url.searchParams.get('username'));
       return route.fulfill({ json: user || users[0] });
     }
-    return route.fulfill({ json: url.pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(url.pathname) });
   });
 });
 

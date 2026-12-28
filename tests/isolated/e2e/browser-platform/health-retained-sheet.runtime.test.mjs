@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -15,6 +16,7 @@ test('Health suspends a retained Today sheet while another route is active', asy
     foods: [{ id: 'oats', name: 'Rolled oats', grams: 80, calories: 300 }],
   });
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
 
   await page.goto('/health/progress');
   const main = page.getByRole('main');
@@ -61,6 +63,7 @@ test('Health unlocks Progress while the Today follow-ups sheet is hidden', async
   await page.routeWebSocket('**/*', () => {});
   const fixture = await installHealthFixtures(page);
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
   await page.route('**/api/v1/health/nutrition/cleanup', route => route.fulfill({ json: {
     questions: [{ id: 'cod', version: 1, status: 'open', question: 'Was the white fish cod?' }],
   } }));

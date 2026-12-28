@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -25,7 +26,7 @@ for (const { tab, title, field, value, path, expected } of [
       const request = route.request();
       const { pathname } = new URL(request.url());
       if (!pathname.startsWith('/api/')) return route.fallback();
-      if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+      if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
       if (pathname === path && request.method() === 'POST') {
         saves.push(request.postDataJSON());
         if (saves.length === 1) {
@@ -72,7 +73,7 @@ test('Auto Sheet hides the app navigation while open and restores access on Esca
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     return route.fulfill({ json: fixtures[pathname] ?? {} });
   });
 

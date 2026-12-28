@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
-  await page.route('**/auth/context', route => route.fulfill({ json: { needsSetup: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
 });
 
 test('Admin Virtual Console completes a dispatched scan without refreshing a departed view', async ({ page }) => {

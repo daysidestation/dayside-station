@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -32,7 +33,7 @@ async function reopenAfterEscape(page, chooser) {
     if (path.endsWith('/device/config')) return route.fulfill({ json: { devices: {
       den: { name: 'Den TV', fleet: true }, kitchen: { name: 'Kitchen TV', fleet: true },
     } } });
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path.includes('/device/') && route.request().method() === 'POST') {
       commands.push(path);
       return route.fulfill({ json: { ok: true } });

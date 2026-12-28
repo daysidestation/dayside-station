@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -11,7 +12,7 @@ test('Life restores its Goals list after detail and clears scroll when the membe
   await page.route('**/api/**', async route => {
     const { pathname, searchParams } = new URL(route.request().url());
     const user = searchParams.get('username') || 'amy';
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/life/users') return route.fulfill({ json: { users: members } });
     if (pathname === '/api/v1/life/user') return route.fulfill({ json: members.find(member => member.username === user) });
     if (pathname === '/api/v1/life/plan/goals') {
@@ -81,7 +82,7 @@ test('Life waits for the returning log category to mount before restoring its po
   let reads = 0;
   await page.route('**/api/**', async route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/life/users') return route.fulfill({ json: { users: [member] } });
     if (pathname === '/api/v1/life/user') return route.fulfill({ json: member });
     if (pathname === '/api/v1/life/log/amy/category/food') {

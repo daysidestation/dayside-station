@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 // Simulate a fine pointer with hover. Headless Firefox otherwise reports no pointer.
 const firefoxDesktopPointer = 6;
@@ -38,7 +39,7 @@ test('Media Home independently recovers delayed partial reads', async ({ page })
       return route.fulfill({ json: { degraded: true, items: [], nowOn: nowOn(first ? 'Partial playing result' : 'Updated playing result') } });
     }
     if (path === picks) return route.fulfill({ json: { date: '2026-12-01', items: [] } });
-    return route.fulfill({ json: { enabled: false } });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   try {
@@ -89,7 +90,7 @@ test('Media Home and Search use the same Continue episode after returning to Hom
         { event: 'results', source: 'plex', items: [show], pending: [] }, { event: 'complete' },
       ].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   await page.goto('/media');
@@ -129,7 +130,7 @@ for (const width of [390, 1440]) {
     await page.route('**/api/**', route => {
       const request = route.request();
       const { pathname } = new URL(request.url());
-      if (!(pathname in reads)) return route.fulfill({ json: { enabled: false } });
+      if (!(pathname in reads)) return route.fulfill({ json: shellAnswer(pathname) });
       reads[pathname].push({ url: request.url(), method: request.method() });
       if (pathname !== suggestions) return route.fulfill({ json: payloads[pathname] });
       if (reads[suggestions].length === 1) return route.fulfill({ status: 409, json: {} });
@@ -175,7 +176,7 @@ test('Media Home never scrolls sideways: whole tiles on one line, then See all',
     }
     if (pathname === '/api/v1/media/household/carry-on') return route.fulfill({ json: { items: [], nowOn: [] } });
     if (pathname === '/api/v1/media/picks') return route.fulfill({ json: { items: [] } });
-    return route.fulfill({ json: { enabled: false } });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
 
   for (const width of [1440, 390]) {

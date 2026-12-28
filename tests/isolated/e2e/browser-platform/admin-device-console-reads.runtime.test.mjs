@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 850 } });
 
@@ -25,7 +26,7 @@ test('Admin kiosk keeps the latest status and cancels device reads when leaving'
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (!pathname.startsWith(`${api}/`)) {
-      return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(pathname) });
     }
     const endpoint = pathname.slice(api.length);
     calls.push(`${request.method()} ${endpoint}`);

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const index = '/admin/content/lists/menus';
 const folder = index + '/family-picks';
@@ -20,7 +21,7 @@ async function openList(page) {
     const method = request.method();
     const section = searchParams.get('section');
     if (method !== 'GET') writes.push({ method, path, section, body: request.postDataJSON() });
-    if (path.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/v1' + index) {
       return route.fulfill({ json: { lists: [{ name: 'family-picks', active: true }] } });
     }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', timezoneId: 'UTC', viewport: { width: 390, height: 850 } });
 
@@ -35,7 +36,7 @@ for (const { label, scope, title, route: url, request } of logRetryCases) {
       }
       const json = pathname.endsWith('/life/users') ? { users: [member] }
         : pathname.endsWith('/life/user') ? member
-        : pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {};
+        : shellAnswer(pathname);
       return route.fulfill({ json });
     });
 
@@ -97,7 +98,7 @@ test('Life Log applies selected categories across day and period views without r
       reads.push(path);
       return route.fulfill({ json: path === `${base}/${date}` ? day : { days } });
     }
-    return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(path) });
   });
 
   await page.goto('/life/log');
@@ -177,7 +178,7 @@ test('Life Log restores a history visit after its period loads and isolates the 
       if (++monthReads === 2) await release.promise;
       return route.fulfill({ json: { days } });
     }
-    return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+    return route.fulfill({ json: shellAnswer(pathname) });
   });
   await page.clock.setFixedTime(new Date('2026-11-19T16:00:00Z'));
 

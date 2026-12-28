@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
 });
 
 for (const width of [390, 1440]) {

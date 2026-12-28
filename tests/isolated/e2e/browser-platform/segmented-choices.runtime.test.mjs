@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { isShellRead, shellAnswer } from './adminShell.fixture.mjs';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', hasTouch: true, viewport: { width: 390, height: 850 } });
 

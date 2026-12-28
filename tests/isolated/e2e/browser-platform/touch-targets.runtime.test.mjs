@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installHealthFixtures } from '../../../live/flow/health/healthFixtures.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ hasTouch: true, serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -7,6 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+  await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
 });
 
 async function expectFullTouchTarget(button) {
@@ -59,6 +61,7 @@ for (const [width, coarse] of [[390, true], [1440, true], [1440, false]]) {
         items: [{ uuid: 'rice', name: 'Rice', mealTime: 'evening', calories: 120, grams: 100, date }],
       });
       await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
+      await page.route('**/auth/context', route => route.fulfill({ json: shellAnswer('/auth/context') }));
       await page.goto('/health?date=' + date);
       await expect(page.getByRole('button', { name: 'Edit Rice', exact: true })).toBeVisible({ timeout: 20_000 });
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(coarse);

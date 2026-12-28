@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 const sha256 = 'a'.repeat(64);
 const image = '/api/v1/starter-library/assets/wheat/' + sha256;
@@ -14,7 +15,7 @@ test('an art screen shows the whole installed work with credits and drops it whe
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === '/api/v1/supervision/bootstrap') return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname === '/api/v1/screens/fixture') return route.fulfill({ json: { screen: 'fixture', layout: { children: [{ widget: 'art', grow: 1 }] } } });
     if (pathname === '/api/v1/art/featured') {
       return installed ? route.fulfill({ json: { mode: 'single', panels: [{ image, meta: metadata }], starter: { id: item.id, metadata, credits } } })

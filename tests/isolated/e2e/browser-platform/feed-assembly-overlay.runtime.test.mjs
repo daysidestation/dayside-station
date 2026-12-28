@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', hasTouch: true, viewport: { width: 390, height: 850 } });
 
@@ -12,7 +13,7 @@ test('Feed Assembly uses the shared sheet contract and keeps compact actions ope
   await page.routeWebSocket('**/ws', () => {});
   await page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/headlines/pages')) return route.fulfill({ json: [] });
     if (pathname.endsWith('/items/state/summary')) return route.fulfill({ json: { pendingSync: 0 } });
     if (pathname.endsWith('/feed/workspace')) return route.fulfill({ json: { preferencesStored: true } });

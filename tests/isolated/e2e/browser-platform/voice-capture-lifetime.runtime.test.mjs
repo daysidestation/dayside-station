@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { isShellRead, shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -26,7 +27,7 @@ async function installVoice(page, { cards = [card], holdTranscript = false } = {
   await page.route('**/api/**', async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/supervision/bootstrap')) return route.fulfill({ json: { enabled: false } });
+    if (isShellRead(pathname)) return route.fulfill({ json: shellAnswer(pathname) });
     if (pathname.endsWith('/life/user')) return route.fulfill({ json: member });
     if (pathname.endsWith('/life/users')) return route.fulfill({ json: { users: [member] } });
     if (request.method() !== 'GET' && /\/triage\/|\/ai\/transcribe$|\/feedback(?:\/|$)/.test(pathname)) {

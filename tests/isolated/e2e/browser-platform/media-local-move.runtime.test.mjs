@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { silentWave } from '../../../_fixtures/media/silentWave.mjs';
+import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 }, serviceWorkers: 'block' });
 
@@ -66,7 +67,7 @@ for (const { entry, accepted, leaveRemote } of [
           ok: accepted, ...(accepted ? {} : { code: 'FIXTURE_UNAVAILABLE' }) }));
         return;
       }
-      return route.fulfill({ json: path.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
+      return route.fulfill({ json: shellAnswer(path) });
     });
 
     try {
