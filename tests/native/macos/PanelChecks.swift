@@ -64,7 +64,7 @@ enum PanelChecks {
         precondition(house.playing.map(\.screen.title) == ["Den TV", "Lamp"], "A document has its own row")
         precondition(house.shown?.session.title == "Rivers" && house.shown?.session.detail == "Planet")
         precondition(house.targets.map(\.title) == ["Den TV", "Lamp", "Off"], "Those that are off come last")
-        house.startedOn(house.screens[3])
+        house.startedOn(house.screens[3], MediaResult(id: "plex:1", title: "Film"))
         precondition(house.targets.map(\.title) == ["Off", "Den TV", "Lamp"], "The last one used comes first")
         Station.answers["/api/v1/device/lamp/session"] = #"{"state":"ended","currentItem":{"title":"Song"}}"#
         await house.refresh()
@@ -151,20 +151,23 @@ enum PanelChecks {
         typealias Station = HouseStation
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Station.self]
-        let search = MediaSearch(client: SessionClient(configuration: config))
+        let suite = "search-checks.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let search = MediaSearch(client: SessionClient(configuration: config), defaults: defaults)
+        let stream = "/api/v1/content/query/search/stream"
         search.sessionChanged(ReaderChecks.session)
         Station.seen = []
         search.text = " p "
         await search.search()
         precondition(Station.seen.isEmpty, "One letter asks nothing")
-        Station.answers["/api/v1/content/query/search"] = #"""
-        {"items":[{"id":"plex:1","title":"Planet","itemType":"container","metadata":{"type":"show","year":2006}},
-          {"id":"plex:2","title":"Mars","metadata":{"type":"track","artist":"Holst","parentTitle":"The Planets"}}]}
-        """#
+        let show1 = #"{"id":"plex:1","title":"Planet","itemType":"container","score":9,"group":"Shows","metadata":{"type":"show","year":2006}}"#
+        let track2 = #"{"id":"plex:2","title":"Mars","score":8,"group":"Songs","mediaType":"audio","metadata":{"type":"track","artist":"Holst","parentTitle":"The Planets"}}"#
+        Station.answers[stream] = "data: {\"event\":\"pending\",\"sources\":[\"plex\"],\"top\":true}\n\ndata: {\"event\":\"results\",\"source\":\"plex\",\"items\":[\(track2),\(show1)],\"pending\":[]}\n\ndata: {\"event\":\"top\",\"items\":[\(show1)],\"groups\":[\"Songs\"]}\n\ndata: {\"event\":\"complete\"}\n\n"
         search.text = "a + b"
         await search.search()
-        precondition(search.results.map(\.id) == ["plex:1", "plex:2"], "Both sources answer, and nothing is listed twice")
-        precondition(search.results.map(\.detail) == ["Show", "Track. Holst"] && search.answered == "a + b")
+        precondition(search.results.map(\.id) == ["plex:1", "plex:2"], "What leads comes first, and nothing is listed twice")
+        precondition(search.sections.map(\.title) == ["Top results", "Songs"])
+        precondition(search.results.map(\.detail) == ["Show", "Track. Holst. The Planets"] && search.answered == "a + b")
         precondition(Station.queries.contains { $0.contains("text=a%20%2B%20b") })
 
         // A screen in use is replaced only after a yes, and a press is never sent twice.
@@ -211,8 +214,105 @@ enum PanelChecks {
         search.text = "other"
         await search.search()
         precondition(search.shelves.isEmpty)
+        try await checkSearchParity(search, defaults, show1, track2)
         search.sessionChanged(nil)
-        precondition(search.results.isEmpty && search.text.isEmpty && search.sending == nil)
+        precondition(search.results.isEmpty && search.text.isEmpty && search.sending == nil && search.memory.recents.isEmpty)
+        search.sessionChanged(ReaderChecks.session)
+        precondition(!search.memory.recents.isEmpty, "The same person finds their searches again")
+        search.sessionChanged(nil)
+        checkSearchPieces()
+    }
+
+    /// The rest of what the Media app's search does: parts of the library, what is unfinished, queues and links.
+    @MainActor static func checkSearchParity(_ search: MediaSearch, _ defaults: UserDefaults, _ show: String, _ track: String) async throws {
+        typealias Station = HouseStation
+        let stream = "/api/v1/content/query/search/stream"
+        Station.answers["/api/v1/media/config"] = #"{"searchScopes":[{"key":"all","label":"All","params":"take=50"},{"key":"music","label":"Music","params":"source=plex&plex.libraryId=5","children":[{"key":"lib","label":"Music","params":"source=plex&plex.libraryId=5"},{"key":"hymns","label":"Hymns","params":"source=singalong"}]},{"key":"tv","label":"TV Shows","params":"source=plex&plex.libraryId=8"}]}"#
+        Station.answers["/api/v1/media/household/carry-on"] = #"{"items":[{"contentId":"plex:70","title":"Jungles","type":"episode","parentId":"7","grandparentId":"1","parentIndex":2,"itemIndex":7,"grandparentTitle":"Planet","lastPlayed":"2026-01-02","finished":false},{"contentId":"text:a","playContentId":"text:a/2","title":"Tales","type":"book","partTitle":"Two","lastPlayed":"2026-01-03"},{"contentId":"plex:9","title":"Seen","finished":true},{"odd":1}]}"#
+        Station.answers["/api/v1/media/household/favourites"] = #"{"items":[{"id":"plex:2"}]}"#
+        await search.prepare()
+        precondition(search.scopes.map(\.key) == ["all", "music", "tv"] && search.scopes[1].parts.map(\.key) == ["hymns"])
+        precondition(search.unfinished.map(\.id) == ["text:a/2", "plex:70"] && search.unfinished[1].detail == "Planet")
+        precondition(search.next["plex:1"]?.label == "Continue S2E7" && search.favourites == ["plex:2"])
+
+        // A part of the library that has little says where else the words were found.
+        let house = show.replacingOccurrences(of: #""year":2006"#, with: #""librarySectionID":8"#)
+        search.text = "mars"
+        search.scope = search.scopes[1]
+        Station.queries = []
+        Station.answers[stream] = "data: {\"event\":\"results\",\"source\":\"plex\",\"items\":[\(house)],\"pending\":[]}\n\ndata: {\"event\":\"complete\"}\n\n"
+        await search.search()
+        precondition(Station.queries.count == 2 && Station.queries[0].hasSuffix("&source=plex&plex.libraryId=5") && Station.queries[1].hasSuffix("&take=50"))
+        precondition(search.elsewhere == nil, "What was shown is not shown again")
+        search.text = ""
+        precondition(search.scope == nil, "Other words search everything again")
+
+        // A source that does not answer is named as missing, and what did answer stays.
+        search.text = "planet"
+        Station.answers[stream] = "data: {\"event\":\"pending\",\"sources\":[\"plex\",\"abs\"],\"top\":true}\n\ndata: {\"event\":\"results\",\"source\":\"plex\",\"items\":[\(show),\(track)],\"pending\":[\"abs\"]}\n\n"
+        await search.search()
+        precondition(search.results.map(\.id) == ["plex:1", "plex:2"] && search.problem == "Some libraries did not answer." && !search.isSearching)
+
+        // What was chosen for these words leads the next time, and the words are kept.
+        let den = try JSONDecoder().decode(HouseholdScreen.self, from: Data(#"{"id":"fleet:den","screenId":"den","name":"Den TV"}"#.utf8))
+        Station.bodies = []; Station.seen = []
+        await search.enqueue(search.results[1], next: true, on: den)
+        precondition(Station.seen == ["POST /api/v1/device/den/session/queue/add-up-next"] && Station.bodies.last?["contentId"] as? String == "plex:2")
+        precondition(search.sending == .done("Mars plays next on Den TV") && !search.results.isEmpty, "The search stays, to add more")
+        precondition(search.memory.recents.first?.text == "planet")
+        await search.search(again: true)
+        precondition(search.results.first?.id == "plex:2")
+        search.mark(1, within: search.results); search.mark(1, within: search.results); search.mark(1, within: search.results)
+        precondition(search.marked == "plex:1", "The last row is the end")
+        await search.setFavourite(search.results[1], true)
+        precondition(search.favourites == ["plex:1", "plex:2"] && Station.bodies.last?["kind"] as? String == "collection")
+        await search.setFavourite(search.results[1], false)
+        precondition(search.favourites == ["plex:2"] && Station.queries.last == "id=plex:1")
+
+        // A link is looked up and never searched for.
+        Station.seen = []; Station.queries = []
+        search.text = "https://video.example/watch?v=private"
+        await search.search()
+        precondition(Station.seen.contains("POST /api/v1/share/preview") && !Station.seen.contains("GET \(stream)") && Station.queries.isEmpty)
+        precondition(search.offer == nil && search.problem == "Nothing here can play this link.")
+        search.text = "https://zoom.us/u/abc"
+        Station.seen = []
+        await search.search()
+        precondition(Station.seen.isEmpty && search.problem == "Use one direct Zoom meeting or webinar link.")
+        search.text = ""
+        await search.search()
+        precondition(search.problem == nil)
+    }
+
+    static func checkSearchPieces() {
+        precondition(PastedLink.find("look https://youtu.be/abc?t=4).") == .video("https://youtu.be/abc?t=4", isSure: true))
+        precondition(PastedLink.find("dQw4w9WgXcQ") == .video("https://youtu.be/dQw4w9WgXcQ", isSure: false) && PastedLink.find("tabernacle songs") == nil)
+        precondition(PastedLink.find("Join: https://us02.zoom.us/j/12345678901?pwd=x\nor call") == .meeting("https://us02.zoom.us/j/12345678901?pwd=x"))
+        precondition(PastedLink.find("https://zoom.us.evil.example/j/12345678901") == .unclearMeeting && PastedLink.find("https://zoom.us/j/1") == .unclearMeeting)
+        func item(_ json: String) -> MediaResult { try! JSONDecoder().decode(MediaResult.self, from: Data(json.utf8)) }
+        let list = item(#"{"id":"query:songs","title":"Songs","type":"surround-segments","metadata":{"type":"surround-segments"}}"#)
+        precondition(list.detail == "Saved query" && !list.isContainer && list.medium == nil)
+        let program = item(#"{"id":"program:morning","title":"Morning","itemType":"leaf","childCount":8}"#)
+        precondition(program.isContainer && program.detail == "Program. 8 items")
+        precondition(item(#"{"id":"plex:1","title":"A","duration":"odd","metadata":{"type":"movie","librarySectionID":6}}"#).metadata?.librarySectionID == "6")
+        precondition([item(#"{"id":"plex:1","title":"A","type":"movie"}"#), item(#"{"id":"plex:2","title":"a","type":"movie"}"#), item(#"{"id":"plex:3","title":"A","type":"episode"}"#)].once.map(\.id) == ["plex:1", "plex:3"])
+        // The same words, a while later and half typed.
+        var memory = SearchMemory(); let day = Date(timeIntervalSince1970: 1_000_000)
+        memory.pick("plex:1", for: "Sónic!", now: day)
+        precondition(memory.wanted(for: "sonic", now: day)["plex:1"] == 1 && memory.wanted(for: "son", now: day)["plex:1"] == 0.6)
+        precondition(abs(memory.wanted(for: "SONIC", now: day.addingTimeInterval(30 * 86400))["plex:1"]! - 0.5) < 0.001 && memory.wanted(for: "so", now: day).isEmpty)
+        let parts = try! JSONDecoder().decode([SearchScope].self, from: Data(#"[{"key":"m","label":"Music","params":"source=plex&plex.libraryId=5"},{"key":"f","label":"Movies","params":"source=plex&plex.libraryId=6"}]"#.utf8))
+        let film = item(#"{"id":"plex:1","title":"A","metadata":{"librarySectionID":6}}"#)
+        precondition(parts.heading(for: [list, film], outside: parts[0], found: 0) == "Not in Music. Found in Movies")
+        precondition(parts.heading(for: [list], outside: parts[0], found: 1) == "Also found in other places")
+        // Rows that lead are waited for, so nothing drawn moves.
+        var feed = SearchFeed()
+        feed.take(SearchEvent(line: #"data: {"event":"pending","sources":["plex","abs"],"top":true}"#)!)
+        feed.take(SearchEvent(line: #"data: {"event":"results","source":"abs","items":[{"id":"abs:1","title":"Emma","score":5,"mediaType":"audio"}],"pending":["plex"]}"#)!)
+        precondition(feed.sections().isEmpty && SearchEvent(line: ": keep-alive") == nil)
+        feed.take(SearchEvent(line: #"data: {"event":"results","source":"plex","items":[{"id":"plex:5","title":"Emma","score":4,"mediaType":"audio"}],"pending":[]}"#)!)
+        feed.end()
+        precondition(feed.sections().map { $0.items.map(\.id) } == [["plex:5"]] && feed.failed.isEmpty)
     }
 
     static func checkCapture() {

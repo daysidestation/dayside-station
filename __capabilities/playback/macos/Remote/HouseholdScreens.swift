@@ -77,9 +77,20 @@ private struct Accepted: Decodable {}
             .enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
+    /// The screens that can play this. Films and music each have their own last one, which comes first.
+    func targets(for item: MediaResult) -> [HouseholdScreen] {
+        let able = targets.filter { item.medium == nil || item.medium == .audio || !["speaker", "phone"].contains($0.type) }
+        guard let kind = item.medium, let last = defaults.string(forKey: "\(Self.lastKey).\(kind.rawValue)"), let first = able.first(where: { $0.id == last }) else { return able }
+        return [first] + able.filter { $0.id != last }
+    }
+
+    /// The screen this is on now.
+    func playing(_ item: MediaResult) -> Playing? { playing.first { $0.session.currentItem?.contentId == item.id } }
+
     /// The screen something was started on last comes first next time.
-    func startedOn(_ screen: HouseholdScreen) {
+    func startedOn(_ screen: HouseholdScreen, _ item: MediaResult) {
         defaults.set(screen.id, forKey: Self.lastKey)
+        if let kind = item.medium { defaults.set(screen.id, forKey: "\(Self.lastKey).\(kind.rawValue)") }
         picked = screen.id
     }
 

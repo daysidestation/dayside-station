@@ -162,6 +162,28 @@ public final class SessionClient {
         throw URLError(.httpTooManyRedirects)
     }
 
+    /// An answer the station sends line by line, as it finds it. Leaving the loop, or cancelling, ends the request.
+    package func lines(_ server: URL, _ path: String, token: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { [transport] out in
+            let work = Task {
+                do {
+                    guard let url = ServerOrigin.link(path, at: server) else { throw URLError(.badURL) }
+                    // The station ends a search by itself before this.
+                    var request = URLRequest(url: url, timeoutInterval: 35)
+                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    request.setValue("DaysideDesktop/0.1", forHTTPHeaderField: "User-Agent")
+                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                    let (bytes, response) = try await transport.bytes(for: request)
+                    guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
+                    guard status == 200 else { throw APIError(status: status, code: nil) }
+                    for try await line in bytes.lines { out.yield(line) }
+                    out.finish()
+                } catch { out.finish(throwing: error) }
+            }
+            out.onTermination = { _ in work.cancel() }
+        }
+    }
+
     public func request<T: Decodable>(_ server: URL, _ path: String, method: String = "GET",
                                token: String? = nil, body: Data? = nil, contentType: String? = nil,
                                inputID: String? = nil, timeout: TimeInterval? = nil) async throws -> T {
