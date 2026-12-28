@@ -205,5 +205,5 @@ export function useActionCatalog(selection = {}) {
     setAttempt(value => value + 1);
     summary.reload();
   };
-  return { catalog: refused ? null : catalog, model, coverage, answer, readers, retry, pending, incomplete, blocked };
+  return { catalog: refused ? null : catalog, catalogAttempt: attempt, model, coverage, answer, readers, retry, pending, incomplete, blocked };
 }

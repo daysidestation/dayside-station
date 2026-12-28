@@ -52,7 +52,8 @@ export function describePattern(source, permissions, gained = true) {
       const now = total ? `the role no longer covers ${counted} (${where}) through it` : 'the pattern covers nothing today';
       return `Removes ${label}: ${now}. ${narrowedFuture(source, false)}`;
     }
-    return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it, or anything added under it later.`;
+    const later = source.pattern.endsWith('*') ? ', or anything added under it later' : '';
+    return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it${later}.`;
   }
   const handed = administratorLevel ? `, including ${administratorLevel === 1 ? '1 thing' : `${administratorLevel} things`} only administrators can do today` : '';
   const now = total ? `covers ${counted} today (${where})${handed}${sensitive ? `; ${sensitive} of them sensitive` : ''}` : 'covers nothing today';

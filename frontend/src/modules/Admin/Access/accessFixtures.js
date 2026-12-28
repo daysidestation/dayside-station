@@ -510,14 +510,28 @@ export function previewFixture(candidate) {
     const said = (from, to, gain) => [...labels(from)].filter(([label]) => !labels(to).has(label)).map(([label, entry]) => {
       const ids = coveredBy(entry);
       const { blanket, prefix, effects, ordinary } = parsePattern(entry);
-      const later = effects || ordinary ? 'matching permissions' : 'every permission';
-      const removedLater = effects || ordinary ? 'matching permissions' : 'anything';
       const where = [...new Set(ids.map(id => permission(id).serviceId))].map(serviceId => `${serviceId} ${ids.filter(id => permission(id).serviceId === serviceId).length}`).join(', ');
       const counted = ids.length === 1 ? '1 permission' : `${ids.length} permissions`;
+      const narrowed = blanket && (effects || ordinary);
+      const scope = prefix.length ? `under ${prefix.join('.')}` : 'across services';
+      const condition = effects ? ` if every effect ${gain ? 'is' : 'was'} ${effects.join(' or ')}` : '';
+      const restriction = ordinary ? ' Ordinary permissions only. Sensitive permissions are excluded.' : '';
+      const future = narrowed
+        ? ` It ${gain ? 'will also cover' : 'would also have covered'} eligible permissions added later ${scope}${condition}.${restriction}`
+        : '';
+      const today = ids.length ? `covers ${counted} today (${where})` : 'covers nothing today';
+      const removed = ids.length || !narrowed
+        ? `the role no longer covers ${counted}${where ? ` (${where})` : ''} through it`
+        : 'the pattern covers nothing today';
+      const later = !blanket || narrowed ? '' : prefix.length
+        ? ` It will also cover every permission added under ${prefix.join('.')} later.`
+        : ' It will also cover every permission a role can hold that is added later.';
+      const loss = blanket && !narrowed ? ', or anything added under it later' : '';
+      const text = gain
+        ? `Adds ${label}: ${today}.${later}${future}`
+        : `Removes ${label}: ${removed}${loss}.${future}`;
       return { ...(typeof entry === 'string' ? { pattern: entry } : entry), label, future: blanket,
-        covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] },
-        text: gain ? `Adds ${label}: covers ${counted} today (${where}).${blanket ? ` It will also cover ${later} added under ${prefix.join('.')} later.` : ''}`
-          : `Removes ${label}: the role no longer covers ${counted} (${where}) through it${blanket ? `, or ${removedLater} added under it later` : ''}.` };
+        covers: { total: ids.length, sensitive: ids.filter(id => permission(id).sensitive).length, services: [] }, text };
     });
     const futures = (from, to) => (from?.selectors ?? []).filter(row => row.includeFuture && !(to?.selectors ?? []).some(other => other.includeFuture && key(other) === key(row)))
       .map(row => ({ path: [after.id], ...row, actions: selectedBy(row) }));
@@ -886,7 +900,15 @@ export function actionFixture() {
     if (resource === 'operation-tree') {
       const items = entries.filter(row => row.channel === params.channel && (!params.group || row.group === params.group));
       if (params.rows) return { total: items.length, items };
-      return { total: items.length, groups: [{ ...shared, operations: items.length, services: [{ id: 'nfc', operations: items.length }] }] };
+      const groups = tree.groups.flatMap(group => {
+        const rows = items.filter(row => row.group === group.id);
+        if (!rows.length) return [];
+        const services = [...new Set(rows.map(row => row.area))].map(id => ({
+          id, operations: rows.filter(row => row.area === id).length,
+        }));
+        return [{ ...group, operations: rows.length, services }];
+      });
+      return { total: items.length, groups };
     }
     if (resource === 'coverage') return coverage({ kind, id, target: params.targetId ? { type: params.targetType, id: params.targetId } : null });
     if (resource === 'permissions') return { ...permissions.find(row => row.id === kind), holders: { people: [], screens: [], services: [] } };

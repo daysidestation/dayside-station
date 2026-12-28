@@ -24,7 +24,7 @@ const related = (id, catalog) => catalog.byPermission.get(id)?.label || id;
 
 // A refused read temporarily hides the whole map. Keep the disclosure and
 // its reader above that boundary so a successful policy check can show Retry.
-export function useRecords({ state, selection, model, catalog, blocked, inline }) {
+export function useRecords({ state, selection, model, catalog, catalogAttempt, blocked, inline }) {
   const { saves, openings } = useAccessShell();
   const [opened, setOpened] = useState(null);
   const { kind = 'permission', id = '' } = opened ?? {};
@@ -39,7 +39,8 @@ export function useRecords({ state, selection, model, catalog, blocked, inline }
   const revision = model ? model.policyRevision : verified.current?.revision;
   const visit = JSON.stringify([key, saves, openings, attempt]);
   const refusal = denied?.visit === visit ? denied.error : null;
-  const generation = JSON.stringify([visit, revision]);
+  // An explicit catalog retry can replace the callers without a policy change.
+  const generation = JSON.stringify([visit, revision, catalogAttempt]);
   useLayoutEffect(() => {
     if (catalog && model) verified.current = { generation, revision };
   }, [catalog, model, generation, revision]);

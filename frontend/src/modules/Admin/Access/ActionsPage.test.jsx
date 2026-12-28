@@ -1,8 +1,9 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { invalidateApiResources } from '../../../lib/hooks/useApiResource.js';
 import { actionFixture } from './accessFixtures.js';
 import AccessLayout, { useAccessShell } from './AccessLayout.jsx';
 import ActionsPage from './ActionsPage.jsx';
@@ -282,7 +283,7 @@ it.each(['open', 'refused', 'uncovered'])('recovers the %s filter after an unrea
   const retry = await screen.findByRole('button', { name: 'Retry' });
   expect(screen.getByRole('alert').textContent).toContain('Unknown');
   expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
-  expect(screen.queryByText(/0 results|Nothing matches/)).toBeNull();
+  expect(screen.queryByText(/0 results|No matches/)).toBeNull();
   read.mockImplementation(fixture.read);
   fireEvent.click(retry);
   expect(await screen.findByRole('navigation', { name: 'Groups' })).toBeTruthy();
@@ -294,9 +295,12 @@ it.each(['open', 'refused', 'uncovered'])('recovers the %s filter after an unrea
 
 it.each(['cut', 'mixed'])('keeps a %s HTTP catalog unknown until the full filtered branch returns', async problem => {
   const state = { mode: 'apis', q: 'tags', at: 'services/nfc' };
+  fixture.entries.push({ ...fixture.entries[2], id: 'notes.mine.get', operation: 'GET /api/v1/notes',
+    group: 'core', serviceId: 'notes', area: 'notes', action: 'notes.mine' });
+  fixture.model.counts.apis += 1;
   read.mockImplementation(path => {
     const data = fixture.read(path);
-    if (path.includes('channel=http') && data.items) {
+    if (path.includes('channel=http') && path.includes('group=services')) {
       if (problem === 'mixed') throw new Error('Unavailable');
       return { ...data, items: data.items.slice(0, 1) };
     }
@@ -306,12 +310,68 @@ it.each(['cut', 'mixed'])('keeps a %s HTTP catalog unknown until the full filter
   const retry = await screen.findByRole('button', { name: 'Retry' });
   expect(screen.getByRole('alert').textContent).toContain('Unknown');
   expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
-  expect(screen.queryByText(/0 results|Nothing matches/)).toBeNull();
+  expect(screen.queryByText(/0 results|No matches/)).toBeNull();
+  expect(read.mock.calls.filter(([path]) => path.includes('channel=http') && path.includes('group=core'))).toHaveLength(1);
   read.mockImplementation(fixture.read);
   fireEvent.click(retry);
   expect(await screen.findByRole('link', { name: /POST wide/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: /POST small/ })).toBeTruthy();
   expect(address()).toMatchObject(state);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('hides a loaded branch and its callers after a failed HTTP refresh, then restores fresh rows on one Retry', async () => {
+  const state = { mode: 'apis', q: '/tags/:id', at: 'services/nfc', operation: fixture.variant };
+  const batch = path => path.includes('channel=http') && path.includes('group=services');
+  const detail = '/operations/' + encodeURIComponent(fixture.variant);
+  const requests = test => read.mock.calls.filter(([path]) => test(path)).length;
+  let caller = 'before-refresh';
+  let reject;
+  const delayed = new Promise((_, fail) => { reject = fail; });
+  let refreshing = false;
+  read.mockImplementation(path => {
+    if (refreshing && batch(path)) return delayed;
+    const result = fixture.read(path);
+    if (!path.endsWith(detail)) return result;
+    return { ...result, callers: { people: [{ id: caller, via: { kind: 'role', id: 'mentor' } }], screens: [], services: [] } };
+  });
+  await open(state);
+  const records = () => within(screen.getByRole('article'));
+  fireEvent.click(records().getByRole('button', { name: /Who has it/ }));
+  expect(await records().findByRole('link', { name: caller })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /POST small/ })).toBeTruthy();
+  expect(screen.getByText('3 results')).toBeTruthy();
+  expect(requests(batch)).toBe(1);
+  const hidden = () => {
+    expect(screen.queryByRole('navigation', { name: 'Groups' })).toBeNull();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('link', { name: /POST small|before-refresh/ })).toBeNull();
+    expect(screen.queryByText(/\d+ results|No matches/)).toBeNull();
+    expect(address()).toMatchObject(state);
+  };
+  refreshing = true;
+  act(() => invalidateApiResources(batch));
+  hidden();
+  await act(async () => reject(new Error('Unavailable')));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getByRole('alert').textContent).toContain('Unknown');
+  hidden();
+  expect(requests(batch)).toBe(2);
+  expect(requests(path => path.endsWith(detail))).toBe(1);
+  refreshing = false;
+  caller = 'after-refresh';
+  fixture.entries.splice(1, 1);
+  fixture.model.counts.apis -= 1;
+  fixture.tree.permissions[0].extra -= 1;
+  fireEvent.click(retry);
+  expect(await screen.findByRole('link', { name: caller }, { timeout: 1500 })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByText('2 results')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /POST small|before-refresh/ })).toBeNull();
+  expect(screen.getByRole('searchbox').value).toBe(state.q);
+  expect(address()).toMatchObject(state);
+  expect(requests(batch)).toBe(3);
+  expect(requests(path => path.endsWith(detail))).toBe(2);
   expect(screen.queryByRole('alert')).toBeNull();
 });
 

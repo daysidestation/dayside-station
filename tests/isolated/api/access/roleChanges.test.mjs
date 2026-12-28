@@ -209,6 +209,26 @@ it('refuses adding a future selector that overlaps an already fixed denied actio
 const asOwner = () => { identity = { ...identity, actor: { kind: 'account', id: 'ola' }, membership: runtime.directory.member(householdId, 'ola') }; };
 const holding = (id, patterns, parents = []) => ({ ...role(id, [], parents), patterns });
 
+it('reviews removal of a single permission without promising later additions', async () => {
+  // This catalog declares the named permission as a read.
+  const previous = leaves[0];
+  leaves[0] = { ...previous, effects: ['read'] };
+  try {
+    const exact = { pattern: map, effects: ['read'] };
+    change({ roles: [holding('reader', [exact])] });
+    const prepared = await preview(candidate(holding('reader', []))).expect(200);
+    const [loss] = prepared.body.diff.roleChanges;
+    expect(loss.removed).toEqual([map]);
+    expect(loss.removedPatterns).toMatchObject([{
+      ...exact, label: 'nfc.tags.map (read)', future: false, covers: { total: 1 },
+      text: 'Removes nfc.tags.map (read): the role no longer covers 1 permission (nfc 1) through it.',
+    }]);
+    expect(current().roles).toEqual([holding('reader', [exact])]);
+  } finally {
+    leaves[0] = previous;
+  }
+});
+
 it('reviews a pattern in words: what it covers today by service, and that it covers what is added later', async () => {
   const prepared = await preview(candidate(holding('reader', ['nfc.*']))).expect(200);
   const [change] = prepared.body.diff.roleChanges;

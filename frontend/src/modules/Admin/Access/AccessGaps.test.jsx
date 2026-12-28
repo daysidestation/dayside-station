@@ -92,7 +92,7 @@ it('takes a pattern away, and says who loses what it gave', async () => {
   await click(bar().getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role.patterns).toEqual([]);
   const review = part('Review the change');
-  expect(review.getByText(/^Removes school\.\* \(read; ordinary only\): the role no longer covers 12 permissions \(school 12\)/).textContent).toContain('matching permissions');
+  expect(review.getByText('Removes school.* (read; ordinary only): the role no longer covers 12 permissions (school 12) through it. It would also have covered eligible permissions added later under school if every effect was read. Ordinary permissions only. Sensitive permissions are excluded.')).toBeTruthy();
   expect(review.getByText(/It loses/).textContent).toMatch(/^It loses school\./);
   await click(review.getByRole('button', { name: 'Publish' }));
   expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
