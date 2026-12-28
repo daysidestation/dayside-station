@@ -86,7 +86,7 @@ export function buildDayToDayBudgetOptions(monthData, setDrawerContent, override
   const categories = [''].concat(Array.from({ length: daysInMonth }, (_, i) => (i + 1).toString()));
 
   return {
-    chart: { animation: false, marginTop: 50 },
+    chart: { animation: false, marginTop: override.monthPicker ? 28 : 50 },
     tooltip: {
       formatter: function () {
         if (!this.y && this.y !== 0) return false;
@@ -99,16 +99,16 @@ export function buildDayToDayBudgetOptions(monthData, setDrawerContent, override
       }
     },
     title: {
-      text: moment(inferredMonth).format('MMMM YYYY'),
+      text: override.monthPicker ? null : moment(inferredMonth).format('MMMM YYYY'),
       align: 'right',
       verticalAlign: 'top',
       floating: true
     },
     subtitle: {
       text: `Spent: ${formatAsCurrency(spent)} | Remaining: ${formatAsCurrency(endingBalance)} | Budget: ${formatAsCurrency(initialBudget)}`,
-      align: 'right',
+      align: override.monthPicker ? 'center' : 'right',
       verticalAlign: 'top',
-      y: 30,
+      y: override.monthPicker ? 5 : 30,
       floating: true
     },
     xAxis: {
@@ -186,6 +186,7 @@ export function buildDayToDayBudgetOptions(monthData, setDrawerContent, override
           return d;
         }),
         type: 'column',
+        borderWidth: 0,
         zIndex: 2,
         cursor: setDrawerContent ? 'pointer' : undefined,
         events: setDrawerContent ? {

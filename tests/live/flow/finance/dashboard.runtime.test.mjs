@@ -44,7 +44,7 @@ async function fixtures(page, state = { puts: [], mortgage }) {
     }
     if (path === '/api/v1/finance/data') {
       await state.loading
-      return route.fulfill({ json: { budgets: { 2025: budget(2025), 2026: budget(2026) }, mortgage: state.mortgage } })
+      return route.fulfill({ json: { budgets: { 2025: budget(2025), 2026: state.budget ?? budget(2026) }, mortgage: state.mortgage } })
     }
     if (path === '/api/v1/finance/dashboard-layout') {
       if (request.method() === 'PUT') {
@@ -74,8 +74,14 @@ async function checkCharts(page) {
   }))).toEqual([true, true, true, true])
   await expect.poll(() => page.locator('.drill-chart-wrap').evaluate(el => {
     const pie = el.querySelector('.highcharts-pie-series').getBoundingClientRect()
-    const bars = el.querySelector('.highcharts-column-series').getBoundingClientRect()
-    return bars.right < pie.left
+    const chart = el.querySelector('svg.highcharts-root').getBoundingClientRect()
+    const bars = [...el.querySelectorAll('.highcharts-column-series .highcharts-point, .highcharts-data-label text')]
+    return pie.left > chart.left + chart.width * 0.6 && pie.top < chart.top + chart.height * 0.2
+      && bars.some(node => node.getBoundingClientRect().right > pie.left)
+      && bars.every(node => {
+        const box = node.getBoundingClientRect()
+        return box.right < pie.left || box.left > pie.right || box.top >= pie.bottom
+      })
   })).toBe(true)
   const ticks = page.locator('.mortgage-chart-trigger .highcharts-yaxis-labels text')
   await expect.poll(async () => {
@@ -106,12 +112,88 @@ async function checkGeometry(page, columns) {
     await control.click({ trial: true })
   }
   await checkCharts(page)
-  expect(await page.locator('.month-header button').evaluateAll(nodes => nodes.every(node => {
-    const label = node.querySelector('.mantine-Button-label')
-    return label.scrollWidth <= label.clientWidth + 1
-  }))).toBe(true)
+  const picker = page.getByLabel('Spending month')
+  await expect(picker).toBeVisible()
+  expect((await page.locator('.month-header').boundingBox()).height).toBeLessThanOrEqual(48)
+  expect(await picker.evaluate(el => el.closest('.month-header').scrollWidth <= el.closest('.month-header').clientWidth)).toBe(true)
   expect(await page.locator('.transfer-scroll').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
 }
+
+test('aligns the header with the full grid and adapts dense charts to both themes', async ({ page }, testInfo) => {
+  const sample = budget(2026)
+  sample.shortTermBuckets = Object.fromEntries(
+    ['Household', 'Trips', 'Education', 'Equipment', 'Projects', 'Wellness', 'Gifts', 'Other']
+      .map((name, i) => [name, { budget: 1200, debits: 1100 - i * 120, credits: 20, balance: 120 + i * 120, transactions: [] }]))
+  sample.shortTermStatus = { budget: 9600, credits: 160, debits: 5440, balance: 4320 }
+  await fixtures(page, { puts: [], mortgage, budget: sample })
+  await page.setViewportSize({ width: 1920, height: 940 })
+  await page.goto('/finances')
+  const logo = page.locator('.ds-wordmark')
+  await expect(logo).toBeVisible()
+  await expect(logo).toHaveCSS('user-select', 'none')
+  await expect(logo.locator('img')).toHaveJSProperty('draggable', false)
+  const grid = await page.locator('[data-dashboard-grid]').boundingBox()
+  const settings = await button(page, 'Finance settings').boundingBox()
+  const year = await page.getByLabel('Budget year').boundingBox()
+  expect(Math.abs((await logo.boundingBox()).x - grid.x)).toBeLessThan(3)
+  expect(Math.abs(settings.x + settings.width - grid.x - grid.width)).toBeLessThan(3)
+  expect(Math.abs(year.x + year.width / 2 - 960)).toBeLessThan(2)
+  for (const name of ['Light', 'Dark']) {
+    await button(page, 'Appearance').click()
+    await page.getByRole('menuitem', { name }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', name.toLowerCase())
+    await checkContrast(page.locator('.surplus.positive').first())
+    for (const badge of ['amount', 'gained', 'spent', 'remaining']) {
+      await checkContrast(page.locator('.status-badge .' + badge))
+    }
+    const surplus = page.locator('.surplus.positive').first()
+    const unspent = page.locator('[data-tile-id="savings"] .highcharts-series-2 .highcharts-point').first()
+    await expect(unspent).toHaveCSS('fill', await surplus.evaluate(el => getComputedStyle(el).backgroundColor))
+    const labels = page.locator('.drill-chart-wrap .highcharts-data-label text')
+    await expect(labels.first()).toHaveCSS('fill', await page.locator('.budget-block h2').first().evaluate(el => getComputedStyle(el).color))
+    for (const id of ['dayToDay', 'savings']) {
+      await expect(page.locator(`[data-tile-id="${id}"] .highcharts-column-series .highcharts-point, [data-tile-id="${id}"] .highcharts-bar-series .highcharts-point`).first()).toHaveCSS('stroke-width', '0px')
+    }
+    await page.screenshot({ path: testInfo.outputPath('wide-' + name + '.png') })
+  }
+})
+
+test('drills through Other, opens matching transactions and returns to each level', async ({ page }, testInfo) => {
+  const sample = budget(2026)
+  const tags = ['Housing', 'Taxes', 'Home Maintenance', 'Long-term Savings', 'Groceries', 'Tax', 'Learning & Leisure', 'Air Travel']
+  const amounts = [164000, 66000, 29000, 26000, 12000, 12000, 11000, 11000, ...Array(15).fill(3000)]
+  for (const month of Object.values(sample.dayToDayBudget)) month.transactions = []
+  sample.dayToDayBudget['2026-01'].transactions = amounts.map((amount, i) => ({
+    id: String(i), amount, expenseAmount: amount, date: '2026-01-02',
+    tagNames: [tags[i] ?? 'Small ' + i, 'Taxes'], description: 'Purchase ' + i,
+  }))
+  await fixtures(page, { puts: [], mortgage, budget: sample })
+  await page.setViewportSize({ width: 1920, height: 940 })
+  await page.goto('/finances')
+  const spending = page.locator('.drill-chart-wrap')
+  const columns = spending.locator('.highcharts-column-series .highcharts-point')
+  const slices = spending.locator('.highcharts-pie-series .highcharts-point')
+  await expect(columns).toHaveCount(9)
+  await checkCharts(page)
+  await page.screenshot({ path: testInfo.outputPath('spending.png') })
+  await columns.last().click()
+  await expect(columns).toHaveCount(11)
+  await expect(spending.locator('[aria-current]')).toContainText('Other: $45K')
+  await slices.last().click()
+  await expect(columns).toHaveCount(5)
+  await expect(spending.locator('[aria-current]')).toContainText('Other: $15K')
+  await columns.first().click()
+  await expect(page.getByRole('dialog')).toContainText('Purchase 18')
+  await page.keyboard.press('Escape')
+  await expect(columns).toHaveCount(5)
+  await spending.getByRole('button', { name: /Other:/ }).click()
+  await expect(columns).toHaveCount(11)
+  await spending.getByRole('button', { name: /Total:/ }).click()
+  await expect(columns).toHaveCount(9)
+  await columns.nth(1).click()
+  await expect(page.getByRole('dialog')).toContainText('Purchase 1')
+  await expect(page.getByRole('dialog')).not.toContainText('Purchase 18')
+})
 
 test('keeps the entire overview reachable', async ({ page }, testInfo) => {
   await fixtures(page)
@@ -167,8 +249,16 @@ test('restores hidden charts, changes appearance and explores months and drawers
     if (name === 'Light') lightColor = await axisColor()
     else await expect.poll(axisColor).not.toBe(lightColor)
   }
-  await button(page, 'Oct ‘26').click()
-  await expect(button(page, 'Oct ‘26')).toHaveAttribute('data-variant', 'filled')
+  const picker = page.getByLabel('Spending month')
+  await expect(button(page, 'Next month')).toBeDisabled()
+  await picker.selectOption('2026-01')
+  await expect(button(page, 'Previous month')).toBeDisabled()
+  await button(page, 'Next month').click()
+  await expect(picker).toHaveValue('2026-02')
+  await picker.selectOption('2026-11')
+  await button(page, 'Previous month').click()
+  await expect(picker).toHaveValue('2026-10')
+  await expect(chart.locator('.highcharts-title')).not.toBeVisible()
   await button(page, 'Open mortgage details').click()
   const plan = page.locator('input').and(page.getByLabel('Payment Plan'))
   await plan.click()
@@ -180,7 +270,7 @@ test('restores hidden charts, changes appearance and explores months and drawers
   await expect(page.getByRole('dialog')).toContainText('Savings deposit')
   await page.keyboard.press('Escape')
   await page.getByLabel('Budget year').selectOption('2025')
-  await expect(button(page, 'Oct ‘25')).toBeVisible()
+  await expect(picker).toHaveValue('2025-12')
   expect(state.puts).toEqual([])
 })
 
@@ -290,7 +380,7 @@ test('shares saved preferences across contexts and resets them', async ({ page, 
     await button(other, 'Open transfers').click()
     await expect(other.getByRole('dialog')).toContainText('Savings deposit')
     await other.keyboard.press('Escape')
-    await expect(button(other, 'Sep ‘26')).toHaveAttribute('data-variant', 'filled')
+    await expect(other.getByLabel('Spending month')).toHaveValue('2026-09')
     await button(other, 'Open mortgage details').click()
     await expect(other.locator('input').and(other.getByLabel('Payment Plan'))).toHaveValue('extra')
     await other.keyboard.press('Escape')

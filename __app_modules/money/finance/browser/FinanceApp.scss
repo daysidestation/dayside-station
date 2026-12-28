@@ -1,6 +1,15 @@
 .finance-theme {
   --fin-on-fill: #fff; // data-color: white ink on charcoal/blue fills
-  .ds-chrome__header { position: relative; gap: var(--ds-space-sm); }
+  --fin-remaining: color-mix(in srgb, var(--ds-text-mid) 32%, var(--ds-surface));
+  .ds-chrome { --chrome-gutter: var(--ds-space-sm); }
+  .ds-chrome__header, .ds-chrome__bar { position: relative; gap: var(--ds-space-sm); }
+  .ds-chrome__bar { justify-content: space-between; }
+  .drill-chart-wrap .highcharts-data-label text {
+    paint-order: stroke;
+    stroke: var(--ds-surface);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
   .ds-chrome__actions { align-items: center; }
   .finance-account-badge {
     position: absolute;
@@ -64,19 +73,31 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    &:has(> [role="group"]) {
+    &:has(> .finance-panel-chart) {
       display: flex;
       flex-direction: column;
-      > [role="group"] { flex: 1; min-height: 7rem; }
+      > .finance-panel-chart { flex: 1; min-height: 7rem; }
     }
   }
   .month-header {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    .mantine-Group-root { flex-wrap: wrap !important; gap: 0.15rem !important; }
-    button { font-size: 0.8rem; height: 1.7rem; padding: 0 0.15rem !important; }
+    align-items: center;
+    justify-content: center;
+    gap: var(--ds-space-sm);
+    padding-top: 0.125rem;
+    button { color: var(--ds-text-high); }
+    button:disabled { background: transparent; color: var(--ds-text-low); }
+    select {
+      width: 10rem;
+      text-align: center;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      color: var(--ds-text-high);
+    }
+    @media (pointer: coarse) {
+      button, select { min-width: 44px; min-height: 44px; }
+    }
   }
 
   .transaction-table { font-size: 0.9rem; }
@@ -120,14 +141,14 @@ b.category-label {
 }
 
 small.category-label {
-    color: #AAA!important; // data-color: memo grey lighter than any text role (data annotation)
+    color: var(--ds-text-mid);
     font-size: 0.7em;
     font-family: 'Roboto', sans-serif;
 }
 
 
 .category-label .green{
-    color: var(--ds-success);
+    color: color-mix(in srgb, var(--ds-success) 55%, var(--ds-text-high));
 }
 
 
@@ -187,6 +208,7 @@ tr.income .amount-col{
     color: color-mix(in srgb, var(--ds-success) 60%, var(--ds-text-high));
 }
 .status-badge span{
+    color: var(--ds-text-high);
     border-radius: 5px;
     font-size: 0.8rem;
     padding: 0 1ex;
@@ -201,32 +223,28 @@ tr.income .amount-col{
     cursor: pointer;
 }
 .status-badge .amount{
-    background-color: var(--ds-text-low);
-    color: white;
-}.status-badge .gained{
-    background-color: var(--ds-success);
-    color: white;
+    background-color: var(--ds-border);
+}
+.status-badge .gained{
+    background-color: color-mix(in srgb, var(--ds-success) 32%, var(--ds-surface));
 }
 .status-badge .spent{
-    background-color: var(--ds-info);
-    color: white;
+    background-color: color-mix(in srgb, var(--ds-info) 32%, var(--ds-surface));
 }
 .status-badge .remaining{
-    background-color: #DDD; // data-color: future row grey, row-state hue
-    color: black;
+    background-color: var(--fin-remaining);
 }
 
 .overviewTable
 {
-    width: calc(100% + 2px);
+    width: 100%;
     border-collapse: collapse;
     height: 100%;
-    margin: -1px;
 }
 .overviewTable td
 {
     padding: 0 0.3em;
-    border: 1px solid #BBB; // data-color: grid rule between table cells
+    border: 1px solid var(--ds-border);
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
@@ -245,13 +263,13 @@ tr.income .amount-col{
 
 
 .overviewTable tr.sum td{
-    border-top: 4px solid #AAA; // data-color: sum row rule
-    background-color: #333; // data-color: sum row fill
-    color: var(--fin-on-fill);
+    border-top: 2px solid var(--ds-text-low);
+    background-color: var(--ds-surface-alt);
+    color: var(--ds-text-high);
     font-weight: 800;
 }
 .overviewTable  td.surplus{
-    border-left: 4px solid var(--ds-text-mid)!important;
+    border-left: 2px solid var(--ds-border);
 }
 .overviewTable  tr:not(.sum) td.surplus.negative{
     background-color: #9c2c34; // data-color: deficit cell red (negative surplus)
@@ -260,9 +278,9 @@ tr.income .amount-col{
     font-weight: 800;
 }
 .overviewTable  tr:not(.sum) td.surplus.positive{
-    background-color: #b1b1b1; // data-color: surplus cell grey
-    border-color: var(--ds-text-mid);
-    color: var(--mantine-color-black);
+    background-color: var(--fin-remaining);
+    border-color: var(--ds-border);
+    color: var(--ds-text-high);
 }
 
 .overviewTable  tr.past{
@@ -541,8 +559,7 @@ tr.income .amount-col{
   margin-bottom: -0.2em;
 }
 .drill-chart-wrap {
-  max-width: 900px;
-  margin: 0px auto;
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -552,9 +569,15 @@ tr.income .amount-col{
   padding: 0.5ex 0;
 }
 .drill-crumbs {
-  margin-left: 10px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
 }
 .drill-crumb {
+  border: 0;
+  font: inherit;
   color: var(--ds-text-high);
   text-decoration: none;
   cursor: pointer;
@@ -564,6 +587,7 @@ tr.income .amount-col{
   font-weight: normal;
 }
 .drill-crumb--current {
+  cursor: default;
   font-weight: bold;
 }
 
