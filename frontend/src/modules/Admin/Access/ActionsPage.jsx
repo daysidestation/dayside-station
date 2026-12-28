@@ -219,7 +219,8 @@ function RoleControls({ map, roles, change, switchTo }) {
   }, [expanded]);
   return <div className="access-map__controls access-map__role-controls">
     <div className="access-map__heading">
-      <h1 className="access__title">{ACTIONS.allRoles}</h1>
+      <h1 className="access__title">{ACTIONS.title}</h1>
+      <span>{ACTIONS.allRoles}</span>
       {roles.roster && roles.editing.policy && !roles.editing.lock && <Link className="access-list__new"
         to={mapTo({ ...state, who: 'new', edit: false })}>{ROLE_EDIT.newRole}</Link>}
     </div>

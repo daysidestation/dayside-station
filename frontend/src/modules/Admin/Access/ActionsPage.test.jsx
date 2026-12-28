@@ -417,6 +417,25 @@ it('keeps supplementary controls separate from the rule and follows all four API
   expect(read.mock.calls.filter(([path]) => path.includes('/operation-tree'))).toHaveLength(6);
 });
 
+it('names the Actions destination and each of its old browser entries separately in Pages', async () => {
+  const pages = [
+    ['actions', 'Actions'], ['roles', 'Roles'], ['role', 'Role list'], ['role/:id', 'Role details'],
+    ['roles/new', 'New role'], ['new-role', 'New role shortcut'], ['permissions', 'Permissions'],
+    ['permission', 'Permission list'], ['permission/:id', 'Permission details'], ['apis', 'APIs'],
+    ['operation', 'API list'], ['operation/:id', 'API details'], ['views', 'Views'],
+  ];
+  const example = fixture.entries.find(row => row.id === 'tags.page');
+  for (const [path] of pages) {
+    fixture.entries.push({ ...example, id: 'browser.' + path, operation: '/admin/access/' + path, name: undefined });
+  }
+  fixture.model.counts.views += pages.length;
+  await open({ mode: 'pages', q: '/admin/access/' });
+  for (const [path, name] of pages) {
+    const entry = screen.getByText('/admin/access/' + path).closest('button');
+    expect(within(entry).getByText(name)).toBeTruthy();
+  }
+});
+
 it('finds a browser entry by its friendly name even when the server sends just an address', async () => {
   fixture.entries.find(row => row.id === 'tags.page').operation = '/admin/developer/api-explorer';
   delete fixture.entries.find(row => row.id === 'tags.page').name;

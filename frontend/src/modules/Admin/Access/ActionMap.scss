@@ -109,7 +109,7 @@
 }
 .access-map__controls {
   display: grid;
-  grid-template-columns: 224px minmax(0, 480px) minmax(180px, 210px) minmax(200px, 260px);
+  grid-template-columns: 208px minmax(0, 480px) minmax(180px, 210px) minmax(200px, 260px);
   align-items: end;
   gap: 12px var(--gutter);
   padding: 12px 0;

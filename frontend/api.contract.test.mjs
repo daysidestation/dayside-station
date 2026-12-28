@@ -53,7 +53,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(167);
+  expect(operations).toHaveLength(168);
   expect(operations.find(row => row.operation === '/admin/economy/gems')).toMatchObject({
     operationId: 'browser.admin.economy.gems', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
     browserEntry: { render: 'EconomyGems', resourceType: 'app', scope: 'household', proof: ['session'] },
@@ -65,7 +65,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(167);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(168);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}) {
@@ -83,8 +83,20 @@ function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInsta
   return { catalog, result, mounts };
 }
 
-it('mounts Actions behind the same Admin entry check with a session proof', () => {
+it('mounts Showtime and Actions once with their own entry checks and session proofs', () => {
   const { result, mounts } = compileBrowser();
+  const entries = result.operations.filter(row => row.channel === 'spa');
+  for (const [id, path] of [['browser.showtime', '/showtime'], ['browser.admin.access.actions', '/admin/access/actions']]) {
+    expect(entries.filter(row => row.operationId === id).map(row => row.operation)).toEqual([path]);
+    expect(mounts.mounted.filter(row => row.operation === path)).toHaveLength(1);
+  }
+  expect(mounts.mounted.find(row => row.operation === '/showtime')).toMatchObject({
+    surfaceId: 'personal', browserRender: 'SetupCheck>PhoneServiceAuth', developmentOnly: false,
+  });
+  expect(entries.find(row => row.operation === '/showtime')).toMatchObject({
+    operationId: 'browser.showtime', action: 'browser.personal.view', access: 'protected', surfaceId: 'personal',
+    browserEntry: { render: 'SetupCheck>PhoneServiceAuth', resourceType: 'person', scope: 'person', proof: ['session'] },
+  });
   expect(mounts.mounted.find(row => row.operation === '/admin/access/actions')).toMatchObject({
     surfaceId: 'admin', browserRender: 'ActionsPage', browserParent: '/admin/*', developmentOnly: false,
   });
@@ -98,7 +110,7 @@ it('mounts Actions behind the same Admin entry check with a session proof', () =
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(167);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(168);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);

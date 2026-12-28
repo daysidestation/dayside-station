@@ -130,7 +130,8 @@ it('keeps the kind in the breadcrumb of an entity, as the list it belongs to', a
   const labels = new Map(JSON.parse(screen.getByTestId('crumbs').textContent));
   // The header links each crumb to its own path; the kind's path opens the list of that kind.
   expect(labels.get('/admin/access/person')).toBe('People');
-  expect(labels.get('/admin/access/role')).toBe('Roles');
-  expect(labels.get('/admin/access/operation')).toBe('APIs');
+  for (const section of ['actions', 'roles', 'role', 'new-role', 'permissions', 'permission', 'apis', 'operation', 'views']) {
+    expect(labels.get('/admin/access/' + section)).toBe('Actions');
+  }
   expect([...labels.values()]).not.toContain(null);
 });

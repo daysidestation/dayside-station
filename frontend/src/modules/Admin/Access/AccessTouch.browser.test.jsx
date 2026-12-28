@@ -492,8 +492,14 @@ it.each([[2520, 'light'], [1440, 'dark']])('Actions layout fits the initial cont
       const rows = [...document.querySelectorAll('button.access-map__row')];
       const action = rect(columns[0]);
       const rules = rect(columns[1]);
+      const sidebar = one('.ds-chrome[data-navigation="sidebar"] > .ds-chrome__nav:not([hidden])');
+      const frame = getComputedStyle(sidebar.parentElement);
+      const menu = rect(sidebar);
       return {
-        menu: box('.ds-chrome__nav').width, scheme: document.documentElement.dataset.mantineColorScheme,
+        menu: menu.width, rail: parseFloat(frame.getPropertyValue('--chrome-rail')),
+        separation: box('.ds-chrome__main').left - menu.right,
+        gap: parseFloat(frame.getPropertyValue('--chrome-gap')),
+        scheme: document.documentElement.dataset.mantineColorScheme,
         widths: [search.width, modes.width, looking.width],
         gaps: [search.left - heading.right, modes.left - search.right, looking.left - modes.right],
         bottoms: [search.bottom, modes.bottom, looking.bottom],
@@ -504,7 +510,10 @@ it.each([[2520, 'light'], [1440, 'dark']])('Actions layout fits the initial cont
         scroll: one('.ds-chrome__main').scrollWidth - one('.ds-chrome__main').clientWidth,
       };
     });
-    expect(sizes.menu).toBeCloseTo(260);
+    expect(sizes.rail).toBe(200);
+    expect(sizes.menu).toBeCloseTo(sizes.rail);
+    expect(sizes.separation).toBeGreaterThan(0);
+    expect(sizes.separation).toBeCloseTo(sizes.gap);
     expect(sizes.scheme).toBe(scheme);
     const [search, modes, looking] = sizes.widths;
     expect(search).toBeGreaterThanOrEqual(330);

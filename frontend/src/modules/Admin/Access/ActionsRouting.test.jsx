@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { actionFixture } from './accessFixtures.js';
+import { actionFixture, currentModel, policyNow } from './accessFixtures.js';
 import { inAccess } from './accessTestKit.jsx';
 
 const read = vi.hoisted(() => vi.fn());
@@ -49,22 +49,26 @@ it('offers seven places and one search shortcut on the map, and full Access sear
   expect(document.activeElement).toBe(search());
 });
 
-it.each([
-  ['roles', null, 'roles'],
-  ['permissions', 'All', 'everyone'],
-  ['apis', 'APIs', 'everyone'],
-  ['views', 'Pages', 'everyone'],
-])('opens the Overview count for %s in the corresponding map view', async (alias, mode, who) => {
+it('opens the single Overview count in Actions and reaches the roles through Looking at', async () => {
+  const fixture = actionFixture();
+  const roles = currentModel().index.roles;
+  fixture.model.index.roles = roles;
+  fixture.model.counts.roles = roles.length;
+  const policy = policyNow({ revision: fixture.model.policyRevision });
+  read.mockImplementation(path => path === 'api/v1/admin/access' ? policy : fixture.read(path));
   open('');
-  await waitFor(() => expect(document.querySelector(`.access-over__kinds a[href="${base}/${alias}"]`)).toBeTruthy());
-  const link = document.querySelector(`.access-over__kinds a[href="${base}/${alias}"]`);
+  const kinds = await screen.findByRole('navigation', { name: 'In this household' });
+  const link = within(kinds).getByRole('link', { name: 'Actions 6' });
+  expect(link.getAttribute('href')).toBe(base + '/actions');
   fireEvent.click(link);
-  expect((await looking()).value).toBe(who);
-  if (mode) expect(button(mode).getAttribute('aria-pressed')).toBe('true');
-  else {
-    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
-    expect(screen.queryByRole('searchbox', { name: /Find an action/ })).toBeNull();
-  }
+  const picker = await looking();
+  expect(picker.value).toBe('everyone');
+  expect(button('All').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('heading', { name: 'Actions' }).parentElement.textContent).toContain('6 actions');
+  fireEvent.change(picker, { target: { value: 'roles' } });
+  const table = await screen.findByRole('table');
+  expect(within(table).getByRole('link', { name: 'Helper' }).getAttribute('href')).toBe(base + '/actions?who=role%3Ahelper');
+  expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('roles');
 });
 
 it.each([

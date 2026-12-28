@@ -108,7 +108,8 @@ it('shows just one table and a compact role filter for eight roles, including un
   open('/roles');
   const table = await screen.findByRole('table');
   expect(screen.getByRole('combobox', { name: 'Looking at' }).value).toBe('roles');
-  expect(screen.getByRole('heading', { level: 1, name: 'All roles' })).toBeTruthy();
+  const heading = screen.getByRole('heading', { level: 1, name: 'Actions' });
+  expect(within(heading.parentElement).getByText('All roles')).toBeTruthy();
   expect(screen.getAllByRole('table')).toEqual([table]);
   expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Role', 'People', 'Screens', 'Actions']);
   expect(within(table).getAllByRole('rowheader')).toHaveLength(8);

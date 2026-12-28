@@ -171,6 +171,28 @@ const EXAMPLES = {
   operation: '/operation', permission: '/permission', role: '/role', person: '/person', screen: '/screen', service: '/service', group: '/group',
   'new-role': '/new-role', '*': '/no-such-page',
 };
+it('shows Actions in the Admin breadcrumbs, page title and active tab on every map address', async () => {
+  await open(ACCESS + '/actions');
+  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  for (const path of ['actions', 'roles', 'role', 'roles/new', 'new-role', 'role/helper', 'permissions',
+    'permission', 'permission/finance.reports.read', 'apis', 'operation', 'operation/browser.admin.access', 'views']) {
+    await act(async () => { go(ACCESS + '/' + path); });
+    const section = path.split('/')[0];
+    const label = {
+      'roles/new': 'New role', 'role/helper': 'Helper',
+      'permission/finance.reports.read': 'Finance.reports.read', 'operation/browser.admin.access': 'Browser.admin.access',
+    }[path];
+    await waitFor(() => {
+      expect(crumbs.textContent).toBe(['Admin', 'Access', 'Actions', label].filter(Boolean).join('/'));
+      expect(crumbs.querySelector('[aria-current="page"]').textContent).toBe(label ?? 'Actions');
+      if (label) expect(within(crumbs).getByRole('link', { name: 'Actions' }).getAttribute('href')).toBe(ACCESS + '/' + section);
+    }, { timeout: 1500 });
+    expect(within(bar()).getByRole('link', { name: 'Actions' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('combobox', { name: 'Access page' }).value).toBe(ACCESS + '/actions');
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Actions' })).toBeTruthy();
+  }
+}, 25000);
+
 it('has an example of every route under Access', () => {
   const routes = [...readFileSync(fileURLToPath(import.meta.url).replace(/access\.test\.jsx$/, 'jsx'), 'utf8').matchAll(/path="access(?:\/([^"]*))?"/g)].map(([, rest]) => rest ?? '');
   expect(routes.length).toBeGreaterThan(20);
