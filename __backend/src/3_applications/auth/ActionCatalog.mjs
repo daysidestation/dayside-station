@@ -141,8 +141,9 @@ export class ActionCatalog {
   }
 
   rolePermissions() {
-    const extra = [...this.#rolePermissions.values()].filter(p => !this.#permissions.some(row => row.id === p.id));
-    return extra.length ? [...this.#permissions, ...extra] : this.#permissions;
+    const permissions = this.permissions();
+    const extra = [...this.#rolePermissions.values()].filter(p => !permissions.some(row => row.id === p.id));
+    return extra.length ? [...permissions, ...extra] : permissions;
   }
   openApi() { return this.#openApi; }
   contractOperation(selector) { return this.#contracts?.get(this.#key(selector)) ?? null; }
