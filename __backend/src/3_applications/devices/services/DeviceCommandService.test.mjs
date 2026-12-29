@@ -106,3 +106,19 @@ it('keeps a report only for the screen that sent it', () => {
   expect(reports.receive('den-tv').ok).toBe(false);
   expect(reports.latest('den-tv')).toBeNull();
 });
+
+it('lists what the app that is on offers, and does one of those only', async () => {
+  const app = { controls: () => ({ activityId: 'a1', on: 'Kite', controls: [{ id: 'reel', label: 'Reel in' }, { id: 'cut', label: 'Cut the line', confirm: true }, { id: 'loop', label: 'Loop', available: false }] }),
+    run: vi.fn(async () => ({ ok: true })) };
+  service = new DeviceCommandService({ reports, lastUse, app });
+  const act = params => run('do', { params, by: 'service:keys' });
+  expect((await run('controls')).result).toMatchObject({ on: 'Kite', controls: [{ id: 'reel' }, { id: 'cut' }, { id: 'loop' }] });
+  expect(await act({ control: 'reel' })).toEqual({ state: 'done', result: { done: 'reel' } });
+  expect(app.run).toHaveBeenCalledWith('den-tv', { activityId: 'a1', action: 'reel', by: 'service:keys' });
+  for (const params of [{ control: 'cut' }, { control: 'loop' }, { control: 'fly' }, undefined]) expect((await act(params)).state).toBe('failed');
+  expect(app.run).toHaveBeenCalledTimes(1);
+  app.run.mockResolvedValue({ ok: false, error: 'It is over' });
+  expect(await act({ control: 'cut', confirmed: true })).toEqual({ state: 'failed', error: 'It is over' });
+  app.controls = () => null;
+  expect((await run('controls')).result).toEqual({ on: null, controls: [] });
+});

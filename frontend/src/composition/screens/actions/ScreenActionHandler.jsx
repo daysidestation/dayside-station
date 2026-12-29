@@ -1324,7 +1324,8 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
         const rawKeysDefault = inputType === 'remote';
         showOverlay(
           DisplayWidget,
-          { widget: Component, rawKeys: rawKeysDefault, ...props, sceneRef: id, commandId: payload?.commandId, displayMountKey: generation, onExit: () => dismissOverlay('fullscreen') },
+          { widget: Component, rawKeys: rawKeysDefault, ...props, sceneRef: id, commandId: payload?.commandId, displayMountKey: generation,
+            onExit: () => dismissOverlay('fullscreen'), onClose: () => dismissOverlay('fullscreen') },
           { mode: 'fullscreen', priority: 'high' },
         );
         logger().info('action.scene.show', { preset, rawKeys: props?.rawKeys ?? rawKeysDefault });

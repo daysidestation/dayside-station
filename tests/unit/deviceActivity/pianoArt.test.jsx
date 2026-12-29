@@ -5,6 +5,8 @@ import { it, expect, vi } from 'vitest';
 import { fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { exercise } from './roundTrip.jsx';
+import { controlsOf } from '../../../shared/contracts/device-activity/contexts.mjs';
+import { entries } from '../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 import { registerActivity, DeviceStatePublisher } from '../../../__capabilities/screen-host/browser/publishers.mjs';
 import Screensaver from '../../../__capabilities/playback/browser/player/components/visuals/Screensaver.jsx';
 import { ScreenScreensaver } from '../../../frontend/src/composition/screens/ScreenScreensaver.jsx';
@@ -326,4 +328,19 @@ it('updates visible view mode without replacing the scene',async()=>{
   const scenes=trace.frames.slice(1).map(frame=>activity(frame,'art.display'));
   expect(new Set(scenes.map(s=>s.id)).size).toBe(1);
   expect(scenes.map(s=>s.payload.viewMode)).toEqual(['gallery','framed-contain','framed-cover','bare-contain','bare-cover']);
+});
+
+it('offers Close for a picture somebody opened or the screensaver put up, and never for one a show rests on',async()=>{
+  const close = vi.fn(), dismiss = vi.fn();
+  const paint = ({view})=>fireEvent.load([...view.getAllByTestId('artmode-image')].at(-1));
+  const offered = async props => {
+    DaysideAPI.mockResolvedValueOnce({mode:'single',match:{artId:'a'},panels:[{image:'/a.jpg',meta:{title:'a',width:100,height:100}}]});
+    let ids;
+    const look = ()=>{ids=controlsOf([...entries.values()].find(({value})=>value.schema==='art.display').value).map(c=>c.id);};
+    await exercise(screen(<ArtMode transition="crossfade" measureText={()=>1} {...props}/>),[paint,look,exit]);
+    return ids;
+  };
+  expect(await offered({onExit:()=>{},onClose:close})).toEqual(['next','close']);
+  expect(await offered({dismiss})).toEqual(['next','close']);
+  expect(await offered({onExit:()=>{},dismiss})).toEqual(['next']);
 });

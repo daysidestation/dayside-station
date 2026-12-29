@@ -122,7 +122,8 @@ export class DeviceStartStatusService {
     } else if (stepStatus === 'confirmed') {
       phase = 'started';
     } else if (step === 'load' && stepStatus === 'done') {
-      phase = payload.appliedAs === 'add' ? 'queued' : 'delivered';
+      // `final`: nothing will confirm it (a picture never plays), so arriving is all there is.
+      phase = payload.appliedAs === 'add' ? 'queued' : payload.final === true ? 'started' : 'delivered';
     } else if (previous?.phase === 'delivered' && dispatchId && previous.dispatchId === dispatchId) {
       // What the target does after delivery (a hub speaker connecting, loading,
       // starting) narrates the delivered start; it does not begin it again.

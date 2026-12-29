@@ -169,16 +169,17 @@ it('writes a screenshot to a new file, and reads a terminal\'s own log', async (
 
 it('lists what the app on a screen says can be done, and does one', async () => {
   const sent = [];
-  const on = { id: 'a1', schema: 'app.running', version: 1, label: 'Kite', primary: true, payload: { appId: 'kite' },
-    contexts: [{ schema: 'controls', version: 1, payload: { activityId: 'a1', items: [{ id: 'cut', label: 'Cut', confirm: true }] } }] };
   const fetch = async (url, { body }) => {
-    if (!body) return Response.json({ activities: [on] });
-    sent.push([new URL(url).pathname, JSON.parse(body)]);
-    return Response.json({ ok: true });
+    const { action, params } = JSON.parse(body);
+    sent.push([new URL(url).pathname, action, params]);
+    if (action === 'controls') return Response.json({ ok: true, state: 'done', result: { on: 'Kite', controls: [{ id: 'cut', label: 'Cut', confirm: true }] } });
+    return params.control === 'cut' ? Response.json({ ok: true, state: 'done', result: { done: 'cut' } })
+      : Response.json({ ok: false, state: 'failed', error: 'What is on does not offer that now' }, { status: 424 });
   };
   expect((await run('controls den-tv', { fetch })).out).toEqual({ id: 'den-tv', on: 'Kite', controls: [{ id: 'cut', label: 'Cut', confirm: true }] });
   expect((await run('do den-tv cut', { fetch })).err.error).toBe('allow_write_required');
   expect((await run('do den-tv cut --confirm', { fetch, allowWrite: true })).out).toEqual({ id: 'den-tv', done: 'cut' });
-  expect((await run('do den-tv fly', { fetch, allowWrite: true })).exitCode).not.toBe(0);
-  expect(sent).toEqual([['/api/v1/device/den-tv/activity-control', { commandId: expect.any(String), activityId: 'a1', action: 'cut', confirmed: true }]]);
+  expect((await run('do den-tv fly', { fetch, allowWrite: true })).err.cause).toBe('What is on does not offer that now');
+  expect(sent.map(row => row[0]).every(path => path === '/api/v1/fleet/den-tv/commands')).toBe(true);
+  expect(sent[1]).toEqual(['/api/v1/fleet/den-tv/commands', 'do', { control: 'cut', confirmed: true }]);
 });

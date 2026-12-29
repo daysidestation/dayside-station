@@ -34,6 +34,15 @@ function setup({ now = 1_000_000 } = {}) {
 }
 
 describe('DeviceStartStatusService', () => {
+  it('is over once a picture has arrived: nothing will ever say that it plays', () => {
+    const { bus, service, advance } = setup();
+    bus.emit('homeline:tv', progress('d1', 'load', 'done'));
+    expect(service.get('tv').phase).toBe('delivered');
+    bus.emit('homeline:tv', progress('d1', 'load', 'done', { final: true }));
+    advance(10 * 60_000);
+    expect(service.get('tv')).toMatchObject({ phase: 'started', stale: false, lastFailure: null });
+  });
+
   it('tracks a dispatch from starting to started and publishes each change on device-start:<id>', () => {
     const { bus, service } = setup();
     bus.emit('homeline:tv', progress('d1', 'power', 'running'));
