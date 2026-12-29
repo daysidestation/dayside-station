@@ -4,7 +4,7 @@ import request from 'supertest';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
-import { createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
 import { stationRouter } from './device.mjs';
 import { createFleetRouter } from './fleet.mjs';
@@ -22,10 +22,16 @@ beforeEach(() => {
   };
   app = express();
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
-  app.use('/api/v1/device/station', stationRouter(registry, { reports, pairs: { answer: () => pair } }));
+  app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, pairs: { answer: () => pair } })));
   app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands,
     operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
 });
+
+it('requires both hardware dependencies when reports enable station hardware', () => {
+  expect(() => stationRouter({}, { reports, sharedScreenAreas: () => [] })).toThrow(/hardware.request/);
+  expect(() => stationRouter({}, { reports, hardware: { request: vi.fn() } })).toThrow(/sharedScreenAreas/);
+});
+
 const say = (credential, body) => request(app).post('/api/v1/device/station/report').set('Authorization', `Bearer ${credential}`).send(body);
 
 it('takes a report from the screen whose session it is, and hands it its commands', async () => {

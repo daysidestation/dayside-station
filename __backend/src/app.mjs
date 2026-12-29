@@ -478,7 +478,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry, heldOn, nowOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -955,8 +955,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       return scope;
     },
   });
-  const stationOptions = { reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
-    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) };
+  const stationOptions = createStationOptions({ reports: deviceReports, pairs: screenPairs, screens: deviceScreens,
+    recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
       leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
