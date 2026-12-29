@@ -4626,3 +4626,85 @@ are stored per content ID in tab session storage (`media-app.quality-overrides.v
 and attached by `useContentDispatch`. The active command validates the captured
 content/visit/session identity at the receiving owner, then adopts a snapshot
 with updated quality fields while preserving hot position and pause intent.
+
+## 13. Library capture: layout shift, ragged art and the top bar
+
+A measuring run for the Library's pages. It is not a gate: no commit hook, unit
+gate or CI check runs it, because it reports faults that are still open.
+
+```bash
+npm run capture:library                 # build the frontend at this commit, measure, judge
+npm run capture:library -- --no-build   # measure the build already in frontend/dist
+```
+
+It serves the built frontend from the static server the browser-platform specs
+use (`tests/_infrastructure/harnesses/browser-platform-server.mjs`, on port
+4181) and answers every request from a sample household. It never starts a
+backend and never reads a real household's data. About five minutes.
+
+### 13.1 What one run measures
+
+| Measurement | How |
+|---|---|
+| Layout shift | Devices, Home, Browse root, Browse > a library, the item page and History, each at 1440, 900 and 390 px, under each set of conditions. The score is the browser's cumulative layout shift (worst burst), with the elements that moved. Limit: under 0.1. |
+| Timed screenshots | The same loads at 0.15, 0.5, 1, 2, 4, 8 and 16 s after the page starts to load. |
+| Ragged art | Every collection on those pages: a container with two or more cover pictures. Each picture's natural size, its drawn box and its fit are recorded with the container's `data-art-mix`. |
+| Top bar | Home at every width from 1500 down to 340 px in steps of 10, signed in and signed out. Fails where a child's right edge passes its parent's, anywhere inside the bar. |
+
+Every result row carries its conditions: commit, width, signed in or out,
+whether the first-use card was showing, whether something was playing, and
+whether the "lost touch with the house" warning was drawn and for how long.
+
+| Condition set | Signed in | First-use card | Something playing |
+|---|---|---|---|
+| `signed-out` | no | answered | no |
+| `signed-in` | yes | answered | no |
+| `as-audited` | no | showing | no |
+| `screen-playing` | yes | answered | one screen plays a film |
+
+### 13.2 The ragged-art rules
+
+A collection declares its art with `data-art-mix="uniform"` or
+`data-art-mix="mixed"` on its container. No attribute, or any other value, is
+"not declared". A collection fails when:
+
+- its boxes differ in shape and it does not declare `mixed`;
+- a picture is cropped or stretched by more than 8% of either dimension and
+  the collection does not declare `mixed` (declaring `mixed` is the declared
+  treatment: the common frame over a filled backdrop);
+- it declares `uniform` and holds more than one natural shape.
+
+Two shapes are the same when their width-to-height ratios are within 8%.
+Pictures under 32 px, and pictures inside a `header`, a `nav` or
+`[data-art-exempt]`, are not covers. An undeclared picture belongs to the
+nearest ancestor that holds another cover, short of the page's own view.
+
+### 13.3 The sample household
+
+`worstCaseHousehold.fixture.mjs` holds the cases a page has to survive: a Carry
+on of poster, wide and square art; an item with no art; an item with no title;
+a 90-character title; a screen whose name equals its room; a section with one
+item (Favourites) and one with none (today's picks); eight screens. Answers
+arrive after fixed, staggered delays, pictures after 600 ms, and the live socket
+opens 300 ms after the page first draws, as it does over a network. A read the
+fixture has no case for gets an empty answer and is listed in the results.
+
+### 13.4 Results and exit codes
+
+Results go to `test-results/library-capture/<commit>/` (not in git;
+`<commit>-uncommitted` when tracked files have changes): `results.md` (the
+table), `results.json` (every row, with each picture and each shift) and
+`screenshots/<condition set>/`.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Measured. Everything inside its limit. |
+| 1 | Measured. Something is over a limit; the table says what. |
+| 2 | The harness could not measure (build failed, a page never appeared, rows missing). Trust nothing in the table. |
+
+The summary also gives the done rule apart from the rest: layout shift on
+Devices, Home and Browse, signed in and signed out.
+
+**Verified by:**
+- `tests/isolated/e2e/browser-platform/library-capture/judgements.test.mjs` — the art, top-bar and layout-shift rules
+- `tests/isolated/e2e/browser-platform/library-capture/report.test.mjs` — the verdict, the exit codes and the table
