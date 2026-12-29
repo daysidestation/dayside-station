@@ -374,9 +374,9 @@ describe('Player explicit renderer boundary', () => {
   });
 
   // A live current item is adopted WITHOUT a renderer boundary (it mounts at
-  // its live edge: Player.sessionPort "adopts a live current item"), so only an
-  // unsupported format is rejected here. The boundary itself still refuses
-  // live (above).
+  // its live edge: Player.sessionPort "adopts a live current item"), and so is a
+  // format no stream renderer plays. That one is rejected only by a caller that
+  // insists on the renderer's proof. The boundary itself still refuses both (above).
   it.each([
     ['unsupported format', { format: 'image', isLive: false }, 'UNSUPPORTED_RENDERER_FORMAT'],
   ])('rejects %s adoption before changing owner or native state', async (_label, media, code) => {
@@ -400,6 +400,7 @@ describe('Player explicit renderer boundary', () => {
       result = ref.current.adoptSessionSnapshot(incoming, {
         operationId: `rejected-${code}`,
         autoplay: true,
+        requireObserver: true,
       });
     });
     expect(result).toEqual({ ok: false, code });

@@ -63,8 +63,9 @@ function useStops() {
     try {
       const answer = await DaysideAPI('/api/v1/admin/household/shutdown/cooldowns', {}, 'GET', signal ? { signal } : {});
       if (isCurrent()) setBreaks(Array.isArray(answer?.cooldowns) ? answer.cooldowns : []);
-    } catch {
-      if (isCurrent()) setBreaks([]);
+    } catch (error) {
+      // Without an answer a running Break stays listed: an empty list would say there is none.
+      if (isCurrent() && [401, 403].includes(error?.status)) setBreaks([]);
     }
   }, []);
   const read = useCallback(async (isCurrent, signal) => {

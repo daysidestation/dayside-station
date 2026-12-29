@@ -1798,9 +1798,9 @@ operations:
       "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
 - surfaceId: "http.device"
   channel: "http"
-  operation: "POST /api/v1/device/:deviceId/pair/grant"
+  operation: "POST /api/v1/device/:deviceId/piano/grant"
   variant: ""
-  operationId: "device.deviceId.pair.grant.post"
+  operationId: "device.deviceId.piano.grant.post"
   action: "device.write"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "command", "effectTarget": "device.write"}
@@ -1819,7 +1819,7 @@ operations:
         content:
           application/json:
             schema: {"type":"object","properties":{"instanceId":{"type":"string"},"generation":{"type":"string"},"sessionId":{"type":"string"},"ttlMs":{"type":"integer"},"epoch":{"type":"string"},"revision":{"type":"integer"}},"required":["instanceId","generation","sessionId","ttlMs","epoch","revision"]}
-            examples: {"sample":{"value":{"instanceId":"page-a","generation":"grant-a","sessionId":"pair-a","ttlMs":6000,"epoch":"boot-a","revision":2}}}
+            examples: {"sample":{"value":{"instanceId":"page-a","generation":"grant-a","sessionId":"pair-a","ttlMs":12000,"epoch":"boot-a","revision":2}}}
       "204": {"description":"Teardown or presence acknowledged"}
       "400": {"description":"Invalid operation or page ID","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Bad Request"}}}}}
       "401": {"description":"Missing transport proof","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Unauthorized"}}}}}
@@ -1828,17 +1828,17 @@ operations:
       "503": {"description":"Service unavailable","content":{"text/plain":{"schema":{"type":"string"},"examples":{"sample":{"value":"Service Unavailable"}}}}}
 - surfaceId: "http.device"
   channel: "http"
-  operation: "GET /api/v1/device/:deviceId/pair"
+  operation: "GET /api/v1/device/:deviceId/screens"
   variant: ""
-  operationId: "device.deviceId.pair.get"
+  operationId: "device.deviceId.screens.get"
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "Whether a screen shares a room with another, and whether it is the one in charge; lead is null while that is not known. A paired screen may read its own status with its station cookie. A signed-in person needs this permission. For a device using a workload credential: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    description: "The screens of the device this page belongs to, its TV first; role is null while the main one is not known, and the list is empty for a device with one screen. A paired screen may read this for itself with its station cookie. A signed-in person needs this permission. For a device using a workload credential: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}, {"stationCookie": []}]
     responses:
-      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"paired": {"type": "boolean"}, "tv": {"type": "boolean"}, "lead": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "other": {"type": "string"}, "companion": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "ready": {"type": "boolean"}, "epoch": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["paired"]}, "examples": {"sample": {"value": {"paired": true, "tv": true, "lead": true, "other": "screen-b", "companion": {"default": "show"}, "ready": true, "epoch": "boot-a", "revision": 2}}}}}}
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "page": {"type": "string"}, "power": {"enum": ["on", "off", "no-picture", "unknown"]}, "role": {"enum": ["main", "sidecar", null]}}, "required": ["id", "name", "page", "power", "role"]}}, "companion": {"anyOf": [{"type": "object"}, {"type": "null"}]}, "ready": {"type": "boolean"}, "epoch": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["screens", "ready"]}, "examples": {"sample": {"value": {"screens": [{"id": "tv", "name": "TV", "page": "screen-a", "power": "on", "role": "main"}, {"id": "desk", "name": "Desk", "page": "screen-b", "power": "on", "role": "sidecar"}], "companion": {"default": "show"}, "ready": true, "epoch": "boot-a", "revision": 2}}}}}}
       "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
       "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
@@ -2229,14 +2229,14 @@ operations:
       "404": {"description": "Unknown device"}
 - surfaceId: "http.device"
   channel: "http"
-  operation: "HEAD /api/v1/device/:deviceId/pair"
+  operation: "HEAD /api/v1/device/:deviceId/screens"
   variant: ""
-  operationId: "device.deviceId.pair.head"
+  operationId: "device.deviceId.screens.head"
   action: "device.read"
   access: "protected"
   registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
   http:
-    description: "Whether a screen shares a room with another, and whether it is the one in charge; lead is null while that is not known. A paired screen may read its own status with its station cookie. A signed-in person needs this permission. For a device using a workload credential: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    description: "The screens of the device this page belongs to, its TV first; role is null while the main one is not known, and the list is empty for a device with one screen. A paired screen may read this for itself with its station cookie. A signed-in person needs this permission. For a device using a workload credential: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
     security: [{"session": []}, {"device": []}, {"stationCookie": []}]
     responses:
       "200": {"description": "Successful response"}

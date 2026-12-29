@@ -103,6 +103,7 @@ describe('the permission tree', () => {
     expect(tree.permissions.find(row => row.id === 'fitness.sessions.read')).toEqual({
       id: 'fitness.sessions.read', label: 'Fixture fitness.sessions.read', path: 'fitness.sessions.read', group: 'wellness', serviceId: 'fitness', effects: ['read'], scope: 'household', sensitive: false,
       defaultRoles: ['admin', 'owner'], operations: 3,
+      conditions: { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] },
       roles: [{ id: 'admin', how: 'direct' }, { id: 'owner', how: 'default', pattern: '*' }],
       exceptions: { allow: 0, deny: 0 }, extra: 0, limited: 0, holders: { people: 1, screens: 1, services: 1 },
     });

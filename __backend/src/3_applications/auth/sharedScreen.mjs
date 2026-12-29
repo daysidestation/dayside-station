@@ -111,7 +111,7 @@ const piano = {
     'GET /presentation/catalogs/:packId/assets/:assetId/image', 'GET /entitlements',
   ],
   act: [
-    'POST /device/:self/pair/grant',
+    'POST /device/:self/piano/grant',
     'GET /piano/paired-practice', 'PUT /piano/paired-practice', 'DELETE /piano/paired-practice',
     'POST /piano/paired-practice/result',
     'POST /piano-games/:gameId/dialogue', 'POST /piano-games/:gameId/games', 'POST /piano-games/:gameId/history',
@@ -265,7 +265,7 @@ const school = {
 const own = {
   // The shutdown status says only whether a screen is locked and until when. A screen that
   // cannot read it would miss its own lock.
-  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/pair', 'HEAD /device/:self/pair',
+  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/screens', 'HEAD /device/:self/screens',
     'GET /device/:self/mix', 'GET /device/:self/volume',
     'GET /device/:self/screen/override', 'GET /shutdown/status', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
     'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],

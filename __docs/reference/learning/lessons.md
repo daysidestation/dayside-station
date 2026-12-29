@@ -54,6 +54,9 @@ When using identical controllers, move each one separately before voting togethe
 Keep a controller connected through reveal. If the last pad disconnects after close,
 reconnect it to restore the presentation controls.
 
+If the station stops answering, the open slide stays up with "Reconnecting…" and the
+controls wait until it answers again.
+
 A phone scans **Scan to host** and waits for approval. Associate it with a participant
 to share a ballot with that person's pad. Use **Disconnect** to release the phone.
 Closing the browser tab alone can leave it paired. Help only changes the room. An authorized

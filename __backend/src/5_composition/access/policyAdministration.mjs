@@ -1,4 +1,5 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
+import { isHouseholdPermission } from '#shared/contracts/access.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey, supportsExplorerAssumption } from './contractDispatch.mjs';
 import { assignmentRole, createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption, projectAccessHistory } from '../../../../__capabilities/iam/server/public.mjs';
@@ -17,8 +18,7 @@ const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', hous
 
 // With who may call each: a role's pattern covers what a person can use, never what only a device or a service calls.
 function householdPermissions(catalog) {
-  return catalog.permissions().filter(permission => permission.scope !== 'system'
-    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)))
+  return catalog.permissions().filter(isHouseholdPermission)
     .map(permission => {
       const callerKinds = permission.callerKinds ?? catalog.action(permission.id)?.callerKinds;
       return callerKinds ? { ...permission, callerKinds: [...callerKinds] } : permission;

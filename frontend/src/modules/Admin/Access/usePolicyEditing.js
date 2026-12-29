@@ -29,8 +29,8 @@ export async function askPolicy(write, route, body) {
  * When a change is published the frame is told, once: it reads its summary
  * again, and each part of the page what it had read (useAccessModel.js).
  */
-export function usePolicyEditing({ enabled = true } = {}) {
-  const { data: read, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
+export function usePolicyEditing({ enabled = true, projection } = {}) {
+  const { data: read, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy, projection);
   const { saved, write, lock: shared, retry, fresh } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const last = useRef(null);
   if (newest) last.current = newest;
   // What was typed stands on the policy it was typed against, so that stays for as long as Access is locked.
-  const data = newest ?? (shared ? last.current : null);
+  const data = projection ? newest : newest ?? (shared ? last.current : null);
   const stamp = data ? `${data.householdId}:${data.revision}` : null;
   const live = useRef(stamp);
   live.current = stamp;
@@ -80,7 +80,7 @@ export function usePolicyEditing({ enabled = true } = {}) {
   const settling = Boolean(published && data && data.revision < published.revision);
   const lock = shared ?? lockOf({ data, error: opened ? null : error });
   return {
-    policy: data ?? null, loading: loading && !data, lock, reload: shared ? retry : reload,
+    error, policy: data ?? null, loading: loading && !data, lock, reload: shared ? retry : reload,
     preview: current, busy, failure, published,
     /** True when a control should not start another change. */
     held: busy || Boolean(current) || settling,

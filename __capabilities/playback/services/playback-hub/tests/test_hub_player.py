@@ -34,6 +34,31 @@ class Case(unittest.TestCase):
         return [details for name, details in self.events if name == event]
 
 
+class Position(Case):
+    def test_acknowledged_seek_must_land_on_requested_track_and_position(self):
+        self.player._wait = lambda _: None
+        props = {'path': '/c/1.mp3', 'time-pos': 0}
+        self.player.remote.get = props.get
+        self.player.remote.do = lambda *_: True
+        self.assertFalse(self.player.seek('1', 95))
+        self.player._wait = lambda _: props.update({'time-pos': 95.2})
+        self.assertTrue(self.player.seek('1', 95))
+
+    def test_preroll_counts_as_zero_elapsed_seconds(self):
+        remote = self.player.remote
+        for reported, elapsed in [(-0.144983, 0), (0, 0), (0.125, 0.125), (12, 12)]:
+            with self.subTest(reported=reported):
+                remote.get = {'time-pos': reported}.get
+                self.assertEqual(elapsed, remote.position())
+
+    def test_missing_or_invalid_time_is_unknown(self):
+        remote = self.player.remote
+        for reported in (None, False, '0', float('nan'), float('inf'), float('-inf')):
+            with self.subTest(reported=reported):
+                remote.get = {'time-pos': reported}.get
+                self.assertIsNone(remote.position())
+
+
 @unittest.skipUnless(REAL, 'needs mpv')
 class RealPlayer(Case):
     def setUp(self):

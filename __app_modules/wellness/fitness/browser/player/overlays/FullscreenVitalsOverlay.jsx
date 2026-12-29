@@ -2,6 +2,7 @@ import React, { useMemo, useState, useCallback, useRef, useLayoutEffect } from '
 import PropTypes from 'prop-types';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { DaysideMediaPath } from '@/lib/api.mjs';
+import { genericGuestImageId, isGenericGuestProfileId } from "../../lib/guestPlaceholders.js";
 import CircularUserAvatar from "../../components/CircularUserAvatar.jsx";
 import { resolveParticipantGovernanceStatuses } from "../../hooks/useGovernanceDisplay.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
@@ -9,6 +10,8 @@ import StepMatVitalsTile from "../../components/StepMatVitalsTile.jsx";
 import { GENERIC_EQUIPMENT_FALLBACK_SRC, PunchingBallGlyph } from "../../shared/EquipmentGlyph.jsx";
 import { DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM } from "../../hooks/fitness/ParticipantRoster.js";
 import { resolveUserZone } from "./resolveUserZone.js";
+import { EquipmentReading } from "../RiderEquipment.jsx";
+import { bikeReading, combineBikeSensors, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import "./FullscreenVitalsOverlay.scss";
 import { fullscreenVitalsLayout } from "./fullscreenVitalsLayout.js";
 import { isStepMatInUse } from "../../hooks/fitness/PressureMatActivityTracker.js";
@@ -67,6 +70,11 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     heartRateDevices = [],
     rpmDevices = [],
     getUserByDevice,
+    activeHeartRateParticipants = [],
+    participantRoster = [],
+    participantsByDevice,
+    deviceAssignments = [],
+    getDeviceAssignment,
     userCurrentZones,
     zones,
     users: _allUsers = [],
@@ -98,21 +106,26 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       equipment.forEach((item) => {
         if (!item) return;
         const equipmentId = item.id || String(item.cadence || item.speed || item.ble || '');
-        if (item.cadence != null) {
-          map[String(item.cadence)] = {
+        for (const id of [item.cadence].flat()) {
+          if (id == null) continue;
+          map[String(id).trim()] = {
+            cadence: item.cadence,
             name: item.name || String(item.cadence),
+            type: item.type,
             id: equipmentId
           };
         }
         if (item.speed != null) {
           map[String(item.speed)] = {
             name: item.name || String(item.speed),
+            type: item.type,
             id: equipmentId
           };
         }
         if (item.ble != null) {
           map[String(item.ble)] = {
             name: item.name || String(item.ble),
+            type: item.type,
             id: equipmentId
           };
         }
@@ -121,62 +134,95 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     return map;
   }, [equipment]);
 
-  const hrItems = useMemo(() => {
-    if (!Array.isArray(heartRateDevices)) return [];
-    return heartRateDevices
-      .filter((device) => {
-        if (!device || device.deviceId == null) return false;
-        // Mirror the roster's hard floor: a sub-hard-floor reading on a device
-        // with no resolved user is drawer-strap noise — hide it in fullscreen too.
-        const mapped = getUserByDevice?.(device.deviceId) || null;
-        const hr = Number.isFinite(device.heartRate) ? device.heartRate : null;
-        if (!mapped && hr != null && hr < DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM) return false;
-        return true;
-      })
-      .map((device) => {
-        const user = getUserByDevice?.(device.deviceId) || null;
-        const hrValid = Number.isFinite(device?.heartRate) && device.heartRate > 0;
-        const shownHeartRate = hrValid ? Math.round(device.heartRate) : null;
-        // Ring colour and gauge: ONE display record from the BPM this avatar
-        // prints (FitnessContext.resolveDisplayZone), so they cannot disagree
-        // with it or with the rider's card. resolveUserZone only covers a strap
-        // the record cannot place (no reading, no held zone).
-        const display = typeof resolveDisplayZone === 'function'
-          ? resolveDisplayZone({ profileId: user?.id, name: user?.name, heartRate: shownHeartRate })
-          : null;
-        const zoneInfo = display?.zoneId
-          ? { id: display.zoneId, color: display.zoneColor }
-          : resolveUserZone(user?.name, device, { userCurrentZones, zones, usersConfigRaw });
-        const progressValue = display?.zoneId && display.showBar && Number.isFinite(display.progress)
-          ? Math.max(0, Math.min(1, display.progress))
-          : null;
-        const profileSlug = getProfileSlug(user);
-        const avatarSrc = DaysideMediaPath(`/static/img/users/${profileSlug}`);
-        const effectiveZoneColor = zoneInfo.color || 'rgba(128, 128, 128, 0.6)';
-        const userHrInactive = user?.currentData?.hrInactive ?? false;
-        const isInactive = userHrInactive || device.inactiveSince || device.connectionState !== 'connected' || !hrValid;
+  // A picker change can re-render without a fresh sensor snapshot. Resolve
+  // both the visible identity and the claim aliases from that same assignment.
+  const visibleStraps = (Array.isArray(heartRateDevices) ? heartRateDevices : [])
+    .filter((device) => {
+      if (!device || device.deviceId == null) return false;
+      // Mirror the roster's hard floor: a sub-hard-floor reading on a device
+      // with no resolved user is drawer-strap noise — hide it in fullscreen too.
+      const mapped = getUserByDevice?.(device.deviceId) || null;
+      const hr = Number.isFinite(device.heartRate) ? device.heartRate : null;
+      if (!mapped && hr != null && hr < DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM) return false;
+      return true;
+    });
 
-        return {
-          deviceId: device.deviceId,
-          name: user?.name || String(device.deviceId),
-          avatarSrc,
-          zoneId: zoneInfo.id,
-          zoneColor: effectiveZoneColor,
-          heartRate: shownHeartRate,
-          isInactive,
-          progressValue,
-          boostBadge: boostContributions && Number.isFinite(boostContributions[user?.id])
-            ? `×${(1 + boostContributions[user.id]).toFixed(1)}`
-            : null,
-          statusBadge: user?.id ? (governanceStatuses[String(user.id).trim().toLowerCase()] || null) : null
-        };
-      });
-  }, [getUserByDevice, heartRateDevices, userCurrentZones, usersConfigRaw, zones, resolveDisplayZone, boostContributions, governanceStatuses]);
+  // Suppress a secondary strap only while its roster primary is visible
+  // and still represents the owner. Guest picks can precede roster updates.
+  const assignmentFor = id => deviceAssignments?.find(entry => String(entry?.deviceId) === id)
+    || getDeviceAssignment?.(id);
+  const secondary = new Set();
+  for (const participant of participantRoster || []) {
+    const primary = String(participant?.hrDeviceId);
+    if (!participant?.hrDeviceIds?.length ||
+        !visibleStraps.some(device => String(device.deviceId) === primary) || assignmentFor(primary)) continue;
+    for (const id of participant.hrDeviceIds) {
+      if (String(id) !== primary) secondary.add(String(id));
+    }
+  }
+  const hrItems = visibleStraps
+    .filter(device => !secondary.has(String(device.deviceId)) || assignmentFor(String(device.deviceId)))
+    .map((device) => {
+      const id = String(device.deviceId);
+      const user = getUserByDevice?.(device.deviceId) || null;
+      const participant = participantRoster?.find(p => String(p?.hrDeviceId) === id)
+        || participantsByDevice?.get?.(id) || participantsByDevice?.[id]
+        || activeHeartRateParticipants?.find(p => String(p?.deviceId) === id);
+      const assignment = assignmentFor(id);
+      const ids = riderAliases(participant, assignment, user);
+      // An old roster entry or the strap owner may still be present.
+      const current = !assignment || ids.includes(participant?.id) || ids.includes(participant?.profileId)
+        ? participant : null;
+      const profileId = assignment?.metadata?.profileId || assignment?.metadata?.candidateId
+        || assignment?.occupantSlug || current?.profileId || current?.id || assignment?.occupantId
+        || (assignment ? 'user' : user?.id);
+      const name = assignment?.occupantName || assignment?.metadata?.name || current?.name
+        || (assignment ? 'Guest' : user?.name);
+      const boostId = boostContributions && ids.find(key => Number.isFinite(boostContributions[key]));
+      const statusBadge = ids.map(key => governanceStatuses[String(key).trim().toLowerCase()]).find(Boolean);
+      const hrValid = Number.isFinite(device?.heartRate) && device.heartRate > 0;
+      const shownHeartRate = hrValid ? Math.round(device.heartRate) : null;
+      // Ring colour and gauge: ONE display record from the BPM this avatar
+      // prints (FitnessContext.resolveDisplayZone), so they cannot disagree
+      // with it or with the rider's card. resolveUserZone only covers a strap
+      // the record cannot place (no reading, no held zone).
+      const display = typeof resolveDisplayZone === 'function'
+        ? resolveDisplayZone({ profileId, name, heartRate: shownHeartRate })
+        : null;
+      const zoneInfo = display?.zoneId
+        ? { id: display.zoneId, color: display.zoneColor }
+        : resolveUserZone(name, device, { userCurrentZones, zones, usersConfigRaw });
+      const progressValue = display?.zoneId && display.showBar && Number.isFinite(display.progress)
+        ? Math.max(0, Math.min(1, display.progress))
+        : null;
+      const profileSlug = isGenericGuestProfileId(profileId)
+        ? genericGuestImageId(assignment?.metadata?.ageClass)
+        : profileId || getProfileSlug(user);
+      const avatarSrc = DaysideMediaPath(`/static/img/users/${profileSlug}`);
+      const effectiveZoneColor = zoneInfo.color || 'rgba(128, 128, 128, 0.6)';
+      const userHrInactive = user?.currentData?.hrInactive ?? false;
+      const isInactive = userHrInactive || device.inactiveSince || device.connectionState !== 'connected' || !hrValid;
 
-  const rpmItems = useMemo(() => {
-    const cadenceConfig = deviceConfiguration?.cadence || {};
+      return {
+        deviceId: device.deviceId,
+        ids,
+        name: name || id,
+        avatarSrc,
+        zoneId: zoneInfo.id,
+        zoneColor: effectiveZoneColor,
+        heartRate: shownHeartRate,
+        isInactive,
+        progressValue,
+        boostBadge: boostId
+          ? `×${(1 + boostContributions[boostId]).toFixed(1)}`
+          : null,
+        statusBadge: statusBadge || null
+      };
+    });
 
-    return rpmDevices.map((device) => {
+  const cadenceConfig = deviceConfiguration?.cadence || {};
+  const rpmMeters = combineBikeSensors(rpmDevices, equipmentMap, fitnessCtx?.fitnessSessionInstance)
+    .map((device) => {
       const isJumprope = device.type === 'jumprope';
       const equipmentConfig = isJumprope
         ? (equipment.find((e) => e.ble === device.deviceId) || equipmentMap[String(device.deviceId)])
@@ -193,6 +239,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
 
       return {
         deviceId: device.deviceId,
+        reading: bikeReading(device, equipmentConfig),
         rpm,
         avatarSrc,
         animationDuration,
@@ -200,48 +247,39 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         overlayBg
       };
     });
-  }, [rpmDevices, equipmentMap, equipment, deviceConfiguration?.cadence]);
 
   // Same admission rule as the panel card: a mat is shown only while it is in
   // use (a step or stomp within STEP_MAT_CARD_IDLE_MS). Re-judged on each
   // timeline tick so a mat put away leaves without a new packet arriving.
   const timelineTicks = Number(fitnessCtx?.timelineTimebase?.tickCount) || 0;
-  const matItems = useMemo(() => {
-    const session = fitnessCtx?.fitnessSessionInstance || null;
+  const matReadings = useMemo(() => {
     const now = Date.now();
     return Object.values(pressureMatActivities || {})
       .filter((snapshot) => isStepMatInUse(snapshot, now))
       .map((snapshot) => {
         const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
           .find((entry) => String(entry?.id) === String(snapshot.equipmentId)) || null;
-        const assignedUserId = session?.getEquipmentUser?.(snapshot.equipmentId) || null;
         return {
           equipmentId: snapshot.equipmentId,
           name: equipmentEntry?.name || 'Step Mat',
-          // A mat cannot sense who is on it: the face is a person only when
-          // someone picked them on the card this session; otherwise the tile
-          // draws its own step-mat glyph.
-          avatarSrc: assignedUserId
-            ? DaysideMediaPath(`/static/img/users/${assignedUserId}`)
-            : null,
+          kind: 'mat',
+          snapshot,
           stepsPerMinute: Number(snapshot.stepsPerMinute) || 0,
           sessionSteps: Number(snapshot.sessionSteps) || 0,
           sessionStomps: Number(snapshot.sessionStomps) || 0,
           isInactive: !snapshot.active || !snapshot.online,
         };
       });
-  }, [pressureMatActivities, equipment, fitnessCtx?.fitnessSessionInstance, timelineTicks]);
+  }, [pressureMatActivities, equipment, timelineTicks]);
 
   // Punching balls: the same tile, shown from the first punch of the session
   // to its end (a sleeping ball keeps its numbers), like the roster card.
-  const ballItems = useMemo(() => {
-    const session = fitnessCtx?.fitnessSessionInstance || null;
+  const ballReadings = useMemo(() => {
     return Object.values(punchingBallActivities || {})
       .filter(isPunchingBallShown)
       .map((snapshot) => {
         const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
           .find((entry) => String(entry?.id) === String(snapshot.equipmentId)) || null;
-        const assignedUserId = session?.getEquipmentUser?.(snapshot.equipmentId) || null;
         const name = equipmentEntry?.name || snapshot.deviceName || 'Punching Ball';
         const ppm = Number(snapshot.punchesPerMinute) || 0;
         const punches = Number(snapshot.sessionPunches) || 0;
@@ -249,7 +287,8 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         return {
           equipmentId: snapshot.equipmentId,
           name,
-          avatarSrc: assignedUserId ? DaysideMediaPath(`/static/img/users/${assignedUserId}`) : null,
+          kind: 'ball',
+          snapshot,
           ppm,
           punches,
           peak,
@@ -257,8 +296,18 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           ariaLabel: `${name}: ${ppm} punches per minute, ${punches} punches${peak == null ? '' : `, peak ${peak}`}`,
         };
       });
-  }, [punchingBallActivities, equipment, fitnessCtx?.fitnessSessionInstance]);
+  }, [punchingBallActivities, equipment]);
 
+  const readings = [...rpmMeters.map(item => item.reading).filter(Boolean), ...matReadings, ...ballReadings];
+  const claims = equipmentClaims(readings, fitnessCtx?.fitnessSessionInstance);
+  const { byDevice, standalone } = groupRiderEquipment(hrItems, readings, id => claims.get(id));
+  const rpmItems = rpmMeters.filter(item => !item.reading || standalone.includes(item.reading));
+  const matItems = standalone.filter(item => item.kind === 'mat');
+  const ballItems = standalone.filter(item => item.kind === 'ball');
+  const standaloneAvatar = ({ equipmentId }) => {
+    const claim = claims.get(equipmentId);
+    return claim ? DaysideMediaPath(`/static/img/users/${claim}`) : null;
+  };
   const equipmentTiles = matItems.length + ballItems.length;
   const hasItems = Boolean(hrItems.length || rpmItems.length || equipmentTiles);
   useLayoutEffect(() => {
@@ -278,7 +327,12 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     observer.observe(parent);
     return () => observer.disconnect();
   }, [visible, hasItems]);
-  const layout = fullscreenVitalsLayout({ ...parentSize, heartRates: hrItems.length, equipment: rpmItems.length + equipmentTiles });
+  const layout = fullscreenVitalsLayout({
+    ...parentSize,
+    heartRates: hrItems.length,
+    equipment: rpmItems.length + equipmentTiles,
+    pillCounts: hrItems.map(item => byDevice.get(item.deviceId)?.length || 0),
+  });
 
   const handleToggleAnchor = useCallback((event) => {
     if (event) {
@@ -288,7 +342,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     setAnchor((prev) => (prev === 'right' ? 'left' : 'right'));
   }, []);
 
-  if (!visible || (!hrItems.length && !rpmItems.length && !equipmentTiles)) {
+  if (!visible || !hasItems) {
     return null;
   }
 
@@ -318,20 +372,27 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       {hrItems.length > 0 && (
         <div className={`fullscreen-vitals-group hr-group count-${hrItems.length}`}>
           {hrItems.map((item) => (
-            <CircularUserAvatar
-              key={`hr-${item.deviceId}`}
-              name={item.name}
-              avatarSrc={item.avatarSrc}
-              fallbackSrc={DaysideMediaPath('/static/img/users/user')}
-              heartRate={item.heartRate}
-              zoneId={item.zoneId}
-              zoneColor={item.zoneColor}
-              progress={item.progressValue}
-              className={item.isInactive ? 'inactive' : ''}
-              showIndicator={item.progressValue !== null}
-              boostBadge={item.boostBadge}
-              statusBadge={item.statusBadge}
-            />
+            <div key={item.deviceId} className="vital-rider">
+              <CircularUserAvatar
+                name={item.name}
+                avatarSrc={item.avatarSrc}
+                fallbackSrc={DaysideMediaPath('/static/img/users/user')}
+                heartRate={item.heartRate}
+                zoneId={item.zoneId}
+                zoneColor={item.zoneColor}
+                progress={item.progressValue}
+                className={item.isInactive ? 'inactive' : ''}
+                showIndicator={item.progressValue !== null}
+                boostBadge={item.boostBadge}
+                statusBadge={item.statusBadge}
+              />
+              {byDevice.get(item.deviceId)?.map(reading => (
+                <div key={reading.equipmentId}>
+                  <span className="vital-equipment-name">{reading.name} </span>
+                  <EquipmentReading reading={reading} mode="fullscreen" />
+                </div>
+              ))}
+            </div>
           ))}
         </div>
       )}
@@ -364,7 +425,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
               key={`ball-${item.equipmentId}`}
               className="punching-ball-tile"
               name={item.name}
-              avatarSrc={item.avatarSrc}
+              avatarSrc={standaloneAvatar(item)}
               stepsPerMinute={item.ppm}
               sessionSteps={item.punches}
               sessionStomps={item.peak}
@@ -380,7 +441,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
             <StepMatVitalsTile
               key={`mat-${item.equipmentId}`}
               name={item.name}
-              avatarSrc={item.avatarSrc}
+              avatarSrc={standaloneAvatar(item)}
               stepsPerMinute={item.stepsPerMinute}
               sessionSteps={item.sessionSteps}
               sessionStomps={item.sessionStomps}

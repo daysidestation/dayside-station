@@ -22,8 +22,13 @@ async function serveDeployedApp(page, baseURL) {
   await page.route(deployed + '/**', async route => {
     const { pathname, search } = new URL(route.request().url());
     if (pathname.startsWith('/api/')) return route.fallback();
-    const response = await route.fetch({ url: new URL(pathname + search, baseURL).href });
-    return route.fulfill({ response });
+    try {
+      const response = await route.fetch({ url: new URL(pathname + search, baseURL).href });
+      await route.fulfill({ response });
+    } catch (error) {
+      // The last chunks can still be loading when a test ends and its page closes.
+      if (!/disposed|has been closed/.test(error.message)) throw error;
+    }
   });
 }
 

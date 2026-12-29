@@ -152,6 +152,24 @@ export function buildOperationTree(rows, root, { flatUpTo = 8, worthARow = 4 } =
   return branchesFirst(start.flatMap(settle));
 }
 
+function find(nodes, key) {
+  for (const node of nodes) {
+    if (node.key === key) return node;
+    const match = node.children && find(node.children, key);
+    if (match) return match;
+  }
+  return null;
+}
+
+/** A group with one app can give that app's pattern. A mixed group is given one part at a time. */
+export function permissionBranch(tree, key) {
+  const node = find(tree, key);
+  if (!node || node.leaf) return null;
+  const single = node.children.length === 1 && !node.children[0].leaf;
+  const path = node.group ? (single ? node.children[0].path : null) : node.path;
+  return { node, path, leaves: leavesOf(node).map(entry => entry.leaf) };
+}
+
 /** Every key that opens: a group or a branch. */
 export function openableKeys(nodes) {
   return nodes.flatMap(node => (node.leaf ? [] : [node.key, ...openableKeys(node.children ?? [])]));

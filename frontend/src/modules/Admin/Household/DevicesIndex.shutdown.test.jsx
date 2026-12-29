@@ -73,3 +73,22 @@ it('shows an active break and ends it with a release then refetch',async()=>{
  await vi.waitFor(()=>expect(screen.queryByText(/portal: Break/)).toBeNull());
  expect(screen.getByText(/tv: Break/)).toBeTruthy();
 });
+
+it('keeps a running break listed when a read gets no answer, and drops it when refused',async()=>{
+ let failure=null;
+ api.mockImplementation(async path=>{
+  if(path.endsWith('/shutdown/cooldowns')){if(failure)throw failure;return {cooldowns:[{deviceId:'portal',lockedUntil:'2026-12-17T18:04:00.000Z',kind:'key-burst',hold:false}]};}
+  if(path.endsWith('/shutdown/status'))return {mode:'legacy',locked:false};
+  return {devices:[]};
+ });
+ render(<MantineProvider><MemoryRouter><DevicesIndex/></MemoryRouter></MantineProvider>);
+ expect(await screen.findByText(/portal: Break until/)).toBeTruthy();
+ const reads=()=>api.mock.calls.filter(([path])=>path.endsWith('/shutdown/cooldowns')).length;
+ const again=async()=>{const from=reads();await vi.waitFor(()=>expect(reads()).toBeGreaterThan(from),{timeout:4000});await act(async()=>{});};
+ failure=Object.assign(new Error('restarting'),{status:503});
+ await again();
+ expect(screen.getByText(/portal: Break until/)).toBeTruthy();
+ failure=Object.assign(new Error('forbidden'),{status:403});
+ await again();
+ expect(screen.queryByText(/portal: Break/)).toBeNull();
+},12000);

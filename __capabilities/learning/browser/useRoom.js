@@ -30,7 +30,7 @@ export function useRoom(client, id, token) {
       try {
         accept(await client.read(id, token));
       } catch (e) {
-        if (alive) setBlocked(e.status === 403 ? 'denied' : 'offline');
+        if (alive) setBlocked(e.status === 403 ? 'denied' : e.status === 404 ? 'gone' : 'offline');
       } finally {
         reading = false;
       }

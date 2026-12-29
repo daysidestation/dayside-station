@@ -475,7 +475,7 @@ that comes back still old waits for the next deploy. `screen.refresh.waiting`, `
 ### Two screens in one room
 
 Two screens can be a [pair](../devices/screen-pairs.md), one of them in charge. `useScreenPair` reads
-`GET /api/v1/device/:id/pair` and then `screen-pair:<id>`. An explicitly unpaired screen runs independently.
+`GET /api/v1/device/:id/screens` and then `device-screens:<id>`. An explicitly unpaired screen runs independently.
 While the first answer is pending or uncertain, piano waits. A paired piano opens only with a current grant.
 The screen that is not in charge:
 

@@ -80,6 +80,7 @@ final class Starting {
 
     final String target, mediaId, title, subtitle, art;
     final long askedAt;
+    StartEvidence speaker;
     /** How long this start may take (PlayBudget): a cold payload or a screen has more. */
     long giveUpMs = GIVE_UP_MS;
     /** The tapped item is long: the chapter line keeps its place from the first frame. */
@@ -391,6 +392,12 @@ final class Starting {
 
     /** Kept over a rotation or a recreated screen: askedAt is elapsedRealtime, which survives both. */
     void save(android.os.Bundle out) {
+        if (speaker != null) {
+            out.putStringArray(SAVED + "load", speaker.load);
+            out.putBoolean(SAVED + "shuffle", speaker.shuffle);
+            out.putLong(SAVED + "seek", speaker.atMs);
+            out.putString(SAVED + "dispatch", speaker.dispatch);
+        }
         out.putString(SAVED + "target", target);
         out.putString(SAVED + "id", mediaId);
         out.putString(SAVED + "title", title);
@@ -408,6 +415,11 @@ final class Starting {
         if (saved == null || saved.getString(SAVED + "title") == null) return null;
         Starting s = new Starting(saved.getString(SAVED + "target"), saved.getString(SAVED + "id"), saved.getString(SAVED + "title"),
                 saved.getString(SAVED + "subtitle"), saved.getString(SAVED + "art"), saved.getLong(SAVED + "at"));
+        String[] load = saved.getStringArray(SAVED + "load");
+        if (load != null) {
+            s.speaker = new StartEvidence(load, saved.getBoolean(SAVED + "shuffle"), saved.getLong(SAVED + "seek"),
+                    saved.getString(SAVED + "dispatch", ""));
+        }
         if (saved.getBoolean(SAVED + "failed")) s.fail();
         s.giveUpMs = saved.getLong(SAVED + "budget", GIVE_UP_MS);
         s.longForm = saved.getBoolean(SAVED + "long", false);
@@ -418,6 +430,16 @@ final class Starting {
 
     /** The request was refused, or a saved start had failed: final at once. */
     void fail() { failed = true; }
+
+    private boolean unsupportedSpeakerSource;
+
+    void refuseSpeaker(String sentence, boolean unsupported) {
+        failed = true;
+        failureLine = sentence;
+        unsupportedSpeakerSource = unsupported;
+    }
+
+    boolean canRetrySpeaker() { return speaker != null && !unsupportedSpeakerSource; }
 
     /**
      * How long a player error may stand before the start is given up (2026-12-11, phone: a poem's
@@ -535,7 +557,7 @@ final class Starting {
 
     /** The line shown under the real state once starting failed (tappable to retry on this phone). */
     String failedLine(String where) {
-        if (where.isEmpty() && !failureLine.isEmpty()) return failureLine;
+        if ((speaker != null || where.isEmpty()) && !failureLine.isEmpty()) return failureLine;
         String what = title.isEmpty() ? "it" : title;
         if (!where.isEmpty()) return where + " didn't start " + what + (why.isEmpty() ? "" : ": " + why);
         String head = "Couldn't start " + what + (why.isEmpty() ? "" : ": " + why);

@@ -21,10 +21,12 @@ test('rapid Reader visits keep the latest local visit while earlier checkpoint w
   });
   await page.goto('/feed/reader?view=all');
   await expect.poll(() => writes.length).toBe(1);
-  await page.getByRole('link', { name: 'Headlines', exact: true }).click();
-  await page.getByRole('link', { name: 'Reader', exact: true }).click();
   const localVisit = () => page.evaluate(() => localStorage.getItem('feed:last-visit:reader'));
+  await page.getByRole('link', { name: 'Headlines', exact: true }).click();
   await expect.poll(localVisit).not.toBe(writes[0].request().postDataJSON().visitedAt);
+  const left = await localVisit();
+  await page.getByRole('link', { name: 'Reader', exact: true }).click();
+  await expect.poll(localVisit).not.toBe(left);
   const latest = await localVisit();
   expect(writes).toHaveLength(1);
   for (let index = 0; index < 2; index++) {

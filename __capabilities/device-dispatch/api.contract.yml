@@ -374,6 +374,7 @@ operations:
     variant: ''
     action: nfc.taps.submit
     additionalActions: [nfc.tags.read]
+    additionalActionConditions: {nfc.tags.read: tag_lookup}
     operationId: nfc.taps
     access: protected
     http:

@@ -975,7 +975,26 @@ export class FileAdapter extends IContentSource {
    *   queries.
    * @returns {Promise<{items: Array, total: number}>}
    */
-  async search(query = {}) {
+  async search(query = {}, { clipCatalog = false } = {}) {
+    // Only an internal caller can request this projection. Keep it on the guarded
+    // search route, so the registry applies this caller's limits before matching.
+    if (clipCatalog) {
+      const { entries } = await this._searchIndexWithin(SEARCH_INDEX_COLD_WAIT_MS);
+      if (this._clipIndex?.entries !== entries) {
+        const items = entries
+          .filter(entry => entry.mediaType === 'video' && entry.rel.startsWith('video/clips/'))
+          .map(entry => ({ id: `files:${entry.rel}` }));
+        this._clipIndex = { entries, items };
+      }
+      // A cached name can now point at a private inode. Check current identity
+      // only for plausible basenames, never by resolving the user's search text.
+      const stem = path.basename((query.text ?? '').trim()).toLowerCase().replace(/\.[^.]+$/, '').replace(/s$/, '');
+      const items = this._clipIndex.items.filter(({ id }) =>
+        path.basename(id).toLowerCase().startsWith(stem) &&
+        !isPrivateMediaPath(path.join(this.mediaBasePath, id.slice('files:'.length))));
+      return { items, total: items.length };
+    }
+
     const { text, mediaType, take = 50 } = query;
     if (!text || text.length < 2) return { items: [], total: 0 };
 

@@ -12,14 +12,25 @@ final class PendingSeek {
 
     private long now;
     private long lastPosition = -1;
-    private String lastState = "";
+    private long heldAt, playedMs;
+    private boolean playing;
     private final Intent<Long> intent = PlayerIntents.seek(() -> now);
 
     /** A seek to {@code targetMs} was sent at {@code at}. */
-    void begin(long targetMs, long at) { now = at; lastPosition = -1; intent.ask(Math.max(0, targetMs)); }
+    void begin(long targetMs, long at) {
+        now = heldAt = at;
+        playedMs = 0;
+        playing = false;
+        lastPosition = -1;
+        intent.ask(Math.max(0, targetMs));
+    }
 
     /** The screen's answer: its position and state word. */
     void onSnapshot(long positionMs, String state, long at) {
+        onSnapshot(positionMs, state, at, "playing".equals(state));
+    }
+
+    void onSnapshot(long positionMs, String state, long at, boolean moving) {
         now = at;
         boolean buffering = "buffering".equals(state) || "loading".equals(state) || "stalled".equals(state);
         // A reading is evidence only when it is real: it moved since the last one, or the screen is paused on a place.
@@ -27,18 +38,16 @@ final class PendingSeek {
         boolean pausedHere = "paused".equals(state) && positionMs > 0;
         boolean evidence = positionMs > 0 && (moved || pausedHere);
         lastPosition = positionMs;
-        lastState = state;
+        boolean held = intent.unconfirmed();
+        if (held && playing) playedMs += Math.max(0, at - Math.max(heldAt, intent.unconfirmedAt()));
+        playing = moving && "playing".equals(state);
+        heldAt = at;
         intent.report(positionMs, at, buffering, false, "", evidence);
+        if (!held) playedMs = 0;
     }
 
     /** Held at the target after an unconfirmed arrival: the target plus the time since, while it plays. */
     boolean unconfirmed(long at) { now = at; return intent.unconfirmed(); }
-
-    long extrapolated(long at, boolean playing) {
-        now = at;
-        long t0 = intent.unconfirmedAt();
-        return intent.intent() + (playing && t0 >= 0 ? Math.max(0, at - t0) : 0);
-    }
 
     /** A gap is open now (not merely held at the target after an unconfirmed arrival). */
     boolean open(long at) { now = at; return intent.isOpen(); }
@@ -47,7 +56,9 @@ final class PendingSeek {
 
     long shown(long reportedMs, long at) {
         now = at;
-        return intent.unconfirmed() ? extrapolated(at, !"paused".equals(lastState)) : intent.shown(reportedMs);
+        if (!intent.unconfirmed()) return intent.shown(reportedMs);
+        long since = Math.max(heldAt, intent.unconfirmedAt());
+        return intent.intent() + playedMs + (playing ? Math.max(0, at - since) : 0);
     }
 
     /** "Seeking to 1:20…" while held (after a moment), a plain note after a timeout, else "". */

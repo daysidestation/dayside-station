@@ -52,10 +52,10 @@ Keep one owner-local manifest with `version: 1`, `owner`, `permissions` and `ope
 1. Assign a stable `operationId`. Record the actual mounted `surfaceId`, `channel`, literal method/path or non-HTTP selector, and `variant`. Aliases use distinct HTTP operation IDs. Multiple commands behind one method/path share one OpenAPI operation ID and each has a distinct selector and action. Declare implicit HEAD mounts and their real effects. HEAD responses have no content body.
 2. Map the operation to its IAM permission ID (`action`). Reuse an existing action when its semantics and authority match. Declare a stable `serviceId` and the action's complete semantic `effects`. A POST can be a pure read and a GET can execute a command. List every effect an action can perform. When multiple owners use the same action, maintain one canonical permission with reviewed `sharedWith` and `permissionRef`.
 3. Verify `resourceType`, `scope` (`person`, `household` or `system`) and the resolver against the actual dispatch target. Use a composition-registered resolver for native contract dispatch. Existing checked handlers may use `resolver: registered.dispatch` when the captured mounted and registered binding match exactly, including the data `projectionId` or command `effectTarget`. Runtime identity, resource, proof, authority and relationship come from verified context. Request parameters select a target for verification.
-4. Choose the reviewed `defaultRoles` or explicitly specify `defaultRoles: []`. An ordinary household action defaults to `[admin, owner]`. A `sensitive` action, or one with an `authority`, must use `[]`. Default roles supply the grant portion of a decision. Authority, ownership, current membership or credential, proof and mandatory restrictions still apply independently. Check the eligible custom inheritance, service selectors, effect selectors and subject/target grants in the [policy administration reference](../reference/iam/administration.md). A pure-read selector covers actions whose only effect is read. Mixed effects require their applicable access.
+4. Set `defaultRoles` explicitly. Use `[]` for sensitive permissions and permissions outside household scope. Check the [permission matrix](../reference/iam/permission-matrix.md) for membership, inheritance and pattern eligibility. A separate policy grant to a role stays with that role. A read selection requires every effect to be `read`. Verify authority, membership, target, credentials and proof independently of any grant.
 5. Classify access as `protected`, `public`, `refused` or `unresolved`. A protected operation references its permission. Deliberately public HTTP operations have no permission grant, an explicit reason and no required security scheme. A refused declaration records the intended refusal. Document actual supported security schemes, request and response shapes, status-specific refusals and synthetic examples. Unresolved decisions must be reviewed before registration. Add `installed: when-configured` to an operation whose route is mounted only after a feature is set up. A server without the feature then starts and logs `access.contracts.not_installed`. The contract check still requires the full capture to contain it, and reports `uncaptured-declaration` when it does not. Keep household data and live credentials out of examples, capture files and logs.
 
-The [existing NFC manifest](../../__capabilities/device-dispatch/api.contract.yml) shows the structure. The permission for household read is a useful example.
+The [NFC manifest](../../__capabilities/device-dispatch/api.contract.yml) shows the structure. The household read permission requires administrator authority alongside its reviewed defaults.
 
 ```yaml
 version: 1
@@ -100,11 +100,11 @@ operations:
         '403': {description: Access refused}
 ```
 
-This excerpt illustrates the mapping. Use the complete owner manifest for the shared HTTP schema across read, map and remove.
+Use the complete owner manifest for the shared HTTP schema and examples across read, map and remove.
 
 ### Labels
 
-Every permission has a `label`, the name Admin shows to people in place of the ID. It is required, 3 to 60 characters, and a manifest without one is refused with the permission named.
+Every permission has a `label`, the name Actions shows alongside its ID. It is required, 3 to 60 characters, and a manifest without one is refused with the permission named.
 
 - Read the operations that use the permission, including those that list it under `additionalActions`, then write a verb and its object: "See the household tags", "Map a tag on a phone". Use sentence case and no full stop, and aim for under 40 characters.
 - Promise what the operations do, no more and no less. If a read permission also changes something, say so: "See and start a piano speaker repair".
@@ -134,7 +134,9 @@ For WebSocket, jobs or CLI dispatch, use the actual channel and selector from ca
 
 The browser NFC router at `__backend/src/4_api/v1/routers/admin/nfc.mjs` registers its selector map with `registerHttpSelectors`. The checked `householdAdapter` and `nfc.household` resolver are in `__backend/src/5_composition/access/deviceDispatch.mjs`. The canonical declaration is in `__capabilities/device-dispatch/api.contract.yml`.
 
-For a new variant, implement the bounded action and register its selector. Add its permission and another operation entry at the same method and URL. Keep `operationId: nfc.household` and distinct `variant`, `action` and body selector. All variants share identical HTTP fields, so extend the shared `op` enum, schemas and examples. Record secondary permissions using `additionalActions` and enforce them in the adapter. Protect new variants in both enabled and disabled modes when their required check exists only in compiled dispatch.
+For a new variant, implement the bounded action and register its selector. Add its permission and another operation entry at the same method and URL. Keep `operationId: nfc.household` and distinct `variant`, `action` and body selector. All variants share identical HTTP fields. Extend the shared `op` enum and include a body example for each selector. Record secondary permissions using `additionalActions` and enforce them in the adapter. Protect new variants in both enabled and disabled modes when their required check exists only in compiled dispatch.
+
+Actions lists the **Main permission** separately from **Also needs**. A reviewed condition can limit when an extra permission applies. The only accepted annotation is `additionalActionConditions: {nfc.tags.read: tag_lookup}` on the unvarianted `nfc.taps` operation in the device-dispatch manifest. Keep `nfc.tags.read` in `additionalActions`. The schema checks the owner, surface, method, address, operation ID, primary action and secondary reference. Actions shows **Looking up a tag first also needs** for this condition. Dispatch still checks the secondary permission wherever the adapter asks for it. Test both the ordinary action and denial of inspection on a phone whose owner lacks read access.
 
 For a changed variant, keep the stable ID when its meaning stays the same. Update the executed code, selector, schemas, semantic effects and reviewed authorization constraints together. Review any wider scope, privilege or effect change explicitly.
 
@@ -168,16 +170,20 @@ npm run api:contracts:check -- --inventory "$work/inventory.json"
 npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```
 
-Each mode runs every owner's integration tests and takes five to seven minutes. CI mode always writes `/tmp/api-contract-coverage.json`, so run one at a time. Local mode prints warnings with the operation's source, the permission in brackets and a remediation command. Tests do not run while declarations fail to compile. A changed default role appears in `roleDeltas`, not in `permissionDeltas`. Inspect the issues even when local exit is zero. The static route source audit compares literal registrations to HEAD. An added route can therefore be reported as source-unverified until the reviewed source is committed. Repeat capture and comparison from the corresponding clean revision for the CI result. CI rejects new omissions in both directions, undeclared variants, invalid bindings, invalid examples, unresolved proposals and unreviewed permission changes. It runs registered integration tests and writes `/tmp/api-contract-coverage.json`. Review counts by owner, authentication, scopes, examples, test results, `permissionDeltas`, `roleDeltas`, `pureReadChanges` and `retiredGaps`. Existing exact legacy allowances remain visible as warnings. The baseline is reviewed metadata and a shrinking list of existing gaps. Updating it cannot authorize an operation. After you have reviewed a permission change, update the snapshot and read its diff:
+Run the checks one at a time. CI writes `/tmp/api-contract-coverage.json`. Local drift warnings name the owner, operation, source and remedy. Inspect them even on exit 0. The source audit compares registrations with HEAD. Repeat the capture and comparison from a clean revision after committing reviewed changes.
+
+CI blocks new omissions in either direction, undeclared variants, invalid bindings or examples, unresolved proposals, unreviewed changes and failed tests. Compilation failures can prevent tests from running. Count `missing-example` warnings separately. They are advisory. For a body selector, the request example must match that selector. Use invented values. Sensitive examples are redacted drafts and may need editing before use.
+
+Review the owner results, `permissionDeltas`, `roleDeltas`, `pureReadChanges` and `retiredGaps`. Check who gains or loses each operation, including through inheritance or a separate grant. Only after reviewing the actual changes, update the metadata snapshot and inspect its diff. The snapshot grants no access.
 
 ```sh
 node scripts/access/update-api-contract-baseline.mjs "$work/inventory.json"
 git diff scripts/access/api-contract-baseline
 ```
 
-With reviewed contracts selected, use an authorized synthetic member to open the permission in **Admin → Access** (`/admin/access/permission/<id>`), the catalog (`GET /api/v1/admin/access/catalog`) and, with scoped sign-in, the API Explorer at `/admin/developer/api-explorer` (`GET /api/v1/admin/api-explorer/catalog`). Compare the permission's operation IDs and variants to the compiler output and OpenAPI `x-dayside-iam`. Admin shows reviewed catalog permissions. Explorer shows the caller's eligible operations and target choices, subject to scope and restricted effects. Explain a prospective operation and test its actual mounted invocation. No second hand-maintained operation list should need updating.
+With an authorized synthetic administrator, open **Admin → Access → Actions** (`/admin/access/actions`). Search the permission ID under **All**, check its role sources and follow the exact operation. Under **APIs**, compare the method, path, variant, main permission and additional requirements with the registered selectors and compiler output. For browser entries use **Pages**.
 
-An operation that is mounted but missing from Explorer may belong to the device contract, which is installed only once its [review is filed](../reference/iam/api-contracts.md#nfc-activation-and-rollback). File the review. Do not declare the operation a second time.
+Compare the installed catalog (`GET /api/v1/admin/access/catalog`) and the viewer’s filtered OpenAPI `x-dayside-iam` in Explorer (`GET /api/v1/admin/api-explorer/catalog`). With scoped sign-in, the [Explorer link](../reference/iam/administration.md#finding-a-decision) requires an exact visible match. Check scope, restricted effects and any [device review](../reference/iam/api-contracts.md#nfc-activation-and-rollback) before investigating a missing variant. A mounted device route can await review. Keep a single declaration. Test actual calls in the mounted tests separately from discovery and simulation.
 
 Keep the [deployment settings](../reference/iam/api-contracts.md#deployment-settings) independent and off by default. Commit reviewed manifests, mounted tests, source and any approved baseline metadata changes together. Keep scratch captures and generated local artifacts out of version control.
 
@@ -190,25 +196,35 @@ The [upgrade test](../../__backend/src/5_composition/access/newActionAcceptance.
 npm run test:file -- __backend/src/5_composition/access/newActionAcceptance.test.mjs
 ```
 
-Use a separate clean checkout and discard the following sample changes afterward. Record its starting revision, make the isolated baseline capture from section 1 and run the scaffold commands for the two affected owners.
+Use a separate clean checkout. Record its starting revision, make the isolated baseline capture from section 1 and run the scaffold commands for the two affected owners.
 
 ```sh
 base_revision=$(git rev-parse HEAD)
 test -s __docs/runbooks/api-contract-playbook.md
 ```
 
-- In `__backend/src/4_api/v1/routers/household.mjs`, extract the existing roster handler into a named function and add `GET /roster-preview` to the same router with that function. In `__backend/api.contract.yml`, copy the roster GET and HEAD operations with the new literal paths and distinct IDs `household.roster-preview.get` and `household.roster-preview.head`. Keep `household.read`, its verified resolver and its empty defaults.
-- In the browser NFC router, add an `inspect` entry to the registered command map. For this read-only exercise, pass a copy of the command with `op: read` to the existing manager, while retaining the real selected `inspect` value on the original request for authorization. Refuse inspect with 403 when the checked NFC contract adapter has not bound the request. The existing adapter requires the additional read permission for commands other than read.
-- In the NFC manifest, copy the household read permission as `nfc.household.inspect`, with `defaultRoles: []` and the same read effect, resolver, scope, service and authority. Add the inspect variant under the existing POST with `selector: {in: body, name: op, value: inspect}` and `additionalActions: [nfc.household.read]`. Extend the shared web command enum to include inspect.
-- Exercise roster GET and HEAD with the existing `householdFixture` (change both `toHaveLength(29)` assertions to 31). For an anonymous caller, set `state.actor` to an unknown ID and expect 401 for GET and HEAD. Extend the existing NFC composition test's selector assertions and exercise inspect before and after an explicit fixture grant. Verify that it returns the existing list and leaves persisted mappings unchanged. Confirm denial on revocation. Verify the catalog and filtered Explorer OpenAPI contain the newly declared IDs when the caller is eligible.
+- In `__backend/src/4_api/v1/routers/household.mjs`, extract the existing roster handler into a named function and add `GET /roster-preview` to the same router with that function. In `__backend/api.contract.yml`, copy the roster GET and HEAD operations with the new literal paths and distinct IDs `household.roster-preview.get` and `household.roster-preview.head`. Keep `household.read`, its verified resolver and its empty defaults. Update the aliases’ bindings, descriptions and response schemas to match the mounted handler.
+- In the browser NFC router, add `inspect: true` to `householdNfcCommands`. For this read-only exercise, pass a copy of the command with `op: read` to the existing manager, while retaining the real selected `inspect` value on the original request for authorization. Return 403 for inspect unless `contracts.has(req)` confirms the checked adapter binding. The existing adapter requires the additional read permission for commands other than read.
+- In the NFC manifest, copy the household read permission as `nfc.household.inspect`, with a distinct label such as “Inspect household tag assignments”, `defaultRoles: []` and the same read effect, resolver, scope, service and authority. Add the inspect variant under the existing POST with `operationId: nfc.household`, `variant: inspect`, `action: nfc.household.inspect`, `http: *web`, `selector: {in: body, name: op, value: inspect}` and `additionalActions: [nfc.household.read]`. Extend the shared web command enum to include inspect. In the shared `&web` request body, add the inspect example beside read under `content.application/json.examples`.
 
-Capture the completed assembly again, then run the dry-run and write scaffold commands and inspect the proposals and collisions. To test drift in the disposable checkout, save the completed manifest copies, remove only the two alias declarations and the inspect declaration and permission, and run both checker commands from section 5 against the completed assembly's captured inventory. Keep the captured action and selector registry unchanged for this test. Local mode exits 0 and prints eight warnings: three `missing-declaration`, three `orphan-binding`, one `variant_coverage` and one `source-unverified`. CI prints the same as errors and exits 1. Restore the completed manifests, run the focused tests, and repeat the check. Until the source and snapshot are committed, expect local exit 0 and CI exit 1 with one `source-unverified` and three `unreviewed-permission-change`. Review the three permission metadata changes (the alias, the inspect permission and its conditional read reference), the admin/owner effective-operation deltas and the four new pure-read entries for three selectors before updating the temporary reviewed permission snapshot. Do not add gap allowances. Commit the reviewed sample and metadata snapshot locally in the disposable checkout, regenerate the inventory from the captured assembly and repeat CI with the prior revision in `API_CONTRACT_BASELINE_REF`. This preserves the effective before/after review while checking against the new reviewed snapshot.
+```yaml
+read: {summary: List the tags, value: {op: read}}
+inspect: {summary: Inspect the tags, value: {op: inspect}}
+```
+
+- Exercise both alias methods in `__backend/api.contract.test.mjs`. In `tests/_lib/api-contract/householdFixture.mjs`, raise each expected count by two. Use an unknown `state.actor` and expect 401 for GET and HEAD.
+- Extend the NFC composition test’s selector assertions. Keep the verified administrator and session. An empty `defaultRoles` list alone cannot exclude an eligible administrator. Deny inspect explicitly in the fixture, then replace the denial with an allow and compare the list with read. Deny read separately and check that inspect fails. Verify unchanged mappings throughout. Check the installed catalog and the eligible viewer’s filtered OpenAPI for the new IDs.
+- In the reviewed disposable installation, find `nfc.household~inspect` in **Actions → APIs**. Follow **Open this request in the API Explorer**. Select the visible **inspect** variant and choose **Load example**. Check that **JSON body** contains `{"op":"inspect"}`. Stop before sending. Check that **read** still loads `{"op":"read"}`.
+
+Recapture the completed assembly and inspect the scaffold proposals and collisions. Save the completed manifest copies. Remove the alias declarations and the inspect operation and permission only. Keep the captured inventory, registered actions and selectors fixed. Run both checks from section 5. Record the owner and `missing-declaration` remedy. Local mode warns. CI must exit nonzero for these omissions. Track any `missing-example` advisories separately.
+
+Restore the declarations and run the focused tests and checks again. Review source and permission changes, including the two alias methods, inspect and its required read permission. Check the effective role changes and pure reads. Leave gap allowances alone. Commit the reviewed exercise and metadata locally in the disposable checkout. Regenerate the inventory from the same capture and compare with the starting revision.
 
 ```sh
 npm run api:inventory -- --capture "$work/capture.json" --out "$work/inventory.json"
 API_CONTRACT_BASELINE_REF="$base_revision" npm run api:contracts:ci -- --inventory "$work/inventory.json"
 ```
 
-CI should exit 0 with no issues.
+Expect exit 0 with no blocking errors. Check that inspect has its own example and review any remaining advisories.
 
-The exercise changes only a disposable checkout and fixture. It is safe to repeat without altering an installed household.
+Discard the disposable checkout and fixture after the exercise.

@@ -6,7 +6,10 @@ import { standalone } from '../piano.mjs';
 const waiting = Object.freeze({ mode: 'waiting', grant: null, isCurrent: () => false });
 const passive = Object.freeze({ ...waiting, mode: 'passive' });
 const PERIOD = 2000;
-const LIMIT = 5000;
+/** A page stops this long before the station lets another one start. */
+const MARGIN = 1000;
+/** A claim that has had no answer for this long is made again. */
+const CLAIM_MS = 10_000;
 let pageId;
 
 // Some station WebViews run on a LAN origin without crypto.randomUUID.
@@ -16,15 +19,15 @@ function instance() {
 }
 
 // Use elapsed time, also covering machines whose monotonic clock pauses during sleep.
-function deadline() {
+function stopwatch() {
   const start = performance.now();
   const wall = Date.now();
-  return () => LIMIT - Math.max(performance.now() - start, Date.now() - wall);
+  return () => Math.max(performance.now() - start, Date.now() - wall);
 }
 
 function post(deviceId, op, grant) {
   const body = { op, instanceId: instance(), generation: grant?.generation, sessionId: grant?.sessionId };
-  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/pair/grant', body, 'POST');
+  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/piano/grant', body, 'POST');
 }
 
 export function usePianoGrant(deviceId, pair) {
@@ -56,6 +59,7 @@ export function usePianoGrant(deviceId, pair) {
     let live = true;
     let current = null;
     let turn = 0;
+    let claiming = null;
     let expiry;
     let timeLeft;
     const stop = () => {
@@ -70,46 +74,71 @@ export function usePianoGrant(deviceId, pair) {
       if (left <= 0) stop();
       else expiry = setTimeout(check, Math.ceil(left));
     };
-    async function pulse() {
-      if (!eligible) {
-        await post(deviceId, 'observe').catch(() => {});
-        return;
-      }
-      if (current && !current.isCurrent()) { stop(); return; }
-      const prior = current;
+    const usable = answer => answer?.epoch === epoch && Number.isInteger(answer.revision) && answer.instanceId === instance()
+      && answer.generation && answer.sessionId && answer.ttlMs > MARGIN;
+
+    async function claim() {
+      if (claiming && claiming() < CLAIM_MS) return;
+      const elapsed = claiming = stopwatch();
       const mine = ++turn;
-      const remaining = deadline();
       let answer;
       try {
-        answer = await post(deviceId, prior ? 'renew' : 'claim', prior?.grant);
+        answer = await post(deviceId, 'claim');
+      } catch {
+        return;
+      } finally {
+        if (claiming === elapsed) claiming = null;
+      }
+      const left = () => answer.ttlMs - MARGIN - elapsed();
+      // The page may have moved on while it waited. Kept, the grant would stand in the way of its own next claim.
+      if (!live || mine !== turn || !usable(answer) || left() <= 0 || answer.revision !== latestRevision.current) {
+        if (answer?.generation) post(deviceId, 'release', answer).catch(() => {});
+        return;
+      }
+      timeLeft = left;
+      const { instanceId, sessionId, generation, ttlMs } = answer;
+      const next = {
+        key: JSON.stringify([deviceId, epoch]),
+        mode: 'primary', grant: { instanceId, sessionId, generation, ttlMs },
+        isCurrent: (aheadMs = 0) => live && current === next && timeLeft() > Math.max(0, aheadMs),
+      };
+      current = next;
+      setLease(next);
+      clearTimeout(expiry);
+      check();
+    }
+
+    // A slow station answers after the next renewal has gone out. Each answer counts, from when it was asked for.
+    async function renew() {
+      const { grant } = current;
+      const mine = turn;
+      const elapsed = stopwatch();
+      let answer;
+      try {
+        answer = await post(deviceId, 'renew', grant);
       } catch (error) {
         if (live && mine === turn && error?.status >= 400 && error.status < 500) stop();
         return;
       }
       if (!live || mine !== turn) return;
-      if (remaining() <= 0 || (prior && !prior.isCurrent()) ||
-          answer?.epoch !== epoch || !Number.isInteger(answer.revision) || answer.instanceId !== instance() ||
-          !answer.generation || !answer.sessionId || answer.ttlMs !== 6000 ||
-          (prior && (prior.grant.generation !== answer.generation || prior.grant.sessionId !== answer.sessionId))) {
+      const left = () => answer.ttlMs - MARGIN - elapsed();
+      if (!current.isCurrent() || !usable(answer) || left() <= 0
+          || answer.generation !== grant.generation || answer.sessionId !== grant.sessionId) {
         stop();
         return;
       }
-      // A display report and a renewal can arrive in either order. Only
-      // extend the lease (or mount a new one) on a matching revision.
-      if (answer.revision !== latestRevision.current) return;
-      timeLeft = remaining;
-      if (!prior) {
-        const { instanceId, sessionId, generation, ttlMs } = answer;
-        const next = {
-          key: JSON.stringify([deviceId, epoch]),
-          mode: 'primary', grant: { instanceId, sessionId, generation, ttlMs },
-          isCurrent: (aheadMs = 0) => live && current === next && timeLeft() > Math.max(0, aheadMs),
-        };
-        current = next;
-        setLease(next);
-      }
+      // A display report and a renewal can arrive in either order. Only a matching revision extends the lease.
+      if (answer.revision !== latestRevision.current || left() <= timeLeft()) return;
+      timeLeft = left;
       clearTimeout(expiry);
       check();
+    }
+
+    async function pulse() {
+      if (!eligible) await post(deviceId, 'observe').catch(() => {});
+      else if (!current) await claim();
+      else if (current.isCurrent()) await renew();
+      else stop();
     }
     // Avoid sending a claim from React's discarded development mount.
     queueMicrotask(() => { if (live) pulse(); });

@@ -112,6 +112,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/groups/new","variant":"","operationId":"browser.admin.access.groups.new"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/permissions","variant":"","operationId":"browser.admin.access.permissions"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/apis","variant":"","operationId":"browser.admin.access.apis"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/actions","variant":"","operationId":"browser.admin.access.actions"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/views","variant":"","operationId":"browser.admin.access.views"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/warnings","variant":"","operationId":"browser.admin.access.warnings"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/access/operation","variant":"","operationId":"browser.admin.access.operation.list"},

@@ -1,4 +1,4 @@
-import { hold, lock, watchdog } from './policy.mjs'
+import { hold, lock, touch, watchdog } from './policy.mjs'
 import { judge, PROBE } from './sound.mjs'
 
 /**
@@ -44,7 +44,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     contents.on('did-navigate-in-page', (_event, url, main) => {
       if (main && win === next && !config.allowed(url)) watch.failed(clock())
     })
-    contents.on('input-event', (_event, { type }) => { if (type !== 'mouseMove') lastInputAt = new Date().toISOString() })
+    contents.on('input-event', (_event, { type }) => { if (touch(type)) lastInputAt = new Date().toISOString() })
     contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 1).catch(() => {}))
     contents.loadURL(config.start, { extraHeaders: 'Cache-Control: no-cache\n' }).catch(error => log('load failed:', error.code))
     previous?.destroy()

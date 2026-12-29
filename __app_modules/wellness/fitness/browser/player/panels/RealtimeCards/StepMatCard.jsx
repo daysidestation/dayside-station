@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { EquipmentReading } from "../../RiderEquipment.jsx";
 import PropTypes from 'prop-types';
 import { BaseRealtimeCard } from "./BaseRealtimeCard.jsx";
 import getLogger from '@/lib/logging/Logger.js';
@@ -78,7 +79,10 @@ export function UserPicker({
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); previousFocus?.focus?.(); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previousFocus?.isConnected) previousFocus.focus?.();
+    };
   }, [open, onClose]);
   if (!open || typeof document === 'undefined') return null;
   return ReactDOM.createPortal(
@@ -121,7 +125,7 @@ export function UserPicker({
   );
 }
 
-export function StepMatCard({ equipment, snapshot, participants = [], assignedUserId, onAssign, onDisengage }) {
+export function StepMatCard({ compact = false, equipment, snapshot, participants = [], assignedUserId, onAssign, onDisengage }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const holdTimer = useRef(null);
   const held = useRef(false);
@@ -182,30 +186,37 @@ export function StepMatCard({ equipment, snapshot, participants = [], assignedUs
     ? `Stepping: ${assignedUserId}. Tap to change`
     : "Who's stepping? Tap to pick";
 
+  const ariaLabel = `${name}: ${rate} steps per minute, ${steps} steps, ${stomps} stomps. ${status}. ${tapHint}; hold to release mat.`;
   return (
     <>
       <div onPointerDown={beginHold} onPointerUp={clearHold} onPointerCancel={clearHold} onPointerLeave={clearHold}>
-        <BaseRealtimeCard
-          device={device}
-          deviceName={name}
-          className={`step-mat-card step-mat-card--${state}${assignedUserId ? '' : ' step-mat-card--unpicked'}`}
-          isInactive={!snapshot.active}
-          isClickable
-          onClick={openPicker}
-          avatar={<MatFace src={faceSrc} state={state} />}
-          progressBar={assignedUserId ? null : <WhoPrompt />}
-          ariaLabel={`${name}: ${rate} steps per minute, ${steps} steps, ${stomps} stomps. ${status}. ${tapHint}; hold to release mat.`}
-        >
-          <div className="step-mat-card__state" data-state={state}>
-            <span className="step-mat-card__state-dot" aria-hidden="true" />
-            {status}
-          </div>
-          <div className="step-mat-card__stats">
-            <span className="step-mat-card__stat step-mat-card__stat--rate"><strong>{rate}</strong><em>SPM</em></span>
-            <span className="step-mat-card__stat"><strong>{steps}</strong><em>Steps</em></span>
-            <span className="step-mat-card__stat"><strong>{stomps}</strong><em>Stomps</em></span>
-          </div>
-        </BaseRealtimeCard>
+        {compact ? (
+          <button type="button" className="rider-equipment__control" data-equipment-control={snapshot.equipmentId} aria-label={ariaLabel} onClick={openPicker}>
+            <EquipmentReading reading={{ kind: 'mat', name, snapshot, status }} />
+          </button>
+        ) : (
+          <BaseRealtimeCard
+            device={device}
+            deviceName={name}
+            className={`step-mat-card step-mat-card--${state}${assignedUserId ? '' : ' step-mat-card--unpicked'}`}
+            isInactive={!snapshot.active}
+            isClickable
+            onClick={openPicker}
+            avatar={<MatFace src={faceSrc} state={state} />}
+            progressBar={assignedUserId ? null : <WhoPrompt />}
+            ariaLabel={ariaLabel}
+          >
+            <div className="step-mat-card__state" data-state={state}>
+              <span className="step-mat-card__state-dot" aria-hidden="true" />
+              {status}
+            </div>
+            <div className="step-mat-card__stats">
+              <span className="step-mat-card__stat step-mat-card__stat--rate"><strong>{rate}</strong><em>SPM</em></span>
+              <span className="step-mat-card__stat"><strong>{steps}</strong><em>Steps</em></span>
+              <span className="step-mat-card__stat"><strong>{stomps}</strong><em>Stomps</em></span>
+            </div>
+          </BaseRealtimeCard>
+        )}
       </div>
       <UserPicker
         open={pickerOpen}
@@ -223,6 +234,7 @@ export function StepMatCard({ equipment, snapshot, participants = [], assignedUs
 }
 
 StepMatCard.propTypes = {
+  compact: PropTypes.bool,
   equipment: PropTypes.object,
   snapshot: PropTypes.object.isRequired,
   participants: PropTypes.array,

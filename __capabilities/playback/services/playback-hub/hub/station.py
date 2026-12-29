@@ -39,6 +39,12 @@ class Station:
     def address(self, path):
         return self.base + path
 
+    def audio_rendition(self, key):
+        """Only Plex cache keys are reversible. Use the station's scoped audio proxy."""
+        if key.isascii() and key.isdecimal():
+            return self.address(f'/api/v1/proxy/audio/plex/{key}?stream=audio')
+        return None
+
     def _key(self, url):
         """The key file holds one whole header line."""
         if not self._key_file or not url.startswith('https://') or not url.startswith(self._trusted):

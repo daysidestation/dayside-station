@@ -13,12 +13,9 @@ const rule = (selector) => css.match(
 )?.[1] ?? '';
 
 describe('Today layout stylesheet', () => {
-  it('keeps Health tabs below the log until the header can fit navigation', () => {
+  it('leaves tab placement to the shared frame and keeps header buttons finger-sized', () => {
     expect(rule('.health-shell')).toContain('display: contents');
-    expect(rule('.health-shell .ds-chrome')).toContain('"footer" "nav"');
-    expect(css).toContain('@media (min-width: 900px) { .health-shell .ds-chrome {');
-    expect(css).toContain('"title nav actions" "notices notices notices" "main main main"');
-    expect(css).toContain('.health-shell .ds-chrome__nav { flex-direction: row;');
+    expect(rule('.health-shell .ds-chrome')).not.toContain('grid-template-areas');
     expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: var(--ds-control-touch-target)');
     expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: var(--ds-control-touch-target)');
   });

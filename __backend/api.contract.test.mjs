@@ -273,7 +273,7 @@ it('declares the reviewed mounted device, room seat and shutdown operations', ()
     'admin.shutdown.read', 'admin.shutdown.write',
   ].includes(operation.action))).toHaveLength(60);
   // Which of two screens is in charge tells nobody more than reading the device does.
-  expect(declaration.operations.filter(({ operation }) => operation.endsWith(' /api/v1/device/:deviceId/pair'))
+  expect(declaration.operations.filter(({ operation }) => operation.endsWith(' /api/v1/device/:deviceId/screens'))
     .map(({ action, access }) => [action, access])).toEqual([['device.read', 'protected'], ['device.read', 'protected']]);
 });
 
@@ -373,19 +373,21 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     readerKey: reader.publicKey.export({ type: 'spki', format: 'pem' }) } }) } } });
   const issue = vi.spyOn(activitySeats, 'issueRoomSeat');
   const stationOrigin = 'https://station.example';
-  const screenPairs = { answer: hit('pair', id => id === 'screen-a'
-    ? { lead: true, other: 'screen-b', companion: null, displays: [], epoch: 'boot', revision: 1, ready: true } : null) };
+  const screensView = { screens: [{ id: 'tv', name: 'TV', page: 'screen-a', power: 'on', role: 'main' }, { id: 'desk', name: 'Desk', page: 'screen-b', power: 'on', role: 'sidecar' }],
+    companion: null, epoch: 'boot', revision: 1, ready: true };
+  const screenPairs = { view: hit('screens', () => screensView),
+    answer: id => (id === 'screen-a' ? { lead: true, other: 'screen-b', displays: [], epoch: 'boot', revision: 1, ready: true } : null) };
   const screenGrants = new ScreenGrantService({ householdId: 'home', answer: screenPairs.answer,
     clock: { epoch: () => clockTime, elapsed: () => clockTime - now } });
   screenGrants.changeOwner('screen-a', 'screen-a');
   const f = await deviceFixture({
-    select: row => row.operation === 'POST /api/v1/device/:deviceId/pair/grant' || [
+    select: row => row.operation === 'POST /api/v1/device/:deviceId/piano/grant' || [
       'device.read', 'device.control.read', 'device.control.write', 'device.content-trim.write',
       'activity.record', 'admin.shutdown.read', 'admin.shutdown.write',
     ].includes(row.action),
     stationRegistry: { verifyStation: registry.verifyStation.bind(registry) },
     async beforeCompile({ app, grants, credentialGrants }) {
-      for (const [suffix, type, readCall] of [['ambience', 'device-ambient', 'ambient'], ['presence', 'device', 'presence'], ['pair', 'device', 'pair']]) {
+      for (const [suffix, type, readCall] of [['ambience', 'device-ambient', 'ambient'], ['presence', 'device', 'presence'], ['screens', 'device', 'screens']]) {
         const grant = deviceGrant('device.read', type, 'screen-a');
         const url = '/api/v1/device/screen-a/' + suffix;
         const head = (credential = 'fixture-proof') => request(app).head(url).set({ Authorization: 'Bearer ' + credential, 'X-Dayside-Device': 'fleet:screen-a' });
@@ -437,14 +439,14 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
     ['device.control.write', 'device-media', 'screen-a'], ['device.control.write', 'device-audio', 'screen-a'],
   ]) f.grant(action, type, id);
   const reads = ['', '/config', '/playing', '/self/input', '/screen-a', '/screen-a/ambience', '/screen-a/keeps',
-    '/screen-a/presence', '/screen-a/pair', '/screen-a/session', '/screen-a/start-status', '/screen-a/volume', '/screen-a/screen/override'];
+    '/screen-a/presence', '/screen-a/screens', '/screen-a/session', '/screen-a/start-status', '/screen-a/volume', '/screen-a/screen/override'];
   for (const suffix of reads) {
     const url = base + suffix;
     f.validate('GET', url.replace('/screen-a', '/:deviceId'), await f.send('GET', url).expect(200));
     const prior = calls.length;
     const head = await f.send('HEAD', url).expect(200);
     expect(head.text).toBeUndefined();
-    const reader = { '/screen-a/ambience': 'ambient', '/screen-a/presence': 'presence', '/screen-a/pair': 'pair' }[suffix];
+    const reader = { '/screen-a/ambience': 'ambient', '/screen-a/presence': 'presence', '/screen-a/screens': 'screens' }[suffix];
     if (reader) {
       expect(calls.slice(prior).map(call => call[0])).toEqual([reader]);
       const contract = f.compiled.openApi.paths[url.replace('/screen-a', '/{deviceId}')].head;
@@ -523,24 +525,24 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const projection = await stationGet('').expect(200);
   expect(projection.body).toEqual({ content: { screenOn } });
   f.validate('GET', base + '/:deviceId', projection);
-  const pair = await stationGet('/pair').expect(200);
-  expect(pair.body).toEqual({ paired: true, lead: true, other: 'screen-b', companion: null, epoch: 'boot', revision: 1, ready: true });
+  const screens = await stationGet('/screens').expect(200);
+  expect(screens.body).toEqual(screensView);
   const claim = { op: 'claim', instanceId: 'one' };
-  const grant = id => request(f.result).post(base + '/' + id + '/pair/grant').set({
+  const grant = id => request(f.result).post(base + '/' + id + '/piano/grant').set({
     Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good, Origin: stationOrigin,
   }).send(claim);
-  clockTime += 6000;
+  clockTime += 12000;
   await grant('screen-b').expect(403);
-  f.validate('POST', base + '/:deviceId/pair/grant', await grant('screen-a').expect(200), claim);
+  f.validate('POST', base + '/:deviceId/piano/grant', await grant('screen-a').expect(200), claim);
   await grant('screen-a').expect(409);
-  f.validate('GET', base + '/:deviceId/pair', pair);
+  f.validate('GET', base + '/:deviceId/screens', screens);
   for (const method of ['get', 'head']) {
     const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good };
-    const operation = f.compiled.openApi.paths[base + '/{deviceId}/pair'][method];
+    const operation = f.compiled.openApi.paths[base + '/{deviceId}/screens'][method];
     expect(operation.security).toEqual([{ session: [] }, { device: [] }, { stationCookie: [] }]);
-    await request(f.result)[method](base + '/screen-b/pair').set(headers).expect(403);
+    await request(f.result)[method](base + '/screen-b/screens').set(headers).expect(403);
   }
-  await request(f.result).head(path + '/pair').set({
+  await request(f.result).head(path + '/screens').set({
     Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good,
   }).expect(200);
   const oldScreenState = screenOn;
@@ -726,7 +728,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   f.grant('device.manage.write', 'device', 'screen-a', f.account);
   f.grant('media.offline-progress', 'device', 'screen-a');
   // Even a workload with device.write needs the station page's credential here.
-  await f.send('POST', target + '/pair/grant', { op: 'claim', instanceId: 'page' }).expect(403);
+  await f.send('POST', target + '/piano/grant', { op: 'claim', instanceId: 'page' }).expect(403);
   const nullQuality = { quality: null, maxResolution: null, maxVideoResolution: null, maxVideoBitrate: null, transcode: null, adaptive: null };
   const commands = [
     ['POST', '/session/transport', { action: 'pause' }], ['POST', '/input', { action: 'navigate', direction: 'up' }],

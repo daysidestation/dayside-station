@@ -1,7 +1,10 @@
 import { systemClock } from '#system/clock/index.mjs';
 import { shortIdFromUuid, uuid } from '#system/utils/id.mjs';
 
-const TTL = 6000;
+/** How long a page may hold the piano unheard. Longer than the station's own stalls (3 s measured), so that one does not take it away. */
+const LEASE_MS = 12_000;
+/** Heard from again within this, the piano's screens count as there without a break. */
+const CONTACT_MS = 6000;
 
 // A revoked lease remains a barrier until the old page is silent or acknowledges teardown.
 export class ScreenGrantService {
@@ -18,7 +21,7 @@ export class ScreenGrantService {
     this.#householdId = householdId;
     this.#answer = answer;
     this.#clock = clock;
-    this.#bootUntil = clock.elapsed() + TTL;
+    this.#bootUntil = clock.elapsed() + LEASE_MS;
     this.#logger = logger;
   }
 
@@ -37,7 +40,7 @@ export class ScreenGrantService {
     if (!sessionId) return;
     const now = this.#clock.epoch();
     const prior = this.#contacts.get(sessionId);
-    const since = prior && now - prior.lastContact <= TTL ? prior.since : now;
+    const since = prior && now - prior.lastContact <= CONTACT_MS ? prior.since : now;
     this.#contacts.set(sessionId, { since, lastContact: now });
   }
 
@@ -67,12 +70,12 @@ export class ScreenGrantService {
     const sessionId = this.sessionFor(deviceId);
     if (generation !== undefined) {
       if (!this.current({ householdId: this.#householdId, deviceId, instanceId, generation, sessionId })) return null;
-      lease.expires = now + TTL;
+      lease.expires = now + LEASE_MS;
       return lease.grant;
     }
     if (lease && now < lease.expires) return null;
-    const grant = Object.freeze({ instanceId, generation: uuid(), sessionId, ttlMs: TTL });
-    const next = { grant, deviceId, expires: now + TTL, revoked: false };
+    const grant = Object.freeze({ instanceId, generation: uuid(), sessionId, ttlMs: LEASE_MS });
+    const next = { grant, deviceId, expires: now + LEASE_MS, revoked: false };
     this.#leases.set(pairId, next);
     this.#log('issued', pairId, next, { deviceId });
     return grant;

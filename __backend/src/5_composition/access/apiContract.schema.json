@@ -3,6 +3,8 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "owner", "permissions", "operations"],
+  "if": {"properties": {"operations": {"contains": {"required": ["additionalActionConditions"]}}}},
+  "then": {"properties": {"owner": {"const": "__capabilities/device-dispatch"}}},
   "properties": {
     "version": {"const": 1},
     "owner": {"$ref": "#/definitions/ownerPath"},
@@ -166,6 +168,7 @@
           }]
         },
         "additionalActions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/id"}},
+        "additionalActionConditions": {"const": {"nfc.tags.read": "tag_lookup"}},
         "selector": {
           "type": "object",
           "additionalProperties": false,
@@ -216,6 +219,22 @@
         }
       },
       "allOf": [
+        {
+          "if": {"required": ["additionalActionConditions"]},
+          "then": {
+            "required": ["additionalActions"],
+            "properties": {
+              "surfaceId": {"const": "http.device"},
+              "channel": {"const": "http"},
+              "operation": {"const": "POST /api/v1/device/:deviceId/nfc/taps"},
+              "variant": {"const": ""},
+              "operationId": {"const": "nfc.taps"},
+              "action": {"const": "nfc.taps.submit"},
+              "access": {"const": "protected"},
+              "additionalActions": {"contains": {"const": "nfc.tags.read"}}
+            }
+          }
+        },
         {
           "if": {"required": ["permissionRef"]},
           "then": {"anyOf": [{"required": ["registeredDispatch"]}, {"required": ["browserEntry"]}], "properties": {"access": {"const": "protected"}}}

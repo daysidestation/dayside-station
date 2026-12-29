@@ -1,3 +1,5 @@
+import { resolveReference } from './schema.mjs';
+
 // Selected operations are snapshots of entries in the viewer's filtered
 // catalog. The transport never accepts an independently supplied URL or method.
 const selections = new WeakMap();
@@ -6,6 +8,13 @@ const allowedHeaders = new Set(['accept', 'if-match', 'if-none-match', 'if-modif
 const sensitive = /authorization|password|secret|token|credential|cookie|session|proof|biometric|assumption|(?:api|auth|device|access|refresh|service|client|private)[-_]?key/i;
 const placeholder = /\{([A-Za-z0-9_.-]+)\}/g;
 const invalid = () => new Error('Invalid Explorer request');
+
+export function supportsParameter({ name, in: location, style }) {
+  if (sensitive.test(name)) return false;
+  if (location === 'header') return allowedHeaders.has(name.toLowerCase());
+  if (location === 'query') return !style || style === 'form';
+  return location === 'path';
+}
 
 function resolveParameter(document, parameter) {
   const visited = new Set();
@@ -31,25 +40,38 @@ function freeze(value) {
 
 export function selectOperation(openApi, path, method, variant) {
   const verb = String(method).toUpperCase();
-  if (!methods.has(verb) || typeof path !== 'string' || !path.startsWith('/api/')
+  const buildReport = path === '/build.txt' && ['GET', 'HEAD'].includes(verb);
+  if (!methods.has(verb) || typeof path !== 'string' || (!buildReport && !path.startsWith('/api/'))
       || /[%\\?#\s\x00-\x1f\x7f]/.test(path) || path.includes('//')
       || path.split('/').some(segment => segment === '.' || segment === '..')
-      || /[{}]/.test(path.replace(placeholder, ''))) throw invalid();
+      || /[{}*:]/.test(path.replace(placeholder, ''))) throw invalid();
   const item = Object.hasOwn(openApi?.paths ?? {}, path) ? openApi.paths[path] : null;
   const key = verb.toLowerCase();
   const entry = Object.hasOwn(item ?? {}, key) ? item[key] : null;
   if (!entry?.operationId) throw invalid();
+  const variants = entry['x-dayside-iam']?.variants;
+  if (buildReport && (entry.operationId !== 'platform.build.' + key || variant !== ''
+      || variants?.['']?.access !== 'public' || variants[''].action !== null)) throw invalid();
+  if (entry.requestBody) {
+    const requestBody = resolveReference(openApi, entry.requestBody);
+    if (!requestBody?.content?.['application/json'] || ['GET', 'HEAD'].includes(verb)) throw invalid();
+  }
 
   const byName = new Map();
   for (const parameter of [...(item.parameters ?? []), ...(entry.parameters ?? [])]) {
     const resolved = resolveParameter(openApi, parameter);
+    if (resolved.required && !supportsParameter(resolved)) throw invalid();
     byName.set(`${resolved.in}:${resolved.name}`, resolved);
   }
   const parameters = [...byName.values()];
+  for (const [, name] of path.matchAll(placeholder)) {
+    if (!parameters.some(parameter => parameter.name === name && parameter.in === 'path')) throw invalid();
+  }
   // A flat parameter form cannot safely distinguish identically named inputs.
   if (new Set(parameters.map(parameter => parameter.name)).size !== parameters.length) throw invalid();
-  const variants = entry['x-dayside-iam']?.variants;
   if (variant !== undefined && !Object.hasOwn(variants ?? {}, variant)) throw invalid();
+  if (variant === undefined && Object.keys(variants ?? {}).some(name => name !== '')) throw invalid();
+  if (variant && variants[variant]?.selector?.value !== variant) throw invalid();
   const selected = freeze(structuredClone({ ...entry, path, method: verb, parameters, variant }));
   selections.set(selected, selected);
   return selected;
@@ -80,18 +102,16 @@ function prepare(operation, params = {}, body, redact = false) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
     const parameter = parameters.get(name);
-    if (!parameter || sensitive.test(name) || value === undefined || value === null) throw invalid();
+    if (!parameter || !supportsParameter(parameter) || value === undefined || value === null) throw invalid();
     if (parameter.in === 'header') {
-      if (!allowedHeaders.has(name.toLowerCase())) throw invalid();
       const text = scalar(value);
       if (/[\x00-\x1f\x7f]/.test(text)) throw invalid();
       headers[name] = redact ? '[redacted]' : text;
     } else if (parameter.in === 'query') {
-      if (parameter.style && parameter.style !== 'form') throw invalid();
       const values = (Array.isArray(value) ? value : [value]).map(scalar);
       if (parameter.explode === false) query.append(name, redact ? '[redacted]' : values.join(','));
       else for (const text of values) query.append(name, redact ? '[redacted]' : text);
-    } else if (parameter.in !== 'path') throw invalid();
+    }
   }
   for (const parameter of selected.parameters) {
     if (parameter.required && !Object.hasOwn(params, parameter.name)) throw invalid();

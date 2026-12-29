@@ -96,7 +96,7 @@ const OPTIONAL = Object.freeze({
   playbackRate: (v) => Number.isFinite(v) && v > 0 ? v : null,
   durationSec: (v) => { const n = finiteAtLeast(v, 0); return n !== null && n > 0 ? n : null; },
   dispatchId: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null),
-  dispatchPhase: (v) => (['connecting', 'started', 'failed'].includes(v) ? v : null),
+  dispatchPhase: (v) => (['connecting', 'started', 'paused', 'failed'].includes(v) ? v : null),
   repeat: (v) => (['off', 'one', 'all'].includes(v) ? v : null),
   repeatSupported: (v) => (typeof v === 'boolean' ? v : null),
   trackId: (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v) : nonEmptyString(v)),

@@ -15,6 +15,7 @@ vi.mock('../../../frontend/src/lib/logging/Logger.js', () => {
 
 import { KeyboardAdapter } from '../../../__capabilities/screen-host/browser/input/adapters/KeyboardAdapter.js';
 
+// Input logs carry no key, action or device name: see station/inputTrace.js for the correlated signals.
 describe('KeyboardAdapter logging', () => {
   let adapter;
   let mockBus;
@@ -34,27 +35,23 @@ describe('KeyboardAdapter logging', () => {
     adapter.destroy();
   });
 
-  it('logs mapped key at debug level', () => {
+  it('sends a mapped key on without logging it', () => {
     adapter.attach();
     const event = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true });
     window.dispatchEvent(event);
 
-    expect(mockLogger.debug).toHaveBeenCalledWith(
-      'keyboard.key',
-      expect.objectContaining({ key: 'ArrowUp', action: 'navigate' })
-    );
+    expect(mockBus.emit.mock.calls[0]?.[0]).toBe('navigate');
+    expect(mockLogger.debug).not.toHaveBeenCalled();
     adapter.destroy();
   });
 
-  it('logs unmapped key at debug level', () => {
+  it('does not log an unmapped key', () => {
     adapter.attach();
     const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true });
     window.dispatchEvent(event);
 
-    expect(mockLogger.debug).toHaveBeenCalledWith(
-      'keyboard.unmapped',
-      expect.objectContaining({ key: 'a' })
-    );
+    expect(mockBus.emit).not.toHaveBeenCalled();
+    expect(mockLogger.debug).not.toHaveBeenCalled();
     adapter.destroy();
   });
 

@@ -604,6 +604,9 @@ function refreshAbortError() {
   return error;
 }
 
+// `clearDataOnError` is true, or a test of the error, such as "access was denied".
+const clearsData = (rule, error) => (typeof rule === 'function' ? rule(error) : rule);
+
 export function useApiResource(path, {
   deps = [], enabled = true, label, logger = defaultLogger,
   swr = false, dedupe = true, retryTransient = true, clearDataOnError = false, resetOnDisable = false,
@@ -720,7 +723,7 @@ export function useApiResource(path, {
       if (kind !== 'failure') {
         setData(value);
         setResultPath(path);
-      } else if (clearDataOnError) setData(NO_RESULT);
+      } else if (clearsData(clearDataOnError, value)) setData(NO_RESULT);
       if (kind === 'patch') {
         requestReload(null, true);
         return;
@@ -841,7 +844,7 @@ export function useApiResource(path, {
         if (!isCurrent()) return;
         if (cacheRead && !cacheRead.accepted) { retireRead(); return; }
         if (!cacheRead) {
-          if (clearDataOnError) setData(NO_RESULT);
+          if (clearsData(clearDataOnError, err)) setData(NO_RESULT);
           setError(err);
           setLoading(false);
         }

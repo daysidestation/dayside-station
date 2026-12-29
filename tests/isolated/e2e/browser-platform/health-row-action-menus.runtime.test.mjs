@@ -4,7 +4,7 @@ import { shellAnswer } from './appShell.fixture.mjs';
 
 const date = '2026-11-22';
 const today = '/health?date=' + date;
-const progress = '/health/progress?date=' + date;
+const progress = '/health/t/medical?date=' + date;
 test.use({ locale: 'en-US', timezoneId: 'UTC', serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
 async function openToday(page) {

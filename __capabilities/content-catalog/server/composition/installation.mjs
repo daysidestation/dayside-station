@@ -3,6 +3,7 @@ import { currentContentAccess } from '#system/runtime/contentAccess.mjs';
 import { ContentSourceRegistry } from "../adapters/ContentSourceRegistry.mjs";
 import { FileAdapter } from "#adapters/content/media/files/FileAdapter.mjs";
 import { PlexAdapter } from "../adapters/providers/plex/PlexAdapter.mjs";
+import { matchClips } from "../application/ClipSearch.mjs";
 import { LocalContentAdapter } from "../adapters/providers/local-content/LocalContentAdapter.mjs";
 import { ScriptureResolver } from "../adapters/providers/readalong/resolvers/scripture.mjs";
 import { ListAdapter } from "../adapters/providers/list/ListAdapter.mjs";
@@ -80,6 +81,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
   if (config.dataPath && config.mediaBasePath) {
     registry.register(
       new LocalContentAdapter({
+        matchClips,
         dataPath: config.dataPath,
         mediaPath: config.mediaBasePath,
         mediaProgressMemory,

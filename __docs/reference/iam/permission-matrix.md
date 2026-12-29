@@ -2,15 +2,18 @@
 
 [Identity and access management](README.md) · [Deployment settings](api-contracts.md) · [Household policy](administration.md)
 
-A role holds **patterns**. A pattern is `*`, a prefix followed by `.*`, or one permission's id. It covers every permission beneath it: the ones that exist now and the ones declared later, sensitive ones included. A new operation's permission falls under a prefix some role already holds, and nobody has to add it.
+A household role can hold **patterns**. A pattern is `*`, a prefix followed by `.*`, or one permission's id. A wildcard covers eligible permissions now and as services declare them, including sensitive ones. A role can narrow that selection by effect. The [limits on household roles](#what-a-pattern-covers-and-what-it-never-reaches) apply to every selection.
 
 | A role holds | It covers |
 | --- | --- |
 | `*` | Everything a role can hold |
-| `school.*` | Every permission the service `school` declares |
-| `school.reports.*` | Every permission under that prefix |
-| `school.* (read)` | Those of them whose every effect is a read |
-| `school.read` | That one permission |
+| `* (read)` | Eligible permissions across services whose every effect is a read |
+| `school.*` | Every eligible permission the service `school` declares |
+| `school.reports.*` | Every eligible permission under that prefix |
+| `school.* (read)` | Eligible School permissions whose every effect is a read |
+| `school.read` | That one permission, if eligible |
+
+The two read selections use the same effect check. For example, an eligible `school.roster` with only the `read` effect qualifies. A permission named `school.sync.read` with both `read` and `write` stays out. Both selections include future eligible reads. Only `* (read)` also reaches a new read in another service.
 
 ## What a pattern is matched against
 
@@ -24,13 +27,13 @@ A pattern is matched against a permission's **path**, segment by segment, never 
 | `cli.finance.accounts` | `finance` | `finance.cli.accounts` |
 | `admin.enter` | `iam` | `iam.admin.enter` |
 
-So `shutdown.*` is everything `shutdown` declares and nothing else, and no blanket reaches a permission of another service. `admin.*` is not a pattern: no service is called `admin`. A blanket's first segment must be a declared service. A single permission is named by its id. `GET /api/v1/admin/access/catalog` and `permissions/:id` give each permission's `path`, and a page that shows a tree shows the path. [permissionPatterns.mjs](../../../__capabilities/iam/server/domain/permissionPatterns.mjs) holds the grammar and the path; a [test](../../../tests/isolated/api/access/permissionPatterns.test.mjs) checks that every declared permission has a path of its own under its service.
+So `shutdown.*` covers eligible permissions declared by `shutdown` alone. Each service prefix stays within its service. `admin.*` is not a pattern: no service is called `admin`. A prefix's first segment must be a declared service. A single permission is named by its id. `GET /api/v1/admin/access/catalog` and `permissions/:id` give each permission's `path`, and a page that shows a tree shows the path. [permissionPatterns.mjs](../../../__capabilities/iam/server/domain/permissionPatterns.mjs) holds the grammar and the path; a [test](../../../tests/isolated/api/access/permissionPatterns.test.mjs) checks that every declared permission has a path of its own under its service.
 
 ## What a pattern covers, and what it never reaches
 
-On a role a household makes, a pattern covers everything on its path that a person of the household can call: sensitive permissions, and the ones only an administrator could use before the role held the pattern. A teacher holds `school.*` and can do everything in School; a coach holds `fitness.*`. It is read against the declared permissions on every decision, so nothing is stored but the pattern.
+A household pattern can cover household permissions that an account can call and whose effects are all among `read`, `write` and `execute`. The exclusions below still apply. A teacher's `school.*` covers eligible permissions in School. A coach's `fitness.*` covers those in Fitness. The server stores the pattern and checks it against the current declarations on every decision.
 
-The role carries those permissions and nothing else. Its holder is not an administrator: they cannot enter Admin, read or change the access policy, or use an administrator's permission of any other service. Only an adult of the household receives an administrator-level permission this way.
+A pattern can give an adult a sensitive service permission marked `authority: admin`, even when the service lists only administrators and owners as defaults. The role grants no administrator membership. Entry to Admin, its `admin.*` operations and the administration of access stay reserved.
 
 | Never covered by any pattern | Why |
 | --- | --- |
@@ -66,7 +69,7 @@ A household permission declared later is the owner's and the administrator's at 
 
 Only an administrator changes a role, and nobody gives more than they hold:
 
-- `*` is the owner's alone to give, because it also covers what is declared later: putting it on a role, giving it to a role as a parent, and giving a role that holds it to a person or a group.
+- Only the owner may add `*` to a custom role, including the narrowed `* (read)` form. This restriction follows the whole chain of parents. Only the owner may add such a parent, assign a role that carries the pattern to a person or group, or add someone to a group that holds it.
 - Any other pattern is checked permission by permission: the one giving it must hold everything it covers today. A blanket that contains administrator-level permissions is therefore an administrator's or the owner's to give, and the review says how many it hands over.
 - Nobody adds a pattern to a role they hold themselves, directly, through a parent role or through a group.
 - A role cannot be its own ancestor.
@@ -77,7 +80,7 @@ A role saved before patterns may hold `selectors: [{ serviceId, effects, include
 
 ## Installed declarations
 
-The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision. Other services declare their permissions in their own `api.contract.yml`; `/admin/household/access` lists them all with their default roles. A default role matters for a member, and for a selection saved earlier; the owner and an administrator hold a household permission with or without one.
+The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision. Other services declare their permissions in their own `api.contract.yml`. Actions at `/admin/access/actions` shows the permissions and the roles that grant them. A default role matters for a member, and for a selection saved earlier; the owner and an administrator hold a household permission with or without one.
 
 | Service | Action | Effects | Default roles | Additional boundary |
 | --- | --- | --- | --- | --- |
@@ -113,11 +116,14 @@ For participant management and state gates, pass `{ scoped: true }` only with th
 | Selection | Stored representation | What happens when a permission is declared later |
 | --- | --- | --- |
 | Built-in owner, admin or member | Verified household membership | Owner and administrator hold it at once; a member only when it is declared as a member default |
-| A pattern, such as `nfc.*` | Its text in `patterns` | Covered when it falls under the prefix |
-| A narrowed pattern, such as `nfc.* (read)` | `{ pattern, effects }` in `patterns` | Covered when it falls under the prefix and every effect is listed |
+| A pattern, such as `nfc.*` | Its text in `patterns` | Covered when eligible and under the prefix |
+| `* (read)` | `{ "pattern": "*", "effects": ["read"] }` in `patterns` | Every eligible pure read across services |
+| `school.* (read)` | `{ "pattern": "school.*", "effects": ["read"] }` in `patterns` | Every eligible pure read under `school` |
 | One permission | Its id in `direct` or `patterns` | Nothing |
 | Inherited role | Role IDs in `parents` | Follows its ancestors' patterns |
 | Device or service credential | Fixed grants and assigned targets | Requires independently authorized credential scope |
+
+The labels in the left column are for display. In Actions, the role editor lets you tick a service or branch and narrow its pattern to reads. An existing root pattern can also be narrowed. The tree has no single tick to create a new root pattern across services.
 
 Bind the role to a subject and optional resource on the assignment. A role assigned for one phone cannot extend that assignment to another phone.
 
@@ -127,4 +133,4 @@ The server still checks scope, current membership, caller kind, resource, denial
 
 ## Test-harness roles
 
-`oculusDei`, `spiritusDei`, `manusDei`, `incarnatioDei`, `angelusDei`, `tempusDei`, `verbumDei` and `opusDei` are reserved names. Household role policy refuses them. They work only in an installation made of invented data, where they select `*.read`, `*.write`, `*.execute`, `*.impersonate`, `*.inject`, `*.clock`, `*.provision` and the union of the seven. Those are selections by effect across services, which no household pattern can say. `GET /api/v1/admin/access/system` lists them read-only, marked as a test installation's. See [test-harness roles](test-harness.md) for the fence and how to write a test with them.
+`oculusDei`, `spiritusDei`, `manusDei`, `incarnatioDei`, `angelusDei`, `tempusDei`, `verbumDei` and `opusDei` are reserved names. Household role policy refuses them. They work only in an installation made of invented data, where they select `*.read`, `*.write`, `*.execute`, `*.impersonate`, `*.inject`, `*.clock`, `*.provision` and the union of the seven. The harness's `oculusDei` uses `*.read` within a test run. Household policy rejects that literal. The household form `* (read)` keeps all the limits on custom roles above, including the exclusion of harness powers. `GET /api/v1/admin/access/system` lists them read-only, marked as a test installation's. See [test-harness roles](test-harness.md) for the fence and how to write a test with them.

@@ -12,11 +12,12 @@ Admin checks your sign-in when you move to another page. With ordinary browser s
 | Warnings, `/admin/access/warnings` | Filters [warnings and coverage](access-model.md#what-enforce-would-refuse-in-admin) by period. The warning list can also be filtered by who asked, API and kind of warning. |
 | A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
 | [Groups](#managing-policy-groups), under People | Creates a group, chooses its members, assigns or removes roles, and reviews the group’s warnings and changes. |
-| A role | Edits a custom role's name, parent roles, [patterns](permission-matrix.md) and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
-| New role, `/admin/access/roles/new` | Creates a custom role. |
+| [Actions](access-model.md#actions-in-admin), `/admin/access/actions` | Finds permissions, APIs and pages. **Looking at** selects a role, person, screen or service. |
+| **Actions → Looking at → All roles** | Opens a role. **Edit** changes a custom role’s name, parents, [patterns](permission-matrix.md) and [content limits](content-limits.md). Built-in definitions are read-only. |
+| **New role** | Starts a custom role. Both `/admin/access/roles/new` and `/admin/access/new-role` open this editor. |
 | History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
 | A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
-| An API, UI view, permission or service | Read-only. A background service's call list is in code. |
+| A service | Reads the service’s call list and its source in code. |
 
 ### Finding a decision
 
@@ -26,23 +27,17 @@ has no numeric count. In Warn, requests the policy **would refuse** still
 go through the existing route checks. The **Warnings** page lists requests those checks
 actually refused separately. The time window appears under the issue.
 
-**Permissions**, **APIs** and **Views** start with Station core and Shared
-services. Use the arrow to open or close a branch in place. Choose the name
-to see its details. On a keyboard, use Up and Down to move, Right to open,
-Left to close or move up, and Enter to follow a name. On a phone, use Back
-to return to the filtered list.
+In **Actions**, choose **All** and search by name, ID or address. Open an action to see its sources under **Roles that give it**. Select a person, screen or service under **Looking at** and choose a **Target** when the answer depends on a particular device or record. The result describes the saved policy. For **Unknown**, use **Retry** when offered.
 
-Under **APIs**, a path can have several methods. Choose the method to see
-its full request address, the permission it needs and who can use it.
-For example, reading a collection and adding an item can require different
-permissions even if the path is the same. Searching accepts the full path
-including `/api/v1`. This prefix is shortened in the list.
+Choose **Pages** for browser entries. Under **APIs**, search by full path or operation ID. Open the exact method and variant. For example, `nfc.household~map` lists `nfc.household.map` under **Main permission** and `nfc.household.read` under **Also needs**. Admin entry and a valid session are also required.
+
+**Roles that give it** describes the main permission alone. To check the exact variant, expand **Who has it, warnings and changes** and inspect the callers under **Who can use it**. A person denied `nfc.household.read` is absent from the map list even if their role gives `nfc.household.map`. The list reflects the saved policy. The request still needs its own checks.
+
+To inspect a request safely, search for `nfc.household~read` and choose **POST read** at `/api/v1/admin/household/nfc`. With scoped sign-in and the reviewed NFC contract installed, an eligible viewer can follow **Open this request in the API Explorer** to `/admin/developer/api-explorer?operation=nfc.household~read`. Check the selected **read** variant and the JSON body. Opening the link sends no NFC request. Browser **Back** returns to the same entry and search.
 
 ### Reviewing a change
 
-Review the proposed change and who gains or loses each permission before choosing **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
-
-Editing follows the mode:
+Review the proposed change and who gains or loses each permission before choosing **Publish**. Changing a custom parent changes what every descendant inherits, including future matches of its patterns. A separate policy grant to the parent stays with that role. Publishing saves a new revision. In Warn, check the revision on later warnings. Existing route checks still decide requests.
 
 | Mode | The editors |
 | --- | --- |
@@ -50,7 +45,7 @@ Editing follows the mode:
 | `warn` | Change the saved policy that [warning mode](warning-mode.md#what-it-judges-against) judges by. Entering `warn` saves that policy if the household has none. |
 | `enforce` | Change the policy that decides requests, and ask for a recent proof of sign-in. |
 
-With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They edit the same roles through the same operations. Without scoped sign-in those two addresses lead to the Access view.
+With scoped sign-in, the role editors at `/admin/household/access` use the same policy operations. API Explorer has its own [simulation and role assumption checks](api-contracts.md#explorer-simulation). Without scoped sign-in both addresses lead to Access.
 
 ### Managing policy groups
 
@@ -59,7 +54,7 @@ enter a name and choose the people who belong to it. Access derives the
 display name from the group ID. The name is fixed at creation. Groups made
 elsewhere appear under **Other groups** by ID.
 
-Everyone in a group receives its roles. A group without a role grants nothing.
+Group membership supplies the group’s roles subject to assignment eligibility, denials and the requirements of each action.
 To change membership or give or remove a role, open the group and review
 who gains or loses access. Ask another administrator to change a group’s roles
 if you belong to it. In Warn, saving changes the policy used for warnings.
@@ -73,20 +68,22 @@ not confirm the first save, use **Check now** before trying again.
 
 ### Assigning a role to one phone
 
-The person page in Access gives household-wide roles. For one device, use
+Use **People** for household-wide assignments. For one device, use
 `/admin/household/access/assignments` with scoped sign-in, the installed
 contract and recent sign-in proof. If the address returns to Access, this
 installation does not have scoped sign-in. Leave the role unassigned until
 the target can be selected.
 
-1. Create a custom role such as Teacher with the fixed permissions
-   `nfc.tags.read` and `nfc.tags.map`. Leave out `nfc.tags.remove`.
+1. In **Actions**, create a custom role such as Teacher with the individual permissions
+   `nfc.tags.read` and `nfc.tags.map`. Leave out `nfc.tags.remove` and avoid a whole branch.
 2. In **Assignments**, choose the person under **Subject**, then the role.
    Choose the enrolled phone under **Target**. Only phones eligible for
    every permission in the role appear. An empty list blocks the grant.
 3. Choose **Preview assignment**, check the person and phone, then
-   **Publish policy**. The phone still has to prove its identity and
-   confirm a mapping. A simulation cannot supply that proof.
+   **Publish policy**. The phone still needs NFC eligibility, its own
+   credential grant, the owner’s authorization and any required proof.
+   To inspect the saved policy, choose the person and phone in **Actions**
+   under **Looking at** and **Target**.
 4. To withdraw the grant, find the direct assignment with that device,
    choose **Preview revoke** and publish. The next enforced request checks
    the current policy. Other grants can still give the same permission.
@@ -133,8 +130,8 @@ A `candidate` always carries `householdId` and is one of:
 
 | Change | Candidate |
 | --- | --- |
-| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role], patterns?: [pattern], content?: limits } }`. A pattern is its text (`'*'`, `'school.*'`, `'school.reports.*'`, or one permission's id) or `{ pattern, effects?: [read, write, execute], ordinary?: true }`. The role is stored as sent: a field left out is removed. `selectors` from an older page is still accepted and is stored as the ordinary-only patterns it means. A role the policy does not accept (a blanket for a service nobody declares, a pattern written twice, limits that say nothing, parents that disagree about a limit) is refused with `403`, and so is a pattern [the one asking may not give](permission-matrix.md#who-may-give-a-pattern). |
-| Remove a role nobody holds | `{ kind: 'retireRole', roleId }` |
+| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role], patterns?: [pattern], content?: limits } }`. A pattern is its text (`'*'`, `'school.*'`, `'school.reports.*'`, or one permission's id) or `{ pattern, effects?: [read, write, execute], ordinary?: true }`. Omitting a field removes it from the saved role. `selectors` from an older page is still accepted and is stored as the ordinary-only patterns it means. A role the policy does not accept (a blanket for a service nobody declares, a pattern written twice, limits that say nothing, parents that disagree about a limit) is refused with `403`, and so is a pattern [the one asking may not give](permission-matrix.md#who-may-give-a-pattern). |
+| Remove a role nobody holds or inherits from | `{ kind: 'retireRole', roleId }` |
 | Give a role to a person | `{ kind: 'assign', assignment: { id, roleId, subject: { kind: 'person', id }, resource: null } }` |
 | Take a role away | `{ kind: 'revoke', assignmentId }` |
 | Personal allow or deny | `{ personId, action, effect }`, where `effect` is `allow`, `deny` or `inherit` |
@@ -166,7 +163,7 @@ Without scoped sign-in (`unscopedPolicyAdministration.mjs`):
 
 The read-only [access model](access-model.md) is mounted on the same parent at `/access`, ahead of these routes and in every mode. It answers its own eleven paths and passes everything else on.
 
-The Access view and the older role editors both use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
+Actions and the scoped role editors use the mounted policy operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
 
 The separate workload-management routes under `/api/v1/admin/access/workloads` manage workload credentials. Device authentication and eligibility, household routing, transport checks and operation-specific proof remain at their own boundaries because each verifies a different part of the invocation. Household grant changes cannot confer device identity or satisfy a proof challenge.
 
@@ -241,12 +238,18 @@ Under scoped sign-in the place comes from the saved member list and these routes
 
 ## Household role defaults and assignments
 
-Household policies use the optional `roles`, `assignments` and `groups` arrays in `household-access/v1`. Existing policies load with empty arrays and retain their stored grants. Role access is calculated for each request, including read-only explanations. The built-in roles are a rule over the declared permissions and verified membership, with nothing stored: the owner holds `*`, an adult administrator `*` without the owner-only actions, and a member the declared member defaults. A household permission declared later is theirs without editing household data. The action's authority, proof, caller, resource and eligibility checks still apply. In particular, `admin.enter` requires adult administrator membership and session proof, and an applicable explicit denial takes precedence.
+Household policies use the optional `roles`, `assignments` and `groups` arrays in `household-access/v1`. Existing policies load with empty arrays and retain their stored grants. Role access is calculated for each request, including read-only explanations. Built-in definitions follow verified membership. Owners and adult administrators gain eligible household permissions as services declare them. Owner-only permissions stay with the owner. Members receive declared member defaults. The policy may also grant a permission separately to a role. The action's authority, proof, caller, resource and eligibility checks still apply. In particular, `admin.enter` requires adult administrator membership and session proof, and an applicable explicit denial takes precedence.
 
-Custom role definitions hold [patterns](permission-matrix.md) in `patterns`, single permissions in `direct` and explicit ancestor IDs in `parents`. The policy validates the inheritance graph and keeps owner-only, access-administration, person-scoped, installation and test-only actions out of custom roles, whatever pattern they hold. A pattern is an explicit grant: it covers the sensitive and the administrator-level permissions on its path, for an adult of the household, and makes its holder an administrator of nothing. A permission named in `direct` is still an ordinary one. A role starts with no pattern. Custom inheritance of a built-in role is restricted to that role's reviewed ordinary defaults. A `selectors` entry in a revision saved earlier is read as the ordinary-only pattern with the same coverage. Assignments bind the resulting actions to their own subject and optional resource, including its type and ID. Workload assignments expand fixed actions and require the independently verified credential grants; a pattern gives a device or a service nothing. Denying or removing a policy assignment affects the next decision.
+Custom role definitions hold [patterns](permission-matrix.md) in `patterns`, single permissions in `direct` and explicit ancestor IDs in `parents`. The policy validates the inheritance graph and keeps owner-only, access-administration, person-scoped, installation and test-only actions out of custom roles, whatever pattern they hold. A pattern grants eligible permissions on its path to an adult of the household, including matching sensitive and administrator-level actions. It confers no administrator membership. An eligible permission named in `direct` covers that ID alone. A role starts with no pattern. Custom inheritance of a built-in role is restricted to that role's reviewed ordinary defaults. A `selectors` entry in a revision saved earlier is read as the ordinary-only pattern with the same coverage. Assignments bind the resulting actions to their own subject and optional resource, including its type and ID. Workload assignments expand fixed actions and require independently verified credential grants. Patterns apply only to people. Removing an assignment changes subsequent policy decisions. In Warn this affects warnings.
 
 Contract checks use the same role expansion for effective access diffs. Review changes to the catalog's authority, default-role and effect classifications before deployment. The reviewed permission snapshot records each action's authority explicitly. Historical snapshots without recorded authority are treated as restricted in custom role diffs, and the checker reports the newly resolved classification for review. The checker accepts `syntheticRoles` in its programmatic input for testing custom ancestor and selector changes. Keep these definitions synthetic and keep household policies in external scoped data.
 
 ## The permission catalog
 
-The Access view reads permissions from the declared contracts in every installation. `GET /api/v1/admin/access/catalog` answers once the IAM contract is installed; see [deployment settings](api-contracts.md#deployment-settings) for the switch and the persisted NFC exception, and the [permission matrix](permission-matrix.md) for what each selection grants.
+Actions reads the owner declarations in every installation. `GET /api/v1/admin/access/catalog` answers once the IAM contract is installed. See [deployment settings](api-contracts.md#deployment-settings) for the switch and the persisted NFC exception, and the [permission matrix](permission-matrix.md) for what each selection grants.
+
+Each catalog permission has a nonempty `callerKinds` array of distinct values from `account`, `device`, `service` and `anonymous`. A role pattern covers only actions that include `account`. A device or service action can still be named individually when the policy permits it. The permission tree supplies the same information in `conditions.callerKinds` for the branch shortcuts.
+
+When the catalog is available, `GET /api/v1/admin/access` includes `roles`. A built-in role's `direct` lists its full membership permissions. Its `asParent` lists the distinct permission IDs that a custom role inherits from that parent. An empty array means the parent contributes no actions. A custom parent supplies its expanded `direct` and `inherited` actions.
+
+The editor checks that both responses have the same `roleCatalogVersion` and that the catalog contains the reported `roleCatalogSize` entries. It counts each action once across names, patterns and parents. If the evidence needed for the draft is missing or inconsistent, the count is unavailable.

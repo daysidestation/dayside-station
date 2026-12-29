@@ -73,7 +73,8 @@ for (const mode of ['membership', 'suggestion']) {
     });
 
     await page.goto('/health?date=' + date);
-    await page.getByRole('button', { name: mode === 'membership' ? 'Edit groups' : 'Suggest groups', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Dinner actions', exact: true }).press('Enter');
+    await page.getByRole('menuitem', { name: mode === 'membership' ? 'Edit groups' : 'Suggest groups', exact: true }).press('Enter');
     const beans = page.getByRole('checkbox', { name: 'Beans', exact: true });
     await exerciseChoice(page, beans);
     await expect(page.getByRole('checkbox', { name: 'Rice', exact: true })).toBeChecked();

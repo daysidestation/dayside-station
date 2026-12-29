@@ -104,6 +104,33 @@ public class PendingSeekTest {
         assertTrue("from the target", at6 >= T);
     }
 
+    @Test public void stalePlayingWordCannotAdvanceAnOfflineOrStalledSeek() {
+        PendingSeek s = new PendingSeek();
+        s.begin(T, 1000);
+        s.intent(1000).acknowledged();
+        s.onSnapshot(0, "playing", 2000, true);
+        s.onSnapshot(0, "playing", 3000, false);
+        assertEquals(T + 1000, s.shown(0, 7000));
+        s.onSnapshot(0, "playing", 8000, false);
+        assertEquals(T + 1000, s.shown(0, 9000));
+    }
+
+    @Test public void onlyPlayingTimeAdvancesAnUnconfirmedSeek() {
+        PendingSeek s = new PendingSeek();
+        s.begin(T, 1000);
+        s.intent(1000).acknowledged();
+        s.onSnapshot(0, "playing", 2000);
+        s.onSnapshot(0, "playing", 6000);
+        s.onSnapshot(0, "buffering", 7000);
+        long held = s.shown(0, 7000);
+        assertEquals(T + (7000 - 2000), held);
+        assertEquals(held, s.shown(0, 10000));
+        s.onSnapshot(0, "paused", 11000);
+        assertEquals(held, s.shown(0, 15000));
+        s.onSnapshot(0, "playing", 16000);
+        assertEquals(held + 500, s.shown(0, 16500));
+    }
+
     @Test public void anAckedSeekWithAnAdvancingReportElsewhereIsContradicted() {
         PendingSeek s = new PendingSeek();
         s.begin(T, 1_000);

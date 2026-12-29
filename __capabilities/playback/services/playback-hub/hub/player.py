@@ -3,6 +3,7 @@
 The player is mpv, one per speaker, spoken to over its socket in the speaker's folder.
 """
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -65,7 +66,12 @@ class Remote:
     def position(self):
         """Seconds into the track, or None while nothing is open."""
         value = self.get('time-pos')
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return None
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        # mpv can report negative time during preroll after a track change.
+        return max(0, value)
 
     def track(self):
         path = self.get('path')
@@ -189,13 +195,22 @@ class Player:
         self._pid_file.write_text(f'{self._process.pid}\n')
         self._log(self.who, 'mpv.start', pid=self._process.pid, resume_track=track, resume_pos=position)
 
-    def settle(self):
-        """Returns 0 when it stays up, else how it ended."""
+    def settle(self, entry_ready=None):
+        """Keep the exit guard while exposing the candidate entry to the live-output check."""
         process = self._process
-        try:
-            status = process.wait(self.SETTLE)
-        except subprocess.TimeoutExpired:
-            return self._under_way()
+        deadline = time.monotonic() + self.SETTLE
+        while True:
+            left = deadline - time.monotonic()
+            try:
+                status = process.wait(min(0.05, left) if entry_ready else left)
+                break
+            except subprocess.TimeoutExpired:
+                if not entry_ready or time.monotonic() >= deadline:
+                    return self._under_way()
+                first = self.remote.get('playlist/0/id')
+                if type(first) is int and self._process is process and process.poll() is None:
+                    entry_ready(process.pid, first)
+                    entry_ready = None
         if self._process is process:
             self._forget()
         return status or -1  # ending at once is a failure even when it says all was well
@@ -266,7 +281,17 @@ class Player:
         """Go to a place in a track once that track is open. False when it never was."""
         def ready():
             return not wanted() or self.remote.track() == track and self.remote.position() is not None
-        return self._until(ready, 15) and wanted() and self.remote.do('seek', seconds, 'absolute')
+        if not self._until(ready, 15) or not wanted() or not self.remote.do('seek', seconds, 'absolute+exact'):
+            return False
+
+        # IPC success only acknowledges the command. Wait for the selected
+        # track's playback clock before the sender can confirm this transfer.
+        def landed():
+            if not wanted():
+                return True
+            position = self.remote.position()
+            return position is not None and abs(position - seconds) <= 1 and self.remote.track() == track
+        return self._until(landed, 3) and wanted()
 
     def set_repeat(self, mode):
         """Keep a repeat mode for this speaker, and use it now if it is playing. None forgets it."""

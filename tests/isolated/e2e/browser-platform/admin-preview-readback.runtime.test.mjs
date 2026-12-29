@@ -18,7 +18,7 @@ function review(title, filmLevel) {
   };
 }
 
-test('Admin retries the saved bleep settings readback before replaying the cue', async ({ page }) => {
+test('Admin retries the saved bleep settings readback without moving the film', async ({ page }) => {
   const seeks = () => page.evaluate(() => window.reviewSeeks.filter(time => time === 6));
   await page.addInitScript(() => {
     const currentTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
@@ -70,7 +70,7 @@ test('Admin retries the saved bleep settings readback before replaying the cue',
   await page.goto('/admin/content/filter/77');
   await expect.poll(() => cascadeReads).toBe(1);
   await expect.poll(() => page.locator('.cf-review__player video').evaluate(node => node.readyState)).toBeGreaterThanOrEqual(1);
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
   // The player retries a jump until the decoder lands on it, so a replay is one or more seeks.
   await expect.poll(seeks).not.toEqual([]);
   await page.evaluate(() => { window.reviewSeeks = []; });
@@ -86,7 +86,8 @@ test('Admin retries the saved bleep settings readback before replaying the cue',
   await expect(page.locator('body')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => cascadeReads).toBe(3);
-  await expect.poll(seeks).not.toEqual([]);
+  await expect(page.getByText('Bleep level saved. The preview could not refresh.')).toHaveCount(0);
+  expect(await seeks()).toEqual([]);
   expect(writes).toHaveLength(1);
 });
 

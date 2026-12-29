@@ -7,7 +7,7 @@ test.use({
   viewport: { width: 320, height: 850 },
 });
 
-test('Health keeps the last day of a week reachable without scrolling the page sideways', async ({ page }) => {
+test('Health fits a whole week on the narrowest phone without sideways scrolling', async ({ page }) => {
   await page.routeWebSocket('**/*', () => {});
   await installHealthFixtures(page);
   await page.route('**/supervision/bootstrap', route => route.fulfill({ json: { enabled: false } }));
@@ -15,7 +15,6 @@ test('Health keeps the last day of a week reachable without scrolling the page s
   await page.clock.setFixedTime(new Date('2026-11-22T18:00:00Z'));
 
   await page.goto('/health?date=2026-11-18');
-  await page.getByText('Week & weight history', { exact: true }).click();
   const week = page.getByRole('group', { name: 'Week navigator' });
   const days = week.locator('.health-weekstrip__days');
   const saturday = week.getByRole('button', { name: /Saturday, November 21/ });
@@ -24,8 +23,8 @@ test('Health keeps the last day of a week reachable without scrolling the page s
   const main = page.getByRole('main');
   const horizontalOverflow = await main.evaluate(node => node.scrollWidth - node.clientWidth);
   expect(horizontalOverflow).toBe(0);
-  expect(await days.evaluate(node => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
-  expect((await sunday.boundingBox()).width).toBeGreaterThanOrEqual(44);
+  expect(await days.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  expect((await sunday.boundingBox()).height).toBeGreaterThanOrEqual(44);
 
   await saturday.focus();
   await page.keyboard.press('Tab');
@@ -33,7 +32,6 @@ test('Health keeps the last day of a week reachable without scrolling the page s
   const dayBox = await sunday.boundingBox();
   const visibleBox = await days.boundingBox();
   expect(dayBox.x + dayBox.width).toBeLessThanOrEqual(visibleBox.x + visibleBox.width + 1);
-  expect(await days.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
   expect(await main.evaluate(node => node.scrollLeft)).toBe(0);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/date=2026-11-22/);
@@ -58,7 +56,6 @@ test('Health dismisses a food editor when browser Back changes the viewed day', 
 
   await page.goto(`/health?date=${previous}`);
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.getByText('Week & weight history', { exact: true }).click();
   await page.getByRole('button', { name: /Friday, November 20/ }).click();
   await expect(page).toHaveURL(new RegExp(`date=${selected}`));
   const edit = page.getByRole('button', { name: 'Edit Next day breakfast' });
@@ -87,7 +84,6 @@ test('Health dismisses a pending food deletion when browser Back changes the vie
 
   await page.goto(`/health?date=${previous}`);
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.getByText('Week & weight history', { exact: true }).click();
   await page.getByRole('button', { name: /Friday, November 20/ }).click();
   const edit = page.getByRole('button', { name: 'Edit Next day breakfast' });
   await edit.scrollIntoViewIfNeeded();
@@ -128,8 +124,7 @@ for (const status of [200, 500]) {
 
     await page.goto(`/health?date=${previous}`);
     await page.setViewportSize({ width: 390, height: 850 });
-    await page.getByText('Week & weight history', { exact: true }).click();
-    await page.getByRole('button', { name: /Friday, November 20/ }).click();
+      await page.getByRole('button', { name: /Friday, November 20/ }).click();
     const nextEdit = page.getByRole('button', { name: 'Edit Next day breakfast' });
     await nextEdit.scrollIntoViewIfNeeded();
     await nextEdit.click();

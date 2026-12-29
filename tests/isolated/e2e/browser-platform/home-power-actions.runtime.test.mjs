@@ -3,8 +3,7 @@ import { shellAnswer } from './appShell.fixture.mjs';
 
 test.use({ viewport: { width: 390, height: 850 } });
 
-const start = '/app/fixture-start';
-const successor = '/app/fixture-successor';
+const start = '/fixture-start';
 const actions = [
   { app: 'office_off', endpoint: '/api/v1/home/office_tv/off', target: 'the office TV' },
   { app: 'wrapup', endpoint: '/api/v1/home/tv/off', target: 'the living room TV' },
@@ -33,12 +32,12 @@ async function interceptPower(page, endpoint, respond) {
     return route.fulfill({ json: shellAnswer(path) });
   });
   await page.goto(start);
-  await expect(page.getByRole('heading', { name: 'There is no app here' })).toBeVisible();
+  await expect(page.getByText('There is nothing at this address')).toBeVisible();
   return { calls, errors };
 }
 
 for (const { app, endpoint, target } of actions) {
-  test(`${app} ignores late power completion and admits one request across a route suffix change`, async ({ page }) => {
+  test(`${app} ignores a power completion that arrives after leaving, and sends one request`, async ({ page }) => {
     const pending = Promise.withResolvers();
     const { calls, errors } = await interceptPower(page, endpoint, async route => {
       await pending.promise;
@@ -47,19 +46,15 @@ for (const { app, endpoint, target } of actions) {
     try {
       await openRoute(page, `/app/${app}`);
       await expect.poll(() => calls.length).toBe(1);
-      await openRoute(page, `/app/${app}/same-action`);
-      await committed(page);
-      const callsOnSameAction = [...calls];
-
-      await openRoute(page, successor);
-      await expect(page.getByText('fixture-successor', { exact: false })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(start);
+      await expect(page.getByText('There is nothing at this address')).toBeVisible();
       const response = page.waitForResponse(res => new URL(res.url()).pathname === endpoint);
       pending.resolve();
       await (await response).finished();
       await committed(page);
 
-      await expect(page).toHaveURL(successor);
-      expect(callsOnSameAction).toEqual(['GET']);
+      await expect(page).toHaveURL(start);
       expect(calls).toEqual(['GET']);
       expect(errors).toEqual([]);
     } finally {

@@ -8,6 +8,13 @@ import java.util.Arrays;
 import java.util.Collections;
 
 public class SearchRowsTest {
+    @Test public void aLateEmptyAnswerCannotReplaceANewerClip() {
+        String shown = "";
+        if (SearchRows.current(2, 2)) shown = "files:video/clips/boats.mp4";
+        if (SearchRows.current(1, 2)) shown = "";
+        assertEquals("files:video/clips/boats.mp4", shown);
+    }
+
     @Test public void newRowsAreInsertedWhereTheyGoAndShownRowsStay() {
         // Lists drawn first; Plex's Movies arrive below Hymns; a second hymn joins its group.
         int[] adds = SearchRows.inserts(

@@ -109,7 +109,7 @@ for (const width of [390, 1440]) {
 
     test('Cleanup settings Retry leaves food log display controls available', async ({ page }) => {
       const read = await mountWithFailedRead(page, cleanup, { path: '/health/settings' });
-      const region = page.getByRole('region', { name: 'Cleanup settings', exact: true });
+      const region = page.getByRole('group', { name: 'Nutrition cleanup', exact: true });
       const display = page.getByRole('radio', { name: 'Before food name', exact: true });
       await read.start(retryFor(page, 'Cleanup settings'));
       await expectPending(region);
@@ -234,10 +234,10 @@ for (const width of [390, 1440]) {
     test('AI usage Retry restores the compact card and See all reaches the anchored chart', async ({ page }) => {
       const timeline = Promise.withResolvers();
       const read = await mountWithFailedRead(page, aiUsage, { path: '/health/settings', responses: { [journal]: timeline.promise } });
+      await page.getByRole('button', { name: 'View usage', exact: true }).click();
       const region = page.getByRole('region', { name: 'AI usage', exact: true });
       await read.start(retryFor(page, 'AI usage'));
       await expectPending(region);
-      await expect(page.getByRole('heading', { name: 'Food log display', exact: true })).toBeVisible();
       await read.finish(usage);
       await expect(region.getByText('Photo logging', { exact: true })).toBeVisible();
       await expect(region).not.toHaveAttribute('aria-busy', 'true');
@@ -254,6 +254,7 @@ for (const width of [390, 1440]) {
 
     test('Artwork queue Retry keeps focus in the result and leaves its description available', async ({ page }) => {
       const read = await mountWithFailedRead(page, artwork, { path: '/health/settings' });
+      await page.getByRole('button', { name: 'View queue', exact: true }).click();
       const region = page.getByRole('region', { name: 'Artwork queue', exact: true });
       const description = 'Food whose icon or photo could not be shown.';
       await read.start(retryFor(page, 'Artwork queue'));

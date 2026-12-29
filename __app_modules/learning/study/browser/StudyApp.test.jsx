@@ -199,3 +199,25 @@ it('discards a late save after an account switch', async () => {
   expect(screen.queryByText('alice')).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit bob' })).toBeTruthy();
 });
+
+it('keeps the open watchlists when reads get no answer, and clears them on a refusal', async () => {
+  mockSchedule();
+  const answer = DaysideAPI.getMockImplementation();
+  renderStudy();
+  await screen.findByRole('region', { name: 'Family' });
+  const failWith = status => DaysideAPI.mockImplementation(async (path, ...rest) => {
+    if (path.endsWith('/catalog') || path.startsWith(watchlistPath)) throw Object.assign(new Error(), { status });
+    return answer(path, ...rest);
+  });
+  const catalogReads = () => DaysideAPI.mock.calls.filter(([path]) => path.endsWith('/catalog')).length;
+  failWith(500);
+  const before = catalogReads();
+  await act(async () => fireEvent.focus(window));
+  expect(catalogReads()).toBeGreaterThan(before);
+  const family = screen.getByRole('region', { name: 'Family' });
+  expect(within(family).getAllByText(/Matthew 1/).length).toBeGreaterThan(0);
+  failWith(403);
+  await act(async () => fireEvent.focus(window));
+  expect(screen.queryByRole('region', { name: 'Family' })).toBeNull();
+  expect(screen.queryByText(/Matthew 1/)).toBeNull();
+});

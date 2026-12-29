@@ -48,7 +48,9 @@ class Player:
         self.pid, self.plan, self.options = 4242, (output, volume, track, position), options
         self.did.append('spawn')
 
-    def settle(self):
+    def settle(self, entry_ready=None):
+        if entry_ready:
+            entry_ready(self.pid, self.remote.get('playlist/0/id'))
         self.during_settle()
         if self.status:
             self.pid = None
@@ -361,6 +363,97 @@ class LightStop(Case):
         self.assertIsNone(self.arms.read(1))
 
 
+class Transfer(Case):
+    def check_transfer(self, replacement, succeeds):
+        if replacement:
+            self.assertTrue(self.speaker.start())
+            self.settle()
+        self.arms.arm(1, '200', dispatch_id='move', start_seconds=95)
+        entered, release = threading.Event(), threading.Event()
+
+        def delayed_seek(*_):
+            entered.set()
+            return release.wait(3) and succeeds
+
+        self.player.seek = delayed_seek
+        worker = threading.Thread(target=self.speaker.play)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            arm = self.arms.read(1)
+            self.assertFalse(arm['played'])
+            self.assertNotIn(arm.get('dispatch_progress', {}).get('phase'), ('loaded', 'checking'))
+        finally:
+            release.set()
+            worker.join(3)
+            self.settle()
+        arm = self.arms.read(1)
+        self.assertEqual('loaded' if succeeds else 'failed', arm['dispatch_progress']['phase'])
+        self.assertEqual(succeeds, arm['played'])
+        self.assertEqual(succeeds, bool(self.player.pid))
+
+    def test_failed_seek_waits_for_a_new_request(self):
+        for replacement in (False, True):
+            for dispatch in ('move', ''):
+                with self.subTest(replacement=replacement, dispatch=dispatch):
+                    self.speaker.end()
+                    if replacement:
+                        self.assertTrue(self.speaker.start())
+                        self.settle()
+                    cast = self.speaker.cast('200', dispatch_id=dispatch, start_seconds=95)
+                    self.player.seek = lambda *_: False
+                    self.speaker.play()
+                    self.assertFalse(self.player.pid)
+                    del self.player.seek  # another attempt would succeed
+                    self.speaker.look()
+                    self.speaker.came()
+                    self.assertFalse(self.player.pid)
+                    self.assertIsNone(self.speaker.plan())
+                    arm = self.arms.read(1)
+                    self.assertEqual(cast, arm['cast_id'])
+                    self.assertNotIn('start_seconds', arm)
+                    self.assertFalse(arm['played'])
+                    if dispatch:
+                        self.assertEqual(dispatch, arm['dispatch_id'])
+                        self.assertEqual('failed', arm['dispatch_progress']['phase'])
+                    self.speaker.cast('200', start_seconds=95)
+                    self.assertTrue(self.speaker.play())
+                    self.settle()
+                    self.assertTrue(self.arms.read(1)['played'])
+
+    def test_failed_selection_does_not_retry_when_the_list_recovers(self):
+        self.speaker.cast('200', start='plex:2')
+        self.lists.works = False
+        self.assertFalse(self.speaker.play())
+        self.lists.works = True
+        self.speaker.look()
+        self.assertFalse(self.player.pid)
+
+    def test_reconnect_can_retry_a_previously_played_cast(self):
+        self.speaker.cast('200', dispatch_id='move', start_seconds=95)
+        self.assertTrue(self.speaker.play())
+        self.settle()
+        self.speaker.halt()
+        self.sound.output = None
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.sound.output = 'pipewire/x'
+        self.speaker.look()
+        self.assertTrue(self.player.pid)
+
+    def test_initial_seek(self):
+        self.check_transfer(False, True)
+
+    def test_replacement_seek(self):
+        self.check_transfer(True, True)
+
+    def test_failed_initial_seek(self):
+        self.check_transfer(False, False)
+
+    def test_failed_replacement_seek(self):
+        self.check_transfer(True, False)
+
+
 class Starting(Case):
     def test_it_goes_on_where_it_was(self):
         self.save(track=1, position=42.5)
@@ -396,6 +489,15 @@ class Starting(Case):
         arm = self.arms.read(1)
         self.assertEqual({'phase': 'loaded', 'pid': 4242, 'first_entry': 1}, arm['dispatch_progress'])
         self.assertTrue(arm['played'])
+
+    def test_progress_can_be_observed_before_exit_guard_finishes(self):
+        self.arms.arm(1, '200', dispatch_id='B')
+        def while_settling():
+            arm = self.arms.read(1)
+            self.assertFalse(arm['played'])
+            self.assertEqual({'phase': 'checking', 'pid': 4242, 'first_entry': 1}, arm['dispatch_progress'])
+        self.player.during_settle = while_settling
+        self.assertTrue(self.speaker.start())
 
     def test_a_play_sets_queue_volume_and_first_track(self):
         self.save(track=1, position=42.5)
@@ -518,6 +620,13 @@ class Playing(Case):
         self.assertEqual('load 1', self.player.did[0])
         self.assertCountEqual(['load 1', 'seek 2 5.0', 'update yes'], self.player.did)
         self.assertIn(('volume', 30), self.player.remote.sent)
+
+    def test_refresh_skips_the_failed_replacement(self):
+        self.arms.arm(1, '200', dispatch_id='B')
+        self.lists.works = False
+        self.assertFalse(self.speaker.play())
+        self.lists.changed = lambda *_: self.fail('reconciling an unplayed queue')
+        self.speaker.refresh()
 
     def test_no_volume_asked_leaves_it_alone(self):
         self.arms.arm(1, '200')

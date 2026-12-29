@@ -13,6 +13,10 @@ import java.util.Set;
 final class SearchRows {
     private SearchRows() { }
 
+    static boolean current(int request, int generation) {
+        return request == generation;
+    }
+
     /** The leading rows' group: always whole. */
     static final String TOP = "top";
     /** Rows a group below the top results shows before See all. */

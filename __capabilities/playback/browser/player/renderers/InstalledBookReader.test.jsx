@@ -111,3 +111,80 @@ it('leaves unrelated focus alone when a page turn is triggered without focusing 
   expect(await screen.findByRole('img', { name: 'Purple and cream stripes.' })).toBeVisible();
   expect(outside).toHaveFocus();
 });
+
+const noAnswer = {
+  'no network': async () => { throw new TypeError('Failed to fetch'); },
+  'a restarting server': async () => new Response(null, { status: 503 }),
+  'a proxy with no server behind it': async () => new Response('<html>', { status: 502 }),
+};
+const refusals = {
+  'a withdrawn book': async () => new Response(null, { status: 404 }),
+  'a forbidden book': async () => new Response(null, { status: 403 }),
+  'another page count': async () => Response.json({ ...manifest, totalPages: 3 }),
+  'a manifest without credits': async () => Response.json({ ...manifest, credits: [] }),
+  'an empty manifest': async () => Response.json(null),
+};
+const recheck = () => act(async () => { fireEvent(window, new Event('focus')); });
+const shownPage = () => screen.queryByRole('img', { name: 'Green and cream stripes.' });
+
+it.each(Object.entries(noAnswer))('keeps the open page when a check meets %s, and closes it on a later refusal', async (_, reply) => {
+  const fetchLocal = openBook();
+  await screen.findByRole('img', { name: 'Green and cream stripes.' });
+  const served = fetchLocal.getMockImplementation();
+  fetchLocal.mockImplementation(reply);
+  await recheck();
+  expect(shownPage()).toBeVisible();
+  expect(screen.queryByText('Page unavailable')).toBeNull();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+  fetchLocal.mockImplementation(refusals['a withdrawn book']);
+  await recheck();
+  expect(await screen.findByText('Page unavailable')).toBeVisible();
+  expect(shownPage()).toBeNull();
+
+  fetchLocal.mockImplementation(noAnswer['no network']);
+  await recheck();
+  expect(shownPage()).toBeNull();
+  fetchLocal.mockImplementation(served);
+  await recheck();
+  expect(shownPage()).toBeVisible();
+});
+
+it.each(Object.entries(refusals))('closes the open page on %s', async (_, reply) => {
+  const fetchLocal = openBook();
+  await screen.findByRole('img', { name: 'Green and cream stripes.' });
+  fetchLocal.mockImplementation(reply);
+  await recheck();
+  expect(await screen.findByText('Page unavailable')).toBeVisible();
+  expect(shownPage()).toBeNull();
+});
+
+it('aborts a check that hangs, keeps the open page and checks it again', async () => {
+  const fetchLocal = openBook();
+  await screen.findByRole('img', { name: 'Green and cream stripes.' });
+  vi.useFakeTimers();
+  try {
+    const signals = [];
+    fetchLocal.mockImplementation((url, { signal }) => new Promise((_, reject) => {
+      signals.push(signal);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }));
+    await recheck();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(signals[0].aborted).toBe(true);
+    expect(shownPage()).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(signals).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(Object.entries(noAnswer))('does not show a page whose first check meets %s', async (_, reply) => {
+  const fetchLocal = openBook();
+  await screen.findByRole('img', { name: 'Green and cream stripes.' });
+  fetchLocal.mockImplementation(reply);
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(await screen.findByText('Page unavailable')).toBeVisible();
+  expect(screen.queryByRole('img')).toBeNull();
+});

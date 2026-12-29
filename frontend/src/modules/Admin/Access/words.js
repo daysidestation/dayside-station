@@ -15,7 +15,7 @@ export const KIND = {
 
 /** What an entry point is, by how it is reached. Everything that is not a page of the browser sits with the APIs. */
 export const CHANNEL = { http: 'API', spa: 'View', ws: 'Live topic', cli: 'Command', job: 'Scheduled job' };
-export const CHANNEL_MANY = { http: 'APIs', spa: 'Views', ws: 'Live topics', cli: 'Commands', job: 'Scheduled jobs' };
+export const CHANNEL_MANY = { ws: 'Live topics' };
 
 /** A person's place in the household. Not a role: it is changed by the owner, on the person. */
 export const PLACE = { owner: 'Owner', admin: 'Administrator', member: 'Member' };
@@ -150,99 +150,43 @@ export const INDEX = {
     person: 'Everybody in the household. A person gets access through their place, the roles they are given and their personal settings.',
     screen: 'The displays around the house. A screen is paired for areas, and each area lets people look, or look and use.',
     service: 'Programs that run without a person. Each has a call list, which is set in code and is all it can use.',
-    role: 'Named sets of permissions. Three come with a person’s place; the rest are custom: made in this household and given to people.',
   },
   // Where each kind is added, when that is not here.
   made: {
     person: { text: 'People are added and invited on the Members page.', to: '/admin/household/members', link: 'Members' },
     screen: { text: 'A screen is paired on the Screens page.', to: '/admin/household/screens', link: 'Screens' },
     service: { text: 'Call lists are set in code. The scheduled jobs and the test roles are on', link: 'System and test' },
-    role: { text: 'What runs without a person is given by no role.', link: 'System and test' },
   },
   state: {
     person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
     screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
     service: { seen: 'Called since the server started', quiet: 'Not called since then' },
-    role: { builtIn: 'Come with a place', custom: 'Custom', held: 'In use' },
   },
   needs: {
     personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
     noAccount: names => `${names.length === 1 ? 'Has' : 'Have'} no account, so can use nothing`,
     notPaired: names => `${names.length === 1 ? 'Is' : 'Are'} not paired, so ${names.length === 1 ? 'opens' : 'open'} nothing`,
     notCalled: names => `${names.length === 1 ? 'Has' : 'Have'} not called since the server started`,
-    nobodyHas: () => 'Given to nobody and to no screen',
-    noPattern: names => `${names.length === 1 ? 'Holds' : 'Hold'} nothing yet`,
   },
 };
 
-/** The trees: Permissions, APIs, Views, and the page of a branch. */
+/** Shared words for the Actions map, role picker and Access search. */
 export const TREE = {
-  toggle: (label, open) => (open ? 'Collapse ' : 'Expand ') + label,
-  expandAll: 'Expand all', collapseAll: 'Collapse all', expandGroups: 'Expand groups',
+  expandAll: 'Expand all', collapseAll: 'Collapse all',
   filter: what => `Filter ${what}`,
   typeOfApi: 'Type of API', overHttp: 'Over HTTP',
   nothingMatches: query => `Nothing matches “${query}”.`,
-  // What a filter that found nothing could be given instead.
-  tryFor: { permission: 'Try part of an id, an app, an effect or a role.', operation: 'Try part of a path, an id or a permission.', anything: 'Try part of a name, an id, a path or a permission.' },
+  tryFor: { anything: 'Try part of a name, an id, a path or a permission.' },
   back: kind => `All ${KIND[kind].many.replace(/^(?!APIs)./, letter => letter.toLowerCase())}`,
-  noBranch: 'There is nothing at this place in the tree. It may have been renamed.',
-  kindOf: { group: 'Group', branch: 'Pattern', service: 'Service' },
-  // A branch of the permissions.
-  permissions: count => counted(count, 'permission'),
-  sensitive: count => `${count.toLocaleString()} sensitive`, allSensitive: 'all sensitive', sensitiveWord: 'sensitive',
-  sensitiveOf: (count, of) => (count === of ? 'all' : `${count.toLocaleString()} of ${of.toLocaleString()}`),
-  opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
-  contains: 'Contains',
-  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', whoCanUse: 'Who can use it',
-    role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
-  noRole: 'no role',
-  rolesThatGive: 'Roles that give it',
-  noRoleGives: 'No role gives any of it.',
-  all: count => (count === 1 ? 'it' : `all ${count.toLocaleString()}`),
+  sensitiveWord: 'sensitive',
+  moreNames: count => `and ${count.toLocaleString()} more`,
   some: (held, count) => `${held.toLocaleString()} of ${count.toLocaleString()}`,
-  byPattern: label => `the pattern ${label}`, oneByOne: 'named one by one', throughParent: 'through a parent role', byPlace: 'comes with the place',
-  give: 'Give this to a role',
   giveJob: path => `The role will hold ${path}.*: everything here now, and what is added under it later. It opens in the role’s Edit for review; nothing is saved until you publish.`,
   giveRole: 'Role', giveOpen: 'Open in the role editor', giveNew: 'New role with this',
   giveNone: 'No role can be given this: it is kept for the owner, the administrators or the system.',
   giveParts: 'A role is given one part at a time. Open a part to give it.',
-  giveUnreadable: 'Roles cannot be read with this sign-in.',
-  needs: 'Permissions these need', needsJob: 'Whoever has the permission can use every API here that needs it.',
   noPermission: 'no permission',
-  // What stands beside a tree when nothing in it is chosen.
-  about: {
-    permission: 'A permission is one thing a person, screen or service may do. They are filed by group, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
-    operation: 'An API is one request the server answers. Each needs one permission. They are filed by group, then by service, then by path.',
-    view: 'A view is one page of an app. Opening it needs one permission. They are filed by group, then by service.',
-  },
-  choose: 'Choose a row in the tree to see what it contains and which roles give it.',
-  chooseApi: 'Choose a row in the tree to see what it contains and the permissions it needs.',
-  groups: 'Groups', perGroup: { permission: 'Permissions', operation: 'APIs', view: 'Views' },
-  // What a tree of APIs or views can be narrowed to: how each is protected.
-  show: 'Show', showAll: what => `All ${what}`,
-  shown: { open: 'Open to anyone', refused: 'Refused for everyone', uncovered: 'Not covered' },
-  shownMeans: {
-    open: 'Answered with no sign-in and no permission. Anybody who can reach the station can use these.',
-    refused: 'Declared without a permission the station knows, so Enforce refuses them for everyone.',
-    uncovered: 'These check for themselves, so warnings cannot vouch for them.',
-  },
-  shownNone: { open: 'Nothing here is open to anyone.', refused: 'Nothing here is refused for everyone.', uncovered: 'Everything here is covered by warnings.' },
-  shownCount: (count, what) => `${count.toLocaleString()} ${what}`,
-  shownIn: place => `in ${place}`,
-  counting: 'counting', incomplete: 'Incomplete list',
-  // The trees themselves: what each row counts, and what stands above and under the rows.
-  noun: Object.fromEntries(Object.keys(CHANNEL).map(key => [key, [CHANNEL[key], CHANNEL_MANY[key]].map(word => word.replace(/^(?!API)./, letter => letter.toLowerCase()))])),
-  figure: { permissions: count => (count === 1 ? 'permission' : 'permissions'), opens: count => (count === 1 ? 'API or view' : 'APIs and views') },
-  place: { owner: 'Owner', admin: 'Admin', member: 'Member' },
-  noPeople: 'no people',
-  matchIn: (shown, total, groups) => `${shown.toLocaleString()} of ${total.toLocaleString()} permissions match, in ${counted(groups, 'group')}`,
-  allIn: (total, groups) => `${total.toLocaleString()} permissions in ${counted(groups, 'group')}`,
-  countIn: (count, [one, many], matching, groups) => `${count.toLocaleString()} ${count === 1 ? one : many}${matching ? ' match' : ''}, in ${counted(groups, 'group')}`,
-  unknownWhy: (what, reason) => `${what === 'people' ? 'People who can use each permission' : 'Screens that can use each permission'} show “?” because ${reason}.`,
-  thisService: 'This service', theList: channel => channel === 'http' ? 'The API list' : channel === 'spa' ? 'The view list' : 'The list',
-  reading: label => `Reading ${label}…`,
-  firstListed: (count, total) => `The first ${count.toLocaleString()} of ${total.toLocaleString()} are listed. Filter to see the rest.`,
-  whoCount: 'Who can use it',
+  figure: { permissions: count => (count === 1 ? 'permission' : 'permissions') },
 };
 
 /** The System and test page: what runs without a person. */
@@ -310,7 +254,7 @@ export const PERSON = {
 
 /** The role editor. */
 export const ROLE_EDIT = {
-  limits: 'Content limits', setLimits: 'Set limits',
+  duplicate: 'Duplicate', limits: 'Content limits', setLimits: 'Set limits',
   noLimits: 'None. People with the role are shown everything their permissions reach.',
   disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
   dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
@@ -322,8 +266,8 @@ export const ROLE_EDIT = {
   // Why a draft cannot be reviewed yet.
   needsName: 'Give the role a name.', disagreeShort: about => `The parent roles disagree about ${andList(about)}.`,
   newRole: 'New role', aNewRole: 'A new role',
-  newJob: 'It gives nothing until it is given to a person, on that person’s page.',
-  name: 'Name', idWillBe: 'Its id will be', idStays: ' and never changes.', idFromName: 'The id is made from the name.',
+  newJob: 'Save the role, then assign it from a person’s page.',
+  name: 'Name', idWillBe: 'Its ID will be', idStays: ' and never changes.', idFromName: 'The ID is made from the name.',
   parents: 'Parent roles', parentsJob: 'The role also gets everything these roles give.',
   // What the role holds, and the picker.
   holds: 'Holds', later: 'and whatever is added under it later', onePermission: 'that one permission',
@@ -334,6 +278,7 @@ export const ROLE_EDIT = {
   byName: count => `${counted(count, 'permission')} by name`, nothingLater: 'nothing is added later',
   coversToday: 'Covers today',
   coversJob: 'A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.',
+  clearBranchFilter: 'Clear the filter to change a whole branch.',
   nonePickable: 'No permission can be put in a role from this sign-in.',
   fromRole: name => `from ${name}`,
   everythingIn: label => `Everything in ${label}`, named: 'named', held: 'held', neverThroughRole: 'never through a role',
@@ -785,6 +730,7 @@ export const API_PAGE = {
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
+  documentation: 'Documentation only', openDocumentation: 'View the documentation in the API Explorer',
 };
 
 /** The page of one permission. */
@@ -805,6 +751,7 @@ export const WHO = {
   throughSetting: 'through a personal setting', notSaid: 'reason not given',
   throughPairing: 'through being paired', throughArea: 'through area',
   throughCallList: 'through its call list,', notGiven: 'not given', alsoChecks: 'the line also checks what is asked for',
+  unavailable: (kind, reason) => `${kind}: unknown because ${reason}.`,
   nobody: (kinds, all) => `${all ? `${COMMON.nobodyCanUse}: no` : 'No'} ${orList(kinds)} can use it.`,
   // A list of permissions as a tree.
   through: way => `through ${way}`,
@@ -1038,4 +985,94 @@ export const BAR = {
   searchUnread: COMMON.unreadNow('The search'),
   allMatching: (kind, query) => `${TREE.back(kind)} matching ${quoted(query)}`,
   mode: word => `Mode: ${word}`, changeMode: 'Change the mode',
+};
+
+/** The Actions map describes the saved policy, one subject and target at a time. */
+export const ACTIONS = {
+  title: 'Actions', action: 'Action', rules: 'Rules', groups: 'Groups', pages: 'Pages', openPages: 'Open pages',
+  search: 'Find an action, API or page', prompt: 'Name, ID or address', show: 'Show', all: 'All',
+  leaveRole: 'Discard the unsaved changes to this role?',
+  copy: name => name + ' copy',
+  gives: (count, total) => count == null ? 'Action count unavailable' : `Gives ${count.toLocaleString()} of ${total.toLocaleString()} actions`,
+  listed: count => counted(count, 'action') + ' listed',
+  byName: 'By name', roleRequirements: 'A role alone isn’t enough. Each action can have other requirements.',
+  otherGrants: 'Separate grants outside this role’s definition', matchingLater: 'including future matching actions',
+  roleCounts: 'Role counts include separate grants.',
+  definitionCount: 'The Actions column counts what the role definition gives.',
+  separateGrant: 'Separate grant', directOrGrant: 'By name or separate grant', sourceUnknown: 'Source unknown',
+  pickerJob: 'Branch counts cover actions in this picker. A branch tick includes future actions.',
+  pickerCount: (held, total) => `${held.toLocaleString()} of ${counted(total, 'action')} held`,
+  from: 'From', via: 'via', route: 'Via', originUnknown: '(origin unknown)', actions: 'actions',
+  looking: 'Looking at', everyone: 'Everyone', allRoles: 'All roles', extra: 'Extra rules',
+  target: 'Target', anyTarget: 'No target selected', custom: 'Check a different target', targetType: 'Target type',
+  targetId: 'Target ID', verify: 'Check target', unverified: 'The station could not verify this target.',
+  malformed: 'Choose both the type and ID of the target.', clear: 'Clear filters',
+  loading: 'Reading actions…', incomplete: 'Unknown. The full list of actions could not be read.',
+  unknown: 'Unknown. The station could not confirm these results.', missing: 'This entry is missing from the catalog.',
+  noMatches: 'No matches. Try another name, ID or address.',
+  count: (actions, groups) => counted(actions, 'action') + ' in ' + counted(groups, 'group'),
+  results: count => counted(count, 'result'), pageCount: count => counted(count, 'page'),
+  actionCount: count => counted(count, 'action'), apiCount: count => counted(count, 'API'),
+  otherApis: count => counted(count, 'other API'),
+  second: count => count + (count === 1 ? ' needs a second action' : ' need a second action'),
+  conditionalSecond: count => count + ' may need a second action',
+  statuses: { covered: 'Covered by the policy', not_covered: 'Not covered by the policy', depends: 'Depends', unknown: 'Unknown' },
+  totals: { covered: 'Covered', not_covered: 'Not covered', depends: 'Depends', unknown: 'Unknown' },
+  filter: { open: 'Open to anyone', refused: 'Refused for everyone', uncovered: 'Checks for itself' },
+  entry: { public: 'Open to anyone', refused: 'Refused for everyone', invalid: 'Contract error' },
+  self: 'Checks for itself', missingRule: 'Missing rule', inRole: 'In this role', outside: 'Not in this role',
+  roleUnknown: 'Role information unavailable', noRole: 'No role gives this action', roleOnly: 'A role alone isn’t enough',
+  conditions: 'Action requirements', proof: 'Requires', by: 'Through',
+  subject: 'The person themselves, or who they asked to help',
+  personal: 'About one person’s records', household: 'Within this household', system: 'For this installation',
+  relationship: 'The owner of the equipment or the equipment itself', phoneOwner: 'The phone’s owner or the phone itself',
+  admin: 'An adult administrator or an adult with a role that includes this action',
+  owner: 'The adult owner', grant: 'The policy must allow this action.',
+  account: 'a signed-in person', equipment: 'a phone, screen or other connected equipment', phone: 'a phone',
+  service: 'a service', anonymous: 'an unidentified visitor',
+  proofs: { session: 'a valid session', service: 'service credentials', device: 'proof from the equipment', open: 'an unidentified request',
+    biometric_user: 'a fingerprint', pin: 'a PIN' },
+  phoneProof: 'phone proof', surfaces: { browser: 'a browser', service: 'a service', cli: 'the command line',
+    job: 'a scheduled job', kiosk: 'a kiosk', room: 'a room screen' },
+  direct: 'Named directly', inherited: name => 'Inherited from ' + name,
+  future: 'includes new actions in this branch', pattern: 'Through a pattern',
+  denial: 'A personal denial takes priority over a role.', limited: 'Limited assignment',
+  settings: { allow: 'personal allowance', deny: 'personal denial' },
+  personalUnknown: 'Personal settings unavailable', assignmentUnknown: 'Assignment limits unavailable',
+  only: 'Only', except: 'Except', verifyUnknown: 'unverified', own: 'Only their own records', others: 'Only other people’s records',
+  moreCheck: 'A further check is required', limitedCalls: count => count + ' requests',
+  missingAction: 'Missing', policyReason: {
+    target_unverified: 'The station could not verify this target.', changed_while_reading: 'Access changed while it was being read.',
+    review_not_allowed: 'This sign-in cannot review this person’s access.', member_not_verified: 'The person could not be verified.',
+    no_account: 'This person has no account.', not_reviewable: 'The station could not check this action.',
+    not_paired: 'This screen is not paired.', explicit_denial: 'A personal denial takes priority over a role.',
+  },
+  also: 'Also needs', someAlso: 'Some requests also need', primary: 'Main permission',
+  alsoWhen: { tag_lookup: 'Looking up a tag first also needs' },
+  pageNote: 'Opening a page and using what is on it have separate rules.',
+  opens: count => 'Required to open ' + counted(count, 'page'),
+  details: 'Who has it, warnings and changes', more: count => 'Show all ' + count,
+  back: 'Back to the list', section: { nfc: 'NFC tags', iam: 'Access management' },
+  channel: { http: 'APIs', cli: 'Command line', job: 'Scheduled jobs', ws: 'Live topics', spa: 'Pages' },
+  actionName: (name, id) => name + ' ' + id, variant: (method, variant, path, id) => [method, variant, path, id].filter(Boolean).join(' '),
+  pageNames: {
+    '/': 'Station start', '*': 'Page not found', '/admin/*': 'Admin pages',
+    '/admin/household/nfc': 'Household NFC tags', '/admin/developer/api-explorer': 'API Explorer',
+    '/admin/access': 'Access overview', '/admin/access/actions': 'Actions', '/admin/household/access/:section': 'Household access',
+    '/admin/access/roles': KIND.role.many, '/admin/access/role': 'Role list', '/admin/access/role/:id': 'Role details',
+    '/admin/access/roles/new': ROLE_EDIT.newRole, '/admin/access/new-role': 'New role shortcut',
+    '/admin/access/permissions': KIND.permission.many, '/admin/access/permission': 'Permission list',
+    '/admin/access/permission/:id': 'Permission details', '/admin/access/views': KIND.view.many,
+    '/admin/access/apis': KIND.operation.many, '/admin/access/operation': 'API list', '/admin/access/operation/:id': 'API details',
+    '/admin/content/filter': 'Content filter', '/setup': 'Station setup', '/auto': 'Car mode',
+    '/settings/sessions': 'Your sign-ins', '/admin/household/sessions': 'Household sign-ins',
+    '/admin/household/people': 'Household members', '/admin/apps/:appId': 'App settings',
+    '/admin/system/integrations/homeassistant/bridge': 'Home Assistant bridge',
+    '/invite/:token': 'Accept an invitation', '/screen/:screenId/*': 'Screen by name',
+    '/screens/:screenId/*': 'Named screen pages', 'nested:/admin/*': 'Other Admin pages',
+    '/admin/access/*': 'Other access pages', '/tv/*': 'TV pages', '/games/play/:system/:game': 'Play a game',
+  },
+  pageName: (name, last) => name + (last === '*' ? ' pages' : last?.startsWith(':') ? ' details' : ''),
+  onScreen: name => name + ' on a screen',
+  filterFor: (label, value) => label + ' ' + value,
 };

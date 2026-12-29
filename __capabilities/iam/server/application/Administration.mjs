@@ -1,5 +1,5 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
-import { describeRoles, expandRoleGrants, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { builtInParentPermissions, describeRoles, expandRoleGrants, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
 import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
@@ -351,6 +351,7 @@ export function createAdministration({ hash, policies, directory, accessService,
   function inspect(identity, { catalogAvailable = false } = {}) {
     return review(identity, 'admin.enter', async state => {
       const { householdId, policy, members, enabled, permission, editable, delegated, canChange } = state;
+      const catalog = catalogAvailable ? permissions(householdId) : [];
       const workloads = catalogAvailable ? enrolledWorkloads(householdId) : [];
       const personal = new Map();
       for (const { id, action, effect, grantee } of policy.grants) {
@@ -360,7 +361,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       }
       const workloadSubjects = await Promise.all(workloads.map(async ({ kind, id, label, category, grants }) => {
         const targets = [];
-        for (const entry of permissions(householdId).filter(entry => isDelegableRolePermission(entry)
+        for (const entry of catalog.filter(entry => isDelegableRolePermission(entry)
           && grants.some(grant => grant.action === entry.id))) {
           const available = await assignmentTargets.targets(identity, policy, { permissions: [entry], future: [] }, { kind, id });
           for (const { type, id, label } of available) {
@@ -374,14 +375,17 @@ export function createAdministration({ hash, policies, directory, accessService,
       return {
         householdId, revision: policy.revision, canChange, catalogAvailable,
         ...(catalogAvailable ? {
-          roles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).map(role => {
+          roleCatalogSize: catalog.length,
+          roleCatalogVersion: hash(catalog),
+          roles: describeRoles(policy, catalog, { validatePermissions: false }).map(role => {
             const definition = policy.roles?.find(row => row.id === role.id);
-            return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
+            return { ...role, canChange: canChange && Boolean(definition),
+              ...(definition ? { definition } : { asParent: builtInParentPermissions(role.id, catalog).map(entry => entry.id) }) };
           }),
           // What may be named one by one in a role. A pattern reaches further, and the review of it says how far.
-          roleActions: canChange ? (await Promise.all(permissions(householdId).filter(isDelegableRolePermission).map(async entry =>
+          roleActions: canChange ? (await Promise.all(catalog.filter(isDelegableRolePermission).map(async entry =>
             await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
-          ...assignmentProjections(policy, members, permissions(householdId), workloads),
+          ...assignmentProjections(policy, members, catalog, workloads),
           subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity), ...workloadSubjects],
           effectiveSubjects: await effectiveChoices(identity, state, [...members.map(rosterSubject), ...externalSubjects(identity), ...workloadSubjects]),
           groups: (policy.groups ?? []).map(group => ({
@@ -392,8 +396,8 @@ export function createAdministration({ hash, policies, directory, accessService,
           })),
           membershipSources: members.map(member => ({ personId: member.personId, roles: member.roles })),
           groupMemberIds: members.filter(assignmentMember).map(member => member.personId),
-          householdRoles: describeRoles(policy, permissions(householdId), { validatePermissions: false }).filter(role => {
-            const assigned = assignmentRole(policy, permissions(householdId), role.id);
+          householdRoles: describeRoles(policy, catalog, { validatePermissions: false }).filter(role => {
+            const assigned = assignmentRole(policy, catalog, role.id);
             return assigned?.permissions.every(householdWide);
           }).map(role => role.id),
           assignmentSubjects: [
@@ -823,9 +827,13 @@ export function createAdministration({ hash, policies, directory, accessService,
       const targets = await assignmentTargets.targets(identity, policy, role);
       return { targets: targets.map(({ type, id, label }) => ({ type, id, label })) };
     }, dispatch),
-    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => ({
-      permissions: permissions(identity.householdId).map(({ callerKinds: _callerKinds, ...entry }) => ({ ...entry, path: permissionPath(entry) })),
-    }), dispatch),
+    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => {
+      const catalog = permissions(identity.householdId);
+      return {
+        roleCatalogVersion: hash(catalog),
+        permissions: catalog.map(entry => ({ ...entry, path: permissionPath(entry) })),
+      };
+    }, dispatch),
     preview: (identity, candidate, revision, { catalogAvailable = true } = {}) => change(identity, candidate, revision, undefined, catalogAvailable),
     activate: (identity, digest, revision, { catalogAvailable = true } = {}) => change(identity, pending.get(digest)?.candidate, revision, digest ?? null, catalogAvailable),
   };

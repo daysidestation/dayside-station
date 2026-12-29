@@ -48,7 +48,9 @@ final class MoveState {
     /** The item handed off, as the target reports it (a content id: "plex:1"), lower-cased. */
     final String contentId;
     /** Where it was handed off (ms) and how long it is (0: not known). */
-    final long startMs, durationMs;
+    long startMs;
+    final long durationMs;
+    MoveSource source;
     /** The source was paused: the target holds it paused there, and paused counts as landed. */
     final boolean paused;
     final long tappedAt;
@@ -61,6 +63,7 @@ final class MoveState {
     private static final long STATUS_WINDOW_MS = 60_000;
     private String why = "";
     private long confirmedMs = -1;
+    private boolean refusalHandled;
 
     MoveState(String moveId, String sourceId, String sourceName, String targetId, String targetName,
               String contentId, long startMs, long durationMs, boolean paused, Clock clock) {
@@ -75,6 +78,42 @@ final class MoveState {
         this.paused = paused;
         this.clock = clock;
         this.tappedAt = clock.now();
+    }
+
+    /** The snackbar can deliver two taps before its dismissal animation finishes. Main thread only. */
+    static final class Offer implements Runnable {
+        private Runnable send;
+        Offer(Runnable send) { this.send = send; }
+        void cancel() { send = null; }
+        public void run() {
+            Runnable action = send;
+            cancel();
+            if (action != null) action.run();
+        }
+    }
+
+    // Remote snapshots prove silence but do not identify the pause command. The lane
+    // dispatch identifies the load, so only the local queue can prove we own its pause.
+    void handleRefusal(Runnable restorePhone, Runnable back, java.util.function.Consumer<String> notice) {
+        if (refusalHandled || phase != Phase.TIMED_OUT || uncertain()) return;
+        refusalHandled = true;
+        boolean local = "local".equals(sourceId);
+        if (local && restorePhone != null && mayRestore(true, true)) restorePhone.run();
+        back.run();
+        String words = "Could not move playback";
+        if (!local) {
+            words += ". Back on " + sourceName + ".";
+            // The source only supplies an offset after it reports a matching pause.
+            if (!paused && !"pause_failed".equals(why) && source != null && source.positionMs() >= 0)
+                words += " Tap Play to resume.";
+        }
+        notice.accept(words);
+    }
+
+    /** A timeout might still land. A retry also leaves an earlier dispatch in doubt. */
+    boolean mayRestore(boolean stillCurrent, boolean authorized) {
+        return "local".equals(sourceId) && phase == Phase.TIMED_OUT && !uncertain() && attempts == 1 && !paused
+                && stillCurrent && authorized;
     }
 
     /** A new Move's id: a random UUID, lower case (the payload's MOVE_ID). */
@@ -124,7 +163,7 @@ final class MoveState {
     }
 
     boolean canPollStatus() {
-        return phase == Phase.TIMED_OUT && uncertain() && clock.now() - sentAt <= STATUS_WINDOW_MS
+        return (phase == Phase.WAITING || phase == Phase.TIMED_OUT && uncertain()) && clock.now() - sentAt <= STATUS_WINDOW_MS
                 && (attempts == 1 || !dispatchId.isEmpty());
     }
 

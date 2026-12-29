@@ -541,6 +541,36 @@ public class MediaServiceCapabilityTest {
         assertTrue(sent.get(1), sent.get(1).endsWith("/api/v1/intake/kc-s24/move"));
     }
 
+    @Test public void speakerStopWaitsForIdleAfterManualRetry() throws Exception {
+        List<String> sent = new ArrayList<>();
+        cap.screens = new ScreenRemote(new dev.daysidestation.dayside.core.backend.Http() {
+            @Override public Reply get(String url) {
+                if (!url.endsWith("/session?view=remote")) return new Reply(404, "");
+                return sent.size() == 1 ? new Reply(200, "{\"state\":\"paused\"}") : new Reply(204, "");
+            }
+            @Override public Reply postJson(String url, String json) {
+                assertEquals("/api/v1/device/speaker-test/session/transport", url);
+                try { sent.add(new JSONObject(json).getString("action")); }
+                catch (org.json.JSONException malformed) { throw new AssertionError(malformed); }
+                return new Reply(sent.size() == 1 ? 422 : 200, "{}");
+            }
+            @Override public Reply postFile(String url, String type, java.io.File f, Map<String, String> h) { throw new AssertionError(); }
+        }, path -> path, () -> "Phone");
+        JSONObject stop = new JSONObject().put("op", "screen-command").put("device", "speaker-test")
+                .put("command", "transport").put("action", "stop");
+        JSONObject session = new JSONObject().put("op", "screen-session").put("device", "speaker-test");
+        JSONObject refused = cap.call(stop).body;
+        assertEquals(422, refused.getInt("status"));
+        assertFalse(refused.getBoolean("accepted"));
+        assertTrue(refused.optBoolean("retryable"));
+        assertEquals("paused", cap.call(session).body.getJSONObject("snapshot").getString("state"));
+        assertEquals(Collections.singletonList("stop"), sent);
+
+        assertTrue(cap.call(stop).body.getBoolean("accepted")); // explicit retry
+        assertEquals(204, cap.call(session).body.getInt("status"));
+        assertEquals(Arrays.asList("stop", "stop"), sent);
+    }
+
     /** A player's shelf: its pins and its grouped plays, from home; a pin goes to home scoped to the player. */
     @Test public void aPlayersShelfAndPinsAreHomes() throws Exception {
         List<String> sent = new ArrayList<>();

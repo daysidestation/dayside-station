@@ -142,6 +142,7 @@ export class DeviceStartStatusService {
       contentId: payload.contentId ?? payload.expectedContentId
         ?? (previous?.dispatchId === dispatchId ? previous?.contentId : null) ?? null,
       lastFailure, updatedAt: at,
+      speaker: phase === 'started' ? payload.speaker : null,
       // A move's id (WakeAndLoad's correlation), so the move's source screen knows its target started.
       moveId: payload.moveId ?? (previous?.dispatchId === dispatchId ? previous?.moveId : null) ?? null,
     });

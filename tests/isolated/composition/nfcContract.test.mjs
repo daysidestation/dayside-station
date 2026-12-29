@@ -477,8 +477,8 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     expect(saved.mapping.contentId).toBe('plex:111');
     expect((await web({op:'remove',uid,revision:saved.revision}).expect(200)).body.admin.state).toBe('unmapped');
     const discovery = (await adminApi('/catalog').expect(200)).body.permissions;
-    for (const id of householdActions) expect(discovery.find(p => p.id === id)).toEqual({ ...compiled.permissions.find(p => p.id === id), path: id });
-    expect(discovery.find(p => p.id === read.id)).toEqual({ ...read, path: read.id });
+    for (const id of householdActions) expect(discovery.find(p => p.id === id)).toEqual({ ...compiled.permissions.find(p => p.id === id), callerKinds: ['account'], path: id });
+    expect(discovery.find(p => p.id === read.id)).toEqual({ ...read, callerKinds: ['device', 'account'], path: read.id });
   }
   const beforeCustom = runtime.policies.read('home');
   const customRoles = [
@@ -759,11 +759,12 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     { ...runtime.policies.read('home'), grants: [...settled.grants, ...extra] });
   const seenInExplorer = async (sid, operationId, variant, params) => {
     const as = (method, path) => request(app)[method]('/api/v1/admin/api-explorer' + path).set('Cookie', 'sid=' + sid);
-    const { openApi, permissions } = (await as('get', '/catalog').expect(200)).body;
+    const discovery = await as('get', '/catalog').expect(200);
+    const { openApi, permissions } = discovery.body;
     const listed = Object.values(openApi.paths).flatMap(path => Object.values(path)).filter(row => row.operationId === operationId)
       .flatMap(row => Object.entries(row['x-dayside-iam'].variants)).filter(([id]) => id === variant).map(([, row]) => row);
     const simulated = await as('post', '/explain').send({ operationId, variant, params }).expect(200);
-    return { listed, permissions, simulated: simulated.body };
+    return { listed, permissions, simulated: simulated.body, document: discovery.text, openApi };
   };
   const phoneOwnerMay = action => ({ ...grant(action, 'person', member.personId), id: 'explorer.' + action });
   const administratorMay = (action, effect) => ({ id: `explorer.${effect}.${action}`, action, scope: 'household', effect,
@@ -777,8 +778,21 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     // An administrator holds the household's own read by default, so there it is taken away by name.
     withGrants(phone ? [phoneOwnerMay(action), ...held ? [phoneOwnerMay(read)] : []]
       : [...['explorer.view', 'explorer.simulate', action].map(id => administratorMay(id, 'allow')), administratorMay(read, held ? 'allow' : 'deny')]);
-    const { listed, permissions, simulated } = await seenInExplorer(phone ? 'phone-owner' : 'x', operationOf(action, variant), variant, phone ? { deviceId: 'phone' } : {});
+    const { listed, permissions, simulated, document, openApi } = await seenInExplorer(
+      phone ? 'phone-owner' : 'x', operationOf(action, variant), variant, phone ? { deviceId: 'phone' } : {});
     expect(listed.map(row => row.additionalActions), label).toEqual([held ? [read] : []]);
+    if (held && action === 'nfc.taps.submit') {
+      expect(listed[0].additionalActionConditions, label).toEqual({ 'nfc.tags.read': 'tag_lookup' });
+      expect(document).toContain('tag_lookup');
+      const taps = '/api/v1/device/{deviceId}/nfc/taps';
+      expect(openApi.paths[taps].post.responses).toEqual(compiled.openApi.paths[taps].post.responses);
+    } else {
+      expect(listed[0], label).not.toHaveProperty('additionalActionConditions');
+    }
+    if (!held) {
+      expect(document, label).not.toContain(read);
+      if (phone) expect(document, label).not.toContain('tag_lookup');
+    }
     expect(permissions.some(row => row.id === read), label).toBe(held);
     expect(simulated, label).toMatchObject({ effect: 'allow', mode: 'simulation' });
     expect(simulated.additionalPermissions, label).toEqual({ unresolved: !held,

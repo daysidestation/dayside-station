@@ -143,6 +143,9 @@ export function speakerPlayRequest(query = {}) {
   }
   const watchlistId = typeof raw === 'string' && /^watchlist:[A-Za-z0-9_-]{1,128}$/.test(raw) ? raw : null;
   const contentId = hubPlayableContentId(raw) ?? watchlistId;
+  if (typeof raw === 'string' && raw.startsWith('files:video/clips/')) {
+    return { refusal: 'unsupported-source', message: 'Speakers cannot play local clips. Play this on your phone instead.' };
+  }
   if (!contentId) return { refusal: 'unsupported-source' };
   const shuffle = kind === 'shuffle' ? true : intent.shuffle;
   const start = hubPlayableContentId(intent.start);
@@ -210,7 +213,7 @@ function thrownRefusalCode(err) {
 }
 
 export class HubSpeakerLoad {
-  #sendHubCommand; #clock; #logger;
+  #sendHubCommand; #refreshHubStatus; #clock; #logger;
   /** deviceId -> the watch of its newest delivered cast ({ dispatchId, end }) */
   #watches = new Map();
 
@@ -222,12 +225,13 @@ export class HubSpeakerLoad {
    * @param {{ now(): number }} deps.clock
    * @param {Object} [deps.logger]
    */
-  constructor({ sendHubCommand = null, clock, logger = console } = {}) {
+  constructor({ sendHubCommand = null, refreshHubStatus = null, clock, logger = console } = {}) {
     if (sendHubCommand !== null && typeof sendHubCommand?.execute !== 'function') {
       throw new Error('HubSpeakerLoad: sendHubCommand must have execute() or be null');
     }
     if (typeof clock?.now !== 'function') throw new Error('HubSpeakerLoad requires clock');
     this.#sendHubCommand = sendHubCommand;
+    this.#refreshHubStatus = refreshHubStatus;
     this.#clock = clock;
     this.#logger = logger;
   }
@@ -315,7 +319,7 @@ export class HubSpeakerLoad {
 
     emit('load', 'running', { method: 'playback-hub' });
     if (!this.#sendHubCommand) return refuse('not-set-up');
-    if (request.refusal) return refuse(request.refusal);
+    if (request.refusal) return refuse(request.refusal, { message: request.message });
     if (request.contentId.startsWith('watchlist:') && this.#sendHubCommand.supports?.watchlist !== true) {
       return refuse('unsupported-source');
     }
@@ -328,6 +332,7 @@ export class HubSpeakerLoad {
     }
 
     const hubStarts = this.#sendHubCommand.supports?.start === true;
+    if (requirePlaybackConfirmation && request.start && !hubStarts) return refuse('no-handoff');
     // What the speaker was doing before this cast: the watch tells the playlist
     // it was already playing from the one this cast loads (#watch).
     let baseline = null;
@@ -390,7 +395,7 @@ export class HubSpeakerLoad {
       // Observation only, after delivery: the command above was never held for it.
       try {
         this.#watch(deviceId, {
-          dispatchId, emit, observe: watch.observe, after: watch.after, baseline,
+          dispatchId, requirePlaybackConfirmation, emit, observe: watch.observe, after: watch.after, baseline,
           containerId: hubPlayableContentId(request.contentId),
           startItem: request.start && hubStarts ? hubPlayableContentId(request.start) : null,
         });
@@ -497,10 +502,10 @@ export class HubSpeakerLoad {
    * of an old one), a snapshot with no time or one stamped before delivery,
    * another device's.
    */
-  #watch(deviceId, { dispatchId, emit, observe, after, baseline, containerId, startItem }) {
+  #watch(deviceId, { dispatchId, requirePlaybackConfirmation, emit, observe, after, baseline, containerId, startItem }) {
     const deliveredAt = this.#clock.now();
     const steps = new Map(); // step -> { status, detail }
-    let ended = false; let unsubscribe = null; let cancelTimer = null;
+    let ended = false; let unsubscribe = null; let cancelTimer = null; let cancelRefresh = null;
     let failed = false; // `not-sounding` was reported; still watched until the ceiling
     let last = null; // the last live snapshot
     const before = (() => {
@@ -540,6 +545,7 @@ export class HubSpeakerLoad {
       end: () => {
         if (ended) return;
         ended = true;
+        cancelRefresh?.();
         try { cancelTimer?.(); } catch { /* best effort */ }
         try { unsubscribe?.(); } catch { /* best effort */ }
         if (this.#watches.get(deviceId) === watch) this.#watches.delete(deviceId);
@@ -563,6 +569,12 @@ export class HubSpeakerLoad {
       if (lane.dispatchId && lane.dispatchId !== dispatchId) return null;
       const current = hubPlayableContentId(snapshot.currentItem?.contentId);
       if (!current) return null;
+      if (requirePlaybackConfirmation) {
+        if (!lane.linked || lane.dispatchId !== dispatchId || lane.dispatchPhase !== 'started'
+            || hubPlayableContentId(lane.trackId) !== current) return null;
+        if (startItem && current !== startItem) return null;
+        return 'dispatch';
+      }
       if (startItem) return current === startItem ? 'start-item' : null;
       const first = hubPlayableContentId(snapshot.queue?.items?.[0]?.contentId);
       if (first && current === first) return fresh(snapshot, current) ? 'first-item' : null;
@@ -582,6 +594,11 @@ export class HubSpeakerLoad {
       if (!snapshot || typeof snapshot !== 'object') return;
       last = snapshot;
       const lane = snapshot.lane ?? null;
+      if (requirePlaybackConfirmation && lane?.dispatchId === dispatchId && lane.dispatchPhase === 'failed') {
+        watch.end();
+        emit('playback', 'failed', { method: 'playback-hub', error: 'start-failed' });
+        return;
+      }
       const linked = lane ? lane.linked === true : snapshot.state !== 'idle';
       if (!linked) { step('link', 'running', lane?.detail || null); return; }
       step('link', 'done');
@@ -597,7 +614,11 @@ export class HubSpeakerLoad {
         ...(failed ? { afterFailure: true } : {}),
       });
       emit('playback', 'confirmed', {
-        method: 'playback-hub', operation: 'play-now', contentId, matchedBy: by, ...(failed ? { corrective: true } : {}),
+        method: 'playback-hub', operation: 'play-now', contentId, matchedBy: by,
+        ...(requirePlaybackConfirmation && { speaker: {
+          advancing: lane.dispatchPhase === 'started', paused: snapshot.state === 'paused', outputLive: lane.sinkLive && lane.linked,
+        } }),
+        ...(failed ? { corrective: true } : {}),
       });
     };
 
@@ -654,6 +675,16 @@ export class HubSpeakerLoad {
     });
     if (ended) { try { unsubscribe?.(); } catch { /* best effort */ } return; }
     cancelTimer = after(CONFIRM_TIMEOUT_MS, atConfirmTimeout);
+    // The normal fleet tick takes three seconds. Share the broadcaster's in-flight read
+    // only during a pending phone start, then return to its normal cadence.
+    if (requirePlaybackConfirmation && this.#refreshHubStatus) {
+      const refresh = () => {
+        if (ended || this.#clock.now() - deliveredAt >= CONFIRM_TIMEOUT_MS) return;
+        cancelRefresh = after(500, refresh);
+        this.#refreshHubStatus();
+      };
+      cancelRefresh = after(500, refresh);
+    }
     this.#logger.info?.('wake-and-load.hub-speaker.watching', {
       deviceId, dispatchId, startItem, containerId, timeoutMs: CONFIRM_TIMEOUT_MS, ceilingMs: LINK_CEILING_MS,
       wasPlaying: before?.current ?? null,

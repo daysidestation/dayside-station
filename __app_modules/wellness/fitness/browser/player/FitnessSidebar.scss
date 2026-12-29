@@ -398,6 +398,30 @@
       padding: 0 1ex;
     }
 
+    .device-wrapper:has(.rider-equipment) .fitness-device.heart-rate {
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .rider-equipment {
+      background: #111b28;
+      border-radius: 0 0 10px 10px;
+      > * { border-top: 1px solid #ffffff24; }
+      &__control {
+        display: block;
+        width: 100%;
+        padding: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        border: 0;
+        cursor: pointer;
+        touch-action: manipulation;
+        &:hover, &:focus-visible { background: #213348; }
+        &:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+      }
+    }
+
     // Equipment scales first, leaving the remaining height for people.
     .fitness-devices-pinned {
       flex-shrink: 0;
@@ -435,6 +459,8 @@
         flex: 0 0 var(--rider-avatar);
       }
       .device-info { min-width: 0; }
+      // Keep the ellipsis clear of the corner trust button.
+      &.zone-untrusted .device-name { margin-right: 32px; }
       .device-info .device-name {
         font-size: clamp(14px, calc(var(--rider-card-height, 64px) * .2), 26px);
         overflow: hidden;

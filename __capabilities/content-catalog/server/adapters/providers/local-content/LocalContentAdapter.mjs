@@ -296,6 +296,7 @@ export class LocalContentAdapter {
     this.mediaPath = config.mediaPath;
     this.mediaProgressMemory = config.mediaProgressMemory || null;
     this.contentRegistry = config.contentRegistry || null;
+    this.matchClips = config.matchClips;
     // Filesystem-backed scripture resolution is supplied by composition. This
     // keeps this adapter from reaching into the readalong adapter directly.
     this.scriptureResolver = config.scriptureResolver || null;
@@ -1559,7 +1560,7 @@ export class LocalContentAdapter {
   }
 
   /**
-   * Search local content: conference talks only (spec 10.2, 10.5). Hymns and Primary
+   * Search local content: authorized clips and conference talks (spec 10.2, 10.5). Hymns and Primary
    * songs are searched by the singalong source (one id per song, `singalong:hymn/<n>`,
    * so the `hymn:` / `primary:` twins are never returned), poems by readalong (from
    * `readalong/poetry`). Scriptures use reference parsing in readalong.
@@ -1576,8 +1577,29 @@ export class LocalContentAdapter {
   async search({ text, mediaType, take = 50 }) {
     if (!text || text.length < 2) return { items: [], total: 0 };
     if (mediaType && mediaType !== 'video') return { items: [], total: 0 };
-    const items = await this._searchTalks(text, take);
+    const [clips, talks] = await Promise.all([this._searchClips(text, take), this._searchTalks(text, take)]);
+    const items = [...clips, ...talks].slice(0, take);
     return { items, total: items.length };
+  }
+
+  async _searchClips(text, take) {
+    const files = this.contentRegistry?.get?.('files');
+    if (!files?.search || !this.matchClips) return [];
+    try {
+      const catalog = await files.search({ text }, { clipCatalog: true });
+      return this.matchClips(text, catalog.items, take).map(({ contentId, title, match }) => {
+        const localId = contentId.slice('files:'.length);
+        return {
+          id: contentId, source: 'files', localId, title, mediaType: 'video', itemType: 'leaf',
+          mediaUrl: '/api/v1/proxy/media/stream/' + encodeURIComponent(localId),
+          subtitle: match === 'suggestion' ? 'Suggestion · ' + localId : localId,
+          metadata: { type: 'clip', match: { field: 'filename', kind: match === 'suggestion' ? 'synonym' : 'name', quality: match } },
+        };
+      });
+    } catch {
+      this.logger?.warn?.('local-content.clip-index.unavailable');
+      return [];
+    }
   }
 
   /**

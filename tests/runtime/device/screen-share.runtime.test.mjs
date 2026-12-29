@@ -45,8 +45,7 @@ test.beforeAll(async () => {
     { id: 'den-tv', name: 'Den TV', capabilities: { screen: true } },
     { id: 'hall-speaker', name: 'Hall Speaker', capabilities: { screen: false } }] }))
   // The den has two screens, a TV and a monitor: one device, two pages.
-  app.get('/api/v1/device/:id/pair', (req, res) => res.json({ paired: true, lead: req.params.id === inCharge,
-    other: req.params.id === 'den-tv' ? 'den-monitor' : 'den-tv', companion: null }))
+  app.get('/api/v1/device/:id/screens', (_req, res) => res.json(screensNow()))
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   app.use('/api', (_req, res) => res.json({}))
   app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><div id=app></div><script src=/app.js></script>'))
@@ -199,11 +198,15 @@ test('a station that restarts mid-share leaves the picture up, and Stop still gi
   expect(Date.now() - stopped).toBeLessThan(15000)
 })
 
+let revision = 0
+const screensNow = () => ({ ready: true, epoch: 'boot', revision, companion: null,
+  screens: ['den-tv', 'den-monitor'].map(page => ({ id: page, name: page, page, power: 'on', role: page === inCharge ? 'main' : 'sidecar' })) })
 /** The station's word that the other screen now has charge. */
 const handOver = to => {
   inCharge = to
+  revision += 1
   for (const id of ['den-tv', 'den-monitor']) for (const socket of sockets.values()) {
-    socket.send(JSON.stringify({ topic: `screen-pair:${id}`, paired: true, lead: id === to, other: id === 'den-tv' ? 'den-monitor' : 'den-tv' }))
+    socket.send(JSON.stringify({ topic: `device-screens:${id}`, ...screensNow() }))
   }
 }
 

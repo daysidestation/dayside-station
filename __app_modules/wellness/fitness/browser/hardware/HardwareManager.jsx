@@ -75,7 +75,7 @@ function History({ slot }) {
     let active = true;
     const load = () => request('/history?slot=' + encodeURIComponent(slot.id) + '&minutes=20')
       .then(result => { if (active) setData(result); })
-      .catch(() => { if (active) setData(false); });
+      .catch(() => { if (active) setData(last => last || false); });
     load();
     const timer = setInterval(load, 30000);
     return () => { active = false; clearInterval(timer); };

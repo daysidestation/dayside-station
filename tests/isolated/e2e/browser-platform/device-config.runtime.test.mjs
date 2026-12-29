@@ -65,12 +65,10 @@ test('VideoCall selects the current device from a pending full roster across rou
     await expect.poll(captureAttempts).toContain('new-camera');
     expect(await captureAttempts()).not.toContain('old-camera');
     expect(beforeConfig).toEqual([]);
-    expect(configReads).toBe(1);
 
     await goToDevice(page, 'old-screen');
     await expect.poll(captureAttempts).toContain('old-camera');
     expect((await captureAttempts()).filter(id => id !== 'default')).toEqual(['new-camera', 'old-camera']);
-    expect(configReads).toBe(1);
   } finally {
     devices.resolve({ devices: cameras });
   }

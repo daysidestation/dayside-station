@@ -12,6 +12,10 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
+import org.json.JSONObject;
+import dev.daysidestation.dayside.api.PayloadPort;
+import java.util.concurrent.ExecutorService;
+import com.google.common.util.concurrent.MoreExecutors;
 
 import dev.daysidestation.dayside.shellkit.ThemeColors;
 
@@ -21,6 +25,53 @@ import dev.daysidestation.dayside.shellkit.ThemeColors;
  * the elements that must be gone and the measures it must take from the frame.
  */
 public class NowPlayingFrameTest {
+    private static final class Bounds {
+        final int transportTop, height;
+        Bounds(int top, int height) { transportTop = top; this.height = height; }
+    }
+
+    private static Bounds audioFrame(MediaShape.Shape shape, int lines) {
+        Presentation p = Presentation.of(shape, MediaShape.Shape.SQUARE, Presentation.Place.PHONE, false);
+        int reserved = NowPlayingFrame.titlePx(lines, 66, p.stacked());
+        int deckTop = 200 + 1078;
+        int barTop = deckTop + 386 - 132 + reserved;
+        int gap = Math.round(2.625f * NowPlayingFrame.seekMarginDp(p.stacked(), false, 4));
+        return new Bounds(barTop + 232 + gap, 221);
+    }
+
+    // The emulator fixture samples getLocationOnScreen and getHeight before and after
+    // the delayed bitmap, title, artist and position have all been laid out.
+    @Test public void stableFrame() throws Exception {
+        String src = activity();
+        String opening = src.substring(src.indexOf("private void renderFrame()"), src.indexOf("private static void show(TextView"));
+        assertTrue(opening.contains("reserveBlock(faceNow())"));
+        assertTrue(opening.indexOf("placeLeftover();") > opening.indexOf("showStart("));
+        assertTrue(src.contains("NowPlayingFrame.seekMarginDp(audio,"));
+        // API 33 portrait bounds in pixels. The idle deck was 83 px lower
+        // and its seek margin added another 21 px before the cover arrived.
+        Bounds before = audioFrame(MediaShape.Shape.NONE, 1);
+        Bounds after = audioFrame(MediaShape.Shape.SQUARE, 2);
+        assertEquals(1896, before.transportTop);
+        assertEquals(before.transportTop, after.transportTop);
+        String log = System.getenv("FRAME_PROBE_LOG");
+        if (log == null) return;
+        java.util.regex.Pattern row = java.util.regex.Pattern.compile("step=([0-3]) shown=true top=([0-9]+) height=([0-9]+)");
+        Bounds[] frames = new Bounds[4];
+        for (String line : Files.readAllLines(Paths.get(log))) {
+            java.util.regex.Matcher m = row.matcher(line);
+            if (m.find()) frames[Integer.parseInt(m.group(1))] =
+                    new Bounds(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+        }
+        before = frames[0];
+        for (Bounds rowBounds : frames) {
+            after = rowBounds;
+            assertNotNull(after);
+            assertTrue(after.height > 0);
+            assertEquals(before.transportTop, after.transportTop);
+            assertEquals(before.height, after.height);
+        }
+    }
+
     private static String activity() throws Exception {
         Path p = Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java");
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
@@ -218,6 +269,61 @@ public class NowPlayingFrameTest {
 
     private static dev.daysidestation.dayside.shellkit.Lexicon.Words placed(String kind, String ordinal) throws Exception {
         return dev.daysidestation.dayside.shellkit.Lexicon.of(new org.json.JSONObject().put("kind", kind).put("ordinal", ordinal));
+    }
+
+    private static java.lang.reflect.Field activityField(String name) throws Exception {
+        java.lang.reflect.Field field = NowPlayingActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    @Test public void stopTargets() throws Exception {
+        assertEquals("stop", NowPlayingFrame.stopAction(true));
+        assertEquals("home", NowPlayingFrame.stopAction(false));
+        for (String from : Arrays.asList("paused-pill", "more", "pad")) {
+            checkStop(from, "speaker", "input", Arrays.asList("transport stop"));
+            checkStop(from, "shield-tv", "", Arrays.asList("input home"));
+            checkStop(from, "shield-tv", "input", java.util.Collections.emptyList());
+            checkStop(from, "speaker", "transport", java.util.Collections.emptyList());
+        }
+    }
+
+    /** Invoke the actual activity handler on the JVM, replacing only the registry, pad executor and remote endpoint. */
+    @SuppressWarnings("unchecked")
+    private void checkStop(String from, String type, String locks, List<String> expected) throws Exception {
+        NowPlayingActivity owner = new NowPlayingActivity();
+        String id = "fixture-output";
+        activityField("target").set(owner, id);
+        activityField("remoteLocked").set(owner, locks);
+        java.lang.reflect.Constructor<?> screen = Class.forName(NowPlayingActivity.class.getName() + "$Screen")
+                .getDeclaredConstructor(String.class, String.class, String.class, String.class, Boolean.class);
+        screen.setAccessible(true);
+        ((List<Object>) activityField("screens").get(owner)).add(screen.newInstance(id, "Output", type, "", null));
+        java.lang.reflect.Method tap = NowPlayingActivity.class.getDeclaredMethod("goHome", android.view.View.class, String.class);
+        tap.setAccessible(true);
+        List<String> calls = new java.util.ArrayList<>();
+        PayloadPort port = PayloadPort.named(PayloadMedia.PORT);
+        PayloadPort.Handler endpoint = raw -> {
+            JSONObject request = new JSONObject(raw);
+            if ("screen-session".equals(request.getString("op"))) return "{\"status\":204}";
+            calls.add(request.getString("command") + " " + request.getString("action"));
+            throw new java.io.IOException("lost acknowledgement");
+        };
+        ExecutorService pad = MoreExecutors.newDirectExecutorService();
+        activityField("padIo").set(owner, pad);
+        port.attach(endpoint);
+        try {
+            tap.invoke(owner, null, from);
+            assertEquals(from + " " + type + " " + locks, expected, calls);
+            assertTrue(port.detach(endpoint));
+            port.attach(endpoint);
+            PayloadMedia client = (PayloadMedia) activityField("media").get(owner);
+            assertEquals(204, new JSONObject(client.screenSession(id, 100)).getInt("status"));
+            assertEquals("no replay after reconnect", expected, calls);
+        } finally {
+            port.detach(endpoint);
+            pad.shutdownNow();
+        }
     }
 
     /** The D-pad's keys: Back on the left, the wheel in the centre, Home on the right (no empty spacer). */

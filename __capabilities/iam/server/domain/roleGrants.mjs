@@ -76,14 +76,18 @@ export function patternPermissions(pattern, permissions) {
     : isPatternReachable(p)));
 }
 
+// A custom role takes only a built-in parent's reviewed ordinary defaults.
+// The rest of the built-in comes from verified membership.
+export function builtInParentPermissions(role, permissions) {
+  return permissions.filter(p => reviewedDefault(p, role) && !authority(p) && p.defaultRoles.includes('admin'));
+}
+
 // Resolve a single source with its actual inheritance path. The authorization
 // preview uses the same selection as runtime expansion.
 export function futureRolePermissions(source, permissions) {
   if (source.defaultRole) {
-    // A custom role that names a built-in as its parent takes that role's reviewed
-    // ordinary defaults. The rest of a built-in comes only from verified membership.
     return source.path.length === 1 ? builtInRolePermissions(source.defaultRole, permissions)
-      : permissions.filter(p => reviewedDefault(p, source.defaultRole) && !authority(p) && p.defaultRoles.includes('admin'));
+      : builtInParentPermissions(source.defaultRole, permissions);
   }
   if (source.pattern) {
     const { pattern, effects, ordinary: ordinaryOnly } = source;

@@ -1230,8 +1230,13 @@ public final class MediaServiceCapability implements Capability {
                     ? new Outcome(200, screens.volumeStep(Json.str(request, "device"), "up".equals(Json.str(request, "step")) ? true
                             : "down".equals(Json.str(request, "step")) ? false : badStep()))
                     : failure(403, EMULATOR_READ_ONLY);
-            if ("screen-command".equals(op)) return writesHousehold() ? new Outcome(200, screens.command(request))
-                    : failure(403, EMULATOR_READ_ONLY);
+            if ("screen-command".equals(op)) {
+                if (!writesHousehold()) return failure(403, EMULATOR_READ_ONLY);
+                JSONObject answer = screens.command(request);
+                if ("transport".equals(request.optString("command")) && "stop".equals(request.optString("action"))
+                        && answer.optInt("status") == 422) answer.put("retryable", true);
+                return new Outcome(200, answer);
+            }
             // Phones playing to home (IntakeRemote): the list, and play / pause, Move to… and Stop on one.
             if ("intake".equals(op)) return new Outcome(200, intake.sessions());
             if ("intake-command".equals(op)) return writesHousehold()

@@ -4,6 +4,10 @@
 // WakeAndLoadService hands the cast to HubSpeakerLoad, which watches that
 // state and narrates on `homeline:<id>`, and DeviceStartStatusService folds the
 // narration into `device-start:<id>` (what the phone reads).
+import express from 'express';
+import request from '../../../../../tests/_lib/memory-http/request.mjs';
+import { createDeviceRouter } from '../../../4_api/v1/routers/device.mjs';
+import { DeviceContentDispatchService } from './DeviceContentDispatchService.mjs';
 import { describe, it, expect, vi } from 'vitest';
 import { contentRequiresCamera } from '../../../5_composition/policies/contentRequiresCamera.mjs';
 import { WakeAndLoadService } from './WakeAndLoadService.mjs';
@@ -95,7 +99,7 @@ function makeWorld({ supports = { start: true } } = {}) {
   const phases = () => startStatuses().map((s) => s.phase).filter((p, i, all) => i === 0 || all[i - 1] !== p);
   const timelines = () => statusLogger.info.mock.calls.filter(([n]) => n === 'device-start-status.timeline').map(([, d]) => d);
   const setHubQueue = (ids) => { hubQueue = ids; };
-  return { svc, bus, lane, advance, setHubQueue, now: () => t, phases, startStatuses, startStatus, hubSpeakerLoad, timelines, live: () => timers.filter((x) => !x.cancelled && !x.fired).length };
+  return { svc, sendHubCommand, bus, lane, advance, setHubQueue, now: () => t, phases, startStatuses, startStatus, hubSpeakerLoad, timelines, live: () => timers.filter((x) => !x.cancelled && !x.fired).length };
 }
 
 const reconnecting = (detail) => ({ status: 'Speaker off or out of range', status_code: 'absent', status_detail: detail });
@@ -106,6 +110,51 @@ const playing = (trackId, title, container = '617243') => ({
 });
 
 describe('a speaker cast narrates its stages and lands on started', () => {
+  it('refuses a selected local clip through the phone load route without sending it to the hub', async () => {
+    const w = makeWorld();
+    const app = express();
+    const dispatchService = new DeviceContentDispatchService({
+      wakeAndLoad: w.svc, configuration: { device: () => null }, logger: logger(),
+    });
+    app.use('/api/v1/device', createDeviceRouter({ dispatchService }));
+    const res = await request(app).get('/api/v1/device/speaker-test/load?play=files%3Avideo%2Fclips%2Fboats.mp4&dispatchId=mine&deferredRetry=0');
+    expect(res.body).toMatchObject({ ok: false, refusal: 'unsupported-source', error: expect.stringMatching(/local clip/i) });
+    expect(w.sendHubCommand.execute).not.toHaveBeenCalled();
+  });
+
+  it('keeps the paused dispatch in the fleet snapshot without confirming a start', async () => {
+    const w = makeWorld();
+    await w.svc.execute(DEVICE_ID, { play: 'plex:617794' }, { dispatchId: 'mine', requirePlaybackConfirmation: true });
+    w.lane({ ...playing('617794', 'Selected'), paused: true, status_code: 'paused', dispatchId: 'mine', dispatchPhase: 'paused' });
+    const state = w.bus.published.filter(p => p.topic === 'device-state:' + DEVICE_ID).at(-1);
+    expect(state.payload.snapshot).toMatchObject({ state: 'paused', lane: { dispatchId: 'mine', dispatchPhase: 'paused', sinkLive: false } });
+    expect(w.startStatus.get(DEVICE_ID).phase).toBe('delivered');
+  });
+
+  it('requires the exact dispatch, track and advancing hub output for a phone start', async () => {
+    const w = makeWorld();
+    await w.svc.execute(DEVICE_ID, { queue: 'plex:617243', startItem: '617794' },
+      { dispatchId: 'mine', requirePlaybackConfirmation: true });
+    const live = { ...playing('617794', 'Selected'), dispatchId: 'mine', dispatchPhase: 'started' };
+    for (const change of [{ dispatchId: null }, { dispatchId: 'old' }, { dispatchPhase: 'connecting' },
+      { trackId: '617795' }, { paused: true }, { bt_connected: false }]) {
+      w.advance(100);
+      w.lane({ ...live, ...change });
+      expect(w.startStatus.get(DEVICE_ID).phase).toBe('delivered');
+    }
+    w.lane(live);
+    expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'started', dispatchId: 'mine', contentId: 'plex:617794',
+      speaker: { advancing: true, outputLive: true, paused: false } });
+  });
+
+  it('reports a failed dispatch even while a previous item continues', async () => {
+    const w = makeWorld();
+    await w.svc.execute(DEVICE_ID, { queue: 'plex:617243' }, { dispatchId: 'mine', requirePlaybackConfirmation: true });
+    w.lane({ ...playing('617795', 'Old'), dispatchId: 'mine', dispatchPhase: 'failed' });
+    expect(w.startStatus.get(DEVICE_ID)).toMatchObject({ phase: 'failed', dispatchId: 'mine' });
+    expect(w.live()).toBe(0);
+  });
+
   it('reconnecting → loading → playing the requested item: starting → delivered → started, with the hub\'s link words', async () => {
     const w = makeWorld();
     const result = await w.svc.execute(DEVICE_ID, { queue: 'plex:617243', startItem: '617794' }, { dispatchId: 'd-1' });

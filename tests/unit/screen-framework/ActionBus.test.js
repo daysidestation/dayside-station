@@ -15,6 +15,7 @@ vi.mock('../../../frontend/src/lib/logging/Logger.js', () => {
 
 import { ActionBus } from '../../../__capabilities/screen-host/browser/input/ActionBus.js';
 
+// Input logs carry no key, action or device name: see station/inputTrace.js for the correlated signals.
 describe('ActionBus logging', () => {
   let bus;
   let mockLogger;
@@ -26,35 +27,27 @@ describe('ActionBus logging', () => {
     bus = new ActionBus();
   });
 
-  it('logs emit with subscriber count at debug level', () => {
+  it('logs nothing for a delivered action', () => {
     const handler = vi.fn();
     bus.subscribe('navigate', handler);
     bus.emit('navigate', { direction: 'up' });
 
-    expect(mockLogger.debug).toHaveBeenCalledWith(
-      'actionbus.emit',
-      expect.objectContaining({ action: 'navigate', subscriberCount: 1 })
-    );
+    expect(handler).toHaveBeenCalledWith({ direction: 'up' });
+    for (const log of [mockLogger.debug, mockLogger.info, mockLogger.warn]) expect(log).not.toHaveBeenCalled();
   });
 
-  it('warns when emitting to zero subscribers', () => {
+  it('warns when emitting to zero subscribers, without naming the action', () => {
     bus.emit('unknown:action', {});
 
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      'actionbus.emit.unhandled',
-      expect.objectContaining({ action: 'unknown:action', subscriberCount: 0 })
-    );
+    expect(mockLogger.warn.mock.calls).toEqual([['actionbus.emit.unhandled', { subscriberCount: 0 }]]);
   });
 
-  it('does not warn for wildcard-only subscribers', () => {
+  it('still warns for wildcard-only subscribers', () => {
     const wildcard = vi.fn();
     bus.subscribe('*', wildcard);
     bus.emit('some:action', {});
 
-    // Still warns — wildcard is debug tooling, not a handler
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      'actionbus.emit.unhandled',
-      expect.objectContaining({ action: 'some:action', subscriberCount: 0 })
-    );
+    // Wildcard is debug tooling, not a handler
+    expect(mockLogger.warn.mock.calls).toEqual([['actionbus.emit.unhandled', { subscriberCount: 0 }]]);
   });
 });

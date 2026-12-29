@@ -103,10 +103,15 @@ API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" \
 ```
 
 The command runs the installed capture, inventory, contract tests, nine scenarios,
-warning comparison, named access tests and two browser journeys in sequence. It prints the current step
+warning comparison, named access tests and three browser journeys in sequence. It prints the current step
 to standard error. The JSON report contains the installed build digest, counts,
 verified checks and links to local documentation. It leaves out request details,
 screenshots, browser state and test output.
+
+Standard error also reports the count of `missing-example` warnings, up to
+`9999+`. These advisories identify missing request body examples. The runner
+still requires clean inventory, passing owner tests, reviewed role and permission
+changes and a zero contract checker exit. Every other finding blocks release.
 
 The dispatch tests send an unclassified method and an unknown command variant
 to mounted test handlers. They also exercise undeclared jobs, subscriptions and
@@ -124,13 +129,20 @@ request IDs to separate outcomes in the log.
 
 In the second visit the administrator creates a role, grants it and revokes it.
 A member keeps the same session. Preview leaves the member's access unchanged,
-and the first request after each publication follows the saved policy. A missing,
-skipped or flaky browser test blocks the report. To repeat these visits, run
+and the first request after each publication follows the saved policy.
+
+The third visit checks Actions against one member session. It creates and renames
+a role, grants and revokes it in People, and compares the saved policy shown in
+Actions with the member's requests. It checks the holders, retires the role and
+opens the exact API variant in Explorer without sending it. The report requires
+separate `browser`, `memberSession` and `actions` passes. A missing, skipped,
+repeated or flaky browser test blocks the report. To repeat these visits, run
 
 ```sh
 BASE_URL=https://default.test npm run test:browser -- --project=default \
   tests/isolated/e2e/apiIamAcceptance.runtime.test.mjs \
-  tests/isolated/e2e/iamAdmin.runtime.test.mjs --workers=1
+  tests/isolated/e2e/iamAdmin.runtime.test.mjs \
+  tests/isolated/e2e/iamActions.runtime.test.mjs --workers=1
 ```
 
 The fixture opens its own loopback server. Setting `BASE_URL` keeps Playwright

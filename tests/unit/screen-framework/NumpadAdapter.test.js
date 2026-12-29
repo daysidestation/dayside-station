@@ -15,6 +15,7 @@ vi.mock('../../../frontend/src/lib/logging/Logger.js', () => {
 
 import { NumpadAdapter } from '../../../__capabilities/screen-host/browser/input/adapters/NumpadAdapter.js';
 
+// Input logs carry no key, action or device name: see station/inputTrace.js for the correlated signals.
 describe('NumpadAdapter logging', () => {
   let adapter;
   let mockBus;
@@ -33,23 +34,20 @@ describe('NumpadAdapter logging', () => {
     adapter = new NumpadAdapter(mockBus, { keyboardId: 'broken', fetchFn: fakeFetch });
     await adapter.attach();
 
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      'numpad.keymap-fetch-failed',
-      expect.objectContaining({ keyboardId: 'broken' })
-    );
+    expect(mockLogger.warn.mock.calls).toEqual([['numpad.keymap-fetch-failed', {}]]);
     expect(consoleSpy).not.toHaveBeenCalled();
     consoleSpy.mockRestore();
     adapter.destroy();
   });
 
-  it('logs attach with keyboardId', async () => {
+  it('logs attach with the size of its keymap', async () => {
     const fakeFetch = vi.fn().mockResolvedValue({ '1': { function: 'menu', params: 'main' } });
     adapter = new NumpadAdapter(mockBus, { keyboardId: 'numpad1', fetchFn: fakeFetch });
     await adapter.attach();
 
     expect(mockLogger.info).toHaveBeenCalledWith(
       'numpad.attach',
-      expect.objectContaining({ keyboardId: 'numpad1' })
+      { keymapSize: 1, healthy: true }
     );
     adapter.destroy();
   });
