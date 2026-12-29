@@ -29,7 +29,7 @@ vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async 
 }));
 
 const lead = { paired: true, ready: true, lead: true, epoch: 'e', revision: 1, other: 'tv', companion: { activities: { piano: 'show' } } };
-const reply = body => ({ instanceId: body.instanceId, generation: 'g', sessionId: 's', ttlMs: 6000, epoch: 'e', revision: 1 });
+const reply = body => ({ instanceId: body.instanceId, generation: 'g', sessionId: 's', ttlMs: 12000, epoch: 'e', revision: 1 });
 let mounts, menus, order, owner, status;
 function Host({ duplicate = false }) {
   const pair = useScreenPair('desk');
@@ -91,7 +91,7 @@ it('lateRenewal', async () => {
   let finish;
   api.mockImplementation((_, body) => new Promise(resolve => { finish = () => resolve(reply(body)); }));
   await tick(2000);
-  await tick(2999);
+  await tick(8999);
   expect(original.isCurrent()).toBe(true);
   await tick(1);
   await act(async () => finish());
@@ -117,7 +117,7 @@ it('keeps the same subtree on renewal and releases after teardown', async () => 
 it('checks elapsed time before timers resume', async () => {
   render(<Host />);
   await tick(0);
-  vi.setSystemTime(Date.now() + 5000);
+  vi.setSystemTime(Date.now() + 11000);
   expect(owner.isCurrent()).toBe(false);
 });
 it('revalidates after reconnect and ignores replies from before a restart', async () => {
@@ -139,7 +139,7 @@ it('rejects a successful renewal before the overdue expiry task runs', async () 
   let finish;
   api.mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
   await tick(2000);
-  vi.setSystemTime(Date.now() + 3000);
+  vi.setSystemTime(Date.now() + 9000);
   await act(async () => finish());
   expect(owner.mode).toBe('passive');
   expect(screen.queryByText('coach')).toBeNull();
@@ -162,6 +162,37 @@ it('never arms the second tab when its claim conflicts', async () => {
   await tick(0);
   expect(mounts).toBe(0);
   expect(owner.mode).toBe('passive');
+});
+
+it('keeps the piano when every renewal is answered after the next was sent', async () => {
+  render(<Host />);
+  await tick(0);
+  const original = owner;
+  api.mockImplementation((_, body) => { order.push(body.op); return new Promise(done => setTimeout(() => done(reply(body)), 5000)); });
+  await tick(30_000);
+  expect(owner).toBe(original);
+  expect(mounts).toBe(1);
+  expect(order).not.toContain('release');
+});
+
+it('takes a claim that is answered late, and asks only once meanwhile', async () => {
+  api.mockResolvedValueOnce(lead).mockImplementationOnce((_, body) => { order.push(body.op); return new Promise(done => setTimeout(() => done(reply(body)), 5000)); });
+  render(<Host />);
+  await tick(0);
+  await tick(4900);
+  expect(order).toEqual(['claim']);
+  await tick(200);
+  expect(mounts).toBe(1);
+});
+
+it('hands back a claim it cannot use, so that it is not its own rival', async () => {
+  let finish;
+  api.mockResolvedValueOnce(lead).mockImplementationOnce((_, body) => new Promise(done => { finish = () => done(reply(body)); }));
+  render(<Host />);
+  await tick(0);
+  tell({ ...lead, revision: 2, lead: false });
+  await act(async () => finish());
+  expect(order.filter(op => op === 'release')).toHaveLength(1);
 });
 
 it('mounts just one visualizer when two surfaces share a grant', async () => {
@@ -224,8 +255,8 @@ it.each(['socket first', 'renewal first'])('keeps the original deadline across a
   if (order === 'socket first') tell({ ...lead, revision: 2 });
   await act(async () => { finish(); });
   if (order === 'renewal first') tell({ ...lead, revision: 2 });
-  api.mockRejectedValueOnce(new Error('offline'));
-  await tick(2999);
+  api.mockRejectedValue(new Error('offline'));
+  await tick(8999);
   expect(owner).toBe(original);
   expect(original.isCurrent()).toBe(true);
   expect(mounts).toBe(1);

@@ -134,7 +134,7 @@ async function setup(initial = 'off', { empty = false, onRender } = {}) {
   connected = true;
   boot();
   await pair.tick();
-  await tick(6000);
+  await tick(12000);
   const task = plans.one.tasks.find(t => t.skill === 'mastery');
   state = { sequence: 1, lastContact: Date.now(), checkpoint: { sequence: 1, sessionId: grants.sessionFor('tv'),
     studyDay, learnerId: 'kid', selection: { shelf: 'mine', page: 0, piece: 'one' },
@@ -338,12 +338,12 @@ it('rejects a delayed picker save after the generation changes', async () => {
   ]);
 });
 
-it('waits for a new epoch to clear the six-second startup barrier', async () => {
+it('waits for a new epoch to clear the twelve-second startup barrier', async () => {
   await setup();
   const old = pair.answer('desk');
   boot();
   await poll();
-  await tick(5999);
+  await tick(11999);
   expect(run()).toBeNull();
   act(() => wsService._dispatch({ topic: SCREEN_PAIR_TOPIC('desk'), data: old }));
   await tick(1);
@@ -377,7 +377,7 @@ it('waits for lease expiry when the old page cannot acknowledge teardown', async
   await handoff('on');
   expect(run()).toBeNull();
   expect(events('screen-grant.issued')).toHaveLength(1);
-  await tick(4000);
+  await tick(10000);
   expect(events('screen-grant.issued').map(e => e.deviceId)).toEqual(['desk', 'tv']);
   expect(run()?.dataset.phase).toBe('ready');
 });

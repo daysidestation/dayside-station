@@ -88,3 +88,9 @@ The device's [snapshot](device-snapshot.md) has the same under `status.screens`.
 
 Both screens of a device are filed under the device (`fleet:<device>`): one saved place per item and one history. Readers
 still treat the older per-page rows as the same device.
+
+## Who may write piano practice
+
+The page of the main screen holds a permission for 12 seconds and renews it every 2. A renewal that is answered late still counts,
+from when it was sent, so a busy station does not take the piano away in the middle of an exercise. After a restart, or when a
+page vanishes without letting go, the next page waits those 12 seconds.

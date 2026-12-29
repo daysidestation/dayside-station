@@ -529,7 +529,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const grant = id => request(f.result).post(base + '/' + id + '/pair/grant').set({
     Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: good, Origin: stationOrigin,
   }).send(claim);
-  clockTime += 6000;
+  clockTime += 12000;
   await grant('screen-b').expect(403);
   f.validate('POST', base + '/:deviceId/pair/grant', await grant('screen-a').expect(200), claim);
   await grant('screen-a').expect(409);
