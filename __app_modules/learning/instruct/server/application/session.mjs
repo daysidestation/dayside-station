@@ -285,7 +285,7 @@ export class Sessions {
     const live = this.leases.get(sessionId);
     const receipt = await provider.dispatch(live.handle.handle, {
       action, input: command.input, idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
-      leaving: transition(session, action).cursor.activity !== index || action === 'finish', current: valid,
+      leaving: transition(session, action).cursor.activity !== index || action === 'finish', current: valid, authorized: allowed,
     });
     if (receipt?.status === 'conflict' || receipt?.status === 'denied') {
       await this.store.save(session, staged);
@@ -333,7 +333,7 @@ export class Sessions {
     }
     if (staged.assignmentId && receipt.receiptId) {
       const reference = { provider: activity.provider, receiptId: receipt.receiptId };
-      await this.recordOutcome(ctx, reference, staged.launchRevision);
+      await this.recordOutcome({ ...ctx, participantId: staged.participantId }, reference, staged.launchRevision);
       next.evidence.push(reference);
     }
     next.decisions.push({ ...pending, revision });

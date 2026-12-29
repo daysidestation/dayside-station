@@ -173,7 +173,7 @@ it('checks an enrollment before launch, preserves its selections across cues and
   await send('repeat', 4);
   expect(provider.open).toHaveBeenCalledTimes(2);
   expect(provider.close).toHaveBeenCalledOnce();
-  expect(recordOutcome).toHaveBeenCalledWith(ctx, { provider: 'instruct.prompt', receiptId: 'native' }, 3);
+  expect(recordOutcome).toHaveBeenCalledWith({ ...ctx, participantId: 'student' }, { provider: 'instruct.prompt', receiptId: 'native' }, 3);
   expect(JSON.stringify(await store.read(sessionId))).not.toContain('secret');
 });
 

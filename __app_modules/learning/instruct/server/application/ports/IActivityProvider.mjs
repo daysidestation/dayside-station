@@ -11,6 +11,8 @@ export function activityProvider(provider) {
   }
   return {
     validate: (config, mode) => provider.validate(config, mode),
+    verifyMaterial: provider.verifyMaterial?.bind(provider),
+    materialAction: provider.materialAction,
     preflight: provider.preflight?.bind(provider),
     accepts: provider.accepts?.bind(provider),
     project: provider.project?.bind(provider),

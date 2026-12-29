@@ -10,7 +10,7 @@ export function authorize(ctx, action, target) {
       proof?.kind === 'session' && proof.ref === session.id && Number.isFinite(proof.expiresAt)
       && proof.expiresAt > target.now);
   return current && ['instruct.courses.read', 'instruct.today.read', 'instruct.people.read',
-    'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write',
+    'instruct.scores.read', 'instruct.scores.write', 'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write',
     'instruct.assignments.read', 'instruct.enrollments.read', 'instruct.enroll.write',
     'instruct.release.write', 'instruct.edit.write', 'instruct.launch.write', 'instruct.adjust.write',
     'instruct.observe.read', 'instruct.direct.write', 'instruct.sessions.read', 'instruct.sessions.write', 'instruct.reviews.read', 'instruct.resolve.write'].includes(action) ? 'allow' : 'deny';

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, ConfirmModal, EmptyState, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
@@ -148,9 +148,9 @@ function Editor({ api, id, row, kind, materials, programs, deny }) {
           <option value="instructor-led">Instructor-led</option>
         </Select></label>
       </FieldRow>
-      {preview ? <Preview value={source} lessons={preview} materials={materials} adopted={versions[adopted - 1]} />
+      {preview ? <Preview providers={api.activities} value={source} lessons={preview} materials={materials} adopted={versions[adopted - 1]} />
         : version || retired ? <strong>{source.title}</strong>
-        : <Definition value={draft} onChange={change} materials={materials} favorites={favorites} />}
+        : <Definition providers={api.activities} value={draft} onChange={change} materials={materials} favorites={favorites} />}
       <nav aria-label="Lesson actions">
         {preview ? <Button density="compact" variant="secondary" onClick={() => { setVersion(0); setPreview(null); setFeedback({}); }}>
           {retired ? 'Close preview' : 'Edit draft'}
@@ -183,7 +183,7 @@ function Order({ rows, index, change, name }) {
   </nav>;
 }
 
-function Definition({ value, onChange, materials, favorites }) {
+function Definition({ providers, value, onChange, materials, favorites }) {
   const setPlans = next => onChange({ ...value, plans: next });
   return <>
     <label>Title<input className="ds-input" value={value.title} onChange={event => onChange({ ...value, title: event.target.value })} /></label>
@@ -220,7 +220,7 @@ function Definition({ value, onChange, materials, favorites }) {
           <div className="instruct-line"><strong>Activity {index + 1}</strong>
             <Order rows={plan.activities} index={index} name="activity" change={setActivities} />
           </div>
-          <Activity {...{ item, materials, favorites }} update={next => setActivities(replace(plan.activities, index, next))} />
+          <Activity {...{ providers, item, materials, favorites }} update={next => setActivities(replace(plan.activities, index, next))} />
         </div>)}
         <Button density="compact" variant="secondary" onClick={() => setActivities([...plan.activities, activity()])}>Add activity</Button>
       </section>;
@@ -229,7 +229,16 @@ function Definition({ value, onChange, materials, favorites }) {
   </>;
 }
 
-function Activity({ item, materials, favorites, update }) {
+function NativeEditor({ provider, config, change }) {
+  return <Suspense fallback={<p role="status">Loading material…</p>}>
+    <provider.Editor initial={provider.initial} material={config.material}
+      change={material => change(optional(config, 'material', material))} />
+  </Suspense>;
+}
+
+function Activity({ providers, item, materials, favorites, update }) {
+  const native = providers?.get(item.provider);
+  const editors = [...(providers ?? [])].filter(([, provider]) => provider.Editor);
   const { config, cues = [] } = item;
   const setConfig = (key, value) => update({ ...item, config: optional(config, key, value) });
   const setCues = next => update({ ...item, cues: next });
@@ -237,18 +246,23 @@ function Activity({ item, materials, favorites, update }) {
   return <>
     <FieldRow>
       <label>Section<input className="ds-input" value={item.section ?? ''} onChange={event => update(optional(item, 'section', event.target.value))} /></label>
-      <label>Material<Select density="compact" value={config.material ? selected : ''}
+      <label>Material<Select density="compact" value={native?.Editor ? item.provider : config.material ? selected : ''}
         onChange={event => {
+          const chosen = providers?.get(event.target.value);
+          if (chosen?.Editor) return update({ ...item, provider: event.target.value, progression: 'instructor',
+            config: optional(config, 'material', chosen.initial()), alternatives: [] });
           if (!event.target.value) return update({ ...item, provider: 'instruct.prompt', config: optional(config, 'material', null),
             alternatives: item.alternatives?.map(choice => optional(choice, 'material', null)) });
           const { owner, id, revision } = materials[Number(event.target.value)];
-          update({ ...item, provider: 'school.lesson', config: { ...config, material: { owner, id, revision } } });
+          update({ ...item, provider: 'school.lesson', ...(native?.Editor && { alternatives: [] }), config: { ...config, material: { owner, id, revision } } });
         }}>
         <option value="">Instructions only</option>
-        {config.material && selected < 0 && <option value="-1" disabled>Unavailable · replace material</option>}
+        {editors.map(([id, provider]) => <option key={id} value={id}>{provider.label}</option>)}
+        {!native?.Editor && config.material && selected < 0 && <option value="-1" disabled>Unavailable · replace material</option>}
         {materials.map((row, i) => <option key={row.id} value={i}>{row.title}</option>)}
       </Select></label>
     </FieldRow>
+    {native?.Editor && <NativeEditor key={item.provider} provider={native} config={config} change={next => update({ ...item, config: next })} />}
     <label>Instructions<textarea className="ds-input" value={config.instructions ?? ''}
       onChange={event => setConfig('instructions', event.target.value)} /></label>
     <FieldRow>
@@ -263,7 +277,7 @@ function Activity({ item, materials, favorites, update }) {
         {Array.from({ length: 10 }, (_, i) => <option key={i}>{i + 1}</option>)}
       </Select></label>
     </FieldRow>
-    <Selection {...{ item, materials, update }} />
+    <Selection {...{ native, item, materials, update }} />
     {cues.map((cue, i) => {
       const put = next => setCues(replace(cues, i, next));
       return <div key={i}>
@@ -301,7 +315,7 @@ function Activity({ item, materials, favorites, update }) {
   </>;
 }
 
-function Selection({ item, materials, update }) {
+function Selection({ native, item, materials, update }) {
   const { alternatives = [], selection = 'repeat', fallback = 'request' } = item;
   const setOptions = next => update({ ...item, alternatives: next });
   return <>
@@ -327,7 +341,7 @@ function Selection({ item, materials, update }) {
           <strong>Choice {i + 2}</strong>
           <Order rows={alternatives} index={i} change={setOptions} name="choice" />
         </div>
-        {item.config.material && <label>Choice {i + 2} material<Select density="compact" value={index}
+        {native?.Editor ? <NativeEditor provider={native} config={config} change={set} /> : item.config.material && <label>Choice {i + 2} material<Select density="compact" value={index}
           onChange={event => {
             const { owner, id, revision } = materials[Number(event.target.value)];
             set({ ...config, material: { owner, id, revision } });
@@ -358,7 +372,7 @@ function Changes({ prior, next }) {
   return <p>Compared with the adopted activities · {added} added · {edited} changed · {removed} removed</p>;
 }
 
-function Preview({ value, lessons, materials, adopted }) {
+function Preview({ providers, value, lessons, materials, adopted }) {
   return <section aria-label="Preview">
     <h3>{value.title}</h3>
     {adopted && value !== adopted && <Changes prior={adopted} next={value} />}
@@ -368,9 +382,9 @@ function Preview({ value, lessons, materials, adopted }) {
       {value.plans && <strong>{plan.title}</strong>}
       {plan.prerequisites?.map(id => <p key={id}>Requires {lessons.find(item => item.id === id)?.title}</p>)}
       <ol>{plan.activities.map(item => <li key={item.slotId}>
-        <strong>{item.section} {materials[materialIndex(materials, item.config.material)]?.title}</strong>
+        <strong>{item.section} {providers?.get(item.provider)?.describe?.(item.config.material) ?? materials[materialIndex(materials, item.config.material)]?.title}</strong>
         <p>{item.config.instructions} {item.config.tempo && item.config.tempo + ' bpm'}</p>
-        {item.alternatives?.map((choice, index) => <p key={index}>Choice {index + 2} · {materials[materialIndex(materials, choice.material)]?.title} {choice.instructions} {choice.tempo && choice.tempo + ' bpm'}</p>)}
+        {item.alternatives?.map((choice, index) => <p key={index}>Choice {index + 2} · {providers?.get(item.provider)?.describe?.(choice.material) ?? materials[materialIndex(materials, choice.material)]?.title} {choice.instructions} {choice.tempo && choice.tempo + ' bpm'}</p>)}
         {item.cues?.map((cue, i) => <p key={i}>{cue.args?.text || cue.operation}{cue.waitFor && ' · ' + cue.waitFor}</p>)}
         <p>Advance on {item.progression ?? 'completion'}{item.retry && ' · Review after ' + item.retry.maxAttempts + ' attempts'}</p>
       </li>)}</ol>

@@ -258,7 +258,10 @@ function PianoShell() {
   useWhoPromptAutoClose({ open: whoOpen, close: closeWhoPrompt, videoActive, playing, currentUser });
 
   // Always-on MIDI history: capture/segment/flush .mid files under the player.
-  useAutoMidiHistory(subscribe, currentUser, config.autoRecord);
+  const subscribePlayer = useCallback(listener => subscribe(event => {
+    if (!event.source || event.source === 'student') listener(event);
+  }), [subscribe]);
+  useAutoMidiHistory(subscribePlayer, currentUser, config.autoRecord);
 
   const idleReturnRef = useRef(false);
 

@@ -1,3 +1,4 @@
+import { registerScores } from './scores.mjs';
 import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';
 import { crossSiteRefusal } from '#system/http/middleware/crossSiteGuard.mjs';
 import express from 'express';
@@ -100,7 +101,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
+export function instructRouter({ scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -141,6 +142,7 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, e
       return sendInternalError(res, { error: 'Instruct unavailable' });
     }
   };
+  registerScores(router, scores);
   const library = (run, allowed) => operation(programs, run, allowed);
   router.get('/library', library(async (service, _, head) => projectLibrary(await service.library(head))));
   router.post('/library/preview', library(async (service, input) => {

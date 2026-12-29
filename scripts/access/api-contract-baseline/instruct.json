@@ -242,6 +242,33 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.scores.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.scores.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/scores","variant":"","operationId":"instruct.scores.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.sessions.read",
     "resourceType": "router",
     "scope": "household",

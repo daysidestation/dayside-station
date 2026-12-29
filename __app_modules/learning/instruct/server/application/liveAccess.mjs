@@ -1,6 +1,6 @@
 import { mayAccess } from './access.mjs';
 
-export function liveAccess({ iam, clock, householdId, school }) {
+export function liveAccess({ iam, clock, householdId, school, activities }) {
   return async (ctx, session, write) => {
     if (ctx.householdId !== householdId || (session && session.householdId !== householdId)) return false;
     const actions = ['instruct.sessions.read'];
@@ -11,6 +11,9 @@ export function liveAccess({ iam, clock, householdId, school }) {
     }
     let name = session?.participantId === ctx.identity?.membership?.personId ? 'You' : 'Household member';
     if (session?.assignmentId) {
+      const activity = session.plan.activities[session.cursor.activity];
+      const read = activities?.get(activity.provider)?.materialAction;
+      if (read) actions.push(read);
       actions.push('instruct.enrollments.read', 'instruct.library.read', 'instruct.courses.read');
       if (write && ctx.endpointId) actions.push('instruct.reviews.read', 'instruct.resolve.write');
       if (!await mayAccess(iam, ctx.identity, actions, { householdId, now: clock() })) return false;

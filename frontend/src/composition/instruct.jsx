@@ -1,3 +1,4 @@
+import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy } from 'react';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, lessonProtocol } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
@@ -27,7 +28,11 @@ async function submit(path, input, signal) {
 }
 
 const api = {
-  activities: new Map([['school.lesson', createSchoolProvider()]]),
+  activities: new Map([
+    ['school.lesson', createSchoolProvider()],
+    ['piano.exercise', createPianoProvider()],
+    ['piano.passage', createPianoProvider({ passage: true })],
+  ]),
   sessions: signal => read('sessions', signal),
   openSession: (input, signal) => submit('sessions', input, signal),
   lessonSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', lessonProtocol),

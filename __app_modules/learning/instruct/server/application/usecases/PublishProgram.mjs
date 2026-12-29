@@ -3,10 +3,7 @@ import { choices, forecast } from '../../../portable/term.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from '../access.mjs';
 import { changeProgram, checkId, fields, pinned, plansOf, resolvePlan, validateDefinition } from '../../domain/Program.mjs';
-
-function unavailable() {
-  throw new ApplicationError('Choose an available activity and current material.', { code: 'material_unavailable' });
-}
+import { checkMaterials } from '../materials.mjs';
 
 function validateRef(ref) {
   fields(ref, ['id', 'revision']);
@@ -15,8 +12,8 @@ function validateRef(ref) {
 
 // Bind the verified session to each invocation, never to a household singleton.
 export class PublishProgram {
-  constructor({ store, school, clock, householdId, iam, providers, logger }) {
-    Object.assign(this, { store, school, clock, householdId, iam, providers, logger });
+  constructor({ store, school, clock, householdId, iam, providers, activities, logger }) {
+    Object.assign(this, { store, school, clock, householdId, iam, providers, activities, logger });
   }
 
   bind({ identity, householdId }) {
@@ -30,12 +27,7 @@ export class PublishProgram {
     const check = async plans => {
       const activities = plans.flatMap(plan => plan.activities.flatMap(activity =>
         choices(activity).map(config => ({ provider: activity.provider, config }))));
-      const materials = activities.some(item => item.config.material) ? await this.school.materials({ householdId }) : [];
-      for (const { provider, config } of activities) {
-        const ref = config.material;
-        if (this.providers?.get(provider)?.(config) !== true || (ref && !materials.some(item =>
-          item.owner === ref.owner && item.id === ref.id && item.revision === ref.revision))) unavailable();
-      }
+      await checkMaterials(this, identity, activities);
     };
     const load = async ref => {
       validateRef(ref);

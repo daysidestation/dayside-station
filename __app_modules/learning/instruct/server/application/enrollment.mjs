@@ -1,3 +1,4 @@
+import { checkMaterials as verifyMaterials } from './materials.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { mayAccess } from './access.mjs';
 import { checkId, fields, pinned, plansOf } from '../domain/Program.mjs';
@@ -43,14 +44,7 @@ export class Enrollment {
         provider: plan.activities.find(item => item.slotId === slotId).provider, config,
       })) : plansOf(program).flatMap(value => value.activities.flatMap(activity =>
         choices(activity).map(config => ({ provider: activity.provider, config }))));
-      if (items.some(item => item.config.material)) context.catalog ??= await this.school.materials({ householdId });
-      for (const { provider, config } of items) {
-        const ref = config.material;
-        if (this.providers.get(provider)?.(config) !== true || (ref && !context.catalog.some(value =>
-          ref.owner === value.owner && ref.id === value.id && ref.revision === value.revision))) {
-          throw new ApplicationError('Check the published activities and materials.', { code: 'material_unavailable' });
-        }
-      }
+      await verifyMaterials(this, identity, items, context);
     };
     // Schedule and Live launch the same occurrence. Capture native content
     // once alongside the selected step, even if a provider reuses a catalog ID.

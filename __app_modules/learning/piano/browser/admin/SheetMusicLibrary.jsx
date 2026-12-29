@@ -16,6 +16,7 @@ import { POSTER_ENGRAVE_WIDTH, POSTER_ERROR_MESSAGES, generateMissingPosters } f
 
 /** Readable copy for every code POST /upload can answer with. */
 export const UPLOAD_ERROR_MESSAGES = {
+  'Access denied': 'Score upload access denied.',
   'invalid-request': 'The upload was not understood. Choose a file and a folder, then try again.',
   'bad-extension': 'Only .musicxml and .mxl files can be uploaded.',
   SCORE_TOO_LARGE: 'That file is too large to upload.',
@@ -158,13 +159,13 @@ const withExtension = (name, file) => {
   return ext ? `${trimmed}.${ext}` : trimmed;
 };
 
-function UploadModal({ opened, onClose, folders, logger, onUploaded }) {
+export function UploadModal({ opened, onClose, folders, logger, onUploaded, upload = uploadScore }) {
   const [file, setFile] = useState(null);
   const [folder, setFolder] = useState(null);
   const [filename, setFilename] = useState('');
   const [message, setMessage] = useState(null);
   const { run, saving: busy, failure, clearFailure } = useSheetSubmission(onClose, (error) => {
-    logger.warn('admin.sheetmusic.upload-failed', { code: error?.code || 'unknown', status: error?.status ?? null });
+    logger?.warn('admin.sheetmusic.upload-failed', { code: error?.code || 'unknown', status: error?.status ?? null });
   });
 
   useEffect(() => {
@@ -179,16 +180,16 @@ function UploadModal({ opened, onClose, folders, logger, onUploaded }) {
     if (!file || !folder || busy) return;
     const name = withExtension(filename, file);
     setMessage(null);
-    logger.info('admin.sheetmusic.upload-start', { folder, bytes: file.size ?? null, named: Boolean(name) });
-    run(() => uploadScore({ file, folder, filename: name }), {
+    logger?.info('admin.sheetmusic.upload-start', { folder, bytes: file.size ?? null, named: Boolean(name) });
+    run(() => upload({ file, folder, filename: name }), {
       valid: Boolean(file && folder),
       onSuccess: (outcome) => {
         if (outcome.ok) {
-          logger.info('admin.sheetmusic.upload-done', { id: outcome.result.id });
+          logger?.info('admin.sheetmusic.upload-done', { id: outcome.result.id });
           onUploaded(outcome.result);
           return;
         }
-        logger.warn('admin.sheetmusic.upload-failed', { code: outcome.code, status: outcome.status });
+        logger?.warn('admin.sheetmusic.upload-failed', { code: outcome.code, status: outcome.status });
         setMessage(UPLOAD_ERROR_MESSAGES[outcome.code] || GENERIC_UPLOAD_ERROR);
       },
     });

@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -195,7 +195,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -287,7 +287,7 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
@@ -501,7 +501,7 @@ it('gates lesson preparation, rejects forged participants and projects only unfi
   onTestFinished(() => deleteDir(dir));
   const base = '/api/v1/instruct/sessions';
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 28,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home',
         clock: () => 1, sessionPath: dir + '/sessions.json' }));
@@ -525,4 +525,104 @@ it('gates lesson preparation, rejects forged participants and projects only unfi
   expect(sessions).toEqual([{ sessionId, state: 'ready', participantId: 'admin', name: 'You', title: 'Local lesson', mode: 'independent' }]);
   revoke('instruct.sessions.read', 'admin');
   await as('admin').head(base).expect(403);
+});
+
+it('registers separate score permissions and projects no Admin learner or storage details', async () => {
+  const url = '/api/v1/instruct/scores';
+  const id = 'files:docs/sheet-music/studies/sample.musicxml';
+  const xml = '<score-partwise/>';
+  const row = { id, title: 'Sample', learners: ['private'], filename: 'sample.musicxml' };
+  const library = vi.fn(async () => [row]);
+  const upload = vi.fn(async () => row);
+  const read = vi.fn(async () => ({ xml, contentSha256: 'a'.repeat(64), internal: 'private' }));
+  const { as, grant, valid } = await routerFixture({
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    mount(app) {
+      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
+        pianoScoreReader: { read }, sheetMusicAdminService: { scoreFiles: library, uploadFolders: () => ['studies'], upload } }));
+    },
+  });
+  const post = (account, site = 'same-origin') => as(account).post(url).set('Sec-Fetch-Site', site)
+    .field('folder', 'studies').attach('file', Buffer.from(xml), 'sample.musicxml');
+  await as('admin').get(url).expect(403);
+  await post('admin').expect(403);
+  grant('instruct.scores.read', 'member');
+  grant('instruct.scores.write', 'member');
+  await as('member').get(url).expect(403);
+  await post('member').expect(403);
+  expect(library).not.toHaveBeenCalled();
+  grant('instruct.scores.read', 'admin');
+  await as('admin').head(url).expect(200);
+  expect(valid('get', url, await as('admin').get(url).expect(200))).toEqual({ scores: [{ id, title: 'Sample' }], folders: ['studies'] });
+  await as('admin').get(url).query({ id: 'files:docs/private.musicxml' }).expect(422);
+  expect(read).not.toHaveBeenCalled();
+  expect(valid('get', url, await as('admin').get(url).query({ id }).expect(200))).toEqual({ id, revision: 'a'.repeat(64), xml });
+  await post('admin').expect(403);
+  grant('instruct.scores.write', 'admin');
+  await post('admin', 'cross-site').expect(403);
+  expect(upload).not.toHaveBeenCalled();
+  const response = await post('admin').expect(201);
+  expect(valid('post', url, response)).toEqual({ id, title: 'Sample', filename: 'sample.musicxml' });
+  expect(upload).toHaveBeenCalledOnce();
+});
+
+it('installs Piano through publish, enrollment, private direction, restart and native attempt review', async ({ onTestFinished }) => {
+  const { createInstruct } = await import('#composition/instruct.mjs');
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-piano-');
+  onTestFinished(() => deleteDir(dir));
+  const ctx = { householdId: 'home', endpointId: 'first', identity: { householdId: 'home', actor: { kind: 'account', id: 'adult' },
+    membership: { householdId: 'home', accountId: 'adult', active: true, ageClass: 'adult', roles: ['admin'] },
+    session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] } };
+  const bank = new Map();
+  const pianoAttemptStore = {
+    save: (user_id, row) => {
+      bank.set(row.attempt_id, { ...row, user_id });
+      return bank.get(row.attempt_id);
+    },
+    get: (user, id) => bank.get(id),
+  };
+  const install = () => createInstruct({ scopedAuth, pianoAttemptStore, householdId: 'home', clock: () => 1,
+    programPath: dir + '/programs.json', runPath: dir + '/runs.json', sessionPath: dir + '/sessions.json',
+    schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] } });
+  const { router, sessions } = install();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1/instruct', (req, res, next) => {
+    req.authIdentity = ctx.identity;
+    req.householdId = 'home';
+    next();
+  }, router);
+  const post = async (path, body) => (await request(app).post('/api/v1/instruct/' + path)
+    .set('Sec-Fetch-Site', 'same-origin').send(body).expect(200)).body;
+  const config = { material: { owner: 'piano', id: 'scale-C', revision: '1' } };
+  const draft = { id: 'scale', title: 'Scale', activities: [{ provider: 'piano.exercise', slotId: 'warmup',
+    progression: 'instructor', config }] };
+  const { programRef: ref } = await post('library/publish', { draft, expectedRevision: 0 });
+  await post('library/adopt', { ref, expectedRevision: 1 });
+  const { runId } = await post('enrollments/enroll', { ref, participantId: 'sam',
+    term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } });
+  const { sessionId } = await post('sessions', { assignmentId: runId + ':step:1', expectedRevision: 1, mode: 'instructor-led' });
+  const { generation } = await sessions.acquire(ctx, sessionId);
+  const send = (sequence, action, input) => sessions.direct(ctx, { sequence, action, sessionId, generation, revision: sequence,
+    id: 'cmd-' + sequence, ...(input && { input }) });
+  const check = { type: 'check', notes: [60, 62, 64, 65, 67, 69, 71, 72].map(midi => ({ source: 'student', midi })) };
+  await send(1, 'start');
+  await send(2, 'activity', { type: 'demo' });
+  expect((await send(3, 'activity', check)).status).toBe('conflict');
+  expect(bank.size).toBe(0);
+  await send(3, 'activity', { type: 'practice' });
+  await send(4, 'activity', check);
+  await send(4, 'activity', check);
+  await send(5, 'repeat');
+  await send(6, 'activity', check);
+  expect(bank.size).toBe(2);
+  sessions.disconnect(ctx.endpointId);
+  const frames = [];
+  await install().sessions.observe(ctx, sessionId, frame => frames.push(frame));
+  expect(frames[0].activity).toMatchObject({ attempts: 2, stage: 'decision', result: { matched: 8, passed: true } });
+  expect(JSON.stringify(frames)).not.toContain('midi');
+  const reviews = await request(app).get('/api/v1/instruct/reviews').expect(200);
+  expect(reviews.body.items[0].actions).toContain('advance');
 });

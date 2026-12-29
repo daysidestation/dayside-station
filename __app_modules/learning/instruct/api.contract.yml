@@ -1,6 +1,8 @@
 version: 1
 owner: __app_modules/learning/instruct
 permissions:
+- {"id": "instruct.scores.read", "label": "Read Piano scores for lesson preparation", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.scores.write", "label": "Upload MusicXML for lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.sessions.read", "label": "See unfinished lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.sessions.write", "label": "Prepare a live lesson", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - id: instruct.courses.read
@@ -1523,3 +1525,107 @@ operations:
       '409': {description: Assignment changed or already in use}
       '422': {description: Activity unavailable}
       '500': {description: Session unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.get
+  action: instruct.scores.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  http:
+    description: List score names and upload folders or read a library score by id.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+      - {in: query, name: id, required: false, schema: {type: string}}
+    responses:
+      '200':
+        description: Score catalog or one MusicXML source with revision
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [scores, folders]
+                  properties:
+                    scores:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, title]
+                        additionalProperties: false
+                        properties: {id: {type: string}, title: {type: string}}
+                    folders: {type: array, items: {type: string}}
+                - type: object
+                  additionalProperties: false
+                  required: [id, revision, xml]
+                  properties: {id: {type: string}, revision: {type: string}, xml: {type: string}}
+            examples:
+              sample: {value: {scores: [], folders: [studies]}}
+      '400': {description: Unexpected query}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and Library access required}
+      '413': {description: Score too large}
+      '422': {description: Missing or invalid score}
+      '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.head
+  action: instruct.scores.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.scores.read.response}
+  http:
+    description: Verify score access.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Unexpected query}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and Library access required}
+      '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/scores
+  variant: ""
+  operationId: instruct.scores.post
+  action: instruct.scores.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.scores.write}
+  http:
+    description: Add one MusicXML file to an allowed folder through Piano.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [file, folder]
+            properties:
+              file: {type: string, format: binary}
+              folder: {type: string}
+              filename: {type: string}
+          examples:
+            sample: {value: {file: sample.musicxml, folder: studies}}
+    responses:
+      '201':
+        description: Added score
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, filename]
+              properties: {id: {type: string}, title: {type: [string, 'null']}, filename: {type: string}}
+            examples:
+              sample: {value: {id: 'files:docs/sheet-music/studies/sample.musicxml', filename: sample.musicxml}}
+      '400': {description: Invalid upload}
+      '401': {description: Current session required}
+      '403': {description: Household administrator and score upload access required}
+      '413': {description: Score too large}
+      '422': {description: Invalid score or unavailable folder}
+      '500': {description: Scores unavailable}

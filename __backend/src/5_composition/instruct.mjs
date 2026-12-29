@@ -1,3 +1,4 @@
+import { createPianoInstruction } from '../../../__app_modules/learning/piano/server/composition/instruction.mjs';
 import { createSchoolInstruction } from '../../../__app_modules/learning/school/server/composition/instruction.mjs';
 import { createInstruct as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { studyDayForInstant } from '../../../__app_modules/learning/school/server/domain-study-day.mjs';
@@ -17,6 +18,13 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps
     }
   }
   const activities = new Map(deps.activities);
+  const piano = createPianoInstruction(deps);
+  const activityValidators = new Map(deps.activityValidators);
+  for (const [name, provider] of piano.activities) {
+    activities.set(name, { ...provider, verifyMaterial: provider.preflight,
+      ...(name === 'piano.passage' && { materialAction: 'instruct.scores.read' }) });
+    activityValidators.set(name, config => provider.validate(config, 'instructor-led'));
+  }
   let schoolReads = deps.schoolReads;
   if (deps.learning && deps.schoolLearningEvidence) {
     const school = createSchoolInstruction(deps);
@@ -24,7 +32,7 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps
     schoolReads = { ...schoolReads, materials: school.materials };
   }
   return compose({
-    ...deps, activities, schoolReads,
+    ...deps, activities, activityValidators, scores: piano.scores, schoolReads,
     lookupOutcome: (reference, ctx) => {
       const provider = activities.get(reference.provider);
       return provider?.lookupOutcome ? provider.lookupOutcome(reference, ctx) : deps.lookupOutcome?.(reference, ctx);

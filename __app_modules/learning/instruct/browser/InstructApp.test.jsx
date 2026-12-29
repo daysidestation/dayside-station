@@ -94,7 +94,9 @@ it('rejects profile-only access', async () => {
   expect(screen.getByRole('img', { name: '3 of 8 lessons complete' })).toBeTruthy();
   expect(screen.getByRole('link', { name: /Drawing/ }).getAttribute('href')).toBe('/school/teacher/curriculum/art%201' + suffix);
   expect(enrolled.getByRole('link', { name: /Sam/ }).getAttribute('href')).toBe('/school/teacher/students/sample/courses/art%201' + suffix);
-  expect(fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/')).map(([url]) => url)).toEqual(['/api/v1/instruct/courses', path]);
+  // The queue digest is requested by a passive effect after the course list renders.
+  await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/'))
+    .map(([url]) => url)).toEqual(['/api/v1/instruct/courses', path]));
 
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
   fireEvent.click(screen.getByRole('link', { name: 'People' }));
@@ -333,7 +335,7 @@ it('closes admission if School rejects the roster after a successful access chec
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
 });
 
-async function mountLibrary(onTestFinished) {
+async function mountLibrary(onTestFinished, deps = {}) {
   const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
   const { tmpdir } = await import('node:os');
   const dir = await createTempDir(tmpdir() + '/instruct-editor-');
@@ -350,7 +352,7 @@ async function mountLibrary(onTestFinished) {
     next();
   });
   app.use('/api/v1/instruct', createInstructRouter({
-    scopedAuth, householdId: 'home', programPath: dir + '/library.json', runPath: dir + '/runs.json', clock: () => 1,
+    ...deps, scopedAuth, householdId: 'home', programPath: dir + '/library.json', runPath: dir + '/runs.json', clock: () => 1,
     schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }, { id: 'alex', name: 'Alex' }] },
     schoolReads: { courses: async () => [], materials: async () => [] },
   }));
@@ -682,4 +684,23 @@ it('prepares a lesson without a call, locks double taps and drops controls on lo
   act(() => ws.onclose({ code: 1008 }));
   expect(screen.getByRole('alert').textContent).toMatch(/denied/);
   expect(screen.queryByText('Draw a circle')).toBeNull();
+});
+
+it('publishes a native Piano scale with an instructor decision through the installed Library', async ({ onTestFinished }) => {
+  const posts = await mountLibrary(onTestFinished, { pianoAttemptStore: { get: vi.fn(), save: vi.fn() } });
+  const click = async (name, role = 'button') => fireEvent.click(await screen.findByRole(role, { name }));
+  const input = async (label, value) => fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+  await click('Library', 'link');
+  await click('New lesson', 'link');
+  await input('Title', 'Warm up');
+  await input('Material', 'piano.exercise');
+  await input('Scale', 'scale-G');
+  await input('Preview mode', 'instructor-led');
+  await click('Preview');
+  await screen.findByText('G major scale');
+  await click('Publish');
+  await screen.findByText(/Published revision 1/);
+  expect(posts.at(-1).body.draft.activities[0]).toMatchObject({
+    provider: 'piano.exercise', progression: 'instructor', config: { material: { owner: 'piano', id: 'scale-G', revision: '1' } },
+  });
 });

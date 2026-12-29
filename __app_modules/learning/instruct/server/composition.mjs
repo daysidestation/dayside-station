@@ -1,3 +1,4 @@
+import { scorePreparation } from './application/scores.mjs';
 import { Sessions } from './application/session.mjs';
 import { liveAccess } from './application/liveAccess.mjs';
 import { SessionStore } from './adapters/SessionStore.mjs';
@@ -18,9 +19,9 @@ import { instructRouter } from './api/instruct.mjs';
 
 export { authorize } from './application/access.mjs';
 
-export function createInstruct({ eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
+export function createInstruct({ scores, eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome, householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
-  const deps = { school, householdId, clock, iam };
+  const deps = { school, householdId, clock, iam, activities };
   const providers = new Map([
     ...activityValidators,
     ['instruct.prompt', manualActivity.validate],
@@ -39,7 +40,7 @@ export function createInstruct({ eventBus, sessionPath, schedule, activities = n
     providers: installed,
   });
   if (eventBus) eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
-  const router = instructRouter({ sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  const router = instructRouter({ scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
   return { router, recordOutcome, sessions };
 }
 
