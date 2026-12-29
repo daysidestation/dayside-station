@@ -13,6 +13,7 @@ export function activityProvider(provider) {
     validate: (config, mode) => provider.validate(config, mode),
     verifyMaterial: provider.verifyMaterial?.bind(provider),
     materialAction: provider.materialAction,
+    permitsAssignment: provider.permitsAssignment?.bind(provider),
     permitted: provider.permitted?.bind(provider),
     safe: provider.safe?.bind(provider),
     contribution: provider.contribution?.bind(provider),

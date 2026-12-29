@@ -23,18 +23,21 @@ export class ParticipantAssignments {
       const { provider, config, slotId } = activity;
       const port = this.activities.get(provider);
       if (!port || port.materialAction || (port.safe && !port.safe())
-          || !await port.validate(config, 'supervised')
-          || (port.permitted && !await port.permitted(identity, false, config, participant))) return false;
+          || !await port.validate(config, 'supervised')) return false;
+      if (port.permitsAssignment ? !await port.permitsAssignment(identity, participant)
+        : port.permitted && !await port.permitted(identity, false, config, participant)) return false;
       if (port.preflight) {
         const prepared = await port.preflight(config, participant);
         if (!prepared || (entry.state === 'launched'
             && prepared.nativeRevision !== entry.rows.find(item => item.slotId === slotId)?.nativeRevision)) return false;
       }
+      if (port.safe && !port.safe()) return false;
     }
     return true;
   }
 
-  async read(ctx, host) {
+  async read(ctx, host, checking) {
+    const version = ctx.version;
     const { householdId, access, oversight, clock } = this;
     const { identity } = ctx;
     if (!['school', 'piano', 'fitness'].includes(host) || !await access.participant(identity)) deny();
@@ -69,6 +72,8 @@ export class ParticipantAssignments {
           if (row.participantId !== participantId || row.householdId !== householdId || row.resourceId !== run.runId
               || row.discipline !== 'instruct' || row.effect !== 'allow' || !row.actions.includes('direct')
               || !validNow(row, clock()) || !await access.offersDirection(row, grants)) continue;
+          const active = oversight.directorApproval(row, session);
+          if (active && active !== row.id) continue;
           const member = this.iam.members(householdId).find(item => item.active && item.accountId === row.accountId);
           if (!member) continue;
           const instructor = await this.instructorName?.(member.storageKey) || row.personId;
@@ -86,19 +91,25 @@ export class ParticipantAssignments {
     if (!await access.participant(identity, canWrite) || !ctx.current()
         || (canWrite && (await this.relationships.read()).revision !== revision)
         || [...offers.values()].some(({ row }) => !validNow(row, clock()))) deny();
+    // Rechecking acceptance must not replace the last offers actually sent
+    // to the browser. A concurrent withdrawal invalidates any earlier view.
+    if (checking) return offers.get(checking)?.token;
+    if (version !== ctx.version) return null;
     ctx.offers = offers;
     return assignments;
   }
 
   async decide(ctx, host, action, token) {
     const previous = [...ctx.offers.entries()].find(([, value]) => value.token === token);
-    if (!previous || !await this.access.participant(ctx.identity, true)) deny();
+    if (!await this.access.participant(ctx.identity, true) || !ctx.current()) deny();
+    if (!previous && action === 'stop') return 'stale';
+    if (!previous) deny();
     const [signature, { row, session, approved, approvalId }] = previous;
     // A stop remains usable across a transport transition. Only a fresh
     // offer on this exact endpoint can authorize a positive decision.
     if (action === 'accept') {
       if (approved || session.pending) deny();
-      await this.read(ctx, host);
+      if (await this.read(ctx, host, signature) !== token) deny();
       const latest = await this.sessions.store.read(session.sessionId);
       if (ctx.offers.get(signature)?.token !== token || !ctx.current() || latest?.revision !== session.revision
           || latest.pending || latest.assignmentId !== session.assignmentId || latest.participantId !== row.participantId
@@ -109,9 +120,10 @@ export class ParticipantAssignments {
     } else {
       if (!ctx.current() || (action === 'stop') !== approved) deny();
       ctx.offers.delete(signature);
-      if (approved) this.oversight.withdrawParticipant(row, session.sessionId, approvalId);
+      if (approved && !this.oversight.withdrawParticipant(row, session.sessionId, approvalId, ctx.endpointId)) return 'stale';
     }
     this.logger?.info?.('instruct.participant.decision', { actorId: ctx.identity.actor.id, sessionId: session.sessionId,
       grantId: row.id, decision: action });
+    return action;
   }
 }

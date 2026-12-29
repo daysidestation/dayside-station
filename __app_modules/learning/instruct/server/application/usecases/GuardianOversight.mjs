@@ -117,14 +117,15 @@ export class GuardianOversight {
     return this.approvals.get(key(row, sessionId))?.id;
   }
 
-  withdrawParticipant(row, sessionId, approvalId) {
+  withdrawParticipant(row, sessionId, approvalId, endpointId) {
     const id = key(row, sessionId);
     const permit = this.approvals.get(id);
-    if (!permit || permit.id !== approvalId || JSON.stringify(permit.row) !== JSON.stringify(row)) return;
+    if (!permit || permit.id !== approvalId || JSON.stringify(permit.row) !== JSON.stringify(row)) return false;
     this.approvals.delete(id);
     permit.cancel();
-    this.notify(permit.attendee, { type: 'withdrawn' });
+    if (permit.attendee.ctx.endpointId !== endpointId) this.notify(permit.attendee, { type: 'withdrawn' });
     this.sessions.withdrawDirection(row, sessionId);
+    return true;
   }
 
   notify(attendee, update) {
@@ -156,7 +157,21 @@ export class GuardianOversight {
     }
   }
 
+  // A second grant can never leave a second direction approval behind
+  // when a participant stops this instructor. Notice alone is not direction.
+  directorApproval(row, session) {
+    for (const permit of this.approvals.values()) {
+      if (permit.row.accountId === row.accountId && permit.row.householdId === row.householdId
+          && permit.attendee.sessionId === session.sessionId && permit.row.actions.includes('direct')
+          && this.proof(permit.row, session.sessionId, true, session)) return permit.row.id;
+    }
+  }
+
   approve(row, attendee, decision, session) {
+    if (decision !== 'notify' && row.actions.includes('direct')) {
+      const active = this.directorApproval(row, session);
+      if (active && active !== row.id) deny();
+    }
     const { sessionId } = attendee;
     const id = key(row, sessionId);
     const until = Math.min(this.clock() + 120000, row.window?.expiresAt ?? row.expiresAt);

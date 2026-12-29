@@ -1009,10 +1009,25 @@ it.each(['school', 'piano', 'fitness'])('keeps signed participant work inside th
     expect(screen.getByText('Guidance declined.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Accept guidance' }));
     expect(frames.at(-1)).toEqual({ type: 'accept', token: 'two' });
-    receive([{ ...offer, approved: true, directorPresent: true, token: 'three' }], 'accept');
+    const active = { ...offer, approved: true, directorPresent: true, token: 'three' };
+    receive([active, { ...offer, instructor: 'Riley', token: 'another' }], 'accept');
     expect(screen.getByText('Guest director connected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    expect(frames.at(-1)).toEqual({ type: 'decline', token: 'another' });
     fireEvent.click(screen.getByRole('button', { name: 'Stop guidance' }));
     expect(frames.at(-1)).toEqual({ type: 'stop', token: 'three' });
+    const acknowledge = (decision, token) => act(() => ws.onmessage({ data: JSON.stringify({
+      type: 'withdrawal', decision, token,
+    }) }));
+    acknowledge('stale', 'three');
+    receive([{ ...active, token: 'four' }]);
+    expect(screen.getByText('Guidance changed. Check the current approval.')).toBeTruthy();
+    expect(screen.queryByText('Guidance stopped.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop guidance' }));
+    expect(frames.at(-1)).toEqual({ type: 'stop', token: 'four' });
+    acknowledge('stop', 'four');
+    expect(screen.getByText('Guidance stopped.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop guidance' })).toBeNull();
   }
   act(() => ws.onclose());
   expect(screen.queryByText('Practice')).toBeNull();

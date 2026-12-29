@@ -27,7 +27,7 @@ import { createAccountSessions } from '../../../../__capabilities/iam/server/pub
 import { signToken, verifyToken } from '#system/auth/jwt.mjs';
 import { createRun, freeze, schedule } from '../../../../__app_modules/learning/instruct/server/domain/Occurrence.mjs';
 
-async function fixture(mode) {
+async function fixture(mode, fitness) {
   const root = await createTempDir(tmpdir() + '/instruct-designated-');
   const householdId = 'home', accountId = 'teacher', personId = 'person';
   const member = new Membership({ householdId, accountId, personId, storageKey: personId,
@@ -36,6 +36,12 @@ async function fixture(mode) {
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: state.members }) } });
   const policies = { read: () => ({ revision: 1, householdId, grants: state.grants }) };
   const catalog = createFoundationActionCatalog();
+  if (fitness) {
+    const [owner] = loadContractManifests(['__app_modules/wellness/fitness']);
+    for (const action of owner.permissions.filter(row => ['fitness.read', 'fitness.shared.sessions.read'].includes(row.id))) {
+      if (!catalog.action(action.id)) catalog.registerAction(action);
+    }
+  }
   const secret = 'synthetic';
   const session = { id: 's', credentialRevision: 1, expiresAt: Date.now() + 360000 };
   const accounts = new Map([[accountId, session]]);
@@ -90,7 +96,7 @@ async function fixture(mode) {
     assemble() {
       const app = express();
       app.use(express.json());
-      installed = createInstruct({ scopedAuth: runtime, householdId, clock, eventBus, sessionPath, relationshipPath, runPath,
+      installed = createInstruct({ scopedAuth: runtime, householdId, clock, eventBus, fitness, sessionPath, relationshipPath, runPath,
         designatedEnabled: () => state.enabled && state.isolated, schoolLearnerDirectory: { listLearners } });
       app.use('/api/v1', (req, res, next) => {
         req.householdId = householdId;
@@ -134,7 +140,7 @@ async function fixture(mode) {
       { issuer: 'fixture', expiresIn: 300 });
     return { ...headers, cookie };
   };
-  return { headers, adult, app, authorize, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus,
+  return { headers, adult, app, authorize, runPath, term, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus,
     sessions: installed.sessions, legacy, listLearners };
 }
 
@@ -573,8 +579,8 @@ it('explicitly refuses per-action observation without granting a repeatable feed
 
 const nativeProtocol = 'instruct.participant.v1';
 const own = { type: 'assignments', host: 'school' };
-async function nativeFixture(mode = 'enforce') {
-  const setup = await fixture(mode);
+async function nativeFixture(mode = 'enforce', fitness) {
+  const setup = await fixture(mode, fitness);
   const { state, grant, change, allow, authorize, adult } = setup;
   const participant = adult('learner', ['member'], 'a');
   const parent = adult('parent');
@@ -690,7 +696,7 @@ it('supports native decline, acceptance, immediate stop across tabs and rejectio
   const other = await read(second);
   expect(other).toMatchObject({ approved: true, directorPresent: true });
   const closed = once(guest, 'close');
-  expect((await read(second, { type: 'stop', token: other.token })).approved).toBe(false);
+  expect(await ask(second, { type: 'stop', token: other.token })).toMatchObject({ type: 'withdrawal', decision: 'stop' });
   expect((await closed)[0]).toBe(1008);
   expect(sessions.oversight.approvals.size).toBe(0);
   const denied = once(second, 'close');
@@ -715,4 +721,123 @@ it.each(['stale', 'permission', 'disconnect'])('retires active native approval a
   expect((await closed)[0]).toBe(1008);
   expect((await sessions.store.read(sessionId)).state).toBe('ready');
   expect(sessions.leases.size).toBe(0);
+});
+
+async function nativeApproval(ws) {
+  const { token } = (await ask(ws, own)).assignments[0].guidance[0];
+  return (await ask(ws, { type: 'accept', token })).assignments[0].guidance.find(row => row.approved);
+}
+
+it('stops during a suspended refresh without waiting for the provider projection', async () => {
+  const { local, connect, sessions, listLearners } = await nativeFixture();
+  const ws = await local();
+  const approved = await nativeApproval(ws);
+  const guest = await connect(protocol);
+  const presence = once(ws, 'message');
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  await presence;
+  let resume;
+  const held = new Promise(resolve => { resume = resolve; });
+  const arrived = new Promise(resolve => listLearners.mockImplementationOnce(async () => {
+    resolve();
+    await held;
+    return [{ id: 'a' }];
+  }));
+  send(ws, own);
+  await arrived;
+  const frames = [];
+  ws.on('message', raw => frames.push(JSON.parse(raw)));
+  try {
+    send(ws, { type: 'stop', token: approved.token });
+    await vi.waitFor(() => expect(guest.readyState).toBe(WebSocket.CLOSED));
+    expect(sessions.oversight.approvals.size).toBe(0);
+    expect(frames).toEqual([{ type: 'withdrawal', decision: 'stop', token: approved.token }]);
+    const fresh = await connect(protocol);
+    expect(await ask(fresh, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+  } finally { resume(); }
+  await vi.waitFor(() => expect(frames[1]?.assignments[0].guidance[0].approved).toBe(false));
+});
+
+it('reports a delayed stop as stale after another tab withdraws and reaccepts', async () => {
+  const { local, connect } = await nativeFixture();
+  const active = await local();
+  const delayed = await local();
+  const approved = await nativeApproval(active);
+  const old = (await ask(delayed, own)).assignments[0].guidance[0];
+  const events = [];
+  active.on('message', raw => events.push(JSON.parse(raw)));
+  send(active, { type: 'stop', token: approved.token });
+  await vi.waitFor(() => expect(events.find(item => item.type === 'assignments')?.assignments[0].guidance[0].approved).toBe(false));
+  const next = events.find(item => item.type === 'assignments').assignments[0].guidance[0];
+  send(active, { type: 'accept', token: next.token });
+  await vi.waitFor(() => expect(events.at(-1).assignments[0].guidance[0].approved).toBe(true));
+  const updates = [];
+  delayed.on('message', raw => updates.push(JSON.parse(raw)));
+  send(delayed, { type: 'stop', token: old.token });
+  await vi.waitFor(() => expect(updates[0]).toMatchObject({ type: 'withdrawal', decision: 'stale' }));
+  await vi.waitFor(() => expect(updates[1]?.assignments[0].guidance[0].approved).toBe(true));
+  expect(updates[1].assignments[0].guidance[0].token).not.toBe(old.token);
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+});
+
+it('requires fresh acceptance after stopping overlapping grants for one director', async () => {
+  const { change, grant, direction, local, connect, sessions } = await nativeFixture();
+  change([grant, direction, { ...direction, id: 'duplicate' }]);
+  const second = await local();
+  const [, duplicate] = (await ask(second, own)).assignments[0].guidance;
+  const ws = await local();
+  const first = await nativeApproval(ws);
+  const refused = once(second, 'close');
+  send(second, { type: 'accept', token: duplicate.token });
+  expect((await refused)[0]).toBe(1008);
+  const offers = (await ask(ws, own)).assignments[0].guidance;
+  expect(offers).toEqual([first]);
+  expect(sessions.oversight.approvals.size).toBe(1);
+  const guest = await connect(protocol);
+  const presence = once(ws, 'message');
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  await presence;
+  const closed = once(guest, 'close');
+  send(ws, { type: 'stop', token: first.token });
+  expect((await closed)[0]).toBe(1008);
+  const fresh = await connect(protocol);
+  expect(await ask(fresh, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+});
+
+it('shows own released Fitness metadata with fitness.read alone and respects safety and owner checks', async () => {
+  let locked = false;
+  const workout = { id: 'legs', title: 'Private workout', groups: [
+    { exercises: [{ slug: 'squat', sets: 3, reps: 8, restSeconds: 45 }] },
+  ] };
+  const { sessions, state, term, runPath, local } = await nativeFixture('enforce', {
+    workoutRepository: { list: () => [workout], get: () => workout }, emergencyLock: { activeAt: () => locked },
+    exerciseLibrary: { getExercise: () => ({ name: 'Squat' }) }, loadFitnessConfig: () => ({}),
+  });
+  const provider = sessions.activities.get('fitness.workout');
+  const [{ owner, id, revision }] = await provider.library();
+  const program = { id: 'pe', revision: 1, title: 'Practice', activities: [{ slotId: 'legs', provider: 'fitness.workout',
+    config: { material: { owner, id, revision } } }] };
+  writeFileAtomic(runPath, JSON.stringify(['a', 'b'].map(participantId => createRun({
+    runId: 'pe-' + participantId, participantId, program, term, now: Date.now(),
+  }))));
+  const ws = await local();
+  const read = async () => (await ask(ws, { type: 'assignments', host: 'fitness' })).assignments;
+  expect(await read()).toEqual([]);
+  state.grants.push(new Grant({ id: 'fitness-member', action: 'fitness.read', effect: 'allow', scope: 'household',
+    grantee: { kind: 'account', id: 'learner' } }));
+  const rows = await read();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ assignmentId: 'pe-a:step:1', title: 'Practice', guidance: [] });
+  expect(JSON.stringify(rows)).not.toMatch(/pe-b|Private|squat|material|reps|sessions/);
+  const membership = state.members.find(row => row.accountId === 'learner');
+  const identity = { actor: { kind: 'account', id: 'learner' }, membership, householdId: 'home',
+    session: { id: 's' }, evidence: [{ kind: 'session', ref: 's', expiresAt: Date.now() + 10000 }] };
+  expect(await provider.permitted(identity, false, null, 'a')).toBe(false);
+  expect(await provider.permitsAssignment(identity, 'b')).toBe(false);
+  locked = true;
+  expect(await read()).toEqual([]);
+  locked = false;
+  state.grants.pop();
+  expect(await read()).toEqual([]);
 });

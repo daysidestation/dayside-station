@@ -7,7 +7,8 @@ import { ParticipantAssignments } from './Live.jsx';
 import { Identity, Status } from './Progress.jsx';
 
 const hosts = { school: 'School', piano: 'Piano', fitness: 'Fitness' };
-const results = { accept: 'Guidance accepted.', decline: 'Guidance declined.', stop: 'Guidance stopped.' };
+const results = { accept: 'Guidance accepted.', decline: 'Guidance declined.', stop: 'Guidance stopped.',
+  stale: 'Guidance changed. Check the current approval.' };
 const transitions = { ready: 'start', active: 'pause', paused: 'resume' };
 
 export function NativeAssignments({ host, api }) {
@@ -62,10 +63,17 @@ export function NativeAssignments({ host, api }) {
           if (controller.signal.aborted) return;
           let next;
           try { next = JSON.parse(event.data); } catch { return unavailable(); }
+          if (next?.type === 'withdrawal' && ['stale', 'stop'].includes(next.decision)) {
+            setView(previous => ({ message: results[next.decision], withdrawal: true, assignments: previous.assignments.map(item => ({
+              ...item, guidance: item.guidance.filter(offer => offer.token !== next.token),
+            })) }));
+            return;
+          }
           if (next?.type !== 'assignments' || !Array.isArray(next.assignments)) return unavailable();
           deadline();
           if (next.decision) setPending(false);
-          setView({ assignments: next.assignments, message: results[next.decision] });
+          setView(previous => ({ assignments: next.assignments,
+            message: previous.withdrawal ? previous.message : results[next.decision] }));
         };
         timer = setInterval(check, 5000);
       } catch { unavailable(); }
@@ -87,8 +95,8 @@ export function NativeAssignments({ host, api }) {
   }, [api, attempt, host]);
 
   function decide(type, token) {
-    if (pending || connection.current?.readyState !== 1) return;
-    setPending(true);
+    if ((type !== 'stop' && pending) || connection.current?.readyState !== 1) return;
+    if (type !== 'stop') setPending(true);
     connection.current.send(JSON.stringify({ type, token }));
   }
 
@@ -114,7 +122,7 @@ export function NativeAssignments({ host, api }) {
               <Identity name={offer.instructor} />
               {offer.approved && <span role="status">{offer.directorPresent ? 'Guest director connected' : 'Guest director disconnected'}</span>}
             </div>
-            {offer.approved ? <Button variant="secondary" disabled={pending}
+            {offer.approved ? <Button variant="secondary"
               onClick={() => decide('stop', offer.token)}>Stop guidance</Button> : <>
               <p>{offer.condition === 'per-action' ? 'Allow one action to ' + transitions[item.state] + ' this lesson?'
                 : 'Allow this instructor to start, pause and resume this lesson for up to two minutes?'}</p>

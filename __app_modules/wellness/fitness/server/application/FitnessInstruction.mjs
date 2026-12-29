@@ -40,6 +40,23 @@ export function fitnessInstruction({ householdId, clock, exerciseLibrary, workou
     const owner = directory.storageOwner(householdId, id);
     return owner?.active && owner.householdId === householdId && owner.storageKey === id;
   }
+  // Assignment titles are separate from the household session history.
+  // This capability never opens a runner, looks up a receipt or authorizes a write.
+  async function permitsAssignment(identity, participantId) {
+    const own = () => {
+      if (!accessService || !participantId || participantId === 'guest' || identity?.actor?.kind !== 'account'
+          || !identity.actor.id || identity.householdId !== householdId || emergencyLock?.activeAt(clock())) return false;
+      const owner = directory?.storageOwner(householdId, participantId);
+      return owner?.active === true && owner.householdId === householdId && owner.storageKey === participantId
+        && owner.accountId === identity.actor.id && owner.personId === identity.membership?.personId
+        && identity.membership.storageKey === participantId && owner.revision === identity.membership.revision;
+    };
+    if (!own()) return false;
+    const grant = await accessService.authorize({ ...identity, surface: 'browser' }, 'fitness.read',
+      { type: 'router', id: 'fitness', householdId });
+    return grant.effect === 'allow' && Number.isSafeInteger(grant.policyRevision) && own();
+  }
+
   async function permitted(identity, write = false, config, participantId) {
     if (participantId && !activeParticipant(participantId)) return false;
     if (!identity || identity.householdId !== householdId || !accessService) return false;
@@ -112,7 +129,7 @@ export function fitnessInstruction({ householdId, clock, exerciseLibrary, workou
           && input.pulse > 0 && input.pulse <= 300) return { pulse: input.pulse };
       return input?.consent === false && Object.keys(input).length === 1 ? null : undefined;
     },
-    accepts, permitted, safe: () => !emergencyLock?.activeAt(clock()), preflight, verifyMaterial: preflight,
+    accepts, permitted, permitsAssignment, safe: () => !emergencyLock?.activeAt(clock()), preflight, verifyMaterial: preflight,
     validate: (config, mode) => Boolean(readWorkout(config?.material)) && ['supervised', 'instructor-led'].includes(mode),
     validateCues: (config, cues) => config?.material?.id !== video.id || Boolean(completeClip(cues)),
     requiredClip: (config, cues, input) => config.material.id === video.id && input?.type === 'log'
