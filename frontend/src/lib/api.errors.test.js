@@ -3,7 +3,7 @@
 // restarts sends an HTML page; that page used to become the error message
 // every ErrorState printed.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DaysideAPI, daysideApiResponse } from './api.mjs';
+import { DaysideAPI, DaysideAPIText, daysideApiResponse } from './api.mjs';
 import { noteFailure, noteSuccess, isUnavailable, __resetForTests } from './backendAvailability.mjs';
 
 const logger = vi.hoisted(() => {
@@ -43,6 +43,11 @@ describe('DaysideAPI failures', () => {
     expect(err.message).toBe('HTTP 502: Bad Gateway');
     expect(err.status).toBe(502);
     expect(err.transient).toBe(true);
+  });
+
+  it('a text request also says which status refused it', async () => {
+    fetchMock.mockResolvedValue(response({ status: 404, statusText: 'Not Found' }));
+    await expect(DaysideAPIText('api/v1/starter-library/assets/a')).rejects.toMatchObject({ status: 404, message: 'HTTP 404: Not Found' });
   });
 
   it.each([503, 504])('%i is transient', async status => {
