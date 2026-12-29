@@ -83,6 +83,11 @@ With the link, the catalog game says the web can run it too (see
 catalog game the first keeps it and the other logs `emulator.config.catalog_id_duplicate`. An edit needs no
 restart; the catalog sees it within five seconds.
 
+To find the ids, `node tools/cli/propose-catalog-links.cli.mjs --base <address>` compares the two lists by title and
+prints a proposal for each game with the lines to paste. It only reads. `--library <file> --catalog <file>` compares
+saved lists instead. Check each line before pasting it, above all those marked `CHECK`: the title is on another system
+there, or two catalog games fit equally well. The ROM files are not compared.
+
 `GET /api/v1/emulator/library` gives each game's `catalogId` (or `null`) and `savesHere`: whether progress can be
 saved from the web player. It is false for `save_mode: none` and for a system whose core has no protected save
 contract, whatever its `save_mode` says. Today the Game Boy, Game Boy Color (`ejs_core: gb`), Game Boy Advance,
