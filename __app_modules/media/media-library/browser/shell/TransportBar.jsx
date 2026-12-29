@@ -565,12 +565,16 @@ export function TransportBar({
             radius="xl"
             data-intent={rateIntentAttr}
             aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
+            aria-describedby={controlsAvailable && !canSetRate ? speedReasonId : undefined}
             title={controlsAvailable && !canSetRate ? speedUnavailableReason : 'Playback speed'}
             disabled={!controlsAvailable || !canSetRate || isPending('setPlaybackRate')}
             onClick={stepRate}
           >
             {playbackRateLabel(rate)}
           </ActionIcon>}
+          {showSpeed && !hasMoreSettings && controlsAvailable && !canSetRate && (
+            <span id={speedReasonId} className="media-sr-only np-control-unavailable">{speedUnavailableReason}</span>
+          )}
           {hasMoreSettings && <ActionMenu
             position="top-end"
             withinPortal={false}

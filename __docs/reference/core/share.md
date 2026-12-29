@@ -74,7 +74,8 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
   **Note**, which says so, and there is no **Screen** tab.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
-  Tapping a screen sends; Enter or **Save** saves.
+  Tapping a screen sends; Enter or **Save** saves. The screens are the rows of the Library's own picker (`cast/PickerRow.jsx`),
+  and **Play now** on one that is busy asks before it replaces what is on.
 - What a media link was found to be is kept in this browser for a day (`linkMemory.js`, the last 20), so a second
   opening is complete at once while it is looked up again. Forgetting a link, or **Clear all**, clears it too. Meetings are never kept.
 - The share page does not know what a link is. It asks
