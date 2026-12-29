@@ -29,7 +29,7 @@
  *   screens.load(deviceId, query) -> Promise<{ ok }>;  screens.stop(deviceId) -> Promise
  *   notify(username, { title, body }) -> Promise
  *   presentation(provider) -> { provider, logo, accent } for the scene, or null
- *   schedule(fn, ms) -> run fn once after ms (the composition's timer)
+ *   schedule(fn, ms) -> run fn once after ms and return a cancellation function
  *   streamPlayable(contentId) -> Promise<boolean>   (optional) can the PHONE play this stream? an embed cannot
  *   displayName(username) -> string|null   (optional) the sharer's name for the screen's "Shared from ..." note
  *   coverLoads(url) -> Promise<boolean>   (optional) whether a cover sent with a share is a picture that answers
@@ -1009,10 +1009,13 @@ export class PlaySharedMedia {
   async #sceneOf(job) {
     const source = this.#sourceOf.get(job.id);
     if (typeof source?.site !== 'function' || !job.page) return this.#presentation(job.provider);
-    let timer;
     // The name alone after a moment: a slow site never holds the video up.
-    const late = new Promise((done) => { timer = setTimeout(done, Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt)), null); });
-    const site = await Promise.race([this.#siteOf(job, source), late]).finally(() => clearTimeout(timer));
+    const remaining = Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt));
+    let cancel;
+    const late = new Promise((done) => { cancel = this.#schedule(() => done(null), remaining); });
+    const site = await Promise.race([this.#siteOf(job, source), late]).finally(() => {
+      if (typeof cancel === 'function') cancel();
+    });
     let host = null;
     try { host = new URL(String(job.page).replace(/^url:(?=https?:)/i, '')).hostname.replace(/^www\./, ''); } catch { /* no name to show */ }
     const siteName = site?.name ?? host;

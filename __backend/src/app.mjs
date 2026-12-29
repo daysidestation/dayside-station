@@ -3281,7 +3281,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // container into the thin router. fitnessPlayableService provides Plex
   // enrichment for the /courses/:id/playable + /courses/progress endpoints.
   const { router: pianoRouter, sheetMusicAdminService, pianoStudioDatastore, composerSongStore, pianoContainer, pianoGameBudgetService, pianoDayActivity, pianoChallengeProfileService, schoolPianoChallengeCompletionService, schoolTeacherGate, pianoAttemptStore, pianoPieceLog, pianoMedallionLog } = await createPianoModule({
-    pianoStation: pianoStationResolver(pairAhead?.pagesScreen),
+    pianoStation: pianoStationResolver(pairAhead?.pagesScreen, sharedScreenPolicy.sharedScreenAreas),
     practiceAuthority: {
       current: authority => screenGrants.current(authority),
       contactFor: deviceId => screenGrants.contactFor(deviceId),

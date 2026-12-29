@@ -27,7 +27,6 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
-import { sharedExtras } from '../application/sharedDetails.mjs';
 import { quickInputRoute, quickInputPreflight, parseClientFeatures } from '../../../../../__capabilities/quick-input/server/api.mjs';
 
 /** A device id the site's own requests carry (`X-Dayside-Device`), as the screen's note may name it. */
@@ -50,7 +49,8 @@ function siteOrigin(req) {
  * @param {Array<{ id, label, device }>} [deps.targets] - the targets as `/targets` lists them, each with
  *   its household device (the composition builds it: sharePolicy's shareTargetsView); default: no device
  */
-export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, sorter = null, logger = console }) {
+export function createShareRouter({ sharedExtras, endpoints, policy, router: shareRouter, targets = null, sorter = null, logger = console }) {
+  if (typeof sharedExtras !== 'function') throw new Error('createShareRouter requires sharedExtras');
   const listed = targets ?? policy.targets.map((t) => ({ id: t.id, label: t.label, device: null }));
   if (!endpoints?.byTarget || !shareRouter) throw new Error('createShareRouter requires endpoints and the share router');
   const router = express.Router();

@@ -163,7 +163,11 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
     notify,
     presentation,
     logger,
-    schedule: (fn, ms) => setTimeout(fn, ms).unref?.(),
+    schedule: (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      timer.unref?.();
+      return () => clearTimeout(timer);
+    },
     streamPlayable,
     displayName: (username) => {
       const profile = configService.getUserProfile?.(username);

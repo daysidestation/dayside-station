@@ -12,7 +12,7 @@ const MANY = 'https://films.example/all';
 const NONE = 'https://news.example/story';
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
-function build({ coverLoads = async () => true } = {}) {
+function build({ schedule = () => {}, clock = Date.now, coverLoads = async () => true } = {}) {
   const lookup = {
     find: vi.fn(async (url) => url === FILM ? { kind: 'media', title: 'Found', guess: 'f', author: 'Films', durationSec: 60 }
       : url === MANY ? { kind: 'several', title: 'Clips', choices: [{ url: FILM, title: 'One', cover: null }, { url: FILM + '8', title: 'Two', cover: null }] } : null),
@@ -22,9 +22,9 @@ function build({ coverLoads = async () => true } = {}) {
   const site = { label: 'Known', recognize: (u) => (u.includes('known.example') ? { provider: 'known', sourceId: 'k' } : null), preview: async () => ({ title: 'Known one' }), fetch: async () => ({ kind: 'failed', error: 'x' }), contentIdFor: () => 'known:k', streamContentId: () => 'known:k' };
   const content = { remember: vi.fn() };
   const load = vi.fn(async () => ({ ok: true }));
-  const jobs = new ShareJobs();
+  const jobs = new ShareJobs({ clock });
   const handler = new PlaySharedMedia({
-    jobs, logger, coverLoads, schedule: () => {}, screens: { load, stop: async () => {}, current: () => null }, notify: async () => {},
+    jobs, logger, coverLoads, schedule, clock, screens: { load, stop: async () => {}, current: () => null }, notify: async () => {},
     streamPlayable: async () => true,
     sources: [site, new ContentIdSharedSource({ resolveItem: async (id) => (id === 'immich:mine' ? { title: 'Photo', mediaUrl: '/p' } : null), logger }), new WebSharedSource({ lookup, content })],
   });
@@ -48,6 +48,24 @@ describe('any web address', () => {
     expect(lookup.site).toHaveBeenCalledWith(page);
     lookup.site.mockRejectedValue(new Error('down'));
     expect((await handler.status(summary.jobId)).provenance).toMatchObject({ siteName: 'music.example', logo: null });
+  });
+
+  it('cancels the scheduled site fallback on success and uses only the remaining wait for a slow site', async () => {
+    let now = 10000;
+    const cancel = vi.fn();
+    const schedule = vi.fn(() => cancel);
+    const { router, handler, lookup } = build({ schedule, clock: () => now });
+    const { summary } = await router.route({ text: FILM, target: 'tv' });
+    expect((await handler.status(summary.jobId)).provenance.siteName).toBe('Film Co');
+    expect(schedule).toHaveBeenLastCalledWith(expect.any(Function), 2500);
+    expect(cancel).toHaveBeenCalledOnce();
+
+    now += 2000;
+    lookup.site.mockReturnValue(new Promise(() => {}));
+    schedule.mockImplementationOnce((finish) => { finish(); return cancel; });
+    expect((await handler.status(summary.jobId)).provenance.siteName).toBe('films.example');
+    expect(schedule).toHaveBeenLastCalledWith(expect.any(Function), 500);
+    expect(cancel).toHaveBeenCalledTimes(2);
   });
 
   it('a page with nothing to play is a note, for a preview and for a send', async () => {
