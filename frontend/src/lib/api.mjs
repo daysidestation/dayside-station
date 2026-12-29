@@ -182,7 +182,9 @@ const errorBodyDetail = (text) => {
 export const DaysideAPIText = async (path, { signal } = {}) => {
     const response = await daysideApiResponse(path, { withContentType: false, signal });
     if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
+        error.status = response.status;
+        throw error;
     }
     return response.text();
 };
