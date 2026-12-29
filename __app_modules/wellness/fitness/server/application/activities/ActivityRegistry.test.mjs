@@ -20,10 +20,10 @@ describe('ActivityRegistry', () => {
   it('does NOT enrich a non-cycling Strava activity (a run is not "N races")', async () => {
     const reg = new ActivityRegistry()
       .register({ type: 'cycle-game', loadOverlapping: async () => [{ startMs: 110, endMs: 120 }] });
-    const run = { ...fakeGroup, strava: { name: 'Afternoon Run', sportType: 'Run' } };
+    const run = { ...fakeGroup, sport: 'Run' };
     expect(await reg.enrich(run, 'h')).toEqual([]); // guarded out before any provider runs
     // a cycling Strava activity is still enriched
-    const ride = { ...fakeGroup, strava: { name: 'Zwift', sportType: 'VirtualRide' } };
+    const ride = { ...fakeGroup, sport: 'VirtualRide' };
     expect((await reg.enrich(ride, 'h')).length).toBe(1);
   });
 });

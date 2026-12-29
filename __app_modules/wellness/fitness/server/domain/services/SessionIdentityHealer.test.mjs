@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { planHeal, isKnownUserId, discoverOccupantIds, occupantEffort, isInsignificant, DEFAULT_CFG } from "./SessionIdentityHealer.mjs";
+import { readStoredSession } from "../../../cli/lib/seriesWire.mjs";
 
 describe('discoverOccupantIds', () => {
   it('finds flat <id>:hr keys, excludes device/vib/bike/global namespaces', () => {
@@ -172,7 +173,7 @@ describe('planHeal — series-only occupant discovery + successor fallback', () 
 });
 
 describe('planHeal — RLE-encoded on-disk series (decode integration)', () => {
-  it('decodes RLE-encoded strings via TimelineService before computing effort', () => {
+  it('plans from what the stored-series codec decoded', () => {
     const session = {
       entities: [
         { deviceId: 'D1', profileId: 'parent-two', startTime: 0, endTime: 5000, status: 'active' },
@@ -191,7 +192,7 @@ describe('planHeal — RLE-encoded on-disk series (decode integration)', () => {
       }
     };
 
-    const result = planHeal(session);
+    const result = planHeal(readStoredSession(session).session);
 
     expect(result.removedOccupants).toEqual(['parent-two']);
     expect(result.needsHeal).toBe(true);

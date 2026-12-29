@@ -85,4 +85,23 @@ describe('fitness session split — rings schema', () => {
     expect(part1.entities.map((entity) => entity.entityId)).toContain('entity-test-learner');
     expect(part2.entities.map((entity) => entity.entityId)).toContain('entity-test-learner');
   });
+
+  it('SD05.4: shares out the frames of the household the file belongs to', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { file: source, splitTs } = await makeRingsSession();
+    const root = await mkdtemp(path.join(tmpdir(), 'fitness-split-media-'));
+    const [date, id] = ['2026-10-07', '20261007100000'];
+    const file = path.join(root, 'data', 'household-second', 'fitness', 'log', date, `${id}.yml`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, await readFile(source));
+    for (const [household, stamps] of [['second', [splitTs - 1, splitTs]], ['default', [splitTs]]]) {
+      const dir = path.join(root, 'media', 'fitness', 'households', household, 'sessions', date, id);
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, 'snapshots.yml'), yaml.dump({ captures: stamps.map((timestamp) => ({ filename: `${household}-${timestamp}.jpg`, timestamp })) }));
+    }
+    const result = await run([`--file=${file}`, `--split-ts=${splitTs}`, '--write'], { mediaDir: path.join(root, 'media') });
+    const names = async (part) => yaml.load(await readFile(part, 'utf8')).snapshots.captures.map(({ filename }) => filename);
+    expect(await names(result.file1)).toEqual([`second-${splitTs - 1}.jpg`]);
+    expect(await names(result.file2)).toEqual([`second-${splitTs}.jpg`]);
+  });
 });

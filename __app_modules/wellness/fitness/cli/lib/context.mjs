@@ -11,6 +11,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { fileExists as existsSync, readTextFromPath, writeFileAtomic, ensureDir } from '#system/utils/FileIO.mjs';
+import { listHouseholdDirs, parseHouseholdId, toFolderName } from '#system/utils/householdDirs.mjs';
 import dotenv from 'dotenv';
 import YAML from 'yaml';
 
@@ -51,6 +52,17 @@ let cached = null;
  */
 export function fitnessHistoryDir(dataDir) {
   return path.join(dataDir, 'household', 'fitness', 'log');
+}
+
+/**
+ * Every household under `dataDir`, in the shape ConfigService gives the server:
+ * the IDs, and a path inside one of them.
+ */
+export function householdLayout(dataDir) {
+  return {
+    getAllHouseholdIds: () => listHouseholdDirs(dataDir).map(parseHouseholdId),
+    getHouseholdPath: (relative, householdId) => path.join(dataDir, toFolderName(householdId), relative),
+  };
 }
 
 export function getContext() {

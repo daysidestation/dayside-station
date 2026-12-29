@@ -25,6 +25,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import yaml from 'js-yaml';
+import { updateThroughStore } from '../../../_lib/fitness/updateThroughStore.mjs';
 import { SessionService } from "../../../../__app_modules/wellness/fitness/server/application/services/SessionService.mjs";
 import { dehydrateSessionRecord } from "../../../../__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs";
 
@@ -33,7 +34,7 @@ const HH = 'default';
 /** In-memory ISessionDatastore: captures exactly what save() was handed. */
 function makeStore() {
   const saved = new Map();
-  return {
+  const store = {
     saved,
     async save(session, householdId) {
       const data = dehydrateSessionRecord(session);
@@ -46,6 +47,8 @@ function makeStore() {
     async delete() {},
     getStoragePaths(id) { return { sessionFilePath: `/fake/${id}.yml` }; },
   };
+  store.update = updateThroughStore(store);
+  return store;
 }
 
 /**

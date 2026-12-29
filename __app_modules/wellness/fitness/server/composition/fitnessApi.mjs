@@ -172,6 +172,7 @@ export function createFitnessApiRouter(config) {
     attemptStore: new YamlFitnessSchoolAttemptStore({ configService, logger }),
     sessionService: fitnessServices.sessionService,
     publications: new FitnessSchoolPublications({ eventBus }),
+    defaultHouseholdId: configService?.getDefaultHouseholdId?.() ?? null,
     logger,
   });
 
@@ -642,8 +643,8 @@ export function createFitnessPlayableModule({
 }
 
 export function createFitnessSchoolCourseOperation({ attemptStore, sessionService, publications = null,
-  clock = () => new Date(), logger = console }) {
-  return new FitnessSchoolCourseService({ attemptStore, sessionService, publications, clock, logger });
+  defaultHouseholdId = null, clock = () => new Date(), logger = console }) {
+  return new FitnessSchoolCourseService({ attemptStore, sessionService, publications, defaultHouseholdId, clock, logger });
 }
 
 /** Wire shared identity into the existing Fitness projection. */

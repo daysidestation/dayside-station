@@ -14,7 +14,7 @@ The fitness system enables family workout sessions on a large touchscreen TV. He
 
 ### Household workout episodes
 
-Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling Strava activities remain standalone.
+Session history derives household workout episodes from the immutable raw session files. Adjacent same-day records join when the gap is at most 15 minutes; roster and media changes remain activity markers inside the episode. An explicitly finalized session is a hard boundary on both sides, and imported non-cycling activities remain standalone. The grouping reads two plain facts from each list row, `sport` and `activityLinkId`. The store fills them (`activityFacts.mjs`) from the `strava` block or the `activity` block of the record, so the provider and the field name do not change a boundary. A provider link on a participant alone does not give the session a sport.
 
 Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant's measured sensor time (`measuredDurationMs`). Raw segment durations are still retained for timeline stitching and audit evidence. After an explicit End, packets from the devices active at that moment are held before ingestion until that device has been absent for the configured removal timeout (30 minutes by default), with the hold persisted across reloads and expired at the next local day boundary.
 
@@ -549,13 +549,49 @@ PersistenceManager._persistSession()
      │
      ├──▶ 3. Encode series (run-length encoding for compression)
      │
-     ├──▶ 4. POST /api/fitness/save
+     ├──▶ 4. POST /api/v1/fitness/save_session
      │       │
-     │       └──▶ Backend: SessionDatastore.save()
+     │       └──▶ Backend: SessionService.saveSession() → store.update()
      │               └── Write to household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml
      │
      └──▶ 5. Log save result
 ```
+
+#### Saving a session: one ID, and what the answer means
+
+A save names its session at the root (`sessionId`), in the nested block (`session.id`), or
+both. The kiosk sends both: `fs_20261010021500` at the root and `20261010021500` nested.
+`canonicalSaveId` reduces them to 14 digits once, before anything is read. That one ID is
+used for the prior read, the write, the change notice, the ended event and the response.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 200 | | The session is stored. `sessionId` is its canonical ID. |
+| 400 | `SESSION_ID_MISMATCH` | The two IDs name different sessions. Nothing was read, written or published. |
+| 400 | `INVALID_SESSION_ID` | No ID, or one of them is not 14 digits. |
+| 400 | `INVALID_PARTICIPANT` | A participant is not an object. |
+| 403 | | The client is not on `session_write_whitelist`. |
+| 503 | `SESSION_STORAGE_UNAVAILABLE` | The session was not stored. The cause is in the log (`fitness.sessions.save.error`). |
+
+What happens after the write cannot turn a stored session into a failure. If the ended event
+or the sensor alert could not be delivered, the answer is still 200 and `warnings` lists
+`ended_event_not_delivered` or `transport_alert_not_recorded`.
+
+The answer holds no storage path. `sessionData` is the public projection
+(`PUBLIC_SESSION_FIELDS` in `sessionRecords.mjs`) without the frame manifest. Session detail
+uses the same field list, so an extension field of the stored record is never shown.
+`filename` repeats `sessionId` for old readers and is deprecated.
+
+Local time text in a save is read in the session's `timezone`, or UTC when it has none, the
+same rule the store uses. A save announces the ended event when a payout would read
+something new: the session had no stored end, or its end, its start, its participant IDs or
+its `finalized` flag changed. Instants are compared in whole seconds, as the file keeps them,
+so saving an ended session again unchanged announces nothing. The event names its household.
+
+Every server edit of a stored session (`saveSession`, `endSession`, `addParticipant`,
+`addSnapshot`, `recordStrengthRun`, the merge) reads and writes inside the store's write
+queue for that session, so two of them at once keep both changes. The queue is in memory:
+it orders the writes of one server process, not of two.
 
 #### Session Storage Format
 
@@ -576,10 +612,10 @@ participants:
 timeline:
   interval_seconds: 5
   tick_count: 507
-  series:                          # Delta-encoded by TimelineService
-    "user_2:hr": [120, 1, -2, 3, ...] # First value absolute, rest are deltas
-    "user_2:zone": ["a", "", "", "w", ...] # Run-length: empty = same as previous
-    "user_2:coins": [0, 1, 1, 3, ...]
+  series:                          # JSON text, run-length encoded: a value, or [value, count]
+    "user_2:hr": "[120,[121,2],119]"
+    "user_2:zone": "[[\"a\",3],\"w\"]"
+    "user_2:rings": "[0,[1,2],3]"  # "coins" in files from before 2026-08-26
   events:
     - { type: "zone_change", tick: 42, data: { user: "user_2", from: "cool", to: "active" } }
 treasureBox:
@@ -634,6 +670,11 @@ them, so they are protected in three places:
 
 No save removes a strength run.
 
+`participants` on a run is who that workout belongs to. It is the session's roster at the
+moment the run was logged, so somebody who joins the session later is not in it. School
+credit reads it: see
+[Whose strength work counts](./school-course-contract.md#whose-strength-work-counts).
+
 #### Session merge
 
 `POST /api/v1/fitness/sessions/merge` with `{ sourceSessionId, targetSessionId }` folds the
@@ -685,6 +726,30 @@ not know is in it), the source record is kept, `fitness.sessions.merge.source_no
 is logged with what is left, the journal stays at `retire`, and the response carries
 `sourceRetired: false`. Posting the merge again retries the cleanup.
 
+A merge joins two records for good. Grouping (the first section of this page) joins
+sessions only on the screen: it reads the list rows, writes nothing, and the raw files stay
+as they are. Two sessions can be shown as one block and still be refused by the merge.
+
+#### What is and is not guaranteed
+
+| Guaranteed | How |
+|---|---|
+| One session has one ID, however a caller spells it | 14 digits, reduced on every save, end, delete, merge and School submission |
+| End is final | A later save cannot clear `finalized`, so an autosave already on its way does not make the session resumable. It can still replace the end time and the rest of what the kiosk owns |
+| Strength runs, the frame manifest and extension fields survive an autosave | They are taken from the stored record inside the write queue |
+| A merge keeps the runs and frames of both sides, or stops with the source whole | The journal and the check before the source is removed |
+
+| Not guaranteed | |
+|---|---|
+| Order between two server processes | The write queues are in memory |
+| Delivery of `fitness.session.ended` | A bus failure is a warning on the save. Economy also reconciles by itself |
+| Frames after the recap | The recap moves them to the trash. See [session time-lapse](./session-timelapse.md) |
+| An autosave flushed to disk | The file is replaced whole, so it is never half written, but only the merge and the School verdict wait for the flush |
+
+A series that cannot be read is unknown, not empty. `fitness session heal` sets its rider
+aside: they are not folded into anybody, nobody is folded into them, and the stored text and
+summary are written back as they were. The plan and the sweep name them.
+
 #### Session span, units and extension fields
 
 A session has one span: the root `startTime` and `endTime` of the `Session` entity, both
@@ -725,8 +790,40 @@ none from the request body. The legacy root `id` and the `integrity` stamp are n
 extension fields: the first is read as `sessionId`, the second is recomputed on every save.
 
 **Storage paths:**
-- Session YAML: `household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml`
-- Screenshots: `{mediaRoot}/apps/fitness/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Session YAML: `household[-{id}]/fitness/log/{YYYY-MM-DD}/{sessionId}.yml`
+- Frames: `{mediaRoot}/fitness/households/{household}/sessions/{YYYY-MM-DD}/{sessionId}/screenshots/`
+- Frame manifest: `snapshots.yml` in the same session folder
+- Trash after a recap: `{mediaRoot}/fitness/households/{household}/_trash/{YYYY-MM-DD}/{sessionId}/`
+
+#### Session media
+
+The household is part of the media key. A session ID is a start time, so two households can
+hold the same one, and writing, reading or deleting one household's frames never touches the
+other's. The rendered recap video is outside this rule: it is in `video/fitness/`, named by
+session ID, riders and title.
+
+**The old shared folder.** Older versions wrote to `{mediaRoot}/fitness/sessions/{date}/{id}/`,
+with no household in the path. Nothing new is written there. `LegacySessionMedia` decides who
+owns such a folder by looking for the session's YAML in every household:
+
+| Households with that session | What the server does |
+|---|---|
+| One | That household reads it beside its new folder. Deleting the session, merging it away or finishing its recap treats those frames like the others |
+| Several | Nobody reads it. It is never moved or deleted. A merge that would need its frames is refused with `LEGACY_MEDIA_OWNER_UNCLEAR` |
+| None | Nobody reads it. It is never moved or deleted |
+
+When one of several claimants deletes its session, `{mediaRoot}/fitness/legacy-media-quarantine.yml`
+keeps both names, so the other does not inherit the pictures. If that list cannot be read, no
+shared folder has an owner. Starting the server or reading a session moves nothing.
+
+**Moving the old folders** is an operator's command. It lists every shared folder with its
+claimants and changes nothing until `--apply` is given, and then moves only those with one
+owner. Run it when no workout is being recorded:
+
+```bash
+node tools/cli/fitness.cli.mjs media scope-households            # dry run
+node tools/cli/fitness.cli.mjs media scope-households --apply
+```
 
 ---
 
@@ -1369,7 +1466,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/well
 | `GET` | `/api/fitness/governed-content` | Content catalog with governance labels |
 | `GET` | `/api/fitness/show/:id` | Resolve Plex show by ID |
 | `GET` | `/api/fitness/show/:id/playable` | Playable episodes with watch state and progress classification |
-| `POST` | `/api/fitness/save_session` | Save session data (handles v2/v3 format normalization) |
+| `POST` | `/api/fitness/save_session` | Save a whole session. See [Saving a session](#saving-a-session-one-id-and-what-the-answer-means) |
 | `POST` | `/api/fitness/save_screenshot` | Store base64 session screenshot |
 | `POST` | `/api/fitness/kiosk_screenshot` | Store a whole-screen kiosk capture (garage keypad key 6) under `media/logs/fitness/screenshots/<date>/`; logs `fitness.kiosk_screenshot.saved` |
 | `GET` | `/api/fitness/sessions/dates` | List all dates with saved sessions |
@@ -1381,7 +1478,7 @@ All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/well
 | `GET` | `/api/fitness/zone_led/status` | LED controller status |
 | `GET` | `/api/fitness/zone_led/metrics` | LED controller metrics (uptime, request rates, scene histogram) |
 | `POST` | `/api/fitness/zone_led/reset` | Reset LED controller state |
-| `GET` | `/api/fitness/receipt/:sessionId` | Generate fitness receipt |
+| `GET` | `/api/fitness/receipt/:sessionId` | Fitness receipt as PNG, from the stored session. Reads `treasureBox` or the older `totals`. With no recorded tick interval it leaves out active time and minute labels |
 | `GET` | `/api/fitness/receipt/:sessionId/print` | Print fitness receipt |
 | `POST` | `/api/fitness/simulate` | Start fitness session simulation (testing) |
 | `DELETE` | `/api/fitness/simulate` | Stop simulation |

@@ -18,6 +18,7 @@ export async function createFitnessReceiptRuntime(dependencies) {
     const { fitnessReceiptTheme } = await import("../rendering/fitnessReceiptTheme.mjs");
     const { FitnessReceiptCanvasRenderer } = await import("../adapters/FitnessReceiptCanvasRenderer.mjs");
     const { RenderFitnessReceipt } = await import("../application/RenderFitnessReceipt.mjs");
+    const { serializeSession } = await import("../application/sessionRecords.mjs");
     const { prepareFitnessReceiptPresentation } = await import("../application/FitnessReceiptPresentation.mjs");
     const renderer = createFitnessReceiptRenderer({
       fontDir: configService.getPath('font') || `${mediaBasePath}/fonts`
@@ -28,7 +29,7 @@ export async function createFitnessReceiptRuntime(dependencies) {
         renderer,
         theme: fitnessReceiptTheme,
         resolveDisplayName: (slug) => userService.resolveDisplayName(slug),
-        serializeSession: (session) => session.toJSON(),
+        serializeSession,
         preparePresentation: prepareFitnessReceiptPresentation,
       }),
     });

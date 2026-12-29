@@ -5,27 +5,34 @@
  * Uses Session entity for domain logic and TimelineService for series encoding.
  */
 
+import moment from 'moment-timezone';
 import { Session } from "../../domain/entities/Session.mjs";
 import { SessionId } from "../../domain/value-objects/SessionId.mjs";
 import { mergeTimelines } from "../../domain/services/TimelineService.mjs";
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import { SESSION_RESUME_MERGE_WINDOW_MS, evaluateRecapReadiness } from "../sessionConsolidationPolicy.mjs";
-import { reconstituteSession, serializeSession, extensionFieldsOf } from "../sessionRecords.mjs";
+import { reconstituteSession, serializeSession, extensionFieldsOf, canonicalSaveId } from "../sessionRecords.mjs";
+
+// Local time text of a session: what the kiosk writes, and what older files hold.
+const LOCAL_TIME_FORMATS = ['YYYY-MM-DD HH:mm:ss.SSS', 'YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD H:mm:ss', 'YYYY-MM-DD h:mm:ss a'];
 
 /**
- * Parse a timestamp string into Unix milliseconds.
- * Accepts formats: 'YYYY-MM-DD HH:mm:ss' or 'YYYY-MM-DD H:mm:ss'
+ * Parse a timestamp into Unix milliseconds. Local time text is read in the
+ * session's own timezone, UTC when it names none: the same rule the store uses.
  * @param {string|number|null} timestamp
+ * @param {string} [timezone]
  * @returns {number|null}
  */
-function parseTimestamp(timestamp) {
+function parseTimestamp(timestamp, timezone) {
   if (timestamp == null) return null;
   if (typeof timestamp === 'number') return timestamp;
   if (typeof timestamp !== 'string') return null;
 
-  // Try parsing as ISO-ish format: "2026-01-29 06:33:22"
-  const normalized = timestamp.replace(' ', 'T');
-  const parsed = Date.parse(normalized);
+  const zone = typeof timezone === 'string' && moment.tz.zone(timezone) ? timezone : 'UTC';
+  const local = moment.tz(timestamp.replace('T', ' '), LOCAL_TIME_FORMATS, true, zone);
+  if (local.isValid()) return local.valueOf();
+  // Text that carries its own offset, such as an ISO instant.
+  const parsed = Date.parse(timestamp);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -37,6 +44,11 @@ function parseTimestamp(timestamp) {
 function convertParticipantsToRoster(participants) {
   if (!participants || typeof participants !== 'object') return [];
 
+  for (const [id, meta] of Object.entries(participants)) {
+    if (!meta || typeof meta !== 'object') {
+      throw new ValidationError('A participant must be an object', { code: 'INVALID_PARTICIPANT', field: `participants.${id}` });
+    }
+  }
   return Object.entries(participants).map(([id, meta]) => ({
     name: meta.display_name || id,
     profileId: id,
@@ -91,13 +103,11 @@ function normalizePayload(data) {
   const timelineBase = data.timeline || {};
 
   // Parse timestamps: prefer session.start/end (readable), fall back to root startTime/endTime
-  const startTime = parseTimestamp(session.start) || parseTimestamp(data.startTime) || data.startTime;
-  const endTime = parseTimestamp(session.end) || parseTimestamp(data.endTime) || data.endTime;
+  const startTime = parseTimestamp(session.start, data.timezone) || parseTimestamp(data.startTime, data.timezone) || data.startTime;
+  const endTime = parseTimestamp(session.end, data.timezone) || parseTimestamp(data.endTime, data.timezone) || data.endTime;
 
   return {
     ...data,
-    // Extract sessionId from nested session block or root
-    sessionId: session.id || data.sessionId,
     startTime,
     endTime,
     durationMs: session.duration_seconds != null
@@ -226,11 +236,6 @@ export class SessionService {
     return this.sessionStore.findUnread(startDate, endDate, this.resolveHouseholdId(householdId), listed);
   }
 
-  /**
-   * Save/update a session
-   * @param {Object} sessionData - Raw session data (v2 or v3 format)
-   * @param {string} householdId - Household ID
-   */
   memoDecision(sessionId, householdId, ref) {
     return this.sessionStore.memoDecision(Session.sanitizeSessionId(sessionId), this.resolveHouseholdId(householdId), ref);
   }
@@ -265,42 +270,51 @@ export class SessionService {
     return this.sessionStore.appendVoiceMemo(sanitizedId, hid, memo);
   }
 
+  /**
+   * Save/update a session
+   * @param {Object} sessionData - Raw session data (v2 or v3 format)
+   * @param {string} householdId - Household ID
+   * @returns {Promise<Session>} The session as saved, under its canonical ID
+   */
   async saveSession(sessionData, householdId) {
     const hid = this.resolveHouseholdId(householdId);
+    // One ID for the read, the write and what the caller announces. Refused
+    // here, before anything is read, when the payload names two sessions.
+    const sessionId = canonicalSaveId(sessionData);
 
     // Normalize payload to internal structure
     const normalized = normalizePayload(sessionData);
 
-    // Handle both sessionId and legacy formats
-    const rawSessionId = normalized.sessionId || normalized.session?.id;
-    const sanitizedId = Session.sanitizeSessionId(rawSessionId);
-    if (!sanitizedId) {
-      throw new ValidationError('Valid sessionId is required', {
-        code: 'INVALID_SESSION_ID',
-        field: 'sessionId'
-      });
-    }
+    // One step of the store's write queue: a snapshot or a strength run racing
+    // this save lands wholly before or wholly after it.
+    return this.sessionStore.update(sessionId, hid, (existing) => {
+      // Extension fields come from the stored record only: a client payload
+      // carries many keys that are not part of the record.
+      const session = new Session({ ...normalized, sessionId, extensions: extensionFieldsOf(existing) });
+      // Snapshots and strength runs are kept by the server, not by the client
+      // that posts this save. Keep the stored ones.
+      if (existing?.snapshots) session.replaceSnapshots(existing.snapshots);
+      session.absorbStrengthRuns(existing?.strength);
+      // End is final. An autosave that was already on its way when the session
+      // was ended must not make it resumable and unsettled again.
+      if (existing?.finalized === true) session.finalized = true;
+      return session;
+    }, { create: true });
+  }
 
-    const existing = await this.sessionStore.findById(sanitizedId, hid);
-
-    // Normalize to Session entity. Extension fields come from the stored record
-    // only: a client payload carries many keys that are not part of the record.
-    const session = new Session({
-      ...normalized,
-      sessionId: sanitizedId,
-      extensions: extensionFieldsOf(existing)
+  /**
+   * Load a stored session, change it and save it, as one step of the store's
+   * write queue, so no other write of the session is lost.
+   * @returns {Promise<Session>}
+   */
+  async #edit(sessionId, householdId, change) {
+    const id = Session.sanitizeSessionId(sessionId);
+    const session = id && await this.sessionStore.update(id, this.resolveHouseholdId(householdId), (record) => {
+      const stored = reconstituteSession(record);
+      change(stored);
+      return stored;
     });
-
-    // Merge with existing file to preserve snapshots
-    if (existing?.snapshots) {
-      session.replaceSnapshots(existing.snapshots);
-    }
-    // Strength runs are logged by the server, not by the client that posts this
-    // save. Keep the stored ones. The store repeats this inside its write queue
-    // for a run that lands between this read and the write.
-    session.absorbStrengthRuns(existing?.strength);
-
-    await this.sessionStore.save(session, hid);
+    if (!session) throw new EntityNotFoundError('Session', sessionId);
     return session;
   }
 
@@ -318,13 +332,7 @@ export class SessionService {
         field: 'endTime'
       });
     }
-    const session = await this.getSession(sessionId, householdId, { decodeTimeline: false });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-
-    session.end(endTime);
-    await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
+    const session = await this.#edit(sessionId, householdId, (stored) => stored.end(endTime));
     // Return what was stored, so the caller's response and the ended event carry
     // the stored end (a v3 record keeps whole seconds).
     return (await this.getSession(sessionId, householdId, { decodeTimeline: false })) ?? session;
@@ -711,23 +719,11 @@ export class SessionService {
    * @param {string} householdId - Household ID
    */
   async addParticipant(sessionId, participant, householdId) {
-    const session = await this.getSession(sessionId, householdId, { decodeTimeline: false });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-
-    session.addParticipant(participant);
-    await this.sessionStore.save(session, this.resolveHouseholdId(householdId));
-    return session;
+    return this.#edit(sessionId, householdId, (stored) => stored.addParticipant(participant));
   }
 
   /**
    * Record a finished strength run on an existing session.
-   *
-   * Loads with `decodeTimeline: false` and saves straight back, the same way
-   * `addParticipant`/`addSnapshot` do: the timeline is already in stored (run-length
-   * encoded) form on disk, and re-running it through the storage encoder on a write that
-   * has nothing to do with heart rate would re-encode encoded strings.
    *
    * @param {string} sessionId
    * @param {Object} run Run block from `makeStrengthRun` (2_domains/fitness/workout)
@@ -735,19 +731,7 @@ export class SessionService {
    * @returns {Promise<Session>} The saved session
    */
   async recordStrengthRun(sessionId, run, householdId) {
-    const hid = this.resolveHouseholdId(householdId);
-    const sanitizedId = Session.sanitizeSessionId(sessionId);
-    // One step of the store's write queue: a whole-session save racing this run
-    // lands wholly before or wholly after it, and neither overwrites the other.
-    const session = sanitizedId && await this.sessionStore.update(sanitizedId, hid, (record) => {
-      const stored = reconstituteSession(record);
-      stored.addStrengthRun(run);
-      return stored;
-    });
-    if (!session) {
-      throw new EntityNotFoundError('Session', sessionId);
-    }
-    return session;
+    return this.#edit(sessionId, householdId, (stored) => stored.addStrengthRun(run));
   }
 
   /**
@@ -773,16 +757,13 @@ export class SessionService {
       });
     }
 
-    // Load existing or create minimal session
-    let existing = await this.sessionStore.findById(sanitizedId, hid);
-    const session = existing ? reconstituteSession(existing) : new Session({ sessionId: sanitizedId });
-
-    // Remove duplicate by filename if exists
-    session.removeDuplicateSnapshot(capture.filename);
-
-    session.addSnapshot(capture, timestamp);
-    await this.sessionStore.save(session, hid);
-    return session;
+    return this.sessionStore.update(sanitizedId, hid, (existing) => {
+      // A frame can arrive before the first save: open a minimal session for it.
+      const session = existing ? reconstituteSession(existing) : new Session({ sessionId: sanitizedId });
+      session.removeDuplicateSnapshot(capture.filename);
+      session.addSnapshot(capture, timestamp);
+      return session;
+    }, { create: true });
   }
 
   /**
@@ -815,13 +796,6 @@ export class SessionService {
     const sanitizedId = Session.sanitizeSessionId(sessionId);
     if (!sanitizedId) return null;
     return this.sessionStore.getStoragePaths(sanitizedId, hid);
-  }
-
-  /** Save one session and return the legacy persistence receipt used by clients. */
-  async saveSessionWithReceipt(sessionData, householdId) {
-    const session = await this.saveSession(sessionData, householdId);
-    const paths = this.getStoragePaths(session.sessionId, householdId);
-    return { session, filename: paths?.sessionFilePath };
   }
 }
 

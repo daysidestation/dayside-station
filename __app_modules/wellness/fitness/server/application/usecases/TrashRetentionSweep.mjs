@@ -5,13 +5,13 @@ export const SESSION_TRASH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
  * Use case: fitness session trash retention.
  *
  * The ONLY hard-delete in the session media lifecycle. A confirmed recap moves a
- * session's raw frames into `media/fitness/_trash/<date>/<id>/` (see
+ * session's raw frames into `media/fitness/households/<household>/_trash/<date>/<id>/` (see
  * `YamlRecapSnapshotStore.moveToTrash`) instead of deleting them. This sweep walks
- * that `_trash` tree and permanently removes entries that have sat there longer
+ * every `_trash` tree (the households' and the old shared one) and permanently removes entries that have sat there longer
  * than the retention window, then prunes the emptied date dirs.
  *
- * Safety: it is constructed bound to the absolute `_trash` root and only ever
- * deletes paths it builds *under* that root — it can never reach the live
+ * Safety: it is bound to the `_trash` roots and only ever
+ * deletes paths it builds *under* one of them — it can never reach the live
  * `sessions/` tree. Every entry's age is measured from its directory mtime, which
  * `moveToTrash` stamps to the moment the frames were trashed.
  */
@@ -32,7 +32,7 @@ export class TrashRetentionSweep {
     if (batches == null) return stats;
     logger?.info?.('fitness.trash_sweep.start', { maxAgeMs });
 
-    for (const { date, entries } of batches) {
+    for (const { household, date, entries } of batches) {
       for (const entry of entries) {
         const { id } = entry;
         stats.scanned++;
@@ -40,7 +40,7 @@ export class TrashRetentionSweep {
           if (entry.error) throw entry.error;
           const ageMs = now - entry.trashedAt;
           if (ageMs >= maxAgeMs) {
-            await trashStore.permanentlyDelete({ date, id });
+            await trashStore.permanentlyDelete({ household, date, id });
             stats.deleted++;
             logger?.info?.('fitness.trash_sweep.deleted', { date, id, ageMs });
           } else {
@@ -53,7 +53,7 @@ export class TrashRetentionSweep {
       }
       // Prune the date dir once empty.
       try {
-        if (await trashStore.pruneBatchIfEmpty(date)) {
+        if (await trashStore.pruneBatchIfEmpty({ household, date })) {
           stats.prunedDates++;
         }
       } catch (err) {

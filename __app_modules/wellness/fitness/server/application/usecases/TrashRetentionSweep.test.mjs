@@ -23,9 +23,9 @@ function mkEntry(trashDir, date, id, ageMs, now) {
 
 function setup() {
   const media = fs.mkdtempSync(path.join(os.tmpdir(), 'trash-'));
-  const trashDir = path.join(media, 'apps', 'fitness', '_trash');
+  const trashDir = path.join(media, 'fitness', '_trash');
   fs.mkdirSync(trashDir, { recursive: true });
-  const trashStore = new FilesystemSessionTrashStore({ trashDir });
+  const trashStore = new FilesystemSessionTrashStore({ mediaDir: media });
   const sweep = new TrashRetentionSweep({
     trashStore,
     logger: silent,
@@ -69,11 +69,11 @@ test('only ever touches _trash — a sibling sessions tree is never reached', as
   const { media, trashDir, sweep } = setup();
   const now = Date.now();
   // a live session media dir next to _trash, with old mtime — must NOT be touched
-  const liveSession = path.join(media, 'apps', 'fitness', 'sessions', '2026-06-01', '20260601090000', 'screenshots');
+  const liveSession = path.join(media, 'fitness', 'sessions', '2026-06-01', '20260601090000', 'screenshots');
   fs.mkdirSync(liveSession, { recursive: true });
   fs.writeFileSync(path.join(liveSession, 'real.jpg'), Buffer.from([0xff]));
   const t = new Date(now - 30 * DAY);
-  fs.utimesSync(path.join(media, 'apps', 'fitness', 'sessions', '2026-06-01', '20260601090000'), t, t);
+  fs.utimesSync(path.join(media, 'fitness', 'sessions', '2026-06-01', '20260601090000'), t, t);
   mkEntry(trashDir, '2026-06-01', '20260601100000', 8 * DAY, now);
 
   await sweep.run({ now });
@@ -83,7 +83,7 @@ test('only ever touches _trash — a sibling sessions tree is never reached', as
 test('missing trash dir is a clean no-op', async () => {
   const media = fs.mkdtempSync(path.join(os.tmpdir(), 'trash-'));
   const sweep = new TrashRetentionSweep({
-    trashStore: new FilesystemSessionTrashStore({ trashDir: path.join(media, 'nope', '_trash') }),
+    trashStore: new FilesystemSessionTrashStore({ mediaDir: path.join(media, 'nope') }),
     logger: silent,
   });
   const stats = await sweep.run({ now: Date.now() });

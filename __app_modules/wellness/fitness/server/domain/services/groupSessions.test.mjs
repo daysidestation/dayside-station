@@ -51,7 +51,7 @@ describe('groupSessions', () => {
   });
 
   it('keeps a non-cycling Strava workout (a run) standalone, never merged into a cycle block', () => {
-    const run = { ...sess('run', H(15, 30), 41, ['user_1']), strava: { name: 'Afternoon Run', sportType: 'Run' } };
+    const run = { ...sess('run', H(15, 30), 41, ['user_1']), sport: 'Run', strava: { name: 'Afternoon Run', sportType: 'Run' } };
     // The run sits mid-block between s1 and s2; without the guard it would absorb in.
     const groups = groupSessions([today[0], run, today[1]]);
     expect(groups.map(g => g.segments.map(x => x.sessionId))).toEqual([['s1'], ['run'], ['s2']]);
@@ -61,7 +61,7 @@ describe('groupSessions', () => {
   });
 
   it('still merges a cycling Strava session (VirtualRide) into the block', () => {
-    const ride = { ...sess('ride', H(15, 5), 10, ['user_3']), strava: { name: 'Zwift', sportType: 'VirtualRide' } };
+    const ride = { ...sess('ride', H(15, 5), 10, ['user_3']), sport: 'VirtualRide', strava: { name: 'Zwift', sportType: 'VirtualRide' } };
     expect(groupSessions([today[0], ride]).length).toBe(1); // cycling sport → not foreign
   });
 
@@ -135,7 +135,7 @@ describe('groupSessions', () => {
   it('preserves voice memos / suffer / strava passthrough fields (singleton spreads, group concatenates)', () => {
     const vid = { ...sess('v', H(19,10), 46, ['user_1'], { primary: { contentId: 'plex:1', title: 'V' } }, 2745),
       voiceMemos: [{ transcript: 'we finished the course' }], maxSufferScore: 8, totalSufferScore: 8,
-      stravaActivityId: 123, timezone: 'America/Los_Angeles' };
+      activityLinkId: 123, timezone: 'America/Los_Angeles' };
     const [g] = groupSessions([vid]);
     expect(g.isGroup).toBe(false);
     expect(g.voiceMemos).toEqual([{ transcript: 'we finished the course' }]); // not dropped
@@ -144,7 +144,7 @@ describe('groupSessions', () => {
     expect(g.timezone).toBe('America/Los_Angeles');
 
     // merged group concatenates memos across segments and clears single-source strava
-    const a = { ...sess('a', H(16,22), 10, ['user_3']), voiceMemos: [{ transcript: 'memo a' }], stravaActivityId: 9 };
+    const a = { ...sess('a', H(16,22), 10, ['user_3']), voiceMemos: [{ transcript: 'memo a' }], activityLinkId: 9 };
     const b = { ...sess('b', H(16,40), 10, ['user_3']), voiceMemos: [{ transcript: 'memo b' }] };
     const [grp] = groupSessions([a, b]);
     expect(grp.isGroup).toBe(true);

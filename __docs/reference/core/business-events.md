@@ -22,7 +22,7 @@ WebSocket connection. A topic can appear in both.
 |---|---|---|---|---|
 | `fitness.session.ended` | Fitness | session, learners, start and end in epoch ms, whether final and, if not, when it will be ([fields](#fitnesssessionended)) | Economy settles the week the workout started in, once the workout is final, and refreshes the Rewards Board | Hourly payout check |
 | `fitness.school-attempt.accepted` | Fitness | learner and attempt | School rereads the day; Economy refreshes the Rewards Board | The next read of the day |
-| `fitness.school-attempt.assessed` | Fitness | learner and attempt | The same | The next read of the day |
+| `fitness.school-attempt.assessed` | Fitness | learner and attempt | School closes the lesson and rereads the day; Economy refreshes the Rewards Board | Fitness keeps the verdict pending until School acknowledges it; School asks for pending verdicts at start and after a failure |
 | `school.session.outcome-recorded` | School | learner, session, study day | Economy settles that week; School rereads the day | Hourly payout check |
 | `school.completion.state-observed` | School | learner | Economy settles the week | Hourly payout check |
 | `school.assignments.changed` | School | learner | School rereads the day; Rewards Board refreshes | The next read of the day |

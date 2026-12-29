@@ -63,7 +63,7 @@ export class EmergencyLockdownService {
         const sessionId = session.sessionId?.toString();
         if (!sessionId) continue;
         const ended = await this.sessions.endSession(sessionId, householdId, this.clock.now());
-        this.publishEnded(ended, sessionId);
+        await this.publishEnded(ended, sessionId, householdId);
         this.logger.info?.('emergency.session_finalized', { sessionId, lockedBy });
         if (this.timelapse) Promise.resolve(this.timelapse.execute({ sessionId, householdId }))
           .then((result) => this.logger.info?.('fitness.timelapse.trigger_done', { sessionId, status: result?.status, via: 'emergency' }))
@@ -73,11 +73,11 @@ export class EmergencyLockdownService {
   }
 
   /** Tell the bus the workout ended (ring payouts settle now, not at the hourly reconcile). Never throws. */
-  publishEnded(session, sessionId) {
+  async publishEnded(session, sessionId, householdId) {
     if (!this.publications?.ended) return;
     try {
-      const payload = endedPayloadFor(session, sessionId);
-      if (payload) this.publications.ended(payload);
+      const payload = endedPayloadFor(session, sessionId, this.sessions?.resolveHouseholdId?.(householdId) ?? householdId);
+      if (payload) await this.publications.ended(payload);
     } catch (error) {
       this.logger.warn?.('fitness.sessions.ended-publish-failed', { sessionId, error: error?.message, via: 'emergency' });
     }
