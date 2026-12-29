@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { RewardCollection as WeeklyRewardCollection } from '../../../../__app_modules/money/economy/browser/public.mjs';
 import RewardIcon from './RewardIcon.jsx';
 import { rewardCounts, rewardNumber } from './rewardModel.js';
 import { formatMeasure } from './formatMeasure.js';
 import './RewardCollection.scss';
+
+// School consumes the frontend bridge because Economy already depends on its study calendar.
+export { TreasureChest, CHEST_OPEN_MS, RewardChest, useRewards } from '../../../../__app_modules/money/economy/browser/public.mjs';
 
 const stateText = { open: 'Up for grabs', unclaimed: 'Unclaimed', unknown: 'Waiting for results', leading: 'Leading', won: 'Won' };
 const goalText = { earned: 'Complete', pending: 'In progress', none: 'Not reached', indeterminate: 'Unavailable' };
@@ -27,7 +31,10 @@ function Contest({ contest, names, cursor, onToggle, expanded }) {
   </div>;
 }
 
-export default function RewardCollection({ profile, contests, names, cursor, expanded, onToggle, rings }) {
+// Older hosts still pass a profile. New hosts may supply a RewardsView or hook options.
+export default function RewardCollection(props) {
+  if ('view' in props || props.options) return <WeeklyRewardCollection {...props} />;
+  const { profile, contests, names, cursor, expanded, onToggle, rings } = props;
   if (!profile) return <p role="status">Rewards are unavailable. Close and reopen the chest to try again.</p>;
   if (!names) return <PersonalCollection profile={profile} rings={rings} />;
   return <div className="reward-collection">
