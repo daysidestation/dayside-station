@@ -1,6 +1,6 @@
 import {SupervisedActivity} from '../../../../../../household/supervision/browser/index.js';
 import { useMemo, useCallback, useContext, useEffect, useRef, useState, Suspense } from 'react';
-import { Routes, Route, useNavigate, useParams, useLocation, useResolvedPath } from 'react-router-dom';
+import { Routes, Route, useNavigate, useParams, useLocation } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { useDeviceAudience } from '../../../../../../../__capabilities/playback/browser/sessions.mjs';
 import { pianoAudience } from '../../../pianoAudience.js';
@@ -20,11 +20,8 @@ import { gamesDisabledFor, gamesOfferedTo, gameOfferedTo } from '../../gameAcces
 import './SchoolLock.scss';
 import useGameBudgetMeter from '../../useGameBudgetMeter.js';
 import { readKioskDeviceId } from '../../kioskDeviceIdentity.js';
-import RewardCeremony from '../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardCeremony.jsx';
-import { fetchRewardsBoard } from '../../../../../../../frontend/src/lib/economy/RewardsBoard/RewardsBoard.jsx';
-import { useRewardCeremony } from '../../../../../../../frontend/src/lib/economy/RewardsBoard/useRewardCeremony.js';
-import { playCoinCue, installCoinCueUnlock } from '../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js';
-import { GAME_ACHIEVEMENT_RECORDED_EVENT } from '../../../../../../../__capabilities/gaming/browser/platform/realtime/index.js';
+import RewardCollection, { RewardCeremonies, useRewards } from '../../../../../../../frontend/src/lib/economy/RewardCollection.jsx';
+import { installCoinCueUnlock } from '../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js';
 import GameGate from './GameGate.jsx';
 import { gateAppliesTo, gateConfigForLearner } from './gateScope.js';
 import MatchGateContext from './MatchGateContext.js';
@@ -90,11 +87,6 @@ function GameMountWitness({ gameId, matchId, learnerId, logger, onMount = null }
  * All navigation is RELATIVE (navigate('subpath') / navigate('..')) so the mode
  * works under either /piano/* (single piano) or /piano/:pianoId/* (multi).
  */
-const GEM_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT];
-// The picker's look is always a fresh read: the server's default board is up to
-// a minute stale, so a gem won seconds ago would be missed on return.
-const loadFreshRewardsBoard = (week, opts) => fetchRewardsBoard(week, { ...opts, fresh: true });
-
 export function Games() {
   const pianoUser = useContext(PianoUserContext);
   const { config } = usePianoKioskConfig();
@@ -119,19 +111,6 @@ export function Games() {
   const earlyPass = useEarlyPassSession({ learnerId, access: gameAccess });
   passGameRef.current = earlyPass.started;
   const deviceId = useMemo(() => readKioskDeviceId(), []);
-
-  // The gem ceremony's queue lives HERE, above the routes, so a game opened
-  // mid-ceremony unmounts the card but not the queue: it shows again on return
-  // (the hook already advanced its snapshot when it found the gems). Looking is
-  // enabled only on the picker route; the card renders only inside the picker,
-  // so a gem never lands on a live run. Not learnOnMount: arriving at the
-  // picker IS the "a game just ended" look.
-  const location = useLocation();
-  const gamesBase = useResolvedPath('.').pathname;
-  const onPicker = location.pathname.replace(/\/+$/, '') === gamesBase.replace(/\/+$/, '');
-  const gems = useRewardCeremony({ surface: 'piano', events: GEM_EVENTS, enabled: onPicker, load: loadFreshRewardsBoard });
-  // Prime the cue from the first real gesture so the WebView lets it play later.
-  useEffect(() => installCoinCueUnlock(typeof window !== 'undefined' ? window : null, { sound: 'school/_ux/coin.mp3' }), []);
 
   // BEFORE the school lock, and it is not a lock. A player games are not
   // offered to is told that, plainly, with no route to unlock and no
@@ -169,7 +148,7 @@ export function Games() {
   const host = <OfferedGame gameAccess={config.gameAccess} learnerId={learnerId}><GameHost earlyPass={session} /></OfferedGame>;
   return (
     <Routes>
-      <Route index element={<GamePicker ceremony={gems.ceremony} onCeremonyDone={gems.done} offered={offered} />} />
+      <Route index element={<GamePicker learnerId={learnerId} offered={offered} />} />
       <Route path=":gameId" element={host} />
       <Route path=":gameId/:subRoute" element={host} />
     </Routes>
@@ -188,8 +167,34 @@ function OfferedGame({ gameAccess, learnerId, children }) {
   );
 }
 
+const pianoScope = learnerId => ({ context: 'piano', audience: 'personal', learnerId });
+const appliesToPiano = activity => activity.contexts.includes('piano');
+
+function PianoCollection({ learnerId }) {
+  const { view, error, refresh } = useRewards(pianoScope(learnerId));
+  // A game may have just finished. Bypass the minute-shared evidence on return.
+  useEffect(() => { refresh(); }, [refresh]);
+  if (!view || view.mode === 'off' || view.learnerId !== learnerId) return null;
+  const scoped = { ...view, goals: view.goals.filter(appliesToPiano), contests: view.contests.filter(appliesToPiano) };
+  return <RewardCollection view={scoped} error={error} context="piano" layout="compact"
+    sections={['wallet', 'goals', 'achievements', 'contests']} />;
+}
+
+// Keep the same event cursor across games, scores and Studio. Only idle menus
+// are safe to interrupt, even when a performance pauses between notes.
+export function PianoRewardCeremonies({ interrupted = false }) {
+  const learnerId = useContext(PianoUserContext)?.currentUser;
+  const { basePath } = usePianoKioskConfig();
+  const path = useLocation().pathname.replace(/\/+$/, '');
+  const menu = path === basePath || path === `${basePath}/games`;
+  useEffect(() => installCoinCueUnlock(window, { sound: 'school/_ux/coin.mp3' }), []);
+  if (!learnerId || learnerId === 'guest') return null;
+  return <RewardCeremonies surfaceId="piano-kiosk" presentation="micro" options={pianoScope(learnerId)}
+    paused={interrupted || !menu} />;
+}
+
 /** Game picker — grid of registered game tiles; tap to enter a game (relative nav). */
-function GamePicker({ ceremony = null, onCeremonyDone, offered = null }) {
+function GamePicker({ learnerId, offered = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-games' }), []);
   const navigate = useNavigate();
   // Practice entries (office Sheet Music) live on the office launcher; the tablet has its own Sheet Music mode.
@@ -217,16 +222,7 @@ function GamePicker({ ceremony = null, onCeremonyDone, offered = null }) {
           );
         })}
       </ul>
-      {ceremony && (
-        <RewardCeremony
-          key={ceremony.id}
-          surface="piano"
-          contained
-          awards={ceremony.awards}
-          onShow={() => playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.8 })}
-          onDone={onCeremonyDone}
-        />
-      )}
+      {learnerId && learnerId !== 'guest' && <PianoCollection key={learnerId} learnerId={learnerId} />}
     </section>
   );
 }
