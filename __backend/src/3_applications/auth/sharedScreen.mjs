@@ -334,10 +334,14 @@ export function matcher(path, screenId = '') {
   return new RegExp('^' + source + '/?$', 'i');
 }
 
+// Only these reviewed display operations may show contextual competition
+// results. No display operation grants access to personal progress.
+const standingAreas = new Set(['school', 'fitness', 'piano', 'emulator']);
 const rows = Object.entries({ ...areas, own }).flatMap(([area, kinds]) => ['view', 'act'].flatMap(kind =>
   kinds[kind].map(entry => {
     const [method, path] = entry.split(' ');
     return Object.freeze({ area: area === 'own' ? anyArea : area, kind, method, path,
+      ...(path === '/earnings/rewards' && kind === 'view' && standingAreas.has(area) ? { rewardStandings: true } : {}),
       operation: `${method} /api/v1${path.replace(':self', ':deviceId')}`, picksPerson: picking.has(area) });
   })));
 

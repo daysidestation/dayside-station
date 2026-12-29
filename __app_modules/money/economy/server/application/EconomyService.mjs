@@ -176,9 +176,9 @@ export class EconomyService {
    * `at` does not parse is kept (sorted last, never dropped by `since`) and
    * logged, so a bad row shows up instead of disappearing from the history.
    * @param {string} userId
-   * @param {{since?: string|null}} [opts] - ISO time; keeps entries at or after it
+   * @param {{since?: string|null, appendOrder?: boolean}} [opts] - ISO time; keeps entries at or after it
    */
-  async getHistory(userId, { since = null } = {}) {
+  async getHistory(userId, { since = null, appendOrder = false } = {}) {
     this.#assertUser(userId);
     const from = since == null ? -Infinity : Date.parse(since);
     if (Number.isNaN(from)) throw new ValidationError(`since must be an ISO timestamp, got ${since}`);
@@ -190,6 +190,9 @@ export class EconomyService {
       else if (ms < from) continue;
       rows.push({ txn: { ...t, currency: t.currency ?? 'silver' }, ms: Number.isNaN(ms) ? -Infinity : ms });
     }
+    // Weekly Silver must fold in the same order as live conversion, even if
+    // timestamps tie or the local clock moved back between entries.
+    if (appendOrder) return rows.map(row => row.txn);
     // Ledger order is append order; reversing first lets the stable sort keep
     // the latest-appended entry ahead of an earlier one with the same time.
     return rows.reverse().sort((x, y) => (y.ms > x.ms) - (y.ms < x.ms)).map((r) => r.txn);

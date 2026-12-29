@@ -1,4 +1,4 @@
-import { scopedRewards } from '../application/rewardScope.mjs';
+import { scopedRewards, resolveRewardScope } from '../application/rewardScope.mjs';
 import express from 'express';
 import request from 'supertest';
 import { it, expect } from 'vitest';
@@ -19,7 +19,7 @@ const headers = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=
 const board = { week: '2026-12-28', mode: 'live', learners: [{ learnerId: 'kid', name: 'Kid' }, { learnerId: 'gone', name: 'Gone' }],
   rewards: { gems: [{ holders: ['gone'] }], personal: { kid: { silver: 4, gold: 8, trophies: ['private'] }, gone: { silver: 5 } } } };
 
-async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(board, scope) }) {
+async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(board, scope) }, history = true) {
   const catalog = createFoundationActionCatalog();
   const members = ['kid', 'admin', 'teacher', 'delegate'].map(id => ({ householdId: 'home', personId: 'p-' + id,
     storageKey: id, accountId: 'a-' + id, ageClass: id === 'kid' ? 'child' : 'adult', active: true,
@@ -27,6 +27,7 @@ async function fixture(who, rewardsBoard = { view: ({ scope }) => scopedRewards(
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
   const member = members.find(m => m.storageKey === who);
   const grants = member ? ['earnings.history', 'earnings.roster.rewards.read', 'economy.history', 'economy.market.parent.redeem.write']
+    .filter(action => history || action !== 'earnings.history')
     .map(action => ({ id: action, action, effect: 'allow', grantee: { kind: 'account', id: member.accountId },
       scope: action.endsWith('.history') ? 'self' : 'household' })) : [];
   const runtime = { catalog, directory, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true },
@@ -129,4 +130,31 @@ it('omits a stale recorded holder even when every current learner is visible', (
   const active = { ...board, learners: [board.learners[0]] };
   const view = scopedRewards(active, { subjects: ['kid'], fields: ['identity','silver','gold','rewards'] });
   expect(JSON.stringify(view)).not.toContain('gone');
+});
+
+it('authorizes personal progress with a verified self grant, never by tapping an identity', async () => {
+  const observe = { view: ({ scope }) => ({ fields: scope.fields, subjects: scope.subjects, actions: scope.actions }) };
+  const kid = await fixture('kid', observe);
+  for (const context of ['school', 'fitness', 'piano']) {
+    const target = path + '?learnerId=kid&context=' + context;
+    const panel = await fixture(context, observe);
+    const { body } = await panel.get(target).set(headers).expect(200);
+    expect(body.fields).toEqual(['identity', 'silver', 'standings']);
+    const self = await kid.get(target).expect(200);
+    expect(self.body).toMatchObject({ subjects: ['kid'], actions: ['earnings.history'] });
+    expect(self.body.fields).toContain('rewards');
+    expect(self.body.fields).not.toContain('gold');
+    await kid.head(target).expect(200);
+    await kid.get(target + '&subject=admin').expect(403);
+    await kid.get(path + '?learnerId=admin&context=' + context).expect(403);
+  }
+  await (await fixture('kid', observe, false)).get(path + '?learnerId=kid').expect(403);
+});
+
+it('a bare room view row has no contextual standings or personal goals', () => {
+  const scope = resolveRewardScope({ method: 'GET', householdId: 'home', query: { learnerId: 'kid', context: 'school' },
+    rewardSubjects: () => ['kid'], screen: { id: 'panel', shared: true, householdId: 'home' },
+    screenAccess: { revision: 1, operations: [{ operation: 'GET ' + path, kind: 'view', area: 'school' }] } },
+  { displayLearners: ['kid'] });
+  expect(scope.fields).toEqual(['identity', 'silver']);
 });

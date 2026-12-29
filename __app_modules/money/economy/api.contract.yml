@@ -108,6 +108,7 @@ components:
           actions: {contains: {const: room.view}}
       then:
         properties:
+          goals: {maxItems: 0}
           wallet: {not: {required: [gold]}}
           settlement: {type: "null"}
           achievements: {type: "null"}
@@ -511,7 +512,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays can see approved participants, Silver, contextual standings and selected School, Fitness or Piano goals. Unknown or unauthorized contexts and subjects return 403."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays see approved identities, Silver and explicitly permitted contextual standings. Signed-in learners with earnings.history may select their own learnerId for personal goals. Private household access requires roster authorization. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200":
@@ -1226,7 +1227,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "earnings", "kind": "data", "projectionId": "earnings.roster.rewards.read.response"}
   http:
-    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays can see approved participants, Silver, contextual standings and selected School, Fitness or Piano goals. Unknown or unauthorized contexts and subjects return 403."
+    description: "Weekly rewards for authorized learners. Context narrows the registered grant. Paired displays see approved identities, Silver and explicitly permitted contextual standings. Signed-in learners with earnings.history may select their own learnerId for personal goals. Private household access requires roster authorization. Unknown or unauthorized contexts and subjects return 403."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *response21

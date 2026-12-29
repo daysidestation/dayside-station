@@ -23,7 +23,7 @@
  * EarningsPreviewService themselves.
  */
 import { scopedRewards } from './rewardScope.mjs';
-import { settlementPlan } from './settlementPlan.mjs';
+import { settlementPlan, weeklySilver } from './settlementPlan.mjs';
 import { fromUnits, sumCoins } from '../domain/coins.mjs';
 import { buildRewardsBoard, rewardDetails, rewardContexts } from '../domain/earnings/rewards.mjs';
 
@@ -146,13 +146,15 @@ export class RewardsBoardService {
     const profile = selected && board.rewards.personal[learnerId];
     const available = selected && allowed('silver') ? wallets[learnerId]?.available ?? null : null;
     const privateView = Boolean(selected && allowed('gold'));
-    const goals = selected && (allowed('rewards') || allowed('goals')) ? details.goals.get(learnerId)
-      .filter(goal => full || goal.contexts.some(c => scope.contexts.includes(c) && (!scope.screen || c !== 'arcade'))) : [];
-    const history = privateView ? await this.#history(learnerId, board.week) : null;
+    const goals = selected && !scope.screen && allowed('rewards') ? details.goals.get(learnerId).filter(relevant) : [];
+    const started = privateView && roster.today >= board.week;
+    const closed = started && (Date.parse(roster.today) >= Date.parse(board.week) + 7 * 86400000
+      || (terms && this.#weekTerms.dueWeek?.() >= board.week));
+    const current = started && !closed;
+    const history = privateView ? await this.#history(learnerId, board.week, closed ? terms : null, available) : null;
     const settlement = privateView ? projectSettlement({ terms, history, learnerId, available, week: board.week,
       convert: this.#config.catalog().week_close?.convert,
-      contests: details.contests, goals: details.goals.get(learnerId), current: roster.today >= board.week
-        && Date.parse(roster.today) < Date.parse(board.week) + 7 * 86400000 }) : null;
+      contests: details.contests, goals: details.goals.get(learnerId), current }) : null;
     const achievements = selected && allowed('rewards') ? {
       medallions: full || scope.contexts.includes('piano') ? profile.medallions : null,
       trophies: profile.trophies.filter(t => relevant({ contexts: rewardContexts(t.activity) })),
@@ -166,12 +168,19 @@ export class RewardsBoardService {
       goals, contests, achievements, actions: scope.actions, settlement });
   }
 
-  async #history(id, week) {
+  async #history(id, week, closedTerms, available) {
     if (!this.#isUser(id) || !this.#economy.getHistory) return null;
     try {
       const { fromMs, untilMs } = this.#preview.studyWeekBounds?.(week)
         ?? { fromMs: Date.parse(week), untilMs: Date.parse(week) + 7 * 86400000 };
-      const entries = await this.#economy.getHistory(id, { since: new Date(fromMs).toISOString() });
+      // Include carry-in and subsequent spends for an approved prior week.
+      const cutoff = closedTerms ? this.#weekTerms.closeMs?.(week) : null;
+      const entries = await this.#economy.getHistory(id, Number.isFinite(cutoff)
+        ? { appendOrder: true } : { since: new Date(fromMs).toISOString() });
+      const fold = Number.isFinite(cutoff) ? weeklySilver(entries, closedTerms, cutoff, 'close:' + id + ':' + week) : null;
+      // An incomplete read or a wallet change during projection cannot prove
+      // that all of last week's Silver has settled.
+      const projectedSilver = fold && fold.total === available ? fold.projectedSilver : null;
       let spent = 0;
       const credits = [];
       const silverCredits = [];
@@ -188,7 +197,7 @@ export class RewardsBoardService {
           credits.push(t.delta);
         }
       }
-      return { spent, converted: sumCoins('gold', silverCredits), posted: sumCoins('gold', [...silverCredits, ...credits]) };
+      return { spent, projectedSilver, converted: sumCoins('gold', silverCredits), posted: sumCoins('gold', [...silverCredits, ...credits]) };
     } catch (error) {
       this.#logger.warn?.('economy.rewards.history-unavailable', { learnerId: id, error: error.message });
       return null;
@@ -281,12 +290,13 @@ function projectSettlement({ terms, history, learnerId, available, contests, goa
   }
   const posted = history?.posted ?? null;
   let projected = null;
-  if (terms && history && Number.isSafeInteger(available)) {
+  const silver = current ? available : history?.projectedSilver;
+  if (terms && history && Number.isSafeInteger(available) && Number.isSafeInteger(silver)) {
     const rows = settlementPlan(terms,
       contests.map(c => ({ ...c, prize: { name: c.stone } })),
-      goals.map(goal => ({ ...goal, learnerId })), current ? { [learnerId]: available } : {});
+      goals.map(goal => ({ ...goal, learnerId })), { [learnerId]: silver });
     const micros = rows.filter(p => p.beneficiary === learnerId).reduce((sum, p) => sum + p.creditMicros, 0);
-    projected = sumCoins('gold', [history.converted, fromUnits(micros)]);
+    projected = sumCoins('gold', [current ? history.converted : 0, fromUnits(micros)]);
   }
   return { posted, projected, provisional: current || posted == null || projected == null || projected !== posted };
 }

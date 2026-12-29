@@ -63,6 +63,9 @@ export function weeklySilver(txns, terms, cutoff, ref) {
     available = Math.max(0, Math.min(total, available));
     if (t.kind === 'convert' && (t.ref === ref || t.ref?.startsWith(ref + ':delta:'))) debits.push(t);
   }
+  // A read-only projection includes all Silver already debited, including
+  // an interrupted pair, plus any remainder due after repairing that pair.
+  const projectedSilver = debits.reduce((sum, t) => sum - t.delta, available);
   const latest = debits.at(-1);
   if (latest && (!available || !txns.some(t => t.kind === 'convert' && t.ref === latest.ref + ':gold'))) {
     debits.pop();
@@ -71,7 +74,7 @@ export function weeklySilver(txns, terms, cutoff, ref) {
   } else if (latest) {
     ref += ':delta:' + debits.length;
   }
-  return { ref, available, priorSpent: debits.reduce((sum, t) => sum - t.delta, 0) };
+  return { ref, available, total, projectedSilver, priorSpent: debits.reduce((sum, t) => sum - t.delta, 0) };
 }
 
 // Difference of cumulative targets keeps a 1/3 rate exact over three payouts.

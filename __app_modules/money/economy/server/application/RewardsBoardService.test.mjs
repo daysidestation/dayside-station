@@ -108,10 +108,13 @@ function projection({ ledger = [], balance = 0, approved = true } = {}) {
   return new RewardsBoardService({ preview: { roster: args => roster({ week: args.week ?? monday }) },
     rules: { get: () => rules }, config: { catalog: () => ({ mode: 'live',
       week_close: { convert: [{ from: 'silver', to: 'gold', rate: 0.2 }] } }) }, logger: silent,
-    weekTerms: { rulesFor: () => rules, forWeek: week => approved && ({ week, prices: { Ruby: 5, Pearl: 1 }, silverToGold: 0.1 }) },
+    weekTerms: { rulesFor: () => rules, closeMs: week => Date.parse(week) + 7 * 86400000 - 1800000, forWeek: week => approved && ({ week, prices: { Ruby: 5, Pearl: 1 }, silverToGold: 0.1 }) },
     economy: {
       peekBalance(id) { if (id === 'b') throw Error('offline'); return { gold: 4, silver: balance }; },
-      getHistory: () => [...ledger, { kind: 'spend', at: '2026-12-29T12:00:00Z', delta: -10 },
+      getHistory: () => [...ledger, { kind: 'earn', delta: 10, at: '2026-12-22T00:00:00Z' },
+        { kind: 'convert', ref: 'close:a:2026-12-21', delta: -10, at: '2026-12-27T23:30:00Z' },
+        { kind: 'earn', at: '2026-12-28T12:00:00Z', delta: 10 },
+        { kind: 'spend', at: '2026-12-29T12:00:00Z', delta: -10 },
         { currency: 'gold', kind: 'convert', ref: 'close:a:2026-12-21:gold', delta: 1 }],
     } });
 }
@@ -147,7 +150,11 @@ it('shows the selected School learner game progress and the same contest in Pian
   for (const context of ['school','piano','arcade']) {
     const view = await service.view({ scope: display(context), learnerId: 'a' });
     expect(view.contests).toMatchObject([{ activity: 'chess-level', contexts: expect.arrayContaining(['school','piano','arcade']) }]);
-    expect(view.goals.map(g => g.ruleId)).toEqual(context !== 'arcade' ? ['play'] : []);
+    expect(view.goals).toEqual([]);
+    const self = await service.view({ scope: { ...household, subjects: ['a'], peers: ['a'], contexts: [context],
+      fields: ['identity','silver','rewards'], actions: ['earnings.history'] }, learnerId: 'a' });
+    expect(self.goals.map(g => g.ruleId)).toEqual(['play']);
+    expect(JSON.stringify(self)).not.toContain('private-sibling-marker');
     expect(JSON.stringify(view)).not.toContain('private-sibling-marker');
   }
 });
@@ -171,6 +178,7 @@ it('includes available Silver for authorized participants without selecting thei
 it('keeps posted Silver conversions in closed totals and excludes reversed awards', async () => {
   const week = '2026-12-21';
   const service = projection({ balance: 100, ledger: [
+    { kind: 'earn', delta: 100, at: '2026-12-28T12:00:00Z' },
     { id: 'tx:gold', currency: 'gold', delta: 5, meta: { market: { type: 'gem-settlement', links: { week, award: 'Ruby' } } } },
     { id: 'undo:gold', currency: 'gold', delta: -5, meta: { market: { type: 'reversal', links: { reverses: 'tx' } } } },
   ] });
@@ -184,4 +192,37 @@ it('uses current configured close pricing only for current legacy projections', 
   expect(current.settlement.projected).toBe(8);
   const past = await service.view({ scope: household, learnerId: 'a', week: '2026-12-21' });
   expect(past.settlement.projected).toBeNull();
+});
+
+it('leaves future weeks and incomplete historical journals provisional', async () => {
+  for (const [week, balance] of [['2026-12-14', 4], ['2027-01-04', 0]]) {
+    const service = projection({ balance });
+    const { settlement } = await service.view({ scope: household, learnerId: 'a', week });
+    expect(settlement).toMatchObject({ projected: null, provisional: true });
+  }
+});
+
+it('projects outstanding prior Silver across rollover, debit interruption and late earnings', async () => {
+  const week = '2026-12-21';
+  const ref = 'close:a:' + week;
+  const txns = [{ kind: 'earn', delta: 10, at: '2026-12-20T12:00:00Z' },
+    { kind: 'earn', delta: 20, at: '2026-12-28T15:00:00Z' }];
+  const preview = { roster: () => ({ windows: { school: { from: week } }, today: monday,
+    learners: [{ learnerId: 'a', lines: [], totals: { silver: 0 } }] }) };
+  const rules = { revision: 1, rules: [] };
+  const service = new RewardsBoardService({ preview, rules: { get: () => rules }, config: { catalog: () => ({ mode: 'live' }) },
+    weekTerms: { rulesFor: () => rules, forWeek: () => ({ week, prices: {}, silverToGold: 0.1 }),
+      closeMs: () => Date.parse('2026-12-27T23:30:00Z') },
+    economy: { getHistory: () => txns, peekBalance: () => ({ gold: 0, silver: txns.filter(t => !t.currency).reduce((n,t) => n + t.delta, 0) }) },
+    logger: silent });
+  const read = async () => (await service.view({ scope: household, learnerId: 'a', week, fresh: true })).settlement;
+  expect(await read()).toEqual({ projected: 1, posted: 0, provisional: true });
+  txns.push({ kind: 'convert', delta: -10, ref, at: '2026-12-28T15:01:00Z' });
+  expect(await read()).toEqual({ projected: 1, posted: 0, provisional: true });
+  txns.push({ kind: 'earn', delta: 3, meta: { earnedWeek: week }, at: '2026-12-28T15:02:00Z' });
+  expect(await read()).toEqual({ projected: 1.3, posted: 0, provisional: true });
+  txns.push({ kind: 'convert', delta: 1, ref: ref + ':gold', currency: 'gold' });
+  expect(await read()).toEqual({ projected: 1.3, posted: 1, provisional: true });
+  txns.push({ kind: 'spend', delta: -3, at: '2026-12-28T15:03:00Z' });
+  expect(await read()).toEqual({ projected: 1, posted: 1, provisional: false });
 });

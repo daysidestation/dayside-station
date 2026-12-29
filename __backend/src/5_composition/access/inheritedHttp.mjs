@@ -231,6 +231,20 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     try {
       if (!revalidate()) return res.sendStatus(403);
       res.set('Cache-Control', 'private, no-store');
+      // The same read has a narrower self projection for a signed-in learner.
+      // Require the mounted person-bound earnings permission, then recheck its
+      // grant, current storage owner and session at the terminal dispatch.
+      if (action === 'earnings.roster.rewards.read' && req.query?.learnerId
+          && req.query.learnerId === identity.membership?.storageKey
+          && catalog.projection('earnings.history', 'earnings.history.response')?.permits === permitsPersonal) {
+        const person = identity.membership.personId;
+        const self = { type: 'person', id: person, ownerId: person, householdId: primary };
+        const decision = await runtime.accessService.authorize(ctx, 'earnings.history', self);
+        if (decision.effect === 'allow') {
+          return authorizePersonal({ runtime, primary, req, res, next, invoke, preview,
+            rule: { action: 'earnings.history', policy, personalBinding: request => request.query.learnerId } });
+        }
+      }
       if (preview) {
         // Do not consume a one-use authorization until the handler dispatches.
         const decision = await runtime.accessService.authorize(ctx, action, resource);

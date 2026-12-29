@@ -17,11 +17,18 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
     subjects = subjects.filter(id => displayLearners.includes(id));
     screen = req.screen.id;
     revision = station.revision;
-    contexts = rows.map(row => rewards && row.area === 'emulator' ? 'arcade' : row.area);
+    const area = row => rewards && row.area === 'emulator' ? 'arcade' : row.area;
+    contexts = rows.map(area);
     fields = ['identity', 'silver'];
     actions = ['room.view'];
+    if (rewards && rows.every(row => row.rewardStandings === true)) fields.push('standings');
   } else {
     const identity = req.authIdentity;
+    if (rewards && access.projectionId === 'earnings.history.response') {
+      if (!req.query?.learnerId || access.resource.type !== 'person'
+          || req.query.learnerId !== identity?.membership?.storageKey) deny();
+      action = 'earnings.history';
+    }
     if (!identity?.session || identity.householdId !== household || access.householdId !== household
         || access.actor.kind !== 'account' || access.actor.id !== identity.actor.id
         || access.projectionId !== action + '.response') deny();
@@ -52,10 +59,6 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
       subjects = subjects.filter(id => id === input[key]);
       if (!subjects.length) deny();
     }
-  }
-  if (rewards && screen) {
-    fields.push('standings');
-    if (contexts.some(c => ['school','fitness','piano'].includes(c)) && subjects.length === 1 && req.query?.learnerId) fields.push('goals');
   }
   return { household, actor, screen, subjects, peers, contexts, fields, actions, revision };
 }

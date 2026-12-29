@@ -515,7 +515,8 @@ it('validates each restricted display response against its registered schema', a
   const path = earnings + '/rewards';
   const schema = document.paths[path].get.responses['200'].content['application/json'].schema;
   const { body } = await get(path + '?context=fitness&week=2026-12-28&learnerId=kid&fresh=1').expect(200);
-  expect(body).toMatchObject({ wallet: { available: 0 }, goals: [{ ruleId: 'pearl-ring-days' }] });
+  expect(body).toMatchObject({ wallet: { available: 0 }, goals: [] });
+  expect(body.contests.some(c => c.activity === 'rings')).toBe(true);
   expect(validateApiPayload(schema, body, document)).toEqual([]);
   expect(validateApiPayload(schema, { ...body, wallet: { ...body.wallet, gold: 1 } }, document)).not.toEqual([]);
   expect(body.rewards.personal).not.toHaveProperty('other');
@@ -524,6 +525,14 @@ it('validates each restricted display response against its registered schema', a
   expect(roster.goals).toEqual([]);
   await get(path + '?week=2026-02-30').expect(400);
   await get(economy + '/users/parent/bank').expect(403);
+  f.actor('kid');
+  for (const [context, ruleId] of [['fitness','pearl-ring-days'], ['piano','pearl-piano-practice'], ['school','pearl-explorer']]) {
+    const own = await f.invoke('get', path + '?context=' + context + '&week=2026-12-28&learnerId=kid', path);
+    expect(own.goals.map(g => g.ruleId)).toContain(ruleId);
+    expect(own.wallet).not.toHaveProperty('gold');
+    expect(own.learners.map(l => l.learnerId)).toEqual(['kid']);
+    expect(validateApiPayload(schema, { ...body, goals: own.goals }, document)).not.toEqual([]);
+  }
 });
 
 it('denies a teacher initiating withdrawal from a funded learner wallet before creating an intent or printing', async () => {
