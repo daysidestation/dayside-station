@@ -1,10 +1,10 @@
-import { createInstructRouter as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
+import { createInstruct as compose } from '../../../__app_modules/learning/instruct/server/composition.mjs';
 import { studyDayForInstant } from '../../../__app_modules/learning/school/server/domain-study-day.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandContractManifest } from './access/contractManifest.mjs';
 import { permissionRecord } from './access/contractCatalog.mjs';
 
-export function createInstructRouter({ timezone, clock = Date.now, scopedAuth, ...deps }) {
+export function createInstruct({ timezone, clock = Date.now, scopedAuth, ...deps }) {
   // Keep the same role permissions when the installation disables contract dispatch.
   if (scopedAuth) {
     const [manifest] = loadContractManifests(['__app_modules/learning/instruct']);
@@ -25,3 +25,5 @@ export function createInstructRouter({ timezone, clock = Date.now, scopedAuth, .
     },
   });
 }
+
+export const createInstructRouter = deps => createInstruct(deps).router;

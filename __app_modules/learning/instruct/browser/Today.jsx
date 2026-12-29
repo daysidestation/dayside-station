@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { EmptyState } from '@/lib/ui';
 import { Cover, Identity, Progress, Status } from './Progress.jsx';
+import { Review } from './Review.jsx';
 import { ReadingPosition } from './SchoolRead.jsx';
 
 const states = {
@@ -43,7 +44,7 @@ export function FollowUp({ learner, day }) {
   </div>;
 }
 
-export function Today({ studyDay, roster, appointments }) {
+export function Today({ studyDay, roster, appointments, api, deny }) {
   const location = useLocation();
   const attention = roster.filter(row => row.reviewCount == null || row.reviewCount > 0 || row.stuck?.length);
   return <ReadingPosition>
@@ -55,11 +56,14 @@ export function Today({ studyDay, roster, appointments }) {
       <EmptyState title="No learners enrolled." />
       <Link to="/admin/household/setup">Set up School</Link>
     </section> : <div className="instruct-columns">
-      <section>
-        <h3 id="review" tabIndex={-1}>Needs your attention</h3>
-        {attention.length ? attention.map(learner => <FollowUp key={learner.id} learner={learner} day={studyDay} />)
-          : <p>No reviews or holds pending.</p>}
-      </section>
+      <div>
+        <Review api={api} deny={deny} />
+        <section>
+          <h3 id="review" tabIndex={-1}>Needs your attention</h3>
+          {attention.length ? attention.map(learner => <FollowUp key={learner.id} learner={learner} day={studyDay} />)
+            : <p>No School reviews or holds pending.</p>}
+        </section>
+      </div>
       <div>
         <section>
           <h3 id="work" tabIndex={-1}>Schoolwork</h3>

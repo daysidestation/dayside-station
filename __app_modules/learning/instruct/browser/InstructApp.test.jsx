@@ -527,6 +527,22 @@ it('enrolls and launches an adopted lesson from Schedule using the installed hou
   expect(posts.at(-1).body.key).toMatch(/:step:1$/);
   await input('Learner', 'alex');
   expect(screen.queryByText('Launched')).toBeNull();
+  await click('Today', 'link');
+  const reviews = within(await screen.findByRole('region', { name: 'Activity reviews' }));
+  expect(await reviews.findByText('Sketch a house')).toBeTruthy();
+  await click('Flag missing evidence');
+  await reviews.findByText('Missing evidence');
+  await click('Keep pending');
+  await reviews.findByText('Waiting for another attempt');
+  await click('Confirm completion');
+  await reviews.findByText('No activities awaiting review.');
+  expect(posts.at(-1).body).toEqual({ runId: expect.any(String), key: expect.stringMatching(/:step:1$/),
+    slotId: expect.any(String), stepKey: expect.stringMatching(/:0$/), action: 'complete', expectedRevision: 4 });
+  await click('Courses', 'link');
+  await click('Schedule', 'link');
+  await input('Learner', 'sam');
+  await screen.findByText('Complete');
+  expect(screen.getByText('Ready')).toBeTruthy();
 }, 20000);
 
 it('reviews unscheduled requirements and offers only missing choices on a scheduled make-up', async () => {
@@ -561,4 +577,25 @@ it('reviews unscheduled requirements and offers only missing choices on a schedu
   fireEvent.click(screen.getByText('Review unscheduled lessons (1)'));
   expect(screen.getByRole('heading', { name: 'Painting' })).toBeTruthy();
   expect(screen.getByText('Mix a wash · Advance on mastery')).toBeTruthy();
+});
+
+it('blocks stale review actions, retries from a fresh read and clears Today on revocation', async () => {
+  const review = { runId: 'run', key: 'run:step:1', slotId: 'scale', stepKey: 'lesson:scale:0', revision: 2,
+    title: 'Scale study', activity: 'Play an arpeggio', participantId: 'sam', name: 'Sam', position: 1,
+    reason: 'waiting', policy: 'mastery', actions: ['missing'] };
+  const reviews = vi.fn().mockResolvedValueOnce({ items: [review] })
+    .mockResolvedValueOnce({ items: [{ ...review, revision: 3, reason: 'regrade', actions: ['acknowledge'] }] });
+  const resolveReview = vi.fn().mockResolvedValueOnce({ error: 'Stale decision' }).mockResolvedValueOnce(null);
+  const api = { today: readToday, reviews, resolveReview };
+  render(<MemoryRouter initialEntries={['/instruct?view=today']}><InstructApp api={api} /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Flag missing evidence' }));
+  await screen.findByText('Stale decision');
+  expect(screen.getByRole('button', { name: 'Flag missing evidence' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh reviews' }));
+  await screen.findByText('Grade changed');
+  fireEvent.click(screen.getByRole('button', { name: 'Keep recorded progress' }));
+  await screen.findByText('Household administrator access required.');
+  expect(screen.queryByText('Play an arpeggio')).toBeNull();
+  expect(screen.queryByText('Sam')).toBeNull();
+  expect(resolveReview.mock.calls[1][0]).toMatchObject({ action: 'acknowledge', expectedRevision: 3 });
 });

@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -195,7 +195,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -287,7 +287,7 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 22,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 25,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
@@ -367,6 +367,97 @@ it('gates the installed enrollment commands and projects one released assignment
     cells: [{ ...cell, kind: 'carry' }] } }).expect(409);
   await post('edit', restore);
   expect(await assignments('alex')).toMatchObject([{ key, rows: [{}, { reason: 'once', selection: 0 }] }]);
+  const reviews = '/api/v1/instruct/reviews';
+  const resolve = reviews + '/resolve';
+  await as('admin').get(reviews).expect(403);
+  grant('instruct.reviews.read', 'member');
+  grant('instruct.resolve.write', 'member');
+  await as('member').get(reviews).expect(403);
+  await as('member').head(reviews).expect(403);
+  await requestPost(resolve, {}, 'member').expect(403);
+  grant('instruct.reviews.read', 'admin');
+  await as('admin').head(reviews).expect(200);
+  const readReviews = async () => valid('get', reviews, await as('admin').get(reviews).expect(200)).items;
+  const items = await readReviews();
+  expect(items.map(item => item.activity)).toEqual(['Draw a box', 'Red']);
+  expect(JSON.stringify(items)).not.toContain('private');
+  const decision = { ...target, expectedRevision: 5, slotId: 'sketch', stepKey: items[0].stepKey, action: 'complete' };
+  await requestPost(resolve, decision).expect(403);
+  grant('instruct.resolve.write', 'admin');
+  await as('admin').post(resolve).set('Sec-Fetch-Site', 'cross-site').send(decision).expect(403);
+  await requestPost(resolve, { ...decision, status: 'passed', source: 'participant' }).expect(400);
+  await requestPost(resolve, { ...decision, action: 'advance' }).expect(409);
+  await requestPost(resolve, { ...decision, stepKey: 'other' }).expect(409);
+  const confirm = async input => valid('post', resolve, await requestPost(resolve, input).expect(200));
+  const result1 = await confirm(decision);
+  expect(result1).toEqual({ runId, revision: 6, action: 'advance', reason: 'completion' });
+  expect(await confirm(decision)).toEqual(result1);
+  expect((await readReviews()).map(item => item.slotId)).toEqual(['color']);
+  const color = { ...decision, slotId: 'color', stepKey: items[1].stepKey };
+  await requestPost(resolve, color).expect(409);
+  await confirm({ ...color, expectedRevision: 6 });
+  expect(await readReviews()).toEqual([]);
+  expect((await assignments('sam')).map(item => item.key)).toEqual([second.key]);
+  revoke('instruct.reviews.read', 'admin');
+  await as('admin').get(reviews).expect(403);
   revoke('instruct.assignments.read', 'admin');
   await as('admin').get(work + '?participantId=sam').expect(403);
+});
+
+it('consumes only server-confirmed native evidence through installed composition after restart', async ({ onTestFinished }) => {
+  const { createInstruct } = await import('#composition/instruct.mjs');
+  const { createTempDir, deleteDir } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-review-');
+  onTestFinished(() => deleteDir(dir));
+  const ctx = { householdId: 'home', identity: { householdId: 'home', actor: { kind: 'account', id: 'adult' },
+    membership: { householdId: 'home', accountId: 'adult', active: true, ageClass: 'adult', roles: ['admin'] },
+    session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] } };
+  const results = new Map();
+  const provider = 'instruct.prompt';
+  const install = () => {
+    const { router, recordOutcome } = createInstruct({
+      scopedAuth, householdId: 'home', clock: () => 1, programPath: dir + '/programs.json', runPath: dir + '/runs.json',
+      schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] },
+      lookupOutcome: async ({ receiptId }) => results.get(receiptId),
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/api/v1/instruct', (req, res, next) => {
+      req.authIdentity = ctx.identity;
+      req.householdId = ctx.householdId;
+      next();
+    }, router);
+    const post = async (path, input) => (await request(app).post('/api/v1/instruct/' + path)
+      .set('Sec-Fetch-Site', 'same-origin').send(input).expect(200)).body;
+    return { post, record: receiptId => recordOutcome(ctx, { provider, receiptId }, 2),
+      queue: async () => (await request(app).get('/api/v1/instruct/reviews').expect(200)).body.items };
+  };
+  const first = install();
+  const draft = { id: 'music', title: 'Music', activities: [{ provider, slotId: 'piece', config: { instructions: 'Piece A' },
+    alternatives: [{ instructions: 'Piece B' }], selection: 'next', progression: 'mastery' }] };
+  const { programRef: ref } = await first.post('library/publish', { draft, expectedRevision: 0 });
+  await first.post('library/adopt', { ref, expectedRevision: 1 });
+  const { runId } = await first.post('enrollments/enroll', { ref, participantId: 'sam',
+    term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 2 } } });
+  const key = runId + ':step:1';
+  await first.post('enrollments/launch', { runId, key, expectedRevision: 1 });
+  const [{ stepKey, slotId }] = await first.queue();
+  const attempt = { runId, key, slotId, stepKey, provider, activityRevision: 1, source: 'participant',
+    participantId: 'sam', eligible: true, status: 'passed', measurements: { private: true } };
+  for (const receiptId of ['later', 'earlier']) results.set(receiptId, { ...attempt, receiptId, attemptId: receiptId });
+  const accepted = await first.record('later');
+  expect(accepted).toMatchObject({ credit: true, action: 'advance', position: 1 });
+  expect(accepted).not.toHaveProperty('measurements');
+  expect(await first.record('earlier')).toMatchObject({ credit: false, position: 1 });
+  const restart = install();
+  expect(await restart.record('later')).toEqual(accepted);
+  expect(await restart.queue()).toEqual([]);
+  results.set('regrade', { ...attempt, receiptId: 'regrade', attemptId: 'later', status: 'failed', supersedes: 'later' });
+  expect(await restart.record('regrade')).toMatchObject({ action: 'review', position: 1, revision: 5 });
+  const items = await restart.queue();
+  expect(items).toMatchObject([{ reason: 'regrade', actions: ['acknowledge'] }]);
+  expect(items[0]).not.toHaveProperty('attemptId');
+  await restart.post('reviews/resolve', { key, slotId, stepKey, runId, expectedRevision: 5, action: 'acknowledge' });
+  expect(await install().queue()).toEqual([]);
 });

@@ -62,7 +62,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
           <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
-          : view === 'today' ? <Roster api={api}>{data => <Today {...data} />}</Roster>
+          : view === 'today' ? <Roster api={api}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>
     </AppChrome>

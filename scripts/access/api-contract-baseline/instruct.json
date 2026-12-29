@@ -175,6 +175,19 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.resolve.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/reviews/resolve","variant":"","operationId":"instruct.reviews.resolve.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.retire.write",
     "resourceType": "router",
     "scope": "household",
@@ -184,6 +197,20 @@
     ],
     "sensitive": true,
     "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.reviews.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/reviews","variant":"","operationId":"instruct.reviews.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/reviews","variant":"","operationId":"instruct.reviews.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
     "serviceId": "instruct",
     "authority": "admin"
   },

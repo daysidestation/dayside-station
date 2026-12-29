@@ -39,7 +39,7 @@ export function createRun({ runId, participantId, program, term, now }) {
   for (const item of calendar(program, pinnedTerm, runId, now).occurrences) {
     if (item.absent && !item.skipped && item.planId) {
       const plan = plansOf(program).find(value => value.id === item.planId);
-      run.missed[item.key] = { rows: resolveRows(run, item, plan), at: now };
+      run.missed[item.key] = { rows: resolveRows(run, item, plan), at: now, effectiveDate: item.effectiveDate };
     }
   }
   return run;
@@ -98,7 +98,14 @@ function project(run, item, today, previous) {
   if (!prerequisites(run, plan)) return waiting('prerequisite');
   if (!effectiveDate && previous) return waiting('previous');
   if (effectiveDate > today && !run.early[key]) return waiting('window');
-  const rows = run.missed[key]?.rows ?? resolveRows(run, item, plan);
+  // A make-up keeps the original requirements, excluding calendar
+  // opportunities that have already elapsed without attendance.
+  const rows = run.missed[key]?.rows.map(row => run.decisions?.some(value =>
+    value.key === key && value.slotId === row.slotId && value.satisfied && value.policy === 'calendar')
+    ? { ...row, selection: null, config: null, reason: 'elapsed' } : row) ?? resolveRows(run, item, plan);
+  if (rows.some(row => row.reason === 'elapsed') && rows.every(row => ['elapsed', 'omit', 'exhausted'].includes(row.reason))) {
+    return { ...waiting('elapsed'), rows };
+  }
   if (!rows.some(row => row.config)) return { ...waiting('choice'), rows };
   return { ...base, rows, assignmentId: key, state: 'ready' };
 }
@@ -191,6 +198,7 @@ export function editRun(run, { key, scope, edit }, now) {
   if (scope === 'makeup') {
     fields(edit, ['key', 'move']);
     invariant(item.absent && edit.move && item.originalDate, 'Choose a new date for a missed lesson.');
+    if (next.missed[key]) next.missed[key].effectiveDate ??= item.effectiveDate;
     exceptions.set(key, { ...original, absent: false, move: edit.move });
   } else if (scope === 'future') {
     fields(edit, ['key', 'move']);
@@ -207,6 +215,7 @@ export function editRun(run, { key, scope, edit }, now) {
       if (item.absent) {
         // Restore is a distinct operation. It cannot also change a choice.
         invariant(sameChoices(original.cells, edit.cells), 'Restore the missed lesson first.');
+        invariant(!run.decisions?.some(value => value.key === key), 'Schedule a make-up to preserve calendar progress.');
         delete next.missed[key];
       }
     }
@@ -242,7 +251,7 @@ export function editRun(run, { key, scope, edit }, now) {
   if (changed.absent && !changed.skipped && changed.planId && !next.missed[key]) {
     invariant(!changed.effectiveDate || changed.effectiveDate <= today, 'Only past or current work can be marked missed.');
     const plan = plansOf(run.program).find(value => value.id === changed.planId);
-    next.missed[key] = { rows: resolveRows(next, changed, plan), at: now };
+    next.missed[key] = { rows: resolveRows(next, changed, plan), at: now, effectiveDate: changed.effectiveDate };
   }
   return next;
 }
@@ -283,6 +292,8 @@ export function validateRun(run) {
   }
   for (const [key, record] of Object.entries(run.missed)) {
     check(Number.isFinite(record.at));
+    const item = occurrences.find(value => value.key === key);
+    if (record.effectiveDate !== undefined && item.absent) check(record.effectiveDate === item.effectiveDate);
     checkRows(key, record.rows);
   }
   for (const [key, snapshot] of Object.entries(run.frozen)) {

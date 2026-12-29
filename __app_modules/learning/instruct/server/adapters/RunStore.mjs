@@ -5,6 +5,19 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { canonical } from '#system/utils/canonicalJson.mjs';
 import { IRunStore } from '../application/ports/IRunStore.mjs';
 import { expectRevision, invariant, validateRun } from '../domain/Occurrence.mjs';
+import { replay, uniqueEvidence } from '../domain/Progression.mjs';
+
+function validate(run) {
+  validateRun(run);
+  if (!Object.hasOwn(run, 'decisions')) {
+    invariant(Object.values(run.cursors).every(cursor => cursor.position === undefined), 'Missing decision history.');
+    return;
+  }
+  const restored = replay(run);
+  for (const field of ['decisions', 'cursors', 'completedKeys', 'completedPlans']) {
+    invariant(canonical(restored[field]) === canonical(run[field]), 'Inconsistent decision history.');
+  }
+}
 
 export class RunStore extends IRunStore {
   constructor({ path, io = FileIO, lock = acquireExclusiveFileLock }) {
@@ -23,7 +36,8 @@ export class RunStore extends IRunStore {
     }
     try {
       const runs = JSON.parse(raw);
-      runs.forEach(validateRun);
+      runs.forEach(validate);
+      uniqueEvidence(runs);
       if (new Set(runs.map(run => run.runId)).size !== runs.length) throw new Error('Duplicate enrollment');
       return runs;
     } catch (error) {
@@ -44,9 +58,17 @@ export class RunStore extends IRunStore {
       const index = runs.findIndex(run => run.runId === runId);
       const prior = runs[index];
       expectRevision(prior, expectedRevision);
-      validateRun(next);
+      validate(next);
       invariant(next.runId === runId && next.revision === expectedRevision + 1, 'Incorrect enrollment revision');
       if (prior) {
+        const priorDecisions = prior.decisions ?? [];
+        const decisions = next.decisions ?? [];
+        invariant(decisions.length <= priorDecisions.length + 1
+          && canonical(priorDecisions) === canonical(decisions.slice(0, priorDecisions.length))
+          && (decisions.length === priorDecisions.length ? canonical(next.cursors) === canonical(prior.cursors)
+            && canonical(next.completedKeys) === canonical(prior.completedKeys)
+            && canonical(next.completedPlans) === canonical(prior.completedPlans)
+            : decisions.at(-1).revision === next.revision), 'Cannot change decision history.');
         invariant(next.participantId === prior.participantId && canonical(next.program) === canonical(prior.program)
           && Object.entries(prior.frozen).every(([key, value]) => next.frozen[key] && canonical(value) === canonical(next.frozen[key]))
           && canonical(prior.adjustments) === canonical(next.adjustments.slice(0, prior.adjustments.length)),
@@ -57,6 +79,7 @@ export class RunStore extends IRunStore {
         'This learner is already enrolled for that term.');
       }
       runs[index < 0 ? runs.length : index] = next;
+      uniqueEvidence(runs);
       this.io.writeFileAtomic(this.path, JSON.stringify(runs), { preserveMode: true });
     } catch (error) {
       if (error.code === 'enrollment_conflict' || error instanceof InfrastructureError) throw error;

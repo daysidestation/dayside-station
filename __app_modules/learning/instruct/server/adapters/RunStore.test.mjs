@@ -78,3 +78,44 @@ it.each(['wrong step', 'negative revision', 'future revision', 'wrong attendance
     await expect(store.compareAndSwap('alpha', 2, { ...saved, revision: 3 })).rejects.toMatchObject({ name: 'InfrastructureError' });
     expect(io.writeFileAtomic).not.toHaveBeenCalled();
   });
+
+async function accepted() {
+  const { applyDecision, verifiedResult } = await import('../domain/Progression.mjs');
+  const key = 'alpha:step:1';
+  const before = { ...freeze(initial(), key, 'adult', 1), revision: 2 };
+  const result = { runId: 'alpha', participantId: 'sam', provider: 'instruct.prompt', key, slotId: 'warmup',
+    stepKey: 'art:warmup:0', source: 'participant', eligible: true, activityRevision: 1,
+    status: 'passed', receiptId: 'receipt', attemptId: 'attempt' };
+  const { facts } = verifiedResult(before, result, 2);
+  return { before, next: applyDecision(before, facts, 'adult', 1).next };
+}
+
+it('persists evidence and cursor in one atomic replacement and rejects history replacement', async () => {
+  const { before, next } = await accepted();
+  const { store, io } = fixture(JSON.stringify([before]));
+  await store.compareAndSwap('alpha', 2, next);
+  expect(await store.read('alpha')).toEqual(next);
+  const rewritten = structuredClone(next);
+  rewritten.decisions[0].actorId = 'other';
+  await expect(store.compareAndSwap('alpha', 3, { ...rewritten, revision: 4 })).rejects.toThrow(/history/);
+  expect(io.writeFileAtomic).toHaveBeenCalledTimes(1);
+});
+
+it.each(['step', 'attempt', 'cursor', 'duplicate', 'receipt', 'credit', 'completion', 'null', 'lost history'])(
+  'refuses corrupt decision %s before replacing the store', async field => {
+    const { next } = await accepted();
+    const receipt = next.decisions[0];
+    if (field === 'step') receipt.stepKey = 'art:warmup:1';
+    if (field === 'attempt') delete receipt.attemptId;
+    if (field === 'cursor') next.cursors['art:warmup'].revision++;
+    if (field === 'duplicate') next.decisions.push(receipt);
+    if (field === 'receipt') delete receipt.receiptId;
+    if (field === 'credit') receipt.credit = false;
+    if (field === 'completion') next.completedKeys = [];
+    if (field === 'null') next.decisions = null;
+    if (field === 'lost history') delete next.decisions;
+    const { store, io } = fixture(JSON.stringify([next]));
+    await expect(store.read('alpha')).rejects.toMatchObject({ name: 'InfrastructureError' });
+    await expect(store.compareAndSwap('alpha', 3, { ...next, revision: 4 })).rejects.toMatchObject({ name: 'InfrastructureError' });
+    expect(io.writeFileAtomic).not.toHaveBeenCalled();
+  });

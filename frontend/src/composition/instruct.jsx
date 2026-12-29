@@ -33,6 +33,8 @@ const api = {
   enrollmentAction: (operation, input, signal) => submit('enrollments/' + operation, input, signal),
   courses: signal => read('courses', signal),
   checkAccess: signal => read('courses', signal, 'HEAD'),
+  reviews: signal => read('reviews', signal),
+  resolveReview: (input, signal) => submit('reviews/resolve', input, signal),
   today: signal => read('today', signal),
   person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
 };

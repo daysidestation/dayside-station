@@ -211,6 +211,34 @@ permissions:
   proof: [session]
   authority: admin
   relationship: null
+- id: instruct.reviews.read
+  label: See activity reviews
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
+- id: instruct.resolve.write
+  label: Resolve activity reviews
+  serviceId: instruct
+  resourceType: router
+  scope: household
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write]
+  callerKinds: [account]
+  surfaces: [browser]
+  proof: [session]
+  authority: admin
+  relationship: null
 operations:
 - surfaceId: http.instruct
   channel: http
@@ -1261,3 +1289,123 @@ operations:
       '409': {description: Enrollment or assignment conflict}
       '422': {description: Material or provider unavailable}
       '500': {description: Enrollment unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/reviews
+  variant: ""
+  operationId: instruct.reviews.get
+  action: instruct.reviews.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  http:
+    description: Review launched activities and elapsed opportunities for verified learners.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pending evidence and available decisions
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, revision, participantId, name, key, slotId, stepKey, title, activity, makeup, policy, reason, actions]
+                    properties:
+                      runId: {type: string}
+                      revision: {type: integer}
+                      participantId: {type: string}
+                      name: {type: string}
+                      key: {type: string}
+                      slotId: {type: string}
+                      stepKey: {type: string}
+                      title: {type: string}
+                      activity: {type: string}
+                      effectiveDate: {type: [string, 'null']}
+                      position: {type: integer}
+                      makeup: {type: boolean}
+                      policy: {type: string}
+                      reason: {type: string}
+                      actions:
+                        type: array
+                        items: &reviewAction {enum: [attended, complete, elapsed, advance, missing, hold, accept, acknowledge]}
+            examples:
+              sample:
+                value: {items: []}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/reviews
+  variant: ""
+  operationId: instruct.reviews.head
+  action: instruct.reviews.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.reviews.read.response}
+  http:
+    description: Check access to activity reviews.
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200': {description: Access allowed}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access required}
+      '500': {description: Reviews unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/reviews/resolve
+  variant: ""
+  operationId: instruct.reviews.resolve.post
+  action: instruct.resolve.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.resolve.write}
+  http:
+    description: Record a human decision for an eligible activity.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [runId, key, slotId, stepKey, expectedRevision, action]
+            properties:
+              runId: {type: string}
+              key: {type: string}
+              slotId: {type: string}
+              stepKey: {type: string}
+              expectedRevision: {type: integer, minimum: 1}
+              action: *reviewAction
+          examples:
+            sample:
+              value: {runId: run, key: 'run:step:1', slotId: color, stepKey: 'drawing:color:0', expectedRevision: 2, action: complete}
+    responses:
+      '200':
+        description: Recorded decision
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, revision, action, reason]
+              properties:
+                runId: {type: string}
+                revision: {type: integer}
+                action: {enum: [hold, advance, review]}
+                reason: {type: string}
+            examples:
+              sample:
+                value: {runId: run, revision: 3, action: advance, reason: completion}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Household administrator access and verified learner required}
+      '409': {description: Stale or ineligible decision}
+      '500': {description: Reviews unavailable}

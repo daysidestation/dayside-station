@@ -8,7 +8,7 @@ import { Identity, Status } from './Progress.jsx';
 import { instructLocation } from './teacherLocation.js';
 
 const labels = {
-  skipped: 'Skipped', absent: 'Missed', window: 'Scheduled', prerequisite: 'Waiting for prerequisite',
+  elapsed: 'Date passed', skipped: 'Skipped', absent: 'Missed', window: 'Scheduled', prerequisite: 'Waiting for prerequisite',
   previous: 'Waiting for earlier work', choice: 'Choice needed', collision: 'Date conflict',
   end: 'End of program', unavailable: 'Material unavailable', launched: 'Launched', completed: 'Complete', ready: 'Ready',
 };

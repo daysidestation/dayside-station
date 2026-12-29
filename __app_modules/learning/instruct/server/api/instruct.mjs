@@ -100,7 +100,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, logger }) {
+export function instructRouter({ readCourses, readToday, readPerson, programs, enrollment, reviews, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -183,5 +183,22 @@ export function instructRouter({ readCourses, readToday, readPerson, programs, e
     ['runId', 'key', 'expectedRevision', 'slotId', 'input']));
   router.post('/enrollments/edit', write((service, input) => service.edit(input),
     ['runId', 'key', 'expectedRevision', 'edit', 'scope']));
+  router.get('/reviews', operation(reviews, async (service, _, head) => {
+    const items = await service.list(head);
+    return { items: items.map(({ runId, revision, participantId, name, key, slotId, stepKey,
+      title, activity, effectiveDate, position, makeup, policy, reason, actions }) => ({
+      runId, revision, participantId, name, key, slotId, stepKey, title, activity, effectiveDate, position,
+      makeup, policy, reason, actions,
+    })) };
+  }));
+  const decisionFields = ['runId', 'key', 'slotId', 'stepKey', 'expectedRevision', 'action'];
+  router.post('/reviews/resolve', operation(reviews, async (service, input) => {
+    if (!decisionFields.every(field => field === 'expectedRevision' ? Number.isSafeInteger(input[field]) :
+      typeof input[field] === 'string') || input.key.split(':')[0] !== input.runId) {
+      throw Object.assign(new Error('Check decision fields'), { code: 'invalid_enrollment' });
+    }
+    const { runId, revision, action, reason } = await service.resolve(input);
+    return { runId, revision, action, reason };
+  }, decisionFields));
   return router;
 }
