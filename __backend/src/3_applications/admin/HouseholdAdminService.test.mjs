@@ -295,6 +295,21 @@ describe('devices', () => {
     expect(() => service.getDevice('../x')).toThrow(ValidationError);
   });
 
+  it('replaces and clears station overrides without touching grants, secrets or fleet policy', () => {
+    const path = 'household/hardware/devices.yml';
+    const document = readYaml(path);
+    document.stationDefaults = { audio: { ceiling: 0.6 } };
+    document.stationTypes = { screen: { diagnostics: true } };
+    Object.assign(document.devices['office-tv'], { grants: ['existing'], token: 'fixture' });
+    writeYaml(path, document);
+    const station = { diagnostics: false, input: { types: [] }, audio: { level: 0 } };
+    service.updateDevice('office-tv', { station });
+    expect(service.getDevice('office-tv').station).toEqual(station);
+    service.updateDevice('office-tv', { station: {} });
+    document.devices['office-tv'].station = {};
+    expect(readYaml(path)).toEqual(document);
+  });
+
   it('updates a device but never its id, and keeps the file top-level settings', () => {
     const updated = service.updateDevice('office-tv', { id: 'renamed', location: 'office', type: 'linux-pc' });
     expect(updated).toEqual({ id: 'office-tv', type: 'linux-pc', content_control: { topic: 'office' }, location: 'office' });
