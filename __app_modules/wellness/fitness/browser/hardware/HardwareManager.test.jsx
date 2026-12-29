@@ -91,3 +91,25 @@ it('sends a slot and revision once, keeps evidence after command success, and cl
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByText('ANT+ · 1 of 2')).toBeNull();
 });
+
+it('keeps the history it has when a later read fails', async () => {
+  let fails = false;
+  const every = vi.spyOn(globalThis, 'setInterval');
+  const fetch = vi.fn(async path => {
+    if (!path.includes('history')) return { ok: true, json: async () => snapshot('a.1') };
+    return fails ? { ok: false, status: 503 }
+      : { ok: true, json: async () => ({ history: [{ at: 1000, packets: 77 }], events: [] }) };
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<HardwareProvider><HardwareWidget /><ReceiverWarning /></HardwareProvider>);
+  fireEvent.click(await screen.findByText('ANT+ · 1 of 2'));
+  await screen.findByText('77');
+  const reads = () => fetch.mock.calls.filter(([path]) => path.includes('history')).length;
+  fails = true;
+  const before = reads();
+  every.mock.calls.filter(([, ms]) => ms === 30000).forEach(([load]) => load());
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(screen.getByText('77')).toBeTruthy();
+  expect(screen.queryByText('History unavailable')).toBeNull();
+});
