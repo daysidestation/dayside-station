@@ -273,13 +273,13 @@ expires_at: 1767136504
 
 #### Calendar Events
 ```yaml
-- id: 6eh88r2gsfco9o1184ubip3mde_20251218T193000Z
+- id: event_1
   start: '2025-12-18T11:30:00-08:00'
   end: '2025-12-18T12:30:00-08:00'
   duration: 1
-  summary: Third-Thursday Zoom Lunch
+  summary: Example meeting
   type: calendar
-  location: https://us02web.zoom.us/j/81151274466
+  location: https://example.com/meeting
   calendarName: Family Calendar
   allday: false
 ```
@@ -288,7 +288,7 @@ expires_at: 1767136504
 ```yaml
 '2025-12-27':
   - date: '2025-12-27'
-    activityId: 21368123280
+    activityId: 1001
     activityName: Cardio
     duration: 67
     calories: 345
@@ -315,8 +315,8 @@ expires_at: 1767136504
 
 #### Tasks (Todoist)
 ```yaml
-- id: '9106200118'
-  projectId: '2331848314'
+- id: '1002'
+  projectId: '2001'
   content: Add Memos to Amazon Transactions
   isCompleted: false
   priority: 1
@@ -411,10 +411,10 @@ node tools/cli/auth-validator.cli.mjs --json
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ SYSTEM LEVEL                                                                │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ ✅ MYSQL_HOST              │ 54.190.52.236                                  │
-│ ✅ OPENAI_API_KEY          │ sk-NTh...nS (valid)                            │
-│ ✅ TELEGRAM_NUTRIBOT       │ @NutribotDev                                   │
-│ ✅ GOOGLE_CLIENT_ID        │ 441580976495-...                               │
+│ ✅ MYSQL_HOST              │ {database-host}                                 │
+│ ✅ OPENAI_API_KEY          │ {key} (valid)                                  │
+│ ✅ TELEGRAM_NUTRIBOT       │ @example_bot                                   │
+│ ✅ GOOGLE_CLIENT_ID        │ {client-id}                                    │
 └─────────────────────────────────────────────────────────────────────────────┘
                                                           System: 9/9 passed ✅
 
@@ -542,7 +542,7 @@ const secrets = process.env;
 const householdAuth = {
   plex: { token: secrets.PLEX_TOKEN },
   home_assistant: { token: secrets.HOME_ASSISTANT_TOKEN, base_url: 'http://homeassistant.local:8123' },
-  clickup: { api_key: secrets.CLICKUP_PK, workspace_id: '3833120' },
+  clickup: { api_key: secrets.CLICKUP_PK, workspace_id: '{workspace-id}' },
   weather: { api_key: secrets.OPEN_WEATHER_API_KEY },
   infinity: { workspace: secrets.INFINITY_WORKSPACE, cli_token: secrets.INFINITY_CLI },
   buxfer: { email: secrets.BUXFER_EMAIL, password: secrets.BUXFER_PW },
@@ -959,7 +959,7 @@ const getTasks = async (logger, job_id, targetUsername = null) => {
 lastUpdated: '2025-12-31T10:30:00Z'
 taskCount: 15
 tasks:
-  - id: '9106200118'
+  - id: '1002'
     content: 'Add Memos to Amazon Transactions'
     priority: 2
     dueDate: '2025-12-31'
@@ -968,12 +968,12 @@ tasks:
 
 # users/{username}/lifelog/todoist.yml
 '2025-12-30':
-  - id: '9106200100'
+  - id: '1003'
     content: 'Review budget spreadsheet'
     completedAt: '2025-12-30T16:45:00Z'
-    projectId: '2342113574'
+    projectId: '2002'
 '2025-12-29':
-  - id: '9106200095'
+  - id: '1004'
     content: 'Schedule dentist appointment'
     completedAt: '2025-12-29T10:30:00Z'
 ```
@@ -1034,7 +1034,7 @@ tasks:
     name: 'UI Improvements'
     status: 'in progress'
     taxonomy:
-      901607520316: 'TV View'
+      3001: 'TV View'
     url: 'https://app.clickup.com/t/abc123'
 
 # users/{username}/lifelog/clickup.yml
@@ -1043,7 +1043,7 @@ tasks:
     name: 'Fix login bug'
     completedAt: '2025-12-30T17:00:00Z'
     taxonomy:
-      901607520316: 'TV View'
+      3001: 'TV View'
 '2025-12-29':
   - ...
 ```

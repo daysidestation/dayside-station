@@ -61,9 +61,9 @@ Every goal has a **common envelope** plus a domain-specific **params** bag.
 ### Example
 
 ```yaml
-# data/users/kckern/goals/fitness.yml
+# data/users/{username}/goals/fitness.yml
 - id: lose-weight
-  name: "Reach 165 lbs"
+  name: "Reach a target weight"
   domain: fitness
   state: active
   created_at: "2026-02-01"
@@ -71,8 +71,8 @@ Every goal has a **common envelope** plus a domain-specific **params** bag.
   progress: 0.35
   params:
     metric: weight
-    target_lbs: 165
-    start_lbs: 185
+    target_lbs: 150
+    start_lbs: 160
 
 - id: workout-consistency
   name: "6 workouts per week"
@@ -87,7 +87,7 @@ Every goal has a **common envelope** plus a domain-specific **params** bag.
 ```
 
 ```yaml
-# data/users/kckern/goals/nutrition.yml
+# data/users/{username}/goals/nutrition.yml
 - id: daily-protein
   name: "Hit 100g protein daily"
   domain: nutrition
@@ -172,7 +172,7 @@ Invoices ──► cost store ────► CostGoalProvider ────► "
 
 | Domain | Goal | Data Source | Calculation |
 |--------|------|------------|-------------|
-| Health | Reach 165 lbs | WeightProcessor output | `(start - current) / (start - target)` |
+| Health | Reach a target weight | WeightProcessor output | `(start - current) / (start - target)` |
 | Fitness | 3 sessions/week | SessionService | `sessions_this_week / target` |
 | Nutrition | 100g protein/day | FoodLogService | `today_protein / target` |
 | Finance | Save $50k | Transaction store | `current_savings / 50000` |
@@ -333,15 +333,15 @@ Five domains implement `IGoalProvider` in the initial rollout:
 ```yaml
 # goals/health.yml
 - id: lose-weight
-  name: "Reach 165 lbs"
+  name: "Reach a target weight"
   domain: health
   state: active
   created_at: "2026-02-01"
   target_date: "2026-03-11"
   params:
     metric: weight
-    target_lbs: 165
-    start_lbs: 185
+    target_lbs: 150
+    start_lbs: 160
 
 - id: body-fat
   name: "Body fat under 20%"
