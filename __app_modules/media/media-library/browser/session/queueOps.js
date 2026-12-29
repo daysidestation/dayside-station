@@ -31,7 +31,8 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     ...normalizePlaybackQuality(input),
     contentId: input.contentId,
     title: input.title ?? input.contentId,
-    format: input.format ?? null,
+    // A game says it is one, so no later reader takes it for a video.
+    format: input.format ?? (input.type === 'game' ? 'game' : null),
     duration: input.duration ?? null,
     thumbnail: input.thumbnail ?? null,
     addedAt: new Date().toISOString(),

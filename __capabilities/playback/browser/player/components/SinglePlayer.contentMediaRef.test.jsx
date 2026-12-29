@@ -23,6 +23,13 @@ describe('SinglePlayer content renderer wiring', () => {
     expect(container.textContent).toContain('can’t show');
     expect(container.textContent).not.toContain('mediaUrl');
   });
+  it('says it cannot show a game, and never hands one to the video player', async () => {
+    fetchMediaInfo.mockResolvedValue({ id: 'retroarch:gb/sample-usa', title: 'Sample', format: 'game' });
+    const { container } = render(<SinglePlayer contentId="retroarch:gb/sample-usa" clear={vi.fn()} advance={vi.fn()} />);
+    expect(await screen.findByText('Sample')).toBeTruthy();
+    expect(container.textContent).toContain('can’t show');
+    expect(container.querySelector('video, dash-video, .video-player')).toBeNull();
+  });
   it('passes onMediaRef to a readalong renderer', async () => {
     fetchMediaInfo.mockResolvedValue({
       id: 'readalong:scripture/ot/nirv/21809', title: 'Daniel 3', format: 'readalong',

@@ -44,7 +44,7 @@ import { installAutomotiveRelay } from "../../__app_modules/household/auto/serve
 import {createEconomyEarningsRuntime,createEvidenceChangedHook,startEconomyJobs} from "../../__app_modules/money/economy/server/composition/earnings.mjs";
 import {studyDayFor,isInWindow,dayOffTier as schoolDayOffTier} from "../../__app_modules/learning/school/server/study-calendar.mjs";
 import {createChessRuntime} from "../../__app_modules/games/chess/server/composition/runtime.mjs";
-import {createEmulatorRuntime,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
+import {createEmulatorRuntime,emulatorLibraryLinks,emulatorSettingsReader} from "../../__app_modules/games/emulator/server/composition/runtime.mjs";
 import { createHomeEvents } from "../../__app_modules/household/home/server/composition/events.mjs";
 import { startHomeAmbient } from "../../__app_modules/household/home/server/composition/ambient.mjs";
 import { registerCameraJobs } from "../../__app_modules/household/camera/server/composition/jobs.mjs";
@@ -1610,7 +1610,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readalong: readalongConfig,  // Follow-along readalong content (scripture, talks, poetry)
     games: {  // Game launcher (RetroArch adapter)
       config: configService.getHouseholdAppConfig(null, 'games'),
-      catalogReader: () => dataService.household.read('gaming/retroarch/catalog')
+      catalogReader: () => dataService.household.read('gaming/retroarch/catalog'),
+      libraryLink: emulatorLibraryLinks({ configService, logger: rootLogger.child({ module: 'emulator-links' }) })
     },
     storagePaths,                // Collection → media_memory filename mapping
   }, {

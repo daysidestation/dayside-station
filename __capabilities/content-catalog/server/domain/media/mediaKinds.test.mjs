@@ -5,9 +5,9 @@ import {
 } from './mediaKinds.mjs';
 
 describe('the fixed kinds list', () => {
-  it('holds the fourteen kinds, hymns and songs among them', () => {
+  it('holds the fifteen kinds, hymns, songs and games among them', () => {
     expect(MEDIA_KINDS).toEqual(['show', 'course', 'film', 'clip', 'collection', 'sessions', 'music',
-      'book', 'talks', 'poems', 'scripture', 'hymns', 'songs', 'unknown']);
+      'book', 'talks', 'poems', 'scripture', 'hymns', 'songs', 'game', 'unknown']);
   });
   it('reads values trimmed and case-folded; off-list values are null', () => {
     expect(normalizeKind(' Hymns ')).toBe('hymns');

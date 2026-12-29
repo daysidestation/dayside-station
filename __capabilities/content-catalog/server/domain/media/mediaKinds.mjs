@@ -22,7 +22,7 @@
 /** The fixed list. */
 export const MEDIA_KINDS = Object.freeze([
   'show', 'course', 'film', 'clip', 'collection', 'sessions', 'music',
-  'book', 'talks', 'poems', 'scripture', 'hymns', 'songs', 'unknown',
+  'book', 'talks', 'poems', 'scripture', 'hymns', 'songs', 'game', 'unknown',
 ]);
 const KIND_SET = new Set(MEDIA_KINDS);
 

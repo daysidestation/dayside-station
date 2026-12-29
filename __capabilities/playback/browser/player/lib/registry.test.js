@@ -74,5 +74,10 @@ describe('playable format registry', () => {
       expect(formats).toContain('webview');
       expect(formats.length).toBe(8);
     });
+
+    it('has nothing that draws a game, and does not take one for media', () => {
+      expect(isMediaFormat('game')).toBe(false);
+      expect(getRenderer('game')).toBeNull();
+    });
   });
 });

@@ -23,6 +23,7 @@ const TERM_KEY_SET = new Set(TERM_KEYS);
  * - bareOf:  "3 of 20"
  * - yearRuntime: "1999 · 2h 16m"
  * - date:    "Jul 4, 2024"
+ * - none:    never one (a console's games are in no order)
  * `group` names the outer number ("Disc 2 · Track 3", "Part 2 · Chapter 4").
  */
 const ROWS = Object.freeze({
@@ -39,6 +40,7 @@ const ROWS = Object.freeze({
   scripture:  { collection: 'book', collections: 'books', unit: 'chapter', units: 'chapters', parent: 'book', grandparent: 'volume', next: 'Next chapter', style: 'unitOnly', roles: {} },
   hymns:      { collection: 'hymnbook', collections: 'hymnbooks', unit: 'hymn', units: 'hymns', parent: 'hymnbook', grandparent: null, next: 'Next hymn', style: 'unitOnly', roles: { maker: 'Composer', owner: 'Author' } },
   songs:      { collection: 'songbook', collections: 'songbooks', unit: 'song', units: 'songs', parent: 'songbook', grandparent: null, next: 'Next song', style: 'unitOf', roles: { maker: 'Composer', owner: 'Author' } },
+  game:       { collection: 'console', collections: 'consoles', unit: 'game', units: 'games', parent: 'console', grandparent: null, next: null, style: 'none', roles: {} },
   // The one default row (play_on_demand.default_terms overrides its words).
   unknown:    { collection: 'collection', collections: 'collections', unit: 'track', units: 'tracks', parent: 'collection', grandparent: null, next: 'Next track', style: 'unitOf', roles: {} },
 });
@@ -139,6 +141,8 @@ export function renderOrdinal(row, position = {}) {
       const parts = [positive(position.year), runtime(position.duration)].filter(Boolean);
       return parts.length ? parts.join(' · ') : null;
     }
+    case 'none':
+      return null;
     case 'date':
       return dateLabel(position.date);
     default: {

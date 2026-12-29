@@ -124,6 +124,26 @@ X-plore:
 - **Console:** `retroarch:{consoleId}` (e.g., `retroarch:n64`)
 - **Game:** `retroarch:{consoleId}/{gameId}` (e.g., `retroarch:n64/mario-kart-64`)
 
+## What a game says of itself
+
+A game is of format `game` and kind `game`, never a video: no player draws it, and a screen asked to play one says
+it cannot show it. It is started through the launch flow below. Its metadata is the same from the item, the
+console's list and search:
+
+| Field | Value |
+|---|---|
+| `runtimes` | `[native]`: RetroArch on a device. `[native, library]`: the web library has it too |
+| `library` | with a web copy only: `{ system, saves }`, its system there and whether progress can be saved from the web player |
+
+```json
+{ "type": "game", "mediaKind": "game", "console": "gb",
+  "runtimes": ["native", "library"], "library": { "system": "gb", "saves": true } }
+```
+
+The web copy is found by the `catalog_id` of a game in the web library's manifests: see
+[arcade consoles](../gaming/arcade-consoles.md#the-same-game-in-the-household-catalog-catalog_id).
+`GET /api/v1/info/...` answers carry these fields; list answers leave item metadata out.
+
 ## Sync Process
 
 The sync reads RetroArch's files through the device file server (see

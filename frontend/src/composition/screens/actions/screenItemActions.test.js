@@ -31,6 +31,19 @@ describe('screen item actions', () => {
     expect(snap.queue.items.map(item => item.playContext.initiation)).toEqual(['sent', 'queue']);
     expect(snap.queue.items[1].playContext.launchedFrom).toEqual(playContext.launchedFrom);
   });
+  it('a game that names no format is a game on the screen queue, never a video', async () => {
+    const adopted = [];
+    const c = createLocalSessionController({ clientId: 'screen' });
+    const actions = createScreenItemActions({ targetId: 'screen', source: {
+      capture: c.portability.capture,
+      applyQueue: () => ({ ok: true }),
+      adopt: (snapshot) => { adopted.push(structuredClone(snapshot)); return { ok: true }; },
+    } });
+    await actions.execute({ kind: 'playNow', clearRest: true, operationId: 'game-op', tappedAt: Date.now(),
+      item: { contentId: 'retroarch:gb/sample-usa', title: 'Sample', type: 'game' } });
+    expect(adopted.at(-1).currentItem.format).toBe('game');
+    expect(adopted.at(-1).queue.items.map(item => item.format)).toEqual(['game']);
+  });
   it('a course sent to the screen as a shuffle plays in its order', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {

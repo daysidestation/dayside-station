@@ -17,4 +17,17 @@ describe('content registry', () => {
     }, { httpClient, logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } } });
     for (const source of ['plex', 'immich', 'familyphotos', 'abs', 'komga']) expect(registry.get(source), source).toBeTruthy();
   });
+
+  it('gives the games source the link to the web library', async () => {
+    const { registry } = createContentRegistry({
+      listDataPath: root, dataPath: root, mediaBasePath: root,
+      games: {
+        config: { consoles: { gb: { label: 'Handheld' } } },
+        catalogReader: () => ({ games: { gb: [{ id: 'sample-usa', title: 'Sample' }] } }),
+        libraryLink: (id) => (id === 'gb/sample-usa' ? { system: 'gb', savesHere: true } : null),
+      },
+    }, { httpClient, logger: { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } } });
+    const [game] = await registry.get('retroarch').getList('retroarch:gb');
+    expect(game.metadata).toMatchObject({ runtimes: ['native', 'library'], library: { system: 'gb', saves: true } });
+  });
 });

@@ -65,6 +65,7 @@ export function createContentRegistry(config, deps = {}) {
         config: config.games.config,
         catalogReader: config.games.catalogReader,
         catalog: config.games.catalog,
+        libraryLink: config.games.libraryLink,
         logger: deps.logger
       }),
       { category: 'game', provider: 'retroarch' }

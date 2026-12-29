@@ -1,4 +1,5 @@
 import { itemWindow } from '../../../../shared/contracts/media/effectiveSession.mjs';
+import { formatOf } from '../../../../shared/contracts/media/itemFormat.mjs';
 import { isRemoteTimeline } from '../player/lib/remoteTimeline.js';
 import { readContentPosition } from '../player/lib/recovery/contentTimeline.js';
 // frontend/src/screen-framework/publishers/playerSessionBridge.js
@@ -45,7 +46,7 @@ const DEFAULT_POLL_MS = 1000;
 // Mirror of shared/contracts/media/shapes.mjs FORMATS (not exported there).
 const KNOWN_FORMATS = new Set([
   'video', 'dash_video', 'hls_video', 'audio', 'singalong', 'readalong',
-  'readable_paged', 'readable_flow', 'app', 'image', 'composite',
+  'readable_paged', 'readable_flow', 'app', 'image', 'composite', 'game',
 ]);
 
 const MEDIA_TYPE_TO_FORMAT = {
@@ -93,7 +94,7 @@ export function normalizePlayableItem(meta, hint = null) {
   const mediaType = src?.mediaType ?? fallback?.mediaType;
   const format = KNOWN_FORMATS.has(rawFormat)
     ? rawFormat
-    : (MEDIA_TYPE_TO_FORMAT[mediaType] ?? 'video');
+    : (MEDIA_TYPE_TO_FORMAT[mediaType] ?? formatOf({ type: src?.type ?? fallback?.type }));
 
   const replacement = fallback?.qualityOverrides ?? src?.qualityOverrides;
   const item = { contentId, format, ...normalizePlaybackQuality(replacement ?? { ...fallback, ...src }),
@@ -728,10 +729,10 @@ export function createPlayerSessionBridge({
       : current?.qualityOverrides ? { ...withoutMedia(readHint()), ...current } : readHint();
     const item = normalizePlayableItem(capturedItem ?? nowPlaying?.item ?? null, hint);
     if (!item) return null;
-    // A document has no length, nor has what the player cannot draw; it can still hold that of what played before.
+    // A document has no length, nor has a game or what the player cannot draw; it can still hold that of what played before.
     const said = capturedItem ?? nowPlaying?.item ?? hint;
     const drawn = KNOWN_FORMATS.has(said?.format ?? item.format) || Object.hasOwn(MEDIA_TYPE_TO_FORMAT, said?.mediaType ?? '');
-    if (item.duration == null && drawn && !item.format.startsWith('readable')) {
+    if (item.duration == null && drawn && !item.format.startsWith('readable') && item.format !== 'game') {
       const d = getDuration();
       if (d != null) item.duration = d;
     }

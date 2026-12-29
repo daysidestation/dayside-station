@@ -9,6 +9,10 @@ describe('kindOf', () => {
     expect(kindOf({ item: { format: 'Podcast' }, contentId: 'source-v:1' })).toBe('audio');
     expect(kindOf({ item: { mediaType: 'video' }, contentId: `${AUDIO_SOURCES[0]}:1` })).toBe('video');
   });
+  it('a game is a game, by its format or its type', () => {
+    expect(kindOf({ item: { format: 'game' }, contentId: 'source-v:1' })).toBe('game');
+    expect(kindOf({ item: { type: 'game' }, contentId: 'source-v:1' })).toBe('game');
+  });
   it('falls back to the content source, the seven audio sources', () => {
     expect(AUDIO_SOURCES).toHaveLength(7);
     for (const source of AUDIO_SOURCES) {

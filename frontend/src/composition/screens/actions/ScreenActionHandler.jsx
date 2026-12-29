@@ -1,3 +1,4 @@
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import BlackScene from '../widgets/BlackScene.jsx';
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
@@ -370,8 +371,8 @@ export function ScreenActionHandler({ ownsVolume = true, actions = {}, inputType
       delete next.meta.playbackOwner;
       delete next.meta.queueOwner;
       delete next.controls;
-      next.queue.items = next.queue.items.map(item => ({ ...item, format: item.format ?? 'video' }));
-      if (next.currentItem) next.currentItem.format ??= next.queue.items[next.queue.currentIndex]?.format ?? 'video';
+      next.queue.items = next.queue.items.map(item => ({ ...item, format: formatOf(item) }));
+      if (next.currentItem) next.currentItem.format ??= next.queue.items[next.queue.currentIndex]?.format ?? formatOf(next.currentItem);
       const result = sessionSource?.adopt?.(next, { operationId: `restore-${requestId ?? Date.now()}`, autoplay: !!autoplay })
         ?? { ok: false, code: 'UNSUPPORTED' };
       return result?.ok === false ? { ok: false, code: result.code ?? 'RESTORE_FAILED' } : { ok: true };

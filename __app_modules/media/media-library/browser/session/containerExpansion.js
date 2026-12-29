@@ -63,6 +63,7 @@ function formatForChild(item, inheritedFormat) {
   const type = typeOf(item);
   if (type && AUDIO_TYPES.has(type)) return 'audio';
   if (type && VIDEO_TYPES.has(type)) return 'video';
+  if (type === 'game') return 'game';
   const mediaType = item?.mediaType;
   if (mediaType === 'audio' || mediaType === 'video') return mediaType;
   return inheritedFormat ?? null;

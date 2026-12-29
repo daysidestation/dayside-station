@@ -1,3 +1,4 @@
+import { formatOf } from '@shared-contracts/media/itemFormat.mjs';
 import { createItemActionOwner } from "../../../../../__app_modules/media/media-library/browser/item-actions.mjs";
 
 const isStoppedOwner = (snapshot) => !!snapshot && (!snapshot.currentItem || ['ready', 'idle', 'ended'].includes(snapshot.state));
@@ -30,9 +31,9 @@ export function createScreenItemActions({ source, targetId }) {
       // The native renderer requires a format even before content metadata
       // resolves. Search items carry type/mediaType; preserve explicit audio.
       snapshot.queue.items = snapshot.queue.items.map(item => ({ ...item,
-        format: item.format ?? (['audio', 'track', 'song'].includes(item.mediaType ?? item.type) ? 'audio' : 'video'),
+        format: item.format ?? (['audio', 'track', 'song'].includes(item.mediaType ?? item.type) ? 'audio' : formatOf(item)),
       }));
-      if (snapshot.currentItem) snapshot.currentItem.format ??= snapshot.queue.items[snapshot.queue.currentIndex]?.format ?? 'video';
+      if (snapshot.currentItem) snapshot.currentItem.format ??= snapshot.queue.items[snapshot.queue.currentIndex]?.format ?? formatOf(snapshot.currentItem);
       // A Play now / Shuffle replaces what the screen plays, like any external
       // load: the captured shader belonged to the content it replaces (music
       // launched dark kept a cast cartoon black, 2026-12-17). With none, the

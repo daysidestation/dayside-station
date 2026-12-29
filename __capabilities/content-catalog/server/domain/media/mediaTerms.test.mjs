@@ -37,6 +37,10 @@ describe('each kind renders its ordinal', () => {
     expect(ordinal('music', { count: 12 })).toBe(null);
     expect(ordinal('film', {})).toBe(null);
   });
+  it('a game has no number: it is one of a console\'s games, in no order', () => {
+    expect(termsFor('game', { position: { index: 3, count: 40 } }))
+      .toMatchObject({ kind: 'game', unit: 'game', units: 'games', collection: 'console', collections: 'consoles', ordinal: null, next: null, inOrder: false });
+  });
   it('an episode with no season number reads E3', () => {
     expect(renderOrdinal(termsRow('show'), { index: 3 })).toBe('E3');
   });

@@ -32,6 +32,11 @@ describe('useQueueController on-deck slot', () => {
     expect(result.current.queueSnapshot.executionOrder).toEqual([current.guid, 'next', before.items[1].queueItemId]);
     expect(result.current.queueSnapshot.items.map(x => x.contentId)).toEqual(['a', 'next', 'tail']);
   });
+  it('a queued game that names no format is a game in the queue it reports', async () => {
+    const { result } = renderHook(() => useQueueController({ play: [{ contentId: 'retroarch:gb/sample-usa', type: 'game' }, { contentId: 'a' }] }));
+    await act(async () => {});
+    expect(result.current.queueSnapshot.items.map(x => x.format)).toEqual(['game', 'video']);
+  });
   it('pushOnDeck sets the slot', () => {
     const { result } = renderHook(() => useQueueController({ play: null, queue: null, clear: vi.fn() }));
     expect(result.current.onDeck).toBeNull();

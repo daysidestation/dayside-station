@@ -16,7 +16,7 @@ const SHAPE_SET = new Set(ART_SHAPES);
 const KIND_SHAPES = Object.freeze({
   show: 'tall', course: 'landscape', film: 'tall', clip: 'landscape', collection: 'landscape',
   sessions: 'landscape', music: 'square', book: 'square', talks: 'square', poems: 'square',
-  scripture: 'square', hymns: 'square', songs: 'square', unknown: 'square',
+  scripture: 'square', hymns: 'square', songs: 'square', game: 'square', unknown: 'square',
 });
 
 /**

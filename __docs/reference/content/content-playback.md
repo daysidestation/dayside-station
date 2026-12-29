@@ -225,7 +225,7 @@ and links from these objects and do not work out a kind of their own.
 ### Kind
 
 One of `show`, `course`, `film`, `clip`, `collection`, `sessions`, `music`, `book`,
-`talks`, `poems`, `scripture`, `hymns`, `songs`, or `unknown`. Each source defines
+`talks`, `poems`, `scripture`, `hymns`, `songs`, `game`, or `unknown`. Each source defines
 itself; no kind is read from an id prefix, a library title pattern or a season name.
 First answer wins:
 
@@ -353,7 +353,8 @@ Player.jsx (orchestrator)
       ├─ readable_paged → PagedReader
       ├─ readable_flow → FlowReader
       ├─ app → PlayableAppShell
-      └─ image → ImageDisplay
+      ├─ image → ImageDisplay
+      └─ game, or any format with no renderer → a message that this screen can't show it
 ```
 
 All renderers implement the **Playable Contract** (see content-model.md), which means the queue controller doesn't need to know what format is being rendered — it just passes `advance`, `clear`, `shader`, `volume` and receives `onPlaybackMetrics` back.

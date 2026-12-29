@@ -124,6 +124,16 @@ function KindGlyph({ kind }) {
       </svg>
     );
   }
+  if (kind === 'game') {
+    return (
+      <svg className="screen-move-card__glyph" viewBox="0 0 48 48" aria-hidden="true">
+        <rect x="4" y="14" width="40" height="22" rx="11" fill="none" stroke="currentColor" strokeWidth="3" />
+        <path d="M15 20v10M10 25h10" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="30" cy="28" r="2.5" fill="currentColor" />
+        <circle cx="36" cy="22" r="2.5" fill="currentColor" />
+      </svg>
+    );
+  }
   return (
     <svg className="screen-move-card__glyph" viewBox="0 0 48 48" aria-hidden="true">
       <rect x="5" y="10" width="38" height="28" rx="4" fill="none" stroke="currentColor" strokeWidth="3" />

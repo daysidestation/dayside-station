@@ -524,6 +524,17 @@ describe('createPlayerSessionBridge', () => {
     bridge.stop();
   });
 
+  it('reports a game as a game, with no length borrowed from what played before', () => {
+    for (const meta of [{ format: 'game' }, { type: 'game' }]) {
+      const bridge = startBridge(() => makeHandle({ meta: { contentId: 'retroarch:gb/sample-usa', title: 'Sample', ...meta }, duration: 298.8 }));
+      const item = bridge.queueController.getCurrentItem();
+      expect(item).toMatchObject({ format: 'game', title: 'Sample' });
+      expect(item).not.toHaveProperty('duration');
+      expect(validatePlayableItem(item).valid).toBe(true);
+      bridge.stop();
+    }
+  });
+
   it('takes the artist and album from the queue entry when the media info names neither', () => {
     const meta = { contentId: 'plex:1', format: 'audio', title: 'Song', duration: 298 };
     const entry = { ...meta, queueItemId: 'q1', artist: 'Composer', album: 'Record' };

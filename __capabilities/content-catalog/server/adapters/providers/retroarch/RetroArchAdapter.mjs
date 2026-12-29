@@ -1,4 +1,3 @@
-// __backend/src/1_adapters/content/retroarch/RetroArchAdapter.mjs
 import { LaunchableItem } from "../../../domain/entities/LaunchableItem.mjs";
 import { Item } from "../../../domain/entities/Item.mjs";
 
@@ -12,11 +11,18 @@ import { Item } from "../../../domain/entities/Item.mjs";
 export class RetroArchAdapter {
   #config;
   #catalogReader;
+  #libraryLink;
   #logger;
 
-  constructor({ config, catalog, catalogReader, logger }) {
+  /**
+   * @param {object} deps
+   * @param {(id: string) => null | {system: string, savesHere: boolean}} [deps.libraryLink] the web library's
+   *   copy of a catalog game (`<console>/<game>`), or null. Without it no game has one.
+   */
+  constructor({ config, catalog, catalogReader, libraryLink = () => null, logger }) {
     this.#config = config || {};
     this.#catalogReader = catalogReader || (() => catalog || { games: {}, overrides: {}, sync: {} });
+    this.#libraryLink = libraryLink;
     this.#logger = logger || console;
   }
 
@@ -29,6 +35,7 @@ export class RetroArchAdapter {
   }
 
   get source() { return 'retroarch'; }
+  get contentFormat() { return 'game'; }
   get progressIdentity() { return 'retroarch'; }
   get prefixes() { return [{ prefix: 'retroarch' }]; }
 
@@ -76,7 +83,7 @@ export class RetroArchAdapter {
       type: 'game',
       thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
       metadata: {
-        type: 'game', console: consoleId, parentTitle: consoleConfig.label, menuStyle: consoleConfig.menuStyle,
+        ...this.#gameFacts(consoleId, gameId), parentTitle: consoleConfig.label, menuStyle: consoleConfig.menuStyle,
         ...(game.thumbRatio != null && { thumbRatio: game.thumbRatio }),
         ...(game.lastPlayed != null && { lastPlayed: game.lastPlayed })
       },
@@ -151,7 +158,7 @@ export class RetroArchAdapter {
           title,
           type: 'game',
           thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
-          metadata: { type: 'game', console: consoleId },
+          metadata: this.#gameFacts(consoleId, game.id),
           actions: { launch: { contentId: compoundId } }
         }));
 
@@ -170,6 +177,20 @@ export class RetroArchAdapter {
 
   // ── Private ──────────────────────────────────────────
 
+  /**
+   * What every answer says of a game: its kind, its console and what can run it. `native` is the console's own
+   * emulator; `library` is the web library, whose `library.system` names it there and `library.saves` says
+   * whether progress can be saved from it.
+   */
+  #gameFacts(consoleId, gameId) {
+    const link = this.#libraryLink(`${consoleId}/${gameId}`);
+    return {
+      type: 'game', mediaKind: 'game', console: consoleId,
+      runtimes: link ? ['native', 'library'] : ['native'],
+      ...(link && { library: { system: link.system, saves: link.savesHere } }),
+    };
+  }
+
   #listConsoles() {
     const consoles = this.#config.consoles || {};
     return Object.entries(consoles).map(([id, cfg]) => {
@@ -181,7 +202,7 @@ export class RetroArchAdapter {
         localId: id,
         title: cfg.label,
         type: 'console',
-        metadata: { type: 'console', gameCount, menuStyle: cfg.menuStyle },
+        metadata: { type: 'console', mediaKind: 'game', gameCount, menuStyle: cfg.menuStyle },
         actions: { list: { contentId: compoundId } }
       }), { childCount: gameCount });
     });
@@ -208,7 +229,7 @@ export class RetroArchAdapter {
           type: 'game',
           thumbnail: game.thumbnail ? `/api/v1/proxy/retroarch/thumbnail/${game.thumbnail}` : null,
           metadata: {
-            type: 'game', console: consoleId, parentTitle: consoleConfig.label,
+            ...this.#gameFacts(consoleId, game.id), parentTitle: consoleConfig.label,
             ...(game.thumbRatio != null && { thumbRatio: game.thumbRatio }),
             ...(game.lastPlayed != null && { lastPlayed: game.lastPlayed })
           },

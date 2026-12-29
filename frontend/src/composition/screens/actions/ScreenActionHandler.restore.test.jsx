@@ -76,6 +76,17 @@ describe('ScreenActionHandler — media:restore-snapshot', () => {
     expect(adopted.queue.items.map(item => item.playContext.initiation)).toEqual(['resumed', 'queue']);
   });
 
+  it('a restored game that names no format is a game, never a video', async () => {
+    const { source, results } = setup();
+    const { format: _format, ...unnamed } = { ...snapshot.currentItem, contentId: 'retroarch:gb/sample-usa', type: 'game' };
+    act(() => getActionBus().emit('media:restore-snapshot', { requestId: 'r-game', snapshot: { ...snapshot, currentItem: unnamed,
+      queue: { ...snapshot.queue, items: [unnamed, snapshot.queue.items[1]] } } }));
+    await waitFor(() => expect(results).toHaveBeenCalledWith({ requestId: 'r-game', ok: true }));
+    const [adopted] = source.adopt.mock.calls[0];
+    expect(adopted.currentItem.format).toBe('game');
+    expect(adopted.queue.items.map(item => item.format)).toEqual(['game', 'video']);
+  });
+
   it('reports a failed adoption', async () => {
     const { source, results } = setup();
     source.adopt.mockReturnValue({ ok: false, code: 'INVALID_SNAPSHOT' });
