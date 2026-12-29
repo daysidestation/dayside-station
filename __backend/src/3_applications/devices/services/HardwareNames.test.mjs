@@ -271,3 +271,9 @@ it('looks up a name for a station and a key, without a report', () => {
   expect([nameOf('den-tv', RECEIVER), nameOf('shed-tv', RECEIVER)]).toEqual(['North receiver', 'North receiver']);
   expect([nameOf('den-tv', CAMERA), nameOf('shed-tv', CAMERA)]).toEqual(['Door camera', null]);
 });
+
+it('logs what a renamed key stands on, never the key', () => {
+  send();
+  rename('North receiver');
+  expect(logger.info.mock.calls).toEqual([['hardware.name.saved', { host: null, basis: 'id', cleared: false }]]);
+});

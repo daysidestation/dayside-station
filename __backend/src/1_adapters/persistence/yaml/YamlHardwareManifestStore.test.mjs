@@ -22,7 +22,9 @@ it('gives back what it kept, for each household', () => {
 
 it.each(['devices: [broken', '', 'text', 'schema: 2\nholders: {}\ndevices: {}\n', 'schema: 1\ndevices: {}\n', 'schema: 1\nholders: {}\ndevices:\n  den-tv: text\n',
   'schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: never, interfaces: {} }\n',
-  'schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: "2026-01-01T10:00:00.000Z", interfaces: { usb: { state: read } } }\n'])('throws on a file it cannot use: %j', text => {
+  'schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: "2026-01-01T10:00:00.000Z", interfaces: { usb: { state: read } } }\n',
+  ...['items: [null], gone: []', 'items: [], gone: [text]', 'items: [{ connected: true }], gone: []', 'items: [], gone: [{ key: 7 }]'].map(lists => (
+    `schema: 1\nholders: {}\ndevices:\n  den-tv: { receivedAt: "2026-01-01T10:00:00.000Z", interfaces: { usb: { state: read, ${lists} } } }\n`))])('throws on a file it cannot use: %j', text => {
   mkdirSync(path.join(root, 'home/hardware'), { recursive: true });
   writeFileSync(path.join(root, 'home/hardware/hardware-manifests.yml'), text);
   expect(() => store.load('home')).toThrow();

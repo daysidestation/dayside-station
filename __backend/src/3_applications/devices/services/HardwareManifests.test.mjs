@@ -120,9 +120,6 @@ it('follows a piece of equipment to the device that reported it last, under one 
   send({ usb: { state: 'not_readable', reason: 'failed' } });
   expect(usb('desk-pc').find(row => row.key === CAMERA).connected).toBe(true);
   expect(usb().find(row => row.key === CAMERA).connected).toBe(false);
-  now += 31 * DAY;
-  send({ usb: read(camera()) }, { host: 'desk-pc' });
-  expect(usb()).toEqual([]);
 });
 
 it.each([['lists nothing', read()], ['can no longer look', { state: 'not_readable', reason: 'failed' }]])('does not give moved equipment back to a device that said nothing since, when its new device %s', (_case, later) => {
@@ -145,13 +142,11 @@ it('does not write for two devices that both have one piece of equipment', () =>
   both();
   store.save.mockClear();
   both();
-  both();
+  for (const host of ['den-tv', 'den-tv', 'desk-pc', 'desk-pc', 'desk-pc', 'den-tv', 'den-tv']) { now += MINUTE; send({ usb: read(camera()) }, { host }); }
   expect(store.save).not.toHaveBeenCalled();
   // One of them falls away: the other has it for good, and that is written once.
-  send({ usb: read(camera()) });
-  send({ usb: read(camera()) });
-  send({ usb: read(camera()) });
-  expect(store.save.mock.calls.length).toBeLessThanOrEqual(1);
+  for (let round = 0; round < 15; round++) { now += MINUTE; send({ usb: read(camera()) }); }
+  expect(store.save).toHaveBeenCalledOnce();
   manifests = start();
   expect([usb()[0].connected, usb('desk-pc')[0].connected]).toEqual([true, false]);
 });
@@ -164,6 +159,57 @@ it('is not current ten minutes after the last manifest', () => {
   expect(device()).toMatchObject({ current: false, receivedAt: at() });
   send({});
   expect(device().current).toBe(true);
+  // The server's clock was set back.
+  now -= 10 * MINUTE + 1;
+  expect(device().current).toBe(false);
+});
+
+it('leaves out a last seen time that is still to come', () => {
+  const seen = ms => { send({ bluetooth: read(item(SPEAKER, { connected: false, lastSeenAt: at(ms) })) }); return device().interfaces.bluetooth.items[0]; };
+  expect(seen(10 * MINUTE).lastSeenAt).toBe(at(10 * MINUTE));
+  expect(seen(10 * MINUTE + 1)).toMatchObject({ key: SPEAKER, connected: false });
+  expect(seen(10 * MINUTE + 1)).not.toHaveProperty('lastSeenAt');
+});
+
+it('keeps the 256 newest of what is gone', () => {
+  const key = n => `usb:1a2b:${n.toString(16).padStart(4, '0')}`;
+  const some = (from, to) => read(...Array.from({ length: to - from }, (_, n) => ({ key: key(from + n), basis: 'model', type: 'device', connected: true })));
+  const gone = () => saved.devices['den-tv'].interfaces.usb.gone.map(row => row.key);
+  for (const list of [some(0, 200), some(200, 400), read()]) { now += MINUTE; send({ usb: list }); }
+  expect(gone()).toHaveLength(256);
+  expect(gone()).toEqual(expect.arrayContaining(some(200, 400).items.map(row => row.key)));
+  // Also when lists from before and after an unreadable file come together.
+  const file = structuredClone(saved);
+  store.load.mockImplementation(() => { throw new Error('unreadable'); });
+  manifests = start();
+  for (const list of [some(400, 600), read()]) { now += MINUTE; send({ usb: list }); }
+  store.load.mockImplementation(() => file);
+  expect(usb()).toHaveLength(256);
+  send({ usb: read() });
+  expect(gone()).toHaveLength(256);
+  expect(gone()).toEqual(expect.arrayContaining(some(400, 600).items.map(row => row.key)));
+});
+
+it('forgets a device that sent no list for 30 days, and where its equipment was', () => {
+  send({ usb: read(camera()) });
+  now += DAY;
+  send({}, { host: 'desk-pc' });
+  now = START + 30 * DAY;
+  expect(device()).toBeDefined();
+  now += 1;
+  expect(manifests.list('home').devices.map(row => row.id)).toEqual(['desk-pc']);
+  send({}, { host: 'desk-pc' });
+  expect(Object.keys(saved.devices)).toEqual(['desk-pc']);
+  expect(saved.holders).toEqual({});
+});
+
+it('forgets where a piece of equipment was once no device lists it any more', () => {
+  send({ usb: read(camera()) });
+  send({ usb: read() });
+  expect(saved.holders).toEqual({ [CAMERA]: 'den-tv' });
+  now += 30 * DAY + 1;
+  send({ usb: read() });
+  expect(saved.holders).toEqual({});
 });
 
 it('leaves equipment where it is connected when another device only knows it', () => {
@@ -209,6 +255,19 @@ it('never writes over saved lists it cannot read, and takes them up again when i
   expect(saved.devices['den-tv'].interfaces.usb.gone).toHaveLength(1);
 });
 
+it('remembers what was unplugged while the saved lists could not be read', () => {
+  send({ usb: read(camera()), bluetooth: read(item(SPEAKER)) });
+  store.load.mockImplementation(() => { throw new Error('unreadable'); });
+  manifests = start();
+  const failed = { state: 'not_readable', reason: 'failed' };
+  send({ usb: read(), bluetooth: failed });
+  send({ usb: failed, bluetooth: failed });
+  store.load.mockImplementation(() => structuredClone(saved));
+  expect(device().interfaces.usb).toMatchObject({ state: 'not_readable', items: [{ key: CAMERA, connected: false, lastSeenAt: at() }] });
+  // Nobody looked at this one since.
+  expect(device().interfaces.bluetooth).toMatchObject({ state: 'not_readable', items: [{ key: SPEAKER, connected: true }] });
+});
+
 it('writes only when something appears, disappears or changes, and once a day for the time', () => {
   const wrote = list => { store.save.mockClear(); now += MINUTE; send({ usb: list }, { readAt: new Date(now).toISOString() }); return store.save.mock.calls.length; };
   expect(wrote(read(camera(), item(KEYBOARD)))).toBe(1);
@@ -218,18 +277,24 @@ it('writes only when something appears, disappears or changes, and once a day fo
   expect(wrote(read(camera({ place: '1-5' }), item(KEYBOARD)))).toBe(1);
   expect(wrote(read(camera({ place: '1-5' })))).toBe(1);
   expect(wrote(read(camera({ place: '1-5' })))).toBe(0);
+  // A device that is only known has a new time in every report.
+  const known = () => read(camera({ connected: false, lastSeenAt: new Date(now).toISOString() }));
+  expect(wrote(known())).toBe(1);
+  expect(wrote(known())).toBe(0);
+  expect(wrote(read(camera({ place: '1-5' })))).toBe(1);
   now += DAY;
   expect(wrote(read(camera({ place: '1-5' })))).toBe(1);
   expect(wrote(read(camera({ place: '1-5' })))).toBe(0);
 });
 
 it('logs a failed write once, still takes the report, and writes it with the next one', () => {
+  send({});
   broken = true;
-  expect(send({ usb: read(camera()) })).toBe(true);
-  expect(send({ usb: read(camera()) })).toBe(true);
+  expect(send({ usb: read(item(KEYBOARD)) })).toBe(true);
+  expect(send({ usb: read(item(KEYBOARD)) })).toBe(true);
   expect(usb()).toHaveLength(1);
   expect(logger.warn.mock.calls).toEqual([['hardware.manifests.save-failed', { error: 'disk full' }]]);
   broken = false;
-  send({ usb: read(camera()) });
+  send({ usb: read(item(KEYBOARD)) });
   expect(saved.devices['den-tv'].interfaces.usb.items).toHaveLength(1);
 });

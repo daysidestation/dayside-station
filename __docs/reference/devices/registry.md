@@ -75,7 +75,10 @@ rest of the report.
 [HardwareManifests](../../../__backend/src/3_applications/devices/services/HardwareManifests.mjs) keeps the last one of
 each device in `hardware/hardware-manifests.yml`, with the server's time.
 
-- What a device no longer lists stays for 30 days, with `connected: false` and `lastSeenAt`.
+- What a device no longer lists stays for 30 days, with `connected: false` and `lastSeenAt`: at most the 256 newest of each
+  interface.
+- A device that has sent no list for 30 days is dropped from the answer and the file. The names stay in
+  [the names file](hardware-names.md).
 - An interface that becomes `not_readable` keeps its last items as they were, with their time.
 - An item with an ID of its own is connected only to the device that listed it last. That stays so when that device stops
   listing it or the server restarts: only a new list from another device connects it there.
@@ -88,6 +91,7 @@ each device in `hardware/hardware-manifests.yml`, with the server's time.
   (`hardware.manifests.unreadable` in the log). When it can be read again, the two are joined. Only a missing file means
   that nothing was kept.
 
+`hardware.manifest.not-kept` in the log means that a list could not be kept; the rest of the report and the commands go on.
 `hardware.manifest.dropped` in the log gives the number of items sent and kept when some were not understood, as from a
 newer build. `dscli device hardware [ID]` prints the list.
 

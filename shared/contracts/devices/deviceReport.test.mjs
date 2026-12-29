@@ -25,12 +25,10 @@ describe('device report', () => {
       .toEqual({ ok: true, report: { protocol: 'device-report.v1', deviceId: 'mat', build: { id: '1.2' }, vitals: {} } });
   });
 
-  it('carries the hardware manifest, and drops one it cannot read without refusing the report', () => {
-    expect(parseDeviceReport({ ...full, manifest }).report.manifest).toMatchObject({ schema: 'hardware-manifest.v1', readAt: manifest.readAt });
-    expect(parseDeviceReport(full).report).not.toHaveProperty('manifest');
-    for (const bad of [null, 'usb', { schema: 'hardware-manifest.v9', interfaces: {} }]) {
-      const { ok, report } = parseDeviceReport({ ...full, manifest: bad });
-      expect([ok, report.build.id, 'manifest' in report]).toEqual([true, full.build.id, false]);
+  it('leaves the hardware manifest out, whatever it is, because it holds addresses', () => {
+    for (const sent of [manifest, null, 'usb']) {
+      const { ok, report } = parseDeviceReport({ ...full, manifest: sent });
+      expect([ok, 'manifest' in report]).toEqual([true, false]);
     }
   });
 

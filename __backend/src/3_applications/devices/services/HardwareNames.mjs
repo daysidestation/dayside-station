@@ -204,7 +204,7 @@ export class HardwareNames {
       if (!UNUSABLE.includes(error.code)) throw error;
       throw new StateConflictError('The names file is damaged, so nothing was saved. Repair hardware/hardware-names.yml first.');
     }
-    this.#logger?.info?.('hardware.name.saved', { host: owner, key, cleared: !chosen });
+    this.#logger?.info?.('hardware.name.saved', { host: owner, basis: basisOf(key), cleared: !chosen });
     return this.stations(householdId);
   }
 }

@@ -8,8 +8,9 @@ import { IHardwareManifestStore } from '#apps/devices/ports/IHardwareManifestSto
 
 const PATH = 'hardware/hardware-manifests';
 const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isList = value => Array.isArray(value) && value.every(item => isMap(item) && typeof item.key === 'string');
 const isDevice = device => isMap(device) && Number.isFinite(Date.parse(device.receivedAt)) && isMap(device.interfaces)
-  && Object.values(device.interfaces).every(section => Array.isArray(section?.items) && Array.isArray(section.gone));
+  && Object.values(device.interfaces).every(section => isList(section?.items) && isList(section.gone));
 const isManifests = document => isMap(document) && document.schema === 1 && isMap(document.devices) && isMap(document.holders)
   && Object.values(document.devices).every(isDevice);
 

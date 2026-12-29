@@ -6,10 +6,10 @@
  * `bootedAt` is the machine and `startedAt` our program on it. `use` says when somebody last touched it and whether it
  * is making sound now, so nobody's screen is restarted under them.
  *
- * `manifest` is the hardware the device can see. One that cannot be read is left out, and the rest is kept.
+ * A report can also carry `manifest`, the hardware the device can see. It is not in the answer here, because it holds
+ * addresses: whoever keeps it reads it with `parseManifest`.
  */
 import { basisOf, hardwareKey } from './hardwareKey.mjs';
-import { parseManifest } from './hardwareManifest.mjs';
 
 export const DEVICE_REPORT_PROTOCOL = 'device-report.v1';
 
@@ -71,7 +71,6 @@ export function parseDeviceReport(raw) {
   };
   return { ok: true, report: compact({
     protocol: DEVICE_REPORT_PROTOCOL, deviceId, build, hardware,
-    manifest: parseManifest(raw.manifest) ?? undefined,
     page: text(raw.page?.build) ? { build: text(raw.page.build) } : undefined,
     bootedAt: time(raw.bootedAt),
     startedAt: time(raw.startedAt),
