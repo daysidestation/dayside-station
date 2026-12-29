@@ -9,6 +9,8 @@
  * money (a child's coin bank on the school screen is the one exception), health, life history or messages, and anything that administers the
  * household. __docs/reference/iam/shared-screens.md
  */
+import { PERSONAL_TYPES } from './ownedDevice.mjs';
+
 const media = {
   view: [
     'GET /list', 'GET /list/:source{/*splat}', 'GET /queue/:source', 'GET /queue/:source/*splat',
@@ -364,9 +366,12 @@ export function sharedScreenGrants(screenId, chosen) {
     ...chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => allow(id, action, { type: 'app', id })))];
 }
 
-/** The household's devices that can be paired: what shows pages, without phones and speakers. */
+/**
+ * The household's devices that can be paired: what shows pages, without phones and speakers, and somebody's own browser
+ * or computer, which signs in as its owner and need not be a screen anything plays on.
+ */
 export const pairableScreens = config => Object.entries(config?.devices ?? {})
-  .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
+  .filter(([, row]) => ((row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type)) || (row?.owner && PERSONAL_TYPES.has(row.type)))
   .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id }));
 
 /** The areas a screen holds, in the form an administrator chooses them. */
