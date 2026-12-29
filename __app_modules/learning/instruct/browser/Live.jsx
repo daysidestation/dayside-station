@@ -143,6 +143,7 @@ function Room({ api, sessionId }) {
         waiting = true;
         setBusy(true);
         setError('');
+        if (action === 'refresh') return write({ type: 'refresh', generation });
         write(acquiring ? { type: action } : {
           type: 'direct', action, generation, sequence: ++sequence, id: crypto.randomUUID(), revision: latest.revision,
         });
@@ -172,7 +173,10 @@ function Room({ api, sessionId }) {
       {instructions && cue !== instructions && <p>{instructions}</p>}
       {next && <p>Next · {next}</p>}
       {state === 'completed' ? <p>Lesson finished. Completion credit is reviewed separately.</p> :
-        control === 'mine' ? pending ? <p role="status">Waiting for the activity receipt.</p> :
+        canDirect && control === 'mine' ? pending ? <nav aria-label="Activity receipt">
+          <p role="status">Waiting for the activity receipt.</p>
+          {button('refresh', 'Check receipt')}
+        </nav> :
           <nav aria-label="Lesson controls">{controls[state].filter(action => action !== 'next' || next)
             .map(action => button(action, labels[action]))}</nav> :
           <nav aria-label="Direction">

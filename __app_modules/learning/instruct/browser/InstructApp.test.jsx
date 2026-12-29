@@ -659,11 +659,19 @@ it('prepares a lesson without a call, locks double taps and drops controls on lo
   expect(ws.frames).toEqual([{ type: 'observe', sessionId: 'lesson' }]);
   const snapshot = { type: 'snapshot', sessionId: 'lesson', title: 'Local lesson', state: 'ready', revision: 1,
     participantId: 'sam', name: 'You', cue: 'Draw a circle', mode: 'instructor-led', control: 'available', canDirect: true };
+  act(() => ws.receive({ ...snapshot, canDirect: false }));
+  expect(screen.queryByText('Take control')).toBeNull();
   act(() => ws.receive(snapshot));
   fireEvent.click(screen.getByText('Take control'));
   act(() => {
-    ws.receive({ ...snapshot, control: 'mine' });
+    ws.receive({ ...snapshot, control: 'mine', pending: true });
     ws.receive({ type: 'acquire', status: 'accepted', generation: 'lease' });
+  });
+  fireEvent.click(screen.getByText('Check receipt'));
+  expect(ws.frames.at(-1)).toEqual({ type: 'refresh', sessionId: 'lesson', generation: 'lease' });
+  act(() => {
+    ws.receive({ ...snapshot, control: 'mine', pending: false });
+    ws.receive({ type: 'refresh', status: 'accepted' });
   });
   const start = screen.getByText('Start');
   fireEvent.click(start);

@@ -78,6 +78,9 @@ it.each([true, false])('isolates installed lesson traffic, recovers on fresh dir
   first.send({ type: 'acquire', sessionId });
   const { generation } = await first.receive('acquire');
   expect((await first.receive('snapshot')).control).toBe('mine');
+  first.send({ type: 'refresh', sessionId, generation });
+  expect((await first.receive('refresh')).status).toBe('accepted');
+  expect((await first.receive('snapshot')).control).toBe('mine');
   first.send({ type: 'renew', sessionId, generation });
   expect((await first.receive('renew')).status).toBe('accepted');
   const start = { type: 'direct', sessionId, generation, id: 'one', revision: 1, sequence: 1, action: 'start' };
@@ -129,4 +132,15 @@ it('registers all three live lesson selectors with independent admin permissions
   const client = await connect();
   client.send({ type: 'observe', sessionId });
   expect((await client.receive('snapshot')).control).toBe('available');
+});
+
+it.each([true, false])('keeps an observe-only administrator connected without direction with live enforcement %s', async enforced => {
+  const { connect, sessionId, authorize } = await installedLessonSocket(onTestFinished, enforced);
+  const client = await connect();
+  for (const forbidden of ['instruct.direct.write', 'instruct.sessions.write']) {
+    authorize.mockImplementation(async (_, action) => ({ effect: action === forbidden ? 'deny' : 'allow', policyRevision: 1 }));
+    client.send({ type: forbidden === 'instruct.direct.write' ? 'observe' : 'refresh', sessionId });
+    expect(await client.receive('snapshot')).toMatchObject({ sessionId, control: 'available', canDirect: false });
+    expect(client.ws.readyState).toBe(WebSocket.OPEN);
+  }
 });

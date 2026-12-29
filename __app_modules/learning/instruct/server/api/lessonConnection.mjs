@@ -1,7 +1,7 @@
 // One private endpoint, one session. There is no addressable public topic.
 export function lessonConnection(sessions) {
-  return ({ identity, endpointId, current, send, deny }) => {
-    const ctx = { identity, householdId: identity.householdId, endpointId, current, deny };
+  return ({ identity, endpointId, current, send, deny, retry }) => {
+    const ctx = { identity, householdId: identity.householdId, endpointId, current, deny, retry };
     let observed;
     return {
       async receive(message) {
@@ -23,7 +23,9 @@ export function lessonConnection(sessions) {
         if (sessionId !== observed) return deny();
         if (type === 'refresh' && Object.keys(input).length === 1) return sessions.refresh(ctx, sessionId);
         let result;
-        if (type === 'direct') result = await sessions.direct(ctx, input);
+        if (type === 'refresh' && typeof generation === 'string' && Object.keys(input).length === 2) {
+          result = await sessions.refresh(ctx, sessionId, generation);
+        } else if (type === 'direct') result = await sessions.direct(ctx, input);
         else if (type === 'renew' && Object.keys(input).length === 2) result = await sessions.renew(ctx, sessionId, generation);
         else if (['acquire', 'takeover'].includes(type) && Object.keys(input).length === 1) {
           result = await sessions.acquire(ctx, sessionId, type === 'takeover');

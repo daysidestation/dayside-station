@@ -138,7 +138,7 @@ export class WebSocketEventBus {
       if (!current()) return deny();
       ws.send(JSON.stringify(frame));
     };
-    const endpoint = this.#privateProtocols.get(ws.protocol)({ identity, endpointId, current, send, deny });
+    const endpoint = this.#privateProtocols.get(ws.protocol)({ identity, endpointId, current, send, deny, retry: () => ws.close(1011) });
     // The private pool has no public heartbeat. Readers refresh their
     // snapshot and directors renew. Retire abandoned observers as well.
     const idle = setTimeout(() => ws.terminate(), 45_000);

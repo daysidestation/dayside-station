@@ -96,7 +96,10 @@ export class Sessions {
 
   async deliver(observer, session) {
     const { ctx, stream, sessionId } = observer;
-    const access = await this.authorize(ctx, session);
+    // A write grant includes all read checks. Fall back to observation
+    // independently, even when this endpoint previously held direction.
+    const direction = canDirect(session, ctx.identity) && await this.authorize(ctx, session, true);
+    const access = direction || await this.authorize(ctx, session);
     if (!access || !current(ctx)) {
       this.observers.delete(observer);
       this.disconnect(ctx.endpointId);
@@ -108,24 +111,43 @@ export class Sessions {
     const { cursor, plan, revision } = session;
     const activity = plan.activities[cursor.activity];
     const next = nextCursor(session);
-    const lease = this.leases.get(sessionId)?.lease;
+    let lease = this.leases.get(sessionId)?.lease;
+    if (!direction && lease?.endpointId === ctx.endpointId) {
+      this.release(sessionId, true);
+      lease = null;
+    }
     const mine = holds(lease, ctx, lease?.generation, this.clock());
-    stream({ ...description(session), name: access.name, revision, cursor, instructions: activity.config.instructions,
+    await stream({ ...description(session), name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       slotId: activity.slotId, pending: Boolean(session.pending),
       control: mine ? 'mine' : lease ? 'busy' : 'available',
-      canDirect: canDirect(session, ctx.identity), local: local(session, ctx.identity) });
+      canDirect: Boolean(direction), local: local(session, ctx.identity) });
   }
 
-  async refresh(ctx, sessionId) {
+  async refresh(ctx, sessionId, generation) {
     const observer = [...this.observers].find(item => item.ctx === ctx && item.sessionId === sessionId);
     if (!observer) refuse();
+    if (generation !== undefined) {
+      if (!current(ctx) || !holds(this.leases.get(sessionId)?.lease, ctx, generation, this.clock())) return denied;
+      await this.recover(ctx, sessionId, generation);
+    }
     await this.deliver(observer, await this.store.read(sessionId));
+    return accepted;
   }
 
   async publish(session) {
     for (const observer of [...this.observers]) if (observer.sessionId === session.sessionId) {
-      try { await this.deliver(observer, session); } catch { observer.ctx.deny?.(); }
+      try { await this.deliver(observer, session); } catch { this.snapshotFailed(session.sessionId, observer); }
+    }
+  }
+
+  snapshotFailed(sessionId, affected) {
+    this.logger?.warn?.('instruct.snapshot.failed', { sessionId, endpointId: affected?.ctx.endpointId });
+    for (const observer of this.observers) {
+      if (observer.sessionId !== sessionId || (affected && observer !== affected)) continue;
+      this.observers.delete(observer);
+      const { retry, deny } = observer.ctx;
+      (retry ?? deny)?.();
     }
   }
 
@@ -141,7 +163,7 @@ export class Sessions {
     this.logger?.info?.('instruct.direction.released', { actorId: owner.lease.actorId, sessionId: id, endpointId: owner.lease.endpointId });
     owner.cancel();
     if (owner.handle) this.close(owner.handle);
-    if (notify) void this.store.read(id).then(value => this.publish(value)).catch(() => {});
+    if (notify) void this.store.read(id).then(value => this.publish(value)).catch(() => this.snapshotFailed(id));
   }
 
   async close({ provider, handle, dispose }) {
@@ -166,7 +188,14 @@ export class Sessions {
     const lease = leaseFor(ctx, this.newId(), id, this.clock());
     this.arm(id, lease);
     this.logger?.info?.('instruct.direction.acquired', { actorId: lease.actorId, sessionId: id, endpointId: ctx.endpointId, takeover });
-    if (session.pending && !this.lanes.has(id)) await this.reconcile(ctx, session);
+    const busy = this.lanes.has(id);
+    if (busy || session.pending) {
+      // Never block a takeover on the old direction. Check its receipt
+      // after dispatch settles, even when the acknowledgement was lost.
+      const recovery = this.recover(ctx, id, lease.generation);
+      if (busy) void recovery.catch(() => this.snapshotFailed(id));
+      else await recovery;
+    }
     await this.publish(await this.store.read(id));
     return { ...accepted, generation: lease.generation };
   }
@@ -186,7 +215,12 @@ export class Sessions {
     const command = structuredClone(input);
     const { sessionId } = command;
     if (!current(ctx) || !holds(this.leases.get(sessionId)?.lease, ctx, command.generation, this.clock())) return denied;
-    const task = Promise.resolve(this.lanes.get(sessionId)).catch(() => {}).then(() => this.execute(ctx, command));
+    return this.inOrder(sessionId, () => this.execute(ctx, command));
+  }
+
+  async inOrder(sessionId, operation) {
+    const prior = this.lanes.get(sessionId);
+    const task = Promise.resolve(prior).then(operation, operation);
     this.lanes.set(sessionId, task);
     try { return await task; } finally {
       if (this.lanes.get(sessionId) === task) this.lanes.delete(sessionId);
@@ -251,11 +285,20 @@ export class Sessions {
     return this.commit(ctx, staged, receipt);
   }
 
-  async reconcile(ctx, session) {
-    const activity = session.plan.activities[session.cursor.activity];
-    const receipt = await this.providers.get(activity.provider)?.lookup?.(session.pending.key);
-    if (receipt?.cancelled) await this.store.save({ ...session, pending: null }, session);
-    else if (receipt && (!receipt.status || receipt.status === 'accepted')) await this.commit(ctx, session, receipt);
+  recover(ctx, id, generation) {
+    return this.inOrder(id, async () => {
+      const session = await this.store.read(id);
+      const valid = () => current(ctx) && holds(this.leases.get(id)?.lease, ctx, generation, this.clock());
+      if (!session?.pending || !await this.authorize(ctx, session, true) || !valid()) return;
+      const activity = session.plan.activities[session.cursor.activity];
+      const receipt = await this.providers.get(activity.provider)?.lookup?.(session.pending.key);
+      if (!receipt || !await this.authorize(ctx, session, true) || !valid()) return;
+      if (receipt.cancelled) {
+        const restored = { ...session, pending: null };
+        await this.store.save(restored, session);
+        await this.publish(restored);
+      } else if (!receipt.status || receipt.status === 'accepted') await this.commit(ctx, session, receipt);
+    });
   }
 
   async commit(ctx, staged, receipt = {}) {

@@ -197,3 +197,54 @@ it('safely disposes an activity on the renewed deadline even without another com
   expect(provider.close).toHaveBeenCalledOnce();
   expect((await sessions.direct(ctx, command('repeat', 2))).status).toBe('denied');
 });
+
+it('checks for a late receipt after takeover without a second native dispatch', async () => {
+  const { sessions, provider, ctx, open, store } = fixture();
+  const { sessionId, command } = await open();
+  const running = Promise.withResolvers();
+  provider.dispatch.mockImplementationOnce(() => running.promise);
+  provider.lookup = vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ status: 'accepted', attemptId: 'late' });
+  const first = sessions.direct(ctx, command('start'));
+  await vi.waitFor(() => expect(provider.dispatch).toHaveBeenCalledOnce());
+  const next = { ...ctx, endpointId: 'next' };
+  const frames = [];
+  await sessions.observe(next, sessionId, frame => frames.push(frame));
+  const { generation } = await sessions.acquire(next, sessionId, true);
+  expect(frames.at(-1)).toMatchObject({ control: 'mine', pending: true });
+  expect(provider.lookup).not.toHaveBeenCalled();
+  running.reject(new Error('lost acknowledgement'));
+  await expect(first).rejects.toThrow('lost acknowledgement');
+  await vi.waitFor(() => expect(provider.lookup).toHaveBeenCalledOnce());
+  expect(provider.lookup).toHaveBeenCalledWith(sessionId + ':cmd-1');
+  await sessions.refresh(next, sessionId, generation);
+  expect(frames.at(-1)).toMatchObject({ control: 'mine', pending: false, state: 'active', revision: 2 });
+  expect((await store.read(sessionId)).attempts).toEqual([{ slotId: 'prompt', id: 'late' }]);
+  expect(provider.dispatch).toHaveBeenCalledOnce();
+});
+
+it('projects observation without direction when the write permission is absent', async () => {
+  const { sessions, ctx, open } = fixture();
+  const { sessionId } = await open();
+  sessions.authorize = async (_, __, write) => !write;
+  const stream = vi.fn();
+  await sessions.observe(ctx, sessionId, stream);
+  expect(stream.mock.lastCall[0]).toMatchObject({ control: 'available', canDirect: false });
+});
+
+it.each(['read', 'send'])('logs a release %s failure and reconnects affected observers with a new snapshot', async failure => {
+  const { sessions, store, ctx, open } = fixture();
+  const { sessionId } = await open();
+  const retry = vi.fn();
+  const stream = vi.fn();
+  sessions.logger = { warn: vi.fn() };
+  await sessions.observe({ ...ctx, endpointId: 'watcher', retry }, sessionId, stream);
+  const error = new Error('private error');
+  if (failure === 'read') vi.spyOn(store, 'read').mockRejectedValueOnce(error);
+  else stream.mockRejectedValueOnce(error);
+  sessions.disconnect(ctx.endpointId);
+  await vi.waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  expect(sessions.logger.warn).toHaveBeenCalledWith('instruct.snapshot.failed', expect.objectContaining({ sessionId }));
+  expect(JSON.stringify(sessions.logger.warn.mock.calls)).not.toContain('private error');
+  await sessions.observe({ ...ctx, endpointId: 'replacement' }, sessionId, stream);
+  expect(stream.mock.lastCall[0].control).toBe('available');
+});
