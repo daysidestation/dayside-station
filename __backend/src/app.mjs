@@ -6308,11 +6308,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentCatalog: contentServices.contentCatalog,
     deviceLauncher: adbLauncher,
     prepareLaunch,
+    // The household's play hours, as the content schedule reads them. They bind children, not parents.
+    loadSchedule: () => configService.reloadHouseholdAppConfig(householdId, 'games')?.schedule,
+    householdTimezone: () => configService.getHouseholdTimezone(householdId),
+    isParent: gamePlayers.isParent,
     // A RetroArch launch is a start of arcade play: the arcade's eligibility
     // answers (play windows, a blind meter, and, on a device whose enforcement
     // is enabled, paid game time from the household market).
-    launchGate: async ({ contentId, deviceId }) => (String(contentId).startsWith('retroarch:')
-      ? arcadeGameSessionTracking.checkEligibility?.execute({ deviceId, contentId }) ?? null
+    launchGate: async ({ contentId, deviceId, userId }) => (String(contentId).startsWith('retroarch:')
+      ? arcadeGameSessionTracking.checkEligibility?.execute({ userId, deviceId, contentId }) ?? null
       : null),
     logger: rootLogger.child({ module: 'launch-service' })
   });

@@ -76,6 +76,23 @@ describe('who may start whose game', () => {
     expect(logger.warn).toHaveBeenCalledWith('games.start_for_member.unavailable', expect.objectContaining({ error: 'unreadable' }));
   });
 
+  it('counts as a parent whoever may start a child\'s game, even in a home without children', () => {
+    const start = createStartForMember({ ...known, members: () => ['adult-a', 'adult-b', 'adult-c'] });
+    expect(['adult-a', 'adult-b'].map(start.isParent)).toEqual([true, true]);
+    for (const id of ['adult-c', 'teen-a', 'child-a', 'someone', 'visitor', null]) expect(start.isParent(id)).toBe(false);
+    expect(['adult-a', 'adult-c'].map(createStartForMember(guardians).isParent)).toEqual([false, true]);
+  });
+
+  it('counts no child or teen as a parent, whatever their roles or guardianship', () => {
+    const start = createStartForMember({ ...known, rolesOf: () => ['parent'], isGuardian: () => true });
+    expect(['teen-a', 'child-a'].map(start.isParent)).toEqual([false, false]);
+  });
+
+  it.each(['isMember', 'ageClassOf', 'rolesOf'])('counts nobody as a parent while %s fails', (name) => {
+    const start = createStartForMember({ ...known, [name]: () => { throw new Error('unreadable'); } });
+    expect(start.isParent('adult-b')).toBe(false);
+  });
+
   it('takes only a plain yes: a promise is not an answer', () => {
     const start = createStartForMember({ ...guardians, isGuardian: async () => false });
     expect(start.mayStartFor('adult-c', 'child-b')).toBe(false);

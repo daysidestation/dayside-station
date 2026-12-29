@@ -21,6 +21,8 @@ import { splatPath } from '#api/utils/wildcard.mjs';
 export function createLaunchRouter(config) {
   const { launchService, resolveAccessContext = null, logger = console } = config;
   const router = express.Router();
+  // Who asks comes from the session only, never from a field of the request.
+  const senderOf = (req) => req.user?.sub ?? null;
 
   /**
    * POST / - Launch content on a target device
@@ -40,7 +42,7 @@ export function createLaunchRouter(config) {
 
     try {
       const accessContext = resolveAccessContext ? await resolveAccessContext(req,{targetDeviceId,activityId:contentId}) : undefined;
-      const result = await launchService.launch({ contentId, targetDeviceId, ...(accessContext && {accessContext}) });
+      const result = await launchService.launch({ contentId, targetDeviceId, senderId: senderOf(req), ...(accessContext && {accessContext}) });
       res.json(result);
     } catch (error) {
       const status = error.status ?? (error.name === 'ValidationError' ? 400
@@ -58,8 +60,8 @@ export function createLaunchRouter(config) {
   /**
    * GET /intent/:contentId - Resolve launch intent params for a content ID.
    * Returns { target, params } a kiosk can use to launch apps directly
-   * without ADB. Query `device` = the calling kiosk.
-   * A launch the gate refuses answers 403 { code: PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
+   * without ADB. Query `device` = the calling kiosk; without one the answer is 400.
+   * A refused start answers 403 { code: OUTSIDE_SCHEDULE | PLAY_TIME_NEEDED | NOT_ELIGIBLE }.
    */
   router.get('/intent{/*splat}', async (req, res) => {
     const contentId = splatPath(req);
@@ -69,10 +71,9 @@ export function createLaunchRouter(config) {
 
     try {
       const accessContext = resolveAccessContext ? await resolveAccessContext(req,{activityId:contentId}) : undefined;
-      // ?device= names the kiosk that will start the intent (the launch gate
-      // checks paid game time on that screen).
+      // ?device= names the kiosk that will start the intent: the start is checked for that screen.
       const deviceId = typeof req.query?.device === 'string' && req.query.device ? req.query.device : null;
-      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId });
+      const result = await launchService.resolveIntent(contentId, accessContext, { deviceId, senderId: senderOf(req) });
       if (!result) {
         return res.status(404).json({ error: 'No launch intent found for ' + contentId });
       }

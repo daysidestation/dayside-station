@@ -9,8 +9,9 @@ import "./LaunchCard.scss";
 
 const LOAD_MS = 3000;
 
-/** The launch gate said no (no paid time, or not eligible): a final answer. */
+/** The server said no (outside play hours, no paid time, or not eligible): a final answer. */
 const isGateRefusal = (err) => err?.code === 'PLAY_TIME_NEEDED' || err?.code === 'NOT_ELIGIBLE';
+const isRefusal = (err) => isGateRefusal(err) || err?.code === 'OUTSIDE_SCHEDULE';
 
 const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
   const logger = useMemo(() => getLogger().child({ component: 'LaunchCard' }), []);
@@ -39,87 +40,21 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     if (status !== 'launching') return;
     if (!launch?.contentId) return;
 
-    const source = launch.contentId.split(':')[0] || 'retroarch';
     const deviceId = launch.targetDeviceId || window.__DAYSIDE_DEVICE_ID || undefined;
 
     logger.info('launch.initiated', {
       contentId: launch.contentId,
-      source,
       targetDeviceId: deviceId || null,
       title,
       retryCount,
     });
 
     // Raw fetch chain kept, not useApiResource/DaysideAPI: the chain is one effect keyed on
-    // status/contentId/retryCount that is never aborted, treats a non-ok schedule or intent
-    // response as "no data" (null) rather than an error, and reads the error body of a failed
-    // POST (code OUTSIDE_SCHEDULE, details.nextWindow) to pick the blocked or error state.
-    // The shared client throws its own error shape, so none of that is provably identical.
-    fetch(`/api/v1/content/schedule/${source}`)
-      .then(res => res.ok ? res.json() : null)
-      .then(scheduleData => {
-        if (scheduleData && !scheduleData.available) {
-          logger.info('launch.blocked.schedule', { contentId: launch.contentId, nextWindow: scheduleData.nextWindow });
-          setStatus('blocked');
-          setNextWindow(scheduleData.nextWindow || null);
-          return;
-        }
-
-        logger.debug('launch.schedule.ok', { contentId: launch.contentId, source });
-
-        // If the kiosk bridge is available, try to launch via intent (no ADB needed)
-        if (isKioskBridgeAvailable()) {
-          return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`)
-            // A gate refusal (403 PLAY_TIME_NEEDED / NOT_ELIGIBLE) is an answer,
-            // not a missing intent: never fall through to a second launch path.
-            .then(r => r.ok ? r.json() : (r.status === 403 ? r.json().then(d => Promise.reject(d)) : null))
-            .then(intentData => {
-              if (intentData?.target && intentData?.params) {
-                const [pkg, activity] = intentData.target.split('/');
-                const launched = launchIntent(pkg, activity, intentData.params);
-                if (launched) {
-                  logger.info('launch.fkb-intent', { contentId: launch.contentId, target: intentData.target });
-                  setStatus('success');
-                  scheduleDismissAfterLaunch(onClose);
-                  return;
-                }
-              }
-              // Intent not available — fall through to API launch below
-              return doApiLaunch();
-            })
-            .catch((err) => (isGateRefusal(err) ? Promise.reject(err) : doApiLaunch()));
-        }
-
-        return doApiLaunch();
-
-        function doApiLaunch() {
-          const payload = {
-            contentId: launch.contentId,
-            ...(deviceId && { targetDeviceId: deviceId })
-          };
-          logger.info('launch.api.request', payload);
-
-          return fetch('/api/v1/launch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          })
-            .then(res => {
-              if (!res.ok) return res.json().then(d => Promise.reject(d));
-              return res.json();
-            })
-            .then(data => {
-              if (!data) return;
-              logger.info('launch.success', {
-                contentId: launch.contentId,
-                title: data.title,
-                targetDeviceId: data.targetDeviceId || deviceId,
-              });
-              setStatus('success');
-              setTimeout(() => onClose?.(), 1500);
-            });
-        }
-      })
+    // status/contentId/retryCount that is never aborted, treats a missing intent as "no data"
+    // (null) rather than an error, and reads the error body of a refusal (code, details) to pick
+    // the state. The shared client throws its own error shape, so none of that is provably identical.
+    // Play hours are the server's to judge: it knows who is asking, and they do not bind a parent.
+    startGame()
       .catch(errData => {
         const message = errData?.error || errData?.message || 'Launch failed';
         if (isGateRefusal(errData)) {
@@ -141,6 +76,60 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
           setErrorMsg(message);
         }
       });
+
+    function startGame() {
+      // If the kiosk bridge is available, try to launch via intent (no ADB needed)
+      if (isKioskBridgeAvailable()) {
+        return fetch(`/api/v1/launch/intent/${launch.contentId}${deviceId ? `?device=${encodeURIComponent(deviceId)}` : ''}`)
+          // A refusal (403) is an answer, not a missing intent: never fall through to a second launch path.
+          .then(r => r.ok ? r.json() : (r.status === 403 ? r.json().then(d => Promise.reject(d)) : null))
+          .then(intentData => {
+            if (intentData?.target && intentData?.params) {
+              const [pkg, activity] = intentData.target.split('/');
+              const launched = launchIntent(pkg, activity, intentData.params);
+              if (launched) {
+                logger.info('launch.fkb-intent', { contentId: launch.contentId, target: intentData.target });
+                setStatus('success');
+                scheduleDismissAfterLaunch(onClose);
+                return;
+              }
+            }
+            // Intent not available — fall through to API launch below
+            return doApiLaunch();
+          })
+          .catch((err) => (isRefusal(err) ? Promise.reject(err) : doApiLaunch()));
+      }
+
+      return doApiLaunch();
+
+      function doApiLaunch() {
+        const payload = {
+          contentId: launch.contentId,
+          ...(deviceId && { targetDeviceId: deviceId })
+        };
+        logger.info('launch.api.request', payload);
+
+        return fetch('/api/v1/launch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+          .then(res => {
+            if (!res.ok) return res.json().then(d => Promise.reject(d));
+            return res.json();
+          })
+          .then(data => {
+            if (!data) return;
+            logger.info('launch.success', {
+              contentId: launch.contentId,
+              title: data.title,
+              targetDeviceId: data.targetDeviceId || deviceId,
+            });
+            setStatus('success');
+            setTimeout(() => onClose?.(), 1500);
+          });
+      }
+    }
     // action-effect gated on status === 'launching', firing a real network launch request.
     // onClose/title/launch.targetDeviceId/logger are intentionally excluded — onClose in
     // particular is an unmemoized prop from the parent, and adding it risks a duplicate

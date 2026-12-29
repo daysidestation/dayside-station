@@ -110,8 +110,8 @@ it('starts nothing on a screen without the launch grant', async () => {
   const contentCatalog = { resolve: id => id, getItem: vi.fn(async id => games[id] ?? null) };
   const deviceLauncher = { canLaunch: vi.fn(async id => id === 'den-screen'), launch: vi.fn(async () => {}) };
   const prepareLaunch = vi.fn(async () => {});
-  let allowedNow = true;
-  const launchService = new LaunchService({ contentCatalog, deviceLauncher, prepareLaunch, logger, launchGate: async () => ({ allowed: allowedNow, reasons: ['no_play_time'] }) });
+  let allowedNow = true, schedule = null;
+  const launchService = new LaunchService({ contentCatalog, deviceLauncher, prepareLaunch, logger, loadSchedule: () => schedule, launchGate: async () => ({ allowed: allowedNow, reasons: ['no_play_time'] }) });
   const base = '/api/v1/launch', one = base + '/intent/{splat}', at = base + '/intent/sample:1', start = { contentId: 'sample:1', targetDeviceId: 'den-screen' };
   const { allowed, guard, complete } = await backendArea({ paths: [base], count: 3, mount: app => app.use(base, createLaunchRouter({ launchService, logger })) });
   const spies = [contentCatalog.getItem, deviceLauncher.launch, prepareLaunch];
@@ -120,7 +120,8 @@ it('starts nothing on a screen without the launch grant', async () => {
   // Handing over an intent prepares the screen, although the request is a GET.
   expect(prepareLaunch).toHaveBeenCalledTimes(1);
   expect(deviceLauncher.launch).not.toHaveBeenCalled();
-  await allowed('member', 'get', one, { at });
+  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }) });
+  await allowed('member', 'get', one, { at, status: 400 }); // no screen named
   await allowed('member', 'get', one, { at: base + '/intent/sample:9', status: 404 });
   await allowed('member', 'get', base + '/intent', { status: 400 });
   await guard('launch.write', client => client.post(base).send(start), { spies, without: ['launch.read'] });
@@ -133,6 +134,10 @@ it('starts nothing on a screen without the launch grant', async () => {
   await allowed('member', 'post', base, { build: send(start), status: 403 });
   await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 403 });
   allowedNow = true;
+  schedule = {}; // no window on any day
+  await allowed('member', 'post', base, { build: send(start), status: 403 });
+  await allowed('member', 'get', one, { at, build: request => request.query({ device: 'den-screen' }), status: 403 });
+  schedule = null;
   deviceLauncher.launch.mockRejectedValue(new Error('no answer'));
   await allowed('member', 'post', base, { build: send(start), status: 500 });
   contentCatalog.getItem.mockRejectedValue(new Error('unreadable'));

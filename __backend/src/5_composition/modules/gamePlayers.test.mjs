@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { Membership } from '#domains/access/value-objects/Membership.mjs';
@@ -47,6 +47,19 @@ describe('a household without scoped sign-in', () => {
     expect(logger.warn.mock.calls).toEqual([['games.member_record_unreadable', expect.objectContaining({ memberId: 'child-b' })]]);
   });
 
+  it('knows the parents by the profiles, and asks again once a broken profile is repaired', () => {
+    expect(Object.keys(people).filter(players.isParent)).toEqual(['adult-a', 'adult-b']);
+    const path = house.dataService.user.resolvePath('profile', 'adult-b');
+    const whole = readFileSync(path, 'utf8');
+    let now = 0;
+    const later = createGamePlayers({ householdId: 'home', configService: house.configService, dataService: house.dataService, clock: () => now });
+    writeFileSync(path, '');
+    expect(later.isParent('adult-b')).toBe(false);
+    writeFileSync(path, whole);
+    now += 60_000;
+    expect(later.isParent('adult-b')).toBe(true);
+  });
+
   it('gives a parent whose own profile is broken their own game only', () => {
     writeFileSync(house.dataService.user.resolvePath('profile', 'adult-b'), '');
     expect(players.startableBy('adult-b')).toEqual(['adult-b']);
@@ -93,5 +106,9 @@ describe('a household with scoped sign-in', () => {
   it('counts someone who has left as no member', () => {
     expect(players.mayStartFor('child-c', 'child-c')).toBe(false);
     expect(players.startableBy('child-c')).toEqual([]);
+  });
+
+  it('counts a guardian as a parent, and an owner who is nobody\'s guardian not', () => {
+    expect(['adult-b', 'adult-a', 'child-a'].map(players.isParent)).toEqual([true, false, false]);
   });
 });

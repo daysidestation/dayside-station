@@ -36,7 +36,8 @@ describe('POST /api/v1/launch', () => {
     expect(res.body.title).toBe('Mario Kart 64');
     expect(mockLaunchService.launch).toHaveBeenCalledWith({
       contentId: 'retroarch:n64/mario-kart-64',
-      targetDeviceId: 'shield-tv'
+      targetDeviceId: 'shield-tv',
+      senderId: null
     });
   });
 
@@ -56,7 +57,8 @@ describe('POST /api/v1/launch', () => {
     expect(res.status).toBe(200);
     expect(mockLaunchService.launch).toHaveBeenCalledWith({
       contentId: 'retroarch:n64/mario-kart-64',
-      targetDeviceId: undefined
+      targetDeviceId: undefined,
+      senderId: null
     });
   });
 });
@@ -64,6 +66,7 @@ describe('POST /api/v1/launch', () => {
 describe('GET /api/v1/launch/intent', () => {
   const mount = (launchService) => {
     const app = express();
+    app.use(express.json(), (req, _res, next) => { if (req.get('x-signed-in')) req.user = { sub: req.get('x-signed-in') }; next(); });
     app.use('/api/v1/launch', createLaunchRouter({ launchService, logger: { info: vi.fn(), error: vi.fn() } }));
     return app;
   };
@@ -72,7 +75,16 @@ describe('GET /api/v1/launch/intent', () => {
     const resolveIntent = vi.fn().mockResolvedValue({ target: 't/a', params: {} });
     const res = await request(mount({ resolveIntent })).get('/api/v1/launch/intent/retroarch:n64/mario-kart-64?device=livingroom-tv');
     expect(res.status).toBe(200);
-    expect(resolveIntent).toHaveBeenCalledWith('retroarch:n64/mario-kart-64', undefined, { deviceId: 'livingroom-tv' });
+    expect(resolveIntent).toHaveBeenCalledWith('retroarch:n64/mario-kart-64', undefined, { deviceId: 'livingroom-tv', senderId: null });
+  });
+
+  it('says who is asking from the session, never from the request', async () => {
+    const service = { launch: vi.fn().mockResolvedValue({ success: true }), resolveIntent: vi.fn().mockResolvedValue({ target: 't/a', params: {} }) };
+    await request(mount(service)).post('/api/v1/launch').set('x-signed-in', 'child-a')
+      .send({ contentId: 'retroarch:n64/sample-game', targetDeviceId: 'den-tv', senderId: 'adult-a' });
+    expect(service.launch).toHaveBeenCalledWith({ contentId: 'retroarch:n64/sample-game', targetDeviceId: 'den-tv', senderId: 'child-a' });
+    await request(mount(service)).get('/api/v1/launch/intent/retroarch:n64/sample-game?device=den-tv&senderId=adult-a').set('x-signed-in', 'child-a');
+    expect(service.resolveIntent).toHaveBeenCalledWith('retroarch:n64/sample-game', undefined, { deviceId: 'den-tv', senderId: 'child-a' });
   });
 
   it('answers a gate refusal with 403, its code and reasons', async () => {

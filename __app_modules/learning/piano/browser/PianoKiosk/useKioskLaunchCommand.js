@@ -70,6 +70,9 @@ function logger() {
 // late one belonging to an earlier attempt. Absent on commands from older senders.
 const attemptEcho = (msg) => (msg?.attemptId !== undefined ? { attemptId: msg.attemptId } : {});
 
+// Why the server refused the start, in the words the admin's list knows.
+const REFUSALS = { OUTSIDE_SCHEDULE: 'outside_schedule', PLAY_TIME_NEEDED: 'play_time_needed', NOT_ELIGIBLE: 'not_eligible' };
+
 export function useKioskLaunchCommand({
   deviceId = KIOSK_DEVICE_ID,
   allow = null,
@@ -173,12 +176,14 @@ export function useKioskLaunchCommand({
     let target;
     let params;
     try {
-      const intent = await DaysideAPI(`api/v1/launch/intent/${contentId}`);
+      const intent = await DaysideAPI(`api/v1/launch/intent/${contentId}?device=${encodeURIComponent(deviceId)}`);
       target = intent?.target;
       params = intent?.params || {};
     } catch (err) {
-      logger().error('intent-resolve-failed', { contentId, error: err?.message });
-      publishResult({ contentId, ...attemptEcho(msg), ok: false, error: 'intent_resolve_failed' });
+      const refusal = REFUSALS[err?.body?.code];
+      if (refusal) logger().info('launch-refused', { contentId, code: err.body.code });
+      else logger().error('intent-resolve-failed', { contentId, error: err?.message });
+      publishResult({ contentId, ...attemptEcho(msg), ok: false, error: refusal ?? 'intent_resolve_failed' });
       return;
     }
 

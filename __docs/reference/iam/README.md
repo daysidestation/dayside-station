@@ -56,6 +56,8 @@ With scoped sign-in a parent therefore needs guardianship of each child, stored 
 
 A child or teen starts only their own game, whatever roles they were given. Another adult's game, a sibling's, and the game of a person whose age is unknown are refused. So is every request when nobody is signed in, when either person is no active member, or when the member list cannot be read. Without scoped sign-in, one member's unreadable profile leaves that member with their own game and changes nothing for the others; the log names them (`games.member_record_unreadable`). The roles are the `games.start-for-member` row of the [role table](permission-matrix.md#checks-that-ask-a-role-directly).
 
+Whoever this rule lets start a child's game, by role or as a guardian, also counts as a parent for play hours, which [do not bind parents](../gaming/arcade-game-sessions.md#before-a-game-starts). An adult with neither is bound by them.
+
 ## Find the right reference
 
 Modes and the Admin view:

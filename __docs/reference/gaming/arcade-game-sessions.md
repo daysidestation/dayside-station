@@ -241,13 +241,41 @@ followed by "one minute". When a session ends the port is told
 The browser emulator meters its own market grant (`meter: self`), so the
 arcade enforcer never tries to stop it.
 
+### Before a game starts
+
+Every path that starts a game asks `LaunchService.authorizeStart({contentId,
+deviceId, senderId, accessContext})` first: `POST /api/v1/launch` (ADB) and
+`GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
+intent itself, so without a yes it is never handed over). `senderId` is the
+signed-in member (`req.user.sub`), never a field of the request. The first
+refusal wins, and nothing is prepared or launched after one:
+
+| Order | Question | Refusal |
+| --- | --- | --- |
+| 1 | Which device? | 400 `NO_TARGET_DEVICE`, or `NO_MATCHING_DEVICE` for a title made for a kind of device |
+| 2 | Supervision, when it is on: is this the kiosk's own device, and may it play? | 403 `KIOSK_TARGET_NOT_AUTHORIZED` or the supervision code |
+| 3 | Play hours | 403 `OUTSIDE_SCHEDULE`, `details.nextWindow` |
+| 4 | The launch gate | 403 `PLAY_TIME_NEEDED` or `NOT_ELIGIBLE`, `details.reasons` |
+
+**Play hours** are `schedule` in the household's `games.yml`: per weekday, a list
+of `{start, end}` in the household's timezone. No `schedule` means no limit; a
+malformed one is closed all week. They bind children, not parents. A parent is a
+signed-in member who holds `games.start-for-member`, or who is someone's guardian,
+and who is no child or teen (`isParent` in `gamePlayers.mjs`, the
+[rule for starting a child's game](../iam/README.md#starting-a-game-for-someone-else)).
+Everyone else is bound, and so is a start with nobody signed in, such as one from
+a TV's own menu. If the look-up fails the sender is bound too, and is looked up
+again at the next start.
+
+A launch the admin game list sends to a tablet is asked for by the tablet, which
+does not know who pressed the button, so play hours bind it even when a parent
+sent it. The list then says why.
+
 ### The launch gate
 
-Launching a RetroArch title (`retroarch:*`) through the launch API is itself a
-start of play, so it asks `CheckArcadeGameEligibility` first, for the device the
-game would start on. Both paths are gated: `POST /api/v1/launch` (ADB) and
-`GET /api/v1/launch/intent/<contentId>?device=<id>` (the kiosk starts the
-intent itself, so without a yes it is never handed over).
+Launching a RetroArch title (`retroarch:*`) is itself a start of play, so the
+gate asks `CheckArcadeGameEligibility`, for the sender and the device the game
+would start on.
 
 On a metered device (`arcade_session_observation: true`) with
 `arcade_sessions.mode: enabled`, eligibility includes paid time: the grants
@@ -261,7 +289,7 @@ live or `market.arcade.unpaid: allow`. In observe-only mode it is not asked.
 
 A refusal answers 403 with `code: PLAY_TIME_NEEDED` (no paid time) or
 `NOT_ELIGIBLE` (any other reason: play window, blind meter) and
-`details.reasons`, and nothing is prepared or launched (`launch.service.refused`).
+`details.reasons` (`launch.service.refused`).
 The TV's launch card shows "No game time on this screen yet" with how to get
 it, or "Games are not allowed right now" (`launch.blocked.gate`).
 

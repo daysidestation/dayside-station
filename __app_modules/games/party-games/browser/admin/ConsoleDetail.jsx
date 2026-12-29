@@ -18,6 +18,9 @@ const RESULT_MESSAGES = {
   unavailable: 'Connection unavailable. Reconnect before launching.',
   unconfirmed: 'The device did not confirm the launch. Check the device before retrying.',
   not_allowed: 'That title is not on this device\'s allowlist.',
+  outside_schedule: 'It is outside play hours, so the device was not given the game.',
+  play_time_needed: 'No game time on this device yet.',
+  not_eligible: 'Games are not allowed right now on this device.',
   intent_resolve_failed: 'The device could not resolve the game.',
   target_malformed: 'The game is misconfigured — no launch target.',
   kiosk_bridge_unavailable: 'The kiosk app on the device is not answering.'

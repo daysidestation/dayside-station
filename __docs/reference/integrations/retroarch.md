@@ -163,11 +163,14 @@ The sync reads RetroArch's files through the device file server (see
 ## Launch Flow
 
 1. User selects a game in the TV menu
-2. `LaunchCard` component fires `POST /api/v1/launch` with `contentId` and `targetDeviceId`
+2. `LaunchCard` fires `POST /api/v1/launch` with `contentId` and `targetDeviceId`. In our Android app it asks
+   `GET /api/v1/launch/intent/<contentId>?device=<id>` instead and starts the intent itself
 3. `LaunchService` resolves the content via `RetroArchAdapter.getItem()`
-4. `LaunchService` validates the device matches `deviceConstraint`
-5. `AdbLauncher` builds an ADB `am start` command with the `launchIntent`
-6. ADB sends the intent to the Android device, launching RetroArch with the ROM
+4. `LaunchService` asks whether the game may start: supervision, play hours, then the launch gate
+   ([Before a game starts](../gaming/arcade-game-sessions.md#before-a-game-starts))
+5. `LaunchService` checks that the device can be launched on
+6. `AdbLauncher` builds an ADB `am start` command with the `launchIntent`
+7. ADB sends the intent to the Android device, launching RetroArch with the ROM
 
 ## ADB Launch Safety
 

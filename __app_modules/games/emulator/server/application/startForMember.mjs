@@ -7,6 +7,9 @@ const CHILDREN = ['child', 'teen'];
  * holder of `games.start-for-member` any child's or teen's. A child or teen starts only their own, whatever
  * roles they were given, and another adult's game is always refused. Whatever cannot be read, the answer is no.
  *
+ * `isParent` answers the same rule without a player: whoever holds that permission or is someone's guardian,
+ * and is no child or teen. Play hours do not bind them.
+ *
  * Every id is a member id of one household, and everything asked answers at once.
  * @param {object} deps
  * @param {() => string[]} deps.members
@@ -24,17 +27,26 @@ export function createStartForMember({ members, isMember, ageClassOf, rolesOf, i
     }
   }
 
+  const isChild = id => CHILDREN.includes(ageClassOf(id));
+  const startsForChildren = id => rolesAllow(rolesOf(id), 'games.start-for-member');
+
   const mayStartFor = (senderId, playerId) => orElse(false, () => {
     if (!senderId || !playerId || isMember(senderId) !== true || isMember(playerId) !== true) return false;
     if (senderId === playerId) return true;
     // A sender of unknown age may pass: an administrator gave them the role, and ages are often not filled in.
-    if (CHILDREN.includes(ageClassOf(senderId))) return false;
+    if (isChild(senderId)) return false;
     if (isGuardian(senderId, playerId) === true) return true;
-    return CHILDREN.includes(ageClassOf(playerId)) && rolesAllow(rolesOf(senderId), 'games.start-for-member');
+    return isChild(playerId) && startsForChildren(senderId);
+  });
+
+  const isParent = id => orElse(false, () => {
+    if (!id || isMember(id) !== true || isChild(id)) return false;
+    return startsForChildren(id) || members().some(other => other !== id && isGuardian(id, other) === true);
   });
 
   return {
     mayStartFor,
+    isParent,
     /**
      * Everyone whose game this person may start, themselves included, in the household's order. Empty for someone
      * who is no member; null when the members cannot be read, so that nobody can say.
