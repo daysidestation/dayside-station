@@ -574,6 +574,11 @@ final class DeviceSurface {
         return why.isEmpty() ? "Couldn't change the volume on " + name : "Couldn't change the volume on " + name + ": " + why;
     }
 
+    /** What the status line says of a screen when it has no news: what is open on it, else its screens ("TV on, Desk off"). */
+    static String aboutLine(boolean hasItem, String doing, String screens) {
+        return !hasItem && !doing.isEmpty() ? doing : screens;
+    }
+
     /**
      * The header's state line: what the target is doing. {@code reach} is the remote player's reach (a
      * ScreenSnapshot.Reach name, "" before the first answer); {@code connected}: a controller answers.

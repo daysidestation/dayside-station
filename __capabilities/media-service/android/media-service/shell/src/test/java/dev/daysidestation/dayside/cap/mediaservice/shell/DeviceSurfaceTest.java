@@ -540,4 +540,11 @@ public class DeviceSurfaceTest {
         assertEquals("Pages 28\u201329 of 100", pair.pageSaid());
         assertEquals("a count the screen did not say is left out", "7", reading("{\"reading\":{\"page\":7}}").pageLine());
     }
+
+    @Test public void aScreenInUseIsSaidBeforeItsScreens() {
+        assertEquals("Piano · A small tune", DeviceSurface.aboutLine(false, "Piano · A small tune", "TV on, Desk on"));
+        assertEquals("TV on, Desk on", DeviceSurface.aboutLine(false, "", "TV on, Desk on"));
+        assertEquals("what plays has the title", "TV on, Desk on", DeviceSurface.aboutLine(true, "Piano", "TV on, Desk on"));
+        assertEquals("", DeviceSurface.aboutLine(false, "", ""));
+    }
 }
