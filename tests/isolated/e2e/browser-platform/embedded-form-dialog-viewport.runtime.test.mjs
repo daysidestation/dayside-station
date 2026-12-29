@@ -79,8 +79,8 @@ for (const fixture of catalogForms) {
 }
 
 for (const fixture of [
-  { name: 'Rename this device', route: '/media', prefix: 'settings-rename', opener: 'settings-rename-device', settings: true },
-  { name: 'Screen Admin Rename', route: '/media?view=screens', prefix: 'screen-admin-rename', opener: 'screen-admin-rename-fleet:lounge', row: 'screen-admin-open-fleet:lounge' },
+  { name: 'Rename this device', route: '/library', prefix: 'settings-rename', opener: 'settings-rename-device', settings: true },
+  { name: 'Screen Admin Rename', route: '/library?view=screens', prefix: 'screen-admin-rename', opener: 'screen-admin-rename-fleet:lounge', row: 'screen-admin-open-fleet:lounge' },
 ]) {
   test(`Media ${fixture.name} keeps Save reachable above the keyboard`, async ({ page }) => {
     const writes = [];
