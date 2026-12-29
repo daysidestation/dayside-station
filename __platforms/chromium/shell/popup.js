@@ -69,12 +69,12 @@ function sketch(url) {
   const shared = new URLSearchParams(new URL(url).hash.slice(1));
   const link = shared.get('url');
   const host = link && URL.canParse(link) ? new URL(link).hostname : '';
-  const words = [...new Set([shared.get('title'), shared.get('text'), link].filter(Boolean))].join('\n');
+  const words = shared.get('text');
   const plays = host && features.some(feature => feature.hasScreens?.(url));
-  document.querySelector('#waiting').dataset.of = plays ? 'link' : words ? 'words' : 'nothing';
-  document.querySelector('#about').textContent = shared.get('title') || host;
-  document.querySelector('#from').textContent = host;
-  document.querySelector('#waiting .well').textContent = words;
+  document.querySelector('#waiting').dataset.of = plays ? 'link' : link ? 'page' : words ? 'words' : 'nothing';
+  for (const id of ['#about', '#page']) document.querySelector(id).textContent = shared.get('title') || host;
+  for (const id of ['#from', '#page-from']) document.querySelector(id).textContent = host.replace(/^www\./, '');
+  document.querySelector('#waiting .well').textContent = words ?? '';
 }
 
 // The tab the popout was opened from, and the page it showed then.
@@ -87,7 +87,7 @@ async function tabOf(about) {
   return page(about) && page(from?.url) === page(about) && (!now?.url || page(now.url) === page(about)) ? from.id : null;
 }
 
-/** What a feature can say or do about the page that is being shared: `position` or `playing`. */
+/** What a feature can say or do about the page that is being shared: `position`, `html` or `playing`. */
 async function withPage(name, about) {
   const tab = await tabOf(String(about ?? ''));
   return tab === null ? null : await features.find(feature => feature[name])?.[name](tab, { browser: chrome }) ?? null;
@@ -112,6 +112,7 @@ function frameOf(station, url, answers) {
     if (data?.dayside) reveal();
     if (data?.dayside === 'playing') return withPage('playing', data.about);
     if (data?.dayside === 'where') return source.postMessage({ dayside: 'at', about: data.about, position: await withPage('position', data.about) }, station);
+    if (data?.dayside === 'read') return source.postMessage({ dayside: 'page', about: data.about, html: await withPage('html', data.about) }, station);
     // The station's page can lead to Settings, saying which address it is about.
     if (data?.dayside !== 'settings') return;
     await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });

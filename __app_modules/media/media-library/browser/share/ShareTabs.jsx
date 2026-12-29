@@ -1,12 +1,13 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
-import { IconDeviceTv } from '@tabler/icons-react';
+import { IconDeviceTv, IconLink } from '@tabler/icons-react';
 import { getToken } from '@/lib/auth.js';
 import getLogger from '@/lib/logging/Logger.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { useScreenSender } from '../search/link/screenSender.js';
 import { SendToScreen } from '../search/link/SendToScreen.jsx';
+import { pageHtml } from '../search/link/sharedPage.js';
 import { sortShare } from './shareSortApi.js';
 
 const SCREEN = 'screen';
@@ -48,14 +49,16 @@ function MappingNote({ sent, url, sender: { state, offer } }) {
 /**
  * Where one share goes. The station picks the tab that opens; the person can
  * take another, and nothing is sent or saved until they tap a screen or Save.
- * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id) },
- * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then.
+ * `destinations` are the apps that keep words: { label, icon, title, placeholder, saved, save(text, id, { source }) },
+ * and `takesLinks: false` for one that a page's address means nothing to: it opens empty then. One with a `Page`
+ * keeps the page itself, not its address: it draws what it found there and calls `onSave(send, name)`.
  */
 export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const link = proposal.kind === 'link' ? proposal.url : null;
   const sender = useScreenSender(link, proposal.sent, proposal.title);
-  const sorted = useSorted(link ? null : proposal.text);
-  const [picked, setPicked] = useState(null);
+  // Words taken from a page are a note with that page as its source; nothing has to be guessed.
+  const sorted = useSorted(link || proposal.source ? null : proposal.text);
+  const [picked, setPicked] = useState(proposal.to ?? null);
   const [shared, setShared] = useState(proposal.text);
   // What was typed where the link itself is not wanted, by tab.
   const [typed, setTyped] = useState({});
@@ -76,6 +79,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
   const tab = chosen ?? (link && !unplayable ? SCREEN : guess);
   const destination = destinations[tab];
   const deciding = !chosen && !sorted.done;
+  // A page is kept whole. A video's page has nothing to read, so its link is kept, unless the page was asked for.
+  const clips = Boolean(link && destination?.Page && (unplayable || proposal.to));
   const linkFree = Boolean(link) && destination?.takesLinks === false;
   const text = linkFree ? typed[tab] ?? '' : shared;
   const setText = value => (linkFree ? setTyped(was => ({ ...was, [tab]: value })) : setShared(value));
@@ -86,8 +91,8 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     setProblem('');
   }
 
-  async function save() {
-    const value = text.trim();
+  /** `send(id)` answers a refusal in words, or null once it is kept. `value` is what makes two attempts the same one. */
+  async function save(value, send, shows = value) {
     if (!value || state === 'saving' || deciding) return;
     if (!scoped && !getToken()) return setAskSignIn(true);
     // A repeat of the same text is the same entry, so trying again cannot save it twice.
@@ -98,10 +103,10 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     setState('saving');
     setProblem('');
     try {
-      const refusal = await destination.save(value, attempt.current.id);
+      const refusal = await send(attempt.current.id);
       logger().info(refusal ? 'share.save-refused' : 'share.saved', { to: tab, guess, length: value.length });
       setProblem(refusal ?? '');
-      if (!refusal) setSavedTo(tab);
+      if (!refusal) setSavedTo({ tab, shows });
     } catch (error) {
       logger().warn('share.save-failed', { to: tab, status: error.status ?? null });
       if (error.status === 401) setAskSignIn(true);
@@ -110,6 +115,7 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     setState('editing');
   }
 
+  const saveWords = () => { const value = text.trim(); return save(value, id => destination.save(value, id, { source: proposal.source ?? null })); };
   if (askSignIn) return <LoginScreen onLogin={() => setAskSignIn(false)} />;
   const entry = (value, label, Icon) => <Tabs.Tab key={value} value={value} disabled={state === 'saving'}
     leftSection={Icon && <Icon size={18} stroke={1.75} aria-hidden />}>{label}</Tabs.Tab>;
@@ -121,23 +127,26 @@ export function ShareTabs({ proposal, destinations, onSent, onPick }) {
     </Tabs.List>
     <Tabs.Panel value={tab}>
       {!destination ? <SendToScreen url={link} sender={sender} title={proposal.title} sent={proposal.sent} onSent={onSent} onPick={onPick} />
-        : savedTo === tab ? <Stack gap="xs">
+        : savedTo?.tab === tab ? <Stack gap="xs">
           <Text role="status" fw={600}>{destination.saved}</Text>
-          <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{text}</Text>
-        </Stack> : <Stack>
+          <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{savedTo.shows}</Text>
+        </Stack> : clips ? <destination.Page url={link} title={proposal.title} readPage={pageHtml} saving={state === 'saving'} problem={problem}
+          onSave={(send, name) => save(link, send, name)} onSignIn={() => setAskSignIn(true)} /> : <Stack>
           <Textarea aria-label={destination.title} placeholder={destination.placeholder} rows={7} data-autofocus autoFocus
             value={text} readOnly={state === 'saving'} onChange={event => setText(event.currentTarget.value)}
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
-              save();
+              saveWords();
             }} />
+          {proposal.source && <Text size="sm" c="dimmed" className="share-page__source" component="p">
+            <IconLink size={16} stroke={1.75} aria-hidden />From {new URL(proposal.source).hostname}</Text>}
           {problem && <Text role="alert">{problem}</Text>}
           <Group justify="space-between" wrap="nowrap">
             <Text size="sm" c="dimmed" role={deciding || (inVain && !linkFree) ? 'status' : undefined}>
               {deciding ? 'Choosing where this goes…' : inVain && !linkFree && !proposal.sent ? 'Nothing at this link plays on a screen. You can keep it here instead.'
                 : 'Enter to save, Shift+Enter for a new line'}</Text>
-            <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={save}>Save</Button>
+            <Button style={{ flexShrink: 0 }} loading={state === 'saving'} disabled={!text.trim() || deciding} onClick={saveWords}>Save</Button>
           </Group>
         </Stack>}
     </Tabs.Panel>

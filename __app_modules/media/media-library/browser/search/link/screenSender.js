@@ -30,9 +30,9 @@ const AGAIN_MS = 1000;
 // First match wins. A kind that must see the text before anything is looked up comes first.
 const kinds = [zoomLink, mediaLink];
 
-export function findLink({ url = '', text = '', words = text }) {
+export function findLink({ url = '', text = '', words = text, source = '' }) {
   for (const kind of kinds) {
-    const found = kind.find({ url, text, words });
+    const found = kind.find({ url, text, words, source });
     if (found) return { ...found, kind };
   }
   return null;

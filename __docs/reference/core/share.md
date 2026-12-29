@@ -30,7 +30,8 @@ Open `chrome://extensions`, enable Developer mode, choose
 in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
 for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
 separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
-with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
+with that text. The context menu shares a link, selected text or the page. With words selected in the page, the toolbar button shares those words
+instead of the page, and the note keeps the page as its source. Nothing is sent or saved until the person confirms.
 **Play now** takes over from the page: the screen starts where the page's video had got to, and the page's video pauses once the
 screen has taken it. The extension reads this from the browser's own player element, so no site needs rules of its own
 (`page-media.js`). It starts at the beginning instead when the page has hardly begun or is all but over, when its video has
@@ -73,11 +74,19 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
 - Opening the page only proposes. It shows a tab for each place the share can go:
   **Screen** for a link that can play on one, then **Note**, **Journal** and **Food**. Which links those are is a list
   of address patterns, `household/share/chromium/share/known-sites.js`, plus whatever the household's own site mapping read
-  and meeting invitations. Any other link opens on **Note** at once: no **Screen** tab, and nothing is looked up. The popout draws its
+  and meeting invitations. Any other link opens on **Note** at once, as an article (below): no **Screen** tab, and no screen is asked about. The popout draws its
   loading picture by the same list. When a link on the list turns out to have nothing that plays, **Note** says so.
   One tab is already chosen, the person can take another, and the text goes with them. A shared page's address does
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
   Enter or **Save** saves.
+- **A page is kept as its article**, not as its address: the text without menus and advertisements, in Markdown, with the page as the
+  note's source. **Note** shows it (`notes/browser/ArticleClip.jsx`) and **Save article** keeps it. Dispatch hands over the page as the
+  tab shows it, so pages behind a sign-in work. With no such tab (the bookmarklet, a link that is not open) the station fetches the
+  public page with `POST /api/v1/notes/page` and keeps nothing. The browser finds the article (`readArticle.js`, with Readability and
+  Turndown). Pictures stay links to the site they came from. A page with no article can be kept as a link.
+  A video's page has nothing to read, so its **Note** tab holds the link; `to=note` in the address asks for the article all the same.
+- **Words from a page** come as `/share#text=<words>&source=<address>`. They open on **Note**, unsorted, and links among them are left
+  as they are. The note's **Source** is that address. A single link, or a meeting invitation, is still what it is.
 - The **Screen** tab sends with one split button (`cast/SplitPlay.jsx`), the phone app's `PlayButton` in the browser. Left, the action, and a
   press does exactly that; **⋮**, the other actions (**Play now**, **Play next**, **Add to queue**); right, the screen, whose list says what each
   one is doing. Choosing in either list sends nothing. The line under it says what the screen is doing, then what the press came to, and

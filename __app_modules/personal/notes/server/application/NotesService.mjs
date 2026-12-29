@@ -1,4 +1,4 @@
-import { InvalidNote, isNoteId } from '../domain/Note.mjs';
+import { InvalidNote, PageUnreadable, isNoteId, webAddress } from '../domain/Note.mjs';
 
 /**
  * What a person may do with their notes. Checks our own rules, then asks the
@@ -6,10 +6,13 @@ import { InvalidNote, isNoteId } from '../domain/Note.mjs';
  */
 export class NotesService {
   #notes;
+  #openPage;
 
-  constructor({ repository }) {
+  /** `openPage(url)` answers a public page as `{ html }`. */
+  constructor({ repository, openPage = async () => { throw new PageUnreadable(); } }) {
     if (!repository) throw new Error('NotesService requires a repository');
     this.#notes = repository;
+    this.#openPage = openPage;
   }
 
   async list(query) {
@@ -38,8 +41,19 @@ export class NotesService {
     return this.#notes.getNote(this.#id(id));
   }
 
+  /** A new note may name the web address it came from. It keeps that when it is edited. */
   async create(draft) {
-    return this.#notes.createNote(this.#draft(draft));
+    const { sourceUrl } = draft ?? {};
+    const source = webAddress(sourceUrl);
+    if (sourceUrl != null && !source) throw new InvalidNote('The source must be a web address');
+    return this.#notes.createNote({ ...this.#draft(draft), ...(source && { sourceUrl: source }) });
+  }
+
+  /** A public web page, for the person's browser to find the article in. Nothing is kept. */
+  async page(url) {
+    const address = webAddress(url);
+    if (!address) throw new InvalidNote('A web address is required');
+    return this.#openPage(address);
   }
 
   async update(id, draft) {

@@ -109,7 +109,7 @@ it('packages the registered MV3 contributions and checks the load-unpacked snaps
   expect(packaged.get('features.js')).toEqual(files.get(share.fixed.moves['features.js']))
   expect(JSON.parse(packaged.get('manifest.json'))).toEqual(JSON.parse(files.get(share.fixed.moves['manifest.json'])))
   expect([...packaged.keys()].sort()).toEqual(['bookmarklet.js', 'features.js', 'gabarito.woff2', 'icon-128.png', 'icon-16.png',
-    'icon-32.png', 'icon-48.png', 'known-sites.js', 'manifest.json', 'menus.js', 'options.html', 'options.js', 'page-media.js', 'popup.html', 'popup.js',
+    'icon-32.png', 'icon-48.png', 'known-sites.js', 'manifest.json', 'menus.js', 'options.html', 'options.js', 'page-media.js', 'page-text.js', 'popup.html', 'popup.js',
     'roboto-condensed.woff2', 'share.js', 'shell-worker.js', 'shell.css', 'site-mapping.js', 'site-settings.js', 'station.js', 'unsent.html', 'unsent.js',
     'youtube-worker.js', 'youtube.js'])
   const reduced = structuredClone(share)

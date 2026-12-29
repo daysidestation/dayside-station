@@ -63,10 +63,10 @@ export class YamlNoteRepository extends INoteRepository {
     return fromRow(row);
   }
 
-  async createNote({ title, body, notebookId }) {
+  async createNote({ title, body, notebookId, sourceUrl }) {
     const document = this.#load();
     const now = this.#clock();
-    const note = toNote({ id: this.#nextId(), title, body, notebookId, createdAt: now, updatedAt: now });
+    const note = toNote({ id: this.#nextId(), title, body, sourceUrl, notebookId, createdAt: now, updatedAt: now });
     this.#save({ ...document, notes: [...document.notes, toRow(note)] });
     return note;
   }

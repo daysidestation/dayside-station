@@ -17,6 +17,17 @@ export class NotebooksUnavailable extends Error {
   constructor() { super('These notes have no notebooks'); this.name = 'NotebooksUnavailable'; this.code = 'notebooks_unavailable'; }
 }
 
+export class PageUnreadable extends Error {
+  constructor() { super('That page could not be opened'); this.name = 'PageUnreadable'; this.code = 'page_unreadable'; }
+}
+
+/** The web address a note came from, or null when it is not one. */
+export function webAddress(value) {
+  if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) return null;
+  const { protocol, username, password, href } = new URL(value);
+  return /^https?:$/.test(protocol) && !username && !password ? href : null;
+}
+
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const isNoteId = (value) => typeof value === 'string' && ID.test(value);
 

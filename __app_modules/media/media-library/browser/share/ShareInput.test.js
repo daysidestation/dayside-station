@@ -37,3 +37,16 @@ it('sharing the share page shares what it shows, however often', () => {
     address = location.origin + shareHref(again);
   }
 });
+
+it('keeps words from a page as words with that page as their source, whatever links are among them', () => {
+  const source = 'https://example.org/bees';
+  const words = 'See https://youtu.be/amlOe66kYTw for the dance';
+  expect(read('#' + new URLSearchParams({ text: words, source }))).toEqual({ kind: 'text', text: words, source });
+  expect(read('#' + new URLSearchParams({ text: 'https://youtu.be/amlOe66kYTw', source }))).toMatchObject({ kind: 'link', url: 'https://youtu.be/amlOe66kYTw' });
+  expect(read('#' + new URLSearchParams({ text: 'Bees dance', source: 'javascript:alert(1)' }))).toEqual({ kind: 'text', text: 'Bees dance' });
+});
+
+it('takes one named place for a page, and no other', () => {
+  expect(read('#url=https%3A%2F%2Fexample.org%2F&to=note')).toMatchObject({ kind: 'link', to: 'note' });
+  expect(read('#url=https%3A%2F%2Fexample.org%2F&to=food').to).toBeUndefined();
+});

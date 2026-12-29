@@ -44,6 +44,16 @@ export const noteRepositoryContract = {
     assert.ok(Number.isFinite(read.createdAt) && Number.isFinite(read.updatedAt));
   },
 
+  'a note keeps the web address it came from, also after a change': async (make) => {
+    const notes = make();
+    const notebookId = await shelf(notes);
+    const sourceUrl = 'https://example.org/knots';
+    const { id } = await notes.createNote({ title: 'Rope', body: 'x', notebookId, sourceUrl });
+    assert.equal((await notes.getNote(id)).sourceUrl, sourceUrl);
+    await notes.updateNote(id, { title: 'Rope', body: 'y', notebookId });
+    assert.equal((await notes.getNote(id)).sourceUrl, sourceUrl);
+  },
+
   'the list holds summaries without the text, newest change first': async (make) => {
     const notes = make();
     const notebookId = await shelf(notes);

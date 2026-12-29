@@ -127,3 +127,25 @@ describe('a notes service with notebooks', () => {
       .expect(502, { error: 'The notes service could not complete the request' });
   });
 });
+
+it('keeps the web address a note came from, also when the note is edited', async () => {
+  const mine = new InMemoryNoteRepository({ notebooks: false });
+  const app = mount({ personal: () => mine });
+  const { id, sourceUrl } = (await as(app).post('/notes', { title: 'Bees', body: 'x', sourceUrl: 'https://example.org/bees' }).expect(201)).body;
+  expect(sourceUrl).toBe('https://example.org/bees');
+  expect((await as(app).put('/notes/' + id, { title: 'Bees', body: 'y', sourceUrl: 'https://other.example/' }).expect(200)).body).toMatchObject({ body: 'y', sourceUrl });
+  for (const bad of ['javascript:alert(1)', 'https://a:b@example.org/', 7])
+    await as(app).post('/notes', { title: 'Bees', body: 'x', sourceUrl: bad }).expect(400, { error: 'The source must be a web address' });
+});
+
+it('opens a public page for the signed-in person, and keeps nothing', async () => {
+  const mine = new InMemoryNoteRepository({ notebooks: false });
+  const openPage = vi.fn(async () => ({ html: '<p>Bees</p>' }));
+  const app = mount({ personal: () => mine, openPage });
+  await request(app).post('/notes/page').send({ url: 'https://example.org/bees' }).expect(401);
+  await as(app).post('/notes/page', { url: 'file:///etc/passwd' }).expect(400, { error: 'A web address is required' });
+  expect(openPage).not.toHaveBeenCalled();
+  await as(app).post('/notes/page', { url: 'https://example.org/bees' }).expect(200, { html: '<p>Bees</p>' });
+  expect(await mine.listNotes()).toEqual([]);
+  await as(mount({ personal: () => mine })).post('/notes/page', { url: 'http://127.0.0.1/' }).expect(422, { error: 'That page could not be opened' });
+});

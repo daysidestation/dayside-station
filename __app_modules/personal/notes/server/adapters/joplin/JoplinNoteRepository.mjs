@@ -8,7 +8,7 @@ const NOTE_FIELDS = `${SUMMARY_FIELDS},body`
 // stop here. Everything this class answers is in the shapes of domain/Note.mjs.
 const toOurNote = ({ id, parent_id, title, body, created_time, updated_time, source_url }) =>
   toNote({ id, notebookId: parent_id, title, body, createdAt: created_time, updatedAt: updated_time, sourceUrl: source_url })
-const toTheirs = ({ title, body, notebookId }) => ({ title, body, parent_id: notebookId })
+const toTheirs = ({ title, body, notebookId, sourceUrl }) => ({ title, body, parent_id: notebookId, ...(sourceUrl && { source_url: sourceUrl }) })
 
 export class JoplinNoteRepository extends INoteRepository {
   #baseUrl
