@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const defaultRoster = [{ id: 'tv-1', name: 'Living Room TV' }];
 let roster = defaultRoster;
+let rosterLoading = false;
 const identity = { clientId: 'observer-browser', displayName: 'Observer browser', registered: null };
 const refreshDevices = vi.fn();
 const playbackSubscribers = [];
@@ -21,7 +22,7 @@ vi.mock("./useDevices.js", () => ({
   // A configured (physical) device row for the liveness/re-render tests
   // below — round-0's browser test only ever asserted absence/shape of
   // browser rows via `some`/`find`/`filter`, unaffected by this extra entry.
-  useDevices: () => ({ devices: roster, loading: false, error: null, refresh: refreshDevices }),
+  useDevices: () => ({ devices: roster, loading: rosterLoading, error: null, refresh: refreshDevices }),
 }));
 vi.mock("../identity/useClientIdentity.js", () => ({
   useClientIdentity: () => identity,
@@ -274,6 +275,7 @@ describe('the connection, and whether the screens have answered', () => {
   }
   afterEach(() => {
     roster = defaultRoster;
+    rosterLoading = false;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -366,6 +368,121 @@ describe('the connection, and whether the screens have answered', () => {
     await act(async () => { fleet.registry.refresh(); });
     await act(async () => finishRegistry({ screens: [{ id: 'browser:tablet', name: 'Tablet' }] }));
     expect(fleet.statesSettled).toBe(true);
+  });
+
+  const lesson = { id: 'l', schema: 'learning.session', version: 1, label: 'Learning', primary: true, payload: { courseId: 'math', phase: 'quiz' } };
+  const page = (id, activities = []) => ({ ok: true, json: async () => ({ deviceId: id, version: 1, observedAt: 0, revision: 7, status: {}, activities }) });
+  const deviceOf = (url) => decodeURIComponent(new URL(url).pathname.split('/').at(-2));
+
+  it('waits for the first word on what each screen is in use for, so none moves after the page is drawn', async () => {
+    roster = [{ id: 'panel-a' }, { id: 'panel-b' }];
+    let answer;
+    const late = new Promise((resolve) => { answer = resolve; });
+    await start({ reads: async (url) => {
+      if (new URL(url).searchParams.has('since')) return new Promise(() => {});
+      if (deviceOf(url) === 'panel-a') return { ok: false, status: 500 };
+      await late;
+      return page('panel-b', [lesson]);
+    } });
+    emit(OPEN);
+    answered('panel-a', 'panel-b');
+    await wait(1000);
+    expect(fleet.statesSettled).toBe(false);
+    await act(async () => { answer(); await vi.advanceTimersByTimeAsync(0); });
+    expect(fleet.statesSettled).toBe(true);
+    expect(fleet.activities.get('panel-b')?.activities).toHaveLength(1);
+  });
+
+  it('waits for what the screens are in use for no longer than for the rest', async () => {
+    await start({ reads: () => new Promise(() => {}) });
+    emit(OPEN);
+    answered('tv-1');
+    await wait(1499);
+    expect(fleet.statesSettled).toBe(false);
+    await wait(1);
+    expect(fleet.statesSettled).toBe(true);
+  });
+
+  it('knows nothing of the screens while no link has brought an answer, and does once one has', async () => {
+    await start();
+    await wait(3000);
+    expect(fleet.connection).toBe('lost');
+    expect(fleet.statesSettled).toBe(true);
+    expect(fleet.statesKnown).toBe(false);
+    await wait(10_000);
+    expect(fleet.statesKnown).toBe(false);
+    emit(OPEN);
+    expect(fleet.statesKnown).toBe(false);
+    answered('tv-1');
+    expect(fleet.statesKnown).toBe(true);
+    emit(DROPPED);
+    expect(fleet.statesKnown).toBe(true);
+  });
+
+  it('stops waiting for the names and rooms after 5 s, says so, and takes them when they come', async () => {
+    await start({ registry: null });
+    emit(OPEN);
+    answered('tv-1');
+    await wait(4999);
+    expect(fleet.unread).toEqual({ list: false, names: false });
+    expect(fleet.statesSettled).toBe(false);
+    await wait(1);
+    expect(fleet.unread).toEqual({ list: false, names: true });
+    await wait(1500);
+    expect(fleet.statesSettled).toBe(true);
+    await act(async () => finishRegistry({ screens: [{ id: 'fleet:tv-1', name: 'Den TV' }] }));
+    expect(fleet.unread.names).toBe(false);
+    expect(fleet.devices[0].name).toBe('Den TV');
+  });
+
+  it('stops waiting for the list of screens after 5 s, and waits again after a retry', async () => {
+    rosterLoading = true;
+    roster = [];
+    refreshDevices.mockClear();
+    await start();
+    emit(OPEN);
+    await wait(5000);
+    expect(fleet.unread.list).toBe(true);
+    await act(async () => fleet.retryList());
+    expect(refreshDevices).toHaveBeenCalledTimes(1);
+    expect(fleet.unread.list).toBe(false);
+    await wait(5000);
+    expect(fleet.unread.list).toBe(true);
+  });
+
+  it('says the names could not be read when that read fails, not only when it hangs', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 403 }));
+    vi.spyOn(houseApi, 'listScreens').mockRejectedValue(Object.assign(new Error('Down'), { status: 500 }));
+    render(<FleetProvider><Reader /></FleetProvider>);
+    await wait(0);
+    expect(fleet.unread.names).toBe(true);
+  });
+
+  it('keeps what a screen was in use for through a brief drop, marked as out of date, until it is read again', async () => {
+    let down = false;
+    await start({ reads: async (url) => {
+      if (down) throw new TypeError('Failed to fetch');
+      return new URL(url).searchParams.has('since') ? new Promise(() => {}) : page('tv-1', [lesson]);
+    } });
+    emit(OPEN);
+    await wait(0);
+    expect(fleet.activities.get('tv-1')).toMatchObject({ revision: 7 });
+    expect(fleet.activities.get('tv-1').stale).toBeUndefined();
+    down = true;
+    emit(DROPPED);
+    expect(fleet.activities.get('tv-1')).toMatchObject({ stale: true, activities: [{ id: 'l' }] });
+    await wait(6000); // the read during the drop fails too
+    expect(fleet.activities.get('tv-1')).toMatchObject({ stale: true });
+    down = false;
+    emit(OPEN);
+    await wait(0);
+    expect(fleet.activities.get('tv-1').stale).toBeUndefined();
+    // A drop that lasts is not brief: after two minutes nobody can say it is still in use.
+    down = true;
+    emit(DROPPED);
+    await wait(130_000);
+    expect(fleet.activities.has('tv-1')).toBe(false);
   });
 
   it('reads each screen\'s activities once through the first connection, and again after a loss', async () => {
@@ -496,6 +613,7 @@ it('refreshes a confirmed self room change while the initial list is still pendi
 describe('trusted browser aliases', () => {
   afterEach(() => {
     roster = defaultRoster;
+    rosterLoading = false;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

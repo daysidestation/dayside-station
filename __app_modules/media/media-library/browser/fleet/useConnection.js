@@ -7,7 +7,7 @@ import { observeSocketStatus } from '../../../../../frontend/src/services/observ
 import { onReplayComplete, onStatus } from "../net/ws.js";
 import { RECONNECTING_GRACE_MS } from "../shell/ReconnectingNote.jsx";
 
-/** How long an open link waits for a server that never says its replay has ended. */
+/** How long the page waits for the screens' first answers: also for a server that never says its replay has ended. */
 export const REPLAY_WAIT_MS = 1_500;
 
 /**
@@ -37,28 +37,59 @@ export function useConnection({ onOpen, onLost }) {
 }
 
 /**
- * True once everything the server knows of the `ids` has arrived: its replay
- * has ended for each of them, or it had its time to say so, or there is no
- * link to wait for. Never false again: a drop or a new screen changes rows, it
- * does not take the page back to its first load.
+ * How far the page is with the screens' first answers.
+ *
+ * `settled`: every screen's last report and its first activity read are in, or
+ * they had their time. Never false again: a drop or a new screen changes rows,
+ * it does not take the page back to its first load.
+ *
+ * `known`: a link has brought what the server knows of the screens, or had its
+ * time to. Until then a screen without a report is one nobody has asked about.
+ *
+ * `ids` are the screens asked about over the link; `read` says whether each
+ * one's activities have been read once, or have failed to be.
  */
-export function useStatesSettled({ connection, ids, idsKnown }) {
+export function useFirstAnswers({ connection, ids, idsKnown, read }) {
   const [settled, setSettled] = useState(false);
+  const [known, setKnown] = useState(false);
   const [answered, setAnswered] = useState(() => new Set());
   useEffect(() => {
-    if (settled) return undefined;
+    if (known) return undefined;
     return onReplayComplete(({ topics }) => {
       if (Array.isArray(topics)) setAnswered(previous => new Set([...previous, ...topics]));
     });
-  }, [settled]);
+  }, [known]);
   // An empty list is not an answer: the screens may still come from the activity directory.
-  const complete = idsKnown && ids.length > 0 && ids.every(id => answered.has(DEVICE_STATE_TOPIC(id)));
+  const heard = idsKnown && ids.length > 0 && ids.every(id => answered.has(DEVICE_STATE_TOPIC(id)));
+  const complete = idsKnown && read && (heard || connection === 'lost');
+  useEffect(() => { if (heard) setKnown(true); }, [heard]);
+  useEffect(() => { if (complete) setSettled(true); }, [complete]);
+  // The two waits: for the page, from the first word on the link; for the states, only while there is a link.
+  const waiting = idsKnown && !settled && connection !== 'connecting';
   useEffect(() => {
-    if (settled) return undefined;
-    if (complete || connection === 'lost') { setSettled(true); return undefined; }
-    if (connection !== 'connected' || !idsKnown) return undefined;
+    if (!waiting) return undefined;
     const timer = setTimeout(() => setSettled(true), REPLAY_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [settled, complete, connection, idsKnown]);
-  return settled || complete || connection === 'lost';
+  }, [waiting]);
+  const asking = idsKnown && !known && connection === 'connected';
+  useEffect(() => {
+    if (!asking) return undefined;
+    const timer = setTimeout(() => setKnown(true), REPLAY_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [asking]);
+  return { settled: settled || complete, known: known || heard };
+}
+
+/** How long the page waits for a list before it says it could not read it. */
+export const LIST_WAIT_MS = 5_000;
+
+/** True once `waiting` has lasted `LIST_WAIT_MS`. A new `attempt` starts the time again. */
+export function useOverdue(waiting, attempt = 0) {
+  const [overdue, setOverdue] = useState(null);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setOverdue(attempt), LIST_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, attempt]);
+  return waiting && overdue === attempt;
 }

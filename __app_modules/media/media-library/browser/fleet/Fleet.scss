@@ -426,19 +426,15 @@
 @include tablet-up {
   .fleet-card--in-room .fleet-card-location { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-// The first thing shown on a line's second part carries no dot before it.
-.fleet-card--row .fleet-card-state.fleet-sr + :is(.fleet-card-location, .fleet-card-this-device)::before { content: none; }
-@include tablet-up { .fleet-card--in-room .fleet-card-state.fleet-sr + .fleet-card-location + .fleet-card-this-device::before { content: none; } }
 .fleet-card--off {
   .fleet-card-name { font-weight: 400; color: var(--fleet-mid); }
   .fleet-card-sub { color: var(--fleet-dim); }
 }
 
-// A line on a phone: the name on the left, its room dim on the right.
+// A line on a phone: the name on the left, its state and room dim on the right.
 @include mobile-only {
   .fleet-card--row .fleet-card-titles { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--ds-space-sm); }
   .fleet-card--row .fleet-card-sub { flex: none; color: var(--fleet-dim); }
-  .fleet-card--row .fleet-card-location::before { content: none; }
   // The way-in mark ends the line, after the room, so the marks share one edge.
   .fleet-card--row .fleet-card-open { position: relative; padding-right: 20px; }
   .fleet-card--row .fleet-card-chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; }

@@ -27,7 +27,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Title, Text, Progress, Group, Menu } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory } from '@tabler/icons-react';
+import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconPlugConnectedX } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetPlayPicker } from "../fleet/FleetPlayPicker.jsx";
@@ -103,17 +103,18 @@ export function fleetRooms(devices) {
 
 /**
  * The line beside the page title while nothing is playing. Asked only once the
- * screens have answered: before that nobody knows whether one is on.
+ * screens have answered; with no answer at all (`known` false) it says so.
  */
-export function houseSummary(devices) {
+export function houseSummary(devices, { known = true } = {}) {
+  if (!known) return 'Not known yet what is on';
   if (devices.length && !devices.some(isOnNow)) return 'Every screen is off or not heard from';
   return 'Nothing is playing';
 }
 
-function FleetCard({ device, activity, match, startStatus, startedBy, featured = false, lead = false, lastOn = false, inRoom = false, implied = null, dim = false }) {
+function FleetCard({ device, activity, match, startStatus, startedBy, featured = false, lead = false, lastOn = false, inRoom = false, dim = false }) {
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
-  const { identity } = useFleetContext();
+  const { identity, statesKnown } = useFleetContext();
   const localId = identity?.deviceId ?? null;
   const { push } = useNav();
   const { getController } = usePeek();
@@ -189,12 +190,12 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
   const holdsDocument = isPaused && rows.some(row => row.schema === 'reading.session') && !rows.some(row => row.schema === 'media.slideshow')
     && rows.every(row => row.schema !== 'media.playback' || isPlayerOfAnother(row, rows));
   // A picture, a document or a game is on, though nothing plays. An app that is merely open is not.
-  const showing = !offline && (devState === 'idle' || holdsDocument) && (activity?.activities.some(row => !isScreenItself(row) && !['app.running', 'media.playback', 'scene.display', 'navigation.browse'].includes(row.schema)) ?? false);
-  const stateLabel = showing ? 'On' : deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline });
-  // A line under a heading that already says its state ("Off or not heard
-  // from", or a room of screens that are on and idle) keeps the word for a
-  // screen reader only; any other state is written out.
-  const impliedLabel = featured ? null : implied === 'off' ? (stateLabel === 'Off' ? 'Off' : 'Not reporting') : implied === 'idle' ? 'Idle' : null;
+  const showing = !offline && (['idle', 'unknown'].includes(devState) || holdsDocument) && (activity?.activities.some(row => !isScreenItself(row) && !['app.running', 'media.playback', 'scene.display', 'navigation.browse'].includes(row.schema)) ?? false);
+  const stateLabel = showing ? 'On'
+    // No link has brought a word on any screen yet, so this one's silence says nothing about it.
+    : statesKnown === false && !offline && devState === 'unknown' ? 'Not known'
+    : deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline });
+  const stale = entry?.isStale || activity?.stale;
   const className = [
     'fleet-card', featured ? 'fleet-card--now' : 'fleet-card--row',
     dim && off && !featured ? 'fleet-card--off' : '', inRoom ? 'fleet-card--in-room' : '',
@@ -239,14 +240,15 @@ function FleetCard({ device, activity, match, startStatus, startedBy, featured =
             {featured && (
               <span className="fleet-card-dot" style={{ backgroundColor: stateColor(devState, { offline }) }} aria-hidden />
             )}
-            <span className={`fleet-card-state${stateLabel === impliedLabel ? ' fleet-sr' : ''}`} data-testid={`fleet-state-${deviceId}`}>
+            {/* Every line says its own state, whatever the others say. */}
+            <span className="fleet-card-state" data-testid={`fleet-state-${deviceId}`}>
               {stateLabel}
             </span>
             {location && <span className="fleet-card-location">{location}</span>}
             {device?.isLocal && (
               <span data-testid={`fleet-this-device-${deviceId}`} className="fleet-card-this-device">This device</span>
             )}
-            {entry?.isStale && <span className="fleet-card-stale">Out of date</span>}
+            {stale && <span className="fleet-card-stale">Out of date</span>}
           </span>
         </span>
       </PlainButton>
@@ -410,7 +412,7 @@ function FleetSkeleton() {
 }
 
 export function FleetView() {
-  const { devices, activities, loading, error, connection, statesSettled, registry, store, refresh } = useFleetContext();
+  const { devices, activities, loading, error, connection, statesSettled, statesKnown, unread, registry, store, refresh, retryList } = useFleetContext();
   const { push } = useNav();
   const deviceIds = useMemo(() => devices.map((d) => d.id), [devices]);
   const startStatuses = useStartStatuses(deviceIds);
@@ -424,22 +426,42 @@ export function FleetView() {
   // A wide window has room for every screen; the fold is for a phone.
   const wide = useMediaQuery('(min-width: 768px)') === true;
 
+  // First in every state of the page: what is below it can be old, missing or still on its way.
+  const lostTouch = connection === 'lost' && (
+    <Callout tone="warning" icon={IconPlugConnectedX} data-testid="fleet-connection-warning">
+      This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
+    </Callout>
+  );
   if (error && !loading) {
     return (
-      <StateMessage data-testid="fleet-error" state="error" role="alert" title="Couldn’t load your devices">
-        <UiButton density="compact" variant="secondary" onClick={refresh}>Retry</UiButton>
-        <details className="error-detail">
-          <summary>Technical details</summary>
-          {error.message}
-        </details>
-      </StateMessage>
+      <>
+        {lostTouch}
+        <StateMessage data-testid="fleet-error" state="error" role="alert" title="Couldn’t load your devices">
+          <UiButton density="compact" variant="secondary" onClick={refresh}>Retry</UiButton>
+          <details className="error-detail">
+            <summary>Technical details</summary>
+            {error.message}
+          </details>
+        </StateMessage>
+      </>
+    );
+  }
+  if (loading && unread?.list) {
+    return (
+      <>
+        {lostTouch}
+        <StateMessage data-testid="fleet-error" state="error" role="alert" title="Couldn’t read the list of screens">
+          <p>The house has not answered. The screens appear here as soon as it does.</p>
+          <UiButton density="compact" variant="secondary" onClick={retryList}>Try again</UiButton>
+        </StateMessage>
+      </>
     );
   }
   // Names and rooms come with the registry, states with the screens' first
-  // answers. Until all three are in, the page has nothing true to say.
-  if (loading || !registry?.loaded || !statesSettled) return <FleetSkeleton />;
+  // answers. Until all three are in, or have had their time, the page has nothing true to say.
+  if (loading || !(registry?.loaded || unread?.names) || !statesSettled) return <>{lostTouch}<FleetSkeleton /></>;
   if (!devices.length) {
-    return <StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />;
+    return <>{lostTouch}<StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" /></>;
   }
 
   const groups = new Map();
@@ -463,7 +485,6 @@ export function FleetView() {
   // With nothing playing every screen is listed, by room, whatever it says of
   // itself: one that turns on or stops reporting changes its line, and no other
   // line moves. A More that would hide one screen is not worth its row either.
-  const nothingOn = !now.length && !on.length;
   let listed = !now.length || off.length === 1 ? [...on, ...off] : on;
   if (listed.length !== on.length) off = [];
   // With nothing playing, the first screen people watch leads, with what it last played.
@@ -473,7 +494,7 @@ export function FleetView() {
   const card = (d, extra = {}) => (
     <FleetCard key={d.id} device={d} activity={activities?.get(d.id)} match={d.match} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} {...extra} />
   );
-  const offCard = (d) => card(d, { implied: 'off', dim: true });
+  const offCard = (d) => card(d, { dim: true });
   const offSection = off.length > 0 && (
     <section className="fleet-room fleet-room--off" aria-label="Off or not heard from">
       {(wide || offOpen) && <h2 className="fleet-room-name">Off or not heard from</h2>}
@@ -497,10 +518,11 @@ export function FleetView() {
   );
   return (
     <div data-testid="fleet-view" className="fleet-view">
+      {lostTouch}
       <header className="fleet-top">
         <Title order={1} className="fleet-title">Devices</Title>
         {/* With something on, the screens below say it themselves (and the house indicator counts them). */}
-        {now.length === 0 && <p className="fleet-summary" data-testid="fleet-summary">{houseSummary(rows)}</p>}
+        {now.length === 0 && <p className="fleet-summary" data-testid="fleet-summary">{houseSummary(rows, { known: statesKnown !== false })}</p>}
         <HouseQuietBar />
         <PlaySomething rows={rows} filled={now.length === 0} />
         <div className="fleet-admin">
@@ -514,9 +536,9 @@ export function FleetView() {
           </PlainButton>
         </div>
       </header>
-      {connection === 'lost' && (
-        <Callout tone="warning" data-testid="fleet-connection-warning">
-          This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
+      {unread?.names && (
+        <Callout data-testid="fleet-names-unread" action={<UiButton density="compact" variant="secondary" onClick={registry.refresh}>Try again</UiButton>}>
+          Couldn’t read the names and rooms your household gave its screens. They are listed under their set-up names.
         </Callout>
       )}
       {now.length > 0 && (
@@ -534,7 +556,7 @@ export function FleetView() {
           <section className="fleet-room" key={room}>
             <h2 className="fleet-room-name">{room}</h2>
             <ul className="fleet-list">
-              {list.map(d => card(d, { inRoom: room !== NO_ROOM, implied: nothingOn ? 'off' : 'idle', dim: !isOnNow(d) }))}
+              {list.map(d => card(d, { inRoom: room !== NO_ROOM, dim: !isOnNow(d) }))}
             </ul>
           </section>
         ))}

@@ -784,7 +784,7 @@ boxes:
   own read, `shell/PeekLastOn.jsx`). On a wide window that sits beside its
   name; on a phone, under it.
 - **Every other screen is one line**: its kind icon, its name and, on a
-  phone, its room at the right end before the way-in mark. The name is the
+  phone, its state and room at the right end before the way-in mark. The name is the
   way in: it opens that screen's **Remote** (there is no separate Remote
   button).
 - **Play something…** is the page's one control for starting something. It
@@ -793,10 +793,9 @@ boxes:
   and opens the picker for that screen under the header. Each screen also
   keeps its own **Play…**, shown under a pointer or keyboard focus and while
   its picker is open; a touch screen, which has no pointer to show it under,
-  uses Play something…. A state the heading already says ("Idle" in a room
-  of screens that are on, "Off" / "Not reporting" under "Off or not heard
-  from") is kept for screen readers only; any other state is written beside
-  the name.
+  uses Play something…. Every line writes its state beside its name ("Idle",
+  "Off", "Not reporting"), whatever the other screens say, so a screen nobody
+  has heard from never looks like one that is off.
 - **Lines are grouped by room**, the rooms with the screens people watch
   first (TV, computer screen, tablet, phone, speaker, browser), a screen with
   no room under "Not in a room". On a wide window the room name sits in a
@@ -812,17 +811,29 @@ boxes:
   line, and no line moves. When none is on, the line beside the title says
   "Every screen is off or not heard from".
 - **Before the screens have answered** the page shows its skeleton and claims
-  nothing. It is drawn once the list of screens, their names and rooms, and
-  every screen's first answer are in. The station says when it has sent all it
+  nothing. It is drawn once the list of screens, their names and rooms, every
+  screen's last report and its first activity read are in. The station says when it has sent all it
   knows (`device-state:replay-complete`, technical doc §7.3); a station that
-  does not say so is given 1.5 s from the moment the link is open and the
-  screens are known. After that the skeleton never returns: a drop, a
+  does not say so, and an activity read that is slow, are given 1.5 s from the
+  moment the screens are known and the link is open or lost. After that the skeleton never returns: a drop, a
   reconnect or a re-read of the list changes lines in place
   (`fleet/useConnection.js`, `fleet/useDevices.js`).
 - **"This device has lost touch with the house"** shows when a link that was
   open drops, or when the first one has not opened within 3 s (the same time
   as the "Reconnecting…" note). While the first link is being made there is no
-  warning: `connection` is `connecting`, `connected` or `lost`.
+  warning: `connection` is `connecting`, `connected` or `lost`. The warning
+  stands first on the page, above the skeleton and above an error too.
+- **With no answer at all** (the link never opened) the line beside the title
+  says "Not known yet what is on" and a screen says "Not known", not "Not
+  reporting": nobody has asked it (`statesKnown`).
+- **A list that does not arrive** holds the page for 5 s at most
+  (`LIST_WAIT_MS`). Without the list of screens it says "Couldn’t read the list
+  of screens"; without the names and rooms it lists the screens under their
+  set-up names and says so. Both offer **Try again**, and an answer that comes
+  later is taken.
+- **A brief drop moves nothing**: what a screen was in use for stays, marked
+  "Out of date", until it is read again, for two minutes at most. A refused
+  read takes it away at once.
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;

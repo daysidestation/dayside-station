@@ -11,12 +11,14 @@ import { MantineProvider } from '@mantine/core';
 
 const fleet = { devices: [], entries: {} };
 const refresh = vi.fn();
+const retryList = vi.fn();
+const refreshNames = vi.fn();
 const getController = vi.fn();
 const moveHere = vi.fn(async () => ({ ok: true }));
 vi.mock("../household/useMoveHere.js", () => ({ useMoveHere: () => moveHere }));
 
 vi.mock("../fleet/useFleetContext.js", () => ({
-  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: false, error: fleet.error, store: {}, connection: fleet.connection, registry: { loaded: fleet.registryLoaded }, statesSettled: fleet.statesSettled, refresh }),
+  useFleetContext: () => ({ devices: fleet.devices, activities: fleet.activities, activityAccess: fleet.activityAccess, loading: fleet.loading, error: fleet.error, store: {}, connection: fleet.connection, registry: { loaded: fleet.registryLoaded, refresh: refreshNames }, statesSettled: fleet.statesSettled, statesKnown: fleet.statesKnown, unread: fleet.unread, retryList, refresh }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (deviceId) => ({
@@ -73,7 +75,12 @@ beforeEach(() => {
   fleet.connection = 'connected';
   fleet.registryLoaded = true;
   fleet.statesSettled = true;
+  fleet.statesKnown = true;
+  fleet.loading = false;
+  fleet.unread = { list: false, names: false };
   refresh.mockClear();
+  retryList.mockClear();
+  refreshNames.mockClear();
   getController.mockReset();
   moveHere.mockClear();
 });
@@ -128,6 +135,13 @@ describe('FleetView Play… affordance', () => {
     const view = renderFleet();
     expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
     view.unmount();
+    // Also when the screen has said nothing else about itself: it is in use, so it is not "Not reporting".
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'unknown' }];
+    fleet.entries = {};
+    const unheard = renderFleet();
+    expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('On');
+    unheard.unmount();
+    fleet.devices = [{ id: 'office-tv', name: 'Office TV', type: 'linux-pc', state: 'idle' }];
     fleet.activities = shows('app.running', { appId: 'kite' });
     renderFleet();
     expect(screen.getByTestId('fleet-state-office-tv').textContent).toBe('Idle');
@@ -319,6 +333,47 @@ describe('FleetView before the house has answered', () => {
     nothingClaimed();
   });
 
+  it('says the house is out of touch above the skeleton, before the list is in', () => {
+    fleet.connection = 'lost';
+    fleet.loading = true;
+    fleet.statesSettled = false;
+    renderFleet();
+    const banner = screen.getByTestId('fleet-connection-warning');
+    expect(banner.compareDocumentPosition(screen.getByTestId('fleet-loading')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves the skeleton when the list of screens never arrives, says which read it was and offers it again', () => {
+    fleet.connection = 'lost';
+    fleet.loading = true;
+    fleet.statesSettled = false;
+    fleet.unread = { list: true, names: false };
+    renderFleet();
+    expect(screen.queryByTestId('fleet-loading')).toBeNull();
+    expect(screen.getByTestId('fleet-error')).toHaveTextContent('Couldn’t read the list of screens');
+    expect(screen.getByTestId('fleet-connection-warning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retryList).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the screens without their household names when those never arrive, says so and offers them again', () => {
+    fleet.registryLoaded = false;
+    fleet.unread = { list: false, names: true };
+    renderFleet();
+    expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-names-unread')).toHaveTextContent('Couldn’t read the names and rooms');
+    fireEvent.click(within(screen.getByTestId('fleet-names-unread')).getByRole('button', { name: 'Try again' }));
+    expect(refreshNames).toHaveBeenCalledTimes(1);
+  });
+
+  it('claims nothing of screens it has never had an answer about', () => {
+    fleet.connection = 'lost';
+    fleet.statesKnown = false;
+    renderFleet();
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Not known yet what is on');
+    expect(screen.queryByText(/off or not heard from|Nothing is playing|Not reporting/i)).toBeNull();
+    for (const id of ['livingroom-tv', 'office-tv']) expect(screen.getByTestId(`fleet-state-${id}`)).toHaveTextContent('Not known');
+  });
+
   it('says at once that the list could not be read, without waiting for any screen', () => {
     fleet.statesSettled = false;
     fleet.registryLoaded = false;
@@ -434,6 +489,33 @@ describe('FleetView: what is on leads, the rest are lines by room', () => {
     expect(seen[0]).toHaveLength(4);
     for (const cards of seen) expect(cards).toEqual(seen[0]);
     vi.restoreAllMocks();
+  });
+
+  it('tells off from not reporting on sight with nothing on, and one screen changing changes only its own line', () => {
+    const house = (porch) => [['den-tv', 'Den', 'shield-tv', 'unknown'], ['hall-tablet', 'Hall', 'android-tablet', 'off'], ['office-screen', 'Office', 'linux-pc', 'unknown'], ['porch-speaker', 'Porch', 'speaker', porch]]
+      .map(([id, location, type, state]) => ({ id, name: id, location, type, state, displayState: state }));
+    const lines = (porch) => {
+      fleet.devices = house(porch);
+      const view = renderFleet();
+      for (const [id, label] of [['hall-tablet', 'Off'], ['office-screen', 'Not reporting']]) {
+        expect(screen.getByTestId(`fleet-state-${id}`).textContent).toBe(label);
+        expect(screen.getByTestId(`fleet-state-${id}`)).not.toHaveClass('fleet-sr');
+      }
+      const drawn = Object.fromEntries(screen.getAllByTestId(/^fleet-card-/).map((card) => [card.dataset.testid, card.outerHTML.replace(/mantine-[a-z0-9]+/g, '')]));
+      view.unmount();
+      return drawn;
+    };
+    const { 'fleet-card-porch-speaker': before, ...others } = lines('unknown');
+    const { 'fleet-card-porch-speaker': after, ...othersAfter } = lines('idle');
+    expect(after).not.toBe(before);
+    expect(othersAfter).toEqual(others);
+  });
+
+  it('marks what was last known of a screen in use as out of date', () => {
+    fleet.activities = new Map([['office-tv', { version: 1, deviceId: 'office-tv', revision: 2, status: {}, lastContactAt: Date.now(), stale: true,
+      activities: [{ id: 'l', schema: 'learning.session', version: 1, label: 'Learning', primary: true, payload: { courseId: 'math', phase: 'quiz' } }] }]]);
+    renderFleet();
+    expect(within(screen.getByRole('list', { name: 'On now' })).getByTestId('fleet-card-office-tv')).toHaveTextContent('Out of date');
   });
 
   it('says of a screen nobody has heard from that it is not reporting, beside others that are on', () => {

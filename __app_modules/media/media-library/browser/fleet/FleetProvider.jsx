@@ -13,7 +13,7 @@ import { subscribeTopic, topics } from "../net/ws.js";
 import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { screenIdFor, deviceIdForScreen } from "../house/houseApi.js";
 import { useDevices } from "./useDevices.js";
-import { useConnection, useStatesSettled } from "./useConnection.js";
+import { useConnection, useFirstAnswers, useOverdue } from "./useConnection.js";
 import { useAppScreens } from "./useAppScreens.js";
 import { markAppScreens } from "./appScreens.js";
 import { createFleetStore } from "./fleetStore.js";
@@ -61,6 +61,10 @@ function playbackSnapshot(message) {
 
 export function FleetProvider({ children }) {
   const { devices: configuredDevices, loading, error: rosterError, refresh } = useDevices();
+  // A read that never answers must not hold the page: after a while it says so and offers it again.
+  const [listAttempt, setListAttempt] = useState(0);
+  const listOverdue = useOverdue(loading, listAttempt);
+  const retryList = useCallback(() => { setListAttempt(n => n + 1); refresh(); }, [refresh]);
   const directory = useActivityDirectory(!loading && !configuredDevices.length);
   const devices = configuredDevices.length ? configuredDevices : directory;
   const error = directory.length ? null : rosterError;
@@ -75,6 +79,11 @@ export function FleetProvider({ children }) {
   // RQ-HOUSE-06: every row is named by the household screen registry.
   const registry = useScreenRegistry();
   const refreshRegistry = registry.refresh;
+  const namesOverdue = useOverdue(!registry.loaded);
+  // The screens can be shown by their configured names while the household's own are missing.
+  const namesReady = registry.loaded || namesOverdue;
+  const namesUnread = namesOverdue || (!!registry.error && !registry.screens.length);
+  const unread = useMemo(() => ({ list: listOverdue, names: namesUnread }), [listOverdue, namesUnread]);
   const initialIdentity = useRef({ id: browserDeviceId(clientId), name: displayName, room: room ?? null });
   const lastRegistration = useRef(null);
   useEffect(() => {
@@ -192,8 +201,6 @@ export function FleetProvider({ children }) {
       mediaLog.wsConnected({});
     }, [refresh, refreshRegistry]),
   });
-  const statesSettled = useStatesSettled({ connection, ids: stateIds, idsKnown: !loading && registry.loaded });
-
   useVisibleRefresh({ reload: refresh });
 
   const entries = useMemo(() => canonicalFleetEntries(browserEntries, registry.byId),
@@ -246,11 +253,17 @@ export function FleetProvider({ children }) {
   // an alias while its canonical activity grant is still being resolved.
   const [activityAccess, setActivityAccess] = useState(null);
   // Read again when the house is lost or found, not when the first link opens.
-  const activities = useFleetActivities(registry.loaded === false ? [] : fleetDevices, connection !== 'lost',
-    { clientId, onAccess: setActivityAccess, store });
+  const [activitiesRead, setActivitiesRead] = useState(() => new Set());
+  const activities = useFleetActivities(namesReady ? fleetDevices : [], connection !== 'lost',
+    { clientId, onAccess: setActivityAccess, onRead: setActivitiesRead, store });
+  // What a screen is in use for decides where it is drawn, so the page waits for that too.
+  const { settled: statesSettled, known: statesKnown } = useFirstAnswers({
+    connection, ids: stateIds, idsKnown: !loading && namesReady,
+    read: fleetDevices.every(device => activitiesRead.has(device.id)),
+  });
   const value = useMemo(
-    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, connection, statesSettled, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
-    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, connection, statesSettled, clientId, registry, quiet, appScreens, appScreensStatus]
+    () => ({ devices: fleetDevices, entries, activities, activityAccess, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, identity: { clientId, deviceId: browserDeviceId(clientId) }, registry, quiet, appScreens, appScreensStatus }),
+    [activities, activityAccess, fleetDevices, entries, store, loading, error, refresh, retryList, unread, connection, statesSettled, statesKnown, clientId, registry, quiet, appScreens, appScreensStatus]
   );
 
   return <FleetContext.Provider value={value}>{children}</FleetContext.Provider>;
@@ -294,23 +307,30 @@ export function useActivityDirectory(enabled) {
   return enabled ? devices : [];
 }
 
-export function useFleetActivities(devices, connected, { clientId, onAccess, store } = {}) {
+export function useFleetActivities(devices, connected, { clientId, onAccess, onRead, store } = {}) {
   const key = JSON.stringify([...new Set(devices.map(d => d.id))].sort());
   // A 403 belongs to the viewer and target. Reconnecting or rediscovering
   // an alias does not change the viewer's access. Signing in or pairing can.
   const [session, changeSession] = useReducer(n => n + 1, 0);
   useEffect(() => subscribeToken(changeSession), []);
-  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), empty: new Map() }), [clientId, session]);
+  const viewer = useMemo(() => ({ denied: new Set(), signedOut: new Set(), read: new Set(), readAt: new Map(), empty: new Map() }), [clientId, session]);
   const [frames, setFrames] = useState(null);
   useEffect(() => () => store?.forgetDocuments(), [viewer, store]);
   const accessListener = useRef(onAccess);
-  useEffect(() => { accessListener.current = onAccess; }, [onAccess]);
+  const readListener = useRef(onRead);
+  useEffect(() => { accessListener.current = onAccess; readListener.current = onRead; }, [onAccess, onRead]);
   useEffect(() => {
     const ids = JSON.parse(key);
     const controller = new AbortController();
     const timers = new Map();
     const { denied, signedOut } = viewer;
-    setFrames({ viewer, activities: viewer.empty });
+    // What this viewer last read stands until it is read again; while the house is out of touch it is marked as old.
+    setFrames(previous => {
+      if (previous?.viewer !== viewer) return { viewer, activities: viewer.empty };
+      const kept = ids.filter(id => previous.activities.has(id)).map(id => [id, previous.activities.get(id)]);
+      return { viewer, activities: new Map(connected ? kept : kept.map(([id, frame]) => [id, { ...frame, stale: true }])) };
+    });
+    readListener.current?.(new Set(viewer.read));
     function publishAccess() {
       accessListener.current?.({ denied: new Set(denied), signedOut: new Set(signedOut), retry });
     }
@@ -364,13 +384,23 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, sto
       }
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
+      if (frame) viewer.readAt.set(id, Date.now());
+      // A read that failed says nothing about the screen: its last answer stands for as long as a silent screen's
+      // state does. A refusal takes it away at once.
+      const stands = !refused && Date.now() - viewer.readAt.get(id) < TIMING.BROWSER_UNCERTAIN_AFTER_MS;
       setFrames(previous => {
-        if (!frame && !previous.activities.has(id)) return previous;
+        const last = previous.activities.get(id);
+        if (!frame && !last) return previous;
         const activities = new Map(previous.activities);
         if (frame) activities.set(id, frame);
+        else if (stands) activities.set(id, { ...last, stale: true });
         else activities.delete(id);
         return { viewer, activities };
       });
+      if (!viewer.read.has(id)) {
+        viewer.read.add(id);
+        readListener.current?.(new Set(viewer.read));
+      }
       if (delay === null) {
         denied.add(id);
         publishAccess();
