@@ -15,8 +15,8 @@ export function Cover({ src }) {
     onError={() => setFailed(src)} /> : null;
 }
 
-export function Progress({ completed, total, unit }) {
-  if (!Number.isInteger(completed) || !Number.isInteger(total) || completed < 0 || total < 1 || completed > total) return null;
+export function Progress({ completed, total, unit, fallback = null }) {
+  if (!Number.isInteger(completed) || !Number.isInteger(total) || completed < 0 || total < 1 || completed > total) return fallback;
   const label = completed + ' of ' + total + ' ' + unit + (total === 1 ? '' : 's') + ' complete';
   return <span className="instruct-progress">
     <ProportionBar label={label} parts={[

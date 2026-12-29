@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { teacherLocation } from './teacherLocation.js';
@@ -125,9 +125,11 @@ it('restores focus to the enrollment link on Back', async () => {
     <Route path="/instruct" element={<InstructApp api={api} />} />
     <Route path="/school/teacher/*" element={<Panel />} />
   </Routes></MemoryRouter>);
-  fireEvent.click(await screen.findByText('Blair'));
+  const enrollment = async () => within(await screen.findByRole('list', { name: 'Art learners' }))
+    .getByRole('link', { name: /Blair/ });
+  fireEvent.click(await enrollment());
   fireEvent.click(screen.getByText('Back'));
-  expect(await screen.findByRole('link', { name: /Blair/ })).toBe(document.activeElement);
+  expect(await enrollment()).toBe(document.activeElement);
 });
 
 it.each(['teacher', 'teacher-next'].flatMap(base => [

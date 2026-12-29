@@ -1,6 +1,6 @@
 import { afterEach, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, useLocation } from 'react-router-dom';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { registeredRoutes } from '@/composition/generated/Routes.jsx';
@@ -88,12 +88,12 @@ it('rejects profile-only access', async () => {
     const response = await request(app).get(url);
     return Response.json(response.body, { status: response.status });
   });
-  expect(await screen.findByText('Sam')).toBeTruthy();
+  const enrolled = within(await screen.findByRole('list', { name: 'Drawing learners' }));
   expect(screen.getByRole('heading', { name: 'Courses' })).toBeTruthy();
   expect(screen.getByRole('img', { name: '3 of 8 lessons complete' })).toBeTruthy();
   expect(screen.getByRole('link', { name: /Drawing/ }).getAttribute('href')).toBe('/school/teacher/curriculum/art%201' + suffix);
-  expect(screen.getByRole('link', { name: /Sam/ }).getAttribute('href')).toBe('/school/teacher/students/sample/courses/art%201' + suffix);
-  expect(fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/')).map(([url]) => url)).toEqual(['/api/v1/instruct/courses']);
+  expect(enrolled.getByRole('link', { name: /Sam/ }).getAttribute('href')).toBe('/school/teacher/students/sample/courses/art%201' + suffix);
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/instruct/')).map(([url]) => url)).toEqual(['/api/v1/instruct/courses', path]);
 
   expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy();
   fireEvent.click(screen.getByRole('link', { name: 'People' }));
@@ -169,4 +169,108 @@ it('loads curriculum bookmarks inside one authorized shell with Courses selected
   expect(screen.getByRole('link', { name: 'Courses' }).getAttribute('aria-current')).toBe('page');
   await screen.findByText('Lines');
   expect(screen.getByRole('button', { name: 'Choose instructor' })).toBeTruthy();
+});
+
+const sam = { id: 'sam', name: 'Sam', completed: 2, total: 4 };
+const alex = { id: 'alex', name: 'Alex', completed: null, total: null };
+const catalog = [
+  { courseId: 'art', title: 'Drawing', learners: [sam, alex] },
+  { courseId: 'math', title: 'Geometry', learners: [alex] },
+  { courseId: 'english', title: 'Reading', learners: [] },
+];
+const listUrl = '/instruct?participantId=alex&tag=a&tag=b&day=original&studyDay=2026-12-28&return=%2Fschool';
+const readCatalog = async () => ({ courses: catalog });
+const readToday = async () => ({ studyDay: '2026-12-28', roster: [{ ...sam, reviewCount: 2 }, { ...alex, reviewCount: 1 }] });
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Back</button>;
+}
+
+function courseView(initial, today = readToday, courses = readCatalog) {
+  return <MemoryRouter initialEntries={[initial]}>
+    <InstructApp api={{ courses, today, checkAccess: async () => true }} SchoolWorkspace={Destination} />
+    <Back />
+  </MemoryRouter>;
+}
+
+it('filters courses and progress by enrollment, keeping People, repeated fields and Back history independent', async () => {
+  const courses = vi.fn(readCatalog);
+  render(courseView(listUrl + '#work', readToday, courses));
+  const filters = within(await screen.findByRole('navigation', { name: 'Learners' }));
+  expect(filters.getByRole('link', { name: 'All learners 3' }).getAttribute('aria-current')).toBe('true');
+  expect(filters.getByRole('link', { name: 'Alex 2' })).toBeTruthy();
+  fireEvent.click(filters.getByRole('link', { name: 'Sam 1' }));
+  expect(screen.queryByText('Geometry')).toBeNull();
+  expect(screen.queryByText('Reading')).toBeNull();
+  expect(screen.queryByText('Progress unavailable')).toBeNull();
+  expect(screen.getByRole('img', { name: '2 of 4 lessons complete' })).toBeTruthy();
+  const query = listUrl.slice('/instruct'.length) + '&courseLearner=sam#work';
+  expect(screen.getByRole('link', { name: 'Drawing' }).getAttribute('href')).toBe('/school/teacher/curriculum/art' + query);
+  expect((await screen.findByRole('link', { name: 'Needs review 3' })).getAttribute('href')).toBe('/school/teacher/queue' + query);
+  const select = screen.getByRole('combobox', { name: 'Learners' });
+  fireEvent.change(select, { target: { value: 'alex' } });
+  expect(screen.getByText('Geometry')).toBeTruthy();
+  expect(screen.queryByRole('img', { name: '2 of 4 lessons complete' })).toBeNull();
+  expect(screen.getAllByText('Progress unavailable')).toHaveLength(2);
+  fireEvent.click(screen.getByText('Back'));
+  expect(select.value).toBe('sam');
+  expect(courses).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('link', { name: /Sam 2 of 4/ }));
+  await screen.findByText('/school/teacher/students/sam/courses/art' + query);
+  fireEvent.click(screen.getByText('Back'));
+  expect((await screen.findByRole('combobox')).value).toBe('sam');
+  expect(screen.queryByText('Geometry')).toBeNull();
+  fireEvent.click(screen.getByText('Back'));
+  expect(screen.getByText('Reading')).toBeTruthy();
+});
+
+it('restores a learner on reload and recovers after their last enrollment disappears', async () => {
+  const url = listUrl + '&courseLearner=sam#work';
+  const view = render(courseView(url));
+  expect((await screen.findByRole('combobox')).value).toBe('sam');
+  expect(screen.queryByText('Reading')).toBeNull();
+  view.rerender(courseView(url, readToday, async () => ({ courses: catalog.slice(1) })));
+  expect((await screen.findByRole('combobox')).value).toBe('');
+  expect(screen.getByText('Reading')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Geometry' }).getAttribute('href')).toBe('/school/teacher/curriculum/math' + listUrl.slice('/instruct'.length) + '#work');
+});
+
+it('shows courses while reviews load and replaces the list if access is revoked', async () => {
+  let finish;
+  const today = () => new Promise(resolve => { finish = resolve; });
+  render(courseView('/instruct', today));
+  await screen.findByText('Geometry');
+  expect(screen.getByRole('link', { name: 'Needs review' })).toBeTruthy();
+  await act(async () => finish(null));
+  await screen.findByText('Household administrator access required.');
+  expect(screen.queryByText('Geometry')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+});
+
+it.each([
+  ['failed', async () => { throw new Error('Offline'); }],
+  ['partial', async () => ({ roster: [{ reviewCount: 2 }, { reviewCount: null }] })],
+])('keeps the catalog and queue link without guessing a count on a %s review read', async (_, today) => {
+  render(courseView('/instruct', today));
+  await screen.findByText('Geometry');
+  expect(screen.getByRole('link', { name: 'Needs review' }).getAttribute('href')).toBe('/school/teacher/queue');
+});
+
+it('ignores an obsolete review response when a new catalog loads', async () => {
+  let finish;
+  const view = render(courseView('/instruct', () => new Promise(resolve => { finish = resolve; })));
+  await screen.findByText('Geometry');
+  view.rerender(courseView('/instruct', readToday, async () => ({ courses: [] })));
+  await screen.findByText('No courses published yet');
+  await act(async () => finish(null));
+  expect(screen.getByRole('link', { name: 'Needs review 3' })).toBeTruthy();
+});
+
+it('distinguishes inconsistent lesson totals from a confirmed empty review queue', async () => {
+  const courses = async () => ({ courses: [{ ...catalog[0], learners: [{ ...sam, total: 1 }] }] });
+  const today = async () => ({ studyDay: '2026-12-28', roster: [{ ...sam, reviewCount: 0 }] });
+  render(courseView('/instruct', today, courses));
+  await screen.findByRole('link', { name: 'Needs review 0' });
+  expect(screen.getByRole('link', { name: 'Sam Progress unavailable' })).toBeTruthy();
 });

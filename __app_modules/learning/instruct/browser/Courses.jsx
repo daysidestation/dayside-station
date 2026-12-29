@@ -1,13 +1,13 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
-import { Link, useLocation } from 'react-router-dom';
-import { EmptyState } from '@/lib/ui';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
+import { EmptyState, Select } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
-import { teacherLink } from './teacherLocation.js';
+import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Cover, Identity, Progress, Status } from './Progress.jsx';
 
 export function Courses({ api }) {
-  const location = useLocation();
   const load = useCallback(async signal => {
     const result = await api.courses(signal);
     if (result === null) return null;
@@ -16,31 +16,101 @@ export function Courses({ api }) {
     }
     return result;
   }, [api]);
-  return <SchoolRead load={load}>{({ courses }) => <ReadingPosition>
+  return <SchoolRead load={load}>{({ courses }, deny) =>
+    <Catalog courses={courses} api={api} onDenied={deny} />}
+  </SchoolRead>;
+}
+
+function ReviewLink({ api, onDenied }) {
+  const location = useLocation();
+  const [count, setCount] = useState(null);
+  const read = useCallback(async (current, signal) => {
+    try {
+      const data = await api.today(signal);
+      if (!current()) return;
+      if (data === null) return onDenied();
+      const roster = data?.roster;
+      if (Array.isArray(roster) && roster.every(row => Number.isSafeInteger(row?.reviewCount) && row.reviewCount >= 0)) {
+        setCount(roster.reduce((sum, row) => sum + row.reviewCount, 0));
+      }
+    } catch {
+      // A failed digest leaves the queue accessible without a count.
+    }
+  }, [api, onDenied]);
+  const { reload } = useRefreshableRead(read, { timeoutMs: 15000 });
+  useEffect(() => { if (api.today) void reload(); }, [api, reload]);
+
+  return <Link className="instruct-review" to={teacherLink(location, { section: 'queue' })}>
+    Needs review{count != null && <span>{count}</span>}
+  </Link>;
+}
+
+function Catalog({ courses, api, onDenied }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const learners = new Map();
+  for (const { courseId, learners: enrolled } of courses) {
+    for (const { id, name } of enrolled) {
+      if (!learners.has(id)) learners.set(id, { id, name, courseIds: new Set() });
+      learners.get(id).courseIds.add(courseId);
+    }
+  }
+  const filters = new URLSearchParams(location.search).getAll('courseLearner');
+  const selected = filters[0] || '';
+  const target = courseLearner => instructLocation(location, { courseLearner });
+  if (filters.length && (filters.length !== 1 || !learners.has(selected))) {
+    return <Navigate replace to={target(null)} state={location.state} />;
+  }
+  const options = [{ id: '', name: 'All learners', count: courses.length },
+    ...Array.from(learners.values(), ({ id, name, courseIds }) => ({ id, name, count: courseIds.size }))];
+  const visible = selected ? courses.filter(course => learners.get(selected).courseIds.has(course.courseId)) : courses;
+
+  return <ReadingPosition>
     <header>
       <h2 tabIndex={-1}>Courses</h2>
       <Link to={teacherLink(location, { section: 'curriculum' })}>Manage curriculum<IconChevronRight size={16} aria-hidden /></Link>
     </header>
-    {!courses.length ? <EmptyState title="No courses published yet" hint="Manage curriculum to review School’s catalog." />
-      : <ul className="instruct-courses">{courses.map(({ courseId, title, subject, posterUrl, learners }) =>
-        <li className="instruct-course" key={courseId}>
-          <Link className="instruct-title" to={teacherLink(location, { courseId })}>
-            <Cover src={posterUrl} />
-            <span>
-              {subject && <span className="instruct-subject">{subject.replaceAll('-', ' ')}</span>}
-              <strong>{title}</strong>
-            </span>
-          </Link>
-          {learners.length ? <ul aria-label={title + ' learners'}>{learners.map(({ id, name, completed, total }) =>
-            <li key={id}>
-              <Link className="instruct-enrollment" to={teacherLink(location, { learnerId: id, courseId })}>
-                <Identity id={id} name={name} />
-                {completed == null || !total ? <Status>Progress unavailable</Status>
-                  : <Progress completed={completed} total={total} unit="lesson" />}
-                <IconChevronRight size={16} aria-hidden />
-              </Link>
-            </li>)}</ul>
-            : <Status>No learners enrolled</Status>}
-        </li>)}</ul>}
-  </ReadingPosition>}</SchoolRead>;
+    <div className="instruct-catalog">
+      <aside className="instruct-filters">
+        <nav aria-label="Learners">
+          <strong>Learners</strong>
+          {options.map(({ id, name, count }) =>
+            <Link key={id} to={target(id)} state={location.state} aria-current={selected === id ? 'true' : undefined}>
+              {id ? <Identity id={id} name={name} /> : name}<span>{count}</span>
+            </Link>)}
+        </nav>
+        <Select density="compact" aria-label="Learners" value={selected}
+          onChange={event => navigate(target(event.target.value), { state: location.state })}>
+          {options.map(({ id, name, count }) => <option key={id} value={id}>{name} ({count})</option>)}
+        </Select>
+        <ReviewLink api={api} onDenied={onDenied} />
+      </aside>
+      {!courses.length ? <EmptyState title="No courses published yet" hint="Manage curriculum to review School’s catalog." />
+        : <ul className="instruct-courses">{visible.map(course =>
+          <Course key={course.courseId} course={course} selected={selected} />)}</ul>}
+    </div>
+  </ReadingPosition>;
+}
+
+function Course({ course: { courseId, title, subject, posterUrl, learners }, selected }) {
+  const location = useLocation();
+  const enrolled = selected ? learners.filter(row => row.id === selected) : learners;
+  return <li className="instruct-course">
+    <Link className="instruct-title" to={teacherLink(location, { courseId })}>
+      <Cover src={posterUrl} />
+      <span>
+        {subject && <span className="instruct-subject">{subject.replaceAll('-', ' ')}</span>}
+        <strong>{title}</strong>
+      </span>
+    </Link>
+    {enrolled.length ? <ul aria-label={title + ' learners'}>{enrolled.map(({ id, name, completed, total }) =>
+      <li key={id}>
+        <Link className="instruct-enrollment" to={teacherLink(location, { learnerId: id, courseId })}>
+          <Identity id={id} name={name} />
+          <Progress completed={completed} total={total} unit="lesson" fallback={<Status>Progress unavailable</Status>} />
+          <IconChevronRight size={16} aria-hidden />
+        </Link>
+      </li>)}</ul>
+      : <Status>No learners enrolled</Status>}
+  </li>;
 }

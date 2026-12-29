@@ -28,20 +28,54 @@
   nav a { padding-inline: var(--ds-space-sm); border-radius: var(--ds-space-sm); }
   [aria-current] { background: var(--ds-surface-alt); box-shadow: inset 0 -3px var(--ds-accent); }
 
+  .instruct-catalog {
+    display: grid; grid-template-columns: 13.125rem minmax(0, 1fr); gap: 2.25rem;
+  }
+  .instruct-filters {
+    border-inline-end: 1px solid var(--ds-text-low); padding-inline-end: var(--ds-space-lg);
+    nav { display: grid; gap: 0; }
+    strong { padding: var(--ds-space-md) var(--ds-space-sm); }
+    a {
+      width: 100%; min-height: 3rem; justify-content: space-between; flex-wrap: nowrap;
+      font-weight: 400;
+    }
+    nav a > :last-child { color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
+    [aria-current] { color: var(--ds-accent); box-shadow: none; }
+    select { display: none; min-height: var(--ds-control-touch-target); }
+    .instruct-review {
+      padding: var(--ds-space-sm); font-weight: 600; margin-top: var(--ds-space-lg);
+      border-top: 1px solid var(--ds-text-low);
+      span {
+        min-width: 1.65rem; padding-inline: .375rem; line-height: 1.65rem; text-align: center;
+        border-radius: 1rem; color: var(--ds-background); background: var(--ds-accent);
+      }
+    }
+  }
+  .instruct-courses {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+    column-gap: 2rem; align-content: start;
+  }
+  $cover-width: 5.375rem;
+  $course-inset: 1.125rem;
   .instruct-course {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--ds-space-lg); align-items: center; padding-block: var(--ds-space-lg);
+    position: relative; padding-block: $course-inset; border-top: 1px solid var(--ds-text-low);
+    &:has(.instruct-cover) {
+      min-height: $cover-width * 1.5 + 2 * $course-inset;
+      padding-inline-start: calc(#{$cover-width} + var(--ds-space-lg));
+    }
     li { padding-block: 0; border: 0; }
   }
   .instruct-title {
-    flex-wrap: nowrap; gap: var(--ds-space-lg);
+    flex-wrap: nowrap; margin-bottom: .25rem;
     strong { display: block; font-size: 1.125rem; }
   }
-  .instruct-cover { width: 5rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--ds-space-sm); }
+  .instruct-cover { aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--ds-space-sm); }
+  .instruct-title .instruct-cover {
+    position: absolute; inset-inline-start: 0; top: $course-inset; width: $cover-width;
+  }
   .instruct-subject { font-size: var(--ds-type-detail); text-transform: capitalize; color: var(--ds-text-mid); font-weight: 400; }
   .instruct-enrollment {
-    width: 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
-    padding-block: var(--ds-space-sm);
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
   }
   .instruct-progress {
     display: grid; grid-template-columns: minmax(3rem, 1fr) auto; gap: var(--ds-space-sm);
@@ -65,9 +99,24 @@
   .instruct-actions .instruct-cover { width: 2rem; }
   .instruct-actions a { flex-wrap: nowrap; }
   @media (max-width: 56rem) {
-    .instruct-columns, .instruct-course { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-sm); }
-    .instruct-cover { width: 4rem; }
-    .instruct-progress { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    .instruct-catalog, .instruct-columns { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-sm); }
+    .instruct-columns .instruct-progress { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    .instruct-filters {
+      display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); align-items: center;
+      justify-content: space-between; padding: 0; border: 0;
+      nav { display: none; }
+      select { display: block; min-width: 0; }
+      .instruct-review { width: fit-content; border: 0; margin: 0; padding: 0; }
+    }
+  }
+  @media (max-width: 32rem) {
+    .instruct-course {
+      padding-block: var(--ds-space-md);
+      &:has(.instruct-cover) { min-height: 0; padding-inline-start: 0; }
+    }
+    .instruct-title { gap: var(--ds-space-md); }
+    .instruct-title .instruct-cover { position: static; width: 3rem; }
+    .instruct-courses .instruct-progress { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
     .instruct-enrollment { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   }
 }
