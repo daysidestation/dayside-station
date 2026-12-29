@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PageThumbnail } from './PageImage.jsx';
 import { readerKey } from './readerKey.js';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -104,7 +105,7 @@ export default function PageBrowser({ manifest, page, onOpen, onClose }) {
               tabIndex={entry.index === chosen ? 0 : -1} aria-label={entry.label} aria-current={entry.index === page ? 'page' : undefined}
               onClick={() => onOpen(entry.index)}>
               {entry.thumbnail ? <img src={entry.thumbnail} alt="" loading="lazy" decoding="async" draggable={false}
-                onError={({ currentTarget }) => { currentTarget.style.visibility = 'hidden'; }} /> : <i aria-hidden="true" />}
+                onError={({ currentTarget }) => { currentTarget.style.visibility = 'hidden'; }} /> : entry.draw ? <PageThumbnail page={entry} /> : <i aria-hidden="true" />}
               <span>{entry.index}</span>
             </button>)}
           </div>

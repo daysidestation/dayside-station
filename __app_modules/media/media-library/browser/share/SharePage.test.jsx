@@ -131,7 +131,7 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   expect(screen.getByLabelText('Add to queue')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Living Room TV/ })).toBeNull();
   expect(screen.getByRole('button', { name: /Office Screen/ })).toBeTruthy();
-  fireEvent.click(screen.getByText('Close'));
+  fireEvent.click(screen.getByText('Back to the controls'));
   expect(screen.queryByLabelText('Add to queue')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
   expect(pause).toHaveBeenCalledTimes(1);

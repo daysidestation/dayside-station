@@ -39,7 +39,12 @@
     img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
     &:not([data-there]) img { opacity: 0; }
   }
-  &__remote { min-height: 6.5rem; }
+  // What a command came to is said on one line kept free for it, so no control moves. Where a seek failed is the more exact word.
+  &__remote { position: relative; min-height: 6.5rem; padding-bottom: 1.25rem;
+    .np-seekbar, .np-transport { position: static; }
+    .np-command-feedback { position: absolute; inset: auto 0 0; padding: 0; line-height: 1.25rem; background: var(--mantine-color-body); }
+    .np-seekbar .np-command-feedback { z-index: 1; }
+  }
   summary { cursor: pointer; font-size: .875rem; color: var(--mantine-color-dimmed); line-height: 2.75rem; }
   textarea::placeholder { color: var(--mantine-color-dimmed); }
   // The bar with no end already says that the length is not known.

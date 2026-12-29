@@ -90,9 +90,6 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   };
   const remotes = (state === 'ready' && offer.screens || []).filter(holds);
   const arrived = Boolean(delivery) && remotes.some(({ deviceId }) => deviceId === delivery.deviceId);
-  // The popout keeps its size, so what opens at the end of it is brought into view.
-  const foot = useRef(null);
-  useEffect(() => { if (again) foot.current?.scrollIntoView?.({ block: 'end' }); }, [again]);
   useEffect(() => { if (arrived) { setDelivery(was => was && { ...was, arrived }); setAgain(false); } }, [arrived]);
   useEffect(() => () => { running.current?.abort('left'); running.current = null; watching.current?.(); }, []);
 
@@ -155,7 +152,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   const hint = offer.hint?.(action);
   // Once the screen has it, the remote says so.
   const only = remotes.length === 1 ? remotes[0] : null;
-  // While it plays, the controls come first and sending it again is one line.
+  // While it plays, the controls come first and sending it again is one line. Choosing another screen takes their place.
   const offering = !remotes.length || again;
   const others = offer.screens.filter(screen => !remotes.includes(screen));
   const line = delivery?.arrived && status === delivery.message ? '' : status;
@@ -164,7 +161,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
   return <Stack>
     <Item cover={offer.thumbnail} title={offer.title || title || hostname} screen={only?.name}
       line={offer.subtitle || (offer.title ? '' : pathname)} />
-    {remotes.length > 0 && <Suspense fallback={<div className="share-page__remote" />}>
+    {remotes.length > 0 && !again && <Suspense fallback={<div className="share-page__remote" />}>
       {remotes.map(({ deviceId, name }) => <ScreenRemote key={deviceId} deviceId={deviceId} name={name} named={!only} stale={reports.get(deviceId).isStale} />)}
     </Suspense>}
     {offering && offer.screens.length > 0 && <>
@@ -182,7 +179,7 @@ export function SendToScreen({ url, sender: { state, offer, retry }, title, sent
     </>}
     {(line || !offer.screens.length) && <Text role="status" className={inRow ? 'media-sr-only' : undefined}>{line || offer.none}</Text>}
     {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
-    {remotes.length > 0 && others.length > 0 && <Group ref={foot}><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Close' : 'Send to another screen'}</Button></Group>}
+    {remotes.length > 0 && others.length > 0 && <Group><Button variant="subtle" size="compact-sm" className="share-page__again" aria-expanded={again} onClick={() => setAgain(!again)}>{again ? 'Back to the controls' : 'Send to another screen'}</Button></Group>}
     {offering && hint && <Text size="xs" c="dimmed">{hint}</Text>}
   </Stack>;
 }

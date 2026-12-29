@@ -39,6 +39,8 @@ export function wordsOf(item) {
   if (terms === null || typeof terms !== 'object' || Array.isArray(terms)) return null;
   // Something to read is of no media kind the server knows, yet its words are right ("series", "issue").
   if (terms.kind === 'unknown' && item.mediaType !== 'document') return null;
+  // An ebook gets the server's stock words ("track"); its type says it.
+  if (typeOf(item) === 'ebook') return null;
   if ((item.sourceType ?? item.metadata?.sourceType) === 'librarySection') return null;
   if (!typeOf(item) && String(item.id ?? '').startsWith('text:')) return null;
   return terms;

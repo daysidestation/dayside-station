@@ -621,13 +621,14 @@ The place is a page number in the progress store: `POST /api/v1/content/progress
 
 ## Ebooks
 
-An EPUB is a `readable_flow` item, drawn by `FlowReader`. The play answer names the file (`contentUrl`); the browser fetches it whole, unpacks it and lays it out (`renderers/flow/`). There is no EPUB package. An ebook in another kind of file (`metadata.fileFormat`: pdf, mobi, azw3) says so in words, and the Library gives it no Read button.
+An EPUB is a `readable_flow` item, drawn by `FlowReader`. The play answer names the file (`contentUrl`); the browser fetches it whole, unpacks it and lays it out (`renderers/flow/`). There is no EPUB package. A PDF is read as pages (below). An ebook in another kind of file (`metadata.fileFormat`: mobi, azw3) says so in words, and the Library gives it no Read button.
 
 - **Pages.** A page is 1,000 letters of text, not counting spaces, and a chapter starts a new one. It is the same on every screen and at every text size, so a place saved on a phone opens on a television. A screen may hold two pages, and a page may last two screens. Places are saved, sent to remotes and shown as they are for paged documents.
 - **Progress stays on the station.** Audiobookshelf's progress is in seconds, so an ebook's page is never synced to it.
 - **Layout.** One column on a tall or narrow box, two on a wide one. Text is laid out small and drawn larger, so every size in a book grows alike. The reader sets the colours and the column; the rest is the book's own styles. A book with pages of a set size (`pre-paginated`) is fitted whole.
 - **Safety.** A chapter is shown in a sandboxed frame that may run no scripts and load nothing from the network. Its pictures and fonts come from the file. The frame hears no keys or touches: the reader takes them all, and follows links within the book.
-- **Remote.** It takes the reading commands except `fit`. `zoom` is the text size, kept per browser.
+- **PDF.** `PdfReader` makes a page manifest from the file with `pdfjs-dist`, fetched the first time one is opened, and `DocumentReader` reads it like a magazine; its pages and small pictures are drawn in the browser as they are wanted. Up to 40 MB the file is fetched whole. A larger one is read in parts, four at a time, unless opening it (its contents included) takes more than 24 of them, as a scan does: Audiobookshelf spends a quarter of a second on each request, so the whole file is quicker, up to 400 MB. Contents that only name picture files, or every single page, are left out.
+- **Remote.** An EPUB takes the reading commands except `fit`. `zoom` is the text size, kept per browser.
 
 ## play vs open
 

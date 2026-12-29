@@ -723,9 +723,9 @@ describe('DetailView of something to read', () => {
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
   });
   it('an ebook in another kind of file says which, and has no Read', () => {
-    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'pdf' } };
+    contentState.info = { title: 'A Novel', type: 'ebook', mediaType: 'document', format: 'readable_flow', metadata: { type: 'ebook', fileFormat: 'mobi' } };
     show('abs:e');
-    expect(screen.getByTestId('detail-closed-book')).toHaveTextContent('This book is a PDF file, which can’t be opened here yet.');
+    expect(screen.getByTestId('detail-closed-book')).toHaveTextContent('This book is a MOBI file, which can’t be opened here yet.');
     expect(screen.queryByTestId('detail-read')).toBeNull();
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
   });
