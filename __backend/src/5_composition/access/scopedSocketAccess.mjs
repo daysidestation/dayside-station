@@ -130,6 +130,12 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
         catalog.registerProjection({ id: 'instruct.activity.status', action, audience: 'actor' });
         register('subscribe ' + protocol, action, 'lesson-interest', 'router', 'instruct.activity.status');
         register('deliver ' + protocol, action, 'lesson-delivery', 'router', 'instruct.activity.status');
+        const command = 'instruct.guidance.write';
+        const guidance = manifest.permissions.find(item => item.id === command);
+        if (!guidance || guidance.authority || guidance.defaultRoles.length) throw new Error('Invalid guidance permission');
+        if (!catalog.action(command)) catalog.registerAction(guidance);
+        catalog.registerRolePermission(permissionRecord({ ...guidance, operations: [] }, null));
+        register('publish ' + protocol, command, 'lesson-command', 'router', null, command);
         return;
       }
       if (protocol !== 'instruct.v1') throw new Error('Unknown private protocol');
@@ -146,7 +152,7 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       register('publish instruct.v1', 'instruct.direct.write', 'lesson-command', 'router', null, 'instruct.direct.write');
     },
     protocolCurrent: name => name === 'instruct.activity.v1'
-      ? current('subscribe ' + name) && current('deliver ' + name) && live?.enforced() !== false
+      ? current('subscribe ' + name) && current('deliver ' + name) && current('publish ' + name) && live?.enforced() !== false
       : name === 'instruct.v1' && current('subscribe instruct.v1')
       && current('deliver instruct.v1') && current('publish instruct.v1'),
     async publish(actor, message, live) {

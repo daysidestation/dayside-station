@@ -1,3 +1,5 @@
+import { GuardianOversight } from './application/usecases/GuardianOversight.mjs';
+import { RevokeInstructionAccess } from './application/usecases/RevokeInstructionAccess.mjs';
 import { ReadAssigned } from './application/usecases/ReadAssigned.mjs';
 import { ResolveInstructionAccess } from './application/access.mjs';
 import { RelationshipStore } from './adapters/RelationshipStore.mjs';
@@ -25,7 +27,7 @@ import { instructRouter } from './api/instruct.mjs';
 export { authorize } from './application/access.mjs';
 
 export function createInstruct({
-  designatedEnabled, relationshipPath,
+  designatedEnabled, relationshipPath, instructionMedia, instructorName,
   ancestorLabels, classifyClip, authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
   eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
   householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
@@ -47,18 +49,22 @@ export function createInstruct({
   const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
   const recordOutcome = reviews.recordOutcome.bind(reviews);
   const sessionStore = new SessionStore({ path: sessionPath });
-  const access = new ResolveInstructionAccess({ ...deps, designatedEnabled, relationships: new RelationshipStore({ path: relationshipPath }) });
+  const relationships = new RelationshipStore({ path: relationshipPath });
+  const oversight = new GuardianOversight({ ...deps, store, instructorName, relationships, newId, schedule, logger });
+  const access = new ResolveInstructionAccess({ ...deps, designatedEnabled, relationships, oversight });
   const assigned = new ReadAssigned({ ...deps, access, store, sessions: sessionStore });
-  const sessions = new Sessions({ ...deps, presentation, enrollment, recordOutcome, newId, schedule, logger,
+  const sessions = new Sessions({ ...deps, oversight, media: instructionMedia, presentation, enrollment, recordOutcome, newId, schedule, logger,
     store: sessionStore, authorize: liveAccess({ ...deps, assigned }),
     providers: installed,
   });
+  const revoke = new RevokeInstructionAccess({ ...deps, relationships, sessions, logger });
+  Object.assign(oversight, { revoke, sessions, access });
   if (eventBus) {
     eventBus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
     eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
   }
-  const router = instructRouter({ assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
-  return { router, recordOutcome, sessions, access };
+  const router = instructRouter({ oversight, assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  return { router, recordOutcome, sessions, access, oversight };
 }
 
 export const createInstructRouter = deps => createInstruct(deps).router;

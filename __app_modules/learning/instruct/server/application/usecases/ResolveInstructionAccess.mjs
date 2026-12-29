@@ -5,12 +5,12 @@ const deny = Object.freeze({ effect: 'deny' });
 // Grade eligibility discloses no submissions and cannot dispatch a grade.
 const operations = new Map([
   ...['identify', 'enrollment', 'schedule', 'progress'].map(action => [action, 'instruct.assigned.read']),
-  ['activity', 'instruct.activity.read'], ['grade', 'instruct.assessment.read'],
+  ['direct', 'instruct.guidance.write'], ['activity', 'instruct.activity.read'], ['grade', 'instruct.assessment.read'],
 ]);
 
 export class ResolveInstructionAccess {
-  constructor({ iam, relationships, householdId, clock, designatedEnabled = false }) {
-    Object.assign(this, { iam, relationships, householdId, clock, designatedEnabled });
+  constructor({ iam, relationships, householdId, clock, oversight, designatedEnabled = false }) {
+    Object.assign(this, { iam, relationships, householdId, clock, oversight, designatedEnabled });
   }
 
   async #current(identity) {
@@ -37,6 +37,29 @@ export class ResolveInstructionAccess {
     return { grants, revision, policyRevision };
   }
 
+  // An IAM policy review is conditional on the tutor signing in. It can
+  // describe available permissions but never serves as a session or grant.
+  async review(row) {
+    const { householdId, iam } = this;
+    const members = iam.members?.(householdId) ?? [];
+    const bindings = members.filter(item => item.active && (item.accountId === row.accountId || item.personId === row.personId));
+    const member = bindings[0];
+    if (bindings.length !== 1 || member.accountId !== row.accountId || member.personId !== row.personId
+        || member.roles.length !== 1 || member.roles[0] !== 'instruct-only' || member.ageClass !== 'adult'
+        || member.groups?.length || member.householdId !== householdId || !iam.accessService.explain) return [];
+    const ctx = { householdId, actor: { kind: 'account', id: row.accountId }, surface: 'browser' };
+    const granted = new Set();
+    const checks = ['instruct.enter', 'instruct.assigned.read', ...row.actions.map(name => operations.get(name)).filter(Boolean)];
+    for (const action of new Set(checks)) {
+      const resource = action === 'instruct.enter' ? { type: 'app', id: 'instruct', householdId }
+        : { type: 'router', id: 'instruct', householdId };
+      const result = await iam.accessService.explain({ ctx, action, resource });
+      if (result.matchedGrants?.effect === 'allow' && result.conditional && result.reason === 'unauthenticated') granted.add(action);
+    }
+    if (!granted.has('instruct.enter') || !granted.has('instruct.assigned.read')) return [];
+    return row.actions.filter(name => granted.has(operations.get(name)));
+  }
+
   async enter(identity, expectedPolicy) {
     const snapshot = await this.#snapshot(identity, ['instruct.assigned.read']);
     if (!snapshot || (expectedPolicy !== undefined && snapshot.policyRevision !== expectedPolicy)) return false;
@@ -51,6 +74,12 @@ export class ResolveInstructionAccess {
       && instructionScope(identity, snapshot.grants, ['grade'], row, now)) === true;
   }
 
+  #approvals(grants, required, sessionId, session) {
+    if (!sessionId || !required.includes('activity')) return undefined;
+    const writing = required.includes('direct');
+    return new Set(grants.filter(row => this.oversight?.proof(row, sessionId, writing, session)).map(row => row.id));
+  }
+
   async assigned(identity) {
     const observation = await this.#snapshot(identity, ['instruct.assigned.read', 'instruct.activity.read']);
     const initial = observation ?? await this.#snapshot(identity, ['instruct.assigned.read']);
@@ -58,9 +87,12 @@ export class ResolveInstructionAccess {
     const now = this.clock();
     if (!initial.grants.some(row => instructionScope(identity, initial.grants, ['identify', 'enrollment'], row, now))) return null;
     const checks = [];
+    const permits = (grants, required, target, now) => instructionScope(identity, grants, required, target, now,
+      this.#approvals(grants, required, target.sessionId));
     return {
+      mayObserve: Boolean(observation),
       permits: (required, target) => {
-        if ((!observation && required.includes('activity')) || !instructionScope(identity, initial.grants, required, target, now)) return false;
+        if ((!observation && required.includes('activity')) || !permits(initial.grants, required, target, now)) return false;
         checks.push({ required, target });
         return true;
       },
@@ -69,16 +101,19 @@ export class ResolveInstructionAccess {
         const end = this.clock();
         return latest?.policyRevision === initial.policyRevision && latest.revision === initial.revision
           && latest.grants.some(row => instructionScope(identity, latest.grants, ['identify', 'enrollment'], row, end))
-          && checks.every(({ required, target }) => instructionScope(identity, latest.grants, required, target, end));
+          && checks.every(({ required, target }) => permits(latest.grants, required, target, end));
       },
     };
   }
 
-  async resolveInstructionAccess(identity, action, target) {
+  async resolveInstructionAccess(identity, action, target, session) {
     const required = Array.isArray(action) ? [...action] : [action];
     if (!required.length || !required.every(name => operations.has(name)) || target?.householdId !== this.householdId) return deny;
     const snapshot = await this.#snapshot(identity, required.map(name => operations.get(name)));
-    if (!snapshot || !instructionScope(identity, snapshot.grants, required, target, this.clock())) return deny;
+    const writing = required.includes('direct');
+    if (writing && (!session || !required.includes('activity') || !required.includes('identify') || !required.includes('enrollment'))) return deny;
+    if (!snapshot || !instructionScope(identity, snapshot.grants, required, target, this.clock(),
+      this.#approvals(snapshot.grants, required, session?.sessionId, session))) return deny;
     return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision };
   }
 }

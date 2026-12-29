@@ -15,7 +15,7 @@ export function designatedInstallation({ configured, rollout, liveEnforced, scop
     && liveEnforced() === true && typeof scopedAuth?.inheritedAdmission === 'function';
 }
 
-export function createInstruct({ timezone, clock = Date.now, scopedAuth, presentation, ...deps }) {
+export function createInstruct({ timezone, displayName, clock = Date.now, scopedAuth, presentation, ...deps }) {
   // Keep the same role permissions when the installation disables contract dispatch.
   if (scopedAuth) {
     const manifests = loadContractManifests(['__app_modules/learning/instruct', '__app_modules/learning/school', 'frontend']);
@@ -51,6 +51,7 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, present
     schoolReads = { ...schoolReads, materials: school.materials };
   }
   const installed = compose({
+    instructorName: id => displayName?.(id),
     classifyClip: activities.get('fitness.workout')?.classifyClip,
     withCatalog: (identity, read) => runWithContentAccess(contentAccessFor(identity,
       scopedAuth.policies.readForDecision(identity.householdId), scopedAuth.catalog), read),

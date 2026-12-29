@@ -1,3 +1,4 @@
+export { RevokeInstructionAccess } from './usecases/RevokeInstructionAccess.mjs';
 export { ResolveInstructionAccess } from './usecases/ResolveInstructionAccess.mjs';
 
 // Only IAM's authenticated account identity, never a selected School profile.
@@ -11,7 +12,8 @@ export function authorize(ctx, action, target) {
     && session?.id && Array.isArray(evidence) && evidence.some(proof =>
       proof?.kind === 'session' && proof.ref === session.id && Number.isFinite(proof.expiresAt)
       && proof.expiresAt > target.now);
-  return current && ['instruct.courses.read', 'instruct.today.read', 'instruct.people.read',
+  return current && ['grants.change', 'instruct.relationships.read', 'instruct.revoke.write', 'instruct.consent.write',
+    'instruct.courses.read', 'instruct.today.read', 'instruct.people.read',
     'instruct.scores.read', 'instruct.scores.write', 'instruct.library.read', 'instruct.draft.write', 'instruct.publish.write', 'instruct.adopt.write', 'instruct.retire.write',
     'instruct.assignments.read', 'instruct.enrollments.read', 'instruct.enroll.write',
     'instruct.release.write', 'instruct.edit.write', 'instruct.launch.write', 'instruct.adjust.write',
@@ -29,7 +31,9 @@ export async function mayAccess(iam, identity, actions, target) {
   const app = await iam.accessService.authorize(ctx, 'instruct.enter', { type: 'app', id: 'instruct', householdId });
   if (app.effect !== 'allow' || app.policyRevision !== entry.policyRevision) return false;
   for (const action of actions) {
-    const decision = await iam.accessService.authorize(ctx, action, { type: 'router', id: 'instruct', householdId });
+    const resource = action === 'grants.change' ? { type: 'policy', id: householdId, householdId }
+      : { type: 'router', id: 'instruct', householdId };
+    const decision = await iam.accessService.authorize(ctx, action, resource);
     if (decision.effect !== 'allow' || entry.policyRevision !== decision.policyRevision) return false;
   }
   return await iam.current(identity) === true;

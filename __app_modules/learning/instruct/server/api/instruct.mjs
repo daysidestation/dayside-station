@@ -109,7 +109,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ assigned, scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
+export function instructRouter({ oversight, assigned, scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -150,6 +150,21 @@ export function instructRouter({ assigned, scores, readCourses, readToday, readP
       return sendInternalError(res, { error: 'Instruct unavailable' });
     }
   };
+  router.get('/relationships', operation(oversight, async (service, _, head, req) => {
+    const rows = await service.list(req.query.participantId);
+    return { relationships: rows.map(({ id, personId, name, title, canStop, resourceId, discipline, condition, actions, effect,
+      startsAt, expiresAt, active, approved, effective, sessionId, canAccept, canRevoke, state }) =>
+      ({ id, personId, name, title, canStop, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active,
+        approved, effective, sessionId, canAccept, canRevoke, state })) };
+  }, [], ['participantId']));
+  router.post('/relationships/revoke', operation(oversight, async (service, input) => {
+    const { grantId, revokedAt } = await service.revoke(input.grantId);
+    return { grantId, revokedAt };
+  }, ['grantId']));
+  router.post('/relationships/consent', operation(oversight, async (service, input) => {
+    const { grantId, decision } = await service.consent(input);
+    return { grantId, decision };
+  }, ['grantId', 'sessionId', 'decision', 'token']));
   router.get('/assessment', operation(assigned, async (service, _, head, req) => {
     const { canGrade } = await service.assessment(req.query);
     return { canGrade };

@@ -14,6 +14,18 @@ const actions = new Set(Object.values(instructionFamilies).flat());
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,121}$/.test(value);
 const fields = ['id', 'householdId', 'accountId', 'personId', 'participantId', 'discipline', 'resourceId'];
 
+const conditions = new Set(['standing', 'notify', 'scheduled', 'accepted-session', 'participant-initiated', 'per-action']);
+
+function validCondition(row) {
+  if (!conditions.has(row.condition)) return false;
+  if (row.revokedAt !== undefined && (!Number.isSafeInteger(row.revokedAt) || row.effect !== 'allow')) return false;
+  if (row.condition !== 'scheduled') return row.window === undefined;
+  const window = row.window;
+  return Number.isSafeInteger(window?.startsAt) && Number.isSafeInteger(window.expiresAt)
+    && Object.keys(window).length === 2 && row.startsAt <= window.startsAt
+    && window.startsAt < window.expiresAt && window.expiresAt <= row.expiresAt;
+}
+
 export function validRelationships(value) {
   const invalid = () => { throw new ValidationError('Invalid instruction relationships', { code: 'invalid_relationships' }); };
   if (!Number.isSafeInteger(value?.revision) || value.revision < 1 || !Array.isArray(value.grants)
@@ -21,10 +33,10 @@ export function validRelationships(value) {
   const seen = new Set();
   for (const row of value.grants) {
     if (!fields.every(key => identifier(row?.[key])) || seen.has(row.id)
-        || Object.keys(row).some(key => !fields.includes(key) && !['actions', 'effect', 'startsAt', 'expiresAt', 'condition'].includes(key))
+        || Object.keys(row).some(key => !fields.includes(key) && !['actions', 'effect', 'startsAt', 'expiresAt', 'condition', 'window', 'revokedAt'].includes(key))
         || !['allow', 'deny'].includes(row.effect) || !Array.isArray(row.actions) || !row.actions.length
         || !row.actions.every(name => actions.has(name)) || !Number.isSafeInteger(row.startsAt)
-        || !Number.isSafeInteger(row.expiresAt) || row.expiresAt <= row.startsAt || row.condition !== 'standing') invalid();
+        || !Number.isSafeInteger(row.expiresAt) || row.expiresAt <= row.startsAt || !validCondition(row)) invalid();
     seen.add(row.id);
   }
   return value;
@@ -44,22 +56,28 @@ export function boundInstructor(identity, householdId, members, now) {
     && !member.groups?.length);
 }
 
+export function validNow(grant, now) {
+  return grant.revokedAt === undefined && grant.startsAt <= now && now < grant.expiresAt
+    && (grant.condition !== 'scheduled' || (grant.window?.startsAt <= now && now < grant.window.expiresAt));
+}
+
 export function activeScope(identity, grant, now) {
   return grant.accountId === identity.actor.id && grant.personId === identity.membership.personId
-    && grant.householdId === identity.householdId && grant.startsAt <= now && now < grant.expiresAt
-    && grant.condition === 'standing';
+    && grant.householdId === identity.householdId && validNow(grant, now);
 }
 
 // A single grant covers the complete requested operation. A matching denial
 // of any constituent action wins even when a second grant covers all of them.
-export function instructionScope(identity, grants, required, target, now) {
+export function instructionScope(identity, grants, required, target, now, approved) {
   if (target?.householdId !== identity.householdId || !required.length || !required.every(action => actions.has(action))) return false;
   let allowed = false;
   for (const grant of grants) {
     if (!activeScope(identity, grant, now) || grant.participantId !== target.participantId
         || grant.discipline !== target.discipline || grant.resourceId !== target.resourceId) continue;
     if (grant.effect === 'deny' && required.some(action => grant.actions.includes(action))) return false;
-    if (grant.effect === 'allow' && required.every(action => grant.actions.includes(action))) allowed = true;
+    if (grant.effect !== 'allow' || !required.every(action => grant.actions.includes(action))) continue;
+    const sessionOnly = !['standing', 'scheduled'].includes(grant.condition) || required.includes('direct');
+    if (!sessionOnly || approved?.has(grant.id)) allowed = true;
   }
   return allowed;
 }

@@ -146,7 +146,7 @@ it('drops foreign and retained packets across two disposable broker namespaces',
 function compileSocket(bus, catalog, edit = () => {}, changeRows = () => {}) {
   const [owner] = loadContractManifests(['__backend']);
   const operations = owner.operations.filter(row => row.channel === 'ws');
-  expect(operations).toHaveLength(15);
+  expect(operations).toHaveLength(16);
   const manifest = { version: 1, owner: owner.owner, operations,
     permissions: owner.permissions.filter(row => operations.some(op => op.action === row.id)) };
   const rows = inventory({ ...bus.surfaceInventory(), registrations: catalog.inventory() }).rows;
@@ -164,7 +164,7 @@ it('joins actual installed socket handlers, rejects changed evidence, and retire
   }), execute: async (command, guard) => { await guard({ items: [{ contentId: command.contentId }] }); save(command); } };
   const { bus, catalog, connect, resolveDataContext, socketAccess } = await setup(context, media);
   const report = bus.surfaceInventory();
-  expect(report.mounted).toHaveLength(15);
+  expect(report.mounted).toHaveLength(16);
   expect(report.mounted.every(row => row.sourceOwner === '__backend' && row.mountedBinding)).toBe(true);
   expect(compileSocket(bus, catalog, () => {}, rows => {
     delete rows.find(row => row.operation === 'deliver vibration').mountedBinding;

@@ -56,7 +56,7 @@ export class SessionStore {
     return (await this.list()).find(item => item.sessionId === id);
   }
 
-  async save(next, previous = null) {
+  async save(next, previous = null, permitted) {
     let held;
     try {
       this.io.ensureDir(dirname(this.path));
@@ -68,6 +68,7 @@ export class SessionStore {
         item.assignmentId === next.assignmentId && item.state !== 'completed'), 'Resume the existing lesson in Live.');
       validate(next);
       sessions[index < 0 ? sessions.length : index] = next;
+      if (permitted && !await permitted()) return false;
       this.io.writeFileAtomic(this.path, JSON.stringify(sessions), { preserveMode: true });
     } catch (error) {
       if (error.code === 'enrollment_conflict' || error instanceof InfrastructureError) throw error;

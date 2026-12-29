@@ -1,13 +1,40 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
-import { Button, EmptyState, Select } from '@/lib/ui';
+import { Button, EmptyState, ErrorState, LoadingState, Select } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Cover, Identity, Progress, Status } from './Progress.jsx';
 
 export function Courses({ api, assigned = false }) {
+  if (!assigned) return <CourseList api={api} />;
+  return <AssignedCourses api={api} />;
+}
+
+// Establish the invalidation path before asking for a private projection.
+// Losing that path drops the whole tree, including unresolved HTTP requests.
+function AssignedCourses({ api }) {
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState('opening');
+  useEffect(() => {
+    const socket = api.activitySocket();
+    let active = true;
+    const watch = () => socket.send(JSON.stringify({ type: 'watch' }));
+    socket.onopen = () => {
+      if (active) { watch(); setStatus('ready'); }
+    };
+    socket.onclose = () => { if (active) setStatus('ended'); };
+    const timer = setInterval(() => { if (socket.readyState === 1) watch(); }, 10000);
+    return () => { active = false; clearInterval(timer); socket.close(); };
+  }, [api, attempt]);
+  if (status === 'opening') return <LoadingState label="Checking course access" />;
+  if (status === 'ended') return <ErrorState title="Course access ended." retryLabel="Try again"
+    onRetry={() => { setStatus('opening'); setAttempt(attempt + 1); }} />;
+  return <CourseList api={api} assigned />;
+}
+
+function CourseList({ api, assigned = false }) {
   const load = useCallback(async signal => {
     const result = assigned ? await api.assigned(signal) : await api.courses(signal);
     if (assigned && result) return { courses: result.courses.map(row => ({
@@ -94,7 +121,7 @@ function Catalog({ courses, api, onDenied, assigned }) {
       </aside>
       {!courses.length ? <EmptyState title={assigned ? 'No assigned courses' : 'No courses published yet'} hint={assigned ? undefined : 'Manage curriculum to review School’s catalog.'} />
         : <ul className="instruct-courses">{visible.map(course =>
-          assigned ? <AssignedCourse key={course.courseId} course={course} api={api} onDenied={onDenied} />
+          assigned ? <AssignedCourse key={selected + ':' + course.courseId} course={course} api={api} onDenied={onDenied} />
             : <Course key={course.courseId} course={course} selected={selected} />)}</ul>}
     </div>
   </ReadingPosition>;
@@ -144,21 +171,26 @@ function AssignedCourse({ course, api, onDenied }) {
 function ActivityStatus({ api, sessionId, onDenied }) {
   const [watching, setWatching] = useState(false);
   const [text, setText] = useState('');
+  const [guide, setGuide] = useState(null);
+  const link = useRef();
   useEffect(() => {
     if (!watching) return;
     let active = true;
     const socket = api.activitySocket();
+    link.current = socket;
     const send = type => socket.send(JSON.stringify({ type, sessionId }));
     socket.onopen = () => send('observe');
     socket.onmessage = event => {
       const frame = JSON.parse(event.data);
       if (active && frame.type === 'snapshot' && frame.sessionId === sessionId) {
+        setGuide(frame.guidance ? frame : null);
         setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state);
       }
     };
     socket.onclose = event => {
       if (!active) return;
       if (event.code === 1008) return onDenied();
+      setGuide(null);
       setText('Connection lost.');
       setWatching(false);
     };
@@ -169,9 +201,17 @@ function ActivityStatus({ api, sessionId, onDenied }) {
   }, [watching, api, sessionId, onDenied]);
   return <div className="instruct-line">
     <Button variant="secondary" onClick={() => {
+      setGuide(null);
       setText(watching ? '' : 'Connecting…');
       setWatching(!watching);
     }}>{watching ? 'Stop observing' : 'Observe lesson'}</Button>
     <span role="status">{text}</span>
+    {guide && <Button onClick={() => {
+      const action = { ready: 'start', active: 'hold', paused: 'resume' }[guide.state];
+      if (link.current.readyState === 1 && action) link.current.send(JSON.stringify({
+        type: 'guide', id: crypto.randomUUID(), sessionId, action, revision: guide.revision,
+      }));
+      setGuide(null);
+    }}>{({ ready: 'Start lesson', active: 'Pause lesson', paused: 'Resume lesson' })[guide.state]}</Button>}
   </div>;
 }

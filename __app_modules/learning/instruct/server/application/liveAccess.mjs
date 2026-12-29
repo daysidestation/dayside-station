@@ -4,7 +4,7 @@ export function liveAccess({ iam, clock, householdId, school, activities, assign
   return async (ctx, session, write) => {
     if (ctx.householdId !== householdId || (session && session.householdId !== householdId)) return false;
     if (ctx.observationOnly) {
-      if (write || !ctx.endpointId || ctx.assignmentId || !await assigned.observation(ctx.identity, session)) return false;
+      if (!ctx.endpointId || ctx.assignmentId || !await assigned.observation(ctx.identity, session, write)) return false;
       return { observationOnly: true };
     }
     const member = ctx.identity?.membership;

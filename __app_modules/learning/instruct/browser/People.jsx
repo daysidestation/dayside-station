@@ -4,6 +4,7 @@ import { instructLocation, teacherLink } from './teacherLocation.js';
 import { EmptyState, StateMessage } from '@/lib/ui';
 import { Identity, Progress, Status } from './Progress.jsx';
 import { Appointments, dateLabel, FollowUp, stateLabel } from './Today.jsx';
+import { Relationships } from './Relationships.jsx';
 import { ReadingPosition, Roster, SchoolRead } from './SchoolRead.jsx';
 
 const sections = [
@@ -99,6 +100,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
               </nav>
               <p>{dateLabel(studyDay, { weekday: 'long' })} · {stateLabel(week.find(item => item.day === studyDay)?.state)}</p>
             </section>
+            {api.relationships && <Relationships key={participantId} {...{ api, participantId, instructors }} />}
             <section>
               <h3>School instructors</h3>
               <div className="instruct-line">{instructors?.length

@@ -18,13 +18,15 @@ export class ReadAssigned {
     Object.assign(this, { access, school, store, sessions, householdId, clock });
   }
 
-  async observation(identity, session) {
+  async observation(identity, session, write = false) {
     if (!session?.assignmentId || session.state === 'completed' || session.householdId !== this.householdId) return false;
     const run = await this.store.read(session.assignmentId.split(':')[0]);
     if (!run || run.participantId !== session.participantId || !run.frozen[session.assignmentId]) return false;
     const target = targetFor(this.householdId, run);
     if (!target || !session.plan.activities.every(activity => activity.provider.split('.')[0] === target.discipline)) return false;
-    const permitted = async () => (await this.access.resolveInstructionAccess(identity, [...visible, 'activity'], target)).effect === 'allow';
+    if (write && (session.mode === 'independent' || !session.plan.activities.every(item => item.provider === 'instruct.prompt'))) return false;
+    const actions = [...visible, 'activity', ...(write ? ['direct'] : [])];
+    const permitted = async () => (await this.access.resolveInstructionAccess(identity, actions, target, session)).effect === 'allow';
     if (!await permitted()) return false;
     const learners = await this.school.learners(this.householdId);
     if (!learners.some(row => row.id === target.participantId)) return false;
@@ -67,11 +69,13 @@ export class ReadAssigned {
         if (admission.permits([...visible, 'progress'], target)) {
           course.progress = { completed: entries.filter(entry => entry.state === 'completed').length, total: entries.length };
         }
-        if (admission.permits([...visible, 'activity'], target)) {
+        if (admission.mayObserve) {
           sessions ??= await this.sessions.list();
           const session = sessions.find(row => row.householdId === householdId && row.participantId === person.id
             && row.state !== 'completed' && row.assignmentId && Object.hasOwn(run.frozen, row.assignmentId));
-          if (session) course.sessionId = session.sessionId;
+          if (session && admission.permits([...visible, 'activity'], { ...target, sessionId: session.sessionId })) {
+            course.sessionId = session.sessionId;
+          }
         }
         courses.push(course);
       }

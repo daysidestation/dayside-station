@@ -800,6 +800,11 @@ it.each(['school', 'piano', 'fitness'])('launches a new assignment inside %s wit
 
 it.each(['/instruct?view=library', '/school/teacher/dashboard', '/school/teacher-next/learner/other'])(
   'only shows assigned courses for a designated account at %s', async url => {
+    vi.stubGlobal('WebSocket', class {
+      constructor() { queueMicrotask(() => this.onopen()); }
+      send() {}
+      close() {}
+    });
     const native = vi.fn();
     const read = vi.fn(async () => Response.json({ courses: [
       { runId: 'r', participantId: 'a', name: 'Sam', discipline: 'piano', title: 'Scales', progress: { completed: 1, total: 2 } },
@@ -813,3 +818,49 @@ it.each(['/instruct?view=library', '/school/teacher/dashboard', '/school/teacher
     expect(read.mock.calls.map(([path]) => path)).toEqual(['/api/v1/instruct/assigned']);
     expect(native).not.toHaveBeenCalled();
   });
+
+it('discards idle assigned courses and rechecks before retrying a revoked view', async () => {
+  const sockets = [];
+  vi.stubGlobal('WebSocket', class {
+    constructor() { sockets.push(this); queueMicrotask(() => this.onopen()); }
+    send = vi.fn();
+    close = vi.fn();
+  });
+  const read = vi.fn().mockResolvedValueOnce(Response.json({ courses: [
+    { runId: 'run', participantId: 'a', name: 'Alex', discipline: 'instruct', title: 'Drawing' },
+  ] })).mockResolvedValueOnce(Response.json({}, { status: 403 }));
+  mount(['instruct'], read, '/instruct');
+  expect(await screen.findByText('Drawing')).toBeTruthy();
+  expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'watch' }));
+  act(() => sockets[0].onclose({ code: 1008 }));
+  expect(await screen.findByText('Course access ended.')).toBeTruthy();
+  expect(screen.queryByText('Drawing')).toBeNull();
+  expect(screen.queryByText('Alex')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText('Course access ended.')).toBeTruthy();
+  expect(screen.queryByText('Drawing')).toBeNull();
+});
+
+it('mounts scoped guardian oversight in People and confirms one revocation', async () => {
+  let rows = [{ id: 'g', personId: 't', name: 'Taylor', resourceId: 'run', title: 'Geometric drawing',
+    condition: 'standing', active: true, actions: ['activity'], effective: ['activity'], effect: 'allow',
+    canRevoke: true, startsAt: 1, expiresAt: 2100000000000 }];
+  const api = {
+    today: async () => ({ studyDay: '2026-12-29', roster: [{ id: 'a', name: 'Alex' }] }),
+    person: async () => ({ participantId: 'a', studyDay: '2026-12-29', week: [{ day: '2026-12-29' }] }),
+    relationships: vi.fn(async () => ({ relationships: rows })),
+    revoke: vi.fn(async ({ grantId }) => { rows = []; return { grantId, revokedAt: 100 }; }),
+  };
+  render(<MemoryRouter initialEntries={['/instruct?view=people']}><InstructApp api={api} /></MemoryRouter>);
+  const oversight = within(await screen.findByRole('region', { name: 'Guardian oversight' }));
+  expect(await oversight.findByText('Taylor')).toBeTruthy();
+  expect(oversight.getByText('Geometric drawing')).toBeTruthy();
+  expect(oversight.getByRole('link', { name: /Admin Access/ }).getAttribute('href')).toBe('/admin/access');
+  fireEvent.click(oversight.getByRole('button', { name: 'Revoke access' }));
+  expect(api.revoke).not.toHaveBeenCalled();
+  fireEvent.click(oversight.getByRole('button', { name: 'Confirm revoke' }));
+  expect(await oversight.findByText('Access revoked.')).toBeTruthy();
+  expect(api.revoke).toHaveBeenCalledWith({ grantId: 'g' });
+  expect(oversight.queryByText('Taylor')).toBeNull();
+});

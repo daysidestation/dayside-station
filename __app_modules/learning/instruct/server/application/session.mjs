@@ -138,7 +138,7 @@ export class Sessions {
   async observe(ctx, sessionId, stream) {
     const session = await this.store.read(sessionId);
     if (!session || !await this.authorize(ctx, session) || !current(ctx)) refuse();
-    const observer = { ctx, sessionId, stream };
+    const observer = { ctx, sessionId, stream, participantId: session.participantId, assignmentId: session.assignmentId };
     this.observers.add(observer);
     await this.deliver(observer, await this.store.read(sessionId));
     return () => this.observers.delete(observer);
@@ -146,16 +146,27 @@ export class Sessions {
 
   async deliver(observer, session) {
     const { ctx, stream, sessionId } = observer;
+    if (ctx.observationOnly && (session?.sessionId !== sessionId || observer.participantId !== session.participantId
+        || observer.assignmentId !== session.assignmentId)) {
+      this.disconnect(ctx.endpointId);
+      ctx.deny?.();
+      return;
+    }
     // A write grant includes all read checks. Fall back to observation
     // independently, even when this endpoint previously held direction.
     const direction = canDirect(session, ctx.identity) && await this.authorize(ctx, session, true);
     const access = direction || await this.authorize(ctx, session);
-    // This protocol never projects native views, cues, handoffs, control or telemetry.
+    // This protocol never projects native views, cues, handoffs, lease credentials or telemetry.
     if (access?.observationOnly && current(ctx)) {
+      if (!observer.started) {
+        this.logger?.info?.('instruct.activity.observed', { actorId: ctx.identity.actor.id, sessionId, participantId: session.participantId });
+        observer.started = true;
+      }
       if (!this.observers.has(observer) || session.revision < observer.revision) return;
       observer.revision = session.revision;
       return stream({ sessionId, state: session.state, revision: session.revision,
-        activity: session.cursor.activity + 1, total: session.plan.activities.length });
+        activity: session.cursor.activity + 1, total: session.plan.activities.length,
+        ...(direction && { guidance: true }) });
     }
     const provider = this.providers.get(session.plan.activities[session.cursor.activity].provider);
     const resume = session.runs[session.cursor.activity].resumeRef;
@@ -271,7 +282,26 @@ export class Sessions {
     }
   }
 
+  invalidate(grant) {
+    // Fence the actor's whole projection. Other, independently authorized
+    // targets can be reacquired only through a new admission.
+    this.oversight?.retire(grant);
+    for (const { ctx } of [...this.observers]) {
+      if (ctx.householdId !== grant.householdId || ctx.identity.actor.id !== grant.accountId) continue;
+      this.disconnect(ctx.endpointId);
+      ctx.deny?.();
+    }
+    for (const [id, owner] of this.leases) if (owner.lease.actorId === grant.accountId) this.release(id, true);
+    try {
+      const stopped = this.media?.stop(grant);
+      stopped?.catch?.(() => this.logger?.warn?.('instruct.media.stop.failed', { grantId: grant.id }));
+    } catch {
+      this.logger?.warn?.('instruct.media.stop.failed', { grantId: grant.id });
+    }
+  }
+
   disconnect(endpointId) {
+    this.oversight?.disconnect(endpointId);
     for (const observer of this.observers) if (observer.ctx.endpointId === endpointId) this.observers.delete(observer);
     for (const [id, owner] of this.leases) {
       if (owner.lease.endpointId === endpointId) this.release(id, true);
@@ -340,12 +370,38 @@ export class Sessions {
     this.leases.set(id, Object.assign(owner, { lease, cancel }));
   }
 
+  // This selector handles prompt transport only. No generic provider input,
+  // takeover, handoff, scoring, presentation or lease credential crosses it.
+  async guide(ctx, { sessionId, action, revision, id }) {
+    if (!ctx.observationOnly || !['start', 'hold', 'resume'].includes(action)
+        || ![...this.observers].some(item => item.ctx === ctx && item.sessionId === sessionId)) return denied;
+    checkId(id);
+    return this.inOrder(sessionId, async () => {
+      const session = await this.store.read(sessionId);
+      if (!session || !await this.authorize(ctx, session, true) || !current(ctx)) return denied;
+      if (session.revision !== revision || session.pending || !transition(session, action)
+          || this.leases.get(sessionId)?.lease.expiresAt > this.clock()) return conflict;
+      this.release(sessionId);
+      const lease = leaseFor(ctx, this.newId(), sessionId, this.clock());
+      this.arm(sessionId, lease);
+      try {
+        const result = await this.execute(ctx, { sessionId, id, action, generation: lease.generation, sequence: 1, revision });
+        this.logger?.info?.('instruct.guidance', { actorId: ctx.identity.actor.id, sessionId, action, status: result.status });
+        return result;
+      } finally {
+        if (this.leases.get(sessionId)?.lease.generation === lease.generation) this.release(sessionId, true);
+      }
+    });
+  }
+
   async acquire(ctx, id, takeover = false) {
+    if (ctx.observationOnly) return denied;
     const session = await this.store.read(id);
     if (!ctx.endpointId || !session || !canDirect(session, ctx.identity) || !await this.authorize(ctx, session, true)
         || !current(ctx) || (takeover && !local(session, ctx.identity))) return denied;
     const prior = this.leases.get(id);
     if (prior && prior.lease.expiresAt > this.clock() && !takeover) return conflict;
+    if (takeover) this.oversight?.endSession(id);
     this.release(id);
     const lease = leaseFor(ctx, this.newId(), id, this.clock());
     this.arm(id, lease);
@@ -399,6 +455,7 @@ export class Sessions {
 
   // Provider commands and target acquisition share the session cursor.
   async direct(ctx, input) {
+    if (ctx.observationOnly) return denied;
     const command = structuredClone(input);
     const { sessionId } = command;
     if (!current(ctx) || !holds(this.leases.get(sessionId)?.lease, ctx, command.generation, this.clock())) return denied;
@@ -515,7 +572,9 @@ export class Sessions {
     }
     const active = this.leases.get(sessionId);
     if (active?.lease.generation === generation) active.lease = { ...active.lease, sequence };
-    return this.commit(ctx, staged, receipt);
+    // Guest guidance only drives local prompts. It has no external receipt
+    // requiring reconciliation, so a lost lease must cancel even a staged tap.
+    return this.commit(ctx, staged, receipt, ctx.observationOnly ? async () => await allowed() && valid() : undefined);
   }
 
   recover(ctx, id, generation) {
@@ -537,7 +596,7 @@ export class Sessions {
     });
   }
 
-  async commit(ctx, staged, receipt = {}) {
+  async commit(ctx, staged, receipt = {}, permitted) {
     const { sessionId, pending, cursor, plan } = staged;
     const revision = staged.revision + 1;
     const activity = plan.activities[cursor.activity];
@@ -554,7 +613,13 @@ export class Sessions {
       next.evidence.push(reference);
     }
     next.decisions.push({ ...pending, revision });
-    await this.store.save(next, staged);
+    if (await this.store.save(next, staged, permitted) === false) {
+      const restored = { ...staged, pending: null };
+      await this.store.save(restored, staged);
+      await this.publish(restored);
+      return denied;
+    }
+    this.oversight?.advanced(next);
     const lease = this.leases.get(sessionId);
     if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) {
       lease.contribution = null;
@@ -564,8 +629,10 @@ export class Sessions {
       lease.offer.cancel();
       delete lease.offer;
     }
-    if (next.state === 'completed') this.release(sessionId);
-    else if (next.cursor.activity !== cursor.activity) {
+    if (next.state === 'completed') {
+      this.oversight?.endSession(sessionId);
+      this.release(sessionId);
+    } else if (next.cursor.activity !== cursor.activity) {
       const owner = this.leases.get(sessionId);
       if (owner?.target?.slot === activity.slotId) this.presentation.release(owner.target, { leave: false });
       if (owner?.handle) { this.close(owner.handle); owner.handle = null; }

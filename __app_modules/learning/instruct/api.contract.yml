@@ -1,6 +1,9 @@
 version: 1
 owner: __app_modules/learning/instruct
 permissions:
+- {"id": "instruct.relationships.read", "label": "Review instructional relationships", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.revoke.write", "label": "Revoke instructional access", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
+- {"id": "instruct.consent.write", "label": "Approve or stop live instruction", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.assessment.read", "label": "Check assigned grading eligibility", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "instruct.assigned.read", "label": "See assigned learners and courses", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "instruct.scores.read", "label": "Read Piano scores for lesson preparation", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
@@ -1873,4 +1876,159 @@ operations:
       '400': {description: Invalid target}
       '401': {description: Current session required}
       '403': {description: Grading unavailable}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/relationships
+  variant: ""
+  operationId: instruct.relationships.get
+  action: instruct.relationships.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  http:
+    description: Show one learner's grant conditions to an authorized household administrator.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    responses:
+      '200':
+        description: Relationship scope and participant approvals
+        content:
+          application/json:
+            example: {relationships: []}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [relationships]
+              properties:
+                relationships:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, personId, resourceId, discipline, condition, actions, effect, startsAt, expiresAt, active, approved, effective, canAccept, canRevoke]
+                    properties:
+                      id: {type: string}
+                      personId: {type: string}
+                      name: {type: string}
+                      title: {type: string}
+                      canStop: {type: boolean}
+                      resourceId: {type: string}
+                      discipline: {type: string}
+                      condition: {type: string}
+                      actions: {type: array, items: {type: string}}
+                      effect: {type: string}
+                      startsAt: {type: integer}
+                      expiresAt: {type: integer}
+                      active: {type: boolean}
+                      approved: {type: boolean}
+                      effective: {type: array, items: {type: string}}
+                      sessionId: {type: string}
+                      canAccept: {type: boolean}
+                      canRevoke: {type: boolean}
+                      state: {type: string}
+      '400': {description: Invalid participant}
+      '401': {description: Current session required}
+      '403': {description: Oversight denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/relationships
+  variant: ""
+  operationId: instruct.relationships.head
+  action: instruct.relationships.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.relationships.read.response}
+  http:
+    description: Check relationship oversight authority.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    responses:
+      '200': {description: Oversight allowed}
+      '400': {description: Invalid participant}
+      '401': {description: Current session required}
+      '403': {description: Oversight denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/relationships/revoke
+  variant: ""
+  operationId: instruct.revoke.post
+  action: instruct.revoke.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.revoke.write}
+  http:
+    description: Revoke an allowed relationship and retire current access.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          example: {grantId: sample}
+          schema:
+            type: object
+            additionalProperties: false
+            required: [grantId]
+            properties:
+              grantId: {type: string}
+    responses:
+      '200':
+        description: Revocation receipt
+        content:
+          application/json:
+            example: {grantId: sample, revokedAt: 100}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grantId, revokedAt]
+              properties:
+                grantId: {type: string}
+                revokedAt: {type: integer}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Revocation denied}
+      '409': {description: Relationship changed}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: POST /api/v1/instruct/relationships/consent
+  variant: ""
+  operationId: instruct.consent.post
+  action: instruct.consent.write
+  access: protected
+  registeredDispatch: {owner: instruct, kind: command, effectTarget: instruct.consent.write}
+  http:
+    description: Accept on a present participant connection or withdraw approval.
+    security: [{session: []}, {sessionCookie: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          example: {grantId: sample, sessionId: lesson, decision: stop}
+          schema:
+            type: object
+            additionalProperties: false
+            required: [grantId, sessionId, decision]
+            properties:
+              grantId: {type: string}
+              sessionId: {type: string}
+              decision: {type: string, enum: [accept, initiate, stop]}
+              token: {type: string}
+    responses:
+      '200':
+        description: Local decision recorded
+        content:
+          application/json:
+            example: {grantId: sample, decision: stop}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [grantId, decision]
+              properties:
+                grantId: {type: string}
+                decision: {type: string}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Consent denied}
       '500': {description: Instruct unavailable}

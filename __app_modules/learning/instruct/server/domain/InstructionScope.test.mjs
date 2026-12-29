@@ -28,3 +28,19 @@ it('validates literal actions in all seven families and refuses incomplete rules
     { expiresAt: 1 }, { extra: true }, { householdId: '' }]) expect(() => check([{ ...row, ...patch }])).toThrow();
   expect(() => check([row, row])).toThrow();
 });
+
+it('checks scheduled windows, expired and revoked rows, and denies all silent direction', () => {
+  const scheduled = { ...row, condition: 'scheduled', window: { startsAt: 3, expiresAt: 7 } };
+  const valid = patch => validRelationships({ revision: 3, grants: [{ ...scheduled, ...patch }] });
+  expect(valid({}).grants).toEqual([scheduled]);
+  expect(() => valid({ window: undefined })).toThrow();
+  expect(() => valid({ window: { startsAt: 0, expiresAt: 6 } })).toThrow();
+  expect(() => valid({ condition: 'unknown' })).toThrow();
+  expect(() => valid({ revokedAt: 'yesterday' })).toThrow();
+  expect([2, 3, 6, 7].map(now => instructionScope(actor, [scheduled], row.actions, scope, now))).toEqual([false, true, true, false]);
+  expect(instructionScope(actor, [{ ...row, revokedAt: 2 }], row.actions, scope, 3)).toBe(false);
+  for (const condition of ['standing', 'scheduled', 'accepted-session', 'participant-initiated', 'notify', 'per-action']) {
+    const direct = { ...scheduled, condition, actions: ['direct'] };
+    expect(instructionScope(actor, [direct], ['direct'], scope, 4)).toBe(false);
+  }
+});

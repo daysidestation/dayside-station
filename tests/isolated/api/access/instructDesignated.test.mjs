@@ -9,7 +9,7 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { Membership } from '#domains/access/value-objects/Membership.mjs';
 import { Grant } from '#domains/access/value-objects/Grant.mjs';
-import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { createTempDir, deleteDir, writeFileAtomic } from '#system/utils/FileIO.mjs';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
@@ -85,6 +85,7 @@ async function fixture(mode) {
     Router: express.Router, catalog, policyRuntime: () => ({ runtime, primary: householdId, enforce: mode === 'enforce' }),
     assemble() {
       const app = express();
+      app.use(express.json());
       installed = createInstruct({ scopedAuth: runtime, householdId, clock, eventBus, sessionPath, relationshipPath, runPath,
         designatedEnabled: () => state.enabled && state.isolated, schoolLearnerDirectory: { listLearners } });
       app.use('/api/v1', (req, res, next) => {
@@ -115,12 +116,19 @@ async function fixture(mode) {
   onTestFinished(async () => { if (stop) stop(); await deleteDir(root); });
   const allow = action => new Grant({ id: action, grantee: { kind: 'account', id: accountId }, action,
     effect: 'allow', scope: action === 'access.sessions.self' ? 'self' : 'household' });
-  const authorize = () => { state.grants = ['instruct.enter', 'instruct.assigned.read', 'instruct.activity.read', 'access.sessions.self'].map(allow); };
+  const authorize = () => { state.grants = [...foundationGrants(), ...['instruct.enter', 'instruct.assigned.read', 'instruct.activity.read', 'access.sessions.self'].map(allow)]; };
   const identity = { householdId, actor: { kind: 'account', id: accountId }, membership: member, session,
     evidence: [{ kind: 'session', ref: session.id, expiresAt: session.expiresAt }] };
   const policy = action => runtime.accessService.authorize({ ...identity, surface: 'browser' }, action, { type: 'app', id: 'finance', householdId });
   const apps = async () => (await browserAccess(identity, runtime, { householdId, now: clock(), access: installed.access })).apps;
-  return { headers, app, authorize, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus,
+  const adult = id => {
+    state.members.push(new Membership({ householdId, accountId: id, personId: id, storageKey: id,
+      ageClass: 'adult', roles: ['admin'], active: true, revision: 1 }));
+    const cookie = SESSION_COOKIE + '=' + signToken({ sub: id, hid: householdId, aid: id, sid: session.id }, secret,
+      { issuer: 'fixture', expiresIn: 300 });
+    return { ...headers, cookie };
+  };
+  return { headers, adult, app, authorize, policy, allow, access: installed.access, identity, change, apps, state, grant, eventBus,
     sessions: installed.sessions, legacy, listLearners };
 }
 
@@ -184,8 +192,8 @@ async function lessonSockets({ headers, eventBus }) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const sockets = [];
-  const connect = async protocol => {
-    const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/ws', protocol, { headers });
+  const connect = async (protocol, credentials = headers) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/ws', protocol, { headers: credentials });
     sockets.push(ws);
     await once(ws, 'open');
     return ws;
@@ -305,4 +313,185 @@ it('permits a real IAM grade decision only on the authorized learner, discipline
   state.grants.push(new Grant({ ...allow('instruct.assessment.read'), id: 'deny', effect: 'deny', mandatory: true }));
   await eligibility('a', 'run-a').expect(403);
   expect(await assess({ discipline: 'instruct' })).toBe('deny');
+});
+
+const protocol = 'instruct.activity.v1';
+const sessionId = 'session-a';
+const endpoint = '/api/v1/instruct/relationships';
+function projected(operationId, { body }) {
+  const [manifest] = loadContractManifests(['__app_modules/learning/instruct']);
+  const operation = manifest.operations.find(row => row.operationId === operationId);
+  const schema = operation.http.responses['200'].content['application/json'].schema;
+  expect(validateApiPayload(schema, body, {})).toEqual([]);
+}
+const send = (socket, frame) => socket.send(JSON.stringify(frame));
+async function ask(socket, frame) {
+  const message = once(socket, 'message');
+  send(socket, frame);
+  return JSON.parse((await message)[0]);
+}
+const guide = { type: 'guide', action: 'start', id: 'one', sessionId, revision: 1 };
+
+it.each(['off', 'warn', 'enforce'])('revokes idle courses and a live assigned observer before the next frame in %s', async mode => {
+  const setup = await fixture(mode);
+  const { app, adult, headers, sessions, grant, change, authorize } = setup;
+  const admin = adult('parent');
+  const connect = await lessonSockets(setup);
+  authorize();
+  change([grant]);
+  const url = endpoint + '?participantId=a';
+  await request(app).get(url).set(headers).expect(403);
+  await request(app).head(url).set(headers).expect(403);
+  const post = (auth, body = { grantId: 'g' }) => request(app).post(endpoint + '/revoke').set(auth).send(body);
+  await post(headers).expect(403);
+  await post(admin, { grantId: 'g', householdId: 'other' }).expect(mode === 'enforce' ? 403 : 400);
+  await request(app).head(url).set(admin).expect(200);
+  const list = await request(app).get(url).set(admin).expect(200);
+  projected('instruct.relationships.get', list);
+  expect(list.body.relationships).toMatchObject([{ id: 'g', active: true, canAccept: false, canRevoke: true }]);
+  expect(list.body.relationships[0].accountId).toBeUndefined();
+  expect(list.body.relationships[0].effective).toEqual(grant.actions);
+  setup.state.grants = setup.state.grants.filter(item => item.action !== 'instruct.activity.read');
+  const limited = await request(app).get(url).set(admin).expect(200);
+  expect(limited.body.relationships[0].effective).toEqual(['identify', 'enrollment', 'progress']);
+  authorize();
+  const idle = await connect(protocol);
+  send(idle, { type: 'watch' });
+  const observer = await connect(protocol);
+  const frames = [];
+  observer.on('message', frame => frames.push(JSON.parse(frame)));
+  const first = await ask(observer, { type: 'observe', sessionId });
+  expect(first).toEqual({ type: 'snapshot', sessionId, activity: 1, total: 1, revision: 1, state: 'ready' });
+  const closed = Promise.all([idle, observer].map(ws => once(ws, 'close').then(([code]) => code)));
+  setup.state.grants.push(new Grant({ id: 'limit', grantee: { kind: 'account', id: 'parent' },
+    action: 'grants.change', effect: 'deny', mandatory: true, scope: 'household' }));
+  await post(admin).expect(403);
+  authorize();
+  const receipt = await post(admin).expect(200);
+  projected('instruct.revoke.post', receipt);
+  expect((await post(admin).expect(200)).body).toEqual(receipt.body);
+  expect(receipt.body).toEqual({ grantId: grant.id, revokedAt: expect.any(Number) });
+  await sessions.publish(await sessions.store.read(sessionId));
+  expect(await closed).toEqual([1008, 1008]);
+  expect(frames).toEqual([first]);
+  expect(sessions.observers.size).toBe(0);
+  await request(app).get('/api/v1/instruct/assigned').set(headers).expect(403);
+  await expect(connect(protocol)).rejects.toThrow(/403/);
+});
+
+it.each(['accepted-session', 'participant-initiated', 'per-action'])('binds %s direction to a present participant and one guest', async condition => {
+  const setup = await fixture('enforce');
+  const { app, adult, headers, sessions, state, grant, allow, change, authorize } = setup;
+  const participant = adult('a');
+  const parent = adult('parent');
+  const connect = await lessonSockets(setup);
+  authorize();
+  state.grants.push(allow('instruct.guidance.write'));
+  change([grant, { ...grant, id: 'dir', condition, actions: ['identify', 'enrollment', 'activity', 'direct'] }]);
+  const local = await connect('instruct.v1', participant);
+  const { token } = await ask(local, { type: 'attend', sessionId, grantId: 'dir' });
+  expect(token).toBeTruthy();
+  const input = { grantId: 'dir', sessionId, decision: condition === 'participant-initiated' ? 'initiate' : 'accept', token };
+  const post = (auth, body = input) => request(app).post(endpoint + '/consent').set(auth).send(body);
+  await post(headers).expect(403);
+  await post(parent).expect(403);
+  await post(participant, { ...input, token: 'wrong' }).expect(403);
+  await post(participant, { ...input, sessionId: 'session-b' }).expect(403);
+  const before = await connect(protocol);
+  expect(await ask(before, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+  const refusal = once(before, 'close');
+  send(before, guide);
+  expect((await refusal)[0]).toBe(1008);
+  expect((await sessions.store.read(sessionId)).state).toBe('ready');
+  projected('instruct.consent.post', await post(participant).expect(200));
+  const guest = await connect(protocol);
+  const frames = [];
+  guest.on('message', raw => frames.push(JSON.parse(raw)));
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  send(guest, guide);
+  await vi.waitFor(() => expect(frames).toContainEqual({ type: 'guide', status: 'accepted' }));
+  const active = frames.find(frame => frame.state === 'active');
+  expect(active).toBeDefined();
+  expect(JSON.stringify(frames)).not.toMatch(/Private|instructions|generation|attempts|contribution/);
+  expect(active.guidance).toBe(condition === 'per-action' ? undefined : true);
+  const closed = once(guest, 'close');
+  if (condition === 'accepted-session') await post(parent, { ...input, decision: 'stop' }).expect(200);
+  else local.close();
+  expect((await closed)[0]).toBe(1008);
+  expect(sessions.leases.size).toBe(0);
+  const replay = await connect(protocol);
+  expect(await ask(replay, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+});
+
+it('retires guidance during a pending write and never commits the withdrawn transport', async () => {
+  const setup = await fixture('off');
+  const { app, adult, sessions, state, grant, allow, change, authorize } = setup;
+  const participant = adult('a');
+  const parent = adult('guardian');
+  const connect = await lessonSockets(setup);
+  authorize();
+  state.grants.push(allow('instruct.guidance.write'));
+  change([{ ...grant, actions: [...grant.actions, 'direct'] }]);
+  const local = await connect('instruct.v1', participant);
+  const { token } = await ask(local, { type: 'attend', sessionId, grantId: 'g' });
+  const input = { grantId: 'g', sessionId, decision: 'accept', token };
+  await request(app).post(endpoint + '/consent').set(participant).send(input).expect(200);
+  await request(app).post(endpoint + '/consent').set(participant).send(input).expect(403);
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).toMatchObject({ guidance: true });
+  const original = sessions.store.save.bind(sessions.store);
+  let resume;
+  const hold = new Promise(resolve => { resume = resolve; });
+  const arrived = new Promise(resolve => {
+    sessions.store.save = async (next, ...rest) => {
+      if (next.state === 'active') { resolve(); await hold; }
+      return original(next, ...rest);
+    };
+  });
+  const frames = [];
+  guest.on('message', raw => frames.push(JSON.parse(raw)));
+  const closed = once(guest, 'close');
+  send(guest, guide);
+  await arrived;
+  expect(sessions.leases.size).toBe(1);
+  await request(app).post(endpoint + '/revoke').set(parent).send({ grantId: 'g' }).expect(200);
+  expect(sessions.leases.size).toBe(0);
+  resume();
+  expect((await closed)[0]).toBe(1008);
+  await vi.waitFor(() => expect(sessions.lanes.size).toBe(0));
+  expect(await sessions.store.read(sessionId)).toMatchObject({ state: 'ready', decisions: [], pending: null });
+  expect(frames).toEqual([]);
+});
+
+it('notifies the authenticated participant before a conditional observation and clears on exit', async () => {
+  const setup = await fixture('off');
+  const { app, headers, adult, change, grant, authorize } = setup;
+  const participant = adult('a');
+  const connect = await lessonSockets(setup);
+  authorize();
+  change([{ ...grant, actions: ['identify', 'enrollment'] }, { ...grant, id: 'notice', condition: 'notify' }]);
+  const assigned = async () => (await request(app).get('/api/v1/instruct/assigned').set(headers).expect(200)).body.courses[0];
+  expect(await assigned()).not.toHaveProperty('sessionId');
+  const local = await connect('instruct.v1', participant);
+  expect(await ask(local, { type: 'attend', sessionId, grantId: 'notice' })).toMatchObject({ notices: [grant.personId] });
+  expect((await assigned()).sessionId).toBe(sessionId);
+  const guest = await connect(protocol);
+  expect(await ask(guest, { type: 'observe', sessionId })).not.toHaveProperty('guidance');
+  const closed = once(guest, 'close');
+  local.close();
+  expect((await closed)[0]).toBe(1008);
+  expect(await assigned()).not.toHaveProperty('sessionId');
+});
+
+it('expires a scheduled idle audience without a next frame or client refresh', async () => {
+  const setup = await fixture('off');
+  const { change, grant, authorize } = setup;
+  const connect = await lessonSockets(setup);
+  authorize();
+  change([{ ...grant, condition: 'scheduled', window: { startsAt: 0, expiresAt: Date.now() + 700 } }]);
+  const idle = await connect(protocol);
+  const closed = once(idle, 'close');
+  send(idle, { type: 'watch' });
+  expect((await closed)[0]).toBe(1008);
+  await expect(connect(protocol)).rejects.toThrow(/403/);
 });

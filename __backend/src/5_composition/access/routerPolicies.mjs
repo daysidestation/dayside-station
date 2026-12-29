@@ -170,7 +170,10 @@ export function policyForHttp(method, path) {
   if (read && ['/api/v1/instruct/assigned', '/api/v1/instruct/assessment'].includes(path)) {
     return policy(family, kind, { action: 'instruct.' + group });
   }
-  if (read && ['/api/v1/instruct/courses', '/api/v1/instruct/today', '/api/v1/instruct/people', '/api/v1/instruct/library',
+  if (method === 'POST' && path === '/api/v1/instruct/relationships/' + route && ['consent', 'revoke'].includes(route)) {
+    return policy(family, 'command', { action: 'instruct.' + route, authority: 'admin' });
+  }
+  if (read && ['/api/v1/instruct/relationships', '/api/v1/instruct/courses', '/api/v1/instruct/today', '/api/v1/instruct/people', '/api/v1/instruct/library',
     '/api/v1/instruct/library/clip', '/api/v1/instruct/enrollments', '/api/v1/instruct/assignments', '/api/v1/instruct/reviews', '/api/v1/instruct/sessions', '/api/v1/instruct/scores'].includes(path)) {
     return policy(family, kind, { action: 'instruct.' + group, authority: 'admin' });
   }

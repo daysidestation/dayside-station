@@ -124,14 +124,17 @@ export function compileSocket(catalog, eventBus) {
   return compiled.permissions.filter(row => row.serviceId === 'instruct');
 }
 
-it('registers three administrator selectors and two status-only selectors on the installed bus', async () => {
+it('registers three administrator selectors and two status selectors and separate guidance on the installed bus', async () => {
   const { catalog, eventBus, connect, sessionId } = await installedLessonSocket(onTestFinished, true);
   const permissions = compileSocket(catalog, eventBus);
   const status = permissions.find(row => row.id === 'instruct.activity.read');
   expect(status.authority).toBeNull();
   expect(status.operations.map(row => row.operation).sort()).toEqual(['deliver instruct.activity.v1', 'subscribe instruct.activity.v1']);
-  expect(permissions.filter(row => row !== status).map(row => row.authority)).toEqual(['admin', 'admin']);
-  expect(permissions.flatMap(row => row.operations)).toHaveLength(5);
+  const guidance = permissions.find(row => row.id === 'instruct.guidance.write');
+  expect(guidance.authority).toBeNull();
+  expect(guidance.operations.map(row => row.operation)).toEqual(['publish instruct.activity.v1']);
+  expect(permissions.filter(row => row !== status && row !== guidance).map(row => row.authority)).toEqual(['admin', 'admin']);
+  expect(permissions.flatMap(row => row.operations)).toHaveLength(6);
   const client = await connect();
   client.send({ type: 'observe', sessionId });
   expect((await client.receive('snapshot')).control).toBe('available');

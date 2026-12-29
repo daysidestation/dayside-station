@@ -131,6 +131,9 @@ export function matchesSocketObservation(operation, row) {
   if (policy.startsWith('lesson-')) {
     const command = policy === 'lesson-command';
     const expected = command ? 'publish' : policy === 'lesson-interest' ? 'subscribe' : 'deliver';
+    if (action === 'instruct.guidance.write') return command && selector === 'publish instruct.activity.v1'
+      && row.socketResourceType === 'router' && operation.registeredDispatch.owner === 'instruct'
+      && operation.registeredDispatch.effectTarget === action;
     if (action === 'instruct.activity.read') return !command && selector === expected + ' instruct.activity.v1'
       && row.socketResourceType === 'router' && operation.registeredDispatch.owner === 'instruct'
       && operation.registeredDispatch.projectionId === 'instruct.activity.status';
@@ -148,8 +151,8 @@ export function matchesSocketObservation(operation, row) {
 
 function validSocketPermission(operation, permission, observation) {
   const self = operation.action === 'access.sessions.self';
-  const lesson = operation.registeredDispatch.socketPolicy.startsWith('lesson-') && operation.action !== 'instruct.activity.read';
-  const command = operation.action === 'media.queue' || operation.action === 'instruct.direct.write';
+  const lesson = operation.registeredDispatch.socketPolicy.startsWith('lesson-') && !['instruct.activity.read', 'instruct.guidance.write'].includes(operation.action);
+  const command = ['media.queue', 'instruct.direct.write', 'instruct.guidance.write'].includes(operation.action);
   return permission.resolver === (self ? 'browser.sessions' : registeredResolver)
     && permission.resourceType === observation.socketResourceType && permission.scope === (self ? 'person' : 'household')
     && permission.sensitive === true && permission.relationship === (self ? 'subject' : undefined)

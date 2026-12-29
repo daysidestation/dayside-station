@@ -82,6 +82,19 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.consent.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/relationships/consent","variant":"","operationId":"instruct.consent.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.courses.read",
     "resourceType": "router",
     "scope": "household",
@@ -179,6 +192,19 @@
     "authority": null
   },
   {
+    "id": "instruct.guidance.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"publish instruct.activity.v1","variant":"","operationId":"socket.publish.instruct.activity"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
     "id": "instruct.launch.write",
     "resourceType": "router",
     "scope": "household",
@@ -250,6 +276,20 @@
     "authority": "admin"
   },
   {
+    "id": "instruct.relationships.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/relationships","variant":"","operationId":"instruct.relationships.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/relationships","variant":"","operationId":"instruct.relationships.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
     "id": "instruct.release.write",
     "resourceType": "router",
     "scope": "household",
@@ -299,6 +339,19 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": "admin"
+  },
+  {
+    "id": "instruct.revoke.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/relationships/revoke","variant":"","operationId":"instruct.revoke.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
     "serviceId": "instruct",
     "authority": "admin"
   },

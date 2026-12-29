@@ -200,3 +200,22 @@
   .instruct-line { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); align-items: center; justify-content: center; }
   video { max-height: max(6rem, calc(100dvh - 15rem)); }
 }
+
+.instruct-overview .instruct-relationships {
+  li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-xs); }
+  .instruct-line:empty, .instruct-permissions:empty, p:empty { display: none; }
+  .instruct-line { font-size: var(--ds-type-detail); }
+  .instruct-identity { color: var(--ds-text-high); font-weight: 600; }
+  .instruct-status { text-transform: capitalize; }
+  .instruct-permissions {
+    display: flex; flex-wrap: wrap; gap: var(--ds-space-xs);
+    span {
+      padding: .18rem .5rem; border-radius: 1rem;
+      font-size: var(--ds-type-detail); color: var(--ds-text-high); background: var(--ds-surface-alt);
+    }
+  }
+  summary {
+    cursor: pointer; line-height: 44px; font-size: var(--ds-type-detail);
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); }
+  }
+}
