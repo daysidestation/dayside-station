@@ -38,6 +38,9 @@ export function findLink({ url = '', text = '', words = text, source = '' }) {
   return null;
 }
 
+/** False when the address alone tells that no screen plays it. Then nothing is asked, about screens either. */
+export const mayPlay = (url, sent = null) => findLink({ url, text: url }).kind.plays?.({ url, sent }) ?? true;
+
 const NOT_KNOWN = Object.freeze({ state: 'none', asked: false });
 
 /** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer, retry? }` for one link; `retry` comes with `failed`, and
@@ -48,7 +51,7 @@ export function useScreenSender(url, sent = null, tabTitle = null) {
   const live = useRef({});
   live.current = { devices: fleet?.devices ?? [], peek };
   const controllerFor = id => live.current.peek.getController(id);
-  const plays = Boolean(url) && (findLink({ url, text: url }).kind.plays?.({ url, sent }) ?? true);
+  const plays = Boolean(url) && mayPlay(url, sent);
   // What was found last time shows while it is looked up again, so opening the same link twice draws it once.
   const [found, setFound] = useState(() => {
     const offer = plays ? findLink({ url, text: url }).kind.recall?.({ url, sent, tabTitle, controllerFor }) : undefined;

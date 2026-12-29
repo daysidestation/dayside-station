@@ -96,10 +96,12 @@ If the TV goes on or off while a share runs on that pair, the share ends and the
   not go to **Food** (`takesLinks: false` in its `capture.js`): that box opens empty.
   Enter or **Save** saves.
 - **A page is kept as its article**, not as its address: the text without menus and advertisements, in Markdown, with the page as the
-  note's source. **Note** shows it (`notes/browser/ArticleClip.jsx`) and **Save article** keeps it. Dispatch hands over the page as the
+  note's source. **Note** shows it (`notes/browser/ArticleClip.jsx`) and **Save** keeps it. **Bookmark** keeps its picture, description and
+  link instead; search results, shop shelves and front pages open on that. The title can be changed, a comment added, and the notebook
+  chosen: the last one is chosen again next time, and the Inbox is the first. Dispatch hands over the page as the
   tab shows it, so pages behind a sign-in work. With no such tab (the bookmarklet, a link that is not open) the station fetches the
   public page with `POST /api/v1/notes/page` and keeps nothing. The browser finds the article (`readArticle.js`, with Readability and
-  Turndown). Pictures stay links to the site they came from. A page with no article can be kept as a link.
+  Turndown). Pictures stay links to the site they came from. A page with no article can be kept as a bookmark.
   A video's page has nothing to read, so its **Note** tab holds the link; `to=note` in the address asks for the article all the same.
 - **Words from a page** come as `/share#text=<words>&source=<address>`. They open on **Note**, unsorted, and links among them are left
   as they are. The note's **Source** is that address. A single link, or a meeting invitation, is still what it is.

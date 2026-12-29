@@ -11,6 +11,7 @@ import { FleetProvider } from '../fleet/FleetProvider.jsx';
 import { PeekProvider } from '../peek/PeekProvider.jsx';
 import { bookmarklet } from '../../../../household/share/chromium/share/bookmarklet.js';
 import { inDispatch } from '../search/link/sharedPage.js';
+import { mayPlay } from '../search/link/screenSender.js';
 import { forgetLinks } from '../search/link/linkMemory.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
@@ -83,7 +84,7 @@ const PROBLEM = 'This could not be read as a link or a note. Paste it here.';
 
 function ShareContent({ proposal, destinations, onSent, onPick }) {
   const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} onPick={onPick} />;
-  return proposal.kind === 'link'
+  return proposal.kind === 'link' && mayPlay(proposal.url, proposal.sent)
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 

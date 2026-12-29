@@ -40,7 +40,8 @@ class Guard extends React.Component {
 export async function startApp(root, { station, entry, page, memory, kept, begin, deliver, mark, onBroken }) {
   const signIn = createSignIn(memory);
   talkTo({ origin: station, token: signIn.token });
-  configure({ context: { app: 'dispatch' } });
+  // Chrome lists every console warning as a fault of the extension. A station that is away is not one; the log still gets it.
+  configure({ context: { app: 'dispatch' }, consoleEnabled: false });
   await signIn.recall();
   // The worker may pair or sign in now. The sign-in it gets is this page's too.
   begin().then(() => signIn.recall()).catch(() => {});
