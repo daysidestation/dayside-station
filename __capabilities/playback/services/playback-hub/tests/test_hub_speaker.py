@@ -15,7 +15,7 @@ from hub import speaker as module  # noqa: E402
 from hub.arms import Arms  # noqa: E402
 from hub.light import Light, Switches  # noqa: E402
 from hub.speaker import Services, Speaker  # noqa: E402
-from hub.station import Unavailable  # noqa: E402
+from hub.station import Station, Unavailable  # noqa: E402
 
 LAMP = 'switch.lamp'
 
@@ -156,6 +156,10 @@ class Home:
 
     def __init__(self, state='off'):
         self.now, self.did, self.works, self.before_set = state, [], True, lambda on: None
+        self.changed = '2026-12-29T03:30:00+00:00'
+
+    def snapshot(self, entity):
+        return self.now, self.changed
 
     def state(self, entity):
         return self.now
@@ -209,6 +213,154 @@ class Case(unittest.TestCase):
         self.device.update({'class': 'public', 'ha_entity_id': LAMP, 'queue': None})
 
 
+class LightStop(Case):
+    def setUp(self):
+        super().setUp()
+        self.shared()
+        self.home.now = 'on'
+        self.cast = self.speaker.cast('200')
+        self.speaker.deliver(self.cast)
+
+    def test_off_while_connected(self):
+        self.assertTrue(self.player.pid)
+        self.speaker.folder.joinpath('.repeat').write_text('one')
+        self.home.now = 'off'
+        self.speaker.watch_light()
+        self.assertIsNone(self.arms.read(1))
+        self.assertFalse(self.player.pid)
+        self.assertFalse((self.speaker.folder / '.repeat').exists())
+        self.assertEqual([], self.home.did)
+
+    def test_off_on_between_reads(self):
+        self.home.changed = '2026-12-29T03:44:05+00:00'  # initial 03:30:00
+        self.assertFalse(self.speaker.check_light(self.cast))
+        self.assertFalse(self.arms.is_armed(1))
+
+    def test_failed_replacement_cannot_keep_the_previous_power_cycle_playing(self):
+        self.home.changed = '2026-12-29T03:44:05Z'
+        self.lists.works = False
+        self.lists.meanwhile = lambda: self.assertFalse(self.player.pid)
+        self.speaker.deliver(self.speaker.cast('300'))
+        self.speaker.watch_light()
+        self.speaker.look()
+        self.assertFalse(self.player.pid)
+        self.assertEqual('300', self.arms.read(1)['queue'])
+
+    def test_replacement_stops_previous_player_before_waking_light(self):
+        self.home.now = 'off'
+        self.home.before_set = lambda on: self.assertFalse(self.player.pid)
+        self.speaker.deliver(self.speaker.cast('300'))
+        self.assertEqual(['on'], self.home.did)
+        self.assertTrue(self.player.pid)
+
+    def test_same_power_cycle_reuses_player_after_superseded_request(self):
+        self.speaker.cast('300')
+        self.home.changed = '2026-12-28T19:30:00-08:00'
+        self.speaker.deliver(self.speaker.cast('400'))
+        self.assertIn('load 0', self.player.did)
+        self.assertNotIn('kill', self.player.did)
+
+    def test_late_off_cannot_stop_replacement(self):
+        old = self.cast
+        read = self.home.snapshot
+        def delayed(entity):
+            self.home.snapshot = read
+            self.speaker.deliver(self.speaker.cast('300'))
+            return 'off', None
+        self.home.snapshot = delayed
+        self.assertFalse(self.speaker.check_light(old))
+        self.assertEqual('300', self.arms.read(1)['queue'])
+        self.assertTrue(self.player.pid)
+
+    def test_no_resume_without_proof(self):
+        self.speaker.halt()
+        self.home.changed = None
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.assertIsNone(self.arms.read(1))
+
+    def test_wake_is_reserved_for_delivery(self):
+        self.speaker.end()
+        self.home.now = 'off'
+        cast = self.speaker.cast('300')
+        self.speaker.came()
+        self.speaker.watch_light()
+        self.assertFalse(self.player.pid)
+        self.assertTrue(self.speaker.light_pending(cast))
+        self.assertEqual('on', self.speaker.deliver(cast))
+        self.assertFalse(self.speaker.light_pending(cast))
+        self.assertTrue(self.player.pid)
+        self.assertEqual(['on'], self.home.did)
+
+    def test_lost_wake_response_cannot_turn_the_light_back_on(self):
+        self.home.now = 'off'
+        station = Station('https://station', fallback_base='http://fallback')
+
+        def wake(url, method, seconds, body):
+            self.assertEqual('POST', method)
+            self.home.set(LAMP, json.loads(body)['service'] == 'turn_on')
+            if len(self.home.did) == 1:
+                self.home.now = 'off'  # the listener switched it back off
+            raise TimeoutError('response lost')
+
+        station._open = wake
+        station.json = lambda url, seconds: {'state': self.home.now, 'lastChanged': self.home.changed}
+        self.settings['dayside_station'] = {'base_url': station.base}
+        self.light._switches = Switches(station, lambda: self.settings, wait=lambda seconds: None)
+        self.assertEqual('failed', self.speaker.deliver(self.speaker.cast('300')))
+        self.assertEqual(['on'], self.home.did)
+        self.assertEqual('off', self.home.now)
+        self.assertIsNone(self.arms.read(1))
+        self.assertFalse(self.player.pid)
+
+    def test_wake_times_out_when_station_keeps_reporting_off(self):
+        self.home.now = 'off'
+        self.home.snapshot = lambda entity: ('off', None)
+        cast = self.speaker.cast('300')
+        self.assertEqual('failed', self.speaker.deliver(cast))
+        self.assertFalse(self.speaker.light_pending(cast))
+        self.assertIsNone(self.arms.read(1))
+        self.assertFalse(self.player.pid)
+
+    def test_no_playlist_replacement_after_power_changes(self):
+        self.lists.meanwhile = lambda: setattr(self.home, 'now', 'off')
+        self.assertEqual('ended', self.speaker.deliver(self.speaker.cast('300')))
+        self.assertNotIn('load 0', self.player.did)
+        self.assertFalse(self.player.pid)
+
+    def test_same_instant_in_another_zone_then_one_microsecond_later(self):
+        self.home.changed = '2026-12-28T19:30:00-08:00'
+        self.assertTrue(self.speaker.check_light())
+        self.home.changed = '2026-12-29T03:30:00.000001Z'
+        self.assertFalse(self.speaker.check_light())
+        self.assertEqual(['light_changed'], [event['reason'] for event in self.named('cast.ended')])
+
+    def test_stop_during_reconnect_preparation(self):
+        self.speaker.halt()
+
+        def stop_during_prepare():
+            self.home.now = 'off'
+            self.speaker.watch_light()
+
+        self.lists.meanwhile = stop_during_prepare
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.assertFalse(self.arms.is_armed(1))
+
+    def test_invalid_timestamp(self):
+        self.home.changed = 'yesterday'
+        self.speaker.watch_light()
+        self.assertFalse(self.player.pid)
+        self.assertIsNone(self.arms.read(1))
+
+    def test_saved_arm_without_timestamp_cannot_resume(self):
+        self.speaker.halt()
+        self.arms.arm(1, '300')
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.assertIsNone(self.arms.read(1))
+
+
 class Starting(Case):
     def test_it_goes_on_where_it_was(self):
         self.save(track=1, position=42.5)
@@ -259,7 +411,7 @@ class Starting(Case):
 
     def test_its_first_track_is_only_for_the_first_time(self):
         self.shared()
-        self.arms.arm(1, '200', start='3')
+        self.speaker.deliver(self.speaker.cast('200', start='3'))
         self.speaker.start()
         self.speaker.halt()
         self.save(track=0, position=9.5, track_id='2')
@@ -269,7 +421,9 @@ class Starting(Case):
     def test_a_shared_play_goes_on_even_where_resume_is_off(self):
         self.shared()
         self.device.update(resume_queue=False, resume_track=False)
-        self.arms.arm(1, '200')
+        self.bluetooth.connected = False
+        self.speaker.deliver(self.speaker.cast('200'))
+        self.bluetooth.connected = True
         self.save(track=2, position=7.5, track_id='3')
         self.speaker.start()
         self.assertEqual((0, '0'), self.player.plan[2:])
@@ -437,24 +591,54 @@ class ComingAndGoing(Case):
 
     def test_a_shared_speaker_that_drops_keeps_its_play(self):
         self.shared()
-        self.arms.arm(1, '200', lit_by_play=True)
         self.home.now = 'on'
+        self.arms.arm(1, '200', lit_by_play=True)
+        self.arms.update(1, lambda arm: {**arm, 'light_on_since': self.home.changed})
         self.speaker.came()
         self.speaker.left()
-        self.assertEqual([self.speaker], self.dropped)
+        self.assertEqual([self.arms.cast_id(self.arms.read(1))], self.dropped)
         self.assertTrue(self.arms.is_armed(1))
         self.assertEqual([], self.home.did)
 
     def test_a_shared_speaker_that_never_played_does_not(self):
         self.shared()
         self.sound.output = None
-        self.arms.arm(1, '200', lit_by_play=True)
         self.home.now = 'on'
+        self.arms.arm(1, '200', lit_by_play=True)
+        self.arms.update(1, lambda arm: {**arm, 'light_on_since': self.home.changed})
         self.speaker.came()
         self.speaker.left()
+        self.settle()
         self.assertEqual([], self.dropped)
         self.assertFalse(self.arms.is_armed(1))
         self.assertEqual(['off'], self.home.did)
+
+    def replace_on_disconnect(self):
+        self.shared()
+        self.home.now = 'on'
+        self.speaker.deliver(self.speaker.cast('200'))
+        self.speaker.came()
+        self.bluetooth.connected = False
+        log = self.speaker._log
+
+        def replace(event, **details):
+            log(event, **details)
+            if event == 'bt.disconnect':
+                self.speaker.deliver(self.speaker.cast('300'))
+
+        self.speaker._log = replace
+        self.speaker.left()
+        self.assertEqual([], self.dropped)
+        self.assertIsNotNone(self.arms.read(1))
+        self.assertEqual('300', self.arms.read(1)['queue'])
+        self.assertFalse(self.player.pid)
+
+    def test_disconnect_does_not_recover_a_replacement(self):
+        self.replace_on_disconnect()
+
+    def test_disconnect_before_first_audio_does_not_end_a_replacement(self):
+        self.sound.output = None
+        self.replace_on_disconnect()
 
     def test_a_speaker_that_never_came_cannot_leave(self):
         self.arms.arm(1, '200')
@@ -560,11 +744,11 @@ class Lights(Case):
 
     def test_a_light_that_was_off_is_claimed_before_it_comes_on(self):
         seen = []
-        self.home.before_set = lambda on: seen.append((self.claimed(), self.light.is_pending()))
+        self.home.before_set = lambda on: seen.append((self.claimed(), self.arms.read(1).get('light_pending')))
         self.assertEqual('on', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual([(True, True)], seen)
         self.assertTrue(self.claimed())
-        self.assertFalse(self.light.is_pending())
+        self.assertNotIn('light_pending', self.arms.read(1))
 
     def test_a_light_that_was_on_belongs_to_someone_else(self):
         self.home.now = 'on'
@@ -574,9 +758,9 @@ class Lights(Case):
     def test_an_unreadable_light_is_never_claimed(self):
         self.home.now, self.home.works = None, False
         self.assertEqual('failed', self.light.turn_on(LAMP, self.cast, False))
-        self.assertEqual((['on'], False), (self.home.did, self.claimed()))
-        self.light.turn_on(LAMP, self.cast, True)
-        self.assertEqual(['on'], self.home.did)
+        self.assertEqual(([], False), (self.home.did, self.claimed()))
+        self.assertEqual('failed', self.light.turn_on(LAMP, self.cast, True))
+        self.assertEqual([], self.home.did)
 
     def test_a_light_that_will_not_come_on_is_not_claimed(self):
         self.home.works = False
@@ -657,13 +841,14 @@ class SwitchesTest(unittest.TestCase):
             def json(self, url, seconds):
                 if url.endswith('gone'):
                     raise Unavailable
-                return {'state': 'on'}
+                return {'state': 'on', 'lastChanged': '2026-12-29T03:30:00Z'}
 
             def post(self, url, value, seconds):
                 self.sent.append((url, value))
                 return len(self.sent) == 3
         station = Station()
         switches = Switches(station, lambda: {'dayside_station': {'base_url': 'http://s'}}, station.waits.append)
+        self.assertEqual(('on', '2026-12-29T03:30:00Z'), switches.snapshot('switch.a'))
         self.assertEqual('on', switches.state('switch.a'))
         self.assertIsNone(switches.state('switch.gone'))
         self.assertTrue(switches.set('switch.a', True))

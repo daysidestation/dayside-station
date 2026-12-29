@@ -25,7 +25,7 @@ it('installs isolated groups once and preserves gated game components', async ()
   const register = vi.spyOn(registry, 'register');
   installWidgets(registry, 'fitness');
   installWidgets(registry, 'fitness');
-  expect(register).toHaveBeenCalledTimes(29);
+  expect(register).toHaveBeenCalledTimes(30);
   expect(registry.has('weekly-review')).toBe(false);
   expect(registry.get('fitness:reflex-ball').name).toBe('SundayGatedGame');
   expect(registry.get('fitness:cycle-game')).toBe(getModule('cycle-game'));

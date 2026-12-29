@@ -1,0 +1,36 @@
+{
+  "page": "Device Fleet",
+  "type": "working tool",
+  "touch": true,
+  "job": "Find a nonresponding device, inspect it and return to the filtered inventory.",
+  "references": [
+    "Google Home Devices",
+    "Apple Home"
+  ],
+  "page_rules": [
+    {
+      "id": "scan",
+      "goal": "Inspect a household",
+      "law": "Miller",
+      "rule": "At least eight device names and their connection states are visible at 1440 \u00d7 900 with a 28-device inventory."
+    },
+    {
+      "id": "separate",
+      "goal": "Distinguish playback from connectivity",
+      "law": "Tesler",
+      "rule": "Every playing row shows both activity and connection. Unknown reporting never counts as a failed connection."
+    },
+    {
+      "id": "find",
+      "goal": "Reach the right detail",
+      "law": "Hick",
+      "rule": "From Device Fleet, filter for devices not answering and open one in at most two activations."
+    },
+    {
+      "id": "recover",
+      "goal": "Recover from a dead end",
+      "law": "Postel",
+      "rule": "One action clears an empty filter and one action retries a failed device request."
+    }
+  ]
+}

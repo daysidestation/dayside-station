@@ -3,15 +3,16 @@ import { ReadHomeAssistantEntity } from './ReadHomeAssistantEntity.mjs';
 
 describe('ReadHomeAssistantEntity', () => {
   it("answers the entity's state from the gateway", async () => {
-    const getState = vi.fn().mockResolvedValue({ entityId: 'switch.a', state: 'off', attributes: {} });
+    const lastChanged = '2026-12-29T03:32:14.123456+00:00';
+    const getState = vi.fn().mockResolvedValue({ entityId: 'switch.a', state: 'off', lastChanged, attributes: {} });
     const useCase = new ReadHomeAssistantEntity({ haGateway: { getState } });
-    await expect(useCase.execute({ entityId: 'switch.a' })).resolves.toEqual({ entityId: 'switch.a', state: 'off' });
+    await expect(useCase.execute({ entityId: 'switch.a' })).resolves.toEqual({ entityId: 'switch.a', state: 'off', lastChanged });
     expect(getState).toHaveBeenCalledWith('switch.a');
   });
 
   it('answers state null for an unknown entity', async () => {
     const useCase = new ReadHomeAssistantEntity({ haGateway: { getState: async () => null } });
-    await expect(useCase.execute({ entityId: 'switch.missing' })).resolves.toEqual({ entityId: 'switch.missing', state: null });
+    await expect(useCase.execute({ entityId: 'switch.missing' })).resolves.toEqual({ entityId: 'switch.missing', state: null, lastChanged: null });
   });
 
   it.each(['../x', 'switch', '', undefined, 'Switch.A', 'switch.a/b'])('rejects %j as an entity id', async (entityId) => {
