@@ -12,6 +12,12 @@ belongs to TI-OS and is not included in the record lengths below.
 
 | Variable | Record | Owner | Relay access | Purpose |
 | --- | --- | --- | --- | --- |
+| `DSID` | `SCI1` | provisioning | read-only uplink | opaque device identity |
+| `DSINFO` | `SCI1` | shell | read-only uplink | device observation, rewritten just before each transfer |
+| `DSENTRY` | `SCE1` | shell | read-only uplink | one unresolved study code; cleared only after the exact acknowledgement |
+| `DSSTUDY` | `SCSP` | shell | never | canonical study prescription |
+| `DSSTDNEW` | `SCSP` | relay | write-only staging | resolved prescription awaiting shell commit |
+| `DPxxxxxx` | `SCP1` | relay | write once | immutable lesson artifact |
 | `DSLOCAL0` | `SCL1` | client runtimes | never | alternating local-state slot 0 |
 | `DSLOCAL1` | `SCL1` | client runtimes | never | alternating local-state slot 1 |
 | `DSNATIVE` | `SCN1` | native runtime | never | transient exact native-settings snapshot |
@@ -30,8 +36,14 @@ belongs to TI-OS and is not included in the record lengths below.
 | `DSTREQ` | `SCTQ` | `SCTUTOR` | read-only uplink | one exact learner-scoped interaction request retained across retry |
 | `DSTURN` | `SCTR` | `SCTUTOR` | never | last validated response/current tutor turn |
 | `DSTNEW` | `SCTR` | relay | write-only staging | request-correlated interaction response awaiting promotion |
+| `DSCATNEW` | `SCC1` | relay | write-only staging | Catalog replacement awaiting shell commit |
 | `DSACKNEW` | `SCA1` | relay | write-only staging | server-authorized sequences awaiting shell commit |
-| `DSSYNC` | `SCM1` | relay | write last | authorizes one complete staged sync transaction |
+| `DSSYNC` | `SCM1` or `SCSA` | relay | write last | authorizes one complete staged sync (`SCM1`) or one resolved study (`SCSA`) |
+
+The default v1 install uses `DSID`, `DSINFO`, `DSENTRY`, `DSSTUDY`, `DSSTDNEW`,
+`DPxxxxxx`, `DSLOCAL0/1`, `DSQ`, `DSQB`, `DSQOUT` and `DSSYNC`. The other rows
+belong to the v0 programs it leaves out; see
+[`runtime-modules.md`](./runtime-modules.md).
 
 Neither `DSLOCAL*`, `DSNATIVE`, `DSQB`, `DSQOUT`, `DSREQB`, `DSUSERS`, `DSPROG`, nor
 `DSTURN` is
@@ -191,7 +203,7 @@ in [`native-tool-handoff.md`](./native-tool-handoff.md).
 
 ## Catalog and installed-state snapshot commit
 
-`DSSYNC` contains both the requested delta and `installedArtifacts`, the
+In a content sync, `DSSYNC` contains both the requested delta and `installedArtifacts`, the
 complete post-commit set. A blocked plan leaves that complete set unchanged.
 This prevents restart recovery from depending on an unbounded history of old
 deltas.

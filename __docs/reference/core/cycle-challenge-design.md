@@ -1,18 +1,10 @@
 # Cycle Challenge Design
 
-**Status:** As-built reference (present tense). Reconciled against
-`GovernanceEngine.js` and the overlay source on 2026-06-19, and validated against
-production session logs.
 **Scope:** The `cycle` governance challenge type — an RPM-based, single-rider,
 multi-phase workout with a health-pool punishment model and a social boost.
 
-> This document supersedes the 2026-04-17 pre-implementation spec. Where the
-> shipped system diverged from that spec (the health pool replacing the
-> dim-band/lo-floor model; the promoted-overlay lock screen replacing the RPM-pill
-> row; the trimmed overlay), this reflects what the code does today. See
-> `ops:docs/_wip/audits/2026-06-19-cycle-challenge-overlay-as-built-audit.md` for the
-> drift findings that motivated the rewrite. The overlay's own behavior is
-> documented in detail at `__docs/reference/fitness/cycing-challenge.md`.
+The overlay's own behavior is documented in detail in
+[the cycling challenge page](../fitness/cycing-challenge.md).
 
 ## Summary
 
@@ -32,7 +24,7 @@ The distinguishing behaviors are:
   hold; `loRpm` is the red line below which they bleed health.
 - **A health pool** — a short grace buffer that depletes below the red line,
   regenerates in the green zone, and pauses the video when it empties. This is the
-  punishment mechanic (it replaced an earlier instant-lock-below-`lo` design).
+  punishment mechanic.
 - **A social boost** — riders in `hot`/`fire` HR zones accelerate progress
   accrual; the rider's own zone counts.
 - **A rider swap** during the early, low-commitment window only.
@@ -205,7 +197,7 @@ pattern.
 
 ## Health pool, progress, and dim
 
-The health pool is the core of the as-built punishment model.
+The health pool is the core of the punishment model.
 
 - **Capacity** is a fixed buffer (≈ 3 s of below-target riding).
 - **Below `loRpm`:** depletes at 1 ms of health per 1 ms of real time; no progress.
@@ -266,7 +258,7 @@ The lock resolver promotes the **cycle overlay itself** to a centered position
 (`variety: 'cycle-lock'` / `'cycle-fail'`) and pauses the video. The overlay owns
 its presentation in every state — init, ramp, maintain, and locked — so the rider
 always sees the same dial, with the empty health bar (or the red ring) explaining
-the pause. There is no separate RPM-pill lock row.
+the pause.
 
 ## Overlay
 
@@ -306,6 +298,7 @@ projection in the engine and what the overlay consumes):
   rider: { id, name },              // avatar loaded by id, not a URL field
   currentPhase: { hiRpm, loRpm, maintainSeconds, rampSeconds },
   currentPhaseIndex, totalPhases,
+  generatedPhases, allPhasesProgress, // every phase and how full it is
   currentRpm,
   phaseProgressPct,                 // FRACTION in [0,1] (the "Pct" suffix is historical)
   dimFactor,                        // [0,1]; > 0 only in the amber band
@@ -313,20 +306,22 @@ projection in the engine and what the overlay consumes):
 
   boostMultiplier,                  // clamped to max_total_multiplier
   boostingUsers,                    // contributing user ids (emitted; not currently rendered)
+  boostContributions,               // how much each adds
 
   baseReqSatisfiedForRider,         // HR gate → avatar dot
   waitingForBaseReq,
   clockPaused,                      // rider idle below init min-rpm
   initRemainingMs, rampRemainingMs, // countdown values (emitted; not currently rendered)
   cadenceFlags: { lostSignal, stale, … },
-  swapAllowed                       // only during init / phase-0 ramp
+  sensorUnavailable,
+  swapAllowed, swapEligibleUsers,   // only during init / phase-0 ramp
+  cycleAudioCue
 }
 ```
 
-> `boostingUsers`, `initRemainingMs`, and `rampRemainingMs` are still emitted but
-> the trimmed overlay no longer renders booster pips or countdown text. They are
-> retained for the demo harness and any future restoration — see the audit's
-> Finding 1 before relying on them.
+> `boostingUsers`, `initRemainingMs`, and `rampRemainingMs` are emitted, but
+> the overlay does not render booster pips or countdown text. The demo harness
+> uses them.
 
 ## History
 
@@ -339,9 +334,9 @@ cycle-specific fields layered onto the shared shape:
   status: 'success' | 'failed' | 'abandoned',
   failReason: null | 'never_started',   // set when a failure is recorded
   startedAt, completedAt, selectionLabel,
+  equipment,
   rider, ridersUsed,               // multiple if swapped during init
   totalPhases, phasesCompleted,
-  phases: [{ hiRpm, loRpm, maintainSeconds, rampMs, maintainMs, boostedMs }],
   totalLockEventsCount,            // init + ramp + health locks
   totalBoostedMs, boostContributors
 }

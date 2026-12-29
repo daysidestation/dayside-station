@@ -299,12 +299,12 @@ def coordinate(state, sample, hardware):
     state['attach_at'] = attempts
     state.pop('attach_since', None)
     if state.get('bridge', [None])[0] != pid:
-        # Another process knows nothing of what the last one was asked.
-        state['bridge'] = [pid, now]
+        # Another process knows nothing of what the last one was asked. It
+        # reads no request until it has tried the sticks it found itself, and
+        # refuses one that is already open, so there is no need to wait for it.
+        state['bridge'] = [pid]
         attempts.clear()
         (HEALTH / 'attach.json').unlink(missing_ok=True)
-    # A bridge that has just started is still opening its own receivers.
-    settled = now - state['bridge'][1] >= 10
     # A failed enumeration is not a candidate for a bridge restart. Report
     # the hub's actual power capability separately from the USB error.
     shared = []
@@ -326,11 +326,13 @@ def coordinate(state, sample, hardware):
     missing = set(receivers.values()) - live
     policy = next((r['recovery'] for r in hardware.get('roles', []) if r.get('kind') == 'ant-receiver'
                    and 'attach' in r.get('recovery', {}).get('actions', [])), None)
-    if not policy or not settled:
+    if not policy:
         return False
-    plugged = {key: recent for key, times in state.get('plugged', {}).items()
-               if (recent := [at for at in times if now - at < FLAP_WINDOW])}
-    state['plugged'] = plugged
+    state.pop('plugged', None)
+    # The addresses lately seen on each port: {port: {node: when it was asked for}}.
+    addresses = {key: recent for key, nodes in state.get('addresses', {}).items()
+                 if (recent := {node: at for node, at in nodes.items() if now - at < FLAP_WINDOW})}
+    state['addresses'] = addresses
     checked = state.get('check', 0)
     waiting = undelivered(missing)
     carried = {s['node'] for s in waiting}
@@ -342,9 +344,9 @@ def coordinate(state, sample, hardware):
         # A loose stick gets a new address each time it drops out. Give up on
         # that port for a while, unless somebody asks.
         socket = port + ' ' + inventory[port][0]
-        times = plugged.get(socket, [])
+        others = [at for known, at in addresses.get(socket, {}).items() if known != node]
         if last is None:
-            ready = len(times) < FLAP_LIMIT or checked > times[-1]
+            ready = len(others) < FLAP_LIMIT or checked > max(others)
         else:
             ready = (now - last >= policy['cooldownSeconds']
                      or checked > last and now - last >= CHECK_COOLDOWN)
@@ -355,7 +357,7 @@ def coordinate(state, sample, hardware):
     for node, _, socket in chosen:
         attempts[node] = now
         if socket:
-            plugged.setdefault(socket, []).append(now)
+            addresses.setdefault(socket, {})[node] = now
     # Done once every idle stick has had a try since somebody pressed the button.
     if checked and (now - checked >= 60 or all(attempts.get(node, 0) >= checked for node in missing)):
         state.pop('check')

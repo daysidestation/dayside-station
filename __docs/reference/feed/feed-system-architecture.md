@@ -6,7 +6,7 @@ A comprehensive reference for the DaysideStation feed system — from RSS harves
 
 ## System Overview
 
-The feed system aggregates content from external services (RSS, Reddit, YouTube, Google News) and internal data sources (photos, fitness, weather, journal, tasks, Plex, Komga) into a unified scrollable feed. It supports three presentation modes: a **Reader** (FreshRSS integration), **Headlines** (config-driven multi-page newspaper layout), and **Scroll** (algorithmic mobile-first feed with detail views).
+The feed system aggregates content from external services (RSS, Reddit, YouTube, Google News) and internal data sources (photos, fitness, weather, journal, tasks, Plex, Komga) into a unified scrollable feed. It has these modes: **Reader** (FreshRSS inbox), **Headlines** (outlet matrix and briefing), **Scroll** (personalized feed with detail views), **Search** and **Paper**.
 
 ### High-Level Architecture
 
@@ -27,7 +27,8 @@ The feed system aggregates content from external services (RSS, Reddit, YouTube,
 │  ┌────────────────────────────┼────────────────────────────────────┐ │
 │  │            Feed Source Adapters (IFeedSourceAdapter)             │ │
 │  │  Reddit · Weather · Health · Gratitude · Strava · Todoist ·     │ │
-│  │  Immich · Plex · Journal · YouTube · GoogleNews · Komga         │ │
+│  │  Immich · Plex · Journal · YouTube · GoogleNews · Komga ·       │ │
+│  │  FreshRSS · Headlines · Entropy · Readalong · Goodreads · ABS   │ │
 │  └────────────────────────────┬────────────────────────────────────┘ │
 │                               │                                      │
 │  ┌────────────────────────────┼───────────────────────────┐         │
@@ -94,10 +95,11 @@ The feed system aggregates content from external services (RSS, Reddit, YouTube,
 
 | Layer | File | Purpose |
 |-------|------|---------|
-| **System** | `__backend/src/5_composition/bootstrap.mjs` | Creates feed services, configures RSSParser with `media:content`/`media:thumbnail` custom fields |
+| **Composition** | `__app_modules/media/feed/server/composition/http-runtime.mjs` | Creates the source adapters, queries, pool, assembly and router |
+| **Composition** | `__app_modules/media/feed/server/composition.mjs` | Creates the headline and content services, configures RSSParser with `media:content`/`media:thumbnail` custom fields |
 | **Adapter** | `__app_modules/media/feed/server/adapters/RssHeadlineHarvester.mjs` | Harvests RSS feeds (supports multi-URL sources), extracts images from media:content/thumbnail/enclosure |
 | **Adapter** | `__app_modules/media/feed/server/adapters/WebContentAdapter.mjs` | Fetches web pages, extracts readable content + og:image + og:description; `extractOgImage` is the cheap meta-tag-only path the headline harvest uses |
-| **Adapter** | `__app_modules/media/feed/server/adapters/sources/*.mjs` | 12 source adapters (see Source Adapters section) |
+| **Adapter** | `__app_modules/media/feed/server/adapters/sources/*.mjs` | 18 source adapters (see Source Adapters section) |
 | **Application** | `__app_modules/media/feed/server/application/ports/IFeedSourceAdapter.mjs` | Base class defining `fetchItems()` and optional `getDetail()` |
 | **Application** | `__app_modules/media/feed/server/application/services/FeedAssemblyService.mjs` | Scroll orchestration — pool → preference filtering → tier assembly → padding → history, detail delegation, filter bypass |
 | **Application** | `__app_modules/media/feed/server/application/services/FeedFilterResolver.mjs` | 4-layer resolution chain for `?filter=` param — tier → source type → query name → alias |
@@ -115,22 +117,28 @@ The feed system aggregates content from external services (RSS, Reddit, YouTube,
 
 ## Source Adapters
 
-Each adapter extends `IFeedSourceAdapter` and implements `fetchPage(query, username, { cursor })` (or the legacy `fetchItems(query, username)`). Adapters that support pagination return a `cursor` for the next page; those that don't return `cursor: null`. Adapters that support expanded detail also implement `getDetail(localId, meta, username)`.
+Each adapter extends `IFeedSourceAdapter` and implements `fetchPage(query, username, { cursor })`, or `fetchItems(query, username)` when it has no pages. Adapters that support pagination return a `cursor` for the next page; those that don't return `cursor: null`. Adapters that support expanded detail also implement `getDetail(localId, meta, username)`.
 
-| Adapter | Source Type | Feed Type | Detail Support | Data Source |
+| Adapter | `sourceType` (query `type`) | Feed Type | Detail Support | Data Source |
 |---------|------------|-----------|----------------|-------------|
 | `RedditFeedAdapter` | `reddit` | external | Comments + body text | Reddit JSON API |
 | `WeatherFeedAdapter` | `weather` | grounding | Stats (temp, feels, AQI) | WeatherAPI via existing service |
 | `HealthFeedAdapter` | `health` | grounding | Stats (weight, steps, cals) | Apple Health / Withings data |
 | `GratitudeFeedAdapter` | `gratitude` | grounding | - | Local YAML selections |
-| `StravaFeedAdapter` | `fitness` | grounding | Stats (HR, duration, suffer) | Strava API |
+| `StravaFeedAdapter` | `strava` (items carry source `fitness`) | grounding | Stats (HR, duration, suffer) | Strava API |
 | `TodoistFeedAdapter` | `tasks` | grounding | Metadata (priority, project) | Todoist API |
-| `ImmichFeedAdapter` | `photo` | grounding | EXIF metadata + full image / video player | Immich API |
+| `ImmichFeedAdapter` | `immich` (some items carry source `photo`) | grounding | EXIF metadata + full image / video player | Immich API |
 | `PlexFeedAdapter` | `plex` | media | Inline player | Plex API via content registry |
-| `JournalFeedAdapter` | `journal` | grounding | - | Local journalist/messages.yml |
+| `JournalFeedAdapter` | `journal` | grounding | Entry text | Local journalist/messages.yml |
 | `YouTubeFeedAdapter` | `youtube` | external | Server-proxied playback | YouTube Data API v3 |
 | `GoogleNewsFeedAdapter` | `googlenews` | external | - | Google News public RSS |
 | `KomgaFeedAdapter` | `komga` | grounding | Page image + metadata | Komga REST API + PDF TOC extraction |
+| `FreshRSSSourceAdapter` | `freshrss` | external | Article extraction | FreshRSS reading list |
+| `HeadlineFeedAdapter` | `headlines` | external | Article extraction | Harvested headlines |
+| `EntropyFeedAdapter` | `entropy` | grounding | - | Data freshness report |
+| `ReadalongFeedAdapter` | `readalong` | grounding | Text and audio | Read-along content |
+| `GoodreadsFeedAdapter` | `goodreads` | grounding | Book details | Harvested Goodreads history |
+| `ABSEbookFeedAdapter` | `abs-ebooks` | grounding | Chapter | Audiobookshelf ebooks |
 
 ### Adding a New Source Adapter
 
@@ -138,8 +146,8 @@ Each adapter extends `IFeedSourceAdapter` and implements `fetchPage(query, usern
 2. Extend `IFeedSourceAdapter`, implement `get sourceType()` and `fetchPage(query, username, { cursor })`
 3. Return `{ items, cursor }` — set `cursor` to `null` if the source has no pagination
 4. Optionally implement `getDetail(localId, meta, username)` for detail view support
-5. Register in `__backend/src/app.mjs` by adding to the `feedSourceAdapters` array
-6. Add a query config YAML — household queries in `data/household/config/lists/queries/`, user-scoped queries in `data/users/{username}/config/queries/` (see `__docs/reference/feed/feed-query-system.md`)
+5. Register in `__app_modules/media/feed/server/composition/http-runtime.mjs` by adding to the `feedSourceAdapters` array
+6. Add a query config YAML — household queries in `data/content/lists/queries/`, user-scoped queries in `data/users/{username}/config/queries/` (see `__docs/reference/feed/feed-query-system.md`)
 7. Map the source type to a card component in `__app_modules/media/feed/browser/Scroll/cards/index.jsx`
 
 ---
@@ -176,11 +184,11 @@ At the HTTP/application boundary, `normalizeFeedItem()` adds the cross-mode cont
 - `capabilities.play` is true only when the item names something to open: a `contentId`, a video ID in `meta`, or an ID of its own source. A source cannot claim a capability itself.
 - An item carries only the fields listed in `domain/feedItem.mjs`. Add a new field there on purpose.
 - Source adapters translate their own category names into `isRead` and `tags`, and name themselves in `source`. The history backfill uses the source that offers `getHistoryPage`.
-- Legacy `source`, `image`, `link`, `timestamp`, `preview`, and `isRead` aliases remain during frontend migration
+- Legacy `source`, `image`, `link`, `timestamp`, `preview`, and `isRead` aliases remain, because the Feed components read them
 
 State is user-scoped in `feed/item-state.yml`. It is locally authoritative: FreshRSS write failures are persisted as a per-item `pendingSync` queue, retried with bounded exponential backoff, and exposed to the shell for a manual retry. Browser-network failures use a separate `feed:pending-mutations:{username}` local queue; the workspace overlays only the current account's operations on fetched items and replays them sequentially when connectivity returns. The item and annotation queues use one native Web Lock per account and queue on browsers that support it. A tab that finds the lock occupied ends that replay attempt. A later online event or manual retry can drain a retained operation. The Feed shell observes the current account’s item queue and refreshes its counts after a remote drain. An account change reloads that scope before another mutation or replay can begin. Search documents are retained in monthly `feed/history/YYYY-MM.jsonl` shards for 12 months; expired shards are physically deleted. Saved documents are also snapshotted in `feed/saved-items.yml` and remain addressable indefinitely. An in-memory token index narrows text candidates before ranking, while source, mode, state, and date filters remain composable. Reader/search use triggers a bounded background FreshRSS backfill (up to the 12-month cutoff); its persisted progress survives restarts and is returned as search coverage. Legacy household dismissals are lazily migrated into per-user archived state as their items are encountered.
 
-`FeedStateService` also owns the account workspace: normalized reading preferences, mode checkpoints, top-level source weighting, notes/highlights, and portable import/export. Preferences are server-authoritative after first migration. Checkpoints store a stable item ID, pixel fallback, and visit time. Annotation locators are opaque to the backend; the frontend currently writes W3C-style text-quote selector JSON with exact/prefix/suffix context.
+`FeedStateService` also owns the account workspace: normalized reading preferences, mode checkpoints, top-level source weighting, annotations, and portable import/export. The server's preferences win over the browser's. Checkpoints store a stable item ID, pixel fallback, and visit time. Annotation locators are opaque to the backend. `AnnotationPanel` writes W3C-style text-quote selectors, but no screen mounts that panel; the live action is **Create note**, which opens a Notes draft.
 
 ---
 
@@ -192,14 +200,14 @@ State is user-scoped in `feed/item-state.yml`. It is locally authoritative: Fres
 
 1. **Reset pool** — on fresh load (no cursor), `FeedPoolManager.reset()` clears per-user state
 2. **Get pool** — `FeedPoolManager.getPool()` returns available items in a user-and-session-scoped pool, initializing by fetching page 1 from all sources in parallel
-3. **Filter/source bypass** — if `?filter=` or `?source=`, resolve via `FeedFilterResolver` and bypass tier assembly (see `__docs/reference/feed/feed-assembly-process.md`)
+3. **Filter/source bypass** — if `?filter=` or `?source=`, resolve via `FeedFilterResolver` and bypass tier assembly but keep spacing (see `__docs/reference/feed/feed-assembly-process.md`)
 4. **Flex slot allocation** — `FlexAllocator` distributes batch slots across tiers using CSS flexbox-inspired grow/shrink/basis/min/max descriptors (two-level: batch→tiers, then tier→sources)
-5. **Wire decay** — exponential decay: `factor = 0.5^((batch-1)/halfLife)`, default halfLife=2. Freed wire slots cascade to non-wire tiers proportionally, with overflow redistribution
+5. **Wire decay** — exponential decay: `factor = 0.5^((batch-1)/halfLife)`, default halfLife=4. Freed wire slots cascade to non-wire tiers proportionally, with overflow redistribution
 6. **Tier assembly** — `TierAssemblyService.assemble()` runs within-tier selection (sort → cap → filler sources), shortfall redistribution across exhausted tiers, then cross-tier interleaving
 7. **Spacing** — `SpacingEnforcer` enforces max_consecutive (default: 1), max_consecutive_subsource (default: 2), source/subsource min_spacing
 8. **Padding** — fill short batches from sources marked `padding: true`
 9. **Mark seen** — `FeedPoolManager.markSeen()` triggers proactive refill when the pool thins
-10. **Finish** — short batches are valid; exhausted sessions return `caughtUp: true` rather than duplicates
+10. **Finish** — short batches are valid; exhausted sessions return `caughtUp: true`
 11. **History** — normalized output is indexed for cross-mode search and stable detail lookup
 
 ### Pagination and Pool Management
@@ -314,7 +322,7 @@ when the submitted edition is active, even if the reader has returned to it.
 - Extracts images from `media:content`, `media:thumbnail`, and `enclosure` tags
 - Multi-URL sources are merged and sorted by timestamp descending
 - Pruning respects a `max_per_source` minimum — low-volume feeds keep all items even past retention window
-- New items with no image are enriched from the article page's `og:image` / `twitter:image` meta tag via `WebContentAdapter.extractOgImage`, three at a time, skipping pages that failed recently. This is a regex over the page `<head>`, **never** readable extraction: until 2026-10-02 the harvest ran `@extractus/article-extractor` (a full linkedom DOM + Readability) per story just to read that one tag, which held the backend event loop ~90% busy for over a minute at :25 past every hour. Readable extraction (`extractReadableContent`) is only for the detail/reader views that actually show an article body.
+- New items with no image are enriched from the article page's `og:image` / `twitter:image` meta tag via `WebContentAdapter.extractOgImage`, three at a time, skipping pages that failed recently. This is a regex over the page `<head>`, **never** readable extraction. Building a full DOM for every story blocks the backend event loop for over a minute per harvest. Readable extraction (`extractReadableContent`) is only for the detail/reader views that actually show an article body.
 
 ### Paywall Proxy
 
@@ -327,7 +335,7 @@ Headlines from sources marked with `paywall: true` in config are proxied through
 - **Same event?** A yesNo for title pairs that pass the window/source/word guards and score in `[band_low, 0.72)`.
 - **Event kind.** A choice of `live | update | correction | analysis | report` for titles shown in a story timeline.
 
-It runs after a full or per-page harvest (`harvestAll`), never on a read request. The hourly `feed-headlines` job awaits it; the manual `POST /headlines/harvest` starts it in the background and responds as soon as the sources are saved. `POST /headlines/harvest/:source` (one source) does not trigger a review. Only one review runs per user at a time; a harvest that lands during a running review joins it. Verdicts are cached in memory by normalized title pair and by title (bounded, reset on restart); `GET /headlines` and the Scroll headline adapter only read that cache. No decision gateway, a failure, or a cache miss all mean the legacy result.
+It runs after a full or per-page harvest (`harvestAll`), never on a read request. The hourly `feed-headlines` job awaits it; the manual `POST /headlines/harvest` starts it in the background and responds as soon as the sources are saved. `POST /headlines/harvest/:source` (one source) does not trigger a review. Only one review runs per user at a time; a harvest that lands during a running review joins it. Verdicts are cached in memory by normalized title pair and by title (bounded, reset on restart); `GET /headlines` and the Scroll headline adapter only read that cache. No decision gateway, a failure, or a cache miss all mean the plain string-rule result.
 
 Each page review is capped at 80 model calls, shared by the pair pass and the label pass. After 3 consecutive failures the page stops asking (the rest count as `skipped`) and logs `feed.headlines.jev-breaker-open` once. A legacy match (canonical URL or ≥ 0.72) always wins: band pairs are considered only for an item with no legacy match, and only when tracing (harvest) or promoting, so shadow and off requests run exactly the legacy path.
 
@@ -352,9 +360,11 @@ Log events: `feed.headlines.jev-pair`, `feed.headlines.jev-label` (per new verdi
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/v1/feed/scroll` | Fetch next batch of scroll items |
-| | Query: `limit`, `cursor`, `focus`, `source`, `filter`, `session` | |
+| | Query: `limit`, `cursor`, `focus`, `source`, `filter`, `session`, `debug=1` for assembly statistics | |
 | `POST` | `/api/v1/feed/scroll/sessions` | Create an isolated scroll session and return its first batch |
 | `GET` | `/api/v1/feed/scroll/sessions/:id` | Continue an existing session; `?resume=1` returns all previously served items after reload |
+| `POST` | `/api/v1/feed/scroll/dismiss` | Dismiss items by ID (max 200). Adapters that mark read do so at the source |
+| `GET` | `/api/v1/feed/scroll/item/:slug` | Item and detail from the in-memory cache only |
 | `GET` | `/api/v1/feed/items/:slug` | History-backed detail resolution |
 | `GET` | `/api/v1/feed/detail/:feedItemId` | Fetch detail sections for an item |
 | | Query: `link`, `meta` (JSON) | |
@@ -394,7 +404,9 @@ edition is empty.
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/v1/feed/readable?url=` | Extract readable article content |
+| | Reader routes (`/api/v1/feed/reader/*`) | See [Reader System](./reader-system.md) |
 | `GET` | `/api/v1/feed/icon?url=` | Favicon proxy (avoids CORS) |
+| `GET` | `/api/v1/feed/image?url=` | Image proxy, with an SVG placeholder on failure |
 | `PATCH` | `/api/v1/feed/items/state` | Idempotent read/save/archive state mutation (max 200 IDs) |
 | `GET` | `/api/v1/feed/items/state/summary` | Unread, saved, archived, and pending source-sync totals |
 | `POST` | `/api/v1/feed/items/state/retry` | Force a retry of pending upstream state synchronization |
@@ -428,7 +440,7 @@ the import again.
 
 Offline editions are a separate device concern. `feedOfflineStore.js` stores up to 100 `{ item, detail }` snapshots per account in the `dayside-feed-offline-v1` IndexedDB database. The `editions` store keeps keys in `user:itemId` format. A download captures its account before opening the database and saves the new edition and prunes older editions for that account in one transaction. The offline reading list uses the current account at the time of each read.
 
-`annotationOfflineStore.js` keeps a bounded annotation cache and ordered mutation queue under the same scope; client-generated annotation IDs make create→edit→delete replay deterministic. The service worker caches the application shell and same-origin build assets but excludes `/api/` and `/media/`, preventing account responses from entering a shared cache. Freshness is decided by whether a URL carries a content hash: Vite's hashed bundles under `/assets/` are immutable and served cache-first, while stably-named assets (icons, fonts, `manifest.json`) are fetched network-first and fall back to cache only when offline. Navigations are always network-first. With no network, `/feed` opens from the cached shell when the shell's own scripts are cached too; every other page, and every page during a station restart, gets the [restart page](../core/restart-page.md). Anything that does not clearly look hashed takes the revalidating path, so a misclassification costs a round trip rather than serving a stale asset forever. A downloaded detail may still reference third-party media that requires a network connection.
+`annotationOfflineStore.js`, used only by the unmounted annotation panel, keeps a bounded annotation cache and ordered mutation queue under the same scope; client-generated annotation IDs make create→edit→delete replay deterministic. The service worker caches the application shell and same-origin build assets but excludes `/api/` and `/media/`, preventing account responses from entering a shared cache. Freshness is decided by whether a URL carries a content hash: Vite's hashed bundles under `/assets/` are immutable and served cache-first, while stably-named assets (icons, fonts, `manifest.json`) are fetched network-first and fall back to cache only when offline. Navigations are always network-first. With no network, `/feed` opens from the cached shell when the shell's own scripts are cached too; every other page, and every page during a station restart, gets the [restart page](../core/restart-page.md). Anything that does not clearly look hashed takes the revalidating path, so a misclassification costs a round trip rather than serving a stale asset forever. A downloaded detail may still reference third-party media that requires a network connection.
 
 ---
 
@@ -438,11 +450,11 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 
 | File | Purpose |
 |------|---------|
-| `__app_modules/media/feed/browser/FeedApp.jsx` | Root layout — three primary modes, edition selector, search, persistent reading appearance, density, status, and lazy routes |
-| `__app_modules/media/feed/browser/FeedApp.scss` | App-level styles (dark background) |
+| `__app_modules/media/feed/browser/FeedApp.jsx` | Root layout — mode tabs, edition selector, search, persistent reading appearance, density, status, and lazy routes |
+| `__app_modules/media/feed/browser/FeedApp.scss` | App shell styles and Feed tokens |
 | `__app_modules/media/feed/browser/FeedWorkspaceContext.jsx` | Account workspace hydration, snapshots/checkpoints, canonical mutation UX, and offline mutation replay |
 | `__app_modules/media/feed/browser/FeedDataControls.jsx` | Portable JSON export/import controls |
-| `__app_modules/media/feed/browser/Annotations/AnnotationPanel.jsx` | Notes, quoted highlights, and text-quote reattachment |
+| `__app_modules/media/feed/browser/Annotations/AnnotationPanel.jsx` | Notes and quoted highlights. Not mounted by any screen |
 | `__app_modules/media/feed/browser/offline/feedOfflineStore.js` | User-scoped IndexedDB article editions |
 | `__app_modules/media/feed/browser/offline/annotationOfflineStore.js` | Bounded note cache plus ordered, coalesced offline mutation replay |
 | `__app_modules/media/feed/browser/Headlines/Headlines.jsx` | Briefing/timeline and configured outlet matrix |
@@ -467,9 +479,10 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 ```
 /feed                    → Redirect to /feed/scroll
 /feed/reader             → FreshRSS Reader
-/feed/headlines           → Redirect to /feed/headlines/{first-page-id}
-/feed/headlines/:pageId   → Briefing or outlet matrix (`?view=outlets`)
+/feed/headlines           → Redirect to /feed/headlines/mainstream
+/feed/headlines/:pageId   → Outlet matrix, or Briefing with `?view=briefing`
 /feed/search              → Cross-mode indexed history search
+/feed/paper[/:date]      → Paper newsstand
 /feed/scroll             → Scroll feed (card list)
 /feed/scroll/:feedItemId → Detail view (base64url-encoded item ID)
 ```
@@ -530,7 +543,7 @@ headlines:
 # Scroll settings
 scroll:
   batch_size: 50
-  wire_decay_half_life: 2   # wire halves every N batches (exponential decay, default: 2)
+  wire_decay_half_life: 2   # wire halves every N batches (exponential decay, default: 4)
   spacing:
     max_consecutive: 1           # max same-source in a row (default: 1)
     max_consecutive_subsource: 2 # max same-subsource in a row (default: 2)
@@ -562,7 +575,7 @@ scroll:
       min: 2
 ```
 
-Flex shorthand supports named aliases (`filler`, `dominant`, `fixed`, `none`, `padding`, `auto`), string format (`"grow shrink basis"`), number format (`flex: 2`), or explicit keys (`grow:`, `shrink:`, `basis:`, `min:`, `max:`). Legacy keys (`allocation`, `max_per_batch`, `role`) are still supported. See `__docs/reference/feed/feed-assembly-process.md` for the full FlexAllocator algorithm.
+Flex shorthand supports named aliases (`filler`, `dominant`, `fixed`, `none`, `padding`, `auto`), string format (`"grow shrink basis"`), number format (`flex: 2`), or explicit keys (`grow:`, `shrink:`, `basis:`, `min:`, `max:`). The keys `allocation`, `max_per_batch` and `role` also work. See `__docs/reference/feed/feed-assembly-process.md` for the full FlexAllocator algorithm.
 
 ### Query Configs (Two-Tier)
 
@@ -570,7 +583,7 @@ Queries live in two locations. Household queries (shared) load at startup; user 
 
 | Scope | Path | Examples |
 |-------|------|----------|
-| Household | `data/household/config/lists/queries/*.yml` | weather, headlines, entropy, health, photos, news |
+| Household | `data/content/lists/queries/*.yml` | weather, headlines, entropy, health, photos, news |
 | User | `data/users/{username}/config/queries/*.yml` | reddit, youtube, komga, plex, journal, tasks, fitness |
 
 ```yaml
@@ -593,18 +606,18 @@ params:
 
 ## Key Design Decisions
 
-1. **Session-based pagination** — `FeedPoolManager` accumulates items across paginated source fetches inside an isolated, resumable browser-tab session. Proactive refill fetches next pages when the pool runs thin; exhaustion ends with `caughtUp: true` instead of replaying seen items
+1. **Session-based pagination** — `FeedPoolManager` accumulates items across paginated source fetches inside an isolated, resumable browser-tab session. Proactive refill fetches next pages when the pool runs thin; exhaustion ends with `caughtUp: true`
 2. **Age-filtered pagination** — Per-source `max_age_hours` thresholds prevent pagination from reaching arbitrarily old content. Entire stale pages mark the source as exhausted
 3. **Durable history plus hot cache** — normalized items are written to per-user monthly history for stable search and deep-link resolution; a 500-item in-memory LRU keeps recently served lookups fast
 4. **Base64url encoding** — Item IDs (which contain colons) are base64url-encoded for URL-safe routing
 5. **FlexAllocator (CSS flexbox-inspired)** — Slot distribution uses an iterative grow/shrink/basis algorithm with min/max clamping, operating at two levels (batch→tiers and tier→sources). Supports named aliases (`filler`, `dominant`) and legacy config migration
 6. **Four-tier assembly** — Items are bucketed into wire/library/scrapbook/compass tiers with flex-based allocations, sort strategies, and source caps. Non-wire items are interleaved into the wire backbone at even intervals
-7. **Wire decay (exponential)** — Wire allocation decays as `0.5^((batch-1)/halfLife)` (default halfLife=2). Freed slots cascade to non-wire tiers with overflow redistribution, creating a "news first, personal later" scroll experience
+7. **Wire decay (exponential)** — Wire allocation decays as `0.5^((batch-1)/halfLife)` (default halfLife=4). Freed slots cascade to non-wire tiers with overflow redistribution, creating a "news first, personal later" scroll experience
 8. **Shortfall redistribution** — When tiers can't fill their allocation, surplus slots redistribute to scrapbook → library → compass, re-selecting items with expanded allocations
 9. **Filler sources** — Sources marked `flex: filler` or `role: filler` get guaranteed minimums and absorb remaining tier capacity after primary sources are capped
 10. **SpacingEnforcer** — Six-rule enforcement pipeline with source and subsource granularity. Subsource key derived from `meta.subreddit || meta.sourceId || meta.outlet || meta.feedTitle`
-11. **Filter mode** — `?filter=` param resolves through a 4-layer chain (tier → source type → query name → alias) via `FeedFilterResolver`, bypassing tier assembly for single-source or single-tier browsing
-12. **Config consolidation** — User feed config in unified `config/feed.yml`
-13. **ContentDrawer replaced by DetailView** — Full-page route-driven detail view supporting typed sections, swipe navigation, and deep-linking
+11. **Filter mode** — `?filter=` param resolves through a 4-layer chain (tier → source type → query name → alias) via `FeedFilterResolver`; only the first two have entries today. It bypasses tier assembly for single-source or single-tier browsing
+12. **One user config file** — user feed config is in `config/feed.yml`
+13. **Route-driven detail** — the detail view has its own URL, typed sections, swipe navigation, and deep links
 14. **Two-tier query configs** — Queries split between household (shared infrastructure) and user scope (personal subscriptions). User queries override household by filename, loaded on demand and cached per-user
 15. **Stale-while-revalidate caching** — `FeedCacheService` caches first-page fetches with per-source TTLs (5–30 min), serving stale data immediately while refreshing in the background

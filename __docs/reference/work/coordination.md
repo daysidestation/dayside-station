@@ -10,7 +10,7 @@ All features start disabled and read-only. Each participating username needs an 
 
 Per-user scalar settings override household defaults. If a user supplies providers or domains, that map replaces the entire base map; hidden inherited destinations must not survive. Invalid routing/configuration disables Work participation. Invalid attention settings disable only proactive attention and retain valid manual read access. Empty review windows and opted-in domain lists schedule no housekeeping.
 
-Configured provider operations are necessary permission, not proof a live adapter supports them. Command execution will separately check actual capability, current destination/account/version and authorized writer role. Todoist command support is implemented behind a trusted dispatch-authority callback; source capability does not activate writes.
+Configured provider operations are necessary permission, not proof a live adapter supports them. Command execution separately checks actual capability, current destination/account/version and authorized writer role. Todoist command support is implemented behind a trusted dispatch-authority callback; source capability does not activate writes.
 
 ## Source identity and dates
 
@@ -26,9 +26,9 @@ An occurrence is named in two ways, and they are not interchangeable:
 One task completed twice therefore has one task ID and two completion occurrences. Where a due date cannot be matched
 to a completion time, reconciliation stays uncertain and does not choose one.
 
-## Implementation status
+## What each flag turns on
 
-The context/backfill increment supplies per-user configuration, read-only provider context, durable links/relevance, and explicit quiet historical import jobs. The two-way increment adds guarded provider commands, journal interpretation and bound Telegram decisions. Budgeted attention and Telegram housekeeping are implemented behind the separate proactive flag. Source installation does not activate them. Starting the runtime does not extract journal history. The server has no operator import endpoint; the CLI constructs the separate job capability.
+`enabled` supplies read-only provider context and durable links and relevance. `providerWrites` allows guarded provider commands, `importWrites` allows historical import jobs, and `proactive` allows budgeted attention and Telegram housekeeping. Installing the source activates none of them. Starting the runtime does not extract journal history. The server has no operator import endpoint; the CLI constructs the separate job capability.
 
 
 ## Provider collection and completeness
@@ -319,7 +319,7 @@ policy and source-coverage gates before optional ranking. Fetching an old native
 in-progress task does not make it active. Unknown modification dates remain
 unknown. Legacy housekeeping requires both a configured local review window and
 an explicitly opted-in domain. Two acknowledged ignored housekeeping invitations
-maturing after36 hours quiet further unsolicited housekeeping for30 days; recent
+maturing after 36 hours stop further unsolicited housekeeping for 30 days; recent
 grounded work can still qualify for a useful follow-up.
 
 The static workflow registry permits only named local review actions. Optional
@@ -339,7 +339,7 @@ command confirmation path.
 ## Telegram maintenance and linking
 
 `Review work` or `/work_review` opens an explicitly requested cleanup session,
-three items per page. A bound selection opens `Keep active`, `Revisit in30 days`
+three items per page. A bound selection opens `Keep active`, `Revisit in 30 days`
 and `Stop tracking`. These change only local relevance. Snooze uses thirty local
 calendar days, preserving local time across DST. Refreshes, imports and new links
 cannot silently erase a pause or retirement. Old controls reject after a native

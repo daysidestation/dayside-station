@@ -415,7 +415,6 @@ class Packaged(unittest.TestCase):
 
     def test_attaches_a_stick_in_any_port_and_keeps_peer(self):
         stick = ('3-7.1', '0fcf:1008', NODE)
-        self.assertFalse(self.tick(1000, stick, ('3-9.4', '0fcf:1008', PEER)))
         self.assertTrue(self.tick(1010, stick, ('3-9.4', '0fcf:1008', PEER)))
         self.assertEqual(json.loads((self.health/'attach.json').read_text()),
                          dict(time=1010000, sticks=[dict(node=NODE, usbId='0fcf:1008')]))
@@ -475,18 +474,20 @@ class Packaged(unittest.TestCase):
         self.assertFalse(drop(1019, 48))
         self.assertTrue(drop(1140, 49))
 
-    def test_a_bridge_that_just_started_opens_its_own_sticks(self):
-        self.tick(1000)
-        self.assertFalse(self.tick(1010, ('3-9.3', '0fcf:1009', NODE), pid=11))
-        self.assertFalse(self.tick(1012, ('3-9.3', '0fcf:1009', NODE), pid=11)) # woken early
-        self.press(1013)
-        (self.health/'request.json').write_text(json.dumps(dict(at=1013, node=NODE)))
-        self.assertFalse(self.tick(1014, ('3-9.3', '0fcf:1009', NODE), pid=11)) # not even for a request
-        self.assertTrue(self.tick(1020, ('3-9.3', '0fcf:1009', NODE), pid=11))
+    def test_a_stick_plugged_in_while_the_bridge_starts_does_not_wait(self):
+        stick = ('3-9.3', '0fcf:1009', NODE)
+        self.assertTrue(self.tick(1000, stick))
+        # The bridge reads nothing until it has started, so the request is kept up to date.
+        self.assertFalse(self.tick(1010, stick))
+        self.assertEqual(json.loads((self.health/'attach.json').read_text())['time'], 1010000)
         # Nothing asked of the last bridge counts for the next one.
-        self.assertFalse(self.tick(1021, ('3-9.3', '0fcf:1009', NODE), pid=12))
-        self.assertFalse((self.health/'attach.json').exists())
-        self.assertTrue(self.tick(1031, ('3-9.3', '0fcf:1009', NODE), pid=12))
+        self.assertTrue(self.tick(1011, stick, pid=11))
+        self.assertEqual(self.asked(), [NODE])
+
+    def test_a_restarting_bridge_does_not_make_a_stick_look_loose(self):
+        stick = ('3-9.3', '0fcf:1009', NODE)
+        self.assertEqual([self.tick(1000 + pid, stick, pid=pid) for pid in range(10, 16)], [True] * 6)
+        self.assertTrue(self.tick(1020, ('3-9.3', '0fcf:1009', '/dev/bus/usb/003/036'), pid=15))
 
     def test_a_new_stick_is_attached_on_the_first_look(self):
         for now in (1000, 1010, 1020):

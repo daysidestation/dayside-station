@@ -18,7 +18,7 @@ Sequence sidecars sit in the surround sidecar tree, because a station's frame
 (logo, vintage-radio rendering) will live in the same file when it exists:
 
 ```
-data/content/surround/radio/salt-lake/fm100.yml
+data/content/surround/radio/<region>/<station>.yml
 ```
 
 They are read by their own store, `YamlSequenceStore`

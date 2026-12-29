@@ -15,8 +15,7 @@ its own log said `Error opening file … Permission denied (13)`.
 The Player took that 404 as "file gone". Chromium raises it as `MediaError` code
 4 (`404: Not Found`), which the recovery ladder ignores by design, so nothing
 reacted until the 15-second startup deadline. After that, the ladder spent its
-five attempts reloading a URL that could not work, then parked on **Tap to
-Retry** in the middle of a workout.
+attempts reloading a URL that could not work, in the middle of a workout.
 
 A refused source is not a stall. Reloading can't fix it; only the file becoming
 readable again can. So the right move is to wait, and meanwhile try to repair it.
@@ -43,7 +42,7 @@ Player (useSourceAvailability) ── POST /api/v1/media-source/check {contentId
         │                            3. Plex re-check
         │                            4. push after 2 min unreadable (once)
         ▼
-readable ──► one remount at the saved position (fresh ledger)
+readable ──► one remount at the saved position (one shared-ledger action)
 ```
 
 ### 1. Proxy — `PlexProxyAdapter`
@@ -56,11 +55,11 @@ For a direct-play media file (`/library/parts/{id}/{ts}/file.{ext}`) only:
   header and body `{ error, reason: 'source-unreadable' }` when the refusal
   persists.
 
-Every other 404 passes through unchanged. `ProxyService` gained the generic
+Every other 404 passes through unchanged. `ProxyService` offers the generic
 `getErrorReplacement` hook for this, and passes `path` to `shouldRetry` (see
 `IProxyAdapter.mjs`).
 
-A genuinely deleted file now also answers 503. Telling the two apart is the
+A deleted file also answers 503. Telling the two apart is the
 check endpoint's job, and it answers `missing`.
 
 The stream mint (`GET /api/v1/stream/:contentId`) follows the same rule:
@@ -70,7 +69,7 @@ retryable: true}`, not 404, so a player or the phone's downloader retries instea
 calling the track gone. A real miss (`metadata-missing`, `non-playable-type`, …) is
 still 404.
 
-**410 is not 503: a released stream session (spec S4, 2026-12-10).** A player
+**410 is not 503: a released stream session.** A player
 that leaves an item releases its stream session (`POST /api/v1/stream/release`;
 Plex's transcode is stopped by the `session=` the mint named). Any later fetch
 for that session (`/video|music/:/transcode/universal/session/<id>/…`) answers
@@ -105,9 +104,8 @@ Response: `{ state, contentId, unreadableSince?, unreadableMs?, steps[] }`, wher
 
 **Missing files and renames.** The NAS mount gives Plex no change events, so a
 folder renamed outside Plex leaves Plex holding the old path: every play
-answers 404 and `checkFiles` says `exists: false`. On 2026-11-27 an audiobook
-rename that dropped `?` and `:` from folder names left 270 tracks this way. A
-`missing` answer now runs the `plex-rescan` step
+answers 404 and `checkFiles` says `exists: false`. A
+`missing` answer runs the `plex-rescan` step
 (`PlexSourceProbe.rescanFolder` → `GET /library/sections/:id/refresh?path=`,
 logged `media.source.heal.rescan-requested`); Plex keeps the item's rating key
 and progress when it finds the renamed file. The play that found it still
@@ -145,13 +143,13 @@ container mounts it. The backend SSHes to the host with a key that
 **Triggers**
 
 - A media error with code 2 or 4 whose message starts with `403`, `404` or
-  `503`. `usePlaybackHealth` now latches `errorMessage` next to `errorCode` for
+  `503`. `usePlaybackHealth` latches `errorMessage` next to `errorCode` for
   this.
 - The startup deadline, for Plex items: the Player checks first, and only an
   answer that says nothing about the file (`normal`) runs the ladder.
-- An **HLS refusal** (2026-10-07): hls.js network errors never become a
-  MediaError, so `VideoPlayer` raises `dayside:hls-refusal` (see "Refusal
-  recovery gaps closed"). It is a suspected refusal; a confirmed status
+- An **HLS refusal**: hls.js network errors never become a
+  MediaError, so `VideoPlayer` raises `dayside:hls-refusal` (see "Rules that
+  keep refusal recovery working"). It is a suspected refusal; a confirmed status
   (403/404/503) lets a screen keep waiting when the backend cannot judge.
 - A **suspected** refusal: a code 2 or 4 error with no status in the message.
   Mid-playback, Chromium reports a refused part as `MEDIA_ELEMENT_ERROR: Format
@@ -165,17 +163,16 @@ container mounts it. The backend SSHes to the host with a key that
   A restored source requests a shared-ledger action; it does not erase incident
   or rolling history.
 
-2026-09-29: Plex refused a Bluey part at 6:17 of 7:00 while its library scan
-ran. The stall ladder ran both rungs and skipped the episode; the file was
-readable again a minute later. Both of the last two triggers, together with
-the part probe below, exist for that case.
+The last two triggers, with the part probe above, exist because Plex can refuse
+a part for a minute while its library scan runs, and a stall ladder alone would
+skip the episode.
 
 **While waiting**
 
 - Status is held at `recovering`, with no startup deadline armed.
 - `triggerRecovery` defers every call, and jolt rungs are held.
 - A user pause is not inferred from the pause the error caused.
-- The overlay reads `Fixing this video… · m:ss` (audio: `Fixing this audio…`). Before 2026-10-07 it read `Video file unavailable — retrying`.
+- The overlay reads `Fixing this video… · m:ss` (audio: `Fixing this audio…`). 
 - Tapping the spinner checks again at once.
 - Checks back off: 2s, 4s, 8s, then every 15s.
 - A failed check, such as the backend restarting mid-outage, keeps waiting.
@@ -184,7 +181,7 @@ the part probe below, exist for that case.
 
 | Decision | What happens |
 |---|---|
-| `resume` | Resets the recovery ledger, then one `source-restored` recovery with `refreshUrl` and `forceRemount`. It seeks to the last position that played, and works even from `exhausted`. It carries `resumePlayback` (the rebuilt element autoplays) unless the viewer had paused before the error: the refused load pauses the element itself, and before 2026-09-30 that pause was carried as the viewer's, so the restored video sat loaded and frozen until the 15s startup deadline remounted it again. |
+| `resume` | One `source-restored` action in the shared ledger, with `refreshUrl` and `forceRemount`. It skips the cooldown but keeps the incident and rolling history. It seeks to the last position that played, and works even from `exhausted`. It carries `resumePlayback` (the rebuilt element autoplays) unless the viewer had paused before the error: the refused load pauses the element itself, and that pause is not the viewer's. |
 | `retry` | The refusal cleared before any wait: one `source-refusal-cleared` recovery. |
 | `normal` | Nothing extra; the ordinary ladder runs — except for a `MEDIA_ERR_SRC_NOT_SUPPORTED` (code 4) element the backend calls readable (see below). |
 | `gave-up` | After the maximum wait (default 30 minutes, an owner option) the Player falls back to `exhausted` (the held card: Try again, and Skip when something is next) and calls `onExhausted` with reason `source-unavailable-gave-up`. |
@@ -214,11 +211,8 @@ queue. Audio/live/continuous terminal policy and the excluded audio storm guard
 remain unchanged. Backend healing and the existing polling cadence are preserved.
 
 **Readable but unplayable.** A code-4 element ("Format error") whose file the
-backend calls readable used to arm nothing: code 4 is outside the stall ladder,
-`normal` added nothing, and the pause that follows a failed load was read as the
-viewer's, which disarmed the startup deadline — the item sat on "Recovering…"
-forever and its owner never heard it failed (2026-10-03, found by the RELY.5a
-journey trace; not the healing wait). Now a pause that lands on a dead pipeline
+backend calls readable is outside the stall ladder, and `normal` adds nothing, so
+it has a rule of its own. A pause that lands on a dead pipeline
 (an element error that arrived while it was playing) is not a viewer pause —
 a real viewer pause always stands and also clears any armed startup deadline —
 and an element whose LIVE error is code 4 (never the latched signal, which
@@ -232,8 +226,8 @@ reports code 4 — exhausts with reason `media-error-unplayable` (`attempts: 2`)
 `data/system/config/media-source-heal.yml` (read with
 `configService.getAppConfig('media-source-heal')`). It is **not** in
 `media.yml`: that file is on the loader's infrastructure list and
-`getAppConfig('media')` returns nothing. The first deploy put the section there
-and booted with `hostHealer: false`.
+`getAppConfig('media')` returns nothing, so a section there leaves
+`hostHealer: false`.
 
 ```yaml
 host:
@@ -250,24 +244,20 @@ timing:
 ```
 
 **Server-side trigger.** Only the video Player asks `/media-source/check`.
-Audio paths (garage menu music, playlists) just skip a refused track, so on
-2026-10-01 a ghosted Children's Music file stayed unreadable for 4h+ with no
-heal attempt. The proxy now reports every part 404 it turns into 503
+Audio paths (garage menu music, playlists) just skip a refused track. So the proxy reports every part 404 it turns into 503
 `source-unreadable` (`ProxyService.onErrorReplaced`);
-`3_applications/media/proxyRefusalTrigger.mjs` maps the path back to its rating
+`__app_modules/media/media-library/server/application/proxyRefusalTrigger.mjs` maps the path back to its rating
 key (`PlexAdapter.resolveRatingKeyForPath`) and runs the same
 `mediaSourceHealer.check`, marked `origin: 'proxy'`. It **awaits** the
-resolution before it gives up, so `media.source.heal.proxy-unmapped` now means
+resolution before it gives up, so `media.source.heal.proxy-unmapped` means
 "Plex itself could not say which item owns this part".
 
-**The part index (corrected 2026-10-07).** This section used to say the index
-held "every part URL the adapter has minted since startup". It did not: only
-`loadMediaUrl` indexed, so the direct-play URLs built by `getItem` /
-`_toPlayableItem` (and every queue/list builder, which all funnel through it)
-were never mapped, and the index was empty after every restart. Now:
+**The part index.** It maps a refused path to its rating key. It is empty after
+a restart and fills as items are handed out:
 
-- `_toPlayableItem` indexes every `Media[].Part[].key` it can hand out;
-  `loadMediaUrl` still indexes the URL it mints. Bounded (5000, oldest falls off).
+- `_toPlayableItem` (which every queue and list builder goes through) indexes
+  every `Media[].Part[].key` it can hand out; `loadMediaUrl` indexes the URL it
+  mints. Bounded (5000, oldest falls off).
 - A part that is still unknown is resolved through Plex:
   `GET /library/all?type=4&media.part.id=<id>`, then `type=1` (movie), then
   `type=10` (track). The filter is `media.part.id` — a bare `part.id=` is
@@ -335,10 +325,10 @@ test of the READDIRPLUS theory. Both need root, as does any change to the
 watchdog's cooldown or scan.
 
 Relative `privateKey` / `knownHostsPath` are resolved against the app root
-(the data dir's parent) in `app.mjs`. The backend runs with cwd `__backend/`, so
-before 2026-09-30 ssh resolved them there and every host heal failed with
-`Identity file ... not accessible` — the ladder still recovered via Plex
-re-checks, which hid it.
+(the data dir's parent) in
+`__app_modules/media/media-library/server/composition/api-runtime.mjs`. The
+backend runs with cwd `__backend/`, so ssh given a relative path would look there
+and fail with `Identity file ... not accessible`, while Plex re-checks hide it.
 
 Take `pathMap` from `docker inspect plex` mounts, and update it when those
 mounts change. An unmapped path makes the host rung return `unmapped-path`, and
@@ -362,17 +352,14 @@ which rungs are live.
    `docker exec dayside-station su node -s /bin/sh -c 'cd /usr/src/app && ssh -i <key> -o UserKnownHostsFile=<known_hosts> <user>@<gateway> <base64 path>'`
    prints one JSON line, and any other command prints `{"ok":false,…}`.
 
-## Refusal recovery gaps closed (2026-10-07)
+## Rules that keep refusal recovery working
 
-On 2026-10-07 the living-room Shield burned ~6 Bluey episodes in a row: Plex
-refused each (an NFS per-user ghost, `Permission denied`), each stalled, recovery
-exhausted and the queue auto-skipped. The ghost lasted 25+ minutes; the host
-heal clears it in under a second. Recovery existed and never ran. Design:
-`ops:docs/superpowers/specs/2026-10-07-media-refusal-recovery-design.md`.
+Each of these, when missing, lets a queue skip episode after episode on a fault
+the host heal clears in under a second.
 
-| Gap | Fix |
+| What can go wrong | Rule |
 |---|---|
-| **A. Wrong item asked.** The Player sent `meta.contentId || plexId`; `/play` carries `id`/`assetId`, and a Player's `plexId` is the queue ROOT, so the healer was asked about the show and said `unknown`. | `resolveSourceContentId(meta, plexId)`: `contentId`, then `assetId`, then `id`; `plexId` only as a last resort. The backend rejects a container (show/season/artist/album/collection/playlist, or an item with no `Media`) with `reason: 'not-a-leaf'` and logs `media.source.heal.not-a-leaf` — never a silent `unknown`. |
+| **A. Wrong item asked.** `/play` carries `id`/`assetId`, and a Player's `plexId` is the queue ROOT, so asking about `plexId` asks about the show and gets `unknown`. | `resolveSourceContentId(meta, plexId)`: `contentId`, then `assetId`, then `id`; `plexId` only as a last resort. The backend rejects a container (show/season/artist/album/collection/playlist, or an item with no `Media`) with `reason: 'not-a-leaf'` and logs `media.source.heal.not-a-leaf` — never a silent `unknown`. |
 | **B. Part not mappable.** | The part index above. |
 | **C. "Readable" skipped the host rung.** A per-user ghost refuses Plex's streamer while its stat passes. | A proxy-observed refusal (`origin: 'proxy'`, sent by the proxy trigger and by the Player for a confirmed 403/404/503) runs the host ctime refresh even when Plex says readable, then re-checks. Per-file cooldown `proxyRefreshCooldownMs` (60 s). Logged as `media.source.heal.proxy-refresh`. |
 | **D. HLS refusals invisible.** The manifest answers 200; the refusal is a transcode segment 404 and hls.js reports a `networkError` with no MediaError. | Proxy: a persistent transcode **segment** 404 becomes the same 503 `source-unreadable` (retried 3x first), so the backend trigger fires. Player: `lib/hlsRefusal.js` classifies hls.js errors (403/404/5xx on a manifest/level/fragment; the 2nd of a session, or any fatal one) and `VideoPlayer` raises `dayside:hls-refusal` on the element; `useSourceAvailability` asks the backend as a *suspected* refusal (readable -> the stall ladder, as before). Logged as `playback.refusal-hls {status, details, urlKind, decision}`. |
@@ -380,7 +367,8 @@ heal clears it in under a second. Recovery existed and never ran. Design:
 **Source waiting and terminal holds.** Screen-framework owners opt in with
 `holdOnRefusal` (`ScreenPlayer`, `MenuStack`), retaining their existing confirmed
 refusal handling and 30-minute source wait. A confirmed refusal the backend
-cannot judge keeps waiting; missing/readable results return to the ordinary
+cannot judge keeps waiting for up to four `unknown` answers in a row, then counts
+as missing; missing/readable results return to the ordinary
 ladder. Regardless of source-wait opt-in, finite video holds at terminal
 exhaustion and publishes a `waiting` problem with its reason and RecoveryTarget.
 Audio, live and continuous playback retain their existing terminal policy.
@@ -402,15 +390,15 @@ Audio, live and continuous playback retain their existing terminal policy.
 | Event | Where | Meaning |
 |---|---|---|
 | `proxy.error-replaced` | backend | a media-file 404 became 503 after retries |
-| `proxy.stream.progress` / `proxy.stream.transfer` | backend | delivery rate of a direct-play part (`kbps`, `windowKbps`) and `backpressurePct`, the share of time the client side held the upstream back. Low kbps with high backpressure means the link to the client is slow (Wi-Fi, NPM). Low kbps with low backpressure means Plex/NAS is slow. Fields `client` and `part` identify the transfer. Short probes (<10 s and <4 MB) are not logged. Added 2026-10-28 |
-| `proxy.transcode.progress` / `proxy.transcode.transfer` | backend | delivery of a transcode session's media segments, per `sessionKey` (Plex's transcode session) and `track` (HLS `base`): `segments`, `bytes`, `mediaSeconds`, `wallSeconds` (first segment request to last segment end), `mediaSecondsPerWallSecond` (below 1 = the encoder is not keeping up, unless the player stopped asking), `firstByteMsP50`/`firstByteMsMax` (request to first byte, the encoder's wait), `indexJumps` (seeks), `aborted`. `mediaSecondsSource: 'requested'` means the 3 s `secondsPerSegment` the HLS start URL asks for, not a length read from the playlist; DASH segments carry no length and no rate. Progress at most every 30 s per session (with `window*` fields and window latency); the final `transfer` row when the session is idle 60 s (`reason: 'idle'`), evicted to stay under 32 tracked sessions (`'evicted'`), or held a request open 10 min (`'stuck'`). Init headers and playlists are not counted. Added 2026-11-27 |
+| `proxy.stream.progress` / `proxy.stream.transfer` | backend | delivery rate of a direct-play part (`kbps`, `windowKbps`) and `backpressurePct`, the share of time the client side held the upstream back. Low kbps with high backpressure means the link to the client is slow (Wi-Fi, NPM). Low kbps with low backpressure means Plex/NAS is slow. Fields `client` and `part` identify the transfer. Short probes (<10 s and <4 MB) are not logged.  |
+| `proxy.transcode.progress` / `proxy.transcode.transfer` | backend | delivery of a transcode session's media segments, per `sessionKey` (Plex's transcode session) and `track` (HLS `base`): `segments`, `bytes`, `mediaSeconds`, `wallSeconds` (first segment request to last segment end), `mediaSecondsPerWallSecond` (below 1 = the encoder is not keeping up, unless the player stopped asking), `firstByteMsP50`/`firstByteMsMax` (request to first byte, the encoder's wait), `indexJumps` (seeks), `aborted`. `mediaSecondsSource: 'requested'` means the 3 s `secondsPerSegment` the HLS start URL asks for, not a length read from the playlist; DASH segments carry no length and no rate. Progress at most every 30 s per session (with `window*` fields and window latency); the final `transfer` row when the session is idle 60 s (`reason: 'idle'`), evicted to stay under 32 tracked sessions (`'evicted'`), or held a request open 10 min (`'stuck'`). Init headers and playlists are not counted.  |
 | `media.source.heal.not-a-leaf` | backend | the healer was asked about a container (show/season/...): the caller sent the wrong id |
 | `media.source.heal.part-resolved` | backend | an unindexed part was resolved through Plex (`via` = the library type that matched) |
 | `media.source.heal.proxy-refresh` | backend | the host refresh ran for a proxy-observed refusal although Plex said readable |
 | `media.source.heal.proxy-unmapped` / `.proxy-failed` | backend | Plex could not say which item owns the refused path / the trigger failed |
 | `playback.refusal-hls` | frontend | an hls.js network refusal reached the resilience hook (`status`, `details`, `urlKind`, `decision`) |
 | `playback.source-wait-skip` / `playback.resilience-exhausted-hold` | frontend | a screen's wait was skipped by hand / a screen held after the cap instead of advancing |
-| `media.source.heal.opened` / `.step` / `.resolved` / `.abandoned` / `.alerted` | backend | the ladder, per file; `resolved.resolvedBy` says which rung fixed it (`plex-check`, `plex-recheck`, `host-chmod`) |
+| `media.source.heal.opened` / `.step` / `.resolved` / `.abandoned` / `.alerted` | backend | the ladder, per file; `resolved.resolvedBy` says which rung fixed it (`plex-check`, `plex-recheck`, `host-chmod`, `host-cache-refresh`) |
 | `playback.source-unavailable-entered` / `-poll` / `-resolved` / `-gave-up` | frontend | the Player's wait |
 | `playback.source-refusal-cleared` | frontend | refusal gone by the first check |
 | `playback.source-refusal-suspected` | frontend | an unlabelled code 2/4 error was checked; `decision` says what followed |
@@ -429,7 +417,7 @@ curl -s {env.log_store_url}/select/logsql/query \
 - Only Plex items are healed. Other sources go straight to the ordinary ladder.
 - DASH/transcode sessions reach the file through Plex's transcoder, which fails
   differently. The startup-deadline check still asks the backend, so a refused
-  file behind a transcode is still waited out. HLS segment refusals are now seen
+  file behind a transcode is still waited out. HLS segment refusals are seen
   (see above); a DASH segment refusal still relies on the proxy's 503 and the
   startup/stall checks, since dash.js does not raise the HLS refusal event.
 - The host rung can chmod, but it cannot remount, clear the NFS client's caches,

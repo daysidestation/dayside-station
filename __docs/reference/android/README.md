@@ -14,10 +14,9 @@ adding a device and adding a capability are covered in
 
 ## Status
 
-Since 2026-12-08 every Android kiosk in the household runs this app: the piano
-tablet, the Portal and the living-room Shield. Fully Kiosk Browser and the old
-helper apps (the piano bridge and portal-keys) are retired, and the backend has
-no adapter for them. The
+Every Android kiosk in the household runs this app: the piano tablet, the Portal and
+the living-room Shield. A further tablet runs it with a native home instead of a kiosk
+page (`native-home`, below). The
 [build README](../../../__platforms/android/README.md#build-and-commissioning-status)
 identifies the build. The phone build is covered by
 [phone acceptance](../../runbooks/android/phone-acceptance.md) and
@@ -42,17 +41,15 @@ tools and Portal input. The control port requires a token.
 ## Package names
 
 Every package, application id and component of the app is under `dev.daysidestation.dayside`
-(each kiosk adds its device key, for example `dev.daysidestation.dayside.portal`). The earlier
-`net.kckern.daylight` and `dev.daylightstation.daylight` ids no longer appear in source,
-device files or backend references.
+(each kiosk adds its device key, for example `dev.daysidestation.dayside.portal`).
 
-`net.kckern.*` is left in three places, none of them this app:
+`net.kckern.*` is left in these places, none of them this app:
 
 | Where | Why it stays |
 |---|---|
 | `__platforms/android/audio-bridge` (`net.kckern.audiobridge`) | A separate helper APK with its own id. Changing an installed APK's id is a reinstall on the device, so it keeps its id until it is retired or replaced. |
-| `__platforms/android/supervision-guard` (`net.kckern.supervisionguard`) | Source preparation only. It is not installed, and its README requires explicit commissioning first. |
-| Tests and history | The owner-transfer tests use the retired helper ids (`net.kckern.portalkeys`, `net.kckern.pianobridge`) as the "previous owner", and the piano docs describe that old bridge. |
+| `__platforms/android/supervision-guard` and `__app_modules/household/supervision/android` (`net.kckern.supervisionguard`) | Source preparation only. It is not installed, and its README requires explicit commissioning first. |
+| `LockdownCapabilityTest` | The owner-transfer tests use a retired helper's id (`net.kckern.portalkeys`) as the "previous owner". |
 
 New code and new devices use `dev.daysidestation.dayside` only.
 
@@ -69,11 +66,16 @@ A copy of the payload is baked into the APK, so a fresh install has one to run.
 
 The shell starts on boot, when its package is replaced, and when the app is opened.
 A repeating alarm starts the service again if it is found not running. A force-stop
-clears that alarm; nothing in this phase recovers from a force-stop.
+clears that alarm, so the app does not come back by itself after a force-stop.
 
 The loader protects against a bad payload:
 
-- A fetched payload is activated only when its sha256 matches the one supplied.
+- A fetched payload is activated only when its sha256 matches the one supplied **and**
+  its signed proof verifies. The loader fetches the proof from the jar's URL with
+  `.proof` added to the path (the query is kept). It must be signed with the key that
+  signed the installed APK, name this device and package, and ask for no capability or
+  declaration the shell does not have. The build writes it beside the jar
+  ([build README](../../../__platforms/android/README.md#build)).
 - A payload's start runs on the loader's own thread, never the main thread, with a
   20 second deadline. A payload that throws or does not finish in time is marked
   failed (`lastFailed` in the payload status) and the loader goes back to the
@@ -94,7 +96,9 @@ stuck in its start.
 `versionCode` beside the payload pointers. On the first start after that number
 changes, the new APK's baked payload is extracted as `p0-baked-v<versionCode>.jar`
 and made current. The payload that was current, pushed or baked, becomes previous,
-so `POST /payload/rollback` brings it back. A reinstall that keeps the same
+so `POST /payload/rollback` brings it back if it still verifies against the new shell.
+When the device's capability list changed, the old pointers are dropped and there is
+nothing to roll back to. A reinstall that keeps the same
 `versionCode` is not detected and keeps the stored payload.
 
 **Stored names.** A pushed payload is stored as
@@ -133,12 +137,8 @@ the app does not know is treated as `none`. See `__docs/reference/android/phone.
 
 ## Authentication
 
-Install the migrated shell and matching payload once. Older payloads receive an
-unpublished random value through the legacy API and cannot accept operator
-tokens. The lifeline remains usable if you roll back to one of them.
-
 Use `X-Dayside-Token` on every HTTP request and WebSocket upgrade. Query
-tokens are refused. Use the **recovery** token on the lifeline and for control
+tokens are refused, and no CORS headers are sent. Use the **recovery** token on the lifeline and for control
 port debug routes (`/debug/*`), and control port POSTs to `/device-owner/release`, `/lockdown/owner/*`, `/payload`, `/payload/rollback` and `/update`. Use the **control**
 token for all other control port requests. The two tokens must differ. A missing
 or incorrect token on an ordinary route returns 401.
@@ -260,10 +260,10 @@ build; an update installs only when it is signed with that same key.
   that one command, exports `$DAYSIDE_ANDROID_TOKENS`, restores
   `~/.android/debug.keystore` when it is missing or different (backing up the old
   one under `~/.android/_backups/`), and deletes the temp file afterwards.
-- `data/household/auth/dayside-android.yml` in the data tree is the legacy copy.
-  The backend falls back to it when Infisical is not configured or fails, and the
-  CLI uses it when `$DAYSIDE_ANDROID_TOKENS` is unset. It stays until it is
-  removed; edit Infisical, not it.
+- `data/household/auth/dayside-android.yml` in the data tree is a fallback, for an
+  installation that keeps such a file. The backend reads it when Infisical is not
+  configured or fails, and the CLI when `$DAYSIDE_ANDROID_TOKENS` is unset. Where
+  Infisical is in use, edit Infisical, not the file.
 
 ## Control API
 
@@ -302,13 +302,11 @@ A swap or rollback the shell refuses answers `409` with `ok: false` and the reas
 in both `error` and `result`. `POST /payload` without `url` or `sha256` answers
 `400`. A pushed payload larger than 64 MiB is abandoned.
 
-A failure of `POST /update` answers with a status the backend can map and the same
-body as before: `400` for a missing `url`, `409` when there is no installer in
+A failure of `POST /update` answers with a status the backend can map: `400` for a missing `url`, `409` when there is no installer in
 this state (`not_ready`), when another update is in flight, or when the APK was
 refused (hash mismatch, another package, a lower version), `502` when the
 download failed, `504` when it timed out, `500` for anything else. The complete
-list of statuses that changed is in `kiosk.md` under "Response statuses that
-changed".
+list of failure statuses is in `kiosk.md` under "Response statuses".
 
 A capability whose `start()` throws has `stop()` called on it before the payload
 fails, so what it took before it threw is given back.
@@ -338,8 +336,7 @@ its accessibility service, **and only for a request that carried a `sha256` whic
 matched**. It turns the screen on first, because a dialog behind a dark screen cannot be tapped.
 On a Portal that is not device owner this is not enough: with `package_verifier_enable` at 1, the default after a
 factory reset, Meta's checker (`com.facebook.appverifier`) refuses an app Meta did not sign
-(`INSTALL_FAILED_VERIFICATION_FAILURE`). The Portal updated itself on 2026-12-08, before its factory reset of
-2026-12-24. An install over ADB is not checked, but wireless debugging goes off at every restart. A request without one still reaches the dialog, and a person has to
+(`INSTALL_FAILED_VERIFICATION_FAILURE`). An install over ADB is not checked, but wireless debugging goes off at every restart. A request without one still reaches the dialog, and a person has to
 tap it; the answer's `confirming` says which happened. The outcome is written to
 the shell log (lifeline `GET /log`).
 
@@ -443,9 +440,9 @@ and is disconnected; the others are not affected.
 | `debug-tools` | `GET /debug/info`, `GET /debug/screenshot`, `POST /debug/eval`, `GET /debug/html`, `GET /debug/fps`, `POST /debug/exec`, `GET /debug/logcat`, `POST /speak`, `POST /sound` |
 | `webview-host` | `GET /kiosk/status`, `POST /kiosk/load`, `POST /kiosk/load-start`, `POST /kiosk/reload`, `POST /kiosk/foreground`, `POST /kiosk/renderer/reset`, `POST /kiosk/restart`, `POST /kiosk/overlay`, `POST /kiosk/drill/loss` |
 | `device-owner` | `GET /device-owner`, `POST /device-owner/release`, `POST /device-owner/resume`, `GET /device-owner/wifi`, `POST /device-owner/wifi` |
-| `native-home` | `GET /home`, `POST /home/confirm`, `POST /home/lock`, `GET /session`, `POST /session`, `POST /session/end` |
+| `native-home` | `GET /home`, `GET /home/key-evidence`, `POST /home/confirm`, `POST /home/lock`, `GET /session`, `POST /session`, `POST /session/end` |
 | `usb-key` | `GET /usb-key`, `POST /usb-key/revoke` |
-| `lockdown` | `GET /lockdown`, `POST /lockdown/lock`, `POST /lockdown/unlock`, `POST /lockdown/input` |
+| `lockdown` | `GET /lockdown`, `POST /lockdown/lock`, `POST /lockdown/unlock`, `POST /lockdown/home`, `POST /lockdown/input`, `POST /lockdown/owner/transfer`, `POST /lockdown/owner/uninstall` |
 | `screen-power` | `POST /screen`, `POST /screen/brightness`, `POST /device/reboot` |
 | `volume` | `GET /volume`, `POST /volume` |
 | `app-launcher` | `POST /launch` |
@@ -458,10 +455,13 @@ and is disconnected; the others are not affected.
 | `presence` | `GET /presence` |
 | `mic-bridge` | `GET /mic/status`, `POST /mic/restart` |
 | `lease-gate` | `GET /lease` |
+| `audio-recorder` | `GET /recorder`, `POST /recorder/start`, `POST /recorder/stop` |
+| `files` | `GET /files/roots`, `GET /files/list`, `GET /files/read` |
 
 A route exists only on a device whose build lists its owner; `GET /capabilities`
-lists what a device has. Routes ported from the old helpers keep their old bodies:
-most answer HTTP 200 with `{"ok":false,"error":"..."}` for a failure.
+lists what a device has. The phone's capabilities register routes too (`phone.md`), which
+matter only in a build with a control port. The piano, speaker, Bluetooth and HID routes
+mostly answer HTTP 200 with `{"ok":false,"error":"..."}` for a failure.
 
 ### Interfaces between capabilities
 
@@ -474,30 +474,41 @@ missing provider is a normal state.
 | `NoteListener` (on the note bus) | `synth` subscribes | `midi-bridge` publishes each live note |
 | `OutputGate` | `synth` | `audio-guard` closes it when sound would leave by the wrong speaker |
 | `BluetoothRole` | `midi-bridge` (`midi`), `audio-guard` (`audio`) | `bluetooth-controls`, role mode |
-| `LinkHandler` | `bookmarks` (`open`, `bookmark`), `one-tap-actions` (`action`), `media-service` (`media`), `quick-input` (`input`, and `memo` as its earlier name) | `notifications` hands a checked link to the handler of its kind |
-| `LocalNotices` | `notifications` | `quick-input` reports the state of its upload queue |
+| `LinkHandler` (one per link kind) | `bookmarks` (`open`, `bookmark`), `one-tap-actions` (`action`), `media-service` (`media`), `quick-input` (`input`, and `memo` as its earlier name), `location` (`location`) | `notifications` hands a checked link to the handler of its kind; `native-home` starts a video session through `media` |
+| `LocalNotices` | `notifications` | `quick-input` (the state of its upload queue), `location`, `nfc-tap` |
 | `PairingDialogExemption` | `bluetooth-controls` | `lockdown`: while it is granted, Android's own pairing dialog (Settings in front) is not recalled over |
 | `ScreenPower` | `screen-power` | `volume-keys`: wake on a key, sleep on a double volume-down. Without it the attempt is logged `screen-toggle-unavailable` |
 | `InputLock` | `lockdown` | `volume-keys`: while the lock is active a volume key does nothing |
-| `PageOpener` | `webview-host` | `bookmarks`: show a URL in the app's page, now or in the window that attaches next |
-| `LinkHandler` (one per link kind) | `bookmarks` (`open`, `bookmark`), `one-tap-actions` (`action`) | `notifications`: hands a checked link to the handler of its kind |
-| `LinkKeySource` | `notifications` | `one-tap-actions`: the link key for the links its surfaces launch (carried in the fragment, kept for the life of the install) |
-| `ActionList` | `one-tap-actions` | `widgets`: the actions and their keyed links, in process only |
-| `PackageGate` | `lockdown` | `lease-gate`: a closed package is kept from the front, and hidden as well where this app is device owner |
+| `PageOpener` | `webview-host` | `bookmarks` and `native-home`: show a URL in the app's page, now or in the window that attaches next |
+| `LinkKeySource` | `notifications` | `one-tap-actions`, `push-receiver`: the link key for the links its surfaces launch (carried in the fragment, kept for the life of the install) |
+| `ActionList` | `one-tap-actions` | `widgets`, `car-actions`, `media-service`: the actions and their keyed links, in process only; `native-home`: starting a session's game |
+| `PackageGate` | `lockdown` | `lease-gate` (`app-launcher` refuses a closed package): a closed package is kept from the front, and hidden as well where this app is device owner |
 | `FrontSurface` | `webview-host` (inside `KioskSurface`), `native-home` | what is the device's front: in the foreground, bring it to the front, lock task on or off |
 | `KioskSurface` | `webview-host` | `lockdown`, `screen-power`, `app-launcher` and `debug-tools`: the kiosk window, its page, evaluate and capture. It extends `FrontSurface` |
 | `LockdownControl` | `lockdown` | `webview-host` (what is in front, recall), `app-launcher` (a launched app may stay in front) |
-| `DeviceAdminAccess` | `device-owner` | `lockdown` (the admin and owner facts its owner mode reads), `webview-host` (reboot support), `screen-power` (screen off, reboot) |
+| `DeviceAdminAccess` | `device-owner` | `lockdown` and `native-home` (the admin and owner facts their owner policy reads), `webview-host` (reboot support), `screen-power` (screen off, reboot) |
 | `ScreenControl` | `screen-power` | `webview-host` for `dayside.screen()`; without it the bridge call answers `false` |
 | `VolumeControl` | `volume` | `webview-host` for `dayside.volume()`; without it the answer is `{}` |
 | `AppLaunch` | `app-launcher` | `webview-host` for `dayside.launch()`; without it the answer is `false` |
+| `OwnerPolicyHolder` (any number) | `lockdown`, `native-home` | `device-owner` releases and resumes them all together |
+| `OwnerPolicyControl` | `device-owner` | `lockdown` and `native-home`: read the owner hold; lockdown's ownership transfer releases through it |
+| `OwnerWifi` | `device-owner` | `native-home`: join a Wi-Fi network on the spot |
+| `RepairLeaseGate` | `midi-bridge` | `bluetooth-controls`: refuse while another owner repairs the piano's link |
+| `PianoDoctorAccess`, `PianoTransport`, `PianoOutput` | `midi-bridge` | `webview-host`, for the piano page |
+| `PianoPageWitness` | `webview-host` | `midi-bridge`: whether the page is listening |
+| `PortalKeyboard` | `webview-host` | `hid-input`: the focused page a key report goes to |
+| `WindowCapture` | `native-home` | `debug-tools`: the screenshot when the front is not the kiosk page |
+| `IdentityConfirmation`, `DeviceKeys` | `biometric` | A signed proof from this phone or its owner (`nfc-tap`, `push-receiver`); the enrolled keys, for the This device page (`notifications`) |
+| `AttentionNotices` | `push-receiver` | `nfc-tap`: show an answer at an attention level |
+| `LocationStatus` | `location` | `notifications`: the This device page |
+| `MediaPinner`, `ShortcutPinner` | `media-service`, `one-tap-actions` | `webview-host` for `dayside.pinMedia()`; `media-service` checks the item and hands it to the `ShortcutPinner` |
 
 Notifications that are not instrument notes go over the core event bus
 (`core.events()`), by topic: `screen` `{on}` (from `screen-power`, read from the
 display's own state), `network` `{connected}`, `key` `{code, action}` (from
 `webview-host` for the keys it intercepts, and from `volume-keys` for the volume
 keys), `kiosk-focus` `{focused}`, `foreground` (what `lockdown` saw take the
-front, and each recall) and `lockdown` (`lockdown.pin.lockout`). `webview-host`
+front, and each recall) and `usb-key` (attached, detached, `verified`, `refused`). `webview-host`
 forwards `screen`, `network` and `key` to the page as `dayside:` events, and
 nothing else.
 
@@ -559,6 +570,7 @@ breaks a rule fails the build's tests. Settings with a rule today:
 | `webview.backButton` | `page`, `reload`, `ignore`, `history`, `history-stay` or `close` (closes the kiosk window, for a window opened over the native home) |
 | `webview.closeIdleSec` | 0 to 86400 |
 | `webview.homeButton` | `reload`, `page` or `ignore` |
+| `webview.orientation` | `any`, `landscape` or `portrait` |
 | `webview.keyActions` | comma-separated `Name=action`; a key name from `dayside:key` or `Key<code>` (a code with a name is that key: `Key89` is `MediaRewind`), not `Back`; the action `start`. One action per key per 2 s |
 | `webview.loadTimeoutSec` | 1 to 600 |
 | `recovery.reloadOnPageFailureSec`, `recovery.rendererUnresponsiveSec` | 0 to 3600 |
@@ -602,7 +614,7 @@ shell log, and in `GET /status` as `settingsProblem`. No value is ever part of
 that message.
 
 **Settings only the device file decides.** A setting declared as compiled
-(`lockdown.required` is the one today) takes its value from the device file
+(`lockdown.required` and `usbKey.publicKey`) takes its value from the device file
 alone. `POST /settings` and `DELETE /settings` answer `400 invalid_setting` for
 it, and a stored override for it is ignored. A capability can also guard a
 setting, refusing some values with a reason: `lockdown.enabled` cannot be set
@@ -630,10 +642,11 @@ Settings the core declares on every device:
 
 Each capability's settings are explained in its section, below or in `kiosk.md`.
 
-**Every setting.** Key, type, the fallback the capability declares in code, and
-its rule. A device file's `defaults:` may replace the fallback (each capability's
-section says where one does). `volume`, `synth`, `hid-input` and `accessibility`
-declare none.
+**Every setting of the core and of the kiosk and tablet capabilities.** Key, type, the
+fallback the capability declares in code, and its rule. The phone's are in `phone.md`. A
+device file's `defaults:` may replace the fallback (each capability's section says where
+one does). `volume`, `synth`, `device-owner`, `audio-recorder` and `accessibility` declare
+none.
 
 | Declared by | Key | Type | Fallback | Rule |
 |---|---|---|---|---|
@@ -665,9 +678,12 @@ declare none.
 | `webview-host` | `webview.allowMic` | BOOLEAN | false | true in the kiosk device files |
 | `webview-host` | `webview.allowCamera` | BOOLEAN | false | true in the kiosk device files |
 | `webview-host` | `webview.showWhenLocked` | BOOLEAN | false | true in the kiosk device files |
+| `webview-host` | `webview.callPermissions` | BOOLEAN | false | for a personal device (`kiosk.md`) |
+| `webview-host` | `webview.immersive` | BOOLEAN | false |  |
+| `webview-host` | `webview.orientation` | STRING | `any` | `any`, `landscape`, `portrait` |
 | `webview-host` | `webview.allowMixedContent` | BOOLEAN | false |  |
 | `webview-host` | `webview.debugging` | BOOLEAN | false |  |
-| `webview-host` | `webview.launchOnBoot` | BOOLEAN | false | A coexistence switch on the Shield: true since its cutover |
+| `webview-host` | `webview.launchOnBoot` | BOOLEAN | false | A coexistence switch on the Shield |
 | `webview-host` | `recovery.reloadOnPageFailureSec` | INTEGER | 30 | 0 to 3600 |
 | `webview-host` | `recovery.maxRetrySec` | INTEGER | 300 | 0 to 86400 |
 | `webview-host` | `recovery.reloadOnNetworkReturn` | BOOLEAN | true |  |
@@ -707,12 +723,15 @@ declare none.
 | `midi-bridge` | `midi.blocklistMacs` | STRING | empty |  |
 | `midi-bridge` | `midi.scanTimeoutMs` | INTEGER | 15000 | 1000 to 120000 |
 | `midi-bridge` | `midi.reconnectDelayMs` | INTEGER | 3000 | 250 to 600000 |
+| `midi-bridge` | `doctor.jamcorderUrl` | STRING | empty |  |
+| `midi-bridge` | `doctor.autoFix` | BOOLEAN | true |  |
 | `audio-guard` | `speaker.mac` | STRING | empty |  |
 | `audio-guard` | `speaker.name` | STRING | `Speaker` |  |
 | `audio-guard` | `speaker.enabled` | BOOLEAN | true | coexistence switch: the connector and the guard together |
 | `audio-guard` | `speaker.connect` | BOOLEAN | true | false after the Bluetooth panel disconnected the speaker on purpose |
 | `bluetooth-controls` | `bluetooth.mode` | STRING | `roles` | `roles`, `gamepad` |
 | `bluetooth-controls` | `bluetooth.systemPairingDialog` | BOOLEAN | false |  |
+| `bluetooth-controls` | `bluetooth.allowedMacs` | STRING | empty | comma-separated; `midi=<address>` or `audio=<address>` binds a device to its role, a bare address may take any role |
 | `volume-keys` | `keys.consumeVolume` | BOOLEAN | true |  |
 | `volume-keys` | `keys.screenToggleEnabled` | BOOLEAN | false |  |
 | `volume-keys` | `keys.doublePressMs` | INTEGER | 450 | 150 to 2000 |
@@ -729,6 +748,21 @@ declare none.
 | `lease-gate` | `lease.endpoint` | STRING | empty |  |
 | `lease-gate` | `lease.packageName` | STRING | empty |  |
 | `lease-gate` | `lease.credential` | STRING, secret | empty | no compiled default |
+| `usb-key` | `usbKey.publicKey` | STRING | empty | compiled only; empty accepts no household key |
+| `usb-key` | `usbKey.revoked` | STRING | empty | key ids, separated by commas or spaces |
+| `files` | `files.roots` | STRING | empty | the folders that may be read; empty shares none |
+| `native-home` | `home.claim` | BOOLEAN | true |  |
+| `native-home` | `home.statusLine` | STRING | empty |  |
+| `native-home` | `home.lock` | BOOLEAN | false |  |
+| `native-home` | `home.confirmWindowSec` | INTEGER | 600 | 60 to 3600 |
+| `native-home` | `home.panels` | STRING | empty | at most 4 saved queries |
+| `native-home` | `home.keyEdge` | STRING | `bottom` | `bottom`, `top`, `left`, `right` |
+| `native-home` | `home.parentTotp` | STRING, private | empty | base32; a device file may only name a placeholder |
+| `native-home` | `home.parentSleepGraceSec` | INTEGER | 90 | 0 to 3600 |
+| `native-home` | `home.screenOffSec` | INTEGER | 120 | 15 to 86400 |
+| `native-home` | `home.kidMinutes` | INTEGER | 15 | 1 to 240 |
+| `native-home` | `home.kidStepMinutes` | INTEGER | 5 | 1 to 60 |
+| `native-home` | `home.kidMusic`, `home.kidStories` | STRING | empty | a content id, `<source>:<id>` |
 
 **Secret settings.** `presence.token` and `lease.credential` are secrets. A secret
 is a string setting with an empty fallback that differs from the others in three
@@ -751,30 +785,34 @@ build of that device and names the placeholder, never a value.
 | `accessibility` | all | The app's one accessibility service, shared through the core | `accessibility.selfEnable` (core) |
 | `device-owner` | piano, portal, shield, tablet | Device ownership with no kiosk: the device-admin receiver, the owner service, an adb-only release, `DeviceAdminAccess`, the owner hold with the release and resume of every capability's owner policy, the fallback Wi-Fi network. Changes nothing until the app is made owner | none |
 | `native-home` | tablet | The native home: a plain Activity (no WebView) that is HOME, showing the time, the date and one status line. As device owner it makes itself the persistent preferred HOME, applies the lock and runs the sessions home starts. Requires `device-owner` | `home.claim`, `home.statusLine`, `home.lock`, `home.confirmWindowSec`, `home.panels`, `home.keyEdge`, `home.parentTotp`, `home.parentSleepGraceSec`, `home.screenOffSec`, `home.kidMinutes`, `home.kidStepMinutes`, `home.kidMusic`, `home.kidStories` |
-| `usb-key` | tablet | A USB key: Android's USB dispatch starts the shell's `UsbKeyActivity` for a Yubico security key or a USB flash drive, which hands the device's facts to the payload (port `usb-key`). A flash drive with a valid household certificate opens the parent chooser; attaches, removals and refusals are logged | none |
-| `lockdown` | all (off) | Keeps the kiosk in front: watcher and recall, HOME candidate, owner mode (lock task, HOME, policies) where this app is device owner. Requires `device-owner` | `lockdown.*` |
+| `usb-key` | tablet | A USB key: Android's USB dispatch starts the shell's `UsbKeyActivity` for a Yubico security key or a USB flash drive, which hands the device's facts to the payload (port `usb-key`). A flash drive with a valid household certificate opens the parent chooser; attaches, removals and refusals are logged | `usbKey.publicKey` (compiled), `usbKey.revoked` |
+| `lockdown` | piano, portal, shield | Keeps the kiosk in front: watcher and recall, HOME candidate, owner mode (lock task, HOME, policies) where this app is device owner. Requires `device-owner` | `lockdown.*` |
 | `screen-power` | all | Screen on and off, brightness, keep-awake locks, reboot under device owner | `power.*` |
 | `volume` | all | A stream's volume as a percentage | none |
 | `app-launcher` | all | Starts an allowed app from the kiosk | `launcher.allowed`, `launcher.confirmMs` |
 | `synth` | piano | Native sampler | none |
-| `midi-bridge` | piano | BLE-MIDI link to the instrument | `midi.*` |
-| `audio-guard` | piano | Keeps sound on the configured Bluetooth speaker | `speaker.mac`, `speaker.name`, `speaker.enabled` |
+| `midi-bridge` | piano | BLE-MIDI link to the instrument, and the piano doctor | `midi.*`, `doctor.*` |
+| `audio-guard` | piano | Keeps sound on the configured Bluetooth speaker | `speaker.mac`, `speaker.name`, `speaker.enabled`, `speaker.connect` |
 | `audio-recorder` | piano | Long recordings of the room, in the background, sent to the station as they are made ([Room recordings](../piano/room-recordings.md)) | none |
-| `bluetooth-controls` | piano, shield | Bluetooth panel for the page | `bluetooth.mode`, `bluetooth.systemPairingDialog` |
-| `volume-keys` | portal | Volume keys as page input | `keys.*` |
-| `hid-input` | portal | USB keyboards as page input, Bluetooth keyboard diagnostics | none (the USB allowlist is stored on the device) |
-| `presence` | portal | Reports connected Bluetooth devices to the backend | `presence.endpoint`, `presence.token` (secret), `presence.heartbeatMs` |
-| `mic-bridge` | shield | Microphone PCM over a loopback WebSocket | `mic.port`, `mic.allowNoOrigin` |
-| `lease-gate` | shield | Polls for a lease that decides whether one app may run | `lease.endpoint`, `lease.packageName`, `lease.credential` (secret) |
+| `bluetooth-controls` | piano, shield | Bluetooth panel for the page | `bluetooth.mode`, `bluetooth.systemPairingDialog`, `bluetooth.allowedMacs` |
+| `volume-keys` | portal | Volume keys as page input | `keys.*`, `volumeKeys.enabled` |
+| `hid-input` | portal | USB keyboards as page input, Bluetooth keyboard diagnostics | `hid.enabled` (the USB allowlist is stored on the device) |
+| `presence` | portal | Reports connected Bluetooth devices to the backend | `presence.enabled`, `presence.endpoint`, `presence.token` (secret), `presence.heartbeatMs` |
+| `mic-bridge` | shield | Microphone PCM over a loopback WebSocket | `mic.enabled`, `mic.port`, `mic.allowNoOrigin` |
+| `lease-gate` | shield | Polls for a lease that decides whether one app may run | `lease.enabled`, `lease.endpoint`, `lease.packageName`, `lease.credential` (secret) |
+| `files` | a device that shares a folder | Read-only listing and reading of the folders in `files.roots`, for the backend (RetroArch playlists, saves and thumbnails). Needs `appops set <package> MANAGE_EXTERNAL_STORAGE allow` once on Android 11 and later; without the grant the routes answer `403 not_readable` | `files.roots` |
 | `notifications` | phone | Deep links through one link activity; the app's own local notifications (`LocalNotices`); the permission doctor, which asks for every special permission the build's capabilities declare (`specialPermissions:` in `capability.yml`, `phone.md`, "Special permissions") | `links.origins` |
 | `bookmarks` | phone | Named pages of the site; the `open` and `bookmark` link kinds | `bookmarks.1` to `bookmarks.8` |
 | `one-tap-actions` | phone | Actions as launcher shortcuts, pinned shortcuts and quick-settings tiles | `actions.*` |
 | `widgets` | phone | A home-screen widget of up to four actions, and one-tap playlist widgets that play on this phone or, chosen per widget, on a hub speaker without opening the app (`phone.md`, widgets) | `widgets.actions` |
-| `media-service` | phone | Native audio playback of household media: browse tree, stream resolution, progress reports; a Media3 library session in the shell half | `media.roots`, `media.recentLimit`, `media.pageSize`, `media.controllerPins` |
+| `media-service` | phone | Native audio playback of household media: browse tree, stream resolution, progress reports; a Media3 library session in the shell half | `media.*` |
 | `android-auto` | phone | Declares the media library service to Android Auto. Declarations only, no payload | none |
 | `car-actions` | phone | A templated list of household actions in Android Auto (Car App Library 1.3.0-rc01, phone flavor only), with a voice memo recorded through the car's microphone into the quick-input queue; the car host is held to a pinned certificate | `car.actions`, `car.hostPins` |
 | `quick-input` | phone | Captures a recording, typed text or a photo and uploads it to a configured destination (the Journalist, Nutribot) from a queue kept on disk | `input.dest.1` to `input.dest.8` (`identity.user` must be set and `identity.device` must be `fleet:<key>`) |
-| `push-receiver` | phone, tablet | Household pushes over one WebSocket to the backend's bus (no Firebase): hello with the inbox token, show and ack, cancel and dismiss, a foreground service that keeps the link with the app closed (`phone.md`, "The push link") | `push.enabled`, `push.background`, `push.attentionMax`, `push.helloSec`, `push.helloBackgroundSec` |
+| `push-receiver` | phone, tablet | Household pushes over one WebSocket to the backend's bus (no Firebase): hello with the inbox token, show and ack, cancel and dismiss, a foreground service that keeps the link with the app closed (`phone.md`, "The push link") | `push.*` |
+| `biometric` | phone | The phone's Keystore keys for device trust, and the finger or screen-lock prompt that signs with them | none |
+| `nfc-tap` | phone | Reads the household's stickers and sends the tap home ([NFC](../nfc/README.md)) | `nfc.whenLocked` |
+| `location` | phone | The phone's trail, kept in a queue on disk and sent home ([location](../integrations/location.md)) | `location.*` |
 
 The phone's capabilities are described in `__docs/reference/android/phone.md`.
 
@@ -785,7 +823,7 @@ the battery exemption, location all the time, NFC on) declares it under
 `SpecialPermissionChecks`; the notifications capability turns each missing grant into
 one notice whose tap opens its Settings screen.
 
-What each ported capability adds to a device that lists it. HTTP routes need the
+What each capability adds to a device that lists it. HTTP routes need the
 token like every other route; WebSocket messages are JSON text frames on the
 control port, keyed by `type`.
 
@@ -798,7 +836,7 @@ The shell half declares three components:
 
 | Component | Guard | What it is |
 |---|---|---|
-| `dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver` | `BIND_DEVICE_ADMIN` (the system only) | The device-admin receiver, with `res/xml/dayside_device_admin.xml` (`force-lock`, `support-transfer-ownership`). The device-owner component. Its class name is the one it had under `lockdown`, kept byte for byte: Android stores the owner as package/class, and the Portal has been owner with this name since 2026-12-08 |
+| `dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver` | `BIND_DEVICE_ADMIN` (the system only) | The device-admin receiver, with `res/xml/dayside_device_admin.xml` (`force-lock`, `support-transfer-ownership`). The device-owner component. Its class name is the one it had under `lockdown`, kept byte for byte: Android stores the owner as package/class |
 | `dev.daysidestation.dayside.cap.deviceowner.shell.DaysideOwnerService` | `BIND_DEVICE_ADMIN` | The `DEVICE_ADMIN_SERVICE` Android keeps bound for an owner app; it starts the shell service |
 | `dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver` | `android.permission.DUMP` (adb's shell user and the system only) | Gives ownership up with `clearDeviceOwnerApp`, from adb, with the payload broken or no control API at all |
 
@@ -894,7 +932,7 @@ the clock, the date and Screen off keep the middle. An entry may name whose pane
 `/tablet/kid/<user id>`, in the page window over the home (`PageOpener`, logged as
 `home.person.page_opened`). The page shows their school work for today (the dry-run agenda,
 `GET /api/v1/school/lifecycle/learners/<id>/agenda/preview?format=json`). A child never plays
-chess alone from the locked home (the solo board was removed 2026-12-10): when a player at the
+chess alone from the locked home: when a player at the
 piano offers a live game ("Chess with a friend"), the page shows the offer and a Join button
 (once the child's `piano.games` entitlement is granted), and the game then has the page. See
 `__docs/reference/gaming/live-chess.md`. While a live game is on, the page tells the page window
@@ -960,18 +998,18 @@ station and control credentials remain separate. Older shells, missing credentia
 and changed origins leave the option unavailable.
 
 **Acceptance on an authorized test build.** Record `GET /device-owner`, `GET /home`
-and the resumed activity and lock-task state before testing. On the SM-T590 use
-`adb -s 83919b19 shell dumpsys activity activities | grep -E 'ResumedActivity|mLockTaskModeState'`.
-If Samsung Home or NONE is already active, preserve that baseline and switch to
+and the resumed activity and lock-task state before testing. Use
+`adb -s "$serial" shell dumpsys activity activities | grep -E 'ResumedActivity|mLockTaskModeState'`.
+If the maker's launcher or NONE is already active, preserve that baseline and switch to
 a provisioned test profile. Start with confirmed Dayside HOME and LOCKED.
 
 1. Use the ordinary code and try Settings. Verify confinement. Lock and wait for fresh digits.
-2. Exit with a parent OTP. Verify Samsung Home and NONE, open Settings and disconnect. After five minutes verify Dayside HOME and LOCKED.
+2. Exit with a parent OTP. Verify the maker's launcher and NONE, open Settings and disconnect. After five minutes verify Dayside HOME and LOCKED.
 3. Deny a phone request, cancel before late approval, then disconnect while polling on a fresh attempt. Each must stay locked.
 4. Verify the phone names the tablet and five minutes. Approve biometrically, reopen Dayside and tap **Return to Dayside**. Verify immediate locked HOME.
 5. Restart the payload mid-visit and repeat with a reboot. Verify locked HOME after each startup and unchanged administrative state. Record only redacted observations.
 
-**The parent code** (`home.parentTotp`, update 42). A long press on the padlock opens a
+**The parent code** (`home.parentTotp`). A long press on the padlock opens a
 six-digit pad for a TOTP code (RFC 6238: SHA-1, 30 s, 6 digits) from the parent's
 authenticator. A code one step either side of now counts; a code already used never does
 again. Three wrong codes in a row are free, then the pad refuses every code for 30 s, 1, 2, 4
@@ -982,7 +1020,7 @@ PIN. The secret is a private setting: the device file may only name a placeholde
 time; the build refuses a literal value), and `GET /settings` shows only `(set)`. `GET /home`
 answers `parentUnlock: {configured, lockedOutUntil, failures}`, never the secret.
 
-A right code goes straight to **"Who's there?"** (update 44): the whole household, adults
+A right code goes straight to **"Who's there?"**: the whole household, adults
 too, with each face, in the look and balance of the piano's ProfilePicker, from
 `GET /api/v1/household/roster` and `/api/v1/static/img/users/<id>?w=192`, cached in
 `state/parent-roster/` (refreshed daily, and at once when the stored form is older; a failure
@@ -990,7 +1028,7 @@ is retried after 1, 2, 4, 8, then every 10 minutes), so it works with Wi-Fi down
 closes itself after 60 s with no touch. The code is always asked: no face is reached without
 it.
 
-- **A child** (anyone not an adult): straight into their space (`KidSpace`, update 46), no
+- **A child** (anyone not an adult): straight into their space (`KidSpace`), no
   question in between. It is a session like `POST /session` (`experience.kind: space`, `ref`
   the child, `for` the child, `reason` "parent on device", a `rev` from the wall clock, so
   home's next start still wins), and its timer starts at once: `home.kidMinutes` (15). The
@@ -1088,10 +1126,18 @@ padlock centred on the edge that holds the USB-C port, named as the device's edg
 natural (portrait) orientation; it follows the port when the device turns, and the panels
 keep clear of it. It is shut while the lock is applied and opens (the shackle lifts and
 swings) when the lock is released. A USB device plugged in (the `usb-key` event) makes it
-glow; under the lock it then shakes and stays shut, because no key opens the tablet yet.
-Telemetry: `home.key.seen` with the device kind. The lock and sessions send
+glow. Under the lock a verified household key opens the parent chooser (`usb-key`, below);
+any other device makes the padlock shake and stay shut. Telemetry: `home.key.seen` with the
+device kind, `home.key.unlocked` (`keyId`, `label`, `evidenceId`) and `home.key.refused`
+(`reason`). The lock and sessions send
 `home.lock.applied`, `.released`, `.confirmed`, `.unconfirmed`, `home.session.started`,
 `.ended` and `home.screen_off`.
+
+**Key evidence.** Each unlock by a USB key keeps a record on the tablet for 7 days: the key,
+the time, a photo and 8 seconds of sound (`UnlockEvidence`). `GET /home/key-evidence` lists
+the records, and `?id=<id>&media=photo|audio` returns one file. The route answers only over
+the device's own loopback address, so through an ADB forward; from the network it is
+`403 local_only`.
 
 **The lock** (`home.lock`, off by default, on for the tablet), applied as device owner
 with no owner hold: lock task rooted in the home (`HomeHost.setLockTask`), with this app the
@@ -1135,13 +1181,10 @@ and would cut the save short; then it is hidden as between sessions (`home.sessi
 telemetry, and a `note` when the window closes). A game that never launched, a video and a
 space without a game have no window. A newer session that starts inside the window cancels
 it. The battery save (`.srm`) is also written every `autosave_interval` (10 s), so a build
-whose RetroArch ignores `QUITFOCUS` loses at most that. This needs a shell build with the
-new extra (a new `shell.versionCode`); on an older shell the extra is ignored and the end
-falls back to hiding RetroArch after the window.
+whose RetroArch ignores `QUITFOCUS` loses at most that.
 
 **The way out, with no touch on the tablet.** Only home's API or USB. The lock is off unless
-the device file sets `home.lock: true` (the shipped default is false, so merging changes no
-device), and a first lock releases itself unless home confirms it within
+the device file sets `home.lock: true` (the shipped default is false), and a first lock releases itself unless home confirms it within
 `home.confirmWindowSec`. From home: `POST /device-owner/release` (admin console action
 `owner-release`) undoes HOME, lock task, the status bar and both user restrictions and
 holds until `POST /device-owner/resume`; with the payload down, the lifeline's
@@ -1156,10 +1199,11 @@ minute (`state/sessions.json`): a reboot neither extends a session nor loses it.
 
 | Method | Path | Answer |
 |---|---|---|
-| GET | `/home` | `{attached, claimed, alias, deviceOwner, ownerHold, error, panels, lock:{wanted, applied, lockTaskActive, error, confirmed, releasesAtMs}}`: whether the Activity has the payload's screen, whether HOME is claimed, the alias state, what claiming last met, and the lock (`releasesAtMs` is when an unconfirmed lock releases itself) |
+| GET | `/home` | `{state, open, session, front, attached, claimed, alias, deviceOwner, ownerHold, error, panels, parentUnlock, lock:{wanted, applied, lockTaskActive, error, confirmed, releasesAtMs}}`: `state` is `open` (for an adult), `session` or `locked`; `front` is this app's screen in front or why none is; whether the Activity has the payload's screen, whether HOME is claimed, the alias state, what claiming last met, and the lock (`releasesAtMs` is when an unconfirmed lock releases itself) |
+| POST | `/home/lock` | `{locked:true, was}`: lock the tablet from home. It ends an adult's open state (`was: "open"`) and an exit to Android; a child's session goes on |
 | POST | `/home/confirm` | `{confirmed}`: home confirms the lock; it no longer releases itself |
 | GET | `/session` | `{active, session?:{rev, for, experience:{kind, ref, title}, durationMs, remainingMs, startedAt, reason}}` |
-| POST | `/session` | `{rev, for, experience:{kind, ref, title?}, durationMs, reason?}` → `{session}`. `400 bad_request` (a kind other than `game` or `video`, a ref of the wrong form, a duration of 0 or over 12 h); `409 stale_revision`; `409 game_not_on_device`; `501 unsupported` when the build has no games or no player; `502 launch_failed` (the session is ended again) |
+| POST | `/session` | `{rev, for, experience:{kind, ref, title?}, durationMs, reason?}` → `{session}`. `400 bad_request` (a kind other than `game` or `video`, a ref of the wrong form, a duration of 0 or over 12 h); `409 stale_revision`; `409 game_not_on_device`; `409 android_visit` during an exit to Android; `501 unsupported` when the build has no games or no player; `502 launch_failed` (the session is ended again) |
 | POST | `/session/end` | `{rev}` → `{ended}`: ends the running session when `rev` is at least its own. A build without sessions answers `404 unknown_route` |
 
 ### `usb-key`
@@ -1174,7 +1218,7 @@ payload asks, it then reads the serial and `DAYSIDE.KEY` and hands them over as
 `{op:"certificate"}`. Being started
 this way gives the app access to that device until it is removed. Android asks once which
 app handles a new device. That dialog belongs to System UI, which lock task is expected to
-keep out (not yet checked on the tablet), so pair a new key with owner policy released
+keep out, so pair a new key with owner policy released
 (`POST /device-owner/release`), ticking "Always".
 
 The payload half hears removals itself (`USB_DEVICE_DETACHED`), keeps the last 20 events,
@@ -1262,8 +1306,7 @@ drops, and checks delivery by sending a probe note the instrument echoes back.
 | WS in | `midi.raw` `{hex}` or `{bytes}`, optional `repeat` | Write raw MIDI to the instrument |
 | WS out | `error` `{code, msg}` | `bad_hex`, `no_bytes`, `write_failed` |
 
-The note frames are built by the same code as the old piano bridge's, and a test
-compares them byte for byte with that bridge's output. `/status` carries `ble`,
+`/status` carries `ble`,
 `outVerified` and `midiWrite`; `/diagnostics` carries `midiIn` and `ble`. The
 heartbeat carries `ble`, `bleUptimeS`, `bleReconnects`, `midiWriteOpen`,
 `midiInOpen`, `outVerified`, `loopRttMs`, `loopMisses`, `linkVerdict` (`DOWN`,
@@ -1400,18 +1443,28 @@ profiles are `audio` (the speaker, from `audio-guard`) and `midi` (the instrumen
 from `midi-bridge`). Connecting a device to a profile re-points that capability's
 link; connecting the device already configured only nudges it. Every answer is
 HTTP 200 with the result in the body. While a pairing the page started waits on
-Android's own pairing dialog, the capability tells the lockdown (phase 3) not to
+Android's own pairing dialog, the capability tells `lockdown` not to
 recall the kiosk over that dialog; `bluetooth.systemPairingDialog` (default false)
-allows that route.
+allows that route. `bluetooth.allowedMacs` lists the only devices the panel may pair or
+connect to; empty allows any.
 
 `bluetooth.mode: gamepad` (the Shield) manages HID game controllers: the one
 profile is `input`, there is no `power` action, and `pair`, `unpair`, `connect`
 and `disconnect` are refused with `unsupported_device` for any address that is not
-a discovered gamepad or joystick. The HTTP status carries the result, as the old
-audio-bridge API did: `200` for state, `202` for an accepted action, `400` for an
-invalid request, `409` for a refused one. The backend's arcade Bluetooth adapter
-reads both the status (`409`) and the body's `ok` and `code`. Unlike audio-bridge,
-the request's `Content-Type` is not checked.
+a discovered gamepad or joystick. The HTTP status carries the result: `200` for state,
+`202` for an accepted action, `400` for an invalid request, `409` for a refused one, and
+`200` with `ok: false, code: unavailable` until the capability has started. The backend's
+arcade Bluetooth adapter reads both the status (`409`) and the body's `ok` and `code`.
+
+The backend's arcade Bluetooth service reaches a device whose
+`content_control.provider` is `dayside-android` on its control port, through the
+same REST client as the other kiosk calls, and sends the device token as
+`X-Dayside-Token` (`DaysideAndroidBluetoothAdapter`, chosen in
+`__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs`). The device
+still opts in with a `bluetooth_bridge` block; a `url` in it is ignored. A device on another provider that names a
+`bluetooth_bridge.url` is reached at that URL (audio-bridge's own port, no token).
+See
+[RetroArch integration](../integrations/retroarch.md) for the error mapping.
 
 ### `volume-keys`
 
@@ -1507,7 +1560,7 @@ installed app) as a whole word, and mentions a USB device.
 | POST | `/usb-hid/retry` | Close the keyboard and scan again |
 | POST | `/usb-hid/config?vid=&pid=` | Add a vendor and product id to the allowlist |
 | GET | `/hid/bluetooth`, `/hid/bluetooth/diag` | Bluetooth keyboard state and diagnostics |
-| POST | `/hid/bluetooth/{scan, bond, scan-direct, gatt-direct, gatt, gatt-disconnect, connect-hid}` | The bonding and GATT experiments portal-keys carried, with `ms`, `address`, `transport` as query parameters |
+| POST | `/hid/bluetooth/{scan, bond, scan-direct, gatt-direct, gatt, gatt-disconnect, connect-hid}` | Bonding and GATT experiments for diagnosis, with `ms`, `address`, `transport` as query parameters |
 | GET | `/hid/bluetooth/radio`, `/hid/bluetooth/radio/scan?ms=` | What the radio supports, and an LE scan (1 to 60 seconds) |
 
 `/status` carries `usbHid` and `hidEvents`.
@@ -1537,9 +1590,9 @@ that is asking. A client is admitted when either holds:
 - it sends no `Origin` header, connects from loopback, and `mic.allowNoOrigin` is
   true.
 
-Any other client is refused before it gets a socket. `mic.allowNoOrigin` defaults
-to true while an app other than this one's kiosk hosts the page, for a host that
-sends no `Origin`. Set it to false once the page runs in this app's kiosk. A page
+Any other client is refused before it gets a socket. `mic.allowNoOrigin` is for a page
+hosted by another app that sends no `Origin`. Set it to false where the page runs in
+this app's kiosk. A page
 that does send an `Origin` is admitted only by the first rule, so on a device
 whose `webview.startUrl` is empty no web page can open the stream. The Shield's
 start URL is compiled in, so its own page is admitted.
@@ -1585,75 +1638,17 @@ the `android.software.device_admin` feature (the Shield) can never have a device
 owner, so there `packageHiding` reads `unsupported` with that reason and the gate
 blocks and recalls. The gate is ready only while the kiosk is locked: with
 `lockdown.enabled` false the loop reports `ready:false` and treats the package as
-blocked, and nothing keeps the package from the front.
+blocked, and nothing keeps the package from the front. While no gate is ready the loop
+acknowledges `capabilityReady: false, blocked: true`, whatever the lease says.
 
-## Differences from the old helpers
+### The accessibility service's declared events
 
-Behavior that changed in the port, for whoever switches a device over.
-
-| Area | Old | New |
-|---|---|---|
-| Every route | No token (piano, audio-bridge) or `X-Portal-Token` (portal ops port); `Access-Control-Allow-Origin: *` | `X-Dayside-Token` on every request; no CORS headers |
-| Ports | One port per helper | One control port per device, plus the lifeline |
-| Methods | Most routes answered any method | Each route has its methods; another method is `405` |
-| `GET /update` | Started an install (piano-bridge) | Reports the install's state; `POST /update` starts one |
-| `/config` | One file of keys | `GET`, `POST`, `DELETE /settings`, typed, with new key names |
-| A setting change | Rebuilt MIDI and the speaker together | Rebuilds only the link the setting belongs to |
-| `POST /loopback`, `/tone` with the MIDI write port closed | `echoed: true`, and so "delivery verified" | `echoed: false` with `reason: write_port_closed`; `/tone` answers `ok: false` and plays nothing |
-| `POST /reset` (L1 reconnect, L2 radio bounce, judged by the echo alone) | Reset Bluetooth when the piano was off the router's USB | Removed. `POST /doctor/fix` fixes the layer that failed and never touches Bluetooth for a piano off USB |
-| Synth library in a debug APK | CMake's unoptimized `Debug` build | Optimized (`RelWithDebInfo`) in every variant |
-| Portal Bluetooth diagnostics | `/bluetooth*` on the ops port, `/btdiag`, `/btscan` on the control port | `/hid/bluetooth*`, `/hid/bluetooth/radio`, `/hid/bluetooth/radio/scan` |
-| Portal key events | WebSocket on the old control port | `key` messages on the control port's WebSocket |
-| Portal keyboard events | Loopback WebSocket on its own port, no token | Document-bound `subscribeKeyboard` in the focused Portal kiosk |
-| `GET /input` field `external` | Always a boolean | `null` on a system where the call is missing |
-| Presence report field `version` | portal-keys' version name | This app's version name |
-| Presence with no endpoint | Not logged | Logged once per start |
-| Shield `/bluetooth` | No token; `Content-Type` checked | Token needed; `Content-Type` not checked |
-| Shield microphone socket | Every interface, port 8765 | Loopback only on port 8765 at handover. The new listener stays disabled during coexistence. |
-| Shield microphone health | Read from the system log over ADB | `GET /mic/status` |
-| Shield lease loop | Its own app, device-protected storage, started before unlock | Inside this app, started with the payload; ordering kept under the payload directory |
-| Shield lease acknowledgement with no package gate | Acknowledged the state the app enforced | While nothing provides a package gate the loop acknowledges `capabilityReady: false, blocked: true`, whatever the lease says |
-| Shield `/bluetooth/<unknown action>` | `400` with `code: invalid_request` | `404 unknown_route`: only the named actions are routes |
-| Shield `/bluetooth` response headers | `Cache-Control: no-store` | No cache header |
-| Shield `/bluetooth` before the controller exists | No such answer | `200` with `ok: false, code: unavailable` (not `409`) until the capability has started |
-| Shield `GET /mic/status` fields | The control API contract's `running`, `streaming`, `clients`, `heldByOther`, `lastError` | Adds `port` and `lastErrorDetail`; `lastError` is a code (`bind_failed`, `capture_denied`, `permission_missing`) and `capture_denied` survives a restart |
-| Shield microphone socket clients | Any client that could reach the port | The handshake's `Origin` must match `webview.startUrl`; a client with no `Origin` is admitted from loopback while `mic.allowNoOrigin` is true |
-| Portal keyboard subscription | A socket with an initial ready frame | A page subscription with an unsubscribe callback |
-| Portal keyboard events' audience | The clients of the keyboard socket | Only the subscribed, focused kiosk page |
-| Portal non-volume keys | Each one written to the event log (`hid-pass`) | Counted (`otherKeysSeen`), never logged |
-| Portal `keys.doublePressMs`, `presence.heartbeatMs` out of range | Refused by the old config route | Refused when set, with `400 invalid_setting` (150 to 2000 ms; 5 s to 10 min) |
-| Portal accessibility service config | Events `typeWindowsChanged` and `typeWindowStateChanged`; flags `flagRequestFilterKeyEvents`, `flagRetrieveInteractiveWindows` | Declares `typeWindowStateChanged` only; flags `flagDefault`, `flagReportViewIds`, `flagRetrieveInteractiveWindows`; adds `canRequestTouchExplorationMode` (the piano's set). Key filtering and further event types are switched on at run time for a capability that registers for them. See the note below |
-| Portal Control Center dismissal | portal-keys closed the swipe-up panel when a `typeWindowsChanged` event showed it, whenever `blockControlCenter` was on | `lockdown` does the same while `lockdown.dismissControlCenter` is on, except during an unlock window. Not run on the Portal in this app |
-| Portal input lock (`PUT /lockdown`, `X-Lockdown-Token`) | Its own token and route on the old control port | `POST /lockdown/input` behind the device token; the same ordered commands |
-| Shield lease enforcement | Hiding the package (never possible on the Shield) | The package is kept from the front by the lockdown watcher, and `POST /launch` refuses it |
-| Portal USB permission dialog | Confirmed when the dialog named "Portal Keys", in a system UI or package installer window | Confirmed when it names this app's own label as a whole word, in a system UI window only |
-| `midi.targetName` default | One instrument's Bluetooth name, compiled in | Empty; the device file supplies it |
-| MIDI and speaker connector settings | The values the connector was built with | Read from the settings at each use |
-| `GET /midi/send` | Hex from the query only | The same handler as `POST`: a hex body is read too |
-| Synth engine lifetime | Created and released by the piano-bridge service | Created by a ContentProvider when the process starts and never released; it ends with the process |
-| Synth engine failed to load | Not reported | `/status` and `/diagnostics` read `engine: load_failed` with `engineError` |
-| Role `assign` (bluetooth-controls giving a device the MIDI or the audio role) | One config write | One settings write of three keys (address, name, enabled): all three are stored or none is |
-| `POST /update` | Installed what the URL returned; the dialog was tapped whenever auto-confirm was on | Refuses another package or a lower `versionCode`; optional `sha256`; the dialog is tapped only for a verified `sha256`; `GET /update` leaves `awaiting_confirmation` after 90 s |
-| A setting with a fixed set of values or a range | Checked where it was used, or not at all | Checked when set; see Settings |
-| WebSocket sends | On the thread that produced the frame | Queued per client; a client that stops reading is disconnected after 512 queued frames |
-
-On the accessibility config: `typeWindowsChanged` is absent from the declared
-config on purpose. The service is shared by every device, and the hub adds event
-types at run time (`addEventListener`) for a capability that needs them. `lockdown`
-asks for `typeWindowsChanged` only while `lockdown.dismissControlCenter` is on,
-which is the Portal's device default.
-`flagReportViewIds` and `canRequestTouchExplorationMode` come from the piano's
-service and are not used on the Portal; touch exploration is requested by nothing.
-
-The backend's arcade Bluetooth service reaches a device whose
-`content_control.provider` is `dayside-android` on its control port, through the
-same REST client as the other kiosk calls, and sends the device token as
-`X-Dayside-Token` (`DaysideAndroidBluetoothAdapter`, chosen in
-`__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs`). The device
-still opts in with a `bluetooth_bridge` block; a `url` in it is ignored. A device on another provider that names a
-`bluetooth_bridge.url` is reached at that URL (audio-bridge's own port, no token).
-See
-[RetroArch integration](../integrations/retroarch.md) for the error mapping.
+The service is shared by every device, so its manifest config declares only
+`typeWindowStateChanged`, with the flags `flagDefault`, `flagReportViewIds` and
+`flagRetrieveInteractiveWindows`. The hub adds event types and key filtering at run time
+(`addEventListener`, `addKeyFilter`) for a capability that needs them: `lockdown` asks for
+`typeWindowsChanged` only while `lockdown.dismissControlCenter` is on, which is the Portal's
+device default. `canRequestTouchExplorationMode` is declared and requested by nothing.
 
 ## Lifeline
 
@@ -1661,9 +1656,10 @@ Served by the shell on `control.lifelinePort`.
 
 | Method | Path | Result |
 |--------|------|--------|
-| GET | `/` or `/status` | Shell `port`, `versionCode`, `device`, and the payload status |
-| GET | `/payload` | Payload status: `current`, `previous`, `active`, `activeVersion`, `starting`, `available`, `baked`, `shellStamp`, `bootsThisPayload`, `lastFailed`, `lastError` |
-| POST | `/payload?url=<jar-url>&sha256=<64 hex>` | Fetch the jar, verify it, activate it; falls back if it fails to start |
+| GET | `/` or `/status` | Shell `port`, `versionCode`, `device`, `crashGuard`, and the payload status |
+| POST | `/trust/stage`, `/trust/commit`, `/trust/revoke` | Pairing (see "Authentication") |
+| GET | `/payload` | Payload status: `current`, `previous`, `active`, `activeVersion`, `starting`, `available`, `baked`, `shellStamp`, `bootsThisPayload`, `crashLimit`, `crashWindowMs`, `startDeadlineMs`, `stopDeadlineMs`, `recoveryReason`, `lastFailed`, `lastRejected` (a push that did not verify), `lastError` |
+| POST | `/payload?url=<jar-url>&sha256=<64 hex>` | Fetch the jar and its `.proof`, verify both, activate it; falls back if it fails to start |
 | POST | `/payload/rollback` | Go back to the previous payload |
 | POST | `/restart` | Stop and start the current payload in place |
 | POST | `/settings/reset` | Stop the payload, delete every stored settings override and its backup, start the payload again (the baked one when none is current) |
@@ -1689,7 +1685,8 @@ Lifeline errors are `{"ok":false,"error":"<text>"}`:
 | 400 | A swap without both `url` and `sha256` |
 | 401 | Missing or wrong token |
 | 404 | Unknown path |
-| 405 | Rollback, restart, settings reset or owner release with a method other than POST |
+| 403 | A pairing request that is not allowed from this address, or was refused |
+| 405 | Rollback, restart, settings reset, update or owner release with a method other than POST |
 | 409 | The loader refused the action; `error` holds the reason |
 | 500 | The route threw |
 | 503 | The payload loader is not ready yet |
@@ -1710,8 +1707,8 @@ A shell component that Android binds or creates while a payload is still inside
 first install) is forwarded to that payload as well as to the active one, so it is
 not lost until the next restart. The shell does not
 read settings; it deletes one file, whose path it shares with the payload through
-`PayloadState` in `shell-api`. A payload built from this revision therefore needs
-a shell built from this revision or later.
+`PayloadState` in `shell-api`. The proof names the `shell-api` the payload was built
+against, and a payload built against another one is refused.
 
 ### When a kiosk is dark or unreachable
 
@@ -1754,7 +1751,7 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
 
 `tools/cli/dayside-device.cli.mjs` talks to any device by name. It reads the device's
 address and token from `{private-tokens-file}` (`$DAYSIDE_ANDROID_TOKENS`, or
-the legacy `$DAYSIDE_BASE_PATH/data/household/auth/dayside-android.yml`) and the
+the fallback `$DAYSIDE_BASE_PATH/data/household/auth/dayside-android.yml`) and the
 ports from the device file. To read it from Infisical, run it through the wrapper:
 `__platforms/android/tools/private-from-infisical.sh node tools/cli/dayside-device.cli.mjs <device> ...`
 (with `DAYSIDE_SKIP_KEYSTORE=1` when no build follows).
@@ -1783,7 +1780,7 @@ for `node tools/cli/dayside-device.cli.mjs <device>`.
 | `dd lockdown home on\|off` | `POST /lockdown/home` |
 | `dd owner`, `dd owner release`, `dd owner resume` | `GET /device-owner`, `POST /device-owner/release`, `/device-owner/resume` |
 | `dd owner wifi`, `dd owner wifi <ssid> --psk-file <path>` | `GET /device-owner/wifi`, `POST /device-owner/wifi` (the password is read from the file, never from the command line) |
-| `dd lockdown owner transfer <package/receiver>` | `POST /lockdown/owner/transfer` |
+| `dd lockdown owner transfer <package/receiver>`, `dd lockdown owner uninstall <package>` | `POST /lockdown/owner/transfer`, `/lockdown/owner/uninstall` |
 | `dd shot [file]` | `GET /debug/screenshot`; writes the PNG and prints its path |
 | `dd eval [--timeout ms] <js>`, `dd eval-file <path>` | `POST /debug/eval`; prints the result |
 | `dd html [file]` | `GET /debug/html` |
@@ -1819,7 +1816,7 @@ What the CLI cannot do: OS-level globals that only ADB's shell user may change
 
 ### The acceptance runner
 
-`node tools/cli/dayside-acceptance.cli.mjs <device> [options]` runs the roadmap's
+`node tools/cli/dayside-acceptance.cli.mjs <device> [options]` runs the
 per-device acceptance list over the control API and prints one line per check:
 `PASS` or `FAIL` with what it saw, `MANUAL` with what a person has to do and what
 to look for, `SKIP` with the option the check needs. It exits 1 when any line is
@@ -1910,8 +1907,7 @@ app for that device declared, using
 `__platforms/android/tools/legacy-permissions.yml`: every addition and
 removal must be recorded there with its reason. That file is the permission
 ledger: per device, the old app's list, `added` (permission and reason) and
-`dropped`. The check is new = old + added - dropped, and it passes for all three
-devices; each addition (the kiosk's page microphone and camera, the overlay
+`dropped`. The check is new = old + added - dropped; each addition (the kiosk's page microphone and camera, the overlay
 grant, `QUERY_ALL_PACKAGES`, `WRITE_SETTINGS` and the shared core features) is
 listed there with its reason.
 
@@ -1966,14 +1962,13 @@ much that shows differs by capability:
 | `quick-input` | The upload thread and the `inputs` port taken and given back; an upload of a file dropped in an inbox over a fake backend; every answer of the intake for each kind | The recorder and the microphone, the text screen, the camera app and the decoding and scaling of a photo, the file provider, the network callback (the fake context has no connectivity service) |
 | `notifications` | The `links` port; a post and a cancel over a context with no notification service, which do nothing and do not throw | A notification on a screen, its channels, the permission dialog, a tap |
 | `midi-bridge` | The link built and dropped; the force-reset thread ended | The connector, which needs the MIDI service |
-| `lockdown` | The watcher's timer, the focus subscription, the accessibility event listener and the touch observer taken and given back; a tick with no watcher recalling through a fake kiosk window; unlock, relock and the stored state; the PIN flow; the package gate; the input lock | Every Android call: window samples, the accessibility start, HOME resolution, device-policy calls, the status-bar shield, the Control Center swipe |
+| `lockdown` | The watcher's timer, the focus subscription, the accessibility event listener and the touch observer taken and given back; a tick with no watcher recalling through a fake kiosk window; unlock, relock and the stored state; the package gate; the input lock | Every Android call: window samples, the accessibility start, HOME resolution, device-policy calls, the status-bar shield, the Control Center swipe |
 | `screen-power` | The screen receiver registered and unregistered, the note-bus wake and its worker thread; which screen-off path is chosen | The wake locks, `lockNow`, the accessibility lock action, what the display does |
 | `volume` | The routes over fake streams | `AudioManager` |
 | `app-launcher` | The whole decision over a fake resolver: what is refused is never started, lockdown is told before a start | `PackageManager` resolution, `Intent.parseUri`, the start itself |
 | `debug-tools` | Every route over a scripted page and fake engines: gating, validation, timeouts, caps, what is logged; a real shell for exec; the generated page scripts run in Node against a stand-in window; the context taken at start and the engines released at stop | `evaluateJavascript` in a real WebView, the bitmap capture, `TextToSpeech`, `MediaPlayer`, `logcat` on a device and the `READ_LOGS` check |
 
-These classes have no behavioral test on the JVM and were not restructured to get
-one. They are the on-device acceptance list:
+These classes have no behavioral test on the JVM. They are the on-device acceptance list:
 
 - `MidiLink` and `BleMidiConnector`: scan, connect, reconnect after a drop, the
   retry timer, the force-reset ladder against a real radio.
@@ -1985,7 +1980,7 @@ one. They are the on-device acceptance list:
 - `OwnUpdateConfirmation` and `UsbPermissionAutomator` against the real dialogs
   (their rules are tested; the tap is not).
 - `lockdown`: that a recall takes on each device, the HOME role, immersive mode,
-  the status-bar strip, lock task and the owner policy, the PIN prompt, the
+  the status-bar strip, lock task and the owner policy, the
   Control Center dismissal.
 - `screen-power`: screen off by `lockNow` and by the accessibility lock action,
   screen on by wake lock on each device, the `screen` event on the Portal.
@@ -1994,10 +1989,10 @@ one. They are the on-device acceptance list:
 - `debug-tools`: `Speaker` and `SoundPlayer` (no JVM test at all), the screenshot
   of each device's page, eval and the frame counter in each device's WebView,
   the log scope with and without `READ_LOGS`, and exec as the app's uid.
-- The fleet CLI against a device: its request building and answer handling are
-  tested with a fake `fetch`; no command has been sent to hardware.
+- The fleet CLI: its request building and answer handling are tested with a fake
+  `fetch`.
 
-What the JVM tests of the review fixes do not show, and a device has to:
+What the JVM tests also cannot show, and a device has to:
 
 - `PackageManager.setComponentEnabledSetting` on the HOME alias, and that a
   disabled alias is not offered as a home app on each device's Android version.
@@ -2021,19 +2016,14 @@ What the JVM tests of the review fixes do not show, and a device has to:
 - The fixed-delay watcher timer, the keyguard read, and what the accessibility
   window list holds in split screen. The decision is tested with window lists
   written by hand.
-- The coexistence switches against the real hardware and the real old helpers:
-  that a part released here can be taken there, and the reverse.
+- The coexistence switches against real hardware: that a part released here can be
+  taken by another app, and the reverse.
 
 ## Known limits
 
-- Installing a build that lists `lockdown` adds a second home-app candidate to the
-  device. Whether Android then asks which home app to use has not been checked on
-  any device; it must be, before such a build is installed on a kiosk in use.
-- With `lockdown.enabled` false (every device file today) the Shield's lease is
-  not enforced: the gate is not ready, as it was not with the old lease app.
+- While `lockdown.enabled` is false or an unlock is open, the Shield's lease is not
+  enforced: the gate is not ready.
 - A package the gate has closed is only kept from the front. It is still running.
-- The exit gesture's wrong-PIN count is kept in memory and starts again when the
-  payload restarts.
 - `POST /debug/exec` kills a command's own process at its timeout. A child that
   process started and that outlives it is not followed.
 - `GET /debug/screenshot` may show a video surface, WebGL content or another app's
@@ -2043,16 +2033,12 @@ What the JVM tests of the review fixes do not show, and a device has to:
 - `POST /debug/eval` runs with the page's own authority: it can read anything the
   page can. It is behind the device token like every route; treat the token
   accordingly.
-- **Only a debug build exists.** Every APK is debuggable and signed with the
-  Android debug key; no release signing is configured. Accepted, with this
-  consequence: where ADB is enabled, `run-as <package>` reads the app's private
+- **The kiosks run debug builds**, debuggable and signed with the Android debug key. A
+  release build is signed only for a device whose private file names a keystore
+  ("Debug and release builds" in `phone.md`). Accepted, with this consequence: where ADB is enabled, `run-as <package>` reads the app's private
   storage, which holds the controller verifiers and the stored settings, secret ones
   included. ADB is enabled on these devices by design, so ADB access to a device
   can replace its trust state. `verify-build.mjs` prints the build type it checked.
-- Unchecked on hardware: whether the overlay window is up early enough for the
-  Shield to grant the microphone at boot, what a held microphone looks like to the
-  app, and which page code consumed the Portal's old keyboard socket.
-- Legacy shells require a one-time upgrade before local enrollment.
 - Device defaults are validated when the payload starts, and by a JVM test per
   device in the build (`:payload:test<Device>DebugUnitTest`).
 - A force-stopped app stays stopped until it is opened or the device reboots.
@@ -2067,7 +2053,7 @@ What the JVM tests of the review fixes do not show, and a device has to:
 
 ## Local provisioning
 
-Install the migrated shell once. Use an authorized local ADB connection to open
+Use an authorized local ADB connection to open
 the system-permission-protected entry screen. Replace PACKAGE with the app id.
 
 ```sh
@@ -2078,13 +2064,12 @@ Enter credentials directly on the device. Keep them out of intents, device YAML,
 scripts and logs. Pair replaces the current credential. Forget removes local
 access. Revoke at the server as well, especially for lost or offline devices.
 
-* Before migrating a phone, put the literal public HTTPS origin in the shell build
+* Before enrolling a phone, put the literal public HTTPS origin in the shell build
   defaults under `backend.baseUrl` (fallback `webview.startUrl`). Ensure live settings
-  resolve to the same origin. Install the migrated shell and payload together.
+  resolve to the same origin. Install the shell and payload together.
   HTTP, a changed host or port, and redirects cannot carry the credential. Push
   uses WSS on that host and port. Verify the origin displayed during pairing.
-  A move to another host requires a new shell pin and fresh provisioning. Legacy
-  payloads receive no credential. Rotation on the same host needs no rebuild.
+  A move to another host requires a new shell pin and fresh provisioning. Rotation on the same host needs no rebuild.
 * For a phone (`control.bind: none`), bind the verified owner on the server and
   enter the issued phone credential. The shell stores it in app-private preferences
   excluded from backups. Use a release build and a dedicated emulator identity for tests.

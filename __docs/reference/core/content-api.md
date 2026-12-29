@@ -1,112 +1,89 @@
-# Content Domain API Reference
+# Content HTTP API
 
-## Overview
+The routes that read media from every source: Plex, files on disk, hymns,
+scripture, talks, poetry, comics and others. What the play and queue answers mean
+to the Player is in [Content playback](../content/content-playback.md). What each
+source offers is in [Content sources](../content/content-sources.md).
 
-The Content Domain provides a unified API for accessing media from multiple sources (Plex, filesystem, local content). All endpoints use compound IDs in the format `source:localId`.
+Every route is under `/api/v1`.
 
-## Base URL
+## Ids
 
-```
-/api/content - General content operations
-/api/play    - Playable item info
-/api/list    - Container browsing
-/api/local-content - Scripture, hymns, talks, poetry
-/proxy       - Media streaming
-```
+An item's id is `source:localId`:
 
-## Compound ID Format
+- `plex:12345`: a Plex item by rating key
+- `files:audio/music/song.mp3`: a file, by its path in the media folder
+- `singalong:hymn/2`, `singalong:primary/5`: songs by number
+- `readalong:scripture/bom/sebom/31103`: a scripture chapter
+- `readalong:poetry/remedy/01`: a poem
+- `talk:ldsgc/ldsgc202510/12`: a talk (the older `readalong:talks/…` id answers the same item)
 
-All items use compound IDs:
-- `plex:12345` - Plex item by rating key
-- `filesystem:audio/music/song.mp3` - Filesystem path
-- `folder:Morning Program` - Named folder
-- `singalong:hymn/2` - Hymn by number
-- `singalong:primary/5` - Primary song by number
-- `readalong:scripture/bom/sebom/31103` - Scripture chapter
-- `talk:ldsgc/ldsgc202510/12` - Talk (the legacy `readalong:talks/…` id answers this same item)
-- `readalong:poetry/remedy/01` - Poetry item
+A route takes the two parts as path segments, `/play/plex/12345`, or the whole id
+as one, `/play/plex:12345`. Older ids such as `hymn:113` are resolved through
+aliases.
 
-**Note:** Legacy IDs (e.g., `hymn:113`) are supported via prefix mapping in the unified query interface.
+## Routes by intent
 
----
+| Route | Purpose | Returns |
+|---|---|---|
+| `GET /info/:source/*` | Item metadata | Metadata and `capabilities[]` |
+| `GET /display/:source/*` | A picture of the item. For Plex, `?w=&h=` resizes to fit | Redirect or image |
+| `GET /play/:source/*` | How to play it, with the place it was left at | One playable |
+| `GET /list/:source/*` | Contents of a container | `items` |
+| `GET /queue/:source/*` | A container as an ordered queue | Playables |
+| `GET /siblings/:source/*` | The item's parent and its peers | Parent and `items` |
+| `GET /stream/:contentId` | The media itself | Bytes, with ranges |
+| `GET /content/query/search` | Search across sources | Results |
 
-## Play API
+Scripture requests accept short references: `/info/scripture/nt` (a volume) and
+`/info/scripture/dc88` (a section). A volume answers as one container item with
+no chapter listing. `volumeTitles` in the scripture manifest overrides its title.
 
-### GET /api/play/:source/*
+A Plex artist or album's info carries Plex's Country, Genre and Style tags as
+string arrays, `metadata.countries`, `metadata.genres` and `metadata.styles`,
+each left out when empty. The phone's author and artist pages read them.
 
-Get playable item information with media URL.
+### Path modifiers
 
-**Path Parameters:**
-- `source` - Adapter name (plex, filesystem, local-content)
-- `*` - Local ID within the source
+Add these after the id on `/list` and `/item`, separated by slashes or commas:
 
-**Path Modifiers:**
-- `/shuffle` - Get random item from container
+| Modifier | Effect |
+|---|---|
+| `playable` | Flatten to playable items |
+| `launchable` | Only items that open on a device |
+| `shuffle` | Random order. On `/play`, one random item of the container |
+| `recent_on_top` | Sort by when each was last picked in a menu |
 
-**Response:**
+`POST /list/menu-log` with `{ "assetId": "…" }` records a menu pick for
+`recent_on_top`.
+
+### Play answer
+
 ```json
 {
   "id": "plex:12345",
-  "media_key": "plex:12345",
-  "media_url": "/api/v1/stream/plex:12345",
-  "media_type": "video",
+  "assetId": "plex:12345",
+  "mediaUrl": "/api/v1/stream/plex:12345",
+  "mediaType": "video",
+  "format": "video",
   "title": "Movie Title",
   "duration": 7200,
   "resumable": true,
   "resume_position": 3600,
+  "resume_percent": 50,
   "lastPlayedAt": "2026-11-26T21:15:00-08:00",
-  "thumbnail": "/proxy/plex/thumb/12345"
+  "thumbnail": "/api/v1/display/plex/12345"
 }
 ```
 
-`lastPlayedAt` (when the resume position was last heard, ISO 8601 with the
-household offset) is present only beside `resume_position`, and only when a
-time is recorded.
+`lastPlayedAt` (ISO 8601 with the household offset) is present only beside a
+`resume_position` in seconds, and only when a time is recorded.
 
----
+## Page manifests
 
-## List API
-
-### GET /api/list/:source/*
-
-List contents of a container.
-
-**Path Modifiers:**
-- `/playable` - Flatten to playable items only
-- `/shuffle` - Randomize order
-- `/recent_on_top` - Sort by access time
-
-**Response:**
-```json
-{
-  "source": "folder",
-  "path": "Morning Program",
-  "title": "Morning Program",
-  "image": "/img/morning.jpg",
-  "items": [
-    {
-      "id": "plex:12345",
-      "title": "Show One",
-      "itemType": "container",
-      "thumbnail": "/proxy/plex/thumb/12345"
-    }
-  ]
-}
-```
-
----
-
-## Content API
-
-### GET /api/content/item/:source/*
-
-Get item metadata.
-
-### GET /api/content/manifest/:source/*
-
-The page manifest of a paged readable item (a Komga book). The paged reader fetches the
-`manifestUrl` named by the play answer. Shape and validator:
-`shared/contracts/reading/pageManifest.mjs`.
+`GET /content/manifest/:source/*` is the page list of a paged item, such as a
+Komga book. The paged reader fetches the `manifestUrl` named by the play answer.
+Shape and validator: `shared/contracts/reading/pageManifest.mjs`.
 
 ```json
 {
@@ -121,158 +98,22 @@ The page manifest of a paged readable item (a Komga book). The paged reader fetc
 }
 ```
 
-`width` and `height` are left out when the source does not know them. Answers 404 for an
-unknown source or one without page manifests, and 502 (`code: manifest_unavailable`) when the
-source cannot be read or lists no usable pages.
+`width` and `height` are left out when the source does not know them. Answers 404
+for an unknown source or one without page manifests, and 502
+(`code: manifest_unavailable`) when the source cannot be read or lists no usable
+pages.
 
-### GET /api/content/list/:source/*
+## Progress
 
-Browse container (alias for /api/list).
+`POST /content/progress/:source/*` with `{ "seconds": 3600, "duration": 7200 }`
+saves a watch position. Both must be numbers.
 
-### POST /api/content/progress/:source/*
+## Talk audio
 
-Update watch progress.
+`GET /proxy/local-content/stream/:type/*` streams a local file with range
+support, for the types `scripture`, `hymn`, `primary`, `talk` and `poem`.
 
-**Body:**
-```json
-{
-  "seconds": 3600,
-  "duration": 7200
-}
-```
-
-**Response:**
-```json
-{
-  "contentId": "plex:12345",
-  "playhead": 3600,
-  "duration": 7200,
-  "percent": 50,
-  "watched": false
-}
-```
-
----
-
-## LocalContent API
-
-### GET /api/local-content/scripture/*
-
-Get scripture chapter with verses.
-
-**Response:**
-```json
-{
-  "reference": "1 Nephi 1",
-  "media_key": "scripture:cfm/1nephi1",
-  "mediaUrl": "/proxy/local-content/stream/scripture/cfm/1nephi1",
-  "duration": 360,
-  "verses": [
-    { "num": 1, "text": "...", "start": 0, "end": 15 }
-  ]
-}
-```
-
-### GET /api/local-content/hymn/:number
-
-Get hymn with lyrics.
-
-**Response:**
-```json
-{
-  "title": "Our Savior's Love",
-  "number": 113,
-  "media_key": "hymn:113",
-  "mediaUrl": "/proxy/local-content/stream/hymn/113",
-  "duration": 240,
-  "lyrics": [
-    { "num": 1, "text": "...", "start": 0, "end": 60 }
-  ]
-}
-```
-
-### GET /api/local-content/primary/:number
-
-Get primary song with lyrics.
-
-**Response:**
-```json
-{
-  "title": "I Am a Child of God",
-  "number": 2,
-  "media_key": "primary:2",
-  "mediaUrl": "/proxy/local-content/stream/primary/2",
-  "duration": 180,
-  "lyrics": [
-    { "num": 1, "text": "...", "start": 0, "end": 45 }
-  ]
-}
-```
-
-### GET /api/local-content/talk/*
-
-Get talk with paragraphs.
-
-**Response:**
-```json
-{
-  "title": "Talk Title",
-  "speaker": "Speaker Name",
-  "media_key": "talk:general/talk-id",
-  "mediaUrl": "/proxy/local-content/stream/talk/general/talk-id",
-  "duration": 1200,
-  "paragraphs": [
-    { "num": 1, "text": "...", "start": 0, "end": 30 }
-  ]
-}
-```
-
-### GET /api/local-content/poem/*
-
-Get poem with stanzas.
-
-**Response:**
-```json
-{
-  "title": "Poem Title",
-  "author": "Author Name",
-  "media_key": "poem:remedy/01",
-  "mediaUrl": "/proxy/local-content/stream/poem/remedy/01",
-  "duration": 180,
-  "stanzas": [
-    { "num": 1, "text": "...", "start": 0, "end": 30 }
-  ]
-}
-```
-
----
-
-## Proxy API
-
-### GET /proxy/:source/stream/*
-
-Stream media file. Supports range requests for seeking.
-
-**Headers:**
-- `Content-Type` - Media MIME type
-- `Accept-Ranges: bytes`
-- `Content-Length`
-
-**Range Requests:**
-- Request: `Range: bytes=0-1000`
-- Response: 206 with `Content-Range: bytes 0-1000/50000`
-
-### GET /proxy/:source/thumb/*
-
-Get thumbnail image.
-
-### GET /proxy/local-content/stream/:type/*
-
-Stream local content media.
-
-**Type values:** `scripture`, `hymn`, `primary`, `talk`, `poem`
-
-**`?stream=audio` (talks only):** the talk's sound alone, as `audio/mp4`. The mp4's
+**`?stream=audio` (talks only)** is the talk's sound alone, as `audio/mp4`. The mp4's
 first audio track is stream-copied (no re-encode) into an `.m4a`, so it shares the
 mp4's timeline (resume positions, text anchors and timings carry over). Because the
 codec is copied, the source audio must be one the mp4 muxer accepts (AAC in practice).
@@ -299,125 +140,19 @@ path, code, error}` for every 503: warn, or debug when the code is
 `RENDITION_FAILED_RECENTLY` (already logged when it failed).
 Code: `__capabilities/content-catalog/server/adapters/text/TalkAudioRendition.mjs`.
 
----
+## Older routes that still answer
 
-## Error Responses
+| Route | Use instead |
+|---|---|
+| `/local-content/*` | See [its Catalog equivalents](../content/content-sources.md#legacy-routes-and-their-catalog-equivalents) |
+| `/item/:source/*` | `/info` for one item, `/list` for a container |
+| `/content/:source/info/:id`, `/content/:source/image/:id` | `/info`, `/display`. They redirect |
 
-All endpoints return errors in this format:
+## Code
 
-```json
-{
-  "error": "Error message",
-  "source": "plex",
-  "localId": "12345"
-}
-```
-
-**Status Codes:**
-- 200 - Success
-- 206 - Partial content (range request)
-- 400 - Bad request (invalid parameters)
-- 404 - Not found (item or source)
-- 500 - Internal error
-
----
-
-## Action Routes (Preferred)
-
-The action routes are intent-driven endpoints that express what the client wants to do. These are the **preferred** endpoints for content access.
-
-| Route | Purpose | Returns |
-|-------|---------|---------|
-| `/api/v1/info/:source/:id` | Item metadata | Metadata, capabilities[] |
-
-Scripture info requests accept short refs via the resolver:
-- `/api/v1/info/scripture/nt` (volume selector)
-- `/api/v1/info/scripture/dc88` (reference)
-
-When the resolver returns a volume container (e.g., `scripture/nt`), the info response returns a container item (no chapter listing). Volume titles can be overridden via `volumeTitles` in the scripture manifest.
-
-A Plex artist or album's info carries Plex's Country, Genre and Style tags as string
-arrays, `metadata.countries`, `metadata.genres` and `metadata.styles` (each left out when
-empty): the phone's author and artist pages read them for their facts line.
-| `/api/v1/display/:source/:id` | Displayable image (Plex: `?w=&h=` resizes to fit) | Image redirect or stream |
-| `/api/v1/play/:source/:id` | Play info with resume | Playable with resume position |
-| `/api/v1/list/:source/:id` | List container contents | Children array |
-| `/api/v1/siblings/:source/:id` | Sibling browse | Parent descriptor plus peer items |
-| `/api/v1/read/:source/:id` | Readable content | Reader content, format info |
-
-See [Content Playback Reference](../content/content-playback.md) for full documentation.
-
----
-
-## Unified Item API (Deprecated)
-
-> **Note:** The Item API is deprecated. Use action routes above instead:
-> - `/api/v1/item/:source/:id` → `/api/v1/info/:source/:id`
-> - `/api/v1/item/:source/:id/playable` → `/api/v1/list/:source/:id?playable=true`
-
-The Item API (`/api/v1/item/:source/*`) provides a unified interface that works for Plex, filesystem, singalong, readalong, and any future source.
-
-### GET /api/v1/item/:source/* (Deprecated)
-
-Get single item or container with optional modifiers.
-
-**Singalong Example:**
-```bash
-GET /api/v1/item/singalong/hymn/2
-```
-
-**Readalong Example:**
-```bash
-GET /api/v1/item/readalong/scripture/bom/sebom/31103
-```
-
-**Path Modifiers:**
-- `/playable` - Flatten to playable items only (for containers)
-- `/shuffle` - Randomize order (skipped if folderColor present)
-- `/recent_on_top` - Sort by menu access time (requires menu logging)
-
-**Response:**
-```json
-{
-  "id": "singalong:hymn/2",
-  "source": "singalong",
-  "path": "hymn/2",
-  "title": "All Creatures of Our God and King",
-  "itemType": "item",
-  "thumbnail": "/path/to/image.jpg",
-  "items": []
-}
-```
-
-### POST /api/v1/item/menu-log
-
-Log menu navigation for `recent_on_top` sorting.
-
-**Body:**
-```json
-{
-  "assetId": "singalong:hymn/2"
-}
-```
-
-**Response:**
-```json
-{
-  "singalong:hymn/2": 1738506234
-}
-```
-
----
-
-## Related code:
-
-- `__backend/src/4_api/v1/routers/item.mjs` - Unified Item API router (new)
-- `__capabilities/playback/server/api/play.mjs` - Play API router (legacy)
-- `__capabilities/content-catalog/server/api/list.mjs` - List API router (legacy)
-- `__capabilities/content-catalog/server/api/content.mjs` - Content API router (legacy)
-- `__capabilities/content-catalog/server/api/localContent.mjs` - LocalContent API router
-- `__backend/src/4_api/v1/routers/proxy.mjs` - Proxy API router
-- `__backend/src/2_domains/content/` - Domain entities and ports
-- `__backend/src/1_adapters/content/` - Source adapters
-  - `__capabilities/content-catalog/server/adapters/providers/singalong/SingalongAdapter.mjs` - Hymns and primary songs
-  - `__capabilities/content-catalog/server/adapters/providers/readalong/ReadalongAdapter.mjs` - Scripture, talks, poetry
+| Routes | File |
+|---|---|
+| `/info`, `/display`, `/list`, `/siblings`, `/stream`, `/content`, `/local-content` | `__capabilities/content-catalog/server/api/` |
+| `/play`, `/queue` | `__capabilities/playback/server/api/` |
+| `/item`, `/proxy` | `__backend/src/4_api/v1/routers/` |
+| Sources | `__capabilities/content-catalog/server/adapters/`, and the media applications |

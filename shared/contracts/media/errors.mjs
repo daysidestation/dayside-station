@@ -10,7 +10,6 @@ export const ERROR_CODES = Object.freeze({
   // A load that asked (ifBusy=ask) found the screen showing something: say what, and let the person choose to replace it.
   SCREEN_BUSY: 'SCREEN_BUSY',
   WAKE_FAILED: 'WAKE_FAILED',
-  ATOMICITY_VIOLATION: 'ATOMICITY_VIOLATION',
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
 });
 

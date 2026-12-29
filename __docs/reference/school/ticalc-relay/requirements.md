@@ -5,9 +5,10 @@
 > roster/progress, install/remove, and tutor workflows below are retained v0
 > research rather than active learner routes. The canonical code-resolution
 > and staged-prescription contract is
-> [`../../ti86-app/docs/schoolcalc-v1-requirements.md`](../ti86-app/schoolcalc-v1-requirements.md).
+> [`schoolcalc-v1-requirements.md`](../ti86-app/schoolcalc-v1-requirements.md).
 
-Status: requirements locked, implementation in progress. Updated 2026-08-02.
+Status: implemented in software (see [`v1-protocol.md`](./v1-protocol.md)). The
+protected cable and the open questions below still need proof on hardware.
 
 This document records the agreed boundary between the TI calculator shell,
 downloadable SchoolCalc content, the ESP32 relay, and the School backend.
@@ -54,7 +55,7 @@ The relay must retrieve calculator progress and completed result records,
 upload them to the School backend, and return acknowledgements to the
 calculator. Results are stored in the calculator's durable `DSQ` queue until
 the server accepts or recognizes them as duplicates; only then may the relay
-write `DSACK`.
+stage `DSACKNEW`.
 
 QR is an optional alternate uplink for the same canonical result envelope:
 
@@ -226,7 +227,7 @@ export never depend on this connected module.
    an adapter only if the wider fleet adopts a broker standard.
 5. The TI link task must remain independent of WebSocket and HTTP loops so
    network activity cannot corrupt calculator bit timing.
-6. HTTP endpoints in `__backend/src/4_api` are the canonical catalog, artifact,
+6. HTTP endpoints in `__app_modules/learning/school/server/api/schoolCalc.mjs` are the canonical catalog, artifact,
    request, result-import, and sync interface. WebSocket may notify the relay
    to sync, but it does not replace HTTP resource retrieval or acknowledgement.
 7. Every attached job starts by reading and server-resolving that calculator's
@@ -321,16 +322,3 @@ The `SCP1`/TI-variable schemas, command set, Catalog projection, backend
 accepted/duplicate/conflict/resume behavior, and memory bounds are now locked
 and tested in software. They remain subject to the named owned-ROM and physical
 cable acceptance gates, not open architectural decisions.
-
-## First implementation slice
-
-The next vertical slice is intentionally narrow:
-
-1. Verify the hardware model and protected TRS wiring.
-2. Implement TI wire-bit timing in a dedicated transport task.
-3. Request and validate the read-only TI-86 screenshot packet.
-4. Add golden packet fixtures and malformed/checksum tests.
-5. Transfer one known non-executable test variable.
-6. Define `SCP1` and transfer one artifact into `DPxxxxxx`.
-7. Read one `DSQ` record, import it over HTTP, and write `DSACK` only after
-   an idempotent backend acknowledgement.

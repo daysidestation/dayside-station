@@ -60,14 +60,18 @@ tutor, and native-tool screens must not appear or be reachable.
 | `completed-code-result` | return to code entry and re-enter completed code | Result reopens; study/quiz do not restart |
 | `inactive-routes-absent` | exhaust all shell keys/routes | no v0 learner screen or dispatch is reachable |
 
+Ten of these are written in `testing/mame-scenarios.yml`. Still to be written:
+`code-gated-controls`, `code-exit-key`, `instant-flip-toggle`, `rating-feedback`
+and `quiz-exit-restudy`. The last is also covered by the longer
+`adaptive-v1-journey` in `testing/adaptive-journey.yml`.
+
 ## Decoded result inspection
 
 `ti86.cli.mjs --debug-result` reads the actual retained queue variable through
 the virtual Graph Link during a case. `--inspect-result-file DSQ.86s` performs
 the same semantic decode on a retained transfer without MAME. Both validate
-the envelope and checksum, select the newest result,
-Graph Link, validates the envelope and checksum, selects the requested result,
-and emit deterministic semantic fields:
+the envelope and checksum, select the newest result, and emit deterministic
+semantic fields:
 
 ```text
 sessionCode: 012345

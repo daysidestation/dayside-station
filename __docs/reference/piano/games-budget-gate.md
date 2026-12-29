@@ -35,8 +35,7 @@ a gate — [Games off](#games-off-gameaccessdisabledfor) — which no player act
 | 2 | Match gate | a played challenge scores at or above the bar | open on infrastructure; the ladder floor cannot fail on verdict |
 | 3 | Budget | minutes remain in the learner's allowance *and* the device's | open |
 
-**One early pass a day (amends P12).** P12 read "no balance, however large, buys a
-privilege before the day is green". It now reads: no balance buys **more than one early
+**One early pass a day (P12).** No balance, however large, buys **more than one early
 pass a day**. A learner whose gate 1 is closed may buy one `early-pass` voucher per study
 day, in silver or gold, across all privileges; it opens one game, is consumed when that
 game ends, refunds if the game ends within the first minute, and expires at the 4 am
@@ -127,7 +126,7 @@ incomplete case it adds, top to bottom:
   `debounced` (`printResult`). The reply's sentence is shown only for a refusal or a
   failure, where it says why. The success sentences are written for the Portal and
   grown-ups: an exact reprint answers "Regenerating that worksheet with the current
-  print layout.", which is what the piano showed a child on 2026-11-20.
+  print layout.", which tells a child nothing about where the sheet is.
 - **Coins, as a small "or"** under the card: one "Spend N silver: one game" /
   "Spend N gold: one game" button with its coin per affordable offer, and
   "Sneak used today — finish school to play more." when the cap is used
@@ -213,12 +212,9 @@ it ends one already running when the player switches to a disabled profile:
 | Tablet Games route (incl. deep links) | `Games.jsx` — checked before the school lock |
 | Office display launcher | `PianoVisualizer.jsx` — folded into `gamesAllowed`, which pauses game-key selection, withholds the fullscreen game, and exits a running one with `launcher.game-exited {reason: "games-off"}` |
 
-The office display did not always do the last part. Until 2026-09-27 `gamesOff` there only
-chose the panel copy: the launcher kept taking game keys behind "Games are off", and a
-running game was ended only by the school verdict. A disabled player whose school day was
-`complete` was bounced once (by the verdict's momentary `loading` on the profile switch),
-re-picked himself, and played chess. A new surface that hosts games must take the same
-single `gamesAllowed` answer rather than re-deriving it.
+A new surface that hosts games must take the same single `gamesAllowed` answer rather than
+re-deriving it. If Games off only chooses the panel copy, the launcher keeps taking game keys
+behind "Games are off", and a disabled player whose school day is `complete` can still play.
 
 ### Gate 1 covers learners, and only learners
 
@@ -230,9 +226,9 @@ This distinction is not cosmetic. State Gates enumerates gate instances from
 published evidence, so a household member School has no plan for produces no
 `piano.games` decision. An absent decision reads `indeterminate`, and
 `indeterminate` fails closed — which is right for a learner whose day cannot be
-judged and a category error for someone who was never assigned a day. Until
-2026-09-02 both grown-ups were therefore permanently locked out of Games, under
-copy telling them to finish schoolwork they had never had.
+judged and a category error for someone who was never assigned a day: it would
+lock grown-ups out of Games for good, under copy telling them to finish
+schoolwork they never had.
 
 `schoolLearner` is decided on the server because who is a learner is a School
 fact; a browser deciding it would be deciding its own entitlement. It fails
@@ -243,7 +239,7 @@ broken, or throwing directory gates everybody.
 ### A denial needs an identity confirmed today
 
 The office screen (`PianoVisualizer`) has no roster context, so it remembers the
-last player picked. The pick now carries the study day it was made on, and
+last player picked. The pick carries the study day it was made on, and
 `useLauncherUser` reports `identityStale` when that day is not today's.
 
 A **settled denial against a stale identity shows the roster instead of the
@@ -252,9 +248,8 @@ costs a misfiled game record, while a denial costs someone their access, and
 only the second is worth interrupting for. A `loading` or `error` status is not
 a verdict about the person in front of the screen, so neither re-asks.
 
-On 2026-09-02 that screen still held a profile picked five days earlier, read
-that child's school day, and told the adult standing at the keyboard to finish
-schoolwork that was not his. The lock copy now names whose day it is reading.
+The lock copy also names whose day it is reading, so an adult at the keyboard is
+not told to finish a child's schoolwork.
 
 Switching profiles after a denial stays one key press away — the games keep
 per-player history and levels, so there is a real pull toward your own lane.
@@ -282,7 +277,7 @@ Settle carries the **cumulative total, never a delta**, and the server charges o
 newly-crossed whole seconds. Retries are therefore idempotent and a crash costs at most
 the unsettled tail.
 
-Two properties keep the meter honest, and both exist because the natural failure here is
+Two properties keep the meter accurate, and both exist because the natural failure here is
 **under**-charging:
 
 - **Open returns the server-held cumulative and the client seeds from it.** A client that
@@ -298,9 +293,9 @@ the cumulative it already held; past that it is sealed and a fresh one starts.
 
 ### What is metered
 
-Only time inside a mounted match. The gate is unmetered and so is the practice route it
-offers — a child struggling at a scale must not lose game minutes to the scale. The
-picker, every other mode, and the gate itself never open a session.
+Only time inside a mounted match. The gate is unmetered: a child struggling at a scale must
+not lose game minutes to the scale. The picker, every other mode, and the gate itself never
+open a session.
 
 ### Idle
 
@@ -397,14 +392,14 @@ one MIDI consumer at a time without adding input routing that every game would i
 Because the gate only fires at a boundary, the previous match is already over and there
 is no in-progress state to lose.
 
-The rematch is a genuine remount, keyed on a match id, so "play again" cannot keep its
+The rematch is a real remount, keyed on a match id, so "play again" cannot keep its
 board across a gate that was paid for.
 
 **The CEREMONY is the one thing that overlays rather than swaps.** It closes over the run
 and opens onto the game, which is why it holds still for 400ms before the panels move:
 that frame is where a child sees the key they just played land. Rendered in place of the
-run — as it once was — the ask vanished in the same commit the final note completed it,
-and the note that won the game never got a frame.
+run, the ask would vanish in the same commit the final note completed it, and the note that
+won the game would never get a frame.
 
 The run therefore stays mounted, and live to MIDI, underneath the curtain. Its piano exit
 gesture is withdrawn for that moment: a pass cannot be abandoned, and without this a hand
@@ -413,8 +408,7 @@ attempt that had already passed.
 
 ### Difficulty is a presentation tier, not a grading knob
 
-Every level names a **tier**, and the tier decides what the screen *is*. This is the
-whole of the ladder's honesty: a step down has to change something a child can see or
+Every level names a **tier**, and the tier decides what the screen *is*. A step down has to change something a child can see or
 feel, or it is not a step.
 
 | Tier | Screen | Ask shape | Timing | Grading |
@@ -448,10 +442,10 @@ the bug this design replaced.
 through the sequence staff (ordered noteheads on one staff, ghosts native), cued asks
 through the ABC path where rhythm engraving matters, score passages through the
 sheet-music renderer. The live-keyboard grand-staff renderer — which always draws two
-clefs, and drew an empty bass staff under a treble dyad for as long as nothing looked —
+clefs, so a treble dyad gets an empty bass staff —
 serves nothing on this surface. Staff count, clef glyph, and where a notehead actually
 landed are asserted on real engraved geometry in a headless browser, because a green ABC
-string proves nothing about what a child sees; that lesson is why this section exists.
+string proves nothing about what a child sees.
 
 ### The repertoire
 
@@ -471,13 +465,16 @@ level is `{ id, tier, grading, material }`: `material` is a non-empty list of sp
   the child", never toward whatever level happens to sit at some other index.
 
 The position is stored per child, not per device, as
-`{ levelId, failuresAtLevel, cleanPasses, lastMaterialId, pickIndex }`. A stored value
+`{ levelId, failuresAtLevel, cleanPasses, lastMaterialId, pickIndex, earnedGame }`, plus
+`stateVersion` when the config names one. A stored value
 that is corrupt, truncated, or from an older shape lands the child at their configured
-**start level**. The old five-axis rung is exactly that case and it is not hypothetical —
-every kiosk that ran the previous ladder has one on disk. It carries no `levelId`, so it
-fails validation and resets. No migration code exists and none should be written: five
-axes cannot be mapped onto a household's own level list without inventing a
-correspondence that is not there.
+**start level**. A kiosk that ran the earlier five-axis ladder still has one of those on disk:
+it carries no `levelId`, so it fails validation and resets. No migration code exists and none
+should be written, because five axes cannot be mapped onto a household's own level list.
+
+Changing `gameGate.stateVersion` in the config has the same effect on purpose: a stored
+position written under another version is dropped, so each learner restarts once at their
+start level.
 
 `pickIndex` is the exception. It is a rotation hint, not a position, so a damaged one is
 zeroed while the level the child earned is kept.
@@ -492,17 +489,14 @@ finishing this one, so the child who walks away would meet the same ask forever.
 Roots rotate the same way: a level naming `roots: [G, D, F]` is three different scales,
 not one scale with two spares.
 
-**The rung drill rotates too, and did not until 2026-09-16.** A scale rung that names
-`sets`/`reps` builds its own program (below), and that builder dealt `roots[0..n]` from
-index 0 on *every* launch — it never saw `pickIndex`. So while a plain `roots` level
-served a different scale each gate, the drill form of the same level served the same keys
-in the same order forever: a child on `roots: ['A','E']` met A, E, A at every gate they
-ever played, and said so. The rung program now takes the same rotation counter, so set one
-starts on a different root each gate and the sets walk on from there.
+**The rung drill rotates too.** A scale rung that names `sets`/`reps` builds its own program
+(below), and the builder takes the same rotation counter as a plain `roots` level. Set one
+starts on a different root each gate and the sets walk on from there; dealing from index 0
+every time would serve a child the same keys in the same order at every gate.
 
 **A rung with more roots than sets steps a whole set per gate.** With seven roots and
-three sets, a one-root step meant back-to-back gates shared two of their three keys; the
-drill now advances `sets` roots per gate when it has more roots than sets, so consecutive
+three sets, a one-root step would make back-to-back gates share two of their three keys, so the
+drill advances `sets` roots per gate when it has more roots than sets, so consecutive
 gates deal fresh keys and every root is reached within a few gates. A rung with no more
 roots than sets keeps the one-root step — it plays every root every gate regardless.
 
@@ -519,7 +513,7 @@ repertoire edit.
 
 **"Try again" holds the material.** It is a second go at the same thing, so a retry
 reuses the attempt already on screen rather than re-picking — otherwise a child who
-missed G major and pressed the button promising another go would be handed D major. The
+missed G major and asked for another go would be handed D major. The
 one case where the ask must change is the one where the ladder moved, and an eased level
 is a different ask by definition, so the held material is reused only while the level is
 still the one it was served for.
@@ -580,11 +574,10 @@ for every level a repertoire can express, so `verdict.passed` is the answer at e
 — tiers 0–2 against a completeness-only rubric, tier 3 against completeness plus
 cleanliness. There is no second `score >= passScore` test living alongside it.
 
-That is a deliberate retirement. `passScore` used to be the single most load-bearing
-value in the config and it failed silently in both directions: `0.80` written as `80`
-failed every child down to the floor while logging ordinary failures, and `""`/`false`/`[]`
-coerced to 0 and passed everyone at any score while logging healthy passes. A number
-nobody has to write is a number nobody can write wrong. **`passScore` in a household
+There is no numeric bar on purpose. A `passScore` fails in both directions with nothing in the
+log to show it: `0.80` written as `80` fails every child down to the floor, and
+`""`/`false`/`[]` coerce to 0 and pass everyone at any score. A number nobody has to write is
+a number nobody can write wrong. **`passScore` in a household
 `gameGate` block is read by nothing.**
 
 The score is still computed and still logged on `gate.passed`/`gate.failed`, where an
@@ -600,12 +593,10 @@ the game has not yet been handed over. **The earned match is therefore banked to
 gate's own stored state (`earnedGame`) in the same commit as `gate.passed`**, not held in
 component state until the curtain finishes.
 
-It used to be held in component state, and a reload inside those 3.4 seconds voided nine
-reps in silence: the ladder was persisted the whole time, the thing the child actually
-bought was not. The signature in the log store is `gate.passed` with **no**
-`gate.ceremony-done` and **no** `game.mount`, followed by a fresh `gate.drill-served` at
-`banked=0` under a new `sessionId`. Comparing the day's `gate.ceremony-start` count
-against `gate.ceremony-done` finds it directly.
+Without that, a reload inside those 3.4 seconds costs the child every rep they played. The
+signature in the log store is `gate.passed` with **no** `gate.ceremony-done` and **no**
+`game.mount`, followed by a fresh `gate.drill-served` at `banked=0` under a new `sessionId`.
+Comparing the day's `gate.ceremony-start` count against `gate.ceremony-done` finds it directly.
 
 A credit names the game it was earned for and will not open a different one, expires by
 itself after ten minutes, and is spent before the hand-over so it can open exactly one
@@ -660,32 +651,31 @@ survived is the worse failure.
 it records no misses and completeness only rises: `verdict.passed` becomes true the
 instant the last note lands and is false at no moment before it. Nothing else can end
 such an attempt, so a child who cannot play the ask would sit on a running attempt with
-no result, no ways forward and no way down — Exit their only move, and it costs them the
-match they earned. Twenty seconds with no note-on therefore ends a started free attempt
+no result and no way down — leaving would be their only move, and it costs them the
+match. Twenty seconds with no note-on therefore ends a started free attempt
 where it stands, and it is judged as a failure. The clock resets on every note, so
 thinking between notes is free; a cued level needs none of this, because its timed
 matcher misses notes that never arrive.
 
 **A stall is not an abandonment.** The clock only runs once the child has actually played
 something. An attempt with no musical input in it is never a failure, however long it
-sits on screen — that is what keeps Exit from being a route to the floor, and it is why
+sits on screen — that is what keeps leaving from being a route to the floor, and it is why
 the stall does not reintroduce the exploit it would otherwise create.
 
 **Wrong notes still cost nothing below tier 3.** The stall is a clock, not a bar: a wrong
 key is a note like any other, it resets the clock, and it is recorded without being
 disqualifying. Nothing here adds cleanliness or a numeric threshold to a free level.
 
-A judged attempt that missed its bar — completed below the bar, or stalled — offers three
-ways on, and none of them reaches a match:
+A judged attempt that missed its bar — completed below the bar, or stalled — shows the "Not
+this time" panel. It has two ways on, both from the piano, and neither reaches a match:
 
-| Button | What it does |
-|---|---|
-| Try again | Re-runs the **same material** at the current level. After the configured number of failures the level eases, and the panel says "We made it a little easier" |
-| Practice this | Leaves for the ordinary practice route — ungraded, unmetered, ungated |
-| Leave | Returns to the game menu |
+- **Try again.** Release every key, then press any key. It re-runs the **same material** at the
+  current level. After the configured number of failures the level eases, and the panel says
+  "We made it a little easier".
+- **Leave.** Hold the lowest and highest keys for two seconds to return to the game menu.
 
 **Walking away is not failing.** Exiting the run mid-attempt moves nothing. If it did, a
-child could press Exit their way down to the unfailable floor without touching a key, and
+child could leave their way down to the unfailable floor without touching a key, and
 the gate would become a formality that still logged like a gate.
 
 ### Failing open, and the one case that does not
@@ -708,8 +698,9 @@ so opening on it would make selecting the Guest profile a reliable one-tap bypas
 whole gate. It renders a non-granting "choose a player first" panel with a way out, and
 logs `gate.blocked`.
 
-There is also always a Leave button beside the run itself, so a state neither the run nor
-the gate anticipated cannot strand a child on a kiosk with no browser chrome.
+The leave gesture (the lowest and highest keys held for two seconds) also works during the run
+itself, so a state neither the run nor the gate anticipated cannot strand a child on a kiosk
+with no browser chrome.
 
 ### Material
 
@@ -722,11 +713,10 @@ The gate asks for material through a provider seam that names four kinds:
 
   **A lit-key ask always fits a staff.** The rungs a pre-reader climbs draw the keyboard AND a
   staff above it, because the staff is the half of the mapping that teaches reading. The spread
-  is between ADJACENT notes, so three of them a fifth apart span a ninth — and it is chosen now
+  is between ADJACENT notes, so three of them a fifth apart span a ninth — and it is chosen
   from the intervals that keep the whole shape inside the window one staff can draw
-  (`MAX_ASK_SPAN`), rather than chosen first and found illegible afterwards. A third of every
-  three-key ask used to arrive as a bare keyboard filling the screen, with nothing about the ask
-  to explain why this launch had notation and the last one did not.
+  (`MAX_ASK_SPAN`). Choosing the spread first would leave some three-key asks as a bare keyboard
+  with no notation and nothing to explain why.
 
   **`reps` and `sets` are two different repeats.** `reps` alone repeats each note back to back —
   the sight-reading deck's three pitches, three cards each. `sets` deals that many distinct shapes
@@ -751,17 +741,17 @@ The gate asks for material through a provider seam that names four kinds:
   two are left out of the repertoire rather than shown wrong. The path back is an
   enharmonic axis on the bank, not a spelling table in the gate.
 
-  **A `roots` level names `mode`, `direction`, `span_octaves` — and, since 2026-09-16,
+  **A `roots` level names `mode`, `direction`, `span_octaves` and
   `hands`.** `scaleInstanceId` composes the whole id, so anything else written beside
-  `roots` (`octaves`, `cued`) still reaches nothing and is dropped in silence.
+  `roots` (`octaves`, `cued`) reaches nothing and is dropped without a log line.
 
   `hands: [R, L, RL]` on a rung that is a drill makes the HAND advance with the set, the
   way `scale-drill-3x3` always has: right, left, both, so three sets are never three takes
   of one ask. The bank publishes the axis on every instance (`hand=R|L|RL`, and `L` reads
   bass an octave down — a left-hand scale is not the right-hand notes in another clef).
   **The axis is omitted entirely unless a level asks for it**, deliberately: every scale
-  id in the ladder predates it and the attempt ledger is keyed by those ids, so appending
-  a hand silently would re-identify every rung at once and orphan the evidence behind it.
+  id without a hand is already a key in the attempt ledger, so appending
+  a hand to all of them would re-identify every rung at once and orphan the evidence behind it.
   (`hands` is also read on a `collection`-only level, where the catalog walk uses it as a
   preference rather than a filter.)
 - **`score`** — a passage of real sheet music: a MusicXML document off the media tree,
@@ -787,18 +777,17 @@ The gate asks for material through a provider seam that names four kinds:
   stand — nothing opens, nothing celebrates, the pills gild a ring. The game is the prize for
   the last rep, and every rep is played at the gate the child is standing at. Reps are counted
   from what was passed at THIS gate and from nothing else: not the learner's attempt ledger,
-  not this morning's reps, not yesterday's. Every launch is a new nine. (It used to bank one rep
-  per passed gate and carry the row across launches over the study day, which meant one G major
-  opened the game and the three-by-three the pills promised was walked through one rep at a
-  time. That was reported as the gate being broken, and it was.)
+  not this morning's reps, not yesterday's. Every launch is a new nine. (Banking one rep
+  per passed gate across the study day would let a single G major open the game, one rep at a
+  time, while the pills promise three sets of three.)
 
   A failed rep is a failed gate like any other — the fail panel, the ladder's retries, an ease
   when they run out — and Try again is the SAME rep: the reps already banked at this gate stay
   banked. Walking away closes the gate and the nine with it.
 
   **Between reps the coach speaks — on a card, not on the run.** The instant a rep passes the
-  next one is dealt, and while its instance resolves the stage has nothing to draw; that frame
-  was a black flash, nine times a drill. `RepInterstitial` stands in it: an opaque card for
+  next one is dealt, and while its instance resolves the stage has nothing to draw, which would
+  be a black flash nine times a drill. `RepInterstitial` stands in it: an opaque card for
   2.2 seconds saying how that one went (`100%` — a passed rep is the one place a number is
   wanted, and `failureCoaching`'s no-number rule still holds on the fail panel), which rep
   or set just banked (`Rep 1 of 3` / `Set 1 of 3 clear`), and what comes next BY NAME
@@ -840,7 +829,7 @@ over the stage and the standing instruction under it both drop wherever the pill
 draw, because the pills say where you are and the stage says what to play. A reading deck's
 clusters carry **no label**: naming the pitch under a staff a child is being asked to read
 hands them the answer. A host-supplied drill projection always wins over an inferred one —
-it knows a standing that spans the whole study day.
+it knows the reps already banked at this gate.
 
 **A `keys` rung with `sets` states its shape outright.** `sets: 3, reps: 3` deals three
 distinct shapes and repeats each WHOLE shape three times — three arpeggios played three times
@@ -860,9 +849,9 @@ back beside its note for a child who has not met signatures yet. C major, and an
 table cannot name, draw nothing extra.
 
 **A cued run states the real note rate.** The count-in is a quarter-note pulse, and the
-exercise bank writes its scales in eighths, so "play at that speed" was false for every cued
-scale rung — it clicked four times at 60bpm and then graded eight notes 500ms apart. The
-ready line now says "then play two notes on every click", derived from the **compiled
+exercise bank writes its scales in eighths, so "play at that speed" would be false for a cued
+scale rung: four clicks at 60bpm, then eight notes graded 500ms apart. The
+ready line says "then play two notes on every click", derived from the **compiled
 expectation** rather than the written note values: the sentence has to describe the grid the
 engine measures on. An ask with no steady pulse keeps the generic line rather than inventing
 a rate.
@@ -891,17 +880,15 @@ per-measure grades. It is a few bars, on one screen, over in seconds.
 
 ## Where the gate is not
 
-**The office screen is unmetered.** The screen-framework `piano` widget mounts games
-with no budget meter, so nothing there spends a budget. It does enforce Games off, the
-school lock, and the match gate (`PianoVisualizer` arms a `GameGate` for gate-enabled
-games). The budget is a kiosk-surface feature.
+**The office screen has every gate.** `PianoVisualizer` enforces Games off, the school lock,
+the match gate and the same time allowance (see "The office screen keeps the same allowance"
+below).
 
-**Battle Stadium's rematch is not gated.** Eight of the nine registered games route
-"play again" through the shared match-boundary context and so meet the gate on every
-restart. Battle Stadium restarts through the shared gaming runtime, which has no gate
-consumer: its entry is gated, its rematch is not. Its picker tile is disabled (preview
-status), so it is reachable only by deep link. This is a known limit of the boundary
-contract, not an outstanding defect.
+**Battle Stadium is not gated.** Every other registered game sets `exerciseGate: true` and
+routes "play again" through the shared match-boundary context, so it meets the gate on entry
+and on every restart. Battle Stadium (`card-game`) sets no `exerciseGate` and restarts through
+the shared gaming runtime, which has no gate consumer. It is a preview with no tile on the
+tablet's Games menu (`menuHidden`), so there it is reachable only by deep link.
 
 **Device identity is per-tablet.** The device-wide cap and every per-device log query key
 off the browser's captured kiosk identity, taken from the launch URL and persisted — not
@@ -941,11 +928,13 @@ gameGate:
   retriesBeforeDegrade: 3   # completed failures at a level before it eases
   climbAfterCleanPasses: 3  # clean passes before it climbs
   startLevel: L1            # where a child with no entry of their own opens
+  stateVersion: '1'         # optional; change it to restart every child once at their start level
   users:                    # optional per-child overrides, merged key-by-key
-    kckern:
+    user_1:
       enabled: true
       games: [chess]        # optional allowlist; absent means every game
       startLevel: L2
+      path: [L1, L2, L4]    # optional: the levels this child climbs, in order
   repertoire:               # ordered easiest-first; sorted by tier on read
     - id: keys-1            # the floor: tier 0, no grading, cannot fail
       tier: 0
@@ -1001,6 +990,10 @@ list, entered at different points. Without one, a child opens at index 1 of the 
 list — the level just above the floor — which is the right place to *degrade* onto and
 the wrong place to begin for anyone who can already play a scale.
 
+`path` narrows the shared list to one child's own ladder: the floor, then the named level ids in
+the order written. Climbing and easing walk that list. A path that names no usable level is
+ignored and the child gets the whole repertoire.
+
 The scoping is decided by the host, not the gate: `Games.jsx` asks
 `gateAppliesTo` before it mounts anything, so a gate that does not apply is
 never constructed. The gate component itself never reads `enabled` — a
@@ -1023,8 +1016,7 @@ deliberately absent from it, because setting them today does nothing** — plus 
 | `gameGate.passScore` | **not resolved at all**, at the top level or on a level. Pass is the verdict everywhere; the key is dropped before the gate sees it. |
 | `gameGate.material` | **not resolved at all.** The pre-repertoire shape: one flat material list for the whole gate. Material now belongs to a level. A block carrying only this has no repertoire, so it runs on the built-in fallback. |
 | `gameGate.ladder.*` | **not resolved at all.** The five-axis ladder it configured no longer exists. |
-| `gameGate.users.{id}.path` | **not resolved at all.** `resolveGateConfig` drops it, and `resolveLearnerPath` — which would apply it — has tests and no production caller. The climb walks the GLOBAL tier-ordered repertoire for every child; only `startLevel` is per-learner. A `path` in the config expresses intent and changes nothing. |
-| `gameGate.users.{id}.dailyEscalation.steps` / `capstoneAfter` / `capstoneLevel` | **not consumed.** `dailyChallengeLevel` is likewise tested and uncalled, so a day's completed games never raise the rung. Only `dailyEscalation.enabled` is read, and only to decide whether the host waits on the board-game day before painting. |
+| `gameGate.users.{id}.dailyEscalation.steps` / `capstoneAfter` / `capstoneLevel` | **not consumed.** `dailyChallengeLevel` has tests and no production caller, so a day's completed games never raise the rung. Only `dailyEscalation.enabled` is read, and only to decide whether the host waits on the board-game day before painting. |
 | `gameLimit.source: economy` | Not implemented. It does not open a coin/economy path; use `fixed` or `earned`. |
 
 Neither kind logs anything when set. `every` and `metered` are resolved and then simply
@@ -1038,7 +1030,7 @@ any key it does not name, and a gate whose config never arrives is a gate that i
 permanently off while the YAML says on. That is the same mechanism as the rows above: the
 difference is only whether something downstream reads the key once it lands.
 
-**Counting is always on; the limit is optional (since 2026-12-10).** Every match on the
+**Counting is always on; the limit is optional.** Every match on the
 kiosk opens a budget session and counts the child's present time (activity within
 `idleAfterSeconds`; never while the match-gate challenge stands), so a game can show
 "today's total" with no limit configured. `gameLimit.enabled` decides only whether a limit
@@ -1060,8 +1052,8 @@ turns the whole meter off (`enabled: false`): there is no study day to count aga
 **Guests** are counted under the one `guest` learner and get the household limit unless
 `users.guest` says otherwise. **Parents** are ordinary roster entries: give them
 `users.<id>.enabled: false` (or `dailyMinutes: null`) to play unlimited. Nothing infers a
-role. School's teacher digest reads game seconds from the same day file, so it now shows
-real game time with no limit configured (it showed 0 before).
+role. School's teacher digest reads game seconds from the same day file, so it shows
+real game time with no limit configured.
 
 **Switching a limit on** — household piano config, then reload the server (household app
 config is cached at startup):
@@ -1088,7 +1080,7 @@ keys (a guest as `guest`), counted while a game runs (never the challenge, never
 practice), a played key counting as presence. Time up there shows the same time-up screen, saying
 to hold the lowest and highest keys to go back.
 
-`gameLimit.source` is now a switch between two server-owned balance models.
+`gameLimit.source` is a switch between two server-owned balance models.
 `fixed` uses `dailyMinutes` (and per-user overrides); `earned` begins each learner at
 zero and accepts only idempotent credits from a completed, passed PianoChallenge
 assessment. The credit is `perPassMinutes × score`, rounded to seconds, and the available
@@ -1125,7 +1117,7 @@ reconstructing — the fail-open ones — are not the ones missing an anchor.
 |---|---|---|
 | `gate.presented` | info | the gate mounts, before any decision |
 | `gate.attempt` | info | material resolved; the run is about to take the screen |
-| `gate.passed` | info | a genuine pass, with its score |
+| `gate.passed` | info | a pass, with its score |
 | `gate.ceremony-start` | info | the "Cleared" curtain went up, carrying the `plannedMs` it is meant to last |
 | `gate.ceremony-done` | info / warn | the curtain parted and the game was handed control, with `actualMs` and `overranMs` against that plan. **warn** above a second of overrun |
 | `gate.failed` | info | a judged attempt that missed its bar: completed below it, or stalled. `score` is `null` for a stall, which carries no number |
@@ -1136,14 +1128,16 @@ reconstructing — the fail-open ones — are not the ones missing an anchor.
 | `gate.blocked` | warn | no player is chosen; the gate refuses without granting |
 | `gate.material-skipped` | info | a configured material entry was declined, with its reason |
 | `gate.material-config-invalid` | warn | every entry in a level failed for a config-class reason; the built-in C major fallback was served instead |
-| `gate.drill-served` | info | a `drill` level resolved, with the set being asked (`step`), the program (`drill`), and `banked` / `total` reps for the day |
+| `gate.drill-served` | info | a `drill` level resolved, with the set being asked (`step`), the program (`drill`), and `banked` / `total` reps at this gate |
+| `gate.rep-banked` | info | a rep of a drill passed and the next one was dealt |
+| `gate.piano-choice` | info | the player answered a gate panel from the keys (retry or leave) |
+| `gate.match-restored` | info | a match earned before a reload was handed over, with how long it waited |
 
 `gate.ceremony-start` / `gate.ceremony-done` bracket the one step of this flow that has
-no other witness. The curtain stands between `gate.passed` and the game's own mount, so
-when it stopped parting — its hand-over timeout was being re-armed by every re-render,
-and a child resting a hand on the keys held it shut indefinitely — the only trace was an
-unexplained gap between those two events, and it took a reconstruction to read. A curtain
-that overruns its plan now says so on its own line, at `warn`.
+no other witness. The curtain stands between `gate.passed` and the game's own mount, so a
+curtain that never parts (for example, a hand-over timeout re-armed by every re-render) would
+otherwise leave only an unexplained gap between those two events. A curtain that overruns its
+plan says so on its own line, at `warn`.
 
 `gate.rung-changed` and `gate.floor-reached` are the pair that says whether the ladder is
 calibrated: a child who reaches the floor every time is being asked for material above
@@ -1157,10 +1151,8 @@ both ends — a line with only the destination cannot say which level the child 
 | `game.mount` | info | a game is really on screen — logged from inside the Suspense boundary, so it means the chunk resolved and the game mounted, not that the host decided to render one |
 | `game.unmount` | info | the match ended, with `playedMs` |
 
-**These are the "did it actually work" pair, and they cover every game.** `game.mount`
-used to live in the addressed-board family, so Connect Four and Checkers logged a mount
-and Chess, Space Invaders, Tetris and the rest logged nothing — which made the first
-question anyone asks about a stuck kiosk answerable for two games out of nine. Both
+**These are the "did it actually work" pair, and the host logs them for every game**, so the
+first question anyone asks about a stuck kiosk has an answer whatever was being played. Both
 carry `matchId`, so a rematch is a new mount and a bounce is a short `playedMs`.
 
 ### `piano-early-pass`

@@ -177,8 +177,8 @@ For dated modules, calendar rank resolves ties inside the subject: current
 module first, then closed unfinished modules by `closesOn` descending. This is
 not deadline urgency and never claims additional cross-subject focus blocks.
 
-The selector should return its reasons, such as `in_progress`,
-`due_in_3_days`, or `high_base_priority`. Those reasons let a parent preview
+The selector returns its reasons, such as `in_progress`,
+`due_on_2026-07-03`, or `high_base_priority`. Those reasons let a parent preview
 and a child-facing agenda say why today's work changed.
 
 This borrows the useful idea from content watchlists—authored base priority plus
@@ -270,8 +270,7 @@ The implemented behavior is covered by focused domain/application tests for:
 
 Timing windows answer *"is this unit open yet?"* with one continuous
 `opensOn`/`closesOn` span. That cannot say "weekdays only", "not Thanksgiving
-week", or "we're making Thursday up on Saturday" — so before the schedule
-block, a Saturday still read as an unmet obligation on the status board.
+week", or "we're making Thursday up on Saturday"; the schedule does.
 
 An enrollment may declare which days are school days:
 
@@ -318,11 +317,11 @@ An absent, unparseable or invalid schedule is a **school day**. The failure
 mode must be "the child is asked to do their work", never "a typo excused the
 entire term and nobody noticed until June".
 
-Because failing open is silent, the validator refuses **unknown keys** as well
-as bad values — `daysofweek`, `exept` and `holidays` are errors, not ignored
-extras — and `agenda.mjs` emits `school.agenda.invalid-schedule` carrying the
-validator's own messages whenever it meets a schedule it had to ignore. An
-empty block normalizes to no schedule at all.
+Because nothing on screen shows that a schedule was ignored, the validator
+refuses **unknown keys** as well as bad values: `daysofweek`, `exept` and
+`holidays` are errors, not ignored extras. That refusal, when a syllabus or
+enrollment is saved, is the only warning; the agenda itself logs nothing for a
+schedule it had to ignore. An empty block normalizes to no schedule at all.
 
 A weekday list may not be empty: that is a term with no school days, which
 nobody means and which would otherwise raise nothing.
@@ -344,7 +343,7 @@ node tools/cli/school.mjs ops rematerialize <learner> \
 Re-materialize is refused while any session on that course is open, and it
 re-shuffles a `shuffle_once` order — do it when nobody is mid-worksheet.
 
-The household now keeps a calendar of its own, `school.yml → calendar`, in
+The household keeps a calendar of its own, `school.yml → calendar`, in
 exactly this shape. It is not a substitute for the per-learner statement and it
 is not layered under it: a day the house declares off is off for every section,
 whatever a course's own schedule says, because only the house declares
@@ -380,6 +379,5 @@ course; `planDailyAgenda` consults it at exactly one place, where it decides
 - A focus day cannot displace a section that is not in session: there is
   nothing to hold back, and the extra block stays available for a subject that
   was open.
-- The obligation ladder still runs underneath the override, so
-  `school.agenda.blocked-unreachable` and the other diagnostics keep firing on
-  a Saturday. Only the verdict softens.
+- The obligation ladder still runs underneath the override, and the override
+  replaces only a verdict that is not `served`.

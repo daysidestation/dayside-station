@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActionBus, resetActionBus } from '../../../../../frontend/src/lib/input/ActionBus.js';
 import { deliverPress } from '../../../../screen-host/browser/input.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PagedReader from './PagedReader.jsx';
 
 let box = { width: 1080, height: 1920 };
@@ -54,6 +55,13 @@ describe('PagedReader: reading commands from the screen receiver', () => {
     send({ action: 'pan', direction: 'right' });
     expect(shown()).toEqual([4]);
     expect(handled).toEqual([{ commandId: 'c1', ok: true }]);
+  });
+
+  it('keeps the place under the id the item has, not the older one it was opened by', async () => {
+    await mount({ contentId: 'komga:series:old', initialData: { ...data, id: 'komga:book' } });
+    send({ action: 'goTo', page: 4 });
+    cleanup();
+    expect(DaysideAPI).toHaveBeenLastCalledWith('api/v1/content/progress/komga/book', { seconds: 4, duration: 6 });
   });
 
   it('says so when the document did not take the command', async () => {

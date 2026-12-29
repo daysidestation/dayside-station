@@ -1,7 +1,6 @@
 # Life App — User Journey
 
-**Last Updated:** 2026-12-04
-**Status:** Describes what the Life app does today. Planned work is tracked outside this repository.
+What the Life app does today.
 
 ---
 
@@ -12,6 +11,8 @@
 | Direct URL `/life` | Bookmark or link on a household tablet. A user with no plan lands on a planless funnel on `/life/now`: one sentence and one button that leads to the coach. |
 | Telegram nudge | A ceremony reminder or coach message with a "Begin" action. The action deep-links into the app. |
 | Coach chat `/life/coach` | The household bot refers a life-adjacent question to the coach. |
+| Review `/life/review` | Weekly, monthly and yearly reviews of the signed-in person's own days. See [review.md](./review.md). |
+| Inbox triage | A summary card on `/life/now`, or a request to the coach. See [triage.md](./triage.md). |
 | Weekly Review TV ritual | A separate surface. See [weekly-review.md](./weekly-review.md). |
 | In-app notification | `useAppNotifications` renders the `notification` topic as a toast on any surface. |
 
@@ -47,9 +48,10 @@ The drift moment compares declared value ranks with where time went (Spearman co
 | Sources | Morning and evening ceremony nudges, weekly, monthly and seasonal ceremony nudges (scheduled in production), the coach `CadenceCheck` message, and the drift alert. |
 | Drift alert | A nightly drift snapshot triggers it when a threshold is crossed between retros. A small-sample gate suppresses false positives. The alert names the drifting value and the time gap. |
 | Routing | Ceremony nudges go to Telegram, push and the app. Drift alerts go to Telegram and the app. Everything else is app-only. |
-| After a lapse | The Sunday retro nudge keeps firing, so the weekly ritual is the way back in. |
+| After a lapse | The weekly retro nudge keeps firing, so the weekly ritual is the way back in. |
 
 ## See also
 
 - [life-domain-architecture.md](./life-domain-architecture.md): the layer map behind every surface named here
+- [review.md](./review.md) and [triage.md](./triage.md): the Review tab and inbox triage
 - [weekly-review.md](./weekly-review.md): the TV ritual that feeds the weekly cycle

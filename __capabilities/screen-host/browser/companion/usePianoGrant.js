@@ -25,9 +25,9 @@ function stopwatch() {
   return () => Math.max(performance.now() - start, Date.now() - wall);
 }
 
-function post(deviceId, op, grant) {
+function post(deviceId, op, grant, options) {
   const body = { op, instanceId: instance(), generation: grant?.generation, sessionId: grant?.sessionId };
-  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/piano/grant', body, 'POST');
+  return DaysideAPI('api/v1/device/' + encodeURIComponent(deviceId) + '/piano/grant', body, 'POST', options);
 }
 
 export function usePianoGrant(deviceId, pair) {
@@ -140,10 +140,18 @@ export function usePianoGrant(deviceId, pair) {
       else if (current.isCurrent()) await renew();
       else stop();
     }
+    // A page that reloads lets go on its way out, or the next one waits for the whole lease.
+    const leave = () => {
+      if (!current) return;
+      const { grant } = current;
+      stop();
+      post(deviceId, 'release', grant, { keepalive: true }).catch(() => {});
+    };
+    window.addEventListener('pagehide', leave);
     // Avoid sending a claim from React's discarded development mount.
     queueMicrotask(() => { if (live) pulse(); });
     const timer = setInterval(pulse, PERIOD);
-    return () => { live = false; stop(); clearInterval(timer); };
+    return () => { live = false; stop(); clearInterval(timer); window.removeEventListener('pagehide', leave); };
   }, [deviceId, paired, eligible, epoch]);
 
   if (!deviceId || paired === false) return standalone;

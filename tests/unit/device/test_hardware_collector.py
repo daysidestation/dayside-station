@@ -17,7 +17,7 @@ B = '/dev/bus/usb/003/035'
 
 def device(key, node=None, kinds=None):
     return dict(id=key, node=node, parent='3-9' if node else None, kind='usb' if node else 'hub',
-                location=key, usbId='0fcf:1008', serial='private', model='Station device',
+                location=key, usbId='0fcf:1008' if node else '2109:2813', serial='private', model='Station device',
                 state='present', kinds=kinds or ({hw.ANT} if node else set()), ports={}, nodes={})
 
 
@@ -184,7 +184,8 @@ class Hardware(unittest.TestCase):
         self.assertNotIn('keyShared', json.dumps(first))
         rows = {t['id']: t for t in first['topology']}
         self.assertEqual(rows['3-9.1']['key'], first['slots'][1]['key'])
-        self.assertEqual(rows['3-9']['key'], 'hub:3-9')
+        self.assertEqual(rows['3-9']['key'], self.key('2109:2813', 'private'))
+        self.assertEqual((rows['3-9']['keyBasis'], first['slots'][1]['keyBasis']), ('id', 'id'))
         self.devices['3-9.4'] = dict(self.devices.pop('3-9.1'), id='3-9.4')
         self.assertEqual(self.read()['slots'][1]['key'], first['slots'][1]['key'])
         self.devices.pop('3-9.4')
@@ -208,8 +209,96 @@ class Hardware(unittest.TestCase):
         self.assertEqual([(r['key'], r['keyShared']) for r in result['slots']], [(base + '@3-9.1', True), (base + '@3-9.2', True)])
         rows = {t['id']: t for t in result['topology']}
         self.assertEqual(rows['drm-card0-HDMI-A-1']['key'], 'display:HDMI-A-1')
+        self.assertEqual((rows['drm-card0-HDMI-A-1']['keyBasis'], result['slots'][0]['keyBasis']), ('place', 'place'))
         self.devices['3-9.1']['serial'] = self.devices['3-9.2']['serial'] = ''
         self.assertEqual(self.read()['slots'][0]['key'], 'usb:0fcf:1008@3-9.1')
+
+    def rows(self, *args):
+        return {t['id']: t for t in self.read(*args)['topology']}
+
+    def test_a_hub_is_known_by_what_it_is(self):
+        self.devices.clear()
+        for port, usb in (('3-9', '2109:2813'), ('3-9.4', '1a40:0101')):
+            self.devices[port] = dict(device(port), usbId=usb, serial='')
+        self.assertEqual((self.rows()['3-9.4']['key'], self.rows()['3-9.4']['keyBasis']), ('usb:1a40:0101', 'model'))
+        self.devices['3-2'] = dict(self.devices.pop('3-9.4'), id='3-2')
+        self.assertEqual(self.rows()['3-2']['key'], 'usb:1a40:0101')
+        # Two alike are told apart by place, and so are their fast halves.
+        port = lambda peer: dict(state='empty', peer=peer, error=None)
+        self.devices['3-5'] = dict(device('3-5'), usbId='1a40:0101', serial='')
+        self.devices['4-5'] = dict(device('4-5'), usbId='1a40:0301', serial='', speed=5000, ports={'4-5.1': port('3-5-port1')})
+        rows = self.rows()
+        self.assertEqual([rows[i]['key'] for i in ('3-2', '3-5', '4-5')], ['usb:1a40:0101@3-2'] + ['usb:1a40:0101@3-5'] * 2)
+        self.assertEqual([(rows[i]['keyShared'], rows[i]['keyBasis']) for i in ('3-2', '3-5', '4-5')], [(True, 'place')] * 3)
+
+    def edid(self, number=0, text=None):
+        """A Samsung-like display block with product code 0x0f1a."""
+        data = bytearray(128)
+        data[:8] = b'\x00\xff\xff\xff\xff\xff\xff\x00'
+        data[8:16] = bytes([0x4c, 0x2d, 0x1a, 0x0f]) + number.to_bytes(4, 'little')
+        if text is not None:
+            data[72:90] = b'\x00\x00\x00\xff\x00' + (text + '\n').encode().ljust(13)[:13]
+        data[127] = -sum(data) % 256
+        return bytes(data)
+
+    def test_a_display_is_known_by_its_edid(self):
+        digest = lambda serial: ':' + hashlib.sha256(serial.encode()).hexdigest()[:12]
+        for data, expected in (
+                (self.edid(7345), 'display:SAM-0f1a' + digest('7345')),
+                (self.edid(7345, 'H4ZR500123'), 'display:SAM-0f1a' + digest('7345')), # a Mac cannot read the text
+                (self.edid(0, 'H4ZR500123'), 'display:SAM-0f1a'),
+                (self.edid(1), 'display:SAM-0f1a' + digest('1')),
+                (self.edid(0), 'display:SAM-0f1a'), (self.edid(0xffffffff), 'display:SAM-0f1a'), (self.edid(0x01010101), 'display:SAM-0f1a'),
+                (b'', None), (self.edid(5)[:100], None), (self.edid(5)[:-1] + b'\x01', None), (bytes(128), None)):
+            name, serial = hw.display_identity(data)
+            self.assertEqual(name and 'display:' + name + (digest(serial) if serial else ''), expected)
+
+    def screen(self, connector, data, status='connected'):
+        name, serial = hw.display_identity(data)
+        display = dict(device('drm-card0-' + connector, None, {'display-output'}), kind='display-output', parent=None, usbId=None,
+                       connector=connector, displayId=name, serial=serial, state=status, enabled='enabled')
+        self.devices[display['id']] = display
+
+    def test_a_serial_that_two_devices_share_identifies_neither(self):
+        self.devices.clear()
+        for port, serial in (('3-1', '123'), ('3-2', '123'), ('3-3', '124'), ('3-4', '')):
+            self.devices[port] = dict(device(port, A), serial=serial)
+        rows, base = self.rows(), self.key('0fcf:1008', '123')
+        self.assertEqual([(rows[p]['key'], rows[p]['keyBasis']) for p in ('3-1', '3-2', '3-3', '3-4')],
+                         [(base + '@3-1', 'place'), (base + '@3-2', 'place'), (self.key('0fcf:1008', '124'), 'id'), ('usb:0fcf:1008', 'model')])
+        self.devices.pop('3-2')
+        self.assertEqual(self.rows()['3-1']['key'], base)
+        self.observation['modes'] = {}
+        for connector in ('HDMI-A-1', 'DP-1'):
+            self.screen(connector, self.edid())
+        row = self.rows()['drm-card0-DP-1']
+        self.assertEqual((row['key'], row['keyShared'], row['keyBasis']), ('display:SAM-0f1a@card0-DP-1', True, 'place'))
+
+    def test_a_display_keeps_its_key_on_another_connector_and_while_it_is_off(self):
+        self.build['roles'] = [role('display-output', dict(id='tv', connector='HDMI-A-1')), dict(role('display-output', dict(id='any')), id='other')]
+        self.observation['modes'] = {}
+        self.screen('HDMI-A-1', self.edid(7345, 'H4ZR500123'))
+        self.screen('DP-1', b'', 'disconnected')
+        good = self.read()
+        key = good['slots'][0]['key']
+        self.assertRegex(key, '^display:SAM-0f1a:[0-9a-f]{12}$')
+        self.assertNotIn('H4ZR500123', json.dumps(good))
+        self.assertNotIn('7345', json.dumps(good))
+        self.assertEqual((self.rows()['drm-card0-DP-1']['key'], self.rows()['drm-card0-DP-1']['keyBasis']), ('display:DP-1', 'place'))
+        # A television in standby can lose its EDID before it goes away.
+        self.screen('HDMI-A-1', b'')
+        fading = self.read(good, NOW + 1)
+        self.assertEqual((fading['slots'][0]['key'], fading['slots'][0]['keyBasis']), ('display:HDMI-A-1', 'place'))
+        self.screen('HDMI-A-1', b'', 'disconnected')
+        row = self.read(fading, NOW + 2)['slots'][0]
+        self.assertEqual((row['presence'], row['key'], row['keyBasis']), ('missing', key, 'id'))
+        self.screen('DP-1', self.edid(7345, 'H4ZR500123'))
+        self.assertEqual(self.rows()['drm-card0-DP-1']['key'], key)
+        moved = self.read(good, NOW + 3)
+        self.assertEqual((moved['slots'][1]['presence'], moved['slots'][1]['key']), ('present', key))
+        self.screen('DP-1', b'', 'disconnected') # the slot that names no connector keeps it too
+        row = self.read(moved, NOW + 4)['slots'][1]
+        self.assertEqual((row['presence'], row['key'], row['keyBasis']), ('missing', key, 'id'))
 
     def test_hubs_can_be_drawn_with_every_port(self):
         port = lambda state, peer='', error=None: dict(state=state, peer=peer, error=error)
@@ -219,8 +308,10 @@ class Hardware(unittest.TestCase):
         self.devices['3-9.1'].update(model='USB device', driver='uvcvideo')
         rows = {t['id']: t for t in self.read()['topology']}
         self.assertEqual(rows['3-9'], dict(id='3-9', kind='hub', parent=None, label='TV stand', location='3-9',
-                                           state='present', key='hub:3-9', port=9, ports=3, driver='hub'))
-        self.assertEqual(rows['4-1']['sameHubAs'], '3-9')
+                                           state='present', key=self.key('2109:2813', 'private'), keyBasis='id', port=9, ports=3, driver='hub'))
+        # Both halves of a USB 3 hub are one thing, so they have one key, and it is not a shared one.
+        self.assertEqual((rows['4-1']['sameHubAs'], rows['4-1']['key']), ('3-9', rows['3-9']['key']))
+        self.assertNotIn('keyShared', rows['4-1'])
         self.assertEqual((rows['3-9.1']['port'], rows['3-9.1']['label'], rows['3-9.1']['driver']), (1, None, 'uvcvideo'))
         self.assertEqual([(rows['port-3-9.' + str(n)]['port'], rows['port-3-9.' + str(n)]['state']) for n in (1, 2, 3)],
                          [(1, 'occupied'), (2, 'empty'), (3, 'usb_identification_failed')])

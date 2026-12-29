@@ -20,9 +20,9 @@ Placement is decided by how many current games share a thing with the same meani
 
 - **Tier 1, the run kit** (all four games): step runner, frame driver, tick
   fraction and lerp, effect dispatcher, run roles, the game-achievement
-  announcement. This is what exists today.
+  announcement.
 - **Tier 2, scroller geometry** (Skyline Glider, Skyline Invaders and the Side Scroller): boxes, overlap
-  queries with edge modes, swept hits. Built; see "Scroller geometry" below. It is deliberately geometry
+  queries with edge modes, swept hits. See "Scroller geometry" below. It is deliberately geometry
   only; see "What was left out" below.
 - **Tier 3, stays in each game:** Skyline's flight dynamics, stall, terrain,
   missile homing, course YAML and checkpoint repository; the Side Scroller's
@@ -221,8 +221,7 @@ too). Its hearts colour is likewise
 
 ## What was left out, and why
 
-The design was narrowed twice after review. Each cut failed the test "same
-meaning in two games":
+Each of these failed the test "same meaning in two games":
 
 - **Checkpoint store.** The race keeps JSON with a 30-minute age; Skyline keeps
   identity and schema validation with no age.

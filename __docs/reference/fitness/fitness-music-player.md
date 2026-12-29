@@ -62,8 +62,8 @@ External callers (notably the voice memo system) pause/resume music via the forw
             │                                  │
             ▼                                  ▼
    ┌──────────────────┐              ┌──────────────────────┐
-   │ usePersistentVol │              │ useStuckLoadingDet.  │
-   │ (per-track vol)  │              │ (15 s no-track → UI) │
+   │ useContentLevel  │              │ useMusicRecovery     │
+   │ (per playlist)   │              │ (15 s no-track → retry)│
    └──────────────────┘              └──────────────────────┘
 ```
 
@@ -75,7 +75,7 @@ The component does **not** maintain its own queue — that's the inner `<Player>
 
 ### Next button
 
-`handleNext` calls `audioPlayerRef.current.advance(1)`. **It does not mutate local queue state.** The previous (buggy) approach of advancing local state caused desync between Player internals and local state — letting `handleProgress` pick up the new track via callback is the canonical path.
+`handleNext` calls `audioPlayerRef.current.advance(1)`. **It does not mutate local queue state**: that would put the Player's index and the local state out of step. `handleProgress` picks up the new track.
 
 ### Pause coordination
 
@@ -97,9 +97,9 @@ Two places enforce it:
 
 The panel has one strip, **Music volume**. It shows and moves the loudness of the playlist that is playing: the playlist's saved level first (`playlist:<id>` in the household's content trims), then the Music channel past that level's range (`useContentLevel('music')`, see [Audio mix](../audio-mix.md)). The level is kept per playlist on the server, so it follows the playlist to every screen. The binding passes the playlist's name as its `label`, which the mixer shows beside the saved level. Taps log `fitness.music.volume_select`.
 
-The video's level, the Music on/off switch beside a second copy of this strip, and the way into the mixer are in the settings menu's Sound group ([Settings menu](./settings-menu.md)). Until 2026-12-25 this panel also held a Video strip and a Mixer button.
+The video's level, the Music on/off switch beside a second copy of this strip, and the way into the mixer are in the settings menu's Sound group ([Settings menu](./settings-menu.md)).
 
-Every strip uses the household's one curve, logarithmic by default with linear as the other choice (`curve.kind`, [Audio mix](../audio-mix.md#channels-and-levels)). Before the audio mix the video strip was linear and the music strip logarithmic, each in the browser.
+Every strip uses the household's one curve, logarithmic by default with linear as the other choice (`curve.kind`, [Audio mix](../audio-mix.md#channels-and-levels)).
 
 ### Error surfacing (primary)
 
@@ -125,7 +125,7 @@ A structured `fitness.music.player_error` warn log fires for every kind with `{ 
 When the retries are used up (`exhausted`):
 - If `playerError` is non-null, the explicit error message is already showing (no extra UI change).
 - If `playerError` is null, the title area falls back to a generic `Music unavailable — tap to retry` affordance using `kind: 'unknown'`.
-- A structured `fitness.music.stuck_loading` warning is emitted **once** per exhausted recovery (deduped via `exhaustionLoggedRef`) with a `silentFailure: <bool>` flag set to `!hasExplicitError`. **A `silentFailure: true` event is a bug indicator** — it means a failure path upstream of the explicit error channel was hit and needs to be instrumented. See `ops:docs/_wip/bugs/2026-05-23-music-player-loading-and-unavailable-states-are-bugs.md`.
+- A structured `fitness.music.stuck_loading` warning is emitted **once** per exhausted recovery (deduped via `exhaustionLoggedRef`) with a `silentFailure: <bool>` flag set to `!hasExplicitError`. **A `silentFailure: true` event is a bug indicator** — it means a failure path upstream of the explicit error channel was hit and needs to be instrumented.
 
 ### Distinct Plex client session
 
@@ -147,7 +147,7 @@ The playlist picker is rendered **outside** the collapsible panel. Opening it ca
 
 ### Playlist picker
 
-`FitnessPlaylistSelector` is a shared `AppModal` (`size="xl"`, widened to `min(1400px, 94vw)`) portaled to `document.body`, so it is not confined to the sidebar's width. Every configured playlist plus a leading **No Music** tile sits on one scrollable grid (`repeat(auto-fill, minmax(200px, 1fr))`) — no paging. At the garage display's 1920×1080 all nine current entries fit in two rows.
+`FitnessPlaylistSelector` is a shared `AppModal` (`size="xl"`, widened to `min(1400px, 94vw)`) portaled to `document.body`, so it is not confined to the sidebar's width. Every configured playlist plus a leading **No Music** tile sits on one scrollable grid (`repeat(auto-fill, minmax(200px, 1fr))`) — no paging. 
 
 - Each tile shows the cover (falls back to a 🎵 placeholder on a missing or broken image), the name (two lines max), and `N tracks · Xh Ym` when the backend supplied `trackCount` / `durationSeconds`.
 - Tapping a tile selects and closes. Tapping the current playlist just closes (no restart). **No Music** calls `setMusicOverride(false)`.
@@ -157,7 +157,7 @@ The playlist picker is rendered **outside** the collapsible panel. Opening it ca
 
 `trackCount` and `durationSeconds` come from `ProviderFitnessContentCatalog.enrichConfiguredPlaylists`, which calls the content adapter's `getPlaylistSummary(id)` — the same single Plex metadata call that already supplied the cover (`leafCount`, `duration` in ms). A configured `thumb` is kept; the enrichment is bounded by the existing 1.5 s timeout, after which tiles simply show no counts.
 
-### Interaction lock (BUG-04)
+### Interaction lock
 
 `interactionLockRef` records a `performance.now()` timestamp at every major UI transition (expand/collapse, info tap, next). Subsequent pointer events that arrive **before** that timestamp are ignored. This guards newly-revealed UI from accidentally consuming the tap that revealed it.
 
@@ -167,7 +167,7 @@ If the user lands on the fitness session with `selectedPlaylistId === null`, the
 
 The standalone chart and any screen layout containing `fitness:chart` are always silent. There is no chart music toggle. Chart screens are excluded from the separate ambient menu-music controller as well as from the in-session music policy. Music only ever plays as an overlay on a video in the player, never standalone (apps such as dance party run their own music). Clearing the video queue stops it immediately.
 
-A queued video carrying the configured `NoMusic` label (`plex.nomusic_labels`, set at the show level in Plex) gets music automatically (`musicAllowed` in the context). Any other video is silent by default, but a rider can force music on for it. The settings menu's **Music** toggle is shown for every video in the player:
+A queued video carrying the configured `NoMusic` label (`nomusic_labels` under `content` or `plex`, set at the show level in Plex) gets music automatically (`musicAllowed` in the context). Any other video is silent by default, but a rider can force music on for it. The settings menu's **Music** toggle is shown for every video in the player:
 
 | Video | Toggle on | Toggle off |
 |-------|-----------|------------|

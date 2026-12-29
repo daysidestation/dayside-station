@@ -43,10 +43,10 @@ export async function householdFixture() {
   };
   const service = new HouseholdAdminService({ configStore, logger: {} });
   const userService = new ConfigUserDirectory({ getHouseholdUsers: () => household.users, getUserProfile: id => profiles.get(id) }, { logger: {} });
-  let hosts = null;
+  let savedNames = { names: { 'usb:0fcf:1008:aaaabbbbcccc': { name: 'Spare receiver' } } };
   const reports = new DeviceReportService({ scheduler: { after: () => () => {} } });
   const hardwareNames = new HardwareNames({ reports, store: {
-    read: () => clone(hosts), update: (_home, change) => { writes.push('hardware-names'); hosts = clone(change(hosts ?? {})); } } });
+    read: () => clone(savedNames), update: (_home, change) => { writes.push('hardware-names'); savedNames = clone(change(savedNames)); } } });
   reports.receive('den-tv', { householdId: 'home', report: { protocol: 'device-report.v1', build: { id: 'fixture' },
     hardware: { schema: 'hardware.v1', revision: 'boot.1', ageMs: 0,
       roles: [{ id: 'ant', kind: 'ant-receiver', expected: 1, usable: 1, state: 'ready' }],

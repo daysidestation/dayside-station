@@ -2126,7 +2126,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   }, [setScoreRun, performing]);
   const passage = score ? passageRange(score) : null;
   useScorePlace('bars', passage && { from: passage.start, to: passage.end });
-  usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance?.id, performing);
+  usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance && (subject?.title ?? instance.id), performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);
 

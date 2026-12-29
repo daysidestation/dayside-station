@@ -1,17 +1,13 @@
 # Session Logging
 
-**Last Updated:** 2026-02-25
-
----
-
 ## Overview
 
-Session logging is an opt-in mechanism that persists frontend log events to per-app JSONL files on the backend. It runs alongside the normal logging pipeline (console, Loggly) — events flagged with `sessionLog: true` are additionally written to disk for post-hoc debugging and replay.
+Session logging is an opt-in mechanism that persists frontend log events to per-app JSONL files on the backend. It runs alongside the normal logging pipeline (console and the log store). Events flagged with `sessionLog: true` are additionally written to disk for post-hoc debugging and replay.
 
 ```
 Frontend (browser)                        Backend
 ┌──────────────────┐                     ┌──────────────────────────────┐
-│ getLogger().child │──WebSocket──────►  │ ingestion.mjs                │
+│ getLogger().child │──WebSocket──────►  │ FrontendLogIngestion.mjs     │
 │ { app, sessionLog│                     │  ├─► dispatcher (normal)     │
 │   : true }       │                     │  └─► sessionFile transport   │
 └──────────────────┘                     │       └─► media/logs/{app}/  │
@@ -40,7 +36,7 @@ useEffect(() => {
 }, []);
 ```
 
-When `sessionLog: true` is set on a child logger, the frontend automatically emits a `session-log.start` event (`Logger.js` line 187–189). This signals the backend to open a new session file.
+When `sessionLog: true` is set on a child logger, the frontend automatically emits a `session-log.start` event (`Logger.js`). A child of a logger that already has it does not emit it again. The event signals the backend to open a new session file.
 
 ### 2. WebSocket Transport
 
@@ -99,11 +95,11 @@ event names: `__capabilities/playback/services/playback-hub/README.md` (Observab
 
 `__backend/src/1_adapters/logging/FrontendLogIngestion.mjs` processes incoming events:
 
-1. Normalizes the payload and dispatches to the standard logging pipeline (console, Loggly, etc.)
+1. Normalizes the payload and dispatches to the standard logging pipeline (console, log store and the rest)
 2. Checks `normalized.context?.sessionLog` — if truthy, writes the event to the session file transport
 
 ```javascript
-// ingestion.mjs (simplified)
+// FrontendLogIngestion.mjs (simplified)
 dispatcher.dispatch(normalized);
 
 const sft = getSessionFileTransport();
@@ -112,6 +108,12 @@ if (sft && normalized.context?.sessionLog) {
 }
 ```
 
+A page may resend events after its socket died, so a repeat of an event id is dropped. A client
+that floods is limited, and the count of what was dropped is logged in its place.
+
+Raw input telemetry (`channel: 'input'`) skips both the log store and the session file. It goes to
+`.events` files in the same folders, kept 30 days (`sessionEventsFile.mjs`).
+
 ### 4. Backend: Session File Transport
 
 `__backend/src/0_system/logging/transports/sessionFile.mjs` writes JSONL files:
@@ -119,18 +121,20 @@ if (sft && normalized.context?.sessionLog) {
 - **Directory:** `media/logs/{app}/` (e.g., `media/logs/fitness/`, `media/logs/admin/`)
 - **File name:** ISO timestamp of session start (e.g., `2026-02-25T14-30-00.jsonl`)
 - **Session boundary:** A `session-log.start` event opens a new file; subsequent events append to it
-- **Pruning:** Files older than `maxAgeDays` (default: 3) are deleted on transport initialization
+- **Pruning:** Files older than 14 days are deleted at start and once a day. `serverMain.mjs` sets the window
 
-The transport is **not** registered with the dispatcher. It is invoked directly from `ingestion.mjs`, which means it receives all frontend events regardless of the dispatcher's level filter.
+The transport is **not** registered with the dispatcher. It is invoked directly from `FrontendLogIngestion.mjs`, which means it receives all frontend events regardless of the dispatcher's level filter.
 
 ---
 
 ## Currently Enabled Apps
 
-| App | File | Logger Init |
-|-----|------|-------------|
-| Fitness | `__app_modules/wellness/fitness/browser/FitnessApp.jsx` | `child({ app: 'fitness', sessionLog: true })` + `configureLogger()` |
-| Admin | `frontend/src/Apps/AdminApp.jsx` | `child({ app: 'admin', sessionLog: true })` |
+Fitness, Admin, Piano (and its games, composer and sheet music), Library, Feed, Life, Weekly
+Review, Gaming and the Homeline phone page. List the current ones with:
+
+```bash
+git grep -n "sessionLog: true" -- frontend __app_modules __capabilities
+```
 
 ---
 
@@ -182,4 +186,4 @@ Each line is a JSON object:
 
 - [Coding Standards](./coding-standards.md) — General backend conventions
 - [Backend Architecture](./backend-architecture.md) — Layer overview including `0_system/logging/`
-- CLAUDE.md **Logging** section — Frontend logger usage patterns and rules
+- [Frontend logging runbook](../../runbooks/frontend-logging-debugging.md): reading and changing log levels

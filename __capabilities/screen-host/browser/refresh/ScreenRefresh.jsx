@@ -3,6 +3,7 @@ import getLogger, { flushLogs } from '../../../../frontend/src/lib/logging/Logge
 import { guardedReload } from '../../../../frontend/src/lib/reloadGuard.js';
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { createRefresher, LOOK_MS, RETRY_MS } from './refreshWhenIdle.js';
+import { lastCommandAt } from './lastCommand.js';
 import { screenInUse } from './screenInUse.js';
 
 const RUNNING = import.meta.env?.VITE_BUILD_ID || null;
@@ -37,7 +38,7 @@ export function ScreenRefresh({ enabled = false, deviceId = null, home = null, b
       running, log,
       inUse: () => {
         const { home: root, busy: reason, lastTouch: own } = state.current;
-        return screenInUse({ lastTouch: Math.max(touched, own?.() ?? 0), home: root, busy: reason });
+        return screenInUse({ lastTouch: Math.max(touched, lastCommandAt(), own?.() ?? 0), home: root, busy: reason });
       },
       reload: async () => { await flushLogs({ timeoutMs: 500 }); guardedReload({ reason: 'new-build' }); },
     });

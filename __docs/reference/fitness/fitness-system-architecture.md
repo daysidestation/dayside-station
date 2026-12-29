@@ -10,7 +10,7 @@ For BLE heart rate monitor support (Apple Watch, etc.), see `ble-heart-rate.md`.
 
 ## System Overview
 
-The fitness system enables family workout sessions on a large touchscreen TV. Heart rate monitors broadcast data over ANT+ wireless, which a backend service relays to the browser via WebSocket. The frontend orchestrates sessions, tracks zones and coins, enforces governance rules (requiring exercise to watch certain content), and persists session data for historical review.
+The fitness system enables family workout sessions on a large touchscreen TV. Heart rate monitors broadcast data over ANT+ wireless, which a backend service relays to the browser via WebSocket. The frontend orchestrates sessions, tracks zones and rings, enforces governance rules (requiring exercise to watch certain content), and persists session data for historical review.
 
 ### Household workout episodes
 
@@ -36,8 +36,8 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 │                            BACKEND (Node.js)                                       │
 │                                     │                                              │
 │  ┌─────────────────────────────┐    │                                              │
-│  │ FitSyncAdapter              │◀───┘                                              │
-│  │ (ANT+ USB → event bus)      │                                                   │
+│  │ Sensor bridge (gym machine) │◀───┘                                              │
+│  │ (ANT+ / BLE → event bus)    │                                                   │
 │  └────────────┬────────────────┘                                                   │
 │               │ eventBus.broadcast('fitness', {...})                                │
 │  ┌────────────▼────────────────┐                                                   │
@@ -47,9 +47,9 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 │                                                        │                            │
 │  ┌─────────────────────────────┐  ┌────────────────────▼───┐                       │
 │  │ FitnessConfigService        │  │ FitnessAPI (REST)       │                       │
-│  │ (zones, users, devices)     │  │ GET /api/fitness        │                       │
-│  └─────────────────────────────┘  │ POST /api/fitness/save  │                       │
-│                                   │ GET /api/fitness/session │                       │
+│  │ (zones, users, devices)     │  │ GET  /fitness           │                       │
+│  └─────────────────────────────┘  │ POST /fitness/save_session                      │
+│                                   │ GET  /fitness/sessions  │                       │
 │  ┌─────────────────────────────┐  └────────────────────────┘                       │
 │  │ SessionDatastore            │                                                   │
 │  │ (YAML session persistence)  │                                                   │
@@ -112,10 +112,10 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **FitnessConfigService** | `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Reads fitness config (users, devices, zones, governance policies) from YAML |
 | **FitnessPlayableService** | `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Resolves playable content for fitness (Plex media with governed labels) |
 | **SessionService** | `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Session CRUD operations with format normalization (v2/v3) |
-| **SessionDatastore** | `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/history/fitness/{date}/{sessionId}.yml` |
-| **SessionStatsService** | `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total coins, zone durations) from decoded timeline data |
+| **SessionDatastore** | `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Persists session data as YAML files at `household/fitness/log/{date}/{sessionId}.yml` |
+| **SessionStatsService** | `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Computes participant statistics (peak/avg HR, total rings, zone durations) from decoded timeline data |
 | **ZoneService** | `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Zone resolution, group zone computation, threshold defaults, priority ordering |
-| **TimelineService** | `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Delta-encodes/decodes heart rate series for efficient YAML storage |
+| **TimelineService** | `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Run-length encodes and decodes series for YAML storage |
 | **AmbientLedAdapter** | `__app_modules/wellness/fitness/server/adapters/AmbientLedAdapter.mjs` | Controls ambient LED strips via Home Assistant scenes (rate-limited, circuit-breaker protected) |
 | **Voice memo transcription** | `__app_modules/wellness/fitness/server/adapters/ai/transcriptionProfiles/fitness.mjs` (the profile the shared transcription service runs) | Two-stage transcription: Whisper (with fitness context hints) → GPT-4o cleanup |
 | **ScreenshotService** | `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Saves session screenshots (base64 decode → file storage) |
@@ -134,16 +134,16 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **DeviceManager** | `DeviceManager.js` | Tracks physical devices and their current sensor readings. Handles device timeout/stale detection |
 | **UserManager** | `UserManager.js` | Maps devices to users (via config). Resolves `deviceId → userId`. Provides `getAllUsers()` with current vitals |
 | **ZoneProfileStore** | `ZoneProfileStore.js` | **SSoT for current zone per user.** Derives zones from HR + zone thresholds. Applies hysteresis to prevent jitter near boundaries |
-| **TreasureBox** | `TreasureBox.js` | Coin accumulation engine. Awards coins based on HR zone on each tick. Tracks per-user coin totals and per-zone buckets |
+| **TreasureBox** | `TreasureBox.js` | Ring accounting. Awards rings by HR zone on each tick. Tracks per-user ring totals and per-zone buckets |
 | **GovernanceEngine** | `GovernanceEngine.js` | Phase state machine (pending/unlocked/warning/locked). Enforces exercise requirements for governed video content. Manages challenges |
-| **FitnessTimeline** | `FitnessTimeline.js` | Time-series data store. Holds `series` (keyed arrays of HR, zone, coins per user) and `events` (discrete session events) |
+| **FitnessTimeline** | `FitnessTimeline.js` | Time-series data store. Holds `series` (keyed arrays of HR, zone, rings per user) and `events` (discrete session events) |
 | **TimelineRecorder** | `TimelineRecorder.js` | Records per-tick data snapshots into FitnessTimeline. Collects device metrics, user metrics, cumulative values |
 | **SessionLifecycle** | `SessionLifecycle.js` | Manages session timing: tick timer, autosave timer, empty roster timeout. Separated from FitnessSession for SRP |
 | **PersistenceManager** | `PersistenceManager.js` | Validates session data, encodes timeline series (run-length encoding), calls REST API to persist |
 | **ParticipantRoster** | `ParticipantRoster.js` | Builds the participant roster from devices, users, and activity monitor data |
 | **DisplayNameResolver** | `DisplayNameResolver.js` | SSoT for resolving display names (handles group labels, guest names, primary/secondary distinction) |
 | **GuestAssignmentService** | `GuestAssignmentService.js` | Handles temporary device reassignment to guest users |
-| **ActivityMonitor** | (in FitnessSession) | Tracks which users are actively broadcasting HR data vs. idle/dropped out |
+| **ActivityMonitor** | `../../domain/ActivityMonitor.js` | Tracks which users are actively broadcasting HR data vs. idle/dropped out |
 | **EventJournal** | `EventJournal.js` | Structured event log for session events (zone changes, coin awards, governance transitions) |
 | **DeviceAssignmentLedger** | `DeviceAssignmentLedger.js` | Tracks device-to-user assignments including guest overrides |
 
@@ -151,17 +151,18 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
-| **FitnessApp** | `Apps/FitnessApp.jsx` | Top-level route component. Loads config from API. Manages navigation (menu/show/player/plugin). Wraps everything in `FitnessProvider` |
+| **FitnessApp** | `FitnessApp.jsx` | Top-level route component. Loads config from API. Manages navigation (menu/show/player/plugin). Wraps everything in `FitnessProvider` |
 | **FitnessContext** | `context/FitnessContext.jsx` | React context provider. Bridges WebSocket data to session. Provides state to all UI components |
-| **FitnessShow** | `Fitness/player/FitnessShow.jsx` | Show/season browser. Chooses the initial incomplete season, preserves explicit season selections, and builds the episode play queue |
-| **FitnessPlayer** | `FitnessPlayer.jsx` | Video player. Manages play queue, video element, playback controls. Enforces governance lock (pause/mute when locked) |
-| **FitnessPlayerOverlay** | `FitnessPlayerOverlay.jsx` | Overlay UI shown during governance lock. Displays participant zones, target requirements, countdown timers |
-| **FitnessSidebar** | `FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts |
-| **FitnessChart** | `widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart (SVG) showing cumulative coin progress per participant. A thin context reader feeds a memoised `FitnessChartView`; `chartLiveInputs.js` hands the view new inputs only on a new timeline tick or a drawn roster change (identity, zone colour, activity), and throttles the legend's live HR to 1 Hz — the context re-renders on every heart-rate sample, which used to re-render the chart 15–17×/s |
-| **FitnessPluginContainer** | `FitnessPlugins/FitnessPluginContainer.jsx` | Plugin system for fitness mini-apps (chart, session browser, vibration monitor, pose detection) |
-| **FitnessNavbar** | `FitnessNavbar.jsx` | Navigation bar with content categories |
-| **FitnessPlayerFooter** | `FitnessPlayerFooter.jsx` | Seek bar, playback controls, timestamp display |
-| **VolumeProvider** | `VolumeProvider.jsx` | Context for coordinating video and music volume levels |
+| **FitnessShow** | `player/FitnessShow.jsx` | Show/season browser. Chooses the initial incomplete season, preserves explicit season selections, and builds the episode play queue |
+| **FitnessPlayer** | `player/FitnessPlayer.jsx` | Video player. Manages play queue, video element, playback controls. Enforces governance lock (pause/mute when locked) |
+| **FitnessPlayerOverlay** | `player/FitnessPlayerOverlay.jsx` | Overlay UI shown during governance lock. Displays participant zones, target requirements, countdown timers |
+| **FitnessSidebar** | `player/FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts |
+| **FitnessChart** | `widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart (SVG) showing cumulative coin progress per participant. A thin context reader feeds a memoised `FitnessChartView`; `chartLiveInputs.js` hands the view new inputs only on a new timeline tick or a drawn roster change (identity, zone colour, activity), and throttles the legend's live HR to 1 Hz, because the context re-renders far more often than the chart changes |
+| **FitnessModuleContainer** | `player/FitnessModuleContainer.jsx` | Hosts the fitness modules (chart, session browser, vibration monitor, pose detection, games) |
+| **FitnessNavbar** | `nav/FitnessNavbar.jsx` | Navigation bar with content categories |
+| **FitnessPlayerFooter** | `player/FitnessPlayerFooter.jsx` | Seek bar, playback controls, timestamp display |
+
+Volumes belong to the [audio mix](../audio-mix.md), not to a Fitness component.
 
 #### Show season-selection contract
 
@@ -185,10 +186,8 @@ done, not by whom. The session log can. `FitnessShow` asks
 its episode ids, comma-separated) and gets, per episode, every session that
 **played** it — newest first, with `playedMs` (how long that video ran in the
 session) and each rider's `minutes`, `rings`, `isGuest` and `hrAvg`. It reads
-the per-month session index (`QueryEpisodeHistory`). Since `INDEX_VERSION` 9
-the index lists each video a session played as `media.items
-[{contentId, playedMs, rings}]` (audio skipped); older entries only name the
-primary, and match on that.
+the per-month session index (`QueryEpisodeHistory`). The index lists each video
+a session played as `media.items [{contentId, playedMs, rings}]` (audio skipped).
 
 A rider's `minutes` are their zone minutes for the whole session, **capped at
 `playedMs`** — nobody rode a 15-minute episode for 139 minutes. The cap fixes
@@ -248,8 +247,7 @@ episode with no duration, is credited — the session is the only evidence.
   fewer), at the middles of equal slices of 5 %…95 % of the runtime (no title
   card, no credits). Only URLs are built up front; the grid loads nine, then
   one a second. An episode whose part has no index keeps its art, static
-  (`fitness.show.stills_unavailable`); in the fitness library that is 1
-  episode in 8,267 at the time of writing. Logs: `fitness.show.stills_loaded`
+  (`fitness.show.stills_unavailable`). Logs: `fitness.show.stills_loaded`
   / `stills_failed` (hook), `fitness.show.stills_grid_live`, and sampled
   `fitness.show.still_failed` / `still_flat` (rail).
 - **Gamepad / arrow keys.** The D-pad or left stick walks the grid (columns
@@ -316,21 +314,21 @@ ANT+ Sensor          Backend              WebSocket        FitnessContext      F
     │                    │                    │                  │                    │
 ```
 
-**Key invariant:** `batchedForceUpdate()` uses `requestAnimationFrame` to coalesce multiple WebSocket messages within the same frame into a single React render.
+**Key invariant:** `batchedForceUpdate()` renders at most once every 250 ms, on an animation frame, however many WebSocket messages arrive. A circuit breaker drops updates for 2 s when more than 100 a second are asked for over 5 s (`fitness.circuit_breaker.tripped`).
 
-**Render gate (2026-11-11).** A sensor packet calls `batchedForceUpdate()` only
+**Render gate.** A sensor packet calls `batchedForceUpdate()` only
 when it changed something shown: `context/fitnessRenderGate.js` signs every
 device field except its arrival clocks (`lastSeen`, `timestamp`, …) plus the
 session-level state a packet can move (session start, user mutations, the zone
 store's output signature, the transport-stall edge), and the provider compares
 that signature after each `ingestData`. A 1 s keepalive still re-renders while
 packets flow. ANT+ sensors broadcast at ~4 Hz and the garage hears each packet
-on two dongles, so most packets repeat the last reading; before the gate every
-250 ms throttle window re-rendered (~118 per 30 s with a single sensor), now
-the provider renders at the rate readings change (~30 per 30 s per sensor).
+on two dongles, so most packets repeat the last reading. With the gate the
+provider renders at the rate readings change (~30 per 30 s per sensor, against
+~118 without it).
 `UserManager.setRoster()` is not a mutation: the provider hands the roster
 builder's own output back on every render, and bumping `mutationVersion` there
-invalidated the roster cache each render and doubled every reading's renders.
+would invalidate the roster cache each render.
 
 **Selector consumers.** The context value is a new object on every provider
 render, so every `useFitnessContext()` reader re-renders with live readings.
@@ -355,7 +353,7 @@ re-render only when their selection changes: `ImmersiveFrame`,
                     │  Pre-Session Buffer│
                     │  (threshold: 3)    │
                     └────────┬───────────┘
-                             │ 3 valid HR samples from distinct devices
+                             │ 3 valid HR samples (not within 10 min of the last session's end)
                              ▼
                     ┌────────────────────┐
                     │  ensureStarted()   │
@@ -395,9 +393,8 @@ re-render only when their selection changes: `ImmersiveFrame`,
 the whole pipeline has been silent for `transportHoldMs` (10s); the devices
 keep their last readings through it (`transportStallMs`, 1.2s, holds them).
 Past `transportHoldMs` collection stops, and the missed ticks are padded with
-nulls when packets return. Collection used to stop at `transportStallMs`: with
-one sensor in the room, each 1.2s radio gap that met a tick wrote a null (45 of
-398 ticks in a solo session with a weak wrist-watch radio, 2026-12-25). The
+nulls when packets return. Stopping at `transportStallMs` would be wrong: with
+one sensor in the room, each 1.2s radio gap that meets a tick would write a null. The
 bridge logs each such gap (`radio gap Nms` in its journal, and one
 `fitness.ant.radio_gaps` summary per sensor per minute in the log store), a
 strap that sends without counting beats (`fitness.ant.hr_beat_frozen`), and
@@ -437,11 +434,11 @@ _collectTimelineTick()
      │       │       ├── For each user with HR:
      │       │       │     • Determine zone from HR
      │       │       │     • Check if user is active (ActivityMonitor)
-     │       │       │     • Award coins based on zone rate
-     │       │       │     • Update cumulative coin series
+     │       │       │     • Award rings based on zone rate
+     │       │       │     • Update cumulative ring series
      │       │       │
      │       │       └── _notifyMutation()
-     │       │             └── mutation callback → forceUpdate()
+     │       │             └── mutation callback → batchedForceUpdate()
      │       │
      │       └──▶ Return tick result
      │
@@ -491,7 +488,7 @@ GovernanceEngine.evaluate() [on next pulse/zone change]
      │   │  ├────┤                                     │
      │   │  │ 👦 │ User_4     Cool ●━━━━━▶ Active ●     │
      │   │  ├────┤                                     │
-     │   │  │ 👨 │ KC       Cool ●━━━━━▶ Active ●     │
+     │   │  │ 👨 │ User_1   Cool ●━━━━━▶ Active ●     │
      │   │  └────┘                                     │
      │   │       Get your heart rates up to continue!  │
      │   └─────────────────────────────────────────────┘
@@ -544,15 +541,15 @@ PersistenceManager._persistSession()
      │       │     series: { "userId:hr": [...], "userId:zone": [...] },
      │       │     events: [{ type, tick, data }]
      │       │   }
-     │       ├── treasureBox: { totalCoins, buckets: { green: N, yellow: N } }
-     │       └── summary: { participants: { userId: { peakHr, avgHr, totalCoins } } }
+     │       ├── treasureBox: { totalRings, buckets: { green: N, yellow: N } }
+     │       └── summary: { participants: { userId: { hr_avg, rings, zone_minutes, … } } }
      │
      ├──▶ 3. Encode series (run-length encoding for compression)
      │
      ├──▶ 4. POST /api/v1/fitness/save_session
      │       │
      │       └──▶ Backend: SessionService.saveSession() → store.update()
-     │               └── Write to household/history/fitness/{YYYY-MM-DD}/{sessionId}.yml
+     │               └── Write to household/fitness/log/{YYYY-MM-DD}/{sessionId}.yml
      │
      └──▶ 5. Log save result
 ```
@@ -608,18 +605,18 @@ session:
 timezone: "America/Denver"
 participants:
   user_2: { display_name: "User_2", is_primary: true, hr_device: "90001" }
-  user_4:  { display_name: "User_4",  is_primary: true, hr_device: "28689" }
+  user_4:  { display_name: "User_4",  is_primary: true, hr_device: "90002" }
 timeline:
   interval_seconds: 5
   tick_count: 507
   series:                          # JSON text, run-length encoded: a value, or [value, count]
     "user_2:hr": "[120,[121,2],119]"
     "user_2:zone": "[[\"a\",3],\"w\"]"
-    "user_2:rings": "[0,[1,2],3]"  # "coins" in files from before 2026-08-26
+    "user_2:rings": "[0,[1,2],3]"  # "coins" in older files
   events:
     - { type: "zone_change", tick: 42, data: { user: "user_2", from: "cool", to: "active" } }
 treasureBox:
-  totalCoins: 1847
+  totalRings: 1847
   buckets: { green: 450, yellow: 620, orange: 500, red: 277 }
 media:
   - { title: "30 Min HIIT", plex_id: 12345, duration_seconds: 1800 }
@@ -837,8 +834,8 @@ WebSocketService.connect()
      │
      ├──▶ ws = new WebSocket('ws://host:port/ws')
      │
-     ├──▶ ws.onopen → subscribe(['fitness', 'vibration'])
-     │       Send: { type: 'subscribe', topics: ['fitness', 'vibration'] }
+     ├──▶ ws.onopen → subscribe to 'fitness', 'fitness.transport.health', 'vibration',
+     │       'pressure-mat', 'rider_select' and the Bluetooth topics
      │
      ├──▶ ws.onmessage → route by topic
      │       │
@@ -847,8 +844,9 @@ WebSocketService.connect()
      │       │
      │       └── topic: 'vibration' → handleVibrationEvent()
      │
-     ├──▶ ws.onclose → reconnect with exponential backoff
-     │       (100ms → 200ms → 400ms → ... → 30s max)
+     ├──▶ ws.onclose → reconnect with growing delays, without giving up
+     │       (1s → 2s → 4s → 8s → 15s → 30s → 1min → 5min → 15min → 1h;
+     │        3 min in degraded mode reloads the page)
      │
      └──▶ ws.onerror → log, attempt reconnect
 ```
@@ -870,7 +868,7 @@ The complete path for a single heart rate reading, naming every component it tou
 ```
 1.  ANT+ HR Monitor broadcasts HR=130 bpm over wireless
          │
-2.  FitSyncAdapter (backend) receives via USB ANT+ stick
+2.  The sensor bridge on the gym machine receives it on a USB ANT+ stick
          │
 3.  WebSocketEventBus.broadcast('fitness', {
          deviceId: '90001', type: 'heart_rate', heartRate: 130
@@ -949,15 +947,14 @@ treats that as follows:
 
 ## Zone System
 
-Zones map heart rate ranges to exercise intensity levels. Each zone has a coin rate (coins earned per tick).
+Zones map heart rate ranges to exercise intensity levels. Each zone has a ring rate (`rings` per interval in the household config; the older field name `coins` still reads). The thresholds below are the built-in defaults; the ring rates are an example.
 
 ```
 Zone Hierarchy (lowest → highest):
 
   ┌──────────┬───────────────┬────────┬───────────┐
-  │   Zone   │  Default Min  │ Color  │ Coin Rate │
+  │   Zone   │  Default Min  │ Color  │ Ring Rate │
   ├──────────┼───────────────┼────────┼───────────┤
-  │ rest     │      0 bpm    │ gray   │     0     │
   │ cool     │     60 bpm    │ blue   │     0     │
   │ active   │    100 bpm    │ green  │     1     │
   │ warm     │    120 bpm    │ yellow │     3     │
@@ -978,10 +975,9 @@ usersConfigOverrides   →   ZoneProfileStore profile   →   global zone table
    (per-user config)          (per-user, live)              (fallback)
 ```
 
-Three rules keep the paying table and the displayed table the same one. All three
-exist because on 2026-09-01 they did not, and a learner was paid rings on the
-global table for a whole session while his tile, his zone series and the garage
-LED all read his personal one.
+Three rules keep the paying table and the displayed table the same one. Without
+them a rider can be paid on the global table while the tile, the zone series and
+the LED all read the personal one.
 
 1. **A missing profile is NEVER cached.** `resolveZone` caches only a threshold
    map it actually built. Caching the miss made a single early read decide the
@@ -993,30 +989,20 @@ LED all read his personal one.
 2. **The box PULLS a store-owned config revision; nothing pushes invalidation.**
    `ZoneProfileStore` owns a zone-config revision bumped **only** when some
    user's `zoneConfig` `id:min` set changes; `resolveZone` reads
-   `getZoneConfigRevision()` and clears its cache when it moves. The earlier push
-   model (`invalidateZoneOverrideCache()`, called from `FitnessSession`) was
-   deleted: every call site had to remember to invalidate and one already did
-   not, and `syncFromUsers` reports `changed` when *heart rate* moves — i.e. on
-   nearly every packet — so the cache was being dropped constantly while claiming
-   to avoid per-sample profile clones. There is no longer a call site that can
-   forget.
+   `getZoneConfigRevision()` and clears its cache when it moves. Do not push an
+   invalidation from `FitnessSession`: a call site can forget it, and
+   `syncFromUsers` reports `changed` when *heart rate* moves, which is nearly
+   every packet.
 3. **Sync precedes scoring.** In `FitnessSession.recordDeviceActivity` the
    `_syncZoneProfiles` block sits **above** the `recordHeartRateForDevice` feed.
    Both are gated by the same `startupDiscarded` flag, so both open on the same
-   packet; with the box first, its very first `resolveZone` found no profile and
-   fell back to global thresholds, and since `acc.highestZone` is a high-water
-   mark, one sample above global-active but below the rider's personal active
-   paid a spurious ring for that interval. Hoisting is safe:
-   `user.updateFromDevice()` has already run, `getPresentParticipantIds()` reads
-   only DeviceManager/UserManager, `registerDevice()` ran earlier, and
-   `notifyZoneChange` only arms a 100 ms debounce — so governance now sees the
-   zone the ring is about to be scored against, with no synchronous side effect
-   either way. Pinned by `FitnessSession.zoneSyncOrder.test.js`.
+   packet; with the box first, its very first `resolveZone` would find no profile
+   and use global thresholds, and since `acc.highestZone` is a high-water mark,
+   one sample could pay a wrong ring for that interval. Pinned by
+   `FitnessSession.zoneSyncOrder.test.js`.
 
-Note that **colour** was always read live: the box asks
-`ZoneProfileStore.getZoneState()` uncached on every sample. Only the **award**
-path went through the cached override map, which is why the display was right and
-the payout was wrong.
+The box reads **colour** live (`ZoneProfileStore.getZoneState()` on every sample);
+only the **award** path uses the cached override map.
 
 ### Zone Hysteresis (ZoneProfileStore)
 
@@ -1033,8 +1019,7 @@ Rules (household `zone_stability:` in fitness config.yml; defaults shown):
   • A change after a quiet cooldown (5s since the last commit): instant down;
     up needs 2 samples over 1s (Fire: 2s with a reading above the floor, or 5s)
   • A change inside the cooldown (a bounce back): must hold 3s to commit
-  • Leaving a zone: HR must fall exit_margin_bpm below its floor (default 5;
-    the household runs 2 since 2026-11-23)
+  • Leaving a zone: HR must fall exit_margin_bpm below its floor (default 5)
 ```
 
 ### Ladder validation (ZoneProfileStore)
@@ -1042,7 +1027,7 @@ Rules (household `zone_stability:` in fitness config.yml; defaults shown):
 Hysteresis stabilizes *which* rung a rider is on. Validation decides whether the
 ladder itself may be trusted at all. `ZoneProfileStore.#buildProfileFromUser` is
 the only place a ladder becomes a rider's committed reality — the fire toast,
-the zone LEDs, TreasureBox rings and coins and the GovernanceEngine all read the
+the zone LEDs, TreasureBox rings and the GovernanceEngine all read the
 profile it produces — so it is the only place the ladder is validated.
 
 `validateZoneLadder` (`types.js`) is the sole definition of a trustworthy ladder:
@@ -1050,7 +1035,7 @@ profile it produces — so it is the only place the ladder is validated.
 | Rule | Why |
 |---|---|
 | Thresholds increase in canonical id order (`cool < active < warm < hot < fire`) | Sortability is not enough. `[cool:60, warm:0, hot:160]` sorts into `[0, 60, 160]` and looks fine, while leaving a warm rung every rider clears |
-| Every **earned** rung at or above `MIN_COOL_BASELINE` | A low rung above the bottom is the defect. The bottom rung is exempt: everyone is at least cool, and the shipped global config genuinely has `cool: 0` |
+| Every **earned** rung at or above `MIN_COOL_BASELINE` | A low rung above the bottom is the defect. The bottom rung is exempt: everyone is at least cool, and a global config may have `cool: 0` |
 | At least two rungs | A one-rung ladder cannot express a transition |
 
 `buildZoneConfig` holds the matching producer-side contract: every rung it
@@ -1058,9 +1043,8 @@ returns has a real threshold, or it is not a rung. It never fabricates one.
 
 **On rejection** the rider keeps their last known-good ladder. With no
 known-good yet (bootstrap), they get **no committed zone** — blank LED, no
-rings, no celebration — rather than a guessed one. A profile built on a fallback
-ladder is never memoized into `_profileCache`, or a cache hit would replay the
-fallback without re-validating.
+rings, no celebration — rather than a guessed one. The ladder is validated again
+on every build.
 
 ```
 fitness.zone_ladder.rejected    warn   userId, reason, thresholds, fellBackTo
@@ -1072,13 +1056,9 @@ than per tick, so a persistently broken config costs two lines per session.
 `reason` is one of `below-baseline`, `not-increasing`, `missing-threshold`,
 `too-few-rungs`.
 
-> **Why this exists.** `buildZoneConfig` used to resolve an unresolvable
-> threshold to `0`. Zero is finite, so every `Number.isFinite` guard downstream
-> accepted it, and a rung at 0 is enterable by any rider with a pulse — the zone
-> climb then ran to the top rung. On 2026-09-16 a rider holding a steady 134bpm
-> against a warm threshold of 140 was celebrated for reaching Fire, and the same
-> committed zone pays rings and coins.
-> Design: `ops:docs/superpowers/specs/2026-09-16-zone-ladder-validation-design.md`
+> **Why this exists.** Never resolve a missing threshold to `0`. Zero is finite, so
+> it passes every `Number.isFinite` guard, and any rider with a pulse can enter a
+> rung at 0: the climb then runs to Fire, and the same committed zone pays rings.
 
 ---
 
@@ -1091,8 +1071,7 @@ than per tick, so a persistently broken config costs two lines per session.
 
 `activeHeartRateParticipants` from `FitnessContext` is delivered **PRE-SORTED**.
 Consumers must render in the order given and **must not re-sort**. A consumer that
-re-sorts reintroduces a second comparator that will drift from this one — which is
-exactly how the 2026-07-21 bug survived as long as it did.
+re-sorts brings in a second comparator that will drift from this one.
 
 ### The order
 
@@ -1107,7 +1086,7 @@ Every user has their own BPM ranges, so **raw BPM is not comparable across users
 120 BPM might be `cool` for one rider and `hot` for another. Zone rank normalizes
 that; progress-within-zone then orders riders who are genuinely in the same band.
 
-Worked example (the real 2026-07-21 case): a rider at **115 BPM who is 2/3 through
+Worked example: a rider at **115 BPM who is 2/3 through
 their zone outranks** a rider at **127 BPM who is only 1/3 through the same zone**.
 The lower absolute BPM is the higher relative effort, and relative effort is what
 the roster is ranking.
@@ -1120,9 +1099,8 @@ record") — falling back to the committed zone, then `rawZoneId`, when a rider
 has no record.
 
 The reason is coherence: **card color, progress bar fill, and sort order must track
-together.** All three read the display record. Since 2026-11-17 that record's
-zone *is* the hysteresis-smoothed committed zone (see [Zone Hysteresis](#zone-hysteresis-zoneprofilestore))
-whenever the rider has one, so sort, cards, governance and coin awards agree;
+together.** All three read the display record. That record's zone *is* the hysteresis-smoothed committed zone (see [Zone Hysteresis](#zone-hysteresis-zoneprofilestore))
+whenever the rider has one, so sort, cards, governance and ring awards agree;
 the record only differs before anything is committed.
 
 ### Progress lookup: `zoneProgressIndex`
@@ -1134,8 +1112,8 @@ exposes it as `zoneProgressIndex`; resolve through `lookupZoneProgress(index, ke
 **Resolve by stable ID — never by display name.** `resolveDisplayName` returns the
 configured **group label** (e.g. `"Dad"`) as soon as 2+ HR participants are present.
 A name-keyed lookup therefore misses precisely when a second rider joins, and a
-`?? 0` at the call site silently pins that rider to zero progress — sorting them to
-the bottom of their zone. That was the 2026-07-21 defect.
+`?? 0` at the call site pins that rider to zero progress, sorting them to
+the bottom of their zone.
 
 Pass the richest key set available, IDs first:
 
@@ -1168,16 +1146,14 @@ occurrence as a sort-correctness bug, not as noise.
 Rings are awarded per user based on their current zone at each tick:
 
 ```
-Every 5-second tick:
-  For each active user:
-    1. Get their current HR zone (from ZoneProfileStore)
-    2. Look up the ring rate for that zone
-    3. Award rings: user.totalRings += zone.ringRate
-    4. Update cumulative series: series["userId:rings"][tick] = user.totalRings
-    5. Update zone bucket: buckets[zone.color] += zone.ringRate
+Every tick, for each active user whose interval (ring_time_unit_ms, 5 s) has passed:
+    1. Take the highest zone they reached in the interval
+    2. Award rings: user.totalRings += zone.rings
+    3. Update cumulative series: series["userId:rings"][tick] = user.totalRings
+    4. Update zone bucket: buckets[zone.color] += zone.rings
 
 The race chart visualizes cumulative rings per user over time.
-Flat segments = rest/cool zone (no rings).
+Flat segments = cool zone (no rings).
 Steep segments = hot/fire zone (high ring rate).
 ```
 
@@ -1186,9 +1162,8 @@ every all-zero series (`PersistenceManager.encodeSeries`), so a rider who stayed
 in cool/rest has `<id>:beats` on disk but no `<id>:rings`. When the session
 detail replays the race chart, `sessionDataAdapter.js` serves such a rider a
 zero `rings` series. Without it `buildBeatsSeries` falls through to its legacy
-`heart_beats` fallback and plots cumulative **heartbeats** on the RINGS axis — an
-all-cool 70-second warm-up read "118" (2026-11-12). Payouts, standings and the
-session list read `summary.participants[id].rings` and were never affected.
+`heart_beats` fallback and plots cumulative **heartbeats** on the RINGS axis.
+Payouts, standings and the session list read `summary.participants[id].rings`.
 
 ### Strap reassignment: stints move as deltas
 
@@ -1284,9 +1259,9 @@ a static heat glow.
 Detection reads the **stabilized** `currentZoneId` from `ZoneProfileStore`, the
 same value `GovernanceEngine` agrees with, so its hysteresis (upward
 confirmation on a second sample 1s later, 5s cooldown, 3s stability, 5bpm exit
-margin) is what prevents chatter at the 160bpm line — and what keeps a single
-corrupt packet (two 204 bpm spikes on 2026-10-23) from ever reaching Fire. On top
-of that, `fireZoneTracker` seeds silently on a person's first observation — a
+margin; Fire needs longer) is what prevents chatter at the 160bpm line, and what
+keeps a single corrupt packet from ever reaching Fire. On top
+of that, `fireZoneTracker` only records a person's first observation — a
 reload mid-workout never congratulates someone for a zone they were already in —
 treats a `resumed` zone entry (a rider back from a break) the same way, and
 enforces a five-minute per-person quiet period, because interval work
@@ -1295,8 +1270,7 @@ legitimately re-crosses that line many times in a session.
 keys to the `fitness.zone_state.transition` row that justified it.
 
 Fire waits its turn. If a challenge or ring card holds the slot, the crossing is
-queued and shown the moment it clears (`fireToastQueue`), so no moment is
-stomped and none is silently dropped; two people crossing together get a toast
+queued and shown the moment it clears (`fireToastQueue`); two people crossing together get a toast
 each, in order, rather than being merged into one card. The mirror screen is
 suppressed, as it is for the ring sound. Unlike ring celebrations this has no
 config block — it is always on, with the cooldown a module constant.
@@ -1322,10 +1296,10 @@ total. The top-right household total uses the canonical `RingIcon`. The sampled
 `momentum.render` event includes `householdRings` and `weekStartMs` so a stale or
 mis-bucketed home screen can be reconstructed from production logs.
 
-Each card opens [weekly rewards](../economy/rewards.md) for the selected learner.
-Its rail shows bank Silver, decided Gem wins by area and earned Pearls.
-The garage gamepad switches learners with left and right, selects contests
-with up and down, and opens standings with A. B closes standings or the board.
+Each card opens [weekly rewards](../economy/rewards.md) for the selected learner,
+with the wallet, the goals and the Fitness contests. The garage gamepad moves the
+focus with the arrows and opens with A; B closes the standings or the board, and
+45 s without input closes it too.
 
 The widget computes from the home screen's `sessions` source, which FitnessApp
 persists in localStorage (see Screen Framework → Data Coordination), so the bars
@@ -1334,16 +1308,13 @@ than showing skeletons on every return from the player.
 
 **Nothing moves after first paint.** The widget also keeps its own last good
 card for the current fitness week (`kioskCache.js`, `localStorage`
-`dayside.cache.fitnessMomentum.card:fitness`, schema version 1, keyed by the
-week's Monday 04:00, capped at 256 KB): the computed weeks per member and the
-standings (silver, gems held). Before the reads land it paints that card —
-real last-known numbers and gems — and the fresh reads replace it in place; a
-card kept from another week is dropped, so last week's gems never show in a new
-one. With nothing kept it paints a placeholder in the final layout: one card
-per roster member (or per kept member while the roster is still unknown) with
-avatar and name, a solid blank hero slot, four solid bar slots and a reserved
-foot (the coin over a blank count), and the headline keeps its Gems chip, until
-the standings say who has a wallet. No shimmer and no opacity: placeholders are
+`dayside.cache.fitnessMomentum.card:fitness`, keyed by the week's Monday 04:00,
+capped at 256 KB): the computed weeks per member. Silver is never kept there.
+Before the sessions land it paints that card, and the fresh read replaces it in
+place; a card kept from another week is dropped. With nothing kept it paints a
+placeholder in the final layout: one card per roster member with avatar and name,
+a solid blank hero slot, four solid bar slots and a reserved foot (the coin over
+a blank count) until the rewards read says who has a wallet. No shimmer and no opacity: placeholders are
 solid `#2a2f38`. The "no rings yet" note sits in the headline's own line, so it
 never pushes the cards down when it appears. `momentum.render` logs `source`
 (`fresh` | `cache` | `placeholder`); cache hits and misses log `kiosk-cache.*`.
@@ -1353,20 +1324,18 @@ name as a tag over its lower edge; **this week's rings** (ring icon + number,
 at the name's size); the four week bars with their counts and dates, which
 take all remaining height; then the **rail** at the foot. The home layout puts
 this panel under the suggestions, so the rail is the lowest thing on the touch
-screen and a child can reach it. The rail holds **bank silver** and one chip per
-area the person holds gems in this week, in Move · School · Games order. Every
-token is its picture over its count on one line: the silver coin over the
-balance, a plain gem in the area's colour (`GemIcon`, no icon on its face) over
-the number held. Held is earned plus a contest gem while leading, the same
-gems the board draws whole. Nothing in progress or zero is drawn; a child with
-nothing held shows the coin alone. The data is the `standings` screen source,
-`GET /api/v1/earnings/standings` (`silver`, and `gems: [{area, held, color}]`
-rolled up from the Rewards Board itself), injected by FitnessApp when the layout
-uses `fitness:momentum`, persisted like `sessions` and refetched after a
-workout. A person without a wallet gets no rail at all: the card
-(`is-walletless`) spans only the first three rows, so its panel ends at its
-bars, and the bars and dates stay on the shared baseline. With the economy off,
-or the call failing, there are no rails and the ring bars stand alone.
+screen and a child can reach it. The rail holds the **bank silver**: the coin over
+the balance. The data is the rewards view of the riders on screen
+(`FitnessRewardsContext`, filled by `WorkoutCoinCeremony.jsx`), so a rider who is
+not in the running session has no silver there. On a personal screen that may not
+read the group's rewards, the rail is a gem that opens that rider's own. A person
+without a wallet gets no rail at all: the card (`is-walletless`) spans only the
+first three rows, so its panel ends at its bars, and the bars and dates stay on
+the shared baseline. With the economy off, or the read failing, there are no
+rails and the ring bars stand alone.
+
+A badge on the avatar offers the child's reward episode of the day
+(`GET /api/v1/fitness/reward-episodes?childIds=`) and opens its flow.
 
 The cards share four grid rows (`subgrid`), so every card's hero, bars and foot
 line up across the panel and the tallest foot sets the row. Sizes follow one
@@ -1397,25 +1366,14 @@ Opening stays selection-driven, so the guarantee is one-way: a closed pane never
 survives in a session-less URL.
 
 **The coin ceremony.** It celebrates silver that is in the bank, never a
-projection. `useWorkoutCoinCeremony` (mounted in `GlobalOverlays`) reads the
-ring-payout entries the economy minted (`GET /api/v1/earnings/workout/:sessionId/paid`)
-on screen load (recent sessions, so a payout minted while the screen was off
-plays), when a close lands on the finished session (`announceWorkoutFinished`
-fires `fitness-workout-finished {sessionId}` after the last save settles; not a
-short browse-out back to the show), and on the `fitness` topic's
-`coins-changed {userId}` (that learner's recent sessions). A workout that minted
-nothing shows no "+N"; the payout's own `coins-changed` brings the ceremony
-later. `WorkoutCoinCeremony` (z-index 1900, above the navbar) shows one card per
-kid from that kid's own unseen entries: "+N" silver and the wallet total
-("-> 27 silver"). One coin sound plays through fitness's own cue element
-(`ringCelebrationAudio.js`) with School's `school/_ux/coin.mp3`. A click,
-Enter/Space/Escape (consumed in the capture phase) or the clock (4 s + 1.5 s per
-extra card, max 10 s) dismisses it. localStorage `fitness.coinCeremony.seen.v2` (grouped rides are looked up by segment id)
-keeps each shown entry's txnId; entries older than 7 days are ignored, a first
-load is not silent, and a reload never replays (with unusable storage, an
-in-memory set covers the page's life). Logs:
-`fitness.coin_ceremony.shown {sessionId, txnIds, learners, totalSilver}`,
-`.dismissed {reason}`, `.skipped {reason: fetch-failed}`, `.none-minted` (debug).
+projection. `WorkoutCoinCeremony` wraps the app and hands the shared
+`RewardCeremonies` component the committed payments of the riders in the running
+session (guests are left out). A close that lands on the finished session fires
+`fitness-workout-finished {sessionId}` after the last save settles; the component
+then reads `GET /api/v1/earnings/workout/:sessionId/paid`. A late payout arrives on
+the economy's own event feed. The ceremony waits while a run, a voice memo or the
+rewards board is on screen. Which payments were already shown, the queue and the
+sound belong to the economy: see [rewards](../economy/rewards.md).
 
 ---
 
@@ -1433,7 +1391,7 @@ The fitness UI uses a version-counter pattern instead of React's standard prop-b
 │                                           │              │
 │  TreasureBox mutation ──▶ callback() ─────┤              │
 │                                           ▼              │
-│                                   forceUpdate()          │
+│                              batchedForceUpdate()        │
 │                                   setVersion(v+1)        │
 │                                        │                 │
 │                                        ▼                 │
@@ -1447,10 +1405,8 @@ The fitness UI uses a version-counter pattern instead of React's standard prop-b
 │  (Maps, arrays), not React state. React can't detect     │
 │  mutations to these. The version counter forces renders. │
 │                                                          │
-│  Performance: batchedForceUpdate() uses rAF to coalesce  │
-│  multiple WebSocket messages within a frame.             │
-│  Governance callbacks currently use direct forceUpdate() │
-│  (not batched — potential render amplification issue).    │
+│  Performance: messages, governance callbacks and ring    │
+│  mutations all use batchedForceUpdate() (250 ms).        │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -1458,7 +1414,7 @@ The fitness UI uses a version-counter pattern instead of React's standard prop-b
 
 ## API Reference
 
-All endpoints are under `GET/POST /api/fitness/...` (router: `__app_modules/wellness/fitness/server/api/fitness.mjs`).
+All endpoints are under `/api/v1/fitness` (router: `__app_modules/wellness/fitness/server/api/fitness.mjs`); the table leaves the version out. Games, races, fingerprints, emergency, ambience, fans and playback budgets are on their own pages.
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
@@ -1496,7 +1452,6 @@ HR Zone Change (ZoneProfileStore)
      ▼
 FitnessContext (useZoneLedSync) → POST /api/fitness/zone_led
      │   each committed change within ~250ms, at most one POST a second
-     │   (was 5s, which left the lights ~2s behind the zone on 2026-11-23)
      ▼
 AmbientLedAdapter
      │
@@ -1523,14 +1478,14 @@ Home Assistant API → scene.activate()
 
 ## Configuration
 
-Fitness configuration is loaded from `data/household/config/fitness.yml` via `GET /api/fitness`:
+Fitness configuration is loaded from `household/fitness/config.yml` via `GET /api/v1/fitness`:
 
 ```yaml
 devices:
   heart_rate:
     "90001": user_2          # ANT+ device ID → user ID mapping
-    "28689": user_4
-    "28690": user_1
+    "90002": user_4
+    "90003": user_1
   cadence:
     "54321": equipment_bike
 
@@ -1541,23 +1496,23 @@ users:
       hr: 90001
     - id: user_4
       name: User_4
-      hr: 28689
+      hr: 90002
   secondary:                # Shown only when device is active
     - id: user_3
       name: User_3
-      hr: 90002
+      hr: 90004
 
 zones:                      # Heart rate zone definitions
   - id: cool
     name: Cool
     min: 0
     color: "#6ab8ff"
-    coins: 0
+    rings: 0
   - id: active
     name: Active
     min: 100
     color: "#51cf66"
-    coins: 1
+    rings: 1
   # ... etc
 
 governance:
@@ -1608,7 +1563,7 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 
 ---
 
-## File Reference (Complete)
+## File Reference
 
 ### Backend
 
@@ -1622,7 +1577,7 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 | `__app_modules/wellness/fitness/server/adapters/StravaClientAdapter.mjs` | Adapter | Strava API OAuth + activity streams |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerAdapter.mjs` | Adapter | FitnessSyncer OAuth, token cache, circuit breaker |
 | `__backend/src/1_adapters/harvester/fitness/FitnessSyncerHarvester.mjs` | Adapter | Activity harvesting, incremental merge, archival |
-| `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/history/fitness/{date}/` |
+| `__app_modules/wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs` | Adapter | YAML session persistence at `household/fitness/log/{date}/` |
 | `__app_modules/wellness/fitness/server/domain/entities/Session.mjs` | Domain | Session entity (v2/v3 format, timeline, participants) |
 | `__app_modules/wellness/fitness/server/domain/entities/Zone.mjs` | Domain | Zone entity (HR range, priority, color) |
 | `__app_modules/wellness/fitness/server/domain/entities/Participant.mjs` | Domain | Participant entity |
@@ -1630,8 +1585,8 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 | `__app_modules/wellness/fitness/server/domain/value-objects/ZoneName.mjs` | Domain | Zone name enum |
 | `__app_modules/wellness/fitness/server/application/services/SessionService.mjs` | Application | Session CRUD, format normalization, date queries |
 | `__app_modules/wellness/fitness/server/domain/services/ZoneService.mjs` | Domain | Zone resolution, group zone, threshold defaults |
-| `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, coins, zone durations) |
-| `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Domain | Delta encoding/decoding for timeline series |
+| `__app_modules/wellness/fitness/server/domain/services/SessionStatsService.mjs` | Domain | Participant stats (peak/avg HR, rings, zone durations) |
+| `__app_modules/wellness/fitness/server/domain/services/TimelineService.mjs` | Domain | Run-length encoding/decoding for timeline series |
 | `__app_modules/wellness/fitness/server/application/FitnessConfigService.mjs` | Application | Config loading, playlist enrichment, member names |
 | `__app_modules/wellness/fitness/server/application/FitnessPlayableService.mjs` | Application | Content resolution with watch state; watched judged by the item's library rule |
 | `__app_modules/wellness/fitness/server/application/services/ScreenshotService.mjs` | Application | Screenshot persistence (base64 → file) |
@@ -1648,7 +1603,7 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 | `__app_modules/wellness/fitness/browser/hooks/fitness/DeviceManager.js` | Raw device tracking |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/UserManager.js` | Device → user mapping |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/ZoneProfileStore.js` | Zone stabilization (SSoT: current zone) |
-| `__app_modules/wellness/fitness/browser/hooks/fitness/TreasureBox.js` | Coin engine |
+| `__app_modules/wellness/fitness/browser/hooks/fitness/TreasureBox.js` | Ring engine |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js` | Governance state machine |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/FitnessTimeline.js` | Time-series data structure |
 | `__app_modules/wellness/fitness/browser/hooks/fitness/TimelineRecorder.js` | Tick recording into timeline |
@@ -1673,37 +1628,32 @@ When a workout counts as watched is not Fitness config: see `watch_completion` i
 | `__app_modules/wellness/fitness/browser/context/FitnessContext.jsx` | React context provider |
 | `__app_modules/wellness/fitness/browser/player/FitnessPlayer.jsx` | Video player + governance lock |
 | `__app_modules/wellness/fitness/browser/player/FitnessPlayerOverlay.jsx` | Lock screen overlay |
-| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Users, zones, coins sidebar |
+| `__app_modules/wellness/fitness/browser/player/FitnessSidebar.jsx` | Users, zones, rings sidebar |
 | `__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart |
 | `__app_modules/wellness/fitness/browser/player/FitnessPlayerFooter.jsx` | Seek bar and controls |
-| `__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx` | Plugin host |
+| `__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx` | Module host |
 | `__app_modules/wellness/fitness/browser/player/frames/FitnessFrame.jsx` | Layout frame |
 
 ---
 
-## Addendum: Recurring Bug Patterns
+## Rules that keep the kiosk stable
 
-Analysis of 14 audit/bug documents, 72 fix commits (Dec 2025 – Feb 2026), and 2 production postmortems reveals six recurring categories of issues. Each category has produced multiple bugs and absorbed significant debugging effort. Understanding these patterns is essential context for any future fitness work.
-
----
-
-### Category 1: Timer & Render Lifecycle (CRITICAL — 2 production crashes)
-
-**Pattern:** `setInterval` / `forceUpdate` / `requestAnimationFrame` interactions create runaway feedback loops on low-power hardware.
-
-| Incident | Date | Impact | Root Cause |
-|----------|------|--------|------------|
-| Tick timer runaway (1,198 starts/min) | Feb 16 | Page crash, 338 renders/sec, 12 min outage on garage TV | `_startTickTimer()` called from `updateSnapshot()` on every render. No guard against duplicate interval. |
-| Timer thrashing on startup (137 events in 10 min) | Jan 31 | Competing state updates, UI jank | Multiple timer starts within milliseconds from React re-mounting without cleanup. |
-| Scrollbar thrashing during music | Jan 31 | Visual flicker in sidebar | Marquee text measurement loop (100ms timeout) triggering layout recalculation. |
-| CSS filter FPS drop | Jan 31 | Choppy video during governance warning | `filter: blur()` on video element forced GPU compositing every frame. |
-
-**Structural cause:** FitnessSession stores state in plain JS objects (Maps, arrays). React can't detect mutations, so the system uses a `version` counter + `forceUpdate()` to trigger renders. Multiple sources (`onPulse`, `onStateChange`, TreasureBox mutation, WebSocket data) can all call `forceUpdate()` independently. The `batchedForceUpdate()` mechanism (rAF coalescing) exists but isn't used by all callers. When unbatched callers fire rapidly, each render can restart timers and trigger more state changes — a positive feedback loop.
-
-**Lessons:**
-- Any code path that calls `forceUpdate()` MUST use `batchedForceUpdate()` — never direct.
-- Timer starts MUST be idempotent (`if (this._timer) return`).
-- Render frequency telemetry (`fitness.render_thrashing`) detects the problem but doesn't prevent it; consider a circuit breaker.
+- **Renders.** `FitnessSession` keeps state in plain objects, so every change needs a
+  version bump. Anything that fires often (sensor data, governance, rings) must call
+  `batchedForceUpdate()`, never `forceUpdate()`. A render that starts a timer that causes a
+  render saturates the gym machine and crashes the page.
+- **Timers.** Starting a timer must do nothing when it already runs.
+- **Video.** Do not put `filter: blur()` on the playing video: it forces the GPU to compose
+  every frame.
+- **One place per derived value.** Display names, the current zone, `videoLocked` and the
+  group-label switch each have one owner. A component that works one out for itself will
+  disagree with the others.
+- **Config.** A new config field must reach every subsystem that `session.configure()` feeds,
+  and the replay of a stored session, which does not go through it.
+- **Stored series.** Zone letters need the full expansion map. Cumulative series (rings,
+  beats) are filled forward on read: a null means "as before", not zero.
+- **Governance.** Check that a challenge can be reached before starting it, and do not reset
+  the phase to `null` on a short loss of media.
 
 **Reading the two frame signals.** They measure different things and neither is a
 substitute for the other:
@@ -1711,7 +1661,7 @@ substitute for the other:
 - **`fitness.video_fps_degraded`** comes from the profiler's
   `getVideoPlaybackQuality` sample and counts what the **decoder** delivered.
   Frames are divided by the **media-time** delta (`video.currentTime`), not
-  wall-clock, so a video that starts mid-window is no longer reported as slow
+  wall-clock, so a video that starts mid-window is not reported as slow
   (`videoFpsSample.js`). A sample whose media time outran wall clock × the
   current `playbackRate` is a **seek** — the footer writes `currentTime` directly
   — and reports `fps: null` rather than a fake low reading. Under a second of
@@ -1723,144 +1673,6 @@ substitute for the other:
   session; read it with the caveats in `__docs/reference/player/README.md`
   (per-instance counters, unverified Firefox fidelity, detection without
   attribution).
-
----
-
-### Category 2: SSOT Violations (HIGH — 22 commits to fix display names alone)
-
-**Pattern:** The same value is derived/cached/stored in multiple places with different logic, leading to inconsistent UI.
-
-| Instance | Commits to Fix | Scope |
-|----------|---------------|-------|
-| Display names (7 sources of truth) | 22 (full refactor: `DisplayNameResolver` module) | FitnessUsers, FitnessContext, ParticipantRoster, UserManager, governance overlay |
-| Governance `videoLocked` (overlay re-derived vs engine state) | 4 (`unify SSoT`, `eliminate overlay re-derivation`, `sync _composeState`) | FitnessPlayerOverlay, GovernanceEngine, FitnessPlayer |
-| Zone data (ZoneProfileStore vs TreasureBox vs GovernanceEngine) | 5 | Three subsystems each maintained independent zone state |
-| `preferGroupLabels` trigger | 3 | Sidebar, getUserVitals, card visibility — each checked independently |
-
-**Structural cause:** FitnessSession has 15+ subsystems, each with its own internal state. UI components often reach into multiple subsystems and combine their data with local logic. When the combination logic differs between components (e.g., sidebar says "User_1" while overlay says "Dad"), the user sees inconsistency.
-
-**Lessons:**
-- New derived values must have exactly ONE computation site, exposed via a single accessor.
-- If two components need the same derived value, extract it into a shared selector — don't let each component derive it.
-- The `DisplayNameResolver` refactor (22 commits) is the canonical example of the cost of fixing an SSOT violation after the fact.
-
----
-
-### Category 3: Config Propagation Failures (HIGH — 12 commits)
-
-**Pattern:** Configuration loaded at startup doesn't reach all subsystems, especially after re-configuration or in historical/replay modes.
-
-| Instance | Symptom | Root Cause |
-|----------|---------|------------|
-| `zoneConfig` not reaching TreasureBox | Coins awarded at wrong rates | `updateSnapshot()` didn't pass `zoneConfig` to `TreasureBox.configure()` |
-| `zoneConfig` not reaching GovernanceEngine | Lock screen shows wrong thresholds | GovernanceEngine.configure() didn't accept zoneConfig directly |
-| `zoneConfig` null in historical chart mode | Zone slopes not enforced, flat lines | Chart app didn't propagate config in replay path |
-| Zone abbreviation map missing `rest`/`fire` | Zone colors wrong on chart edges | Abbreviation map only had 4 of 6 zones |
-| `DEFAULT_ZONE_COIN_RATES` wrong zone names | Coin slope calculations incorrect | Used internal IDs instead of display names |
-| Governance lock screen hydration race | Lock screen briefly shows wrong users | Governance state propagates slower than participant data |
-
-**Structural cause:** Configuration flows through a signature-change detection pattern: `configurationSignature` (JSON-stringified config) triggers a `useEffect` that calls `session.configure(...)`. But `configure()` must propagate to all 15 subsystems, and it's easy to miss one. Historical/replay modes bypass the normal config path entirely, so they need their own propagation logic.
-
-**Lessons:**
-- When adding a new subsystem or config field, audit ALL consumers — not just the primary path.
-- Historical/replay modes MUST receive the same config as live mode. Test both paths.
-- The "signature change" pattern is fragile — consider a centralized config bus where subsystems subscribe to changes.
-
----
-
-### Category 4: Persistence & Format Drift (HIGH — 10 commits, 2 audits)
-
-**Pattern:** Frontend and backend disagree on the session data contract, causing data loss or bloat during save/load cycles.
-
-| Instance | Date | Impact |
-|----------|------|--------|
-| Events dropped (v2/v3 contract break) | Feb 6 | Media, challenge, and voice memo events silently lost. Frontend writes root `events`, backend only reads `timeline.events`. |
-| Readable timestamps replaced with unix ms | Feb 6 | Session files no longer human-readable. Backend normalizer dropped `session.start`/`session.end` strings. |
-| Event duplication (10x file bloat) | Feb 12 | 70KB files (vs 7KB normal). Events stored in BOTH `timeline.events` AND root `events`. UI state events (overlay changes) fire on every join/leave. |
-| Zone abbreviation not expanded on read | Feb 15 | Historical chart shows wrong zone colors. `"a"` not mapped back to `"active"` for `getZoneColor()`. |
-| Cumulative vs instantaneous confusion | Feb 15 | Coin lines drop to zero mid-chart. Sparse cumulative series treated as instantaneous, causing gaps instead of flat lines. |
-
-**Structural cause:** The session format evolved from v2 (flat, legacy) to v3 (nested, structured) during the DDD migration. The frontend `PersistenceManager` and backend `SessionService` were updated independently, creating contract mismatches. Zone data uses abbreviations (`a`, `w`, `h`) for storage efficiency but the expansion map was incomplete.
-
-**Lessons:**
-- Frontend and backend MUST share a schema definition (or at least a round-trip test).
-- Any storage optimization (abbreviations, delta encoding) needs a complete, tested expansion map.
-- Cumulative metrics (coins, beats) need forward-fill on read — a null means "same as previous", not zero.
-
----
-
-### Category 5: Governance State Machine Instability (HIGH — 26 governance fix commits)
-
-**Pattern:** The governance engine resets, thrashes, or enters unwinnable states, causing spurious video lock/unlock cycles.
-
-| Instance | Date | Impact |
-|----------|------|--------|
-| 21 governance resets in 10 minutes | Jan 31 | Video locks/unlocks repeatedly. Each page reload resets governance to `null`, which cycles through `null → pending → unlocked`. |
-| 60-70s pending phase (expected but confusing) | Jan 31 | User perceives governance as broken when one participant is in cool zone. Lock screen briefly shows wrong users. |
-| Challenge target unachievable | Feb 16 | Challenge required "hot" zone but all participants were 20+ bpm below threshold. Challenge auto-failed. |
-| `onStateChange` → unbatched `forceUpdate()` | Feb 16 | Every `_invalidateStateCache()` call triggered a direct `forceUpdate()`, bypassing rAF batching. Combined with tick timer restart, caused the Feb 16 crash. |
-
-**Structural cause:** Governance depends on data from multiple async sources (ZoneProfileStore, TreasureBox, participant roster) that arrive at different times. The engine evaluates on every pulse and zone change, but the evaluation can trigger state changes that trigger more evaluations. The `onStateChange` callback was added without using the batched update mechanism.
-
-**Lessons:**
-- ALL governance callbacks MUST use `batchedForceUpdate()`.
-- Challenges need a feasibility check before activation (are any participants within reach of the target zone?).
-- The governance engine should never reset to `null` on transient media unavailability — add a debounce/grace period before resetting.
-
----
-
-### Category 6: Page Reload & Crash Loops (MEDIUM — 2 incidents)
-
-**Pattern:** Errors trigger page reloads, which trigger re-initialization, which triggers the same errors — creating a crash loop.
-
-| Instance | Date | Impact |
-|----------|------|--------|
-| 17 reloads in 10 minutes (11 within 6 seconds) | Jan 31 | Complete session loss. Error boundary or memory pressure triggers reload. Governance resets on each reload. State never stabilizes. |
-| 2 crash-reloads from render thrashing | Feb 16 | Firefox main thread saturated at 338 renders/sec. Page crashes and reloads. Thrashing resumes immediately because the same conditions exist after reload. |
-
-**Structural cause:** The fitness app initializes eagerly on mount — WebSocket subscribes, session starts, timers begin, governance evaluates. If the conditions that caused the crash persist (e.g., rapid HR data + unbatched forceUpdate), the crash recurs immediately. There's no backoff or degraded mode after a crash-reload.
-
-**Lessons:**
-- Add a reload counter/backoff: if the page has reloaded N times within M seconds, enter a degraded mode that skips heavy initialization.
-- The render thrashing detector should become a circuit breaker — not just log the problem but actively stop timers and pause WebSocket processing.
-- Consider persisting a "crash flag" in sessionStorage that prevents immediate re-initialization.
-
----
-
-### Bug Category Heatmap
-
-```
-                           Incidents   Fix Commits   Production Crashes
-                           ─────────   ───────────   ──────────────────
-Timer & Render Lifecycle      4+           8              2
-SSOT Violations               4+          22              0
-Config Propagation            6+          12              0
-Persistence & Format          5+          10              0
-Governance State Machine      4+          26              1
-Page Reload / Crash Loops     2            3              2
-                           ─────────   ───────────   ──────────────────
-Total                        25+          81              5
-```
-
-**Key insight:** The timer/render and governance categories overlap significantly — the Feb 16 crash was caused by governance callbacks (Category 5) triggering unbatched renders (Category 1) that restarted timers (Category 1) in a feedback loop. This overlap is the system's most dangerous failure mode.
-
----
-
-### Source Documents
-
-| Document | Date | Category |
-|----------|------|----------|
-| `ops:docs/_wip/audits/2026-02-16-fitness-session-crash-postmortem.md` | Feb 16 | Timer, Governance, Crash Loop |
-| `ops:docs/_wip/bugs/2026-01-31-fitness-state-machine-audit.md` | Jan 31 | Governance, SSOT, Timer, Crash Loop |
-| `ops:docs/_wip/audits/2026-02-15-session-chart-historical-rendering-audit.md` | Feb 15 | Config Propagation, Persistence |
-| `ops:docs/_wip/audits/2026-02-12-fitness-events-deduplication-audit.md` | Feb 12 | Persistence |
-| `ops:docs/_wip/audits/2026-02-06-fitness-session-persistence-nerf-audit.md` | Feb 6 | Persistence |
-| `ops:docs/_wip/audits/2026-02-03-fitness-module-architecture-audit.md` | Feb 3 | SSOT, Architectural Debt |
-| `ops:docs/_wip/audits/2026-02-03-fitness-display-name-architecture-problems.md` | Feb 3 | SSOT |
-| `ops:docs/_wip/bugs/2026-02-03-fitness-music-player-scrollbar-thrashing.md` | Feb 3 | Timer/Render |
-| `ops:docs/_wip/bugs/2026-02-03-fitness-music-player-not-playable.md` | Feb 3 | Config Propagation |
-| `ops:docs/_wip/bugs/2026-02-02-fitness-zoom-seek-offset-bug.md` | Feb 2 | State Machine |
-| `ops:docs/_wip/bugs/2026-01-27-fitness-watch-history-not-syncing.md` | Jan 27 | Persistence |
 
 ---
 

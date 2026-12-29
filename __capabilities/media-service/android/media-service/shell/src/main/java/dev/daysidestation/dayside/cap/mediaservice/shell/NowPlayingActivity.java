@@ -181,6 +181,8 @@ public class NowPlayingActivity extends Activity {
     private String remoteStatus = "";
     /** The screens of a device with several ("TV on, Desk off"): said where the status line has nothing else. Only words. */
     private String remoteScreens = "";
+    /** What is open on a screen that plays nothing (RemoteControlService.EXTRA_DOING): said before its screens. */
+    private String remoteDoing = "";
     /** What the app on the screen offers to have done (RemoteControlService.EXTRA_CONTROLS). */
     private List<DeviceSurface.AppControl> remoteControls = java.util.Collections.emptyList();
     /** The screen's reach as its session last said (IDLE, OFF, NOT_ON, …); empty for this phone. */
@@ -203,6 +205,7 @@ public class NowPlayingActivity extends Activity {
         }
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
         remoteScreens = extras.getString(RemoteControlService.EXTRA_SCREENS, "");
+        remoteDoing = extras.getString(RemoteControlService.EXTRA_DOING, "");
         remoteControls = DeviceSurface.AppControl.decode(extras.getString(RemoteControlService.EXTRA_CONTROLS, ""));
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         if (remote() && speakerTarget(typeOf(target), target))
@@ -1630,6 +1633,7 @@ public class NowPlayingActivity extends Activity {
         connectionLine = "";
         remoteStatus = "";
         remoteScreens = "";
+        remoteDoing = "";
         remoteReach = "";
         remoteLocked = "";
         remoteNextSong = false;
@@ -3710,6 +3714,7 @@ public class NowPlayingActivity extends Activity {
         lp.bottomMargin = audio ? 0 : dp(NowPlayingFrame.GAP_BLOCK_BAR_DP);
         if (status.getParent() == null) home.addView(status, lp); else status.setLayoutParams(lp);
         status.setGravity(audio ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        keepLineClear();
         // Audio: the 20 dp status slot is the whole artist-to-bar gap; the seek row adds none (it added 8).
         LinearLayout.LayoutParams sl = (LinearLayout.LayoutParams) seekRow.getLayoutParams();
         int seekTop = dp(NowPlayingFrame.seekMarginDp(audio, layoutMode.overlaysControls(), Space.XS));
@@ -4135,8 +4140,9 @@ public class NowPlayingActivity extends Activity {
         if (line.isEmpty() && !remote() && hasItem && textStage.notKept() && textStage.id().equals(c.getCurrentMediaItem().mediaId)) {
             line = TextStage.Rules.statusLine(true);
         }
-        boolean screensSaid = line.isEmpty() && remote() && c != null && !remoteScreens.isEmpty();
-        if (screensSaid) line = remoteScreens;
+        String about = remote() && c != null ? DeviceSurface.aboutLine(hasItem, remoteDoing, remoteScreens) : "";
+        boolean screensSaid = line.isEmpty() && !about.isEmpty();
+        if (screensSaid) line = about;
         // A kept track says where it plays from (the spec's offline mark).
         boolean offlineMark = false;
         if (line.isEmpty() && !remote() && hasItem && fromPhone(c.getCurrentMediaItem())) {
@@ -5777,7 +5783,22 @@ public class NowPlayingActivity extends Activity {
         crossfade(startBox, panel);
         // Nothing loaded: no title or artist to keep room for, so the start panel has that room (owner, 2026-12-16).
         if (block != null) block.setVisibility(panel ? View.GONE : View.VISIBLE);
+        keepLineClear();
         paintPadToggle();
+    }
+
+    /**
+     * A screen's start panel ends above the status line, which lies over the stage's foot. The room is kept whether
+     * the line speaks or not, so nothing moves when it does.
+     */
+    private void keepLineClear() {
+        if (startBox == null || status == null) return;
+        int foot = remote() && status.getParent() == stageBox
+                ? status.getLineHeight() + 2 * dp(NowPlayingFrame.GAP_BLOCK_BAR_DP) : 0;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) startBox.getLayoutParams();
+        if (lp.bottomMargin == foot) return;
+        lp.bottomMargin = foot;
+        startBox.setLayoutParams(lp);
     }
 
     // ── the stage's own check: two views up at once, or one drawn outside the stage (StageWatch) ──
@@ -6879,6 +6900,7 @@ public class NowPlayingActivity extends Activity {
         boolean hasItem = connected && c.getMediaItemCount() > 0;
         DeviceSurface.Kind kind = deviceKind();
         String doing = hasItem && starting == null && remoteReading != null ? remoteReading.pageSaid()
+                : remote() && connected && !hasItem && starting == null && !remoteDoing.isEmpty() ? remoteDoing
                 : DeviceSurface.reachLine(kind, remoteReach, connected, hasItem, active(c), starting != null);
         viewChip.set(icon, chip, NowPlayingFrame.viewSpoken(id, name) + ", " + doing);
         // Move (phone 374): the cast icon on every view, this phone's included; a tap opens Move to….
@@ -7514,11 +7536,14 @@ public class NowPlayingActivity extends Activity {
         MediaItem current = controller == null ? null : controller.getCurrentMediaItem();
         androidx.media3.common.MediaMetadata md = controller == null ? null : controller.getMediaMetadata();
         String name = md != null && md.title != null ? md.title.toString() : "";
+        // A screen that plays nothing is headed by what is open on it, or by its own name.
+        boolean screenOnly = remote() && !any;
+        if (screenOnly) name = remoteDoing.isEmpty() ? targetName : remoteDoing;
         String by = md != null && md.artist != null ? md.artist.toString() : "";
         String cover = md != null && md.artworkUri != null ? md.artworkUri.toString() : "";
         org.json.JSONObject kept = !remote() && current != null && !current.mediaId.isEmpty() ? KeepStore.get(this).keptHolding(current.mediaId) : null;
         dev.daysidestation.dayside.shellkit.ItemSheet sheet = dev.daysidestation.dayside.shellkit.ItemSheet.of(this, "NowPlaying")
-                .item(cover, CoverFace.glyphKind(isVideo(), longForm() ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.BOOK : dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.TRACK),
+                .item(cover, screenOnly ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.DEVICE : CoverFace.glyphKind(isVideo(), longForm() ? dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.BOOK : dev.daysidestation.dayside.shellkit.CoverGlyph.Kind.TRACK),
                         name, remote() ? dev.daysidestation.dayside.shellkit.PlaceLabel.of(targetName,
                                 TargetPicker.shortNameOf(knownTargets(), target), TargetPicker.prepositionOf(knownTargets(), target)) : by, kept == null ? "" : dev.daysidestation.dayside.shellkit.KeptIndex.describeNow(kept));
         // Every action for the device shown, in the owner's order (phone 381, header vs ⋮; NowPlayingFrame.moreRows):
@@ -7554,8 +7579,7 @@ public class NowPlayingActivity extends Activity {
         note("player.more-open", "device", remote() ? target : "local");
         // What the app on the screen offers comes first: it is about what is on now.
         if (remote()) for (DeviceSurface.AppControl c : remoteControls)
-            sheet.row(c.confirm ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_stop : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play,
-                    c.row(), "", () -> { if (c.confirm) confirmControl(c); else control(c, false); });
+            sheet.row(c.icon(), c.row(), "", () -> { if (c.confirm) confirmControl(c); else control(c, false); });
         for (String row : NowPlayingFrame.moreRows(m)) {
             switch (row) {
                 case "stop-home":

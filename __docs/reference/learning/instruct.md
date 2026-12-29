@@ -172,19 +172,14 @@ npm run test:unit
 npm run test:integrated
 ```
 
-The focused tests, shared regressions and strict layer and ownership checks passed
-on the sample branch. The generated household integration suite passed separately.
-The repository-wide unit gate has unrelated failures. Keep that gate open until a
-clean rerun. The installed Linux API inventory and deployed checks remain open.
-
 Before release, verify Piano mode validation and cleanup of invalid cues. Review grade
 attribution, participant response fields, activity visibility without session access
 and that a call survives a lesson reconnect, which needs a server change. These cases
-remain open for review.
+have no automated check.
 
 ## Owner acceptance matrix
 
-All rows await owner review. Repeat the checks with synthetic records. Record the
+Repeat the checks with synthetic records. Record the
 build, date, device and browser, actual outcome, any discrepancy and owner decision
 for each row. Keep identities, tokens and private captures out of the report.
 
@@ -197,4 +192,4 @@ for each row. Keep identities, tokens and private captures out of the report.
 | Displays and Fitness | Shared target and Showrunner tests cover contention. Sample workouts exercised rest, volume ducking, consent and completion. | Use a TV and second screen. Test a busy screen, delayed stop, playback confirmation, speaker levels, exercise equipment and withdrawal of pulse sharing. |
 | Access | Guest HTTP and private observation fail. Sample restricted sessions exercised consent, guardian stop, revocation and reconnect. | In isolation, verify real host routing, signed adult bindings, distinct scopes and denial during an active stream. Keep production opt-in off. |
 | Calls and recovery | Sample calls used simulated devices. A paused local lesson resumed after restart. Native save checks covered missing acknowledgments. | With two physical devices, decline a call, cancel sharing, interrupt connectivity and check track teardown, takeover and exactly one native result. |
-| Release | Sample checks support review only. | Review the full unit gate and installed inventory. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |
+| Release | Sample checks support review only. | Review the unit and integrated test runs. Record owner UAT separately from an owner-authorized deployed end-to-end run and final signoff. |

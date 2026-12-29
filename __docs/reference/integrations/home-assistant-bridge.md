@@ -178,7 +178,7 @@ pair again with a new code.
 | Paths | Control |
 |---|---|
 | `/pair`, `/manifest`, `/state`, `/stream`, `/triggers/*` | Not mapped in the permission gate on purpose: Home Assistant sends a pairing token and no fleet device header, so no gate rule fits it. The router's bearer check is the only control on these paths (401 `HA_TOKEN_INVALID`). `/pair` has no bearer; it needs a live code an admin created |
-| `/admin/*` | Mapped by `withHomeAssistantBridgeAuthenticationConfiguration` (app `home-assistant`, route `home-assistant/admin/*`, role `admin`). The admin router checks again for a `sysadmin` or `admin` role (401 without a user, 403 with one, `ADMIN_REQUIRED`) and sets `Cache-Control: private, no-store` |
+| `/admin/*` | Mapped by `withHomeAssistantBridgeAuthenticationConfiguration` (app `home-assistant`, route `home-assistant/admin/*`, role `admin`). The admin router checks again for a `sysadmin`, `admin` or `owner` role (401 without a user, 403 with one, `ADMIN_REQUIRED`) and sets `Cache-Control: private, no-store` |
 
 Every Home Assistant route needs a resolved household; without one it fails
 closed with 400 `HOUSEHOLD_REQUIRED`.
@@ -192,9 +192,9 @@ IP comes from `X-Forwarded-For` and can be spoofed on the LAN. The control is
 the code: short-lived, single use, and created by an admin.
 
 The admin routes follow the same rules as any other admin route. That includes
-network trust: the network-trust resolver gives `sysadmin` to any caller whose
-socket peer is a private-network address (and that includes requests arriving
-through the reverse proxy). Such a caller can reach `/admin/*`, create pairing
+network trust. On an installation without scoped sign-in, the network-trust
+resolver gives `sysadmin` to any caller whose socket peer is a private-network
+address (and that includes requests arriving through the reverse proxy). Such a caller can reach `/admin/*`, create pairing
 codes and revoke pairings without signing in.
 
 When adding a route to `homeAssistantRouter.mjs`, keep it behind

@@ -1,92 +1,71 @@
 # Content Sources
 
-Sources are the providers of content in DaysideStation. This document covers drivers, the adapter contract, instance configuration, and how to add new sources.
+A source is an adapter that provides content. This page covers what an adapter must do, what each source does, and how to
+add one. The list of sources and the ids they answer is in [Content model](content-model.md#sources). What an
+installation sets is in [Content configuration](content-configuration.md).
 
----
-
-## Drivers vs Source Instances
-
-A **driver** is a protocol-level adapter that knows how to communicate with a specific kind of backend. A **source instance** is a named, configured connection that uses a driver.
-
-```
-Driver: plex (knows how to talk to Plex API)
-  └─ Instance: plex-main   (host: 192.0.2.10, default: true)
-  └─ Instance: plex-kids   (host: 192.0.2.11)
-
-Driver: filesystem (knows how to read local files)
-  └─ Instance: home-videos      (path: /mnt/media/videos)
-  └─ Instance: hymn-library     (path: /data/content/singalong/hymn, content_format: singalong)
-  └─ Instance: scriptures       (path: /data/content/readalong/scripture, content_format: readalong)
-  └─ Instance: my-karaoke       (path: /data/content/singalong/karaoke, content_format: singalong)
-```
-
-Code is written against **drivers**. Configuration defines **source instances**.
+Each source has one instance, named by its adapter. Only Immich can have more
+([Additional Immich servers](content-slideshows.md#additional-immich-servers)).
 
 **Not everything under `data/content/` is a content source.** The piano
 [exercise bank](../piano/exercise-bank.md) lives at `data/content/music/` but is
 read by its own adapter (`YamlExerciseBank`) and served on the piano router at
-`/api/v1/piano/bank` — it is never registered as a source instance and does not
-appear through the content API. The distinction is real rather than historical:
-a bank seed expands into instances that are computed on request and never exist
-as files, which is not a shape the filesystem driver's item model can express.
-
-A single driver can return items of different content formats. The filesystem driver serving MP4 files returns `video` format; serving YAML+audio directories with `content_format: singalong` returns `singalong` format. The driver inspects the content structure and reports the appropriate format.
+`/api/v1/piano/bank` — it is not a source and does not
+appear through the content API. A bank seed expands into exercises that are computed
+on request and never exist as files.
 
 ---
 
 ## Adapter Contract
 
-Every driver implements a standard interface. Not every method is required — drivers declare which capabilities they support.
-
 ### Required
 
-Validated by `IContentSource.mjs`:
+`validateAdapter` (`__capabilities/content-catalog/server/application/ports/IContentSource.mjs`) refuses an adapter without
+these at registration:
 
-| Method | Purpose |
+| Member | Purpose |
 |--------|---------|
-| `getItem(localId)` | Return metadata for a single item (title, thumbnail, mediaType, capabilities) |
-| `getList(localId)` | Return children of a container |
-| `resolvePlayables(localId)` | Flatten a container to an ordered list of playable leaves |
-| `resolveSiblings(compoundId)` | Return peer items + parent info for navigation |
+| `source` (getter) | The source's name, the first half of its ids |
+| `prefixes` (getter) | `[{ prefix, idTransform? }]`: the prefixes it answers |
+| `getItem(localId)` | One item (title, thumbnail, mediaType) |
+| `getList(localId)` | The children of a container |
 
 ### Optional (capability-based, not validated)
 
 | Method | Capability | Purpose |
 |--------|-----------|---------|
+| `resolvePlayables(localId)` | `queueable` | A container as an ordered list of playable leaves |
+| `resolveSiblings(compoundId)` | — | The items beside this one, and their parent |
 | `search(query)` | `searchable` | Return items matching a text query. Receives `query.tier` (1=fast, 2=full) — see Search Tiers |
-| `getThumbnail(localId)` | `displayable` | Return an image/thumbnail for the item |
+| `getThumbnailUrl(localId)` | `displayable` | The address of a picture, when it is not the item's own `thumbnail` |
 | `getCapabilities(localId)` | — | Return the list of capabilities for a specific item |
 | `getContainerType(id)` | — | Return a container type string for selection strategy inference (see Content Progress) |
 | `getStoragePath(id)` | — | Return a persistence key for watch state storage |
 | `progressIdentity` (getter) | — | The name progress is filed under when there is no `getStoragePath`, and the first part of a per-library key. It is stored with people's history: when `source` is renamed, keep the old value here |
 | `progressByLibrary` (getter) | — | `true` when progress is filed per library (`plex/<section>_<slug>`), so a caller may read all of a source's libraries at once |
 | `resolveFilePath(localId)`, `localIdForFilePath(path)` | — | The absolute path behind an id, and the id for a path. Used to find other ids for the same file. Both answer null for anything outside the source's root, and a path mapped to an id maps back to the same file |
-| `getSearchCapabilities()` | `searchable` | Report supported search filters and query mappings. `explicitOnly: true` keeps the source out of unscoped searches: it answers only a search with `source=` naming it (YouTube, which searches the outside world through Piped) |
+| `getSearchCapabilities()` | `searchable` | Report supported search filters and query mappings. `explicitOnly: true` keeps the source out of unscoped searches: it answers only a search with `source=` naming it (YouTube, which searches through Piped) |
 | `directIdPatterns` (getter) | — | `[{ pattern: RegExp, toId: (match) => 'source:id', priority? }]`: unprefixed text that is unambiguously one of this source's ids. Search looks such text up directly (via `getItem`) and leads with the hit, while the text search still runs. Plex declares `/^\d{2,}$/` (rating keys; 2-digit floor because search rejects text under 2 characters), Immich declares UUIDs. Candidates not yet declared (no adapter with an unambiguous id and get-by-id): YouTube 11-character ids. YouTube text search (`source=youtube`) goes through Piped `/search?filter=videos` and returns playable `youtube:<id>` video leaves; live streams are left out |
 
 ### How Playable Data Is Returned
 
-Adapters do **not** have a separate `getPlayInfo()` method. Instead, adapters return playback data directly from `getItem()` as `PlayableItem` instances (or plain objects with equivalent fields). The adapter sets `mediaType` on the item (e.g., `'audio'`, `'video'`, `'dash_video'`).
+Adapters return playback data from `getItem()`, as `PlayableItem` instances or plain objects with the same fields. The adapter sets `mediaType` on the item (e.g., `'audio'`, `'video'`, `'dash_video'`).
 
-The API layer adds a `format` field to the HTTP response via `resolveFormat.mjs` (located in `__backend/src/4_api/v1/utils/`). The format resolution priority chain:
+The server adds `format` to the answer. Adapters set `mediaType` and need not set `format`. How it is worked out is in
+[Content model](content-model.md#content-format).
 
-1. `item.metadata.contentFormat` — item-level override (e.g., `'singalong'`, `'readalong'`)
-2. `adapter.contentFormat` — adapter-level default (e.g., filesystem with `content_format: singalong`)
-3. `item.mediaType` — media type fallback (e.g., `'audio'`, `'video'`)
-4. Container detection — if no mediaUrl but has children → `'list'`
-5. Fallback → `'video'`
-
-This means the `format` field in Play API responses is **not** set by adapters — it's derived at the API boundary. Adapters deal in `mediaType`; the frontend deals in `format`.
-
-### Adapter Registration
-
-Drivers register with the `ContentSourceRegistry` at startup. The registry maps instance names to adapter instances and tracks driver/format indexes for the resolution chain.
+### Registration
 
 ```javascript
-registry.register('plex-main', plexMainAdapter, { driver: 'plex', default: true });
-registry.register('plex-kids', plexKidsAdapter, { driver: 'plex' });
-registry.register('hymn-library', filesystemAdapter, { driver: 'filesystem', contentFormat: 'singalong', defaultFor: 'singalong' });
+registry.register(adapter, { category: 'gallery', provider: 'immich' });
 ```
+
+The registry files the adapter under its `source`, its prefixes, its provider and its category. A search may name any of
+source, provider or category. The installed sources are registered in `__backend/src/5_composition/contentRegistry.mjs`
+and `__capabilities/content-catalog/server/composition/installation.mjs`.
+
+The registry wraps each adapter, so a request limited to some content (`currentContentAccess`) is checked for every source
+in one place (`adapters/guardContentSource.mjs`).
 
 ---
 
@@ -114,7 +93,7 @@ Tiers let the frontend get fast results first and defer expensive work until the
 | **plex** | one `hubSearch()` + `_searchPlaylists` (cached list), plus one `/library/sections/<id>/collections?title=` lookup per matched collection tag (see below) → filter to show/movie/artist/album/collection/track/episode → return without hydration (~300ms) | Full: hubSearch + `_searchPlaylists` + `_searchCollections` + `getItem()` per result (~8-18s) | 30-80x fewer API calls |
 | **immich** | Same as tier 2 | Asset search + cached people/tags/albums lists (~10-60ms) | No difference — already fast |
 | **audiobookshelf** | Same as tier 2 | Local index of each library (built at boot, 1 h TTL; ~5-20ms) | No difference — already fast |
-| **filesystem** | Same as tier 2 | Local file scan (~<50ms) | No difference — local I/O |
+| **files**, songs, read-along | Same as tier 2 | Local file scan (~<50ms) | No difference — local I/O |
 
 Adapters that are already fast (<500ms) ignore the tier parameter and always do their full search. Only adapters with expensive multi-phase search need to differentiate.
 
@@ -146,19 +125,14 @@ async search(query) {
 
 If your adapter's search is already fast, just ignore `query.tier` — no changes needed.
 
-### Frontend Integration
+### In the browser
 
-The admin `ContentSearchCombobox` handles tiers automatically:
-
-1. User types query → tier 1 fires after 300ms debounce → results appear in ~300ms
-2. If tier 1 returns results, a "Search all sources..." option appears at the bottom
-3. Clicking it (or Enter on it) triggers tier 2 → replaces results with full set
-4. If tier 1 returns 0 results, tier 2 auto-triggers immediately
-5. Auto-resolve (Tab/Enter on freeform text like "star wars") always uses tier 1 for speed
+The content picker (`ContentCombobox`, `__capabilities/content-catalog/browser/combobox/`) searches by the streaming route,
+300 ms after the last key. Turning typed words into one result (Tab, or leaving the field) asks for tier 1 with `take=1`.
 
 ---
 
-## Built-in Drivers
+## The sources
 
 ### plex
 
@@ -167,7 +141,6 @@ Connects to a Plex media server via its API.
 - **Protocol**: Remote HTTP API
 - **Formats produced**: `video`, `dash_video`, `audio`, `image`
 - **Capabilities**: `playable`, `listable`, `queueable`, `searchable`, `displayable`
-- **Multi-instance**: Yes — one instance per Plex server
 - **Config**: host, port, token, libraries
 - **Collections in search**: Plex's `/hubs/search` puts a matching collection in the Collections hub's `Directory` array as a collection **tag** (`type: tag`, `tagType: 2`, `id` = the tag index), not in `Metadata`, and without the collection's `ratingKey`. `PlexClient.hubSearch()` returns these as `collectionTags`; tier 1 resolves each (at most 5, one at a time) with a `?title=` lookup in the tag's own section, matched on the collection's `index` == tag id. Unresolvable tags are dropped (`plex.search.collection-tag.unresolved`). Tier 2 still lists collections per section via `_searchCollections`.
 - **Search load per keystroke**: one `/hubs/search` call whatever the scope — Plex ignores `sectionId` (two sections answered byte-identical bodies), so a multi-library scope is one call followed by the `librarySectionID` post-filter. `/playlists/all` is cached for 60 s (one shared in-flight fetch; a failed fetch is not cached), and tier 1 hands matching playlists to the stream as an early batch (`onPartial`) so they never wait on the hub. Every request of a search carries the caller's abort signal (the browser moved on, or the source deadline fired) and the search then rejects with an `AbortError`, logged at debug.
@@ -181,7 +154,6 @@ Connects to an Immich photo/video management server.
 - **Protocol**: Remote HTTP API
 - **Formats produced**: `image`, `video`
 - **Capabilities**: `playable`, `listable`, `displayable`, `searchable`
-- **Multi-instance**: Yes
 - **Config**: host, API key, albums
 - **Date filtering**: `time` accepts a single day (`2025-12-25`), month (`2025-12`), year (`2025`), or range (`2024..2025`). A single day expands to a same-day window. Date filters are forwarded to Immich as `takenAfter`/`takenBefore`.
 - **Rich metadata (opt-in)**: add `withExif=1` and/or `withPeople=1` to a `query/search` request. These pass straight through to Immich's `/api/search/metadata`, so exif and people/faces come back in a single call (no per-asset hydration). Output is normalized into a curated `metadata.exif` block (`capturedAt, city, state, country, latitude, longitude, make, model, lensModel, fNumber, iso, exposureTime, focalLength`) and `metadata.people` (with face bounding boxes). Tags are not available on the search path.
@@ -190,12 +162,11 @@ Connects to an Immich photo/video management server.
 
 ### audiobookshelf (source name: `abs`)
 
-Connects to an Audiobookshelf server. A single ABS instance can produce both playable and readable content — audiobooks return `audio` format, ebooks (EPUB, PDF, Kindle files) return `readable_flow` format. The adapter detects the media type and produces the appropriate format.
+Connects to an Audiobookshelf server. It gives both playable and readable content — audiobooks return `audio` format, ebooks (EPUB, PDF, Kindle files) return `readable_flow` format. The adapter detects the media type and produces the appropriate format.
 
 - **Protocol**: Remote HTTP API
 - **Formats produced**: `audio` (audiobooks), `readable_flow` (every ebook; `metadata.fileFormat` names the kind of file)
 - **Capabilities**: `playable`, `readable`, `listable`, `queueable`, `searchable`
-- **Multi-instance**: Yes
 - **Config**: host, API key
 - **Resume**: Audiobooks use seconds-based playhead. An ebook's place is a page number in the station's progress store and is never sent to Audiobookshelf. 90% = complete.
 - **Calibre**: a Calibre library is read through Audiobookshelf: add its folder there as a library. There is no Calibre adapter.
@@ -210,32 +181,32 @@ Connects to a Komga comics/manga server. Produces paged readable content with su
 - **Protocol**: Remote HTTP API
 - **Formats produced**: `readable_paged` (comics, manga, PDFs)
 - **Capabilities**: `readable`, `listable`
-- **Multi-instance**: Yes
 - **Config**: host, API key
 - **Reading directions**: `ltr` (Western comics), `rtl` (manga), `ttb` (webtoon/vertical scroll)
 - **Registration**: registered when the `komga` service has a host and the household has a Komga key. The image proxy uses the same host and key.
 - **Reader**: each book names a page manifest (`/api/v1/content/manifest/komga/<bookId>`) and opens in the paged reader. See [Paged documents](content-playback.md#paged-documents).
 - **Page images**: `/api/v1/proxy/komga/page/<bookId>/<page>?w=<pixels>`, resized and kept on disk.
+- **Titles**: a series and a book are shown by the title in their Komga metadata, else by the name of the folder or file.
+- **Single items**: Komga wraps a file that stands alone (its "one-shot") in a series of one book. The station shows the book itself, in lists and in search: a leaf (`metadata.type: document`) that opens in the reader, with no series above it. A library with both lists them together by title. The old address of such a series, `komga:series:<seriesId>`, opens the piece.
+- **Requests**: one page of a library is one request, and one more when single items are on it (`POST /api/v1/books/list`, a search by series id, 200 to a request). A whole library is one request per 1000 rows, and the same again for its single items. When that search fails (an older Komga does not have it), single items keep their series address and `komga.single_items.failed` is logged.
+- **Summary and tags**: a book's summary is `metadata.summary` and its tags are `metadata.labels`, the fields a Plex item uses. A `kind:<kind>` tag names the media kind, as a Plex label does. A role's `labels` and `blockLabels` rules ([content limits](../iam/content-limits.md)) match these tags too, so an ordinary Komga tag can show or hide an item.
+- **Content limits**: a book carries its library, and a rule that names `komga:series:<seriesId>` holds for the books in it, a single item too.
+- **Search order**: a single item comes after a film, a show or a song of the same title.
 - **Saved place**: a page number in the station's progress store, namespace `komga`. Komga's own read progress is not written.
 
-### filesystem
+### files, singalong and readalong
 
-Reads files from the local filesystem. Behavior varies by `content_format` config:
+Three sources read local files.
 
-- **No content_format**: Generic file browser. Format determined by file extension (mp4→video, mp3→audio, jpg→image).
-- **content_format: singalong**: Expects YAML metadata + corresponding audio files. Returns `singalong` format.
-- **content_format: readalong**: Expects YAML text files + optional audio/video. Returns `readalong` format.
+| Source | Words | Recordings | Gives |
+|---|---|---|---|
+| `files` | none | `media/` | `video`, `audio` or `image`, by file extension |
+| `singalong` | `data/content/singalong/<collection>/` | `media/audio/singalong/<collection>/` | `singalong` |
+| `readalong` | `data/content/readalong/<collection>/` | `media/audio/readalong/<collection>/`; talks are video | `readalong` |
 
-| content_format | Formats produced | File structure |
-|---------------|-----------------|---------------|
-| (none) | `video`, `audio`, `image` | Raw media files in directories |
-| `singalong` | `singalong` | YAML metadata in `data_path`, audio in `media_path` (matched by filename stem) |
-| `readalong` | `readalong` | YAML text in `data_path`, optional audio/video in `media_path` |
+A `files` item can be played and not shown with the `display` action. The same picture under `canvas:` can be shown
+(`GET /api/v1/content/alternates/:source/*` finds such pairs).
 
-- **Protocol**: Local disk read
-- **Capabilities**: `playable`, `listable`, `searchable`, `displayable`
-- **Multi-instance**: Yes — one instance per directory
-- **Config**: `data_path` (YAML metadata), `media_path` (audio/video files), content_format, allowed extensions
 - **Search (`files` source)**: matches directory and media-file names under the media root (depth 5; `.`/`_` entries skipped).
   It reads a name index built by ONE shared walk and reused for 10 minutes (an older index is served while the next builds), so
   searches never walk the tree per keystroke — per-search walks of ~450k entries starved the other sources (photo libraries
@@ -247,32 +218,12 @@ Reads files from the local filesystem. Behavior varies by `content_format` confi
 - **Search (`singalong` source)**: matches titles, first lines and numbers in an index of `{collection, number, title, first line}` (TTL 10 minutes, stale served while rebuilding); only the matches are built with `getItem`, each once per index. Every collection unless the query narrows it with `singalong.collection` (the phone sends `hymn`: Primary and sacred songs are left out of the phone's search only) or a prefix alias (`primary:<text>`, `hymn:<text>`: `ContentQueryAliasResolver` passes the alias's collection as `<source>.collection`); a number matches only when it is the whole query ("5", "hymn 5"). Building every song per search (~650 YAML + audio scans + MP3 header reads) took ~1 s alone and 8 s (its budget) beside the other sources.
 - **Search (`local-content` source)**: conference talks only (hymns and Primary songs come from `singalong`, poems from `readalong`). Matches an index of every talk's folded title and speaker words (non-talks and talks without their video left out) — TTL 10 minutes, stale served while rebuilding, one build shared by every caller, a failed build logged as `local-content.search-index.failed` and an unreadable folder as `local-content.search-index.folder-skipped`. A rebuild re-reads only the conferences whose data or video folder changed (folder signature), with asynchronous reads that yield between talks; an in-place edit of a talk file is seen once its folder changes or after a restart. A keystroke inside the index lifetime reads no files until something matches, and only the matches are built (per search, since talks carry watch progress). It used to parse every talk and song per keystroke, with a directory scan per song to find its file: ~2,100 synchronous file calls per keystroke on the data mount, which held the event loop while every other source of an everything search waited (2026-12-02: 6–9 s).
 
-#### Data/Media Path Split
-
-Content YAML metadata and media files live on separate directory trees. The filesystem driver requires both paths:
-
-```yaml
-hymn-library:
-  driver: filesystem
-  content_format: singalong
-  data_path: /data/content/singalong/hymn       # YAML: 0001-the-morning-breaks.yml
-  media_path: /media/audio/singalong/hymn        # Audio: 0001-the-morning-breaks.mp3
-  default_for: singalong
-```
-
-The driver matches YAML to media by filename stem (ignoring extension). Duration is read from the audio file at runtime via `music-metadata` when not specified in YAML metadata.
-
-For generic filesystem instances (no `content_format`), a single `path` field suffices since the media files ARE the content:
-
-```yaml
-home-videos:
-  driver: filesystem
-  path: /media/video/clips
-```
+Words and recordings are in separate folder trees. A song's recording is matched by the number its name starts with, a
+reading's by its path. The length is read from the recording when the YAML does not give it.
 
 #### Collection Manifest
 
-Each collection directory may contain a `manifest.yml` that declares collection-level metadata and behavior. The filesystem driver reads this at startup. The manifest is the primary mechanism for customizing how a readalong collection resolves IDs, selects versions, and renders content — all without code changes.
+Each collection directory may contain a `manifest.yml` that declares collection-level metadata and behavior. For a read-along collection it says how ids are read, which version is the default and how the text is drawn.
 
 ```yaml
 # data/content/readalong/scripture/manifest.yml
@@ -286,11 +237,11 @@ style:                           # CSS custom properties passed to the frontend 
   fontSize: 1.3rem
   textAlign: left
 defaults:                        # resolver-specific: per-section version defaults
-  ot: { text: kjvf, audio: kjvf }
-  nt: { text: kjvf, audio: kjvf }
-  bom: { text: sebom, audio: sebom }
-  dc: { text: rex, audio: rex }
-  pgp: { text: lds, audio: lds }
+  ot: { text: kjvf, audio: kjv-maxmclean }
+  nt: { text: kjvf, audio: kjv-maxmclean }
+  bom: { text: sebom, audio: rex }
+  dc: { text: readers, audio: rex }
+  pgp: { text: lds, audio: rex }
 volumeTitles:                    # human-readable names for section abbreviations
   ot: Old Testament
   nt: New Testament
@@ -361,8 +312,7 @@ version folder's signature is checked once per window, not once per chapter; a c
 folder is re-read in the background, 16 files at a time, while the known headings keep
 answering) and read ahead at boot by `ReadalongAdapter.prepareSearch()` and the `text`
 source's warm-up, with asynchronous reads; a keystroke that matches nothing touches no
-files. Before 2026-12-02 every keystroke listed each volume and stat'ed the folder once
-per chapter (~1,600 synchronous stats). "JS-H" and "JS-M" (any dash) are read as
+files. "JS-H" and "JS-M" (any dash) are read as
 "jsh" / "jsm", and only text shaped like a reference reaches the reference parser.
 A requested `version` (the Media Scripture scope sends `readalong.version=nirv`)
 applies only to volumes that have it; any other volume reads its manifest default,
@@ -432,7 +382,7 @@ An item matched two ways (a chapter by its heading and by a verse's words) is on
 
 **Multi-version support**: The manifest's `defaults` section maps collection sections to preferred text and audio versions. The resolver produces separate `textPath` and `audioPath`, allowing different text and audio recordings for the same content (e.g., read KJV text while listening to a dramatized NRSV recording).
 
-**This pattern is generic.** Any readalong collection with complex ID resolution can declare its own resolver. For example, a Shakespeare collection could declare `resolver: shakespeare` backed by a thin module that maps play/act/scene references (e.g., `hamlet-3-1`) to file paths, with version defaults for different folios or translations:
+A resolver is a module in `adapters/providers/readalong/resolvers/`, found by its name. `scripture.mjs` is the only one. For example, a Shakespeare collection could declare `resolver: shakespeare` backed by a thin module that maps play/act/scene references (e.g., `hamlet-3-1`) to file paths, with version defaults for different folios or translations:
 
 ```yaml
 # Hypothetical: data/content/readalong/shakespeare/manifest.yml
@@ -447,7 +397,7 @@ defaults:
 
 #### Renderers (Frontend Plugin)
 
-A **renderer** is a named entry in the frontend's `contentRenderers` registry that controls how a collection's content is parsed and displayed. Collections declare a renderer in `manifest.yml`; collections without one use generic verse or paragraph rendering based on `contentType`.
+A **renderer** says how the words are parsed and shown. There is one for each format, in `__capabilities/content-catalog/browser/providers/contentRenderers.jsx`. The read-along renderer looks at the content: `verses` get scripture formatting, and anything else is drawn as paragraphs. The browser does not read the manifest's `renderer` field.
 
 The renderer interface:
 
@@ -460,20 +410,17 @@ The renderer interface:
 }
 ```
 
-**Registered renderers:**
-
-| Renderer | What It Does |
+| Content | What the renderer does |
 |----------|-------------|
-| `scripture` | Verse-numbered prose/poetry with headings, section markers, and `scripture-guide.generateReference()` for title generation |
-| (default) | Generic verse arrays or paragraph blocks based on `contentType` |
+| Read-along `verses` | Verse-numbered prose/poetry with headings, section markers, and `scripture-guide.generateReference()` for the title |
+| Read-along paragraphs | The scroller's own layout |
+| Sing-along | The same layout for every songbook |
 
-The scripture renderer uses `scripture-guide.generateReference()` on the frontend to convert verse IDs back to human-readable references (e.g., `25065` → "John 3:16") for display titles. It also parses verse-level formatting markers (`§¶`, poetry/prose detection) into structured JSX. The marker rules (paragraph, poetry, prose, line break and indent marks, footnote removal, small caps) have one copy, `shared/contracts/media/scriptureMarks.mjs`; server code that reads scripture text imports the same module rather than repeating them.
-
-**This pattern is generic.** A Shakespeare renderer could format act/scene headings, stage directions, and character dialogue with appropriate CSS classes — all declared in the registry, triggered by `renderer: shakespeare` in the manifest.
+For verses the renderer uses `scripture-guide.generateReference()` on the frontend to convert verse IDs back to human-readable references (e.g., `25065` → "John 3:16") for display titles. It also parses verse-level formatting markers (`§¶`, poetry/prose detection) into structured JSX. The marker rules (paragraph, poetry, prose, line break and indent marks, footnote removal, small caps) have one copy, `shared/contracts/media/scriptureMarks.mjs`; server code that reads scripture text imports the same module rather than repeating them.
 
 #### Nested Directory Support
 
-The filesystem driver supports hierarchical content directories with multiple nesting levels. The directory structure is collection-specific and interpreted by the resolver.
+A read-along collection may have folders inside folders. The resolver, or the plain path, says what they mean.
 
 **Scripture** — organized by section / version / item:
 
@@ -494,7 +441,7 @@ data/content/readalong/scripture/
 │   └── kjvf/
 │       └── ...
 ├── dc/
-│   └── rex/                   # D&C, Rex Pinnegar recording
+│   └── readers/               # D&C
 │       └── ...
 └── pgp/
     └── lds/
@@ -518,80 +465,20 @@ data/content/readalong/talks/
         └── 11.yaml
 ```
 
-Talk `localId` paths: `ldsgc/ldsgc202510/11`. Note: talks use `.yaml` extension (not `.yml`). The driver supports both extensions.
+Talk `localId` paths: `ldsgc/ldsgc202510/11`. Talks use the `.yaml` extension; both are read.
 
-The `localId` can contain path separators: `ldsgc/ldsgc202510/11` resolves to the nested file. The driver's `getList()` method traverses directories to build container hierarchies.
-
-### yaml-config
-
-Parses YAML configuration files that define curated content lists. Items in these lists reference content from other sources by content ID.
-
-- **Protocol**: YAML file parse
-- **Formats produced**: none (items are references to other sources)
-- **Capabilities**: `listable`, `queueable`
-- **Multi-instance**: No — scoped to household
-- **Config**: path to lists directory
-- **List subtypes**: menu, watchlist, program
-- **Input types recognized in items**: `plex:`, `scripture:`, `singalong:`, `readalong:`, `media:`, `canvas:`, `app:`, `watchlist:`, `query:`, `freshvideo:`
+The `localId` can contain path separators: `ldsgc/ldsgc202510/11` resolves to the nested file. `getList()` answers the folders as containers.
 
 ### query
 
-Executes saved search/filter queries against other sources. Items are dynamically resolved at request time rather than statically listed — a "smart playlist" that re-evaluates on every access.
+Works out a list each time it is opened, from a file in `data/content/lists/queries/`.
 
-- **Protocol**: Internal query execution (delegates to `ContentQueryService`)
-- **Formats produced**: none (items are references to other sources — each result carries its own format from its originating driver)
-- **Capabilities**: `listable`, `queueable`
-- **Multi-instance**: Yes — one per saved query definition
-- **Config**: query definition YAML (source, filters, sort, limit)
-- **Storage**: `data/household/config/lists/queries/{name}.yml`
+- **Formats produced**: those of the items it finds, and `titlecard`
+- **Capabilities**: `listable`, `queueable`, `searchable` (by the query's name)
+- **Files**: `SavedQueryService` reads the definitions; `QueryAdapter` runs them
 
-Unlike yaml-config (which stores static item references), the query driver stores **filter definitions** and computes results at request time by delegating to the existing `ContentQueryService`. This means query containers automatically reflect new content as it appears in upstream sources.
-
-#### Query Definition Schema
-
-```yaml
-# data/household/config/lists/queries/family-photos-2025.yml
-title: Family Photos 2025
-source: immich                    # target source (or omit for cross-source)
-filters:
-  time: "2025-01-01..2025-12-31"
-  person: [User_2, Sarah]
-sort: date
-take: 100
-
-# data/household/config/lists/queries/recent-fitness.yml
-title: Recent Fitness Videos
-source: plex
-filters:
-  tags: [fitness, exercise]
-  time: "30d.."                   # relative: last 30 days
-sort: date
-take: 50
-
-# data/household/config/lists/queries/daily-news.yml
-title: Daily News
-source: freshvideo-teded          # alias to filesystem instance
-filters:
-  time: "7d.."
-sort: date
-shuffle: false
-
-# Date-based filesystem folder — e.g., daily devotional audio (MM-DD.mp3 files)
-# data/household/config/lists/queries/daily-devotional.yml
-title: Today's Devotional
-source: devotionals               # filesystem instance pointing at /media/audio/365Daily/JesusCalling
-filters:
-  filename: "today()"             # resolve to current MM-DD
-take: 1
-```
-
-#### How It Works
-
-1. `query:family-photos-2025` resolves to the query driver
-2. Driver reads `family-photos-2025.yml` from the queries directory
-3. Driver calls `ContentQueryService.search()` with the saved filters
-4. Results are returned as a dynamic container — each item carries the format from its originating source (e.g., `image` from Immich, `video` from Plex)
-5. The container is `queueable` — `resolvePlayables()` returns the filtered results as a playable queue
+The entry types and an example are in [Content configuration](content-configuration.md#saved-queries). Photo queries are in
+[Content slideshows](content-slideshows.md). An entry of an unknown type is logged and gives nothing.
 
 #### Cover Image
 
@@ -607,92 +494,34 @@ items:
 
 `immich:` ids resolve to the asset's preview-size thumbnail. A path starting with `/` is used as given. Any other content id goes through `/api/v1/display/<id>`. Absolute `http(s)` URLs are not supported, because `/display` rewrites their host onto the query proxy. The field is `cover`, not `image`, because a flat titlecard query already uses `image` for the card's own picture. The menu reaches the cover through `/api/v1/display/query:<name>`, so no `image:` is needed on the menu entry.
 
-#### Cross-Source Queries
+#### Queries in lists
 
-When no `source` is specified, the query runs across all sources with `searchable` capability:
-
-```yaml
-# data/household/config/lists/queries/all-christmas.yml
-title: Christmas Content
-filters:
-  tags: [christmas, holiday]
-  time: "12-01..12-31"           # any year, Dec 1-31
-sort: random
-take: 20
-```
-
-This might return a mix of Immich photos, Plex movies, hymns, and scripture — all in one dynamic container.
-
-#### Referencing Queries in Config Lists
-
-Queries appear as items in menu/watchlist/program configs:
+A menu, watchlist or program names a query as it names any content:
 
 ```yaml
-# In a menu config
 items:
-  - title: Family Photos
-    list:
-      contentId: query:family-photos-2025   # browse query results
-  - title: Workout Videos
-    queue:
-      contentId: query:recent-fitness       # play all as queue
-  - title: Daily News
-    play:
-      contentId: query:daily-news           # play first result
+  - label: Birthday photos
+    input: query:birthday-photos
+    action: List                    # browse the results
+  - label: Daily News
+    input: query:dailynews          # play the first result
 ```
 
-#### Immich-Specific Query Power
+### app
 
-Immich's rich metadata makes queries especially useful:
+Answers `app:<id>` from the station's list of screen apps (`SCREEN_APP_DEFINITIONS`), so an app can be searched for, listed
+and played like other content (`AppRegistryAdapter`).
 
-```yaml
-# Photos of a specific person at a specific place
-title: User_2 at the Beach
-source: immich
-filters:
-  person: User_2
-  location: Santa Cruz
-sort: date
-
-# Recent favorites
-title: Recent Favorites
-source: immich
-filters:
-  favorites: true
-  time: "90d.."
-
-# AI/CLIP semantic search (Immich's smart search)
-title: Sunset Photos
-source: immich
-filters:
-  text: "sunset at the beach"     # uses CLIP embeddings
-```
-
-#### ContentSearchCombobox Integration
-
-The admin UI's `ContentSearchCombobox` can use queries in two ways:
-
-1. **Save current search as query** — user searches for content, then saves the current filters as a named query definition
-2. **Browse saved queries** — saved queries appear as browsable containers, so the admin can drill into `query:family-photos-2025` to preview its dynamic results before referencing it in a list config
-
-### app-registry
-
-Frontend-only driver that resolves app content IDs against the app registry.
-
-- **Protocol**: Frontend registry lookup
 - **Formats produced**: `app`
 - **Capabilities**: `playable`
-- **Multi-instance**: No — global registry
-- **Config**: none (apps self-register)
 
 ### local-content
 
-The source of talks (`talk:` is its own prefix) and authorized clips. It also answers hymn, primary, scripture and poem ids for the legacy routes below. SingalongAdapter and ReadalongAdapter answer the same songs, scriptures and poems from config-driven manifests, and new code uses those.
+The source of talks (`talk:` is its own prefix) and authorized clips. It also answers hymn, primary, scripture and poem ids for the legacy routes below. SingalongAdapter and ReadalongAdapter answer the same songs, scriptures and poems, and new code uses those.
 
-- **Protocol**: Local disk read (same as filesystem)
+- **Protocol**: Local disk read
 - **Formats produced**: `singalong`, `readalong`
 - **Capabilities**: `playable`, `listable`
-- **Multi-instance**: No
 - **Status**: The adapter stays. Its routes under `/api/v1/local-content/` are legacy, with no removal date and no deprecation header.
 
 #### Legacy routes and their Catalog equivalents
@@ -727,101 +556,53 @@ Known clients in this repository:
 
 No browser, Android, CLI or script code in this repository calls the five item routes or `collection` by name. That says nothing about clients outside it. Before retiring those six, check the access log for callers and follow the [API contract playbook](../../runbooks/api-contract-playbook.md). The four picture routes cannot be retired until the Catalog serves those pictures itself.
 
-### list (yaml-config lists)
+### list
 
-Handles yaml-config lists (menus, watchlists, programs). Items are references to content in other sources.
+Answers the household's menus, watchlists and programs. Their items name content in other sources.
 
-- **Protocol**: YAML file parse
+- **Protocol**: YAML files in `data/content/lists/`
 - **Formats produced**: none (references only)
-- **Capabilities**: `listable`, `queueable`
-- **Multi-instance**: No — scoped to household
-- **Config**: path to lists directory
-- **List subtypes**: menu, watchlist, program
+- **Capabilities**: `listable`, `queueable`, `searchable`
+- **Prefixes**: `menu`, `watchlist`, `program`
 
-### canvas adapters
+### canvas
 
-Dedicated adapter classes for the `displayable` capability on image content. Not content source drivers — they serve thumbnails and display images.
+Pictures meant to be shown on a screen. `FilesystemCanvasAdapter` (source `canvas-filesystem`, prefix `canvas`) reads image
+folders, by default `media/img/art`. `canvas:religious/example.jpg` is a leaf that is `displayable` with the format `image`.
+`ImmichCanvasAdapter` does the same for an Immich library when one is configured.
 
-- `FilesystemCanvasAdapter` — serves images from local filesystem directories
-- `ImmichCanvasAdapter` — serves images from Immich via its API
+### freshvideo
 
-While `canvas:` is an alias for content IDs (resolving to a filesystem instance), these adapters provide the thumbnail/display rendering layer.
+`freshvideo:<folder>` answers the newest unwatched video in `media/video/news/<folder>/`, or the newest when all are watched
+(`FreshVideoAdapter`, over the `files` source). How the videos get there is below.
 
 ---
 
-## Non-Driver Content Pipelines
-
-Some content referenced in lists is not served by a dedicated driver. Instead, external pipelines produce files that are then served by the generic filesystem driver.
+## Files made by other parts
 
 ### Ambient audio (internal asset, not a source)
 
-115 numbered MP3 files in `/media/audio/ambient/` are used as background music for readalong content. They are not user-facing source instances — the readalong adapter references them internally when a collection's `manifest.yml` declares `ambient: true`. The scroller plays ambient audio at 10% of the main audio volume.
+115 numbered MP3 files in `/media/audio/ambient/` are used as background music for readalong content. They are not a source. The read-along adapter picks one when a collection's `manifest.yml` declares `ambient: true`. The Player plays it at 10% of the main volume.
 
-### freshvideo (ingestion pipeline, not a driver)
+### Downloaded news videos
 
-`FreshVideoService` is an application-layer cron job that downloads videos from RSS feeds (news, TED-Ed, etc.) into `/media/video/news/{provider}/YYYYMMDD.mp4`. At query time, these files are served by a generic filesystem source instance. The `freshvideo:teded` prefix in program lists resolves via alias to the appropriate filesystem instance.
+`FreshVideoService` is an application-layer cron job that downloads videos from RSS feeds (news, TED-Ed, etc.) into `/media/video/news/{provider}/YYYYMMDD.mp4`. The `freshvideo` source above plays them.
 
 - **Download**: `FreshVideoService` + `VideoSourceGateway` (yt-dlp), wrapped by `CuratedPageVideoGateway`
 - **Source kinds** (`household/media/sources.yml`, `type:`): `Channel`, `playlist` (default), or `page` — a curated web page with no feed. A page source's `playlist:` is the listing URL and `link_pattern:` a regex for item links; the newest item is the first matching link, its page's first embedded YouTube video is downloaded as a single video, and the file is dated by the page's publish date (`datePublished`), not the video's upload date. Example: PBS NewsHour Classroom Daily News Lessons (`shortcode: pbs_lesson`). Events: `freshvideo.page.resolved` / `.no_link` / `.no_video` / `.fetch_failed`.
 - **Storage**: `/media/video/news/{provider}/YYYYMMDD.mp4`
-- **Retention**: Configurable days-to-keep, auto-cleanup of old files
-- **Query-time driver**: `filesystem` (generic, no `content_format`)
-
-### canvas (alias, not a driver)
-
-The legacy `canvas:` prefix is an alias to a filesystem source instance pointing at a folder of images. `canvas:religious/treeoflife.jpg` resolves to a filesystem instance via alias — the item is a `leaf` with `displayable` capability and `image` format. No separate driver needed. Any filesystem instance pointing at a directory of image files produces `displayable` items with `image` format.
+- **Retention**: older videos are deleted (`daysToKeep`, 10 by default)
 
 ---
 
-## Adding a New Source Instance
+## Adding a source
 
-### Adding a Collection (filesystem)
+A new collection of songs or readings needs no code: see [Collections](content-configuration.md#collections).
 
-1. Create a directory with content files
-2. Add a source instance entry in config
-3. Optionally add an alias
+A new service needs an adapter:
 
-```yaml
-sources:
-  my-karaoke:
-    driver: filesystem
-    content_format: singalong
-    path: /data/content/singalong/karaoke
-
-aliases:
-  karaoke: my-karaoke
-```
-
-No code changes. The filesystem driver handles the new instance identically to any other.
-
-### Adding a Remote Service
-
-1. Implement the driver if the protocol is new (or reuse an existing driver)
-2. Add a source instance entry in config
-
-```yaml
-sources:
-  karaoke-server:
-    driver: karaoke          # new driver, or could be a generic REST driver
-    host: karaoke.local:8080
-    api_key: xxx
-    content_format: singalong
-
-aliases:
-  karaoke: karaoke-server
-```
-
-If the new service speaks a novel protocol, implement a new driver. If it returns the same format as existing content (e.g., `singalong`), the frontend renderer (SingalongScroller) works unchanged.
-
----
-
-## Multi-Instance Resolution
-
-When a content ID uses a driver or format name rather than a specific instance name:
-
-1. **Default instance first** — the instance marked `default: true` (or `default_for: formatName`) is tried first
-2. **Remaining instances in config order** — if the default can't resolve, try others
-3. **First successful resolution wins**
-4. **If available in multiple, default wins**
-
-Users can use short-form IDs (`plex:12345`) for the common case. Instance-qualified IDs (`plex-kids:12345`) target a specific non-default instance.
+1. Write the adapter with the four required members, and the optional ones that fit.
+2. Register it with its category and provider, in `installation.mjs` or in the composition of the app that owns it. Skip it
+   when its address or key is missing, so other households are not affected.
+3. Give it a format a renderer draws already, or add a renderer to the Player's registry
+   (`__capabilities/playback/browser/player/lib/registry.js`).

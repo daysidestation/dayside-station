@@ -15,8 +15,6 @@ The Assign Guest feature allows users to temporarily assign a different person (
 - A friend visits and uses a family member's device
 - The default device owner changes temporarily
 
-**Key file**: `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode)
-
 ---
 
 ## Architecture
@@ -52,7 +50,7 @@ The Assign Guest feature allows users to temporarily assign a different person (
 ### FitnessSidebarMenu
 
 The menu renders in two modes:
-- `mode='settings'` - Media visibility, volume controls
+- `mode='settings'` - The settings menu (see [settings-menu.md](./settings-menu.md))
 - `mode='guest'` - Guest assignment interface
 
 When in guest mode, displays:
@@ -60,7 +58,7 @@ When in guest mode, displays:
 2. **Top options section** - "Guest" (generic), a kid Guest option that displays "Guest" with a "Kid" source badge (when `guest_profiles.kid` is configured), and "Original" (restore base user; source badge "Give back")
 3. **Tab selector** - Friends / Family filter
 4. **Guest grid** - Filtered candidates with avatars
-5. **"⛔ Ignore This Strap" button** (formerly "Remove User") - Suppresses device until next reading
+5. **"⛔ Ignore This Strap" button** - Suppresses device until next reading
 
 The option-list construction (exclusion sets, tab filtering, generic options) lives in the pure, unit-tested builder `__app_modules/wellness/fitness/browser/lib/guestOptionsBuilder.js`.
 
@@ -87,8 +85,8 @@ The option-list construction (exclusion sets, tab filtering, generic options) li
 | `targetDeviceId` | `string` | Device being assigned |
 | `targetDefaultName` | `string` | Fallback name for device owner |
 | `assignGuestToDevice` | `function` | Assignment callback |
-| `clearGuestAssignment` | `function` | Clear assignment callback |
-| `guestCandidates` | `array` | Available guest options |
+| `guestCandidates` | `array` | Available guest options, built by `buildGuestCandidates` |
+| `onClose` | `function` | Closes the menu |
 
 ---
 
@@ -110,8 +108,13 @@ The menu opens with a target device when the user clicks on a device panel:
 
 ### 2. Filtering Candidates
 
+`buildGuestCandidates` builds the pool. The Family tab holds every primary
+household member plus `users.family`; the Friends tab holds `users.friends`. A
+member whose own strap died can therefore take a spare under their own name.
+
 Candidates are filtered based on:
 - **Already assigned** - Users assigned to any device are excluded (unless `allowWhileAssigned: true`)
+- **Wearing a live strap** - Anyone currently sending heart rate is excluded
 - **Tab selection** - Friends or Family based on `candidate.category`
 - **Currently selected** - The active assignee is excluded from the list
 
@@ -158,7 +161,7 @@ topOptions.push({
   isGeneric: true
 });
 
-// Kid variant (audit N4): carries configured kid zone thresholds at assign time
+// Kid variant: carries configured kid zone thresholds at assign time
 if (guestProfiles?.kid && !seen.has('guest-kid')) {
   topOptions.push({ id: 'guest-kid', name: 'Guest', source: 'Kid', isGeneric: true, ageClass: 'kid' });
 }
@@ -191,7 +194,7 @@ const handleAssignGuest = (option) => {
     source: option.source,
     baseUserName: baseName,  // Preserves original owner
     occupantType,            // 'member' for a household primary, else 'guest'
-    // The candidate's bypass reaches the service guard (it was dropped before 2026-11-06)
+    // The candidate's bypass must reach the service guard
     ...(option.allowWhileAssigned ? { allowWhileAssigned: true } : {}),
     ...(ageClass ? { ageClass } : {}),
     ...(zones ? { zones } : {})
@@ -222,11 +225,9 @@ only given at runtime is also taken back out of his `hrDeviceIds`
 the spare's next packet would resolve to him by ownership and auto-assign him
 onto it again — a sibling wearing the spare would ride as him.
 
-A strap that has gone silent no longer holds its wearer. Before 2026-11-06
-nothing cleared such an entry — a member's own strap even survives
-`cleanupOrphanGuests`, because he owns it in config — so in session
-`fs_20261106173151` a rider whose strap died was refused five times on a spare.
-Now the guard **releases** the stale entry first: its open stint ends
+A strap that stops sending does not hold its wearer, so a rider whose strap dies
+can take a spare. (`cleanupOrphanGuests` does not clear a member's own strap,
+because he owns it in config.) The guard **releases** the stale entry first: its open stint ends
 `dropped` (reason `strap-silent-moved`) at the strap's last packet, the ledger
 entry is removed (`userManager.assignGuest(id, null)`), journal
 `STALE_ASSIGNMENT_RELEASED` and log `guest_assignment.stale_entry_released`
@@ -237,7 +238,7 @@ beats and zones stay keyed by the user id, so his totals carry on.
 pick go through while the other entry is live — **except** for a household
 member (`occupantType: 'member'`): a member cannot be on two sending straps,
 and a member's ledger entry never stores the flag. When liveness cannot be read
-(no device manager) the guard keeps the old conservative behaviour and blocks.
+(no device manager) the guard blocks.
 
 The same rule holds when the member's **own strap comes back** while he rides a
 borrowed one that is still sending: `UserManager.resolveUserForDevice` does not
@@ -252,8 +253,9 @@ gives him are never affected, so configured multi-strap riders work as before.
 Every rejection is logged at warn as `guest_assignment.rejected`
 (`code`, `deviceId`, `userId`, `existingDeviceId`), and `FitnessContext`
 additionally logs `assign-guest-failed` and shows a warning toast in the
-shared overlay slot (`buildAssignFailureToast.js`) — the picker no longer
-closes silently on a refusal.
+shared overlay slot (`buildAssignFailureToast.js`).
+
+The picker logs `guest_picker.opened` and `guest_picker.selected`.
 
 ### 5. Assignment Metadata
 
@@ -273,20 +275,16 @@ The metadata stored with each assignment:
 
 ## Clearing Assignments
 
-### Clear Guest (Restore Original)
+### Restore the Owner
 
-Returns device to base user:
+The picker has no "clear" action. Picking the "Give back" option assigns the
+strap to its owner through `assignGuestToDevice`, like any other pick. The
+context also has `clearGuestAssignment(deviceId)`, which removes the ledger
+entry; no menu calls it.
 
-```javascript
-const handleClearGuest = () => {
-  clearGuestAssignment(deviceIdStr);
-  onClose();
-};
-```
+### Ignore This Strap
 
-### Ignore This Strap (Remove User)
-
-The "⛔ Ignore This Strap" button (formerly labeled "Remove User") suppresses the device until the next heart rate reading (effectively removes user from session):
+The "⛔ Ignore This Strap" button suppresses the device until the next heart rate reading (effectively removes user from session):
 
 ```javascript
 const handleRemoveUser = () => {
@@ -402,10 +400,9 @@ required or blamed. See unknown-hr-monitors.md § Things to Know.
 
 ---
 
-## Continuous-Usage Threshold (W1)
+## Continuous-Usage Threshold
 
-The legacy hardcoded 60-second "grace period" is gone. Sub-segment absorption
-is now driven by a single configurable knob with four behavioral rules that
+Sub-segment absorption is driven by one configurable threshold with four behavioral rules that
 are applied at two distinct moments: live (in `GuestAssignmentService` as
 each reassignment happens) and at session save time (in `PersistenceManager`
 via the backfill pass).
@@ -413,7 +410,7 @@ via the backfill pass).
 ### Configuration
 
 ```yaml
-# data/household/.../fitness.yml
+# household/fitness/config.yml
 governance:
   usage_threshold_seconds: 300   # default; T = 5 minutes
 ```
@@ -426,19 +423,18 @@ governance:
 | GuestAssignmentService constructor default | `60_000` ms (back-compat for legacy unit tests only — NOT the runtime default) |
 | PersistenceManager `_applyBackfill` default | `60_000` ms (only when `sessionData.thresholdMs` and `_usageThresholdMs` are both absent) |
 
-The runtime default is **300 s / 5 min** — `fitness.yml` is the source of
-truth. The lower 60 s constructor defaults exist purely so legacy unit
-tests written against the original 60 s window don't have to inject a
-threshold; production code paths always provide a value.
+The runtime default is **300 s / 5 min** — the household fitness config is the
+source of truth. The 60 s constructor defaults serve unit tests only; production
+code paths always provide a value.
 
-### The Four Behavioral Rules (audit Decision §7 + OI-1..OI-3)
+### The Four Behavioral Rules
 
 | Rule | Trigger | Effect |
 |------|---------|--------|
 | **OI-3 — Symmetric forward absorption** | A segment of duration `< T` is followed by ANY other segment on the same device | The sub-T segment is absorbed forward into the successor (coins, timeline, start time). Applies to ALL transition types — Guest→Mapped, Mapped→Guest, **Mapped→Mapped**, Guest→Guest. There is intentionally NO "previous occupant must be a guest" gate. |
 | **OI-1 — Final-segment backward absorption** | The LAST segment on a device is `< T` and has no successor to absorb into | Absorbed BACKWARD into the immediately prior honored segment (the "I just put it down" case). |
 | **OI-2 — Cycling / turn-taking detection** | 3+ consecutive sub-T segments alternating between 2+ distinct occupants on one device | All segments honored as a "shared device" pattern — neither cascading forward-absorption nor the OI-1 backward rule applies. Both occupants survive in the saved YAML. |
-| **§5 — Late-tag untagged placeholder merge** | A synthetic untagged (untagged placeholder) occupant is followed by a configured user, regardless of duration | The untagged placeholder segment is absorbed into the configured user. Per Decision §5, late tagging means "I'm telling you now who this was" — duration is irrelevant. |
+| **§5 — Late-tag untagged placeholder merge** | A synthetic untagged (untagged placeholder) occupant is followed by a configured user, regardless of duration | The untagged placeholder segment is absorbed into the configured user. Late tagging means "I'm telling you now who this was" — duration is irrelevant. |
 
 ### Correction vs Handover (live)
 
@@ -453,9 +449,9 @@ reassigned, `GuestAssignmentService` classifies the change and hands it to
 | **handover** | `≥ T` | The strap changed hands. Nothing moves; the stint closes (`endReason: 'handover'`) and a new one opens now. |
 
 Why deltas: TreasureBox (rings) and TimelineRecorder (beats) keep running totals
-per person and write them into the timeline every tick. Moving history without
-moving the matching counter delta made the next tick overwrite it — one child's
-line fell off a cliff and another's spiked (session 2026-09-23). The invariant
+per person and write them into the timeline every tick. If history moves without
+the matching counter delta, the next tick overwrites it: one person's line drops
+and another's spikes. The invariant
 is: per-person cumulative series never decrease, and the sum of rings across
 people is unchanged by a reassignment. Pure helper: `stintTransfer.js`
 (`moveStintSeries`); store moves: `TreasureBox.moveStint`,
@@ -491,21 +487,20 @@ correction still moves the whole stint.
 backend `SessionIdentityHealer` (dry run by default). It:
 
 - **repairs split cumulative series** (`CumulativeSplitRepair.mjs`) — the
-  signature the pre-stint transfer left: one rider's `rings`/`beats` drops by D
+  mark that older recordings carry: one rider's `rings`/`beats` drops by D
   while another's jumps by ≈D within 3 ticks. Both steps are cancelled; the
   rider whose HR covers the ticks before the drop keeps the rings. An unpaired
   drop is reported, never guessed;
 - folds effortless ghosts and drops empty listed participants, honouring
   relabelled stints;
-- rewrites participant flags from `data/household/config/fitness.yml` `users`
-  (same rules as save time);
+- rewrites participant flags from `users` in `household/fitness/config.yml`
+  (or the older `household/config/fitness.yml`), by the same rules as save time;
 - patches `summary.participants` (rings, HR stats, zone minutes) and leaves
   every other summary section as the app wrote it.
 
 **Manual reassignment.** `… session heal <date> <sessionId> --reassign=FROM:TO
 [--apply]` gives FROM's whole ride to household user TO — for a rider who rode a
-spare strap as a generic `guest_<deviceId>` (the guest picker now offers every
-household member, but older sessions predate that). FROM's series fold into TO's
+spare strap as a generic `guest_<deviceId>`. FROM's series fold into TO's
 in time order (whichever stretch started first carries its total forward), the
 participant row takes TO's id (TO's own row wins where both exist, guest-only
 fields dropped, flags re-derived), FROM's entity is relabelled to TO with FROM
@@ -524,12 +519,6 @@ is not reported for removal, so a healed session stays `needsHeal: false`.
 | `treasurebox.stint_moved` (log store) | Rings moved by a correction | `fromUserId`, `toUserId`, `baseRings`, `ringsMoved` |
 | `persist_backfill_applied` (save time) | Backfill moved data or removed occupants | `sessionId`, `thresholdMs`, `transfers[]`, `removedOccupants[]` |
 | `fitness.persistence.cumulative_regressed` (log store, warn) | A cumulative series dipped at save time | `sessionId`, `key`, `tick`, `drop` |
-
-> **Event rename note (W1.C):** The live event was previously named
-> `GRACE_PERIOD_TRANSFER`. It is now `SEGMENT_ABSORBED` to match the actual
-> semantic (the "grace period" framing only made sense when the constant
-> was hardcoded at 60s). No external consumers existed at rename time — only
-> the emitter itself and its unit tests referenced the old name.
 
 ---
 
@@ -637,6 +626,8 @@ Setup:
   Device #1: owned by Alice
   Device #2: owned by Bob
   Friends: Carol, Dave
+  Alice and Bob each wear their own live strap, so neither is a candidate
+  while that strap is sending.
 
 Initial state:
   Device #1: (no assignment)  → Candidates: [Guest, Carol, Dave]
@@ -724,7 +715,7 @@ Setup:
 
 Initial available candidates for each device:
   All devices: [Guest, Eve]
-  (Family members are base users, not in candidate pool)
+  (Family members are in the pool, but hidden while their own strap is live)
 
 Eve assigned to Device #1:
   Device #1: Eve (base: Alice)  → Options: [Guest, Alice]
@@ -761,7 +752,7 @@ Available for Device #2:
 Note on generic "Guest": it is not a guestCandidates entry, but its ids
 ('guest' and 'guest-kid') are added to multiAssignableKeys unconditionally
 in guestOptionsBuilder.js — the generic options are inherently
-multi-assignable. The picker now matches the W2 device-keyed identity model
+multi-assignable. The picker matches the device-keyed identity model
 (guest_<deviceId>): any number of simultaneous generic Guests can be
 created, each getting a numbered display name ("Guest", "Guest 2", ...) via
 nextGenericGuestName. See guest-mode.md § Guest Identity Classes.

@@ -278,8 +278,8 @@ Logs: `provenance.judge.decided` (`choice`, `confidence`, `used`, `model`,
 
 ```yaml
 secondary_logos:
-  - logo: xfinity            # a logo file in the providers folder
-    label: Xfinity           # its name (alt text, logs)
+  - logo: my-isp             # a logo file in the providers folder
+    label: My Internet       # its name (alt text, logs)
     for: all
   - logo: plex-pass
     label: Plex Pass
@@ -290,9 +290,8 @@ secondary_logos:
 Every entry that fits applies, in list order (each logo once), after the service is
 chosen (any stage). The code knows only the rule; which logos, which services and
 the exceptions are all config. An entry whose logo file is missing is skipped.
-Household: Xfinity (the internet provider) under every service; Plex Pass after it
-under every paid service except VidAngel, Living Scriptures, Peacock, BYUtv and Prime
-Video.
+For example: the internet provider under every service, then Plex Pass under every
+paid service except the few named in `except`.
 
 ### Services: names to provider ids
 

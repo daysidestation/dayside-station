@@ -208,6 +208,31 @@ CLASSES = [
 ]
 
 
+def display_identity(data):
+    """What an EDID says the display is: ('MAKER-product', serial). The serial is
+    '' when there is none, and the name is None when there is no usable EDID.
+    Only the numeric serial counts: a Mac cannot read the text one, and every
+    station has to give a display the same key."""
+    if len(data) < 128 or data[:8] != b'\x00\xff\xff\xff\xff\xff\xff\x00' or sum(data[:128]) % 256:
+        return None, ''
+    packed = int.from_bytes(data[8:10], 'big')
+    letters = [packed >> shift & 31 for shift in (10, 5, 0)]
+    if not all(1 <= n <= 26 for n in letters):
+        return None, ''
+    name = ''.join(chr(64 + n) for n in letters) + f"-{int.from_bytes(data[10:12], 'little'):04x}"
+    serial = int.from_bytes(data[12:16], 'little')
+    # Makers who do not number their displays put one of these in every one.
+    return name, '' if serial in (0, 0xffffffff, 0x01010101) else str(serial)
+
+
+def edid(path):
+    try:
+        with (path / 'edid').open('rb') as handle:
+            return handle.read(128)
+    except OSError:
+        return b''
+
+
 def interfaces(devices):
     for group, pattern, kind, prefix in CLASSES:
         for path in sorted((Path('/sys/class') / group).glob('*')):
@@ -235,6 +260,7 @@ def interfaces(devices):
             if group == 'drm':
                 device.update(connector=connector, state=text(path / 'status') or 'unknown',
                               enabled=text(path / 'enabled'))
+                device['displayId'], device['serial'] = display_identity(edid(path))
             if group == 'net':
                 device['link'] = text(path / 'operstate')
 
@@ -461,22 +487,46 @@ def failing(port, location, devices, since):
     return wrong and (None, location, 'unidentified', 'usb_identification_failed' if wrong == 'unidentified' else wrong)
 
 
+def same_hub(device, devices):
+    """A USB 3 hub appears twice, once per speed. For the fast half, the id of the other."""
+    twin = next((p['peer'].rpartition('-port')[0] for p in device['ports'].values() if p.get('peer')), None)
+    return twin if device.get('speed', 0) >= 5000 and twin in devices else None
+
+
+def key_basis(key):
+    """How well a key identifies: by a serial, only by model, or only by where it is."""
+    if '@' in key or not re.match('usb:|display:[A-Z]{3}-[0-9a-f]{4}(:|$)', key):
+        return 'place'
+    return 'id' if re.search(':[0-9a-f]{12}$', key) else 'model'
+
+
 def identify(devices):
-    """A name for each device that stays the same in any port. A serial only ever
-    leaves as a short hash. Returns {device id: {key, keyShared}}."""
-    keys = {}
+    """A name for each device that stays the same wherever it is plugged in. A
+    serial only ever leaves as a short hash. Returns {device id: {key, keyShared, keyBasis}}."""
+    keys, halves = {}, {}
     for device in devices.values():
-        if device['kind'] == 'hub':
-            keys[device['id']] = 'hub:' + device['id']
-        elif device.get('connector'):
-            keys[device['id']] = 'display:' + device['connector']
+        name = None
+        if device.get('connector'):
+            name = device.get('displayId') and 'display:' + device['displayId']
+            if not name:
+                keys[device['id']] = 'display:' + device['connector']
         elif device['kind'] != 'controller' and re.fullmatch('[0-9a-f]{4}:[0-9a-f]{4}', device.get('usbId') or ''):
+            twin = device['kind'] == 'hub' and same_hub(device, devices)
+            if twin and devices[twin]['kind'] == 'hub':
+                halves[device['id']] = twin
+                continue
+            name = 'usb:' + device['usbId']
+        if name:
             serial = device.get('serial')
-            keys[device['id']] = 'usb:' + device['usbId'] + (
-                ':' + hashlib.sha256(serial.encode()).hexdigest()[:12] if serial else '')
+            keys[device['id']] = name + (':' + hashlib.sha256(serial.encode()).hexdigest()[:12] if serial else '')
     seen = Counter(keys.values())
-    return {name: dict(key=key) if seen[key] == 1 else dict(key=key + '@' + name, keyShared=True)
-            for name, key in keys.items()}
+    found = {}
+    for name, key in keys.items():
+        shared = seen[key] > 1
+        key += '@' + name.removeprefix('drm-') if shared else ''
+        found[name] = dict(key=key, keyBasis=key_basis(key), **(dict(keyShared=True) if shared else {}))
+    # The fast half of a hub is the same thing, so it has the same key.
+    return found | {half: found[twin] for half, twin in halves.items() if twin in found}
 
 
 # Nothing could be learned, which is different from learning nothing is wrong.
@@ -638,9 +688,8 @@ def topology(devices, hubs, keys, since):
             extra['ports'] = device['portCount']
         if device.get('driver'):
             extra['driver'] = device['driver']
-        # A USB 3 hub appears twice, once per speed. Point the fast half at the other.
-        twin = next((p['peer'].rpartition('-port')[0] for p in device['ports'].values() if p.get('peer')), None)
-        if device.get('speed', 0) >= 5000 and twin in devices:
+        twin = same_hub(device, devices)
+        if twin:
             extra['sameHubAs'] = twin
         if device['kind'] == 'hub':
             for h in hubs.values():
@@ -692,9 +741,14 @@ def reconcile(hardware, observation, previous, now):
                 row['actions'].append('recover')
             row['condition'] = condition(row, good)
             # A missing device keeps its own key, never that of a spare that stood in.
-            identity = keys.get(device['id'], {}) if device else {}
-            own = before.get('lastKey') if spare or not device else identity.get('key')
-            row.update(identity if device else dict(key=own) if own else {})
+            # An empty connector is no device either.
+            here = device and row['presence'] == 'present'
+            identity = keys.get(device['id'], {}) if here else {}
+            own = before.get('lastKey') if spare or not here else identity.get('key')
+            if here and kind == 'display-output' and key_basis(own or '') == 'place':
+                # A display can stop saying what it is a moment before it goes.
+                own = before.get('lastKey') or own
+            row.update(identity if here else dict(key=own, keyBasis=key_basis(own)) if own else {})
             if own:
                 row['lastKey'] = own
             usable += good is True

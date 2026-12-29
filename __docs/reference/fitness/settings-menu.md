@@ -14,7 +14,11 @@ Three labelled groups, anchored to the bottom, with Close as a footer under them
 
 The sidebar is 250 CSS pixels wide and the garage screen is 771 tall (1080 at scale 1.4). Rows are 44px so the whole stack fits unscrolled, including when the Louder steps are open. A fourth button does not fit the tools row: "Controllers" needs 61px of a 70px column.
 
-Up and Down walk the rows top to bottom. A strip or a row of segments is one stop, and Left and Right move inside it. The menu closes after 5 seconds with no input, unless a control holds keyboard focus or a dialog it opened is up.
+Up and Down walk the rows top to bottom. A strip or a row of segments is one stop, and Left and Right move inside it. The menu closes after 5 seconds with no input, unless a control holds keyboard focus or a dialog it opened is up. Close, Escape, a tap outside the sidebar and a tap on the empty band above the stack also dismiss it.
+
+Close has the focus when the menu opens, without holding the menu open. A gamepad's D-pad or left stick, A and B do the same as the arrows, Enter and Escape (`lib/useGamepadKeys.js`). A stick axis counts only once it has been seen at rest near centre, so a pad whose axis rests at ±1 neither holds an arrow nor masks the D-pad.
+
+**Controllers** opens the [Bluetooth screen](../gaming/controller-pairing.md) in a dialog above the toasts and below the lock and unlock screens (`ControllersOverlay.jsx`). That screen owns its keys while it is open, and closing it returns focus to the Controllers button.
 
 ## Screen
 
