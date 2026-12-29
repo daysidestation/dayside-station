@@ -282,6 +282,22 @@ async function readActivities(deviceId, since, signal) {
   return snapshot;
 }
 
+// The server holds a read open only for a few seconds, so one that hangs has failed: it must not keep its place among
+// the open reads, or keep what was read before it from being marked as old.
+function readInTime(deviceId, since, signal) {
+  const own = new AbortController();
+  let stop;
+  const ended = new Promise((_, reject) => {
+    stop = () => { own.abort(); reject(new Error('The activity read was ended')); };
+  });
+  const timer = setTimeout(stop, TIMING.ACTIVITY_READ_TIMEOUT_MS);
+  signal.addEventListener('abort', stop, { once: true });
+  return Promise.race([readActivities(deviceId, since, own.signal), ended]).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  });
+}
+
 // Enrolled stations can have a fleet activity grant without access to
 // device configuration. Only discover IDs the server projected for this viewer.
 export function useActivityDirectory(enabled) {
@@ -365,7 +381,7 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       let refused = false;
       let nobody = false;
       try {
-        frame = await readActivities(id, since, controller.signal);
+        frame = await readInTime(id, since, controller.signal);
       } catch (error) {
         // Retry a racing revision from summary. Back off on legacy servers.
         raced = error.status === 409;
@@ -385,15 +401,14 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       if (frame || refused) store?.receiveDocument(id, frame ? documentOf(frame) : undefined);
       else store?.loseDocument(id);
       if (frame) viewer.readAt.set(id, Date.now());
-      // A read that failed says nothing about the screen: its last answer stands for as long as a silent screen's
-      // state does. A refusal takes it away at once.
-      const stands = !refused && Date.now() - viewer.readAt.get(id) < TIMING.BROWSER_UNCERTAIN_AFTER_MS;
+      // A read that failed says nothing about the screen: its last answer stands, marked as old. A refusal takes it
+      // away at once.
       setFrames(previous => {
         const last = previous.activities.get(id);
         if (!frame && !last) return previous;
         const activities = new Map(previous.activities);
         if (frame) activities.set(id, frame);
-        else if (stands) activities.set(id, { ...last, stale: true });
+        else if (!refused) activities.set(id, { ...last, stale: true });
         else activities.delete(id);
         return { viewer, activities };
       });
@@ -423,6 +438,17 @@ export function useFleetActivities(devices, connected, { clientId, onAccess, onR
       timers.forEach(timer => clearTimeout(timer));
     };
   }, [key, connected, viewer, store]);
+  // What is marked as old stands for as long as a silent screen's state does, whatever the reads are doing.
+  useEffect(() => {
+    const endOf = ({ viewer: { readAt } }, id) => (readAt.get(id) ?? 0) + TIMING.BROWSER_UNCERTAIN_AFTER_MS;
+    const ends = [...(frames?.activities ?? [])].filter(([, frame]) => frame.stale).map(([id]) => endOf(frames, id));
+    if (!ends.length) return undefined;
+    const timer = setTimeout(() => setFrames(previous => ({
+      ...previous,
+      activities: new Map([...previous.activities].filter(([id, frame]) => !frame.stale || endOf(previous, id) > Date.now())),
+    })), Math.max(0, Math.min(...ends) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [frames]);
   // Never show the previous viewer's activity while the new effect starts.
   return frames?.viewer === viewer ? frames.activities : viewer.empty;
 }

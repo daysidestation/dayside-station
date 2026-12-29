@@ -832,8 +832,8 @@ boxes:
   set-up names and says so. Both offer **Try again**, and an answer that comes
   later is taken.
 - **A brief drop moves nothing**: what a screen was in use for stays, marked
-  "Out of date", until it is read again, for two minutes at most. A refused
-  read takes it away at once.
+  "Out of date", until it is read again, for two minutes at most. A read that
+  hangs for 15 seconds has failed. A refused read takes it away at once.
 - **Beside the title**: "Nothing is playing" while nothing is on (with
   something on, the screens say it themselves and the house indicator counts
   them); **Pause all** / **Stop all** / **Resume all** when they apply;

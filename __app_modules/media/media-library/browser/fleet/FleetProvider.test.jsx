@@ -60,6 +60,7 @@ import { FleetContext, FleetProvider, useFleetActivities } from "./FleetProvider
 import { notifySessionChange } from '../../../../../frontend/src/lib/auth.js';
 import { adoptBrowserDeviceId, getDeviceId, _resetDeviceIdForTests } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { houseApi } from "../house/houseApi.js";
+import { TIMING } from '../constants.js';
 import { bareScreenId } from "../household/householdModel.js";
 
 afterEach(() => {
@@ -481,7 +482,9 @@ describe('the connection, and whether the screens have answered', () => {
     // A drop that lasts is not brief: after two minutes nobody can say it is still in use.
     down = true;
     emit(DROPPED);
-    await wait(130_000);
+    await wait(TIMING.BROWSER_UNCERTAIN_AFTER_MS - 1);
+    expect(fleet.activities.has('tv-1')).toBe(true);
+    await wait(1);
     expect(fleet.activities.has('tv-1')).toBe(false);
   });
 
@@ -852,6 +855,35 @@ describe('per-screen activity reads', () => {
     expect(reads).toHaveLength(7);
     view.unmount();
     expect(store.getDocument('screen-e')).toBeUndefined();
+  });
+
+  it('a read that never answers is a failed one: the slot is free again and the read is ended', async () => {
+    const signals = [];
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', (url, options) => { signals.push(options.signal); return new Promise(() => {}); });
+    const four = ['a', 'b', 'c', 'd'].map(id => ({ id: `screen-${id}` }));
+    const view = renderHook(() => useFleetActivities(four, true, {}));
+    await flush(TIMING.ACTIVITY_READ_TIMEOUT_MS - 1);
+    expect(signals).toHaveLength(3);
+    await flush(1);
+    expect(signals).toHaveLength(4);
+    expect(signals.map(signal => signal.aborted)).toEqual([true, true, true, false]);
+    view.unmount();
+    expect(signals[3].aborted).toBe(true);
+  });
+
+  it('activity read before a hang is marked as old, and goes after two minutes', async () => {
+    let hung = false;
+    const { result, unmount } = run(id => (hung ? new Promise(() => {}) : Promise.resolve(snapshot(id))));
+    await flush();
+    hung = true;
+    await flush(100 + TIMING.ACTIVITY_READ_TIMEOUT_MS);
+    expect(result.current.frames.get(tv.id)).toMatchObject({ revision: 7, stale: true });
+    await flush(TIMING.BROWSER_UNCERTAIN_AFTER_MS - TIMING.ACTIVITY_READ_TIMEOUT_MS - 101);
+    expect(result.current.frames.has(tv.id)).toBe(true);
+    await flush(1);
+    expect(result.current.frames.has(tv.id)).toBe(false);
+    unmount();
   });
 
   it('keeps what was read when the screen moves on between two reads', async () => {
