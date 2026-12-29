@@ -292,6 +292,24 @@ One graded task per due word:
 A stored tuned value, a `lastChanged` stamp or a tuner proposal naming it is
 ignored (it is not in `TUNABLE`).
 
+### Typing recovery (opt-in per enrollment)
+
+`policy.typingRecovery: true` on a card-ladder enrollment gives a missed typed
+recheck, or an "I don't know", its own short practice path. The rules are in
+`server/domain/cardLadder/typingRecovery.mjs`.
+
+1. The miss is graded once and queues the word, oldest first.
+2. After the due rechecks and before new rounds, up to three queued words a study
+   day are offered: copy the word, then type it from audio. Neither is graded. A
+   wrong or skipped copy ends that word's practice for the day.
+3. On a later study day the word needs a recognition pass, then one graded typing
+   from audio (task 1.4). A pass ends the recovery. A miss queues the word again.
+
+A word needs playable term audio to be offered. Excluding a word ends its
+recovery, and a word already in the tricky drill that day is not offered. When
+the day's time runs out, the rest waits. The teacher's day panel reports the
+first ten completed days.
+
 ## The tricky-word drill (spec §3 drill path)
 
 A word whose graded-miss streak reaches `drill.afterMisses` is flagged

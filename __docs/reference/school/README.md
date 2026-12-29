@@ -43,8 +43,6 @@
 > hand-authored/API-driven. It deliberately separates availability, targets,
 > scheduling priority, and durable learning evidence.
 >
-> **Cross-surface educational-technology audit:** [`edtech-research-audit.md`](./edtech-research-audit.md)
->
 > **Formative learner/three-calculator pilot:** [`school-learning-pilot-protocol.md`](./school-learning-pilot-protocol.md)
 >
 ## Start here

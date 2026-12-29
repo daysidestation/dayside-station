@@ -473,18 +473,9 @@ That decision travels with the render: `execute()` returns `duplex`
 (`true` / `false` / `null` for v1), and `IssueDocument` and
 `ReplaceLostAnswerSheet` pass it to `printPdf({ duplex })`.
 
-> **⚠️ The per-document choice no longer reaches the paper.** `duplex: false`
-> is currently a **no-op**. Sidedness is supplied by the printer's own
-> `sides-default`, applied to every job, and the adapter cannot opt a single
-> job out: this firmware rejects the IPP `sides` attribute at *any* value —
-> including `one-sided` — so there is no way to request single-sided for one
-> document. See [`README.md` → Printing → Duplex](./README.md) for the
-> measurements.
->
-> With the device set to `two-sided-long-edge`, a multi-page `quiz` or
-> `infopage` prints double-sided with its gutter fixed to the left of every
-> page. **This is a comfort loss, not a correctness problem** — see
-> *Punch clearance* below before treating it as a defect.
+The adapter writes that choice into the page raster, because the printer rejects a
+job that asks for it as an attribute. See
+[Duplex](./README.md#duplex-written-into-the-raster-not-asked-for-in-the-job).
 
 **Punch clearance: the base margin already covers it.** These documents are
 loose-leaf; three-hole punching is an archival afterthought, not the primary
