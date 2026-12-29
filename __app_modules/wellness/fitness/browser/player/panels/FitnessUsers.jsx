@@ -8,6 +8,8 @@ import getLogger from '@/lib/logging/Logger.js';
 import FlipMove from 'react-flip-move';
 import "../FitnessSidebar.scss";
 import { DaysideMediaPath } from '@/lib/api.mjs';
+import { EquipmentReading } from "../RiderEquipment.jsx";
+import { bikeReading, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import { VibrationCard } from "./RealtimeCards/VibrationCard.jsx";
 import { StepMatCard } from "./RealtimeCards/StepMatCard.jsx";
@@ -17,7 +19,7 @@ import { isStepMatInUse, STEP_MAT_CARD_IDLE_MS } from "../../hooks/fitness/Press
 import { useZoneProfiles } from "../../hooks/useZoneProfiles.js";
 import { cssColorForStrap, hashColorForDevice, strapLabel } from "../../lib/strapColors.js";
 import HeartIcon from "../../shared/HeartIcon.jsx";
-import { equipmentZoom, measureRiderLayout, RIDER_GAP_PX, RIDER_MIN_PX, RIDER_SINGLE_CAP_PX } from "./riderListDensity.js";
+import { fitEquipment, measureRiderLayout, RIDER_GAP_PX, RIDER_MIN_PX, RIDER_SINGLE_CAP_PX } from "./riderListDensity.js";
 import { pickZoneSequence, trendVisible, trendsAvailable as trendsAvailableFor, zoneBarState, TREND_SINGLE_CAP_PX } from "./hrTrend.js";
 import RiderHrTrend from "./RiderHrTrend.jsx";
 import { committedZoneId } from "../../lib/committedZone.js";
@@ -678,14 +680,52 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     // comparator that used them. equipmentMap was already unused here.
   }, [equipmentMap, equipment, activeHeartRateParticipants, contextRpmDevices, contextEquipmentDevices, pressureMatActivities, punchingBallActivities, stepMatClockTick]);
 
+  // Read claims on every render, even when all sensor snapshots are unchanged.
+  const session = fitnessContext.fitnessSessionInstance;
+  const riders = [];
+  const readings = [];
+  const listDevices = [];
+  const rpmGroup = sortedDevices.find(device => device.type === 'rpm-group');
+  for (const device of sortedDevices) {
+    if (device === rpmGroup) {
+      for (const sensor of device.devices) {
+        const bike = bikeReading(sensor, equipmentMap[String(sensor.deviceId)]);
+        if (bike) readings.push(bike);
+      }
+    } else if (device.type === 'pressure-mat-activity' || device.type === 'punching-ball-activity') {
+      readings.push({
+        ...device, kind: device.type === 'pressure-mat-activity' ? 'mat' : 'ball',
+        equipmentId: device.snapshot.equipmentId, name: device.equipment.name,
+      });
+    } else {
+      listDevices.push(device);
+      if (device.type !== 'heart_rate') continue;
+      const id = String(device.deviceId);
+      const participant = participantByHrId.get(id) || participantsByDevice.get(id) || device;
+      riders.push({
+        deviceId: device.deviceId,
+        ids: riderAliases(participant, getGuestAssignment(id), getUserByDevice?.(id)),
+      });
+    }
+  }
+  const claims = equipmentClaims(readings, session);
+  const { byDevice, standalone } = groupRiderEquipment(riders, readings, id => claims.get(id));
+  const pinnedDevices = standalone.filter(reading => reading.kind !== 'bike');
+  if (rpmGroup) {
+    const attached = new Set([...byDevice.values()].flat().map(reading => reading.snapshot));
+    const devices = rpmGroup.devices.filter(sensor => !attached.has(sensor));
+    if (devices.length) pinnedDevices.unshift({ ...rpmGroup, devices });
+  }
+
   // Card size by fit (riderListDensity.js). Re-picked when anything that moves
   // the list's height changes: the roster, the zone headers, the cards still in
   // the DOM (a leaving card fades out in place) or the room itself.
-  const rosterKey = sortedDevices
+  const assignmentKey = JSON.stringify([...byDevice].map(([id, items]) => [id, items.map(item => item.equipmentId)]));
+  const rosterKey = assignmentKey + sortedDevices
     .map((d) => (d.type === 'rpm-group' ? `rpm:${d.devices.length}` : `${d.type}:${d.deviceId ?? d.snapshot?.equipmentId ?? ''}`))
     .join('|');
   const pinnedRef = React.useRef(null);
-  const riderCount = sortedDevices.filter(device => device.type === 'heart_rate').length;
+  const riderCount = riders.length;
   const [listResizes, setListResizes] = useState(0);
   useEffect(() => {
     const el = containerRef.current;
@@ -694,6 +734,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     observer.observe(el);
     observer.observe(el.parentElement);
     observer.observe(contentRef.current);
+    contentRef.current.querySelectorAll('.rider-equipment').forEach(footer => observer.observe(footer));
     if (pinnedRef.current) observer.observe(pinnedRef.current);
     return () => observer.disconnect();
   }, [rosterKey]);
@@ -726,13 +767,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     const signature = `${rosterKey}#${headers}#${cardsInDom}#${listResizes}#${singleCap}`;
     if (signature === densitySignatureRef.current) return;
     densitySignatureRef.current = signature;
-    const pinned = pinnedRef.current;
-    if (pinned) {
-      const column = container.parentElement;
-      const room = column.clientHeight - (parseFloat(getComputedStyle(column).paddingBottom) || 0);
-      const scale = equipmentZoom(room, pinned.offsetHeight, riderCount);
-      if (Number(pinned.style.zoom) !== scale) pinned.style.zoom = String(scale);
-    }
+    fitEquipment(container.parentElement, content, pinnedRef.current, riderCount);
     const next = measureRiderLayout(container, content, { singleCap });
     if (next.height !== riderLayout.height || next.gap !== riderLayout.gap || next.zoom !== riderLayout.zoom) setRiderLayout(next);
   });
@@ -761,7 +796,8 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
             const equipmentInfo = equipmentMap[String(rpmDevice.deviceId)];
             const deviceName = equipmentInfo?.name || String(rpmDevice.deviceId);
             const equipmentId = equipmentInfo?.id || String(rpmDevice.deviceId);
-            const claimedRiderId = fitnessContext.fitnessSessionInstance?.getEquipmentRider?.(equipmentId) || null;
+            const claimedRiderId = claims.has(equipmentId)
+              ? claims.get(equipmentId) : session?.getEquipmentRider?.(equipmentId) || null;
             const riderAvatarSrc = claimedRiderId
               ? DaysideMediaPath(`/static/img/users/${claimedRiderId}`)
               : null;
@@ -801,46 +837,26 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
       </div>
     );
     };
-  const renderStepMat = (device) => {
-    const equipmentId = device.snapshot.equipmentId;
-    const assignedUserId = fitnessContext.fitnessSessionInstance?.getEquipmentUser?.(equipmentId) || null;
+  const renderReading = (reading, compact = false) => {
+    const { kind, equipmentId, snapshot, equipment } = reading;
+    if (kind === 'bike') return <EquipmentReading key={equipmentId} reading={reading} />;
+    const Card = kind === 'mat' ? StepMatCard : PunchingBallCard;
     return (
-      <div key={`step-mat-${equipmentId}`} className="step-mat-list-item">
-        <StepMatCard
-          equipment={device.equipment}
-          snapshot={device.snapshot}
-          participants={activeHeartRateParticipants || []}
-          assignedUserId={assignedUserId}
-          onAssign={(userId) => assignEquipmentUser?.(equipmentId, userId)}
-          onDisengage={() => disengagePressureMat?.(equipmentId)}
-        />
-      </div>
-    );
-    };
-  const renderPunchingBall = (device) => {
-    const equipmentId = device.snapshot.equipmentId;
-    const assignedUserId = fitnessContext.fitnessSessionInstance?.getEquipmentUser?.(equipmentId) || null;
-    return (
-      <div key={`punching-ball-${equipmentId}`} className="step-mat-list-item">
-        <PunchingBallCard
-          equipment={device.equipment}
-          snapshot={device.snapshot}
-          participants={activeHeartRateParticipants || []}
-          assignedUserId={assignedUserId}
-          onAssign={(userId) => assignEquipmentUser?.(equipmentId, userId)}
-        />
-      </div>
+      <Card
+        key={equipmentId}
+        compact={compact}
+        equipment={equipment}
+        snapshot={snapshot}
+        participants={activeHeartRateParticipants || []}
+        assignedUserId={claims.get(equipmentId)}
+        onAssign={(userId) => assignEquipmentUser?.(equipmentId, userId)}
+        onDisengage={() => disengagePressureMat?.(equipmentId)}
+      />
     );
   };
-  const renderPinned = (device) => {
-    if (device.type === 'rpm-group') return renderRpmGroup(device);
-    if (device.type === 'punching-ball-activity') return renderPunchingBall(device);
-    return renderStepMat(device);
-  };
-  const isPinnedEntry = (device) => device.type === 'rpm-group' || device.type === 'pressure-mat-activity'
-    || device.type === 'punching-ball-activity';
-  const listDevices = sortedDevices.filter((device) => !isPinnedEntry(device));
-  const pinnedDevices = sortedDevices.filter(isPinnedEntry);
+  const renderPinned = device => device.type === 'rpm-group' ? renderRpmGroup(device) : (
+    <div key={device.equipmentId} className="step-mat-list-item">{renderReading(device)}</div>
+  );
 
   return (
     <>
@@ -898,6 +914,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
 
               const deviceIdStr = String(device.deviceId);
               const isHeartRate = device.type === 'heart_rate';
+              const footer = isHeartRate && byDevice.get(device.deviceId);
               const guestAssignment = isHeartRate ? getGuestAssignment(deviceIdStr) : null;
               const equipmentInfo = equipmentMap[String(device.deviceId)];
               const participantEntry = isHeartRate
@@ -1175,6 +1192,11 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                       </div>
                     )}
                   </div>
+                  {footer && (
+                    <div className="rider-equipment">
+                      {footer.map(reading => renderReading(reading, true))}
+                    </div>
+                  )}
                 </div>
               );
               });
