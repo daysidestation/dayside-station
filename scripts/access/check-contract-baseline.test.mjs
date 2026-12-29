@@ -565,11 +565,14 @@ it('rejects a local policy import override against an unchanged candidate', ({ o
     '__backend/node_modules', '__backend/shared', '__backend/shared-contracts']) {
     symlinkSync(join(root, path), join(local, path), 'dir');
   }
-  const checker = join(local, 'scripts/access/check-contract-baseline.mjs');
-  const run = () => spawnSync(process.execPath, [checker, '--ref', candidate], { cwd, encoding: 'utf8' });
+  // Exercise a symlinked hook path even on systems where tmpdir() is canonical.
+  const linked = join(cwd, 'linked-hook');
+  symlinkSync(local, linked, 'dir');
+  const run = () => spawnSync(process.execPath, [join(linked, checker), '--ref', candidate], { cwd, encoding: 'utf8' });
   const packageFile = join(local, 'package.json');
   const accepted = run();
   expect(accepted.status, accepted.stderr).toBe(0);
+  expect(accepted.stdout).toContain('reviewed permission baseline passed');
 
   const policy = '#composition/access/browserEntryContract.mjs';
   const metadata = JSON.parse(readFileSync(packageFile, 'utf8'));
