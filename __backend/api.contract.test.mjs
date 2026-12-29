@@ -614,6 +614,10 @@ it('preserves installed household roster/profile mirrors and installation-owner 
   await f.invoke('head', names);
   const { body: named } = await f.invoke('put', names, names, { host: 'den-tv', key, name: 'North receiver' });
   expect(named.stations[0].equipment).toMatchObject([{ key, name: 'North receiver', label: 'Receiver A', connected: true }]);
+  const spare = { host: null, key: 'usb:0fcf:1008:aaaabbbbcccc' };
+  expect(named.stations.at(-1)).toMatchObject({ host: null, equipment: [{ key: spare.key, keyBasis: 'id', name: 'Spare receiver', connected: false }] });
+  const { body: cleared } = await f.invoke('put', names, names, { ...spare, name: null });
+  expect(cleared.stations.map(row => row.host)).toEqual(['den-tv']);
   await f.invoke('put', names, names, { host: 'den-tv', key: 'usb:0fcf:1009:RAW', name: 'x' }, 400);
   await f.invoke('put', names, names, { host: 'den-tv', key: 'usb:0fcf:1008', name: 'x' }, 404);
   const saves = f.writes.length;
