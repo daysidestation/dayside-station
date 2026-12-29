@@ -8,6 +8,8 @@ import { YamlEarnRulesStore } from "../adapters/persistence/YamlEarnRulesStore.m
 import { YamlContestResultsStore } from "../adapters/persistence/YamlContestResultsStore.mjs";
 import { EconomyConfigProjection } from '../adapters/config/EconomyConfigProjection.mjs';
 import { EconomyService } from "../application/EconomyService.mjs";
+import { createWeekTerms } from '../application/weekTerms.mjs';
+import { WeekTermsStore } from '../adapters/persistence/WeekTermsStore.mjs';
 import { EarnRulesService } from "../application/EarnRulesService.mjs";
 import { BankService } from "../application/BankService.mjs";
 import { EventBusEconomyEvents } from "../adapters/eventbus/EventBusEconomyEvents.mjs";
@@ -89,6 +91,12 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     clock,
     logger,
   });
+  const weekTerms = createWeekTerms({
+    household: configService.getDefaultHouseholdId?.() ?? 'default',
+    store: new WeekTermsStore(configService.getHouseholdPath('economy/week-terms')),
+    earnRules: earnRulesService, config: configProjection, calendar: studyCalendar, clock,
+  });
+  market.bind({ weekTerms });
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
   const contestResults = new YamlContestResultsStore({ configService, clock, logger });
@@ -115,7 +123,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   let earningsQuote = null;
   const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
   return {
-    economyService, earnRulesService, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
+    economyService, earnRulesService, weekTerms, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
     useSheetRewards(fn) { sheetRewards = typeof fn === 'function' ? fn : null; },
     rewardFor: async (args) => (sheetRewards ? sheetRewards(args) : null),

@@ -321,7 +321,8 @@ week's silver" and the ledger read one evaluator.
 ### Earn rules
 
 `<household>/economy/earn-rules.yml` is read fresh per request, so a rate edit
-takes effect at once. A missing file means the built-in defaults at revision 0; a
+takes effect at once unless the household uses [weekly terms](#weekly-terms).
+A missing file means the built-in defaults at revision 0. A
 corrupt file is an error (`economy.earn-rules.corrupt`), never a fallback to the
 defaults. Every write archives the replaced revision under
 `economy/earn-rules.history/NNNN.yml` and stamps `revision`, `revisedAt`,
@@ -680,6 +681,39 @@ sits in the wallet and converts at the next close.
   never minted) log only when that line's status or amount changed since the
   process last logged it. The per-settle summary `economy.payout.settled` is
   `debug` unless something minted or a count changed.
+
+## Weekly terms
+
+Weekly freezing is optional. Leave `week_terms` absent for the existing behavior.
+After the owner approves the dates and rates, append the following block at
+the top level of the household Economy `config.yml`. The values below illustrate
+a future rate change. Keep each approved entry and append changes in date order.
+
+```yaml
+week_terms:
+  approved_rates:
+    - { from: "2026-12-28", silverToGold: 0.1 }
+    - { from: "2027-01-04", silverToGold: 0.2 }
+```
+
+Each `from` must be a distinct Monday in ascending order, quoted as
+`YYYY-MM-DD`. Each `silverToGold` is a positive number of Gold per Silver.
+The first Monday enables freezing at the household study-day boundary.
+Keep the existing Silver to Gold conversion in `week_close.convert`.
+The approved rate replaces its rate for that week. No other conversion is added.
+
+Before opting in, Admin can inspect `weekTerms.previewMigration()` on the
+Economy runtime. It compares the legacy conversion and fixed market source
+`silver-to-gold`. Resolve a conflict before choosing the approved rate.
+This check writes no balances, overrides or terms.
+
+The first live settlement for a week saves the revision in force at Monday's
+study-day boundary, its eligibility policy, prize prices and conversion rules
+to `economy/week-terms/YYYY-MM-DD.json` in that household. Earn-rule edits
+after the boundary first apply the following week. Previews, Bank and dry runs
+read existing records or calculate a proposal without saving it. Bank exposes
+only `weekTerms.week` and `weekTerms.silverToGold`. Earlier unpriced awards stay
+unpriced. Keep the archived rules and weekly records when making backups.
 
 ## Week close
 

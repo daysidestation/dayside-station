@@ -106,16 +106,16 @@ export function weeklyStatement(txns, person, currencies, sinceMs, untilMs = Inf
 export class BankReadModel {
   #ledger; #market; #money; #savings; #intents; #people;
 
-  #calendar; #ruleLabels; #chores;
+  #calendar; #weekTerms; #ruleLabels; #chores;
 
   /**
    * @param {object} deps
    * @param {(() => Promise<object>|object)|null} [deps.ruleLabels] earn rule id → label, for history wording.
    *   Optional: without it a payout reads as its rule id in words.
    */
-  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null, chores = null }) {
+  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null, chores = null, weekTerms = null }) {
     this.#ledger = ledger; this.#market = market; this.#money = money; this.#savings = savings; this.#intents = intents; this.#people = people; this.#calendar = calendar;
-    this.#ruleLabels = ruleLabels; this.#chores = chores;
+    this.#weekTerms = weekTerms; this.#ruleLabels = ruleLabels; this.#chores = chores;
   }
 
   async #labels() {
@@ -150,6 +150,7 @@ export class BankReadModel {
       .filter((t) => t.lines.some((l) => l.account.startsWith(`acct:${person}:wallet:`)))
       .slice(-historyLimit).reverse()
       .map((t) => historySentence(t, person, cfg.currencies, names, cfg.offers, ruleLabels)).filter(Boolean);
+    const terms = await this.#weekTerms?.();
     const chores = this.#chores?.forPerson(person) ?? null;
     return {
       person,
@@ -160,6 +161,7 @@ export class BankReadModel {
       // the bank says it once on Home instead of letting a child fill in a form first.
       paused: spendingPaused(this.#ledger.store.readState('switches')),
       currencies: Object.fromEntries(Object.entries(cfg.currencies).map(([k, v]) => [k, { name: v.display?.name || k, icon: v.display?.icon || null }])),
+      ...(terms ? { weekTerms: { week: terms.week, silverToGold: terms.silverToGold } } : {}),
       balances, exact, tranches,
       products,
       catalogue: r.valid && cfg.mode !== 'off' ? await this.#market.catalogue(person) : [],

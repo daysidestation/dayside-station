@@ -185,7 +185,7 @@ export class PayoutService {
       return { minted: [], skipped: 0, held: 0, failed: 0, mode, ...(dryRun ? { wouldMint: [] } : {}) };
     }
     if (!this.#isUser(learnerId)) return { minted: [], skipped: 0, held: 0, failed: 0, mode, reason: 'not-a-user', ...(dryRun ? { wouldMint: [] } : {}) };
-    const result = await this.#preview.preview({ learnerId, week, ...(fresh ? { fresh: true } : {}) });
+    const result = await this.#preview.preview({ learnerId, week, ...(mode === 'live' && !dryRun ? { persistTerms: true } : {}), ...(fresh ? { fresh: true } : {}) });
     if (dryRun) {
       const out = await this.#pay(learnerId, result, 'dry-run', { quiet: true });
       return { ...out, mode };
@@ -200,7 +200,7 @@ export class PayoutService {
       this.#logger.debug?.('economy.payout.off', { learnerId: null });
       return { learners: [], mode };
     }
-    const roster = await this.#preview.roster({ week });
+    const roster = await this.#preview.roster({ week, ...(mode === 'live' ? { persistTerms: true } : {}) });
     const learners = [];
     for (const result of roster?.learners ?? []) {
       const { learnerId } = result;

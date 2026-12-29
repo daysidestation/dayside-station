@@ -36,6 +36,22 @@ export class EarnRulesService {
     return validateRuleset(doc ?? DEFAULT_RULESET);
   }
 
+  /** Reconstruct the revision in force at the local start, even on a late first settlement. */
+  async at(startMs) {
+    const current = await this.get();
+    const available = doc => doc.revisedAt == null || Date.parse(doc.revisedAt) <= startMs;
+    if (available(current)) return current;
+    let revision = current.revision;
+    for (const previous of (await this.history()).sort((a, b) => b.revision - a.revision)) {
+      if (previous.revision >= revision) continue;
+      if (previous.revision !== revision - 1) break;
+      if (available(previous)) return validateRuleset(previous);
+      revision = previous.revision;
+    }
+    if (revision !== 1) throw new Error('Missing earn rules history for study week');
+    return validateRuleset(DEFAULT_RULESET);
+  }
+
   /** The rules in force plus the vocabulary an editor needs (the rule kinds). */
   async describe() {
     return { ruleset: await this.get(), kinds: [...RULE_KINDS] };

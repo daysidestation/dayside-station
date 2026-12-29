@@ -27,7 +27,7 @@ import { buildRewardsBoard } from '../domain/earnings/rewards.mjs';
 const KEEP_MS = 60_000;
 const MAX_KEPT = 8;
 export class RewardsBoardService {
-  #preview; #rules; #economy; #config; #logger; #now; #keepMs;
+  #preview; #weekTerms; #rules; #economy; #config; #logger; #now; #keepMs;
 
   #generation = 0; // bumped by invalidate(): a computation from an older generation is never kept
   #kept = new Map(); // key -> { at, value: {roster, board} } (at = when its evidence was read)
@@ -43,11 +43,12 @@ export class RewardsBoardService {
    * @param {() => number} [deps.now] - ms clock for the backstop age
    * @param {number} [deps.keepMs=60000] - backstop age of a kept board
    */
-  constructor({ preview, rules, economy, config, logger = console, now = () => Date.now(), keepMs = KEEP_MS }) {
+  constructor({ preview, rules, weekTerms = null, economy, config, logger = console, now = () => Date.now(), keepMs = KEEP_MS }) {
     if (!preview?.roster) throw new Error('RewardsBoardService requires preview');
     if (!rules?.get) throw new Error('RewardsBoardService requires rules');
     if (!economy?.peekBalance) throw new Error('RewardsBoardService requires economy');
     if (!config?.catalog) throw new Error('RewardsBoardService requires config');
+    this.#weekTerms = weekTerms;
     this.#preview = preview; this.#rules = rules; this.#economy = economy; this.#config = config; this.#logger = logger;
     this.#now = now; this.#keepMs = keepMs;
   }
@@ -90,7 +91,7 @@ export class RewardsBoardService {
     if (mode === 'off') return { mode, week: null, learners: [], rewards: { gems: [], personal: {}, legacy: false } };
     if (priced) {
       const t0 = Date.now();
-      const ruleset = await this.#rules.get();
+      const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(priced.windows?.school?.from ?? week) : await this.#rules.get();
       const tWallets = Date.now();
       const { board, stages } = await this.#fold({ ruleset, roster: priced, mode });
       this.#log('given', { board, fresh, ms: Date.now() - t0, stages: { rulesMs: tWallets - t0, ...stages } });
@@ -111,7 +112,7 @@ export class RewardsBoardService {
 
   async #read({ week, fresh, mode }) {
     const t0 = Date.now();
-    const ruleset = await this.#rules.get();
+    const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(week) : await this.#rules.get();
     const today = week ? null : (this.#preview.currentStudyDay?.() ?? null);
     const key = `${week ?? `today:${today}`}|${ruleset?.revision ?? ''}|${mode}`;
     const now = this.#now();

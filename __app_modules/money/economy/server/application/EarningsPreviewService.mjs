@@ -34,6 +34,7 @@ const EMPTY_SCHOOL = Object.freeze({ sectionDays: [], days: [], week: null, unit
 
 export class EarningsPreviewService {
   #rules;
+  #weekTerms;
   #school;
   #rings;
   #achievements;
@@ -57,13 +58,14 @@ export class EarningsPreviewService {
    * @param {string} deps.timezone
    * @param {number} [deps.boundaryHour=4]
    */
-  constructor({ rules, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
+  constructor({ rules, weekTerms = null, schoolEvidence, ringEvidence, achievementEvidence = null, contestResults = null, learners, clock, timezone, boundaryHour = 4, logger = console }) {
     if (!rules?.get) throw new Error('EarningsPreviewService requires rules');
     if (!schoolEvidence?.schoolWeek) throw new Error('EarningsPreviewService requires schoolEvidence');
     if (!ringEvidence?.standings) throw new Error('EarningsPreviewService requires ringEvidence');
     if (typeof learners !== 'function') throw new Error('EarningsPreviewService requires learners');
     if (typeof clock !== 'function') throw new Error('EarningsPreviewService requires clock');
     this.#rules = rules;
+    this.#weekTerms = weekTerms;
     this.#school = schoolEvidence;
     this.#rings = ringEvidence;
     this.#achievements = achievementEvidence?.week ? achievementEvidence : null;
@@ -86,11 +88,11 @@ export class EarningsPreviewService {
   }
 
   /** One learner's week. `week` is any study day inside it (default: today's). `fresh` skips the minute-old achievement cache. */
-  async preview({ learnerId, week = null, fresh = false } = {}) {
+  async preview({ learnerId, week = null, fresh = false, persistTerms = false } = {}) {
     const roster = await this.#roster();
     const learner = roster.find((l) => l.id === learnerId);
     if (!learner) throw new EntityNotFoundError('learner', learnerId);
-    const ctx = await this.#context(week, roster, { fresh });
+    const ctx = await this.#context(week, roster, { fresh, persistTerms });
     return this.#price(learner, ctx);
   }
 
@@ -135,9 +137,9 @@ export class EarningsPreviewService {
   }
 
   /** Every learner's week, reading the rules and the ring standings once. */
-  async roster({ week = null, fresh = false } = {}) {
+  async roster({ week = null, fresh = false, persistTerms = false } = {}) {
     const roster = await this.#roster();
-    const ctx = await this.#context(week, roster, { fresh });
+    const ctx = await this.#context(week, roster, { fresh, persistTerms });
     // In parallel: each learner's evidence is an independent read, and a
     // serial roster took seconds per learner on a cold verdict cache.
     const learners = await Promise.all(roster.map((learner) => this.#price(learner, ctx)));
@@ -174,9 +176,9 @@ export class EarningsPreviewService {
     };
   }
 
-  async #context(week, roster, { fresh = false } = {}) {
+  async #context(week, roster, { fresh = false, persistTerms = false } = {}) {
     const w = this.#windows(week);
-    const ruleset = await this.#rules.get();
+    const ruleset = this.#weekTerms ? await this.#weekTerms.rulesFor(w.school.from, { persist: persistTerms }) : await this.#rules.get();
     let standings = null;
     try {
       standings = await this.#rings.standings({ learnerIds: roster.map((l) => l.id), fromMs: w.fromMs, toMs: w.toMs });

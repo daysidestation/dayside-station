@@ -100,7 +100,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     const d = earnRulesPort ? await earnRulesPort.describe() : null;
     return Object.fromEntries((d?.ruleset?.rules ?? []).filter((r) => r?.id && r.label).map((r) => [r.id, r.label]));
   };
-  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels, chores });
+  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels, chores, weekTerms: () => ports.weekTerms?.forWeek() });
   const jobs = new MarketJobs({ ledger, market, money, savings, intents, scheduler: new NodeApplicationScheduler(), calendar, bank, isParent: (p) => people.isParent(p), logger: log, events });
   let migration = null;
   let unsubscribeIdentity = null;
@@ -157,7 +157,8 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
       }
       return money.redeem({ token, parent: `scanner:${device}` });
     },
-    bind({ stateGates, householdId, printerRegistry, userService, parents, listUsers, dayTypeFor, identityRelay, legacyDatastore, earnings } = {}) {
+    bind({ stateGates, householdId, printerRegistry, userService, parents, listUsers, dayTypeFor, identityRelay, legacyDatastore, earnings, weekTerms } = {}) {
+      if (weekTerms) ports.weekTerms = weekTerms;
       if (stateGates) ports.stateGates = stateGates;
       if (householdId) ports.householdId = householdId;
       if (printerRegistry) ports.printerRegistry = printerRegistry;

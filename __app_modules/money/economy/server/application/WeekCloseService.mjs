@@ -54,7 +54,7 @@ export function closeRef(learnerId, weekId) {
 }
 
 export class WeekCloseService {
-  #payout; #economy; #config; #listUsers; #logger;
+  #payout; #weekTerms; #economy; #config; #listUsers; #logger;
 
   /**
    * @param {object} deps
@@ -63,10 +63,11 @@ export class WeekCloseService {
    * @param {{catalog: () => {mode: string, week_close: {convert: object[]}}}} deps.config - EconomyConfigProjection
    * @param {() => string[]} [deps.listUsers] - household users with a wallet (`EconomyConfigProjection.users`)
    */
-  constructor({ payout, economy, config, listUsers = () => [], logger = console }) {
+  constructor({ payout, economy, config, weekTerms = null, listUsers = () => [], logger = console }) {
     if (!payout?.settleAll || !payout?.currentStudyDay) throw new Error('WeekCloseService requires payout');
     if (!economy?.convert) throw new Error('WeekCloseService requires economy');
     if (!config?.catalog) throw new Error('WeekCloseService requires config');
+    this.#weekTerms = weekTerms;
     this.#payout = payout;
     this.#economy = economy;
     this.#config = config;
@@ -142,7 +143,8 @@ export class WeekCloseService {
       this.#logger.warn?.('economy.week-close.refused', { weekId: week, today, reason: 'week-not-ended' });
       throw new ValidationError(`week ${week} has not ended (today is ${today})`, { code: 'WEEK_NOT_ENDED' });
     }
-    const rules = this.#rules(catalog.week_close?.convert, week);
+    const terms = await this.#weekTerms?.forWeek(week, { persist: mode === 'live' });
+    const rules = this.#rules(terms?.convert ?? catalog.week_close?.convert, week);
 
     let settled = null;
     try {

@@ -190,6 +190,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     };
     const earningsPreview = new EarningsPreviewService({
       rules: economyApi.earnRulesService,
+      weekTerms: economyApi.weekTerms,
       schoolEvidence: termVerdicts && learnerSessions
         ? new SchoolEarningEvidence({
           termVerdicts,
@@ -252,6 +253,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     // Started by `startWeekClose`.
     const weekCloseService = new WeekCloseService({
       payout: payoutService,
+      weekTerms: economyApi.weekTerms,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
       // Off-roster payout earners close too (a kid who left the roster).
@@ -262,6 +264,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
     const rewardsBoard = new RewardsBoardService({
       preview: earningsPreview,
       rules: economyApi.earnRulesService,
+      weekTerms: economyApi.weekTerms,
       economy: economyApi.economyService,
       config: economyApi.configProjection,
       logger: rootLogger.child({ module: 'economy-rewards-board' }),
