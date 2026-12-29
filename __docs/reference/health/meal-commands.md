@@ -9,10 +9,14 @@
 - `action: "membership"`, `groupId`, optional `name`: replace complete membership
   with the selection. An empty selection retires the parent.
 - `action: "ungroup"`, `groupId`: release all children and retire the parent.
-- `action: "amend"`, `changes: {entryId: fields}`, optional `additions`: change
-  selected foods or add validated ingredients. An addition's `parentId` targets
-  a selected food/group. Targeting an ungrouped food creates a group containing
-  the unchanged original food and the new ingredient. Quantity-only amendments
+- `action: "amend"`, with any of `changes: {entryId: fields}`, `additions` and
+  `removals`: change selected foods, add validated ingredients or delete selected foods.
+  Fields are `name`, `color` (`green`, `yellow` or `orange`), `grams`, `amount`, `unit`
+  and the nutrients; any other field is a 400. An addition needs a name and calories.
+  Its optional `parentId` targets a selected food or group. Targeting an ungrouped food
+  creates a group containing the unchanged original food and the new ingredient, named
+  by `name` or else after that food. `removals` lists selected food IDs, never a dish,
+  and a dish left empty is retired. Quantity-only amendments
   scale existing nutrients with full precision. Amount-based serving changes
   preserve their serving unit while scaling known grams too; validated explicit nutrient
   overrides then take precedence. Changed and scaled fields are marked as manual
@@ -28,8 +32,8 @@ nest groups or move foods across meals. Group parents store zero nutrients;
 children contribute exactly once. Stored daily totals sum original finite
 nutrients; presentation rounds values separately.
 
-Responses include `committed`, `entryIds`, `affectedIds`, `items`, `date`, `bucket`,
-and `undoToken`. The changed IDs include retired parents. Group IDs and Undo tokens
+Responses include `committed`, `entryIds`, `affectedIds`, `affectedDates`, `items`,
+`date`, `bucket`, and `undoToken`. The changed IDs include retired parents. Group IDs and Undo tokens
 are deterministic for an operation. The ledger journal commits audit snapshots
 and the recoverable response alongside food and daily summary changes. Repeating
 an operation ID with different input returns 409.
@@ -38,14 +42,21 @@ an operation ID with different input returns 409.
 `operationId`. It restores only command-affected raw snapshots, incrementing
 versions and preserving absent fields, metadata, and nutrient precision. It
 rejects intervening edits or graph changes that would leave orphaned children.
-Undo of an addition removes only that command's new foods. Manual grouping and
+Undo of an addition removes only that command's new foods. An Undo cannot itself be
+undone: its `undoToken` is null. An unknown token is a 404. Manual grouping and
 ungrouping never delete foods, and only a dish header is retired when it empties, so a
 plain food named by a broken link stays. Ordinary successful captures also receive durable
 Undo tokens, including capture responses recovered after an interrupted request.
 
 `POST /api/v1/health/nutrition/meal-suggestions` accepts `date`, `bucket`, and
-`selectedIds`. It is read-only and returns proposals with expected versions for
+`selectedIds`. An empty `selectedIds` means the whole meal. It is read-only and returns
+`groups` (the same list again as `proposals`) with `expectedVersions`, for
 explicit atomic application via `action: "groups"`.
+
+`POST /api/v1/health/nutrition/barcode-commit` logs one reviewed barcode product. It
+accepts `operationId`, `date`, `bucket`, `upc` and `product` (`name`, `amount`, `unit`,
+`calories`, and optional `grams` and other nutrients). The food is saved as confirmed,
+and the response carries an `undoToken` that `meal-undo` accepts.
 
 Contextual capture retries read the durable inner command response before AI
 interpretation or transcription, preventing a changed meal from being interpreted
@@ -258,6 +269,7 @@ own edit takes the fields it changes off `revisedFields`, which pins them again.
 | 422 | `DAY_INPUT_TOO_LONG` | Transcribed words are over the limit, with `audioRef` |
 | 422 | `TRANSCRIBE_EMPTY` | The recording held no words, with `audioRef` |
 | 422 | `INVALID_DAY_INSTRUCTION` | No words to act on, or an answer naming a food not on the day |
+| 422 | `INVALID_REVISION` | A correction is over 500 characters, or could not be turned into a usable change |
 | 502 | `TRANSCRIBE_FAILED` | Transcription failed, with `audioRef`. The message is "Could not hear that recording", since the words may be new food |
 | 503 | `DAY_INPUT_UNAVAILABLE` | The gateway, or a provider behind the capture or correction, failed. The provider's own status is never passed on |
 
@@ -295,7 +307,7 @@ wording, not by changing a fixture to match a wrong answer.
 
 ## Meal capture UI
 
-Each meal has one microphone for additions, amendments, and grouping. Selected
+Each meal has one microphone, in its add row, for additions, amendments, and grouping. Selected
 foods narrow instruction context; otherwise the interpreter loads the whole meal
 and recent source utterances. It uses the existing AI gateway and transcription
 adapter. Clear edits apply immediately with Undo. Ambiguous responses return
@@ -307,28 +319,29 @@ adjustments, then applies all groups atomically.
 
 ### Editing a dish in place
 
-An open dish can be edited from its own rows, without the "Edit groups" panel
-(`today/dishMembership.js`, wired in `LogTable.jsx`):
+An open dish's last line is an **Add food to {dish}…** picker listing every other food
+in the meal (`today/dishMembership.js`, wired in `LogTable.jsx`). An ingredient of
+another dish is labelled `(from {dish})`; picking it moves it, and a dish emptied that
+way is retired.
 
-- Each ingredient row has a **take out** control (−) next to its confirm. The food
-  leaves the dish and stays in the meal as a loose food. It is not deleted; its own
-  X deletes it after that. Taking out the last ingredient retires the dish header.
-- The dish's last line is an **Add food to {dish}…** picker listing every other food
-  in the meal. An ingredient of another dish is labelled `(from {dish})`; picking it
-  moves it, and a dish emptied that way is retired.
-
-Both send `action: "membership"` with the dish's complete next member list and
+The picker sends `action: "membership"` with the dish's complete next member list and
 every row's version, so a stale view is rejected (409) and the change gets the
-usual meal Undo. The error shows under the dish it belongs to. Neither control
-appears in the Ungrouped section or while foods are being selected.
+usual meal Undo. The error shows under the dish it belongs to. The picker does not
+appear in the Ungrouped section or while foods are being selected.
 
-All four meals are always shown, an empty one as its header and add row. Date
-navigation finishes a recording against its
+An ingredient row has no control to take it out of its dish. **Remove** in its menu
+deletes it. To keep a food in the meal as a loose food, untick it in the "Edit groups"
+panel.
+
+All four meals are shown by default, an empty one as its header and add row. A person can
+hide empty meals; a meal in use, such as one with a draft, a recording or a skipped mark,
+stays on screen. Date navigation finishes a recording against its
 original date and selected foods. Saved-audio retries preserve that context and
 can return the same selectable clarification flow. Every meal ends in an add row: type
 to search saved foods or to have a sentence parsed, or use its photo, barcode and
-saved-meal buttons. A successful add clears the row and keeps focus for the next
-food. Each in-flight
+saved-meal buttons. Picking a food or sending a sentence clears the row at once and keeps
+focus for the next food. A sentence that fails stays in the meal with Retry and Dismiss.
+Each in-flight
 capture has an estimated progress bar which switches to moving diagonal stripes
 after its estimate expires. Only the request outcome completes it. Obsolete bot
 status messages are not shown after committed success.
@@ -362,8 +375,8 @@ cut with "Full entry in Health"; its buttons are unaffected.
 
 Meals sort heaviest-first, and dragging a portion, calorie or macro value
 previews the new calories live. A section therefore **keeps the entry order it
-had when the draft began** for as long as the draft is live — `usePortionControl().draft`
-is non-null from `begin` through saving, saved-until-the-read-model-catches-up and
+had when the draft began** for as long as a draft in that meal is live — it stays in
+`usePortionControl().drafts` from `begin` through saving, saved-until-the-read-model-catches-up and
 error — so the dragged row never moves out from under the pointer. Values still
 update every frame; only the order (top-level entries and a group's children) is
 frozen, and an entry that appears meanwhile goes after the frozen ones. When the
@@ -415,7 +428,7 @@ Without supplied versions, its canonical pre-analysis snapshot remains the
 baseline. Explicit selected IDs still constrain the model's target scope.
 
 Capture retries retain their operation ID; independent identical captures use
-separate IDs. Delete and restore HTTP requests also accept operation IDs for
+separate IDs. Create, update, copy, delete and restore HTTP requests also accept operation IDs for
 replaying a lost successful response. Undo reserves the affected IDs recorded
 with its originating operation. Server transaction checks remain authoritative
 across clients; no browser-wide loading flag substitutes for them.

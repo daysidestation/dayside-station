@@ -92,8 +92,8 @@ selections make no model call. Show/questions acquire no writer lease and create
 no directories, timers or state. There are no apply, send or rebuild modes.
 
 Real extraction previews require the separately approved historical range and
-precision review. All later runtime integration remains disabled until explicit
-production commissioning; source implementation does not activate it.
+precision review. The live integration is off until the household's knowledge
+config turns it on.
 
 
 ## Maintenance and observations
@@ -174,7 +174,7 @@ above thirty-six hours makes question selection fall back to the ordinary path.
 Timezone resolves from the user profile, then household configuration. `timezone`
 is an optional fallback for injected runtimes. Schedules use local calendar
 arithmetic through the application scheduler: the next 03:30 sweep and Monday
-05:00 private review remain local across dayside-saving transitions. Startup
+05:00 private review remain local across daylight-saving transitions. Startup
 recovers before exposing healthy ports, catches up one missed sweep and restores
 unfinished verified entry jobs. It initializes a live cursor, never a historical
 backfill. Repeated startup does not duplicate timers or acknowledged asks.
@@ -218,8 +218,7 @@ the day out. A numbered value such as `knowledge:2` makes one more fresh selecti
 that day even if one of the same arm already exists, for example to send a test
 question again. Control-day messages retain their ordinary text
 and keyboard while recording acknowledged exposure for metrics. Unknown rates
-stay null; skips do not count as answers. No deployment, activation, human
-precision acceptance or reply-rate improvement is implied by passing source tests.
+stay null; skips do not count as answers.
 Digests, sensor feeders, lookup resolution and historical writing backfills remain
 deferred.
 
