@@ -286,3 +286,31 @@ it('retains authorized receipt delivery when the sole active rider also has pers
   expect(screen.getByText('+4 Silver')).toBeVisible();
   expect(screen.queryByText('+8 Silver')).toBeNull();
 });
+
+it('keeps the group queue and receipt reads when a rider opens a verified personal board', async () => {
+  delete window.dayside;
+  vi.useFakeTimers();
+  const api = DaysideAPI.getMockImplementation();
+  render(host());
+  await act(async () => {});
+  await finish();
+  expect(screen.getByText('+4 Silver')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /One: 24 silver/i }));
+  await act(async () => {});
+  expect(screen.getByText('Ride five days')).toBeVisible();
+  act(() => vi.advanceTimersByTime(8000));
+  expect(playCoinCue).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  act(() => vi.advanceTimersByTime(3601));
+  expect(screen.getByText('+8 Silver')).toBeVisible();
+  expect(within(screen.getByRole('status')).getByAltText('Two')).toBeVisible();
+  act(() => vi.advanceTimersByTime(3601));
+  DaysideAPI.mockImplementation(async path => path.endsWith('/paid') ? {
+    sessionId: 'ride', mode: 'live', learners: [{ learnerId: 'two', entries: [
+      { txnId: 'late-two', silver: 12, at: new Date().toISOString() },
+    ] }],
+  } : api(path));
+  await finish();
+  expect(screen.getByText('+12 Silver')).toBeVisible();
+  expect(playCoinCue).toHaveBeenCalledTimes(3);
+});

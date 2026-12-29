@@ -90,16 +90,17 @@ export default function WorkoutCoinCeremony({ sessionId, roster, paused, childre
     ...view, contests: view.contests.filter(fitness), goals: single && self ? self.goals : [],
   } : null;
   const selectable = !room && participants.length > 1 && (visible || error?.status === 403) ? participants : [];
-  const feedView = self ?? visible;
-  // A single authorized roster already limits receipts to this same rider.
-  const personalFeed = self && (!single || !rosterRead.view);
+  // Opening a personal detail must not replace the workout's queued receipts.
+  // Only a refused roster requires switching to the verified rider's stream.
+  const personalFeed = !rosterRead.view && rosterRead.error?.status === 403 && Boolean(self);
+  const { view: feedView, refresh } = personalFeed ? personal : rosterRead;
   const feed = personalFeed ? { context: 'fitness', audience: 'personal', learnerId } : options;
   const selectRider = id => setSelection(id ? { scope, learnerId: id } : null);
   return <FitnessRewardsContext.Provider value={{ view: visible, error, loading, scope, paused, selectable,
     personal, selectRider, setBoardOpen }}>
     {children}
-    {feedView && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
-      paused={paused || boardOpen} refresh={self ? personal.refresh : rosterRead.refresh}
-      options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals] }} />}
+    {feedView?.mode !== 'off' && feedView?.learners.length > 0 && <WorkoutPayments key={JSON.stringify([scope, feed.learnerId])} sessionId={String(sessionId)}
+      paused={paused || boardOpen} refresh={refresh}
+      options={{ ...feed, mode: feedView.mode, learners: feedView.learners, rules: [...feedView.contests, ...feedView.goals].filter(fitness) }} />}
   </FitnessRewardsContext.Provider>;
 }
