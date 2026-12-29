@@ -61,7 +61,8 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 
 | Caller | May touch | Refusal |
 |---|---|---|
-| Signed in (Bearer token or the `dayside_session` cookie) | their own saves only; `?user=` may be left out | another player's → 403 `save_identity_mismatch` |
+| Signed in (Bearer token or the `dayside_session` cookie) | their own saves, and a child's whose game they may start (`gamePlayers.mjs`: a parent or guardian); `?user=` may be left out | anyone else's, a sibling's included → 403 `save_identity_mismatch` |
+| A screen a game was sent to | the saves of the player it was sent for, for that game only, until 2 hours after the send or the last accepted save | another game or player, or a game sent for nobody → the next row's rule |
 | A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified, or a screen with no reader → 403 `identity_not_verified`; no `?user=` → 400 `player_required` |
 | Anyone else (anonymous play) | nothing: anonymous play is `persist: false` and writes no save | 401 `identity_required` |
 
@@ -74,6 +75,38 @@ new window, and a scan never shortens the 2 hours of a player who is saving. The
 kept in `emulation/_state/players.json` (written on a scan and at most once a
 minute while saving), so a deploy mid-game does not refuse the next save. The
 save owner rule (`save_owner`, `ESAVEOWNER` → 403) still applies on top.
+
+### Games sent to a screen
+
+Each send leaves a grant (`sentGames.mjs`): screen, game, player and who sent it.
+A screen can hold several, so the game that was running when another was sent can
+still write its last save. A save under a grant renews that grant and never the
+player's fingerprint window, which would open their saves on every fingerprint
+screen; this holds even when the player was also scanned. Grants are kept in
+`emulation/_state/sent-games.json`, in the order they were sent. A damaged file
+gives no grants and one warning (`emulator.sent_games.unreadable` or
+`emulator.sent_games.rows_damaged`).
+
+`GET /library` answers `viewer.sent`: the game last sent to the asking screen
+(`sendId`, `system`, `gameId`, `player`, `startedBy`, `start`), or null. `start` is
+`new` until a reset under that grant is accepted, then `resume`. A plain save does
+not change it, because the page that is closing may still write one. A page that
+starts a `new` game must therefore always send the reset, even with no save yet.
+
+Which screen is asking:
+
+- Under scoped sign-in, the paired screen's own cookie says it. The
+  `X-Dayside-Device` header counts for nothing there.
+- Without it, the header names a declared screen, from the house network only. Any
+  device in the house can send that header, so a grant is as safe as the network,
+  as the fingerprint rule already was.
+- A signed-in browser is matched by the device id it sends and by `startedBy`. The
+  id only picks among games that person sent; the saves still follow the first row.
+
+Players are named by member id (`personId`), which in lower case is also the save
+folder's name. Where a member's storage key differs from their member id, scoped
+sign-in refuses the save routes. It also refuses a signed-in person who names
+anyone but themselves (`personalDispatch.mjs`), a parent included.
 
 `GET /saves/:system/:gameId` (who has a save) needs a signed-in person or a
 declared screen. Every refusal logs `emulator.access.refused` with `route`,

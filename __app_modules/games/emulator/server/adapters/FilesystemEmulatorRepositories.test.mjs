@@ -11,6 +11,8 @@ import {
 } from "./FilesystemEmulatorAssetRepository.mjs";
 import { FilesystemEmulatorSaveRepository } from "./FilesystemEmulatorSaveRepository.mjs";
 import { FilesystemEmulatorConfigRepository } from "./FilesystemEmulatorConfigRepository.mjs";
+import { FilesystemEmulatorSentGamesRepository } from "./FilesystemEmulatorSentGamesRepository.mjs";
+import { IEmulatorSentGamesRepository } from "../application/ports/IEmulatorSentGamesRepository.mjs";
 import { IEmulatorAssetRepository } from "../application/ports/IEmulatorAssetRepository.mjs";
 import { IEmulatorSaveRepository } from "../application/ports/IEmulatorSaveRepository.mjs";
 import { IEmulatorConfigRepository } from "../application/ports/IEmulatorConfigRepository.mjs";
@@ -47,6 +49,16 @@ describe('filesystem emulator repositories', () => {
   });
 
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  test('sent games adapter implements its port, keeps the order, and says when its file is damaged', () => {
+    const repository = new FilesystemEmulatorSentGamesRepository({ emulationDir });
+    expect(repository).toBeInstanceOf(IEmulatorSentGamesRepository);
+    expect(repository.read()).toEqual([]);
+    repository.write([{ sendId: 'send-2' }, { sendId: 'send-1' }]);
+    expect(new FilesystemEmulatorSentGamesRepository({ emulationDir }).read()).toEqual([{ sendId: 'send-2' }, { sendId: 'send-1' }]);
+    fs.writeFileSync(path.join(emulationDir, '_state', 'sent-games.json'), '[{');
+    expect(() => repository.read()).toThrow();
+  });
 
   test('asset adapter implements its port and returns path-free range resources', async () => {
     const repository = new FilesystemEmulatorAssetRepository({ emulationDir, engineDir, loadCatalog: () => config });

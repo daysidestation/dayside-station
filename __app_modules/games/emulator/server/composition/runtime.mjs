@@ -13,8 +13,10 @@ import { createEmulatorRouter } from "../api/emulator.mjs";
 import { EmulatorEffectService } from "../application/EmulatorEffectService.mjs";
 import { FilesystemEmulatorEffectStateRepository } from "../adapters/FilesystemEmulatorEffectStateRepository.mjs";
 import { EmulatorAccessPolicy, createPlayerVerification } from "../application/EmulatorAccessPolicy.mjs";
+import { createSentGames } from "../application/sentGames.mjs";
 import { createRomTickets } from "../application/romTickets.mjs";
 import { FilesystemEmulatorVerifiedPlayersRepository } from "../adapters/FilesystemEmulatorVerifiedPlayersRepository.mjs";
+import { FilesystemEmulatorSentGamesRepository } from "../adapters/FilesystemEmulatorSentGamesRepository.mjs";
 
 // The house fingerprint reader's matched scans (identityRelay rebroadcasts them).
 const IDENTITY_TOPIC = 'fitness.identity.detected';
@@ -69,8 +71,11 @@ export function emulatorLibraryLinks({ configService, logger }) {
  *                                      game effect owns the garage strips while it is entered.
  * @param {string} [deps.ticketSecret]  stable secret for ROM tickets (the auth JWT secret);
  *                                      absent = a per-process one (tickets die on restart).
+ * @param {(senderId: string, playerId: string) => boolean} deps.mayStartFor  whose saves a signed-in
+ *                                      person may name besides their own (gamePlayers.mjs).
+ * @returns {{ router: import('express').Router, sentGames: ReturnType<typeof createSentGames> }}
  */
-export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null}) {
+export function createEmulatorRuntime({configService,rootLogger,eventBus,haGateway = null,lightingHold = null,ticketSecret = null,mayStartFor}) {
     const emulationDir = path.join(configService.getMediaDir(), 'emulation');
     const engineDir = path.join(emulationDir, '_engine');
     const emuLogger = rootLogger.child({ module: 'emulator-api' });
@@ -124,8 +129,14 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
     } else {
       accessLogger.warn('emulator.access.no_identity_feed', {});
     }
+    const sentGames = createSentGames({
+      store: new FilesystemEmulatorSentGamesRepository({ emulationDir }),
+      logger: accessLogger,
+    });
     const access = new EmulatorAccessPolicy({
       verification,
+      sentGames,
+      mayStartFor,
       effectScreens: () => effectService.allowedScreens(),
       identityScreens: () => loadConfig().settings?.identityScreens ?? [],
       logger: accessLogger,
@@ -153,5 +164,5 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       // eventBus is already constructed (above) and in scope here.
       publishBtPair: (payload) => eventBus.broadcast('bt.pair.request', { topic: 'bt.pair.request', ...payload }),
     });
-    return router;
+    return { router, sentGames };
 }

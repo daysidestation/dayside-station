@@ -7,7 +7,9 @@
  *
  *   userId    a signed-in person (tokenResolver: Bearer token or the session cookie)
  *   screenId  a declared fleet screen (screenIdentityResolver: `X-Dayside-Device:
- *             fleet:<id>` naming a devices.yml entry, over the house network)
+ *             fleet:<id>` naming a devices.yml entry, over the house network;
+ *             under scoped sign-in a paired screen's own cookie says it, and the
+ *             header counts for nothing)
  *
  * Neither is anonymous. The rules, in one place:
  *
@@ -15,11 +17,18 @@
  *               may fetch ROMs and list who has saves.
  *   effects     a declared screen named in effects.yml `screens:` only. A signed-in
  *               phone never reaches the garage lights.
- *   saves       a signed-in person reads and writes their OWN saves. A screen in
- *               settings `identityScreens` reads and writes the saves of a player
- *               whose fingerprint was matched recently (the house reader, relayed as
+ *   saves       a signed-in person reads and writes their OWN saves, and those of a
+ *               player whose game they may start (a parent, their child's). A screen
+ *               reads and writes the saves of the player a game was sent to it for,
+ *               for that game only (sentGames.mjs). A screen in settings
+ *               `identityScreens` reads and writes the saves of a player whose
+ *               fingerprint was matched recently (the house reader, relayed as
  *               fitness.identity.detected); each accepted save keeps that player's
  *               window open while they play. Anonymous play writes nothing.
+ *
+ * Whose saves: `user` is the player's member id in lower case, and names the save
+ * folder. `req.user.sub`, the fingerprint reader's `userId` and a sent game's
+ * `player` are all member ids (`Membership.personId`), never the storage key.
  *
  * See __docs/reference/gaming/emulator-progress.md ("Who may save").
  */
@@ -28,7 +37,7 @@ export const SCAN_WINDOW_MS = 10 * 60 * 1000;
 export const PLAY_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 /** How far ahead of this clock a time may be and still count as now. */
-const CLOCK_SKEW_MS = 5_000;
+export const CLOCK_SKEW_MS = 5_000;
 
 const norm = (id) => String(id ?? '').trim().toLowerCase();
 
@@ -101,6 +110,8 @@ export class EmulatorAccessPolicy {
   #verification;
   #effectScreens;
   #identityScreens;
+  #sentGames;
+  #mayStartFor;
   #logger;
 
   /**
@@ -108,21 +119,29 @@ export class EmulatorAccessPolicy {
    * @param {object} deps.verification      createPlayerVerification()
    * @param {() => string[]} deps.effectScreens    effects.yml `screens`
    * @param {() => string[]} deps.identityScreens  settings `identityScreens`
+   * @param {object} [deps.sentGames]              createSentGames(); absent = no game is sent to a screen
+   * @param {(senderId: string, playerId: string) => boolean} [deps.mayStartFor]  by member id
    * @param {object} [deps.logger]
    */
-  constructor({ verification, effectScreens = () => [], identityScreens = () => [], logger = null }) {
+  constructor({ verification, effectScreens = () => [], identityScreens = () => [], sentGames = null, mayStartFor = () => false, logger = null }) {
     if (!verification?.isVerified) throw new Error('EmulatorAccessPolicy requires verification');
     this.#verification = verification;
     this.#effectScreens = effectScreens;
     this.#identityScreens = identityScreens;
+    this.#sentGames = sentGames;
+    this.#mayStartFor = mayStartFor;
     this.#logger = logger;
   }
 
-  /** The caller the auth pipeline established. */
+  /**
+   * The caller the auth pipeline established. `deviceId` is the device a signed-in person's page says it is on.
+   * The page chooses it, so it only picks among games that person sent; it opens nothing by itself.
+   */
   callerOf(req) {
     const userId = typeof req?.user?.sub === 'string' && req.user.sub ? req.user.sub : null;
     const screenId = !userId && typeof req?.screen?.id === 'string' && req.screen.id ? req.screen.id : null;
-    return { userId, screenId };
+    const deviceId = userId && req.deviceIdSource === 'header' ? req.deviceId.replace(/^fleet:/, '') : null;
+    return { userId, screenId, deviceId };
   }
 
   isAdmitted(caller) {
@@ -139,36 +158,63 @@ export class EmulatorAccessPolicy {
 
   /**
    * Whose saves this request may touch. `requested` is the `?user=` the page
-   * named; it is checked, never trusted.
-   * @returns {{ ok: true, user: string } | { ok: false, status: number, code: string }}
+   * named; it is checked, never trusted. `grant` is the sent game this request belongs to, if any.
+   * @param {{ system: string, gameId: string }} game
+   * @returns {{ ok: true, user: string, grant: object|null } | { ok: false, status: number, code: string }}
    */
-  saveUser(caller, requested) {
+  saveUser(caller, requested, game) {
     const asked = norm(requested);
     if (caller?.userId) {
       const self = norm(caller.userId);
-      if (asked && asked !== self) return { ok: false, status: 403, code: 'save_identity_mismatch' };
-      return { ok: true, user: asked || self };
+      if (asked && asked !== self && !this.#mayStartFor(caller.userId, String(requested).trim())) {
+        return { ok: false, status: 403, code: 'save_identity_mismatch' };
+      }
+      const user = asked || self;
+      const grant = this.#sentGames?.find({ screenId: caller.deviceId, ...game, player: user }) ?? null;
+      return { ok: true, user, grant: isSentBy(grant, caller) ? grant : null };
     }
     if (caller?.screenId) {
       if (!asked) return { ok: false, status: 400, code: 'player_required' };
+      const grant = this.#sentGames?.find({ screenId: caller.screenId, ...game, player: asked });
+      if (grant) return { ok: true, user: asked, grant };
       const screens = safeList(this.#identityScreens, this.#logger, 'identity').map(norm);
       if (!screens.includes(norm(caller.screenId))) return { ok: false, status: 403, code: 'identity_not_verified' };
       if (!this.#verification.isVerified(asked)) return { ok: false, status: 403, code: 'identity_not_verified' };
-      return { ok: true, user: asked };
+      return { ok: true, user: asked, grant: null };
     }
     return { ok: false, status: 401, code: 'identity_required' };
   }
 
-  /** A save the policy accepted: keep a screen-verified player's window open. */
-  notePlay(caller, user) {
-    if (caller?.screenId && user) this.#verification.recordPlay(user);
+  /**
+   * A save the policy accepted: keep what allowed it open. Under a sent game that is the grant and never the
+   * player's verification, which would open their saves on every fingerprint screen.
+   * @param {{ caller: object, user: string, grant: object|null }} who
+   * @param {{ reset?: boolean }} [what]  the save put the player's progress back to the beginning
+   */
+  notePlay({ caller, user, grant }, { reset = false } = {}) {
+    if (grant) {
+      this.#sentGames.used(grant);
+      if (reset) this.#sentGames.started(grant.sendId);
+    } else if (caller?.screenId && user) this.#verification.recordPlay(user);
   }
 
-  /** What the library tells the page about itself. */
+  /** What the library tells the page about itself. `sent` is the game last sent to this screen. */
   viewer(caller) {
-    return { userId: caller?.userId ?? null, screen: caller?.screenId ?? null, admitted: this.isAdmitted(caller) };
+    return {
+      userId: caller?.userId ?? null, screen: caller?.screenId ?? null, admitted: this.isAdmitted(caller),
+      sent: this.#sentTo(caller),
+    };
+  }
+
+  #sentTo(caller) {
+    const grant = this.#sentGames?.newest(caller?.screenId ?? caller?.deviceId);
+    if (!grant || !(caller.screenId || isSentBy(grant, caller))) return null;
+    const { sendId, system, gameId, player, startedBy, start } = grant;
+    return { sendId, system, gameId, player, startedBy, start };
   }
 }
+
+const isSentBy = (grant, caller) => Boolean(grant?.startedBy) && norm(grant.startedBy) === norm(caller.userId);
 
 function safeList(read, logger, which) {
   try {

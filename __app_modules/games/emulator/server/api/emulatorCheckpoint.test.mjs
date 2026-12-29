@@ -9,11 +9,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
 import { createEmulatorRouter } from './emulator.mjs';
 import { EmulatorAccessPolicy, createPlayerVerification } from '../application/EmulatorAccessPolicy.mjs';
+import { createSentGames } from '../application/sentGames.mjs';
 import { EmulatorCheckpointService } from '../application/EmulatorCheckpointService.mjs';
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorAssetRepository } from '../adapters/FilesystemEmulatorAssetRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from '../adapters/FilesystemEmulatorSaveRepository.mjs';
-let root, app;
+let root, app, tv, sentGames;
 const url = '/api/v1/emulator/checkpoint/gb/example-quest?user=user_5';
 const bytes = label => Buffer.from(label).toString('base64');
 beforeEach(() => {
@@ -26,6 +27,11 @@ beforeEach(() => {
     assetRepository: { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => resource('rom'), getEngineResource: () => resource('core') },
     loadConfig: () => ({ systems: { gb: { core: 'gb' } }, games: [{ id: 'example-quest', system: 'gb', saveMode: 'battery', saveOwner: 'user_5' }] }),
   });
+  // A screen nobody signs in on, which may keep only the saves of games sent to it.
+  sentGames = createSentGames({});
+  tv = express();
+  tv.use((req, _res, next) => { req.screen = { id: 'office-tv' }; next(); });
+  tv.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
   app = express();
   // Signed in as the save owner: the access policy lets a person touch their own saves.
   app.use((req, _res, next) => { req.user = { sub: 'user_5' }; next(); });
@@ -171,4 +177,22 @@ describe('checkpoint HTTP contract with real persistence', () => {
     expect((await request(app).get(url)).body.head.revision).toBe(imported.body.head.revision);
   });
 
+  it('starts a sent game anew once: a refused reset keeps "new", an accepted one turns it to "resume"', async () => {
+    const start = async () => (await request(tv).get('/api/v1/emulator/library')).body.viewer.sent.start;
+    expect((await request(tv).get(url)).body.code).toBe('identity_not_verified');
+    sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy: 'user_5', start: 'new' });
+    const empty = (await request(tv).get(url)).body;
+    const first = (await request(tv).put(url).send(payload(empty))).body.head;
+    expect((await request(tv).post(url.replace('?', '/reset?')).send(payload(empty, { captureId: 'stale', sequence: 2 }))).status).toBe(409);
+    expect(await start()).toBe('new');
+    expect((await request(tv).post(url.replace('?', '/reset?')).send(payload({ ...empty, head: first }, { captureId: 'reset', sequence: 3 }))).status).toBe(200);
+    expect(await start()).toBe('resume');
+  });
+  it('accepts a reset for a player who has saved nothing yet, so a new game always starts the same way', async () => {
+    sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy: 'user_5', start: 'new' });
+    const empty = (await request(tv).get(url)).body;
+    expect(empty.head).toBeNull();
+    expect((await request(tv).post(url.replace('?', '/reset?')).send(payload(empty, { captureId: 'reset' }))).status).toBe(200);
+    expect(sentGames.newest('office-tv').start).toBe('resume');
+  });
 });

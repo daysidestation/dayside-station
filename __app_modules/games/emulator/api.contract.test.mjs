@@ -15,6 +15,7 @@ import { buildCatalog, resolveGameRules } from './server/application/EmulatorCat
 import { EmulatorCheckpointService } from './server/application/EmulatorCheckpointService.mjs';
 import { EmulatorEffectService } from './server/application/EmulatorEffectService.mjs';
 import { EmulatorLibraryService } from './server/application/EmulatorLibraryService.mjs';
+import { createSentGames } from './server/application/sentGames.mjs';
 import { createRomTickets } from './server/application/romTickets.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
@@ -54,7 +55,7 @@ async function emulator() {
     readRegistry: () => ({ screens: ['den'], effects: { storm: { enter: [{ scene: 'scene.example_storm' }], exit: [{ scene: 'scene.example_day' }] }, calm: { enter: [], exit: [] } } }) });
   const assetRepository = { getResourceDigest: FilesystemEmulatorAssetRepository.prototype.getResourceDigest, getRomResource: () => file('rom'), getEngineResource: () => file('core') };
   const checkpointService = new EmulatorCheckpointService({ checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir: directory }), saveRepository: new FilesystemEmulatorSaveRepository({ emulationDir: directory }), assetRepository, makeId: randomUUID, loadConfig: () => config });
-  const station = { current: null };
+  const station = { current: null }, sentGames = createSentGames();
   const screen = (...effects) => ({ kind: 'device', id: 'den', householdId: 'home', credentialId: 'den-credential', version: 1,
     grants: [{ action: 'room.view', scope: 'resource', effect: 'allow', resource: { type: 'app', id: 'emulator' } }, ...effects.map(id => ({ action: 'emulator.effect.write', scope: 'resource', effect: 'allow', resource: { type: 'effect', id } }))] });
   const fixture = await routerFixture({ owner: '__app_modules/games/emulator', count: 49, owned: row => row.operation.split(' ')[1].startsWith(base),
@@ -65,10 +66,10 @@ async function emulator() {
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, effectService, publishBtPair, makeRequestId: () => 'pair-1',
         emulatorLibrary: new EmulatorLibraryService({ loadConfig: () => config, buildCatalog, resolveGameRules, logger }), romTickets: createRomTickets({ sign: text => createHmac('sha256', 'fixture').update(text).digest('base64url') }),
-        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], logger }) }));
+        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, logger }) }));
     } });
   const asStation = request => request.set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' });
-  return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation };
+  return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation, sentGames };
 }
 const bytes = request => request.buffer(true).parse((res, done) => { const parts = []; res.on('data', part => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); });
 const payload = (description, extra = {}) => ({ expectedRevision: description.head?.revision ?? null, provenance: description.provenance, captureId: 'capture-one', sessionId: 'sitting-one', sequence: 1, snapshot: base64('moment'), battery: base64('battery'), ...extra });
@@ -128,7 +129,7 @@ it('keeps saved games and frozen moments to the person who made them', async () 
     await member.head(base + url).expect(204);
   }
   const library = valid('get', base + '/library', await member.get(base + '/library').expect(200));
-  expect(library.viewer).toEqual({ userId: 'member', screen: null, admitted: true });
+  expect(library.viewer).toEqual({ userId: 'member', screen: null, admitted: true, sent: null });
   expect(library.games.map(({ id, catalogId, savesHere }) => ({ id, catalogId, savesHere }))).toEqual([
     { id: 'example-quest', catalogId: 'gb/example-quest-usa', savesHere: true }, { id: 'other-quest', catalogId: null, savesHere: true }]);
   await member.head(base + '/library').expect(200);
@@ -310,4 +311,14 @@ it('runs a household effect only from a paired screen granted that effect', asyn
   station.current = screen();
   await send('storm', { phase: 'exit' }).expect(403);
   expect(callService).toHaveBeenCalledTimes(1);
+});
+
+it('tells a paired screen which game was sent to it, whatever device its request names', async () => {
+  const { as, valid, station, screen, asStation, sentGames } = await emulator();
+  station.current = screen();
+  const send = { system: 'gb', gameId: 'example-quest', player: 'member', startedBy: 'other', start: 'new' };
+  sentGames.record({ ...send, sendId: 'send-1', screenId: 'den', catalogId: 'gb/example-quest-usa' });
+  sentGames.record({ ...send, sendId: 'send-2', screenId: 'elsewhere', catalogId: 'gb/example-quest-usa' });
+  const answer = await asStation(as(null).get(base + '/library')).set('X-Dayside-Device', 'fleet:elsewhere').expect(200);
+  expect(valid('get', base + '/library', answer).viewer).toEqual({ userId: null, screen: 'den', admitted: true, sent: { ...send, sendId: 'send-1' } });
 });

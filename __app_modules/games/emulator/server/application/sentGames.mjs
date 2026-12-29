@@ -1,0 +1,107 @@
+/**
+ * Games sent to screens. Each send leaves a grant: this screen may read and
+ * write this player's saves for this game, because the server said so. A grant
+ * ends two hours after the send, or after the last save accepted under it.
+ *
+ * A screen can hold several. The game that was running when another one was sent
+ * still has its last save to write, so a send never takes an earlier grant away.
+ *
+ * @typedef {object} SentGame
+ * @property {string} sendId
+ * @property {string} screenId       a devices.yml id (`office-tv`), or a browser's own id (`browser:<token>`)
+ * @property {string} system
+ * @property {string} gameId         the web library's id for the game
+ * @property {string} catalogId
+ * @property {string|null} player    the player's member id (`Membership.personId`), or null for nobody: then no
+ *                                   saves are opened. Save folders carry the same id in lower case.
+ * @property {string|null} startedBy the sender's member id
+ * @property {'resume'|'new'} start  `new` until the player's progress was reset for this send
+ * @property {number} at             the send or the last accepted save, ms
+ */
+
+import { CLOCK_SKEW_MS } from './EmulatorAccessPolicy.mjs';
+
+const WINDOW_MS = 2 * 60 * 60 * 1000;
+/** A game saves every 15 seconds; the store hears of it once a minute. */
+const PERSIST_EVERY_MS = 60_000;
+
+const norm = (id) => String(id ?? '').trim().toLowerCase();
+const isText = (value) => typeof value === 'string' && value !== '';
+const isPerson = (value) => value === null || isText(value);
+
+/**
+ * @param {object} deps
+ * @param {() => number} [deps.now]
+ * @param {{ read: () => SentGame[], write: (grants: SentGame[]) => void }} [deps.store]
+ * @param {object} [deps.logger]
+ * @param {number} [deps.windowMs]
+ */
+export function createSentGames({ now = () => Date.now(), store = null, logger = null, windowMs = WINDOW_MS } = {}) {
+  const grants = new Map(); // sendId -> SentGame, in the order of sending
+  const writtenAt = new Map(); // sendId -> when a save under it last reached the store
+  const isLive = (grant) => now() <= grant.at + windowMs;
+  const isGrant = (row) => [row?.sendId, row?.screenId, row?.system, row?.gameId].every(isText)
+    && isPerson(row.player) && isPerson(row.startedBy) && ['resume', 'new'].includes(row.start)
+    && Number.isFinite(row.at) && row.at <= now() + CLOCK_SKEW_MS;
+
+  try {
+    const rows = store?.read() ?? [];
+    if (!Array.isArray(rows)) throw new Error('not a list');
+    const good = rows.filter(isGrant);
+    for (const row of good) grants.set(row.sendId, Object.freeze(row));
+    if (good.length < rows.length) logger?.warn?.('emulator.sent_games.rows_damaged', { dropped: rows.length - good.length });
+  } catch (error) {
+    logger?.warn?.('emulator.sent_games.unreadable', { error: error.message });
+  }
+
+  function persist() {
+    for (const [sendId, grant] of grants) {
+      if (isLive(grant)) continue;
+      grants.delete(sendId);
+      writtenAt.delete(sendId);
+    }
+    try { store?.write([...grants.values()]); } catch (error) {
+      logger?.warn?.('emulator.sent_games.write_failed', { error: error.message });
+    }
+  }
+  const latest = (matches) => [...grants.values()].findLast((grant) => isLive(grant) && matches(grant)) ?? null;
+
+  return {
+    /** Remember a send. @param {Omit<SentGame, 'at'>} grant */
+    record({ sendId, screenId, system, gameId, catalogId, player, startedBy, start }) {
+      // The same send asked for again must not reset progress a second time.
+      const again = grants.get(sendId)?.start === 'resume';
+      grants.delete(sendId);
+      grants.set(sendId, Object.freeze({
+        sendId, screenId, system, gameId, catalogId, player, startedBy, start: again ? 'resume' : start, at: now(),
+      }));
+      persist();
+    },
+    /** Take a send back, for one that failed. */
+    revoke(sendId) {
+      if (grants.delete(sendId)) persist();
+    },
+    /** A save was accepted under this grant: it stays open for another window. */
+    used({ sendId }) {
+      const grant = grants.get(sendId);
+      if (!grant) return;
+      const at = now();
+      grants.set(sendId, Object.freeze({ ...grant, at }));
+      if (at - (writtenAt.get(sendId) ?? -Infinity) < PERSIST_EVERY_MS) return;
+      writtenAt.set(sendId, at);
+      persist();
+    },
+    /** The player's progress was reset for this send: a reload of the screen resumes the game. */
+    started(sendId) {
+      const grant = grants.get(sendId);
+      if (grant?.start !== 'new') return;
+      grants.set(sendId, Object.freeze({ ...grant, start: 'resume' }));
+      persist();
+    },
+    /** The latest game sent to a screen, whichever was saved last. @returns {SentGame|null} */
+    newest: (screenId) => latest((grant) => norm(grant.screenId) === norm(screenId)),
+    /** The grant that opens this player's saves for this game on this screen. @returns {SentGame|null} */
+    find: ({ screenId, system, gameId, player }) => (norm(player) ? latest((grant) => norm(grant.screenId) === norm(screenId)
+      && grant.system === system && grant.gameId === gameId && norm(grant.player) === norm(player)) : null),
+  };
+}

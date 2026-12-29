@@ -50,10 +50,47 @@ describe('emulator runtime config', () => {
       const app = express().use(createEmulatorRuntime({
         configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic',
         eventBus: { subscribe() {}, broadcast() {} },
-      }));
+      }).router);
       await request(app).get('/library');
       expect(logger.warn).toHaveBeenCalledWith('emulator.config.file_unreadable', expect.objectContaining({ file: 'gb/gameboy.yml' }));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('emulator runtime and sent games', () => {
+  let dir;
+  const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
+  const boot = () => createEmulatorRuntime({
+    configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic', eventBus: { subscribe() {}, broadcast() {} },
+    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a',
+  });
+  const app = (router, who) => express().use((req, _res, next) => { Object.assign(req, who); next(); }).use(router);
+  beforeEach(() => {
+    logger.warn.mockClear();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-sent-'));
+    fs.mkdirSync(path.join(dir, 'emulation'));
+  });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('a game sent to a screen is still open there after a restart', async () => {
+    boot().sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'sample', catalogId: 'gb/sample-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume' });
+    const office = app(boot().router, { screen: { id: 'office-tv' } });
+    expect((await request(office).get('/library')).body.viewer.sent).toMatchObject({ sendId: 'send-1', player: 'child-a' });
+    expect((await request(office).get('/save/gb/sample?user=child-a')).status).toBe(204);
+  });
+
+  it('a damaged file opens nothing, warns once and breaks nothing', async () => {
+    fs.mkdirSync(path.join(dir, 'emulation', '_state'));
+    fs.writeFileSync(path.join(dir, 'emulation', '_state', 'sent-games.json'), '{ not json');
+    const office = app(boot().router, { screen: { id: 'office-tv' } });
+    expect((await request(office).get('/library')).body.viewer.sent).toBeNull();
+    expect(logger.warn.mock.calls.filter(([event]) => event.startsWith('emulator.sent_games'))).toHaveLength(1);
+  });
+
+  it('asks the household who may name whom', async () => {
+    const { router } = boot();
+    expect((await request(app(router, { user: { sub: 'adult-a' } })).get('/save/gb/sample?user=child-a')).status).toBe(204);
+    expect((await request(app(router, { user: { sub: 'child-b' } })).get('/save/gb/sample?user=child-a')).status).toBe(403);
   });
 });
 

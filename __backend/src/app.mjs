@@ -37,6 +37,7 @@ import { wireInstructRouter, designatedInstallation } from './5_composition/inst
 import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
+import { createGamePlayers } from '#composition/modules/gamePlayers.mjs';
 import { configureLifelogArchive } from "../../__app_modules/personal/lifelog/server/composition/archive.mjs";
 import { createLifelogWeightService } from "../../__app_modules/wellness/health/server/composition/lifelog-weight.mjs";
 import { registerFeedHeadlineHarvester } from "../../__app_modules/media/feed/server/composition/harvester.mjs";
@@ -2751,7 +2752,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     decisionGateway: scopedGateway(decisionGateway, { app: 'media', feature: 'provenance-judge' }),
   });
 
-  v1Routers.emulator = createEmulatorRuntime({
+  const gamePlayers = createGamePlayers({
+    householdId, configService, dataService, scopedAuth: scopedAuthRuntime, clock: installationClock.epoch,
+    logger: rootLogger.child({ module: 'game-players' }),
+  });
+  const emulatorRuntime = createEmulatorRuntime({
     configService, rootLogger, eventBus,
     // Game memory states drive household effects (Super Mario Land's pipe room
     // darkens the garage); the zone LED controller stands down meanwhile.
@@ -2759,7 +2764,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     lightingHold: fitnessServices?.ambientLedController ?? null,
     // ROM tickets (romTickets.mjs) must outlive a restart: a kiosk keeps its library for days.
     ticketSecret: grantSecret || null,
+    mayStartFor: gamePlayers.mayStartFor,
   });
+  v1Routers.emulator = emulatorRuntime.router;
 
   // Eink router — renders panels for hardware e-paper displays (Seeed reTerminal).
   const { createEinkModule } = await import("../../__app_modules/household/screens/server/display-runtime.mjs");

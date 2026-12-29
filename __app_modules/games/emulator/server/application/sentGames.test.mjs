@@ -1,0 +1,149 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { createSentGames } from './sentGames.mjs';
+
+const HOUR = 60 * 60 * 1000;
+const START = 1_000_000_000;
+const grant = (rest = {}) => ({
+  sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'sample-game', catalogId: 'gb/sample-game-usa',
+  player: 'child-a', startedBy: 'adult-a', start: 'resume', ...rest,
+});
+const asked = ({ screenId, system, gameId, player }) => ({ screenId, system, gameId, player });
+
+function setup(saved = []) {
+  const clock = { now: START };
+  const file = { grants: saved, writes: 0 };
+  const store = { read: () => file.grants, write: (grants) => { file.grants = structuredClone(grants); file.writes += 1; } };
+  const logger = { warn: vi.fn() };
+  const open = () => createSentGames({ now: () => clock.now, store, logger });
+  return { clock, file, logger, open, sent: open() };
+}
+
+describe('createSentGames', () => {
+  it('finds a grant by its screen, game and player, and by nothing less', () => {
+    const { sent } = setup();
+    sent.record(grant());
+    expect(sent.find(asked(grant()))).toMatchObject({ ...grant(), at: START });
+    for (const other of [{ screenId: 'den-tv' }, { system: 'gbc' }, { gameId: 'other-game' }, { player: 'child-b' }, { player: null }]) {
+      expect(sent.find(asked(grant(other))), JSON.stringify(other)).toBeNull();
+    }
+  });
+
+  it('a grant for nobody opens nobody\'s saves', () => {
+    const { sent } = setup();
+    sent.record(grant({ player: null }));
+    for (const player of [null, undefined, '', 'child-a']) expect(sent.find(asked(grant({ player })))).toBeNull();
+    expect(sent.newest('office-tv')).toMatchObject({ sendId: 'send-1', player: null });
+  });
+
+  it('ends two hours after the send, or after the last save under it', () => {
+    const { clock, sent } = setup();
+    sent.record(grant());
+    clock.now = START + 2 * HOUR;
+    const held = sent.find(asked(grant()));
+    expect(held).not.toBeNull();
+    sent.used(held);
+    clock.now += 2 * HOUR;
+    expect(sent.find(asked(grant()))).not.toBeNull();
+    clock.now += 1;
+    expect(sent.find(asked(grant()))).toBeNull();
+    expect(sent.newest('office-tv')).toBeNull();
+  });
+
+  it('keeps the grant of the game that is running when another is sent, for its last save', () => {
+    const { clock, sent } = setup();
+    sent.record(grant());
+    sent.record(grant({ sendId: 'send-2', gameId: 'other-game' }));
+    sent.record(grant({ sendId: 'send-3', player: 'child-b' }));
+    const running = sent.find(asked(grant()));
+    expect(running.sendId).toBe('send-1');
+    clock.now += 1000;
+    sent.used(running);
+    // The save made the first grant the latest one used, not the latest one sent.
+    expect(sent.newest('office-tv').sendId).toBe('send-3');
+  });
+
+  it('taking back a send leaves the earlier one for the same game and player', () => {
+    const { sent } = setup();
+    sent.record(grant());
+    sent.record(grant({ sendId: 'send-2', start: 'new' }));
+    expect(sent.find(asked(grant())).sendId).toBe('send-2');
+    sent.revoke('send-2');
+    expect(sent.find(asked(grant())).sendId).toBe('send-1');
+    sent.revoke('never-sent');
+    expect(sent.newest('office-tv').sendId).toBe('send-1');
+  });
+
+  it('a save that finishes after the send was taken back does not bring the grant back', () => {
+    const { sent } = setup();
+    sent.record(grant());
+    const held = sent.find(asked(grant()));
+    sent.revoke('send-1');
+    sent.used(held);
+    sent.started('send-1');
+    expect(sent.newest('office-tv')).toBeNull();
+  });
+
+  it('a new game turns to resume once it has started, and the same send cannot turn it back', () => {
+    const { sent, open } = setup();
+    sent.record(grant({ start: 'new' }));
+    sent.started('send-1');
+    expect(sent.newest('office-tv').start).toBe('resume');
+    expect(open().newest('office-tv').start).toBe('resume');
+    sent.record(grant({ start: 'new' }));
+    expect(sent.newest('office-tv').start).toBe('resume');
+    sent.record(grant({ sendId: 'send-2', start: 'new' }));
+    expect(sent.newest('office-tv').start).toBe('new');
+  });
+
+  it('survives a restart in the order of sending, and drops old grants from the store', () => {
+    const { clock, file, open, sent } = setup();
+    sent.record(grant());
+    clock.now += HOUR;
+    sent.record(grant({ sendId: 'send-2', gameId: 'other-game' }));
+    const after = open();
+    expect(after.newest('office-tv').sendId).toBe('send-2');
+    expect(after.find(asked(grant()))).toMatchObject({ ...grant(), at: START });
+    clock.now += HOUR + 1;
+    after.record(grant({ sendId: 'send-3', screenId: 'den-tv' }));
+    expect(file.grants.map(row => row.sendId)).toEqual(['send-2', 'send-3']);
+  });
+
+  it('saves every 15 seconds do not write the store every time', () => {
+    const { clock, file, sent } = setup();
+    sent.record(grant());
+    const before = file.writes;
+    for (let i = 0; i < 8; i += 1) { clock.now += 15_000; sent.used(sent.find(asked(grant()))); }
+    expect(file.writes - before).toBe(2);
+    expect(file.grants[0].at).toBe(START + 75_000);
+  });
+
+  it('reading changes nothing in the store', () => {
+    const { clock, file, sent } = setup();
+    sent.record(grant());
+    clock.now += 3 * HOUR;
+    const before = file.writes;
+    sent.find(asked(grant()));
+    sent.newest('office-tv');
+    expect(file.writes).toBe(before);
+  });
+
+  it.each([
+    ['an unreadable store', () => { throw new Error('damaged'); }, 0],
+    ['a list with damaged rows', () => [null, 7, { ...grant(), at: 'x' }, { ...grant(), player: 4, at: START }, { ...grant(), at: START + HOUR }, { ...grant({ sendId: 'good' }), at: START }], 1],
+    ['something that is no list', () => ({ grants: [] }), 0],
+  ])('%s gives one warning and no error', (_case, read, kept) => {
+    const logger = { warn: vi.fn() };
+    const sent = createSentGames({ now: () => START, store: { read, write() {} }, logger });
+    expect(sent.newest('office-tv')?.sendId ?? null).toBe(kept ? 'good' : null);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a store that cannot be written keeps the grant until a restart', () => {
+    const logger = { warn: vi.fn() };
+    const sent = createSentGames({ now: () => START, store: { read: () => [], write() { throw new Error('full'); } }, logger });
+    sent.record(grant());
+    expect(sent.find(asked(grant()))).not.toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith('emulator.sent_games.write_failed', { error: 'full' });
+  });
+});

@@ -111,16 +111,16 @@ export function createEmulatorRouter({
   );
 
   // The player whose saves a request touches, decided here (see EmulatorAccessPolicy).
-  function saveUserFor(req, res, route, extra) {
+  function saveUserFor(req, res, route, game, extra = {}) {
     const caller = access.callerOf(req);
     const asked = req.query.user == null || req.query.user === '' ? null : String(req.query.user);
     if (asked !== null) {
       try { safeSegment(asked); } catch { res.status(400).json({ error: 'bad request', code: 'ECHECKPOINTINVALID' }); return null; }
     }
-    const verdict = access.saveUser(caller, asked);
-    if (!verdict.ok) { refuse(req, res, verdict, route, extra); return null; }
+    const verdict = access.saveUser(caller, asked, game);
+    if (!verdict.ok) { refuse(req, res, verdict, route, { ...game, ...extra }); return null; }
     try {
-      return { caller, user: safeSegment(verdict.user) };
+      return { caller, user: safeSegment(verdict.user), grant: verdict.grant };
     } catch {
       res.status(400).json({ error: 'bad request' });
       return null;
@@ -130,8 +130,8 @@ export function createEmulatorRouter({
   if (checkpointService) {
     router.use('/checkpoint', createEmulatorCheckpointRouter({
       service: checkpointService, logger,
-      resolveUser: (req, res) => saveUserFor(req, res, 'checkpoint', { path: req.path }),
-      notePlay: (caller, user) => access.notePlay(caller, user),
+      resolveUser: (req, res, game) => saveUserFor(req, res, 'checkpoint', game, { path: req.path }),
+      notePlay: (who, what) => access.notePlay(who, what),
     }));
   }
   router.use(express.json());
@@ -449,7 +449,7 @@ export function createEmulatorRouter({
     }
     const who = saveUserFor(req, res, route, { system, gameId });
     if (!who) return null;
-    return { system, gameId, slot, user: who.user, caller: who.caller };
+    return { system, gameId, slot, user: who.user, who };
   }
 
   function readUserBlob(req, res, getResource) {
@@ -482,7 +482,7 @@ export function createEmulatorRouter({
         async *chunks() { yield body; },
       });
       await storeArtifact({ system, gameId, slot, user }, artifact);
-      access.notePlay(key.caller, user);
+      access.notePlay(key.who);
       res.json({ ok: true, bytes: artifact.size });
     } catch (err) {
       if (err.code === 'ECHECKPOINTREQUIRED') {
