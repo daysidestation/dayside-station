@@ -57,10 +57,12 @@ operations:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [day, title]
+                    required: [day, time, title, participantName, instructorName]
                     properties:
                       day: {type: string, format: date}
-                      time: {type: [string, 'null']}
+                      time: {type: string}
+                      participantName: {type: string}
+                      instructorName: {type: string}
                       title: {type: string}
                 roster:
                   type: array
@@ -148,10 +150,12 @@ operations:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [day, title]
+                    required: [day, time, title, participantName, instructorName]
                     properties:
                       day: {type: string, format: date}
-                      time: {type: [string, 'null']}
+                      time: {type: string}
+                      participantName: {type: string}
+                      instructorName: {type: string}
                       title: {type: string}
                 feedback:
                   type: [array, 'null']

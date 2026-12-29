@@ -1,7 +1,8 @@
 import express from 'express';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 
-const schedule = rows => rows?.map(({ day, time, title }) => ({ day, time, title })) ?? null;
+const schedule = rows => rows?.map(({ day, time, title, participantName, instructorName }) =>
+  ({ day, time, title, participantName, instructorName })) ?? null;
 const history = rows => rows?.map(({ day, by, text }) => ({ day, by, text })) ?? null;
 
 function projectToday({ studyDay, roster, appointments }) {

@@ -76,7 +76,7 @@ it('requires a separate People grant, validates the target and returns only that
         schoolReads: {
           getTeachers: { execute: async () => ({ teachers: [{ id: 'adult', name: 'Jordan' }] }) },
           learnerOversight,
-          appointments: async () => [{ day: '2026-12-29', time: '2 PM', title: 'Reading', private: true }],
+          appointments: async () => [{ day: '2026-12-29', time: '14:00', title: 'Reading', participantName: 'Sam', instructorName: 'Jordan', private: true }],
         },
       }));
     },
@@ -97,7 +97,7 @@ it('requires a separate People grant, validates the target and returns only that
     participantId: 'sample', studyDay: '2026-12-28', instructors: ['Jordan'],
     week: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
       .map(day => ({ day, state: null })),
-    appointments: [{ day: '2026-12-29', time: '2 PM', title: 'Reading' }],
+    appointments: [{ day: '2026-12-29', time: '14:00', title: 'Reading', participantName: 'Sam', instructorName: 'Jordan' }],
     feedback: [{ by: 'Jordan', day: '2026-12-28', text: 'Check spelling' }],
     interventions: [{ by: 'Jordan', day: '2026-12-28', text: 'Finished on paper' }],
   });

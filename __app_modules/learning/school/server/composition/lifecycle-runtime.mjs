@@ -1,3 +1,4 @@
+import { createSchoolReads } from './schoolReads.mjs';
 import { createGuidedLessonRuntime } from './guidedLesson.mjs';
 import { StartCatalogMediaLesson } from '../application/usecases/StartCatalogMediaLesson.mjs';
 /** Existing school lifecycle runtime assembly; preserves construction order. */
@@ -706,7 +707,7 @@ try {
   // lifecycle-gated: the teachers read works on any install.
   const { GetTeachers } = await import("../application/usecases/GetTeachers.mjs");
   const getTeachers = new GetTeachers({
-    teachers: () => (configService.getHouseholdAppConfig(null, 'school') || {}).teachers,
+    teachers: () => (configService.getHouseholdAppConfig(householdId, 'school') || {}).teachers,
     roster: () => userService.getHouseholdRoster(householdId) ?? [],
     logger: rootLogger.child({ module: 'school-teachers' }),
   });
@@ -1131,10 +1132,10 @@ try {
     logger: rootLogger.child({ module: 'school-api' })
   });
   v1Routers.school = createSchoolRouter(schoolApi);
-  const schoolReads = {
-    getTeacherToday, getTeachers,
-    learnerOversight: learnerId => schoolApi.schoolRecordsQuery.learnerOversight(learnerId),
-  };
+  const schoolReads = createSchoolReads({
+    householdId, configService, schoolLearnerDirectory, getTeacherToday, getTeachers,
+    schoolRecordsQuery: schoolApi.schoolRecordsQuery,
+  });
 
   const { LanguageAudioResource } = await import("../application/LanguageAudioResource.mjs");
   const { FilesystemLanguageAudioRepository } = await import("../adapters/media/FilesystemLanguageAudioRepository.mjs");

@@ -595,6 +595,21 @@ describe('TeacherConsole workspace', () => {
     expect(window.location.hash).toBe('#work');
   });
 
+  it('steps and refreshes a legacy section with repeated query fields, nested return and fragment intact', async () => {
+    const query = '?return=%2Finstruct%3Fx%3D1%26y%3Da%2520b&tag=one%20two&tag=three&empty=&day=2026-10-27&studyDay=2026-10-27';
+    window.history.pushState({}, '', '/school/teacher/students/user_4/history' + query + '#work');
+    const view = render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    fireEvent.change(screen.getByLabelText('Jump to'), { target: { value: '2026-10-26' } });
+    expect(window.location.pathname).toBe('/school/teacher/students/user_4/day/2026-10-26');
+    expect(window.location.search).toBe(query.replaceAll('2026-10-27', '2026-10-26') + '&fold=history');
+    expect(window.location.hash).toBe('#work');
+    view.unmount();
+    render(<TeacherConsole />);
+    await waitFor(() => expect(foldHead('history').getAttribute('aria-expanded')).toBe('true'));
+    expect(screen.getByLabelText('Jump to').value).toBe('2026-10-26');
+  });
+
   it('carries the open fold to another day when the day is stepped', async () => {
     window.history.pushState({}, '', '/school/teacher/students/user_4/day/2026-10-27?fold=history');
     render(<TeacherConsole />);

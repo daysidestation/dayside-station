@@ -162,16 +162,24 @@ function TeacherShell({ PianoProgramsPanel }) {
   const goLearner = (learnerId, section = 'day', detail = null) => navigate(teacherLearnerPath(learnerId, section, detail, route.base));
   const goSession = (sessionId, origin = {}) => navigate(teacherSessionPath(route.learnerId, sessionId, route.base, origin));
   const studyDay = route.studyDay ?? localDay();
-  // Stepping the day keeps the child's page as it was: the open fold and a
-  // Fix fold's repair context ride along on the new day's path.
-  const PAGE_PARAMS = ['fold', 'reason', 'subject', 'unit', 'day', 'return', 'section', 'reading'];
   const goDay = (nextDay) => {
-    const kept = new URLSearchParams();
-    const current = new URLSearchParams(window.location.search);
-    PAGE_PARAMS.forEach((key) => { if (current.get(key)) kept.set(key, current.get(key)); });
-    if (route.kind === 'learner' && current.has('studyDay')) kept.set('studyDay', nextDay);
-    const search = kept.toString();
-    navigate(`${teacherDayPath(route.learnerId, nextDay, route.base)}${search ? `?${search}` : ''}${window.location.hash}`);
+    // Keep unrelated fields byte-for-byte, including repeated and nested values.
+    // A session's from/day origin is consumed when returning to the learner.
+    const legacyFold = route.kind === 'learner' && FOLD_SECTIONS.has(route.section) ? route.section : null;
+    const parts = window.location.search.slice(1).split('&').filter(Boolean);
+    let hasFold = false;
+    const kept = [];
+    for (const part of parts) {
+      const key = new URLSearchParams(part).keys().next().value;
+      if (route.kind === 'session' && (key === 'from' || key === 'studyDay')) continue;
+      if (key === 'fold') hasFold = true;
+      if (key === 'day' || key === 'studyDay') kept.push(key + '=' + encodeURIComponent(nextDay));
+      else if (key === 'fold' && legacyFold) kept.push('fold=' + legacyFold);
+      else kept.push(part);
+    }
+    if (legacyFold && !hasFold) kept.push('fold=' + legacyFold);
+    const search = kept.length ? '?' + kept.join('&') : '';
+    navigate(teacherDayPath(route.learnerId, nextDay, route.base) + search + window.location.hash);
   };
 
   if (status !== 'ready') return (

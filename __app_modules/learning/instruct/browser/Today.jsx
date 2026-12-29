@@ -17,8 +17,12 @@ export function Appointments({ appointments, period }) {
   return <section>
     <h3 id="appointments" tabIndex={-1}>Appointments</h3>
     {!appointments ? <p>School schedule unavailable.</p> : appointments.length ? <ul>
-      {appointments.map(({ day, title, time }, i) => <li key={i}>
-        <time dateTime={day}>{dateLabel(day, { weekday: 'short' })} {time}</time> {title}
+      {appointments.map(({ day, title, time, participantName, instructorName }, i) => <li key={i}>
+        <div className="instruct-line">
+          <strong>{title}</strong>
+          <time dateTime={day + 'T' + time}>{dateLabel(day, { weekday: 'short' })} {time}</time>
+        </div>
+        <p>{participantName} with {instructorName}</p>
       </li>)}
     </ul> : <p>No appointments {period}.</p>}
   </section>;

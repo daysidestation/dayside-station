@@ -97,3 +97,20 @@ it('offers the current week for a malformed bookmark without querying a bogus da
   fireEvent.click(screen.getByText('Show this week'));
   expect(await screen.findByText('Recovered')).toBeTruthy();
 });
+
+it('shows the appointment time and assigned names on Today and the learner’s week', async () => {
+  const appointments = [{ day: studyDay, time: '14:30', title: 'Reading workshop', participantName: 'Alex', instructorName: 'Jordan' }];
+  const api = {
+    today: async () => ({ studyDay, roster, appointments }),
+    person: async id => ({ ...detail(id, 'Feedback'), appointments: id === 'a' ? appointments : [] }),
+  };
+  render(<MemoryRouter initialEntries={['/instruct']}><InstructApp api={api} /></MemoryRouter>);
+  expect(await screen.findByText('Alex with Jordan')).toBeTruthy();
+  expect(screen.getByText('Mon 14:30').dateTime).toBe('2026-12-28T14:30');
+  fireEvent.click(screen.getByRole('link', { name: 'Alex' }));
+  await screen.findByText('Feedback');
+  expect(screen.getByText('Reading workshop')).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: 'Blair' }));
+  expect(screen.queryByText('Reading workshop')).toBeNull();
+  expect(await screen.findByText('No appointments this week.')).toBeTruthy();
+});
