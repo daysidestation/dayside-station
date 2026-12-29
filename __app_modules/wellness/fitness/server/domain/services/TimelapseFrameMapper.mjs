@@ -58,14 +58,16 @@ export class TimelapseFrameMapper {
     const preferGroup = roster.length >= 2;
     const tz = typeof session?.timezone === 'string' ? session.timezone : null;
 
+    const nearestCamera = nearestIn(cameraCaptures);
+    const nearestPlayer = nearestIn(playerCaptures);
     const frames = [];
     for (let i = 0; i < frameCount; i++) {
       const elapsedRealMs = (i / outputFps) * speedup * 1000;
       const wallClockMs = startMs + elapsedRealMs;
       const tickIndex = Math.floor((elapsedRealMs / 1000) / intervalSec);
 
-      const camera = nearestByTimestamp(cameraCaptures, wallClockMs);
-      const player = nearestByTimestamp(playerCaptures, wallClockMs);
+      const camera = nearestCamera(wallClockMs);
+      const player = nearestPlayer(wallClockMs);
       const media = activeMedia(mediaEvents, wallClockMs);
 
       const participants = roster.map((p, idx) => ({
@@ -225,7 +227,7 @@ function ringsAt(curve, tick, totalRings, frameIndex, frameCount) {
 /**
  * How well the stored captures actually cover the output timeline, per role.
  *
- * `nearestByTimestamp` has no maximum distance, so a hole in the manifest renders as
+ * `nearestIn` has no maximum distance, so a hole in the manifest renders as
  * the same still image held across every frame in it — a silently frozen pane rather
  * than a visible fault. This measures that: how many distinct captures the render
  * will really use, the longest run of frames served by one capture, and how many
@@ -255,11 +257,12 @@ TimelapseFrameMapper.prototype.describeCoverage = function describeCoverage(
     };
     if (!sorted.length || !frameCount) return stats;
 
+    const nearest = nearestIn(sorted);
     const used = new Set();
     let heldRun = 0, prevRef = null, fresh = 0;
     for (let i = 0; i < frameCount; i++) {
       const wallClockMs = startMs + (i / outputFps) * speedup * 1000;
-      const pick = nearestByTimestamp(sorted, wallClockMs);
+      const pick = nearest(wallClockMs);
       const ref = pick?.filename || pick?.path || null;
       const distSec = pick ? Math.abs(toMs(pick.timestamp) - wallClockMs) / 1000 : Infinity;
       if (distSec > toleranceSec) stats.staleFrames++; else fresh++;
@@ -296,14 +299,30 @@ function toMs(t) {
   const n = Date.parse(t);
   return Number.isFinite(n) ? n : NaN;
 }
-function nearestByTimestamp(sorted, t) {
-  if (!sorted.length) return null;
-  let best = sorted[0], bestD = Math.abs(toMs(sorted[0].timestamp) - t);
-  for (const c of sorted) {
-    const d = Math.abs(toMs(c.timestamp) - t);
-    if (d < bestD) { best = c; bestD = d; }
-  }
-  return best;
+/**
+ * A lookup of the capture nearest a moment, for captures in time order. Of two equally near, the earlier.
+ * A recap asks once per frame, so each date is read once and the search is by halves: comparing every
+ * frame with every capture held the server for seconds.
+ */
+function nearestIn(sorted) {
+  const dated = sorted.map(capture => ({ capture, ms: toMs(capture.timestamp) })).filter(c => Number.isFinite(c.ms));
+  // First capture at or after `t`.
+  const from = t => {
+    let lo = 0, hi = dated.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (dated[mid].ms < t) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  };
+  return t => {
+    if (!dated.length) return sorted[0] ?? null;
+    const next = from(t);
+    if (next === 0) return dated[0].capture;
+    const before = dated[next - 1].ms;
+    if (next < dated.length && dated[next].ms - t < t - before) return dated[next].capture;
+    return dated[from(before)].capture;
+  };
 }
 function activeMedia(events, t) {
   let active = null;
