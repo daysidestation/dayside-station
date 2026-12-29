@@ -241,6 +241,12 @@ Only the owner changes it, on the person's page in the Access view ("Place in th
 
 Under scoped sign-in the place comes from the saved member list and these routes are not mounted; the person's page shows the place without a control.
 
+## Backing up and restoring the identity import
+
+Importing the older accounts writes three things: the account credentials, a roster in each household, and the home registry. The registry is written last, and nobody resolves without it, so an import that stops partway lets nobody in. Run it again and it completes. A write error during the import takes everything back.
+
+The import leaves each person's `auth/login` file as it was. To undo it, restore the whole data directory from a copy made before the import. The three belong together, so do not restore only one of them. Importing again from that copy gives each person the same account ID. `tests/isolated/api/access/legacyIdentityRestore.test.mjs` runs these cases on temporary files.
+
 ## Household role defaults and assignments
 
 Household policies use the optional `roles`, `assignments` and `groups` arrays in `household-access/v1`. Existing policies load with empty arrays and retain their stored grants. Role access is calculated for each request, including read-only explanations. Built-in definitions follow verified membership. Owners and adult administrators gain eligible household permissions as services declare them. Owner-only permissions stay with the owner. Members receive declared member defaults. The policy may also grant a permission separately to a role. The action's authority, proof, caller, resource and eligibility checks still apply. In particular, `admin.enter` requires adult administrator membership and session proof, and an applicable explicit denial takes precedence.
