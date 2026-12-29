@@ -158,7 +158,7 @@ test('Browser viewport policy follows same-document navigation and restores the 
     else await expect(html).not.toHaveAttribute('data-browser-app-viewport');
   };
   await navigate('/call', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
-  await navigate('/media', browserViewport);
+  await navigate('/library', browserViewport);
   await navigate('/fitness', shellViewport);
   await navigate('/home', browserViewport);
   await navigate('/media/channels/fixture', shellViewport);
