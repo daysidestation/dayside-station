@@ -1,9 +1,24 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RewardCollection, RewardChest, TransactionDetail } from '../public.mjs';
 
-afterEach(cleanup);
+import { AccessSessionContext } from '@/modules/Auth/useAccessSession.js';
+import { DaysideAPI } from '@/lib/api.mjs';
+import { wsService } from '@/services/WebSocketService.js';
+
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+vi.mock('@/services/WebSocketService.js', () => ({ wsService: {
+  subscribeTopic: vi.fn(() => () => {}), onStatusChange: vi.fn(() => () => {}),
+} }));
+
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
+
+function Host(props) {
+  const [detail, setDetail] = React.useState(null);
+  return <RewardCollection {...props} detail={detail} onDetailChange={setDetail} onBack={() => setDetail(null)} />;
+}
+
 const race = { contestId: 'race', label: 'Cycle race', activity: 'race', stone: 'Ruby', color: '#ee183e',
   value: 5, unit: 'seconds', status: 'pending', holderIds: [], contenderIds: ['a','b'], leaderIds: ['a','b'],
   eligibility: { cooldownWeeks: 1, requireTwo: false, maxPerUser: null },
@@ -19,7 +34,7 @@ const ledger = { userId: 'a', history: [{ label: 'Practice bonus', ids: ['first'
 const button = name => screen.getByRole('button', { name });
 
 it('Show one badge per contest and emphasize available Silver', () => {
-  render(<RewardCollection view={view} />);
+  render(<Host view={view} />);
   const wallet = screen.getByLabelText('Available balance');
   const weekly = screen.getByLabelText('Weekly earnings');
   expect(wallet.textContent).toContain('0 Silver');
@@ -33,13 +48,13 @@ it('Show one badge per contest and emphasize available Silver', () => {
   expect(screen.getByText(/split/i)).toBeTruthy();
   expect(screen.getAllByText(/1:24/)).toHaveLength(2);
   expect(screen.getByText(/1 week/)).toBeTruthy();
-  fireEvent.keyDown(button(/Back/), { key: 'Escape' });
-  expect(document.activeElement).toBe(button(/Cycle race/));
+  fireEvent.click(button(/Back/));
+  expect(button(/Cycle race/)).toBeTruthy();
 });
 
 it.each([0, 1, 9, 13])('renders %i competitions once with a long label', count => {
   const contests = Array.from({ length: count }, (_, i) => ({ ...race, contestId: String(i), label: 'Long label '.repeat(7) + i }));
-  render(<RewardCollection view={{ ...view, contests }} layout="competition" />);
+  render(<Host view={{ ...view, contests }} layout="competition" />);
   const grid = screen.getByLabelText('Weekly contests');
   expect(within(grid).queryAllByRole('button')).toHaveLength(count);
   if (count) expect(button(/Long label.* 0 · Tied/)).toBeTruthy();
@@ -50,7 +65,7 @@ it('uses contenders, keeps wins separate and preserves unavailable results', () 
   const contests = [race, { ...race, contenderIds: [] }, { ...race, contenderIds: ['a'] },
     { ...race, status: 'unclaimed' }, { ...race, status: 'unknown', value: null },
     { ...race, status: 'won', holderIds: ['b'] }].map((row, i) => ({ ...row, contestId: String(i) }));
-  render(<RewardCollection view={{ ...view, contests, wallet: { available: null } }} interaction="display" />);
+  render(<Host view={{ ...view, contests, wallet: { available: null } }} interaction="display" />);
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.getByLabelText('Available balance').textContent).toContain('Unavailable');
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('Unavailable Gems');
@@ -59,7 +74,7 @@ it('uses contenders, keeps wins separate and preserves unavailable results', () 
 });
 
 it('segments progress, counts explicit awards and shows only earned trophies', () => {
-  render(<RewardCollection view={{ ...view, goals: [goal, { ...goal, ruleId: 'achieved', state: 'earned',
+  render(<Host view={{ ...view, goals: [goal, { ...goal, ruleId: 'achieved', state: 'earned',
     label: 'First piece', awardedAmount: 0.5, progress: 4 }], achievements: { trophies: [{ label: 'Encore', day: view.week }] } }} />);
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('0.5 Pearls');
   expect(screen.getByText('Encore')).toBeTruthy();
@@ -73,33 +88,64 @@ it('segments progress, counts explicit awards and shows only earned trophies', (
 it('gates ledger details by identified subject, clearing them on identity loss', () => {
   const onIdentify = vi.fn();
   const props = { view, ledger, onIdentify };
-  const { rerender } = render(<RewardCollection {...props} />);
+  const { rerender } = render(<Host {...props} />);
   fireEvent.click(button(/Coin history/));
   expect(onIdentify).toHaveBeenCalledWith('a');
   expect(screen.queryByText('Practice bonus')).toBeNull();
-  rerender(<RewardCollection {...props} identifiedLearnerId="a" />);
+  rerender(<Host {...props} identifiedLearnerId="a" />);
   fireEvent.click(button(/Coin history/));
   expect(screen.getByText(/5.123456 Gold/)).toBeTruthy();
   expect(screen.getByText(/1.5 Gold/)).toBeTruthy();
   fireEvent.click(button(/Practice bonus/));
   expect(screen.getByText('First song')).toBeTruthy();
-  rerender(<RewardCollection {...props} identifiedLearnerId="b" />);
+  rerender(<Host {...props} identifiedLearnerId="b" />);
   expect(screen.queryByText('First song')).toBeNull();
   render(<TransactionDetail ledger={ledger} transaction={JSON.stringify([ledger.history[0].at, ledger.history[0].ids])} learnerId="a" />);
   expect(screen.queryByText('First song')).toBeNull();
 });
 
-it('honors section and period controls, stale state and host gamepad input', () => {
-  const keyRef = { current: null }, onPeriodChange = vi.fn();
-  render(<RewardCollection view={{ ...view, freshness: { fresh: false } }} sections={['goals']} period="current"
-    interaction="gamepad" keyRef={keyRef} onPeriodChange={onPeriodChange} />);
+it('leaves input, focus and navigation to the host', () => {
+  const onPeriodChange = vi.fn(), onDetailChange = vi.fn(), onBack = vi.fn(), onKeyDown = vi.fn();
+  const props = { view, sections: ['goals'], interaction: 'gamepad', onPeriodChange, onDetailChange, onBack };
+  const host = detail => <div onKeyDown={onKeyDown}>
+    <button>Host focus</button>
+    <RewardCollection {...props} detail={detail} />
+  </div>;
+  const { rerender } = render(host(null));
   expect(screen.queryByLabelText('Weekly contests')).toBeNull();
-  expect(screen.getByRole('status').textContent).toMatch(/out of date/i);
   button(/Previous/).focus();
-  fireEvent.keyDown(document.activeElement, { key: 'Enter' });
+  for (const key of ['ArrowRight', 'Enter', 'Escape']) {
+    expect(fireEvent.keyDown(document.activeElement, { key })).toBe(true);
+  }
+  expect(onKeyDown).toHaveBeenCalledTimes(3);
+  expect(onPeriodChange).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button(/Previous/));
+  fireEvent.click(button(/Previous/));
   expect(onPeriodChange).toHaveBeenCalledWith('previous');
-  keyRef.current('ArrowRight');
-  expect(document.activeElement).toBe(button(/This week/));
+  fireEvent.click(button(/Piano practice/));
+  expect(onDetailChange).toHaveBeenCalledWith({ goal: 'practice' });
+  expect(screen.queryByText('Back')).toBeNull();
+  button(/Host focus/).focus();
+  rerender(host({ goal: 'practice' }));
+  expect(document.activeElement).toBe(button(/Host focus/));
+  fireEvent.click(button(/Back/));
+  expect(onBack).toHaveBeenCalledOnce();
+  expect(button(/Back/)).toBeTruthy();
+});
+
+it('shows stale feedback only if a refresh fails while retaining a successful initial load', async () => {
+  DaysideAPI.mockResolvedValueOnce({ ...view, freshness: { fresh: false, asOf: '2026-12-28T10:00:00Z' } })
+    .mockRejectedValueOnce(new Error('offline'));
+  const session = { state: 'signed-in', householdId: 'home', accountId: 'user', personId: 'a', sessionId: 's', policyRevision: 7 };
+  render(<AccessSessionContext.Provider value={session}>
+    <RewardCollection options={{ learnerId: 'a' }} />
+  </AccessSessionContext.Provider>);
+  await screen.findByLabelText('Available balance');
+  expect(screen.queryByRole('status')).toBeNull();
+  const wake = wsService.subscribeTopic.mock.calls.find(([topic]) => topic === 'economy-rewards')[1];
+  await act(async () => wake({ type: 'changed' }));
+  expect(screen.getByRole('status').textContent).toMatch(/out of date/i);
+  expect(screen.getByLabelText('Available balance').textContent).toContain('0 Silver');
 });
 
 it('opens the animated chest only once', () => {
@@ -114,40 +160,43 @@ it('opens the animated chest only once', () => {
 });
 
 it('never opens private details under a display grant, even with a matching prior identification', () => {
-  render(<RewardCollection view={{ ...view, actions: ['room.view'] }} ledger={ledger} identifiedLearnerId="a" />);
+  render(<Host view={{ ...view, actions: ['room.view'] }} ledger={ledger} identifiedLearnerId="a" />);
   expect(screen.queryByText(/history|wallet details|piano practice|5.123456/i)).toBeNull();
   expect(screen.getByLabelText('Weekly earnings').textContent).toBe('10 Silver earned');
 });
 
 it('keeps the opened ledger item stable while new transactions arrive', () => {
   const props = { view, identifiedLearnerId: 'a' };
-  const { rerender } = render(<RewardCollection {...props} ledger={ledger} />);
+  const { rerender } = render(<Host {...props} ledger={ledger} />);
   fireEvent.click(button(/Coin history/));
   fireEvent.click(button(/Practice bonus/));
   const newRow = { ...ledger.history[0], ids: ['other'], label: 'More practice', detail: 'Second song' };
-  rerender(<RewardCollection {...props} ledger={{ ...ledger, history: [newRow, ...ledger.history] }} />);
+  rerender(<Host {...props} ledger={{ ...ledger, history: [newRow, ...ledger.history] }} />);
   expect(screen.getByText('First song')).toBeTruthy();
 });
 
 it('never infers no earnings when work or results are unavailable', () => {
-  render(<RewardCollection view={{ ...view, goals: [{ ...goal, state: 'indeterminate' }], contests: [{ ...race, status: 'unknown' }] }} />);
+  render(<Host view={{ ...view, goals: [{ ...goal, state: 'indeterminate' }], contests: [{ ...race, status: 'unknown' }] }} />);
   const weekly = screen.getByLabelText('Weekly earnings');
   expect(weekly.textContent).toContain('Unavailable Pearls');
   expect(weekly.textContent).toContain('Unavailable Gems');
 });
 
 it('does not count an eligible tie as a settled Gem', () => {
-  render(<RewardCollection view={{ ...view, contests: [race] }} />);
+  render(<Host view={{ ...view, contests: [race] }} />);
   expect(screen.getByLabelText('Weekly earnings').textContent).toContain('0 Gems');
   expect(button(/Tied lead/).querySelectorAll('img')).toHaveLength(2);
 });
 
-it('leaves input to the host at the screen edge', () => {
-  const keyRef = { current: null };
-  render(<RewardCollection view={view} layout="competition" interaction="gamepad" keyRef={keyRef} />);
-  const badge = button(/Cycle race/);
-  badge.focus();
-  badge.getBoundingClientRect = () => ({ width: 100, height: 100, left: 0, top: 0 });
-  expect(keyRef.current('ArrowRight')).toBe(false);
-  expect(document.activeElement).toBe(badge);
+it('completes a cancelled chest animation once and drops pending opens on unmount', () => {
+  vi.useFakeTimers();
+  const onOpen = vi.fn();
+  const { unmount } = render(<RewardChest onOpen={onOpen} />);
+  fireEvent.click(button(/Open/));
+  act(() => vi.advanceTimersByTime(600));
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  fireEvent.click(button(/Open/));
+  unmount();
+  act(() => vi.advanceTimersByTime(600));
+  expect(onOpen).toHaveBeenCalledTimes(1);
 });

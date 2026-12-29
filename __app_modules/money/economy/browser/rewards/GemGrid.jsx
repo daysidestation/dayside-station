@@ -43,7 +43,7 @@ function ContestBadge({ contest, learners, onSelect }) {
   const { state, ids } = result(contest);
   const Tag = onSelect ? 'button' : 'div';
   const caption = captions[state];
-  return <Tag className="ec-badge" data-state={state} style={{ '--stone': color || '#8193a8' }}
+  return <Tag className="ec-badge" data-contest={contest.contestId} data-state={state} style={{ '--stone': color || '#8193a8' }}
     {...(onSelect ? { type: 'button', onClick: () => onSelect(contest) } : { role: 'group' })}
     aria-label={[label, caption, ...ids.map(id => nameOf(learners, id)), stone,
       value == null ? 'Value unavailable' : value + ' Gold'].filter(Boolean).join(' · ')}>

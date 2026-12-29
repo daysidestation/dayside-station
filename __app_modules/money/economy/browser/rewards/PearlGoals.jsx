@@ -27,7 +27,7 @@ export function PearlGoals({ goals, onSelect, children }) {
       {price != null && goals.every(g => g.value === price) && <ExchangeValue stone="1 Pearl" value={price} />}
     </header>
     <div className="ec-goals-list">
-      {goals.map(goal => <Tag key={goal.ruleId} className="ec-goal" data-state={goal.state}
+      {goals.map(goal => <Tag key={goal.ruleId} className="ec-goal" data-goal={goal.ruleId} data-state={goal.state}
         {...(onSelect && { type: 'button', onClick: () => onSelect(goal) })}>
         <span className="ec-symbol">{goal.state === 'earned' ? <RewardIcon type="pearls" /> : <ActivityIcon activity={goal.activity} />}</span>
         <span><b>{goal.label}</b><GoalProgress goal={goal} /></span>

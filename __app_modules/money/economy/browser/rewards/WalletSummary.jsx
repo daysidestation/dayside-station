@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import RewardIcon from '@/lib/economy/RewardIcon.jsx';
 import chestSheet from './treasure-chests.svg?url';
 import './RewardCollection.scss';
@@ -30,7 +30,17 @@ export function ExchangeValue({ stone, value }) {
 
 export function RewardChest({ name, available, onOpen, disabled, open = false }) {
   const [opening, setOpening] = useState(false);
-  const finish = () => { setOpening(false); onOpen?.(); };
+  const timer = useRef(null);
+  const latestOpen = useRef(onOpen);
+  latestOpen.current = onOpen;
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const finish = () => {
+    if (timer.current == null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    setOpening(false);
+    latestOpen.current?.();
+  };
   const content = <>
     <TreasureChest open={open} />
     {available !== undefined && <span className="ec-balance" aria-label="Available balance">
@@ -43,9 +53,11 @@ export function RewardChest({ name, available, onOpen, disabled, open = false })
     disabled={disabled} aria-disabled={opening || undefined}
     aria-label={`Open ${name ? name + "'s " : ''}rewards` + (available !== undefined ? ` · ${number(available)} Silver available` : '')}
     onClick={() => {
-      if (opening) return;
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) finish();
-      else setOpening(true);
+      if (timer.current != null) return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return onOpen();
+      setOpening(true);
+      // A motion preference change can cancel the CSS animation without animationend.
+      timer.current = setTimeout(finish, CHEST_OPEN_MS);
     }}
     onAnimationEnd={event => {
       if (opening && event.target.classList.contains('school-rewards-chest') && !event.pseudoElement) finish();
@@ -95,10 +107,14 @@ export function TransactionHistory({ onSelect, ...props }) {
   if (!rows) return null;
   return <section className="ec-history"><h3>Coin history</h3>
     {!rows.length && <small>No transactions yet</small>}
-    {rows.map(row => <button type="button" key={transactionKey(row)} onClick={() => onSelect(transactionKey(row))}>
-      <span>{row.label}<small>{new Date(row.at).toLocaleDateString()}</small></span>
-      <Legs row={row} />
-    </button>)}
+    {rows.map(row => {
+      const key = transactionKey(row);
+      const Tag = onSelect ? 'button' : 'div';
+      return <Tag key={key} data-transaction={key} {...(onSelect && { type: 'button', onClick: () => onSelect(key) })}>
+        <span>{row.label}<small>{new Date(row.at).toLocaleDateString()}</small></span>
+        <Legs row={row} />
+      </Tag>;
+    })}
   </section>;
 }
 
