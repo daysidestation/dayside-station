@@ -317,9 +317,9 @@
   baseline:
     source: 79270cf72e6c8b6d970043e124a422b9eeb7b57e8aa1aa7b07eee1fc775f28ff
     commands: 04f9bf39576be44ff6a9e1b38bc97adbb8061f86d83ef4381eb7f41e52892100
-    recipe: eec0ea68ed0d13a0d97641da3e729e760bcd1c851af62791f3edac9637dde5a4
+    recipe: 81a416214b8fad438da702c653dacd48a617ec3a6045c99c8d8190c19eff302c
     registration:
-      fetch: 0675bd9a77eecec6f3752d01803898e0abc7f8d2061df21a56b1039e2afd2b37
+      fetch: 7b94e91c6ec646119b57b97e4d163b434a84579877afe625bf8f2e3ff7fd8d6d
 - source: _extensions/fingerprint
   destination: __app_modules/wellness/fitness/services/fingerprint
   owner: __app_modules/wellness/fitness
@@ -684,12 +684,12 @@
     moves:
       firmware/src/ContentBarcode.h: __app_modules/media/media-library/esp32/barcode/ContentBarcode.h
   baseline:
-    source: c0d6c172122e3bcc956ff700124e4081a716f6ddbd412d1c1933debed047ae19
-    protocols: b0bfc537c5de75f100afb106699f4e9276248f3c62a9fab24a995142148b9699
+    source: c7f5e1c056861a7951e580f5e0eb0d4d98d5fa9906df4f1b9f25b86609471de0
+    protocols: 6c897beee18d6737f80412c87d2d1ad5b521d26c071c7185d37490eb4d6c7e6d
     commands: f509a12a4ae41792a6d5ad0cd8be40182fc35ba59aab98bddb8838d36b277a08
-    recipe: 8008e369a62e6fd72df2e8b75ef253fc0079ae4aba9d1e20eafaa1f2b1fb0b70
+    recipe: 9337298a654a332cc0f5d55488d5aa753734a98ae4977b8d98e63bf32a20ef87
     registration:
-      m5-atom: 7efe7738c8299c112d4b7436f66c3b97609cc07d6000ca7bc3ad0f2f24f6c359
+      m5-atom: 5256eada9ac657f2b8c1c455f79c70f1d348053e69af4ec995ac6b5cdead34a8
 - source: _extensions/eink-panel
   destination: __platforms/esp32/targets/eink-panel
   owner: __platforms/esp32
