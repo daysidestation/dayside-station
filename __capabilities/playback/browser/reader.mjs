@@ -1,2 +1,3 @@
-/** The page reader alone, for an app that opens a document without a player around it. */
+/** The readers alone, for an app that opens something to read without a player around it: pages, and ebooks. */
 export { default as PagedReader } from './player/renderers/PagedReader.jsx';
+export { default as FlowReader } from './player/renderers/FlowReader.jsx';

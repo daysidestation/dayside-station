@@ -5,8 +5,9 @@ import { mountId, useDeviceActivity } from '../../../../frontend/src/lib/deviceA
 const ordinal = n => Number.isSafeInteger(n) && n > 0;
 /**
  * @param {object} p
- * @param {{ title?, cover?, to?, nearby?, label?, next?, view: { zoom, fit, layout } }|null} [p.open] a document a remote can work: its
- *   title and picture, the last page showing, the article it is in and the one after, and how it is shown. `nearby`: `{ page, picture }` of the pages around the open ones
+ * @param {{ title?, cover?, to?, nearby?, label?, next?, actions?, view: { zoom, fit, layout } }|null} [p.open] a document a remote can work: its
+ *   title and picture, the last page showing, the article it is in and the one after, and how it is shown. `nearby`: `{ page, picture }` of the pages around the open ones.
+ *   `actions`: the words it takes, when that is not all of them
  */
 export function useReadingActivity({ workId, contentId, chapter, verse, page, pageCount, narrator, clock, paused, complete, open = null }) {
   const id = useMemo(mountId, [workId]);
@@ -34,7 +35,7 @@ export function useReadingActivity({ workId, contentId, chapter, verse, page, pa
       { schema: 'lifecycle', version: 1, payload: { state: complete ? 'ended' : paused ? 'paused' : 'active', phase, transitionedAt } },
       { schema: 'completion', version: 1, payload: { kind: clock ? 'natural' : 'dismissal' } },
       ...(open ? [{ schema: 'view', version: 1, payload: open.view },
-        { schema: 'controlTarget', version: 1, payload: { activityId: id, actions: [...READING_ACTIONS, 'move'] } }] : []),
+        { schema: 'controlTarget', version: 1, payload: { activityId: id, actions: open.actions ?? [...READING_ACTIONS, 'move'] } }] : []),
     ],
   } : null);
 }

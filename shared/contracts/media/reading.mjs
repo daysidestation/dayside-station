@@ -30,8 +30,11 @@ export function validateReadingParams(p) {
   return { valid: errors.length === 0, errors };
 }
 
+/** What is read on a screen: pages, or the flowing text of an ebook. */
+export const isReadFormat = (format) => format === 'readable_paged' || format === 'readable_flow';
+
 /**
- * Whether a session says a paged document has opened on its screen. It shows and does not advance, so it is
+ * Whether a session says a document has opened on its screen. It shows and does not advance, so it is
  * `paused`; while its pages are still being fetched it is `loading`. The place in it is the reading activity's.
  */
-export const hasOpenDocument = (snapshot) => snapshot?.currentItem?.format === 'readable_paged' && snapshot.state === 'paused';
+export const hasOpenDocument = (snapshot) => isReadFormat(snapshot?.currentItem?.format) && snapshot.state === 'paused';

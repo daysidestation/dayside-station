@@ -668,6 +668,7 @@ export class AudiobookshelfAdapter {
         type: 'ebook',
         // The format the play and info answers name: without it an ebook was taken for a video.
         contentFormat: 'readable_flow',
+        fileFormat: (ebookFile.ebookFormat || 'epub').toLowerCase(),
         libraryId: item.libraryId,
         author: metadata.authorName || metadata.author,
         narrator: metadata.narratorName,
@@ -800,7 +801,7 @@ export class AudiobookshelfAdapter {
       metadata: {
         category: ContentCategory.WORK,
         type: ebook ? 'ebook' : 'audiobook',
-        ...(ebook ? { contentFormat: 'readable_flow' } : {}),
+        ...(ebook ? { contentFormat: 'readable_flow', fileFormat: (media.ebookFormat || media.ebookFile?.ebookFormat || 'epub').toLowerCase() } : {}),
         author: metadata.authorName || metadata.author,
         duration: media.duration,
         numAudioFiles: media.numAudioFiles
