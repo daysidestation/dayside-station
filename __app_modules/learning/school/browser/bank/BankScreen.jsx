@@ -78,13 +78,13 @@ const coinLabel = (icon, text) => (
   <span className="school-bank-screen__stat-label">{icon}{text}</span>
 );
 
-export default function BankScreen({ learner, onExit, idleTimeoutSeconds = 0, now = null, initialTab = null }) {
+export default function BankScreen({ learner, bankScopeKey, onExit, idleTimeoutSeconds = 0, now = null, initialTab = null }) {
   const learnerId = learner?.id ?? null;
   const log = useMemo(() => getLogger().child({ component: 'school-bank-screen' }), []);
   const api = useSchoolApi(); const { surfaceId, deviceId } = useSchoolSurface();
-  const enabled = Boolean(learnerId);
+  const enabled = Boolean(learnerId && bankScopeKey);
   const bankResource = useSchoolResource({
-    key: [surfaceId, deviceId, learnerId, 'bank'], enabled, policy: 'replace',
+    key: [surfaceId, deviceId, learnerId, 'bank', bankScopeKey], enabled, policy: 'replace',
     load: async (options) => {
       const response = typeof api.request === 'function' ? await api.request(`/api/v1/economy/users/${encodeURIComponent(learnerId)}/bank`, options) : await api.economyBank(learnerId);
       return response?.ok && !Number.isFinite(response.data?.balances?.silver) ? { ok: false, status: response.status, data: null, error: { kind: 'invalid-data' } } : response;
@@ -282,6 +282,7 @@ export default function BankScreen({ learner, onExit, idleTimeoutSeconds = 0, no
 }
 
 BankScreen.propTypes = {
+  bankScopeKey: PropTypes.string,
   /** Whose bank: `{ id, name }` from the roster. */
   learner: PropTypes.shape({ id: PropTypes.string.isRequired, name: PropTypes.string }),
   /** Back to the board; called with `'back'` or `'idle'`. */

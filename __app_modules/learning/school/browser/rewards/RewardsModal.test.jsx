@@ -25,10 +25,10 @@ const view = {
 };
 let page, wake;
 const bank = vi.fn();
-function Host({ kid = learner, account = session, scoped = false }) {
+function Host({ kid = learner, account = session, scoped = false, sound }) {
   const [open, setOpen] = useState(false);
   const content = <>
-    <RewardsChest name={kid.name} learnerId={kid.id} onOpen={() => setOpen(true)} />
+    <RewardsChest coinCeremony={{ sound }} name={kid.name} learnerId={kid.id} onOpen={() => setOpen(true)} />
     {open && <RewardsModal learner={kid} onClose={() => setOpen(false)} onOpenBank={bank} idleMs={1000} />}
   </>;
   return <PublicAuthContext.Provider value={auth}><AccessSessionContext.Provider value={account}>
@@ -99,8 +99,8 @@ it('offers scoped sign-in without bank access for a face selection', async () =>
   expect(DaysideAPI).not.toHaveBeenCalled();
   expect(bank).not.toHaveBeenCalled();
 });
-it('shows a repeated payment once', async () => {
-  render(<Host />);
+it.each([[undefined, 1], ['none', 0], ['', 0]])('shows a repeated payment once and respects sound %j', async (sound, cues) => {
+  render(<Host sound={sound} />);
   await act(async () => {});
   const paid = { id: 'paid', type: 'silver.earned', transactionRef: 't', ruleId: 'math', occurredAt: new Date().toISOString(),
     week: view.week, amount: 2, contexts: ['school'], subjects: ['one'] };
@@ -109,7 +109,7 @@ it('shows a repeated payment once', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('2 Silver');
   act(() => vi.advanceTimersByTime(8000));
   expect(screen.queryByRole('status')).toBeNull();
-  expect(playCoinCue).toHaveBeenCalledTimes(1);
+  expect(playCoinCue).toHaveBeenCalledTimes(cues);
 });
 
 it('clears detail on an account change for the same learner', async () => {
