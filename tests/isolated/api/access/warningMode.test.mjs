@@ -71,6 +71,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   const atStation = { origin: 'https://' + host, ...atHome };
   writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n'
     + '  pocket: {type: phone, fleet: true, content_control: {provider: phone-inbox}}\n');
+  // Instruct reads its learners from School.
+  mkdirSync(join(data, 'household/school'), { recursive: true });
+  writeFileSync(join(data, 'household/school/school.yml'), yaml.dump({ enabled: true, learners: ['resident'], teachers: ['admin'] }));
   const token = 'pocket-token-' + 'q'.repeat(24);
   mkdirSync(join(data, 'household/auth'), { recursive: true });
   writeFileSync(join(data, 'household/auth/dayside-android.yml'), 'pocket: {token: ' + token + '}\n');
@@ -98,7 +101,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     // Instruct's parent side opens with the administrator sign-in alone. Live lessons do not.
     expect((await call('/instruct/enrollments')).status).toBe(401);
     expect((await call('/instruct/enrollments', { cookie: member.cookie })).status).toBe(403);
-    expect((await call('/instruct/enrollments', { cookie })).status).toBe(200);
+    const enrollments = await call('/instruct/enrollments', { cookie });
+    expect(enrollments.status, enrollments.raw).toBe(200);
+    expect(enrollments.raw).toContain('resident');
     expect((await call('/instruct/sessions', { cookie })).status).toBe(403);
     // The mode names this state on the installed Admin router, behind the same sign-in.
     expect((await call('/admin/access/mode')).status).toBe(401);
