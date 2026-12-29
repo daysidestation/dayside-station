@@ -27,7 +27,7 @@ The household list determines who is an owner, administrator or member. Give cus
 
 ## Make a role
 
-1. In **Actions**, choose **Looking at → All roles → New role** and name the role.
+1. In **Actions**, choose **All roles** under **Looking at**. Choose **New role** beside the heading and name the role.
 2. Choose **Parent roles** to inherit permissions. A custom parent passes on its permissions and patterns. A built-in parent passes on only its eligible ordinary defaults.
 3. Tick individual actions to add them by name. A whole branch also includes future matching actions and can include sensitive ones. Clear the search before changing a whole branch.
 4. Choose **Review**. Check the affected people and permissions before choosing **Publish**.
@@ -37,13 +37,17 @@ If you change a parent, every role that inherits from it picks up the change. A 
 
 ## Allow or deny one thing for one person
 
-On the person’s page, choose **Edit**. Under **Personal allow and deny**, choose **Allow**, **Deny** or **Follow roles** for a permission. These settings are available for certain read-only money permissions.
+Personal settings apply only to certain read-only money permissions. You can set them for another adult who can sign in.
+
+On the person’s page, choose **Edit**. Open **Give a personal setting** and find the permission. Choose **Allow** or **Deny**, then review and publish. To change an existing setting, find the row marked **Personal**. Choose **Follow roles** to remove that setting, then review and publish.
 
 ## Take access away
 
 Under **People**, open the person and choose **Edit**. Remove the role or choose **Leave group** if the group gave it. Leaving a group removes all roles it gave that person. Review the changes before publishing. Another role or personal allowance may still give the same permission.
 
-In Warn, removal changes future warnings. Existing sign-in and route checks still decide requests. To retire an unused custom role, open it in **Actions** and check that nobody holds it or inherits from it. Choose **Retire this role** and review the change.
+In Warn, removal changes future warnings. Existing sign-in and route checks still decide requests.
+
+To retire an unused custom role, open it in **Actions** and choose **Edit**, then **Retire this role**. If the button is disabled, the note beside it tells you who still has the role or which role inherits from it. Remove those assignments or parent links first. Review and publish the change.
 
 ## Check or undo a change
 

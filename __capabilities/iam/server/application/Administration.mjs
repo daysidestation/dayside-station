@@ -1,5 +1,5 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
-import { describeRoles, expandRoleGrants, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { builtInParentPermissions, describeRoles, expandRoleGrants, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
 import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
@@ -379,7 +379,8 @@ export function createAdministration({ hash, policies, directory, accessService,
           roleCatalogVersion: hash(catalog),
           roles: describeRoles(policy, catalog, { validatePermissions: false }).map(role => {
             const definition = policy.roles?.find(row => row.id === role.id);
-            return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
+            return { ...role, canChange: canChange && Boolean(definition),
+              ...(definition ? { definition } : { asParent: builtInParentPermissions(role.id, catalog).map(entry => entry.id) }) };
           }),
           // What may be named one by one in a role. A pattern reaches further, and the review of it says how far.
           roleActions: canChange ? (await Promise.all(catalog.filter(isDelegableRolePermission).map(async entry =>
@@ -830,7 +831,7 @@ export function createAdministration({ hash, policies, directory, accessService,
       const catalog = permissions(identity.householdId);
       return {
         roleCatalogVersion: hash(catalog),
-        permissions: catalog.map(({ callerKinds: _callerKinds, ...entry }) => ({ ...entry, path: permissionPath(entry) })),
+        permissions: catalog.map(entry => ({ ...entry, path: permissionPath(entry) })),
       };
     }, dispatch),
     preview: (identity, candidate, revision, { catalogAvailable = true } = {}) => change(identity, candidate, revision, undefined, catalogAvailable),

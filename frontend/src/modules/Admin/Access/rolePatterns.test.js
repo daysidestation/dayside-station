@@ -8,7 +8,7 @@ const ROWS = [
   row('admin.shutdown.read', 'shutdown'), row('installation.shutdown.read', 'shutdown', { scope: 'system' }), row('cli.finance.accounts', 'finance', { scope: 'system' }),
   row('admin.enter', 'iam'), row('person.notes.read', 'notes', { scope: 'person' }), row('grants.change', 'iam', { authority: 'admin' }),
   row('household.assign', 'iam', { authority: 'owner' }), row('nfc.tags.read', 'nfc', { callerKinds: ['device'] }), row('otp.cards.enroll', 'otp', { effects: ['provision'] }),
-];
+].map(entry => ({ callerKinds: ['account'], ...entry }));
 
 it('reads a permission’s path service first, as the server does', () => {
   expect(ROWS.map(pathOf)).toEqual(['school.read', 'school.reports.read', 'school.reports.write', 'shutdown.admin.read', 'shutdown.installation.read',
@@ -30,6 +30,19 @@ it('covers what is on a pattern’s path and a person of the household can call,
   expect(ROWS.filter(reachable).map(entry => entry.id)).toEqual(['school.read', 'school.reports.read', 'school.reports.write']);
   expect(patternLabel({ pattern: 'school.*', effects: ['read'], ordinary: true })).toBe('school.* (read; ordinary only)');
   expect(parsePattern('school.reports.*')).toMatchObject({ blanket: true, prefix: ['school', 'reports'] });
+});
+
+it('uses tree conditions for account reach and preserves named workload actions under a blanket', () => {
+  const rows = [
+    row('school.read', 'school', { conditions: { callerKinds: ['account', 'device'] } }),
+    row('school.station-activity.write', 'school', { conditions: { callerKinds: ['device'] } }),
+    row('archive.sync', 'archive', { conditions: { callerKinds: ['service'] } }),
+  ];
+  expect(rows.filter(reachable).map(entry => entry.id)).toEqual(['school.read']);
+  const draft = tickPath({ direct: rows.map(entry => entry.id) }, 'school', true, rows);
+  expect(draft.direct).toEqual(['school.station-activity.write', 'archive.sync']);
+  expect(heldBy(draft, rows).get('school.station-activity.write')).toEqual({ named: true, by: null });
+  expect([...heldBy({ patterns: ['*'] }, rows).keys()]).toEqual(['school.read']);
 });
 
 it('holds a pattern for a tick on a row, folds what was named under it in, and drops it all on the untick', () => {
