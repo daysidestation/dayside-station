@@ -101,7 +101,12 @@ final class MoveState {
         if (local && restorePhone != null && mayRestore(true, true)) restorePhone.run();
         back.run();
         String words = "Could not move playback";
-        if (!local) words += ". Back on " + sourceName + ". Tap Play to resume.";
+        if (!local) {
+            words += ". Back on " + sourceName + ".";
+            // The source only supplies an offset after it reports a matching pause.
+            if (!paused && !"pause_failed".equals(why) && source != null && source.positionMs() >= 0)
+                words += " Tap Play to resume.";
+        }
         notice.accept(words);
     }
 

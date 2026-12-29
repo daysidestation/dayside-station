@@ -108,6 +108,7 @@ public class MoveStateTest {
         assertTrue(source.pause(() -> true));
         JSONObject response = source.send(new JSONObject(), 1f, () -> true);
         MoveState m = officeToTablet(10000, false);
+        m.source = source;
         m.sending();
         assertTrue(m.sent(response.getBoolean("accepted"), "busy"));
         assertFalse(m.mayRestore(true, true));
@@ -121,6 +122,25 @@ public class MoveStateTest {
         }
         assertEquals(1, f.notices);
         assertEquals(0, f.resumes);
+    }
+
+    @Test public void remoteRefusalDoesNotSuggestPlayingWithoutAPauseTransition() {
+        for (String scenario : new String[]{"pause_failed", "already_paused", "no_report"}) {
+            Source f = new Source();
+            boolean paused = "already_paused".equals(scenario);
+            MoveState m = officeToTablet(10000, paused);
+            m.source = new MoveSource("move", "source", "target", "Target", "session", "slot", "run", "clip", paused, f);
+            if (paused) {
+                f.pauses = 1;
+                f.pauseAfter = 0;
+                assertTrue(m.source.pause(() -> true));
+            }
+            m.sending();
+            assertTrue(m.sent(false, "pause_failed".equals(scenario) ? "pause_failed" : "busy"));
+            java.util.List<String> notices = new java.util.ArrayList<>();
+            m.handleRefusal(null, m::back, notices::add);
+            assertEquals(scenario, java.util.Collections.singletonList("Could not move playback. Back on Office."), notices);
+        }
     }
 
     @Test public void retryRequiresTheSamePausedObservation() throws Exception {
