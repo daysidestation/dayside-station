@@ -22,7 +22,6 @@ export function NavRailSkeletonItems({ count = NAV_SKELETON_ITEMS }) {
 export default function NavRailSkeleton({ count }) {
   return (
     <div className="fitness-navbar fitness-navbar--skeleton" aria-hidden="true">
-      <div className="navbar-header" />
       <nav className="navbar-nav">
         <NavRailSkeletonItems count={count} />
       </nav>
