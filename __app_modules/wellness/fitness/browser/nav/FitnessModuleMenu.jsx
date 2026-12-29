@@ -7,6 +7,8 @@ import { useIdentity } from "../identity/useIdentity.js";
 import UnlockPrompt from "../player/overlays/UnlockPrompt.jsx";
 import LockIcon from "../player/overlays/LockIcon.jsx";
 import { isKioskEnv } from '@/lib/kioskEnv.js';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
+import { HardwareWidget } from '../hardware/HardwareManager.jsx';
 import "./FitnessModuleMenu.scss";
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -127,13 +129,14 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
     <div className="fitness-module-menu">
       <div className="module-menu-header">
         <h2>{menuConfig?.name || 'Fitness Modules'}</h2>
-        <button onClick={() => setShowSettings(true)} className="settings-btn">⚙️</button>
+        <button onClick={() => setShowSettings(true)} className="settings-btn" aria-label="Settings"><UiIcon name="settings" size={28} /></button>
       </div>
 
       {showSettings && (
         <div className="settings-panel-overlay">
             <div className="settings-panel">
-            <h3>Module Settings</h3>
+            <h3>Settings</h3>
+            <HardwareWidget />
             <SettingsControls onClose={() => setShowSettings(false)} />
             <button onClick={() => setShowSettings(false)} className="close-settings-btn">Close</button>
             </div>

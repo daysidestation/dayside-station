@@ -65,7 +65,7 @@ describe('fitness module resolution', () => {
   });
 });
 
-it('resolves the hardware drawer through the shared widget and launch identity', async () => {
+it('resolves the hardware screen through the shared widget and launch identity', async () => {
   const { HardwareWidget, HardwareManager } = await import('./index.js');
   const { getWidgetRegistry } = await import('../../../../__capabilities/screen-host/browser/public.mjs');
   expect(getWidgetRegistry().get('fitness:hardware-manager')).toBe(HardwareWidget);
