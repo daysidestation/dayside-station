@@ -325,6 +325,15 @@ it('tells a paired screen, wherever it is, which game was sent to it, whatever d
   const answer = await ask('/library').expect(200);
   expect(valid('get', base + '/library', answer).viewer).toEqual({ userId: null, screen: 'den', admitted: true, sent: { ...send, sendId: 'send-1' } });
   await ask('/save' + game + '?user=member').expect(204);
-  await ask('/checkpoint' + game + '?user=member').expect(200);
+  // Its saves say who sent the game. The save from before someone else sent it is the way back.
+  const route = base + '/checkpoint/{system}/{gameId}', saves = '/checkpoint' + game + '?user=member';
+  const save = async (startedBy, sessionId) => {
+    sentGames.record({ ...send, startedBy, start: 'resume', sendId: sessionId, screenId: 'den', catalogId: 'gb/example-quest-usa' });
+    const latest = valid('get', route, await ask(saves).expect(200));
+    return valid('put', route, await asStation(as(null).put(base + saves)).send(payload(latest, { captureId: sessionId, sessionId })).expect(200)).head;
+  };
+  const own = await save('member', 'own');
+  expect((await save('other', 'visit')).origin).toMatchObject({ runtime: 'web', actor: 'other', deviceId: 'den' });
+  expect(valid('get', route, await ask(saves).expect(200)).restorePoint).toEqual({ revision: own.revision, actor: 'other', at: own.createdAt });
   await ask('/save/gb/other-quest?user=member').expect(403);
 });

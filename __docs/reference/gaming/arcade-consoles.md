@@ -148,7 +148,9 @@ The server retains immutable artifacts and revision history under
 `_checkpoints/{system}/{user}/{game}/`; a durable current pointer selects the resume
 point. Reads verify hashes and report damaged data instead of silently selecting
 an older version. Reset, import and recovery create new revisions and retain the
-previous progress.
+previous progress. Each revision says who started the play and where, and a restore
+point leads back to before someone else played: see
+[Who played, and the way back](./emulator-progress.md#who-played-and-the-way-back).
 
 On first use, existing per-user files are preserved and imported as a baseline.
 After protection begins, unconditional legacy writes and deletes are refused;

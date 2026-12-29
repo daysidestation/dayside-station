@@ -25,8 +25,9 @@ function encode(checkpoint) {
  * Protected progress transport. Bodies are bounded, artifacts remain opaque.
  *
  * `resolveUser(req, res, { system, gameId })` decides whose progress this is (the
- * emulator access policy): it returns `{ caller, user, grant }`, or answers the refusal itself and
- * returns null. The `?user=` the page sends is only the question it asks.
+ * emulator access policy): it returns `{ caller, user, grant, playedBy }`, or answers the refusal itself
+ * and returns null. The `?user=` the page sends is only the question it asks. `playedBy` goes on
+ * the save's record; nothing in the body can set it.
  * Without one, the query parameter is used as given (tests of the transport alone).
  * `notePlay(who, { reset })` hears of each accepted write, with that same answer.
  */
@@ -85,6 +86,7 @@ export function createEmulatorCheckpointRouter({ service, logger, resolveUser = 
     }
     const payload = { expectedRevision: body.expectedRevision, captureId: body.captureId,
       sessionId: body.sessionId, sequence: body.sequence, provenance: body.provenance,
+      playedBy: req.checkpointWho.playedBy,
       ...(['recover', 'repair'].includes(operation) ? { sourceRevision: body.sourceRevision } : {}),
       ...(operation === 'repair' ? { expectedHeadToken: body.expectedHeadToken, intent: body.intent } : {}),
       ...(includeBytes ? { snapshot: decode(body.snapshot), battery: decode(body.battery) } : {}),

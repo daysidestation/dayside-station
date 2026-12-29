@@ -1,3 +1,4 @@
+import { isAtRestorePoint } from '../domain/restorePoint.mjs';
 
 const CORE_NAMES = Object.freeze({ gb: 'gambatte', gba: 'mgba', segaMD: 'genesis_plus_gx', segaGG: 'genesis_plus_gx' });
 /**
@@ -27,6 +28,13 @@ async function resourceBytes(resource) {
   }
   if (!size) throw error('ECHECKPOINTCORRUPT', 'An existing save file is empty');
   return Buffer.concat(chunks);
+}
+
+/** Where a save was played and who started that sitting. Without `playedBy` (a migration) nobody can say. */
+function originOf(playedBy, { core }) {
+  if (!playedBy) return {};
+  const { actor, deviceId } = playedBy;
+  return { origin: { runtime: 'web', deviceId, actor, madeBy: { core: core.name, build: core.bundleHash } } };
 }
 
 /** Identity, compatible asset provenance, migration and explicit progress operations. */
@@ -94,7 +102,11 @@ export class EmulatorCheckpointService {
     }
     return { ...context, head, compatible: !head || sameProvenance(head.provenance, context.provenance) };
   }
-  read(key, options) { return this.#description(key, options); }
+  async read(key, options) {
+    const description = await this.#description(key, options);
+    const point = description.head && await this.#checkpoints.readRestorePoint({ ...key, user: String(key.user).toLowerCase() });
+    return { ...description, restorePoint: point && !isAtRestorePoint(description.head, point) ? point : null };
+  }
   #requiredBytes(mode, captured, { importOnly = false } = {}) {
     const valid = value => value instanceof Uint8Array && value.length > 0 && value.length <= 8 * 1024 * 1024;
     if (mode === 'state' ? !valid(captured.snapshot)
@@ -102,7 +114,8 @@ export class EmulatorCheckpointService {
       throw error('ECHECKPOINTINVALID', 'Required save data was not captured');
     }
   }
-  async #write(key, payload, kind) {
+  /** `payload.playedBy` is `{ actor, deviceId }` from the access policy, here and in repair and recover. */
+  async #write(key, { playedBy, ...payload }, kind) {
     const description = await this.#description(key, { variant: payload.provenance?.core?.variant }, kind === 'save');
     if (!sameProvenance(payload.provenance, description.provenance)) throw error('ECHECKPOINTCOMPAT', 'The game or emulator changed; recover explicitly');
     if (kind === 'save' && !description.compatible) throw error('ECHECKPOINTCOMPAT', 'Existing progress requires explicit compatible recovery');
@@ -110,7 +123,7 @@ export class EmulatorCheckpointService {
     return this.#checkpoints.commit({ ...key, user: String(key.user).toLowerCase() }, { ...payload, kind,
       snapshot: kind === 'reset' ? null : payload.snapshot,
       battery: kind === 'reset' ? null : payload.battery,
-      provenance: description.provenance,
+      provenance: description.provenance, ...originOf(playedBy, description.provenance),
     });
   }
   commit(key, payload) { return this.#write(key, payload, 'save'); }
@@ -136,7 +149,7 @@ export class EmulatorCheckpointService {
     await this.#context(key);
     return this.#checkpoints.readRecoveryRevision({ ...key, user: String(key.user).toLowerCase() }, revision);
   }
-  async repair(key, payload) {
+  async repair(key, { playedBy, ...payload }) {
     const context = await this.#context(key, payload.provenance?.core?.variant);
     const normalized = { ...key, user: String(key.user).toLowerCase() };
     const source = payload.sourceRevision ? await this.#checkpoints.readRecoveryRevision(normalized, payload.sourceRevision) : null;
@@ -145,9 +158,9 @@ export class EmulatorCheckpointService {
     if (!sameProvenance(payload.provenance, context.provenance) || (source && source.provenance.romHash !== context.provenance.romHash)) {
       throw error('ECHECKPOINTCOMPAT', 'This checkpoint belongs to a different game');
     }
-    return this.#checkpoints.repairHead(normalized, { ...payload, provenance: context.provenance });
+    return this.#checkpoints.repairHead(normalized, { ...payload, provenance: context.provenance, ...originOf(playedBy, context.provenance) });
   }
-  async recover(key, payload) {
+  async recover(key, { playedBy, ...payload }) {
     const description = await this.#description(key, { variant: payload.provenance?.core?.variant }, false);
     const source = await this.#checkpoints.readRecoveryRevision({ ...key, user: String(key.user).toLowerCase() }, payload.sourceRevision);
     if (!sameProvenance(payload.provenance, description.provenance) || source.provenance.romHash !== description.provenance.romHash) {
@@ -156,6 +169,7 @@ export class EmulatorCheckpointService {
     // Recovery is explicit, preserves the original record and still uses CAS.
     return this.#checkpoints.commit({ ...key, user: String(key.user).toLowerCase() }, { ...payload,
       snapshot: source.snapshot, battery: source.battery, provenance: description.provenance,
+      ...originOf(playedBy, description.provenance),
       kind: source.kind === 'reset' ? 'reset' : 'recover', restoredFrom: source.revision,
     });
   }

@@ -207,6 +207,16 @@ export class EmulatorAccessPolicy {
     } else if (caller?.screenId && user) this.#verification.recordPlay(user);
   }
 
+  /**
+   * Who started the play a save comes from, by member id, and on which device. A screen without a grant plays for
+   * the player whose finger it read. A signed-in person's device is the one their page says it is.
+   * @param {{ caller: object, user: string, grant: object|null }} who
+   * @returns {{ actor: string|null, deviceId: string|null }}
+   */
+  playedBy({ caller, user, grant }) {
+    return { actor: caller.userId ?? (grant ? grant.startedBy : user), deviceId: caller.screenId ?? caller.deviceId };
+  }
+
   /** What the library tells the page about itself. `sent` is the game last sent to this screen. */
   viewer(caller) {
     return {

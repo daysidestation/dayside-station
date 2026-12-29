@@ -14,7 +14,7 @@ import { EmulatorCheckpointService } from '../application/EmulatorCheckpointServ
 import { FilesystemEmulatorCheckpointRepository } from '../adapters/FilesystemEmulatorCheckpointRepository.mjs';
 import { FilesystemEmulatorAssetRepository } from '../adapters/FilesystemEmulatorAssetRepository.mjs';
 import { FilesystemEmulatorSaveRepository } from '../adapters/FilesystemEmulatorSaveRepository.mjs';
-let root, app, tv, sentGames;
+let root, app, tv, parent, sentGames;
 const url = '/api/v1/emulator/checkpoint/gb/example-quest?user=user_5';
 const bytes = label => Buffer.from(label).toString('base64');
 beforeEach(() => {
@@ -32,6 +32,10 @@ beforeEach(() => {
   tv = express();
   tv.use((req, _res, next) => { req.screen = { id: 'office-tv' }; next(); });
   tv.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames, fromHome: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
+  // A parent on their own computer, who may open user_5's games without a send.
+  parent = express();
+  parent.use((req, _res, next) => { Object.assign(req, { user: { sub: 'adult-a' }, deviceId: 'browser:one', deviceIdSource: 'header' }); next(); });
+  parent.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), mayStartFor: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
   app = express();
   // Signed in as the save owner: the access policy lets a person touch their own saves.
   app.use((req, _res, next) => { req.user = { sub: 'user_5' }; next(); });
@@ -194,5 +198,65 @@ describe('checkpoint HTTP contract with real persistence', () => {
     expect(empty.head).toBeNull();
     expect((await request(tv).post(url.replace('?', '/reset?')).send(payload(empty, { captureId: 'reset' }))).status).toBe(200);
     expect(sentGames.newest('office-tv').start).toBe('resume');
+  });
+
+  describe('who played', () => {
+    const send = (sendId, startedBy) => sentGames.record({ sendId, screenId: 'office-tv', system: 'gb', gameId: 'example-quest', catalogId: 'gb/example-quest-usa', player: 'user_5', startedBy, start: 'resume' });
+    const read = async (from) => (await request(from).get(url)).body;
+    let count = 0;
+    async function save(from, sessionId, extra = {}) {
+      count += 1;
+      const answer = await request(from).put(url).send(payload(await read(from), { captureId: `capture-${count}`, sessionId, sequence: count, ...extra }));
+      expect(answer.status).toBe(200);
+      return answer.body.head;
+    }
+
+    it('comes from the caller and the grant, never from the page', async () => {
+      const claim = { origin: { actor: 'someone', deviceId: 'elsewhere' }, playedBy: { actor: 'someone', deviceId: 'elsewhere' } };
+      expect((await save(app, 'own', claim)).origin).toMatchObject({ runtime: 'web', actor: 'user_5', deviceId: null });
+      send('send-1', 'adult-a');
+      expect((await save(tv, 'sent', claim)).origin).toMatchObject({ runtime: 'web', actor: 'adult-a', deviceId: 'office-tv' });
+      expect((await save(parent, 'direct', claim)).origin).toMatchObject({ runtime: 'web', actor: 'adult-a', deviceId: 'browser:one' });
+    });
+
+    it('a game a parent sent can be put back to before it, with every save still listed', async () => {
+      const own = await save(app, 'own', { snapshot: bytes('own-state') });
+      send('send-1', 'adult-a');
+      await save(tv, 'sent-1');
+      await save(tv, 'sent-1');
+      send('send-2', 'adult-a');
+      await save(tv, 'sent-2');
+      const before = await read(app);
+      expect(before.restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', at: own.createdAt });
+      const back = await request(app).post(url.replace('?', '/recover?')).send(payload(before, { captureId: 'back', sessionId: 'back', sourceRevision: before.restorePoint.revision }));
+      expect(back.body.head.snapshot).toBe(bytes('own-state'));
+      expect((await read(app)).restorePoint).toBeNull();
+      expect((await request(app).get(url.replace('?', '/history?'))).body.checkpoints).toHaveLength(5);
+    });
+
+    it('a game the player sent themselves pins nothing', async () => {
+      await save(app, 'own');
+      send('send-1', 'user_5');
+      await save(tv, 'sent-1');
+      expect((await read(app)).restorePoint).toBeNull();
+    });
+
+    it('a late save of an older send, after a newer one, does not move the pin', async () => {
+      const own = await save(app, 'own');
+      send('send-1', 'adult-a');
+      await save(tv, 'sent-1');
+      send('send-2', 'user_5');
+      expect((await save(tv, 'sent-1')).origin.actor).toBe('adult-a');
+      send('send-3', 'adult-a');
+      await save(tv, 'sent-3');
+      expect((await read(app)).restorePoint.revision).toBe(own.revision);
+    });
+
+    it('a parent who opens the game on their own computer, without a send, pins it the same way', async () => {
+      const own = await save(app, 'own');
+      await save(parent, 'direct');
+      await save(parent, 'direct');
+      expect((await read(app)).restorePoint).toMatchObject({ revision: own.revision, actor: 'adult-a' });
+    });
   });
 });

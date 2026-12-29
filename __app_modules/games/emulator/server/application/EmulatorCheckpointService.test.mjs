@@ -95,6 +95,28 @@ describe('checkpoint application policy', () => {
     expect(recovered.snapshot).toEqual(first.snapshot);
     expect((await repository.history(key)).map(item => item.revision)).toContain(second.revision);
   });
+  it('says where each save was played, who started it and which core made it; a migrated save says nothing', async () => {
+    await saves.storeSaveArtifact(key, { async *chunks() { yield Buffer.from('legacy-battery'); } });
+    const baseline = await service.read(key);
+    expect(baseline.head).not.toHaveProperty('origin');
+    const saved = await service.commit(key, input(baseline, { playedBy: { actor: 'user_5', deviceId: 'office-tv' } }));
+    expect(saved.origin).toEqual({ runtime: 'web', deviceId: 'office-tv', actor: 'user_5',
+      madeBy: { core: 'gambatte', build: baseline.provenance.core.bundleHash } });
+  });
+  it('offers the way back to before someone else played, except to a player who is already there', async () => {
+    const as = (actor, sessionId) => ({ sessionId, playedBy: { actor, deviceId: 'office-tv' } });
+    const empty = await service.read(key);
+    expect(empty.restorePoint).toBeNull();
+    const own = await service.commit(key, input(empty, as('user_5', 'own')));
+    const visit = await service.commit(key, input({ ...empty, head: own }, { captureId: 'visit', snapshot: Buffer.from('visit-state'), ...as('adult-a', 'visit') }));
+    const { restorePoint } = await service.read(key);
+    expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', at: own.createdAt });
+    const back = await service.recover(key, input({ ...empty, head: visit }, { captureId: 'back', sourceRevision: restorePoint.revision, ...as('user_5', 'own-again') }));
+    expect(back.snapshot).toEqual(own.snapshot);
+    expect(back.origin.actor).toBe('user_5');
+    expect((await service.read(key)).restorePoint).toBeNull();
+    expect(await service.history(key)).toHaveLength(3);
+  });
 
 });
 

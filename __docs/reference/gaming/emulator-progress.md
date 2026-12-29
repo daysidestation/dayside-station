@@ -4,7 +4,7 @@ How the browser arcade loads, saves, restarts and recovers a player's game.
 Code: `__app_modules/games/emulator/browser/core/` (`resumeSource.js`,
 `checkpointSession.js`, `recoveryChoices.js`) and
 `__app_modules/games/emulator/browser/EmulatorConsole.jsx`; server contract in
-`__app_modules/games/emulator/server/` (unchanged by this behaviour).
+`__app_modules/games/emulator/server/`.
 
 ## The rule above all others
 
@@ -156,6 +156,43 @@ Play stops for a review only when no save has been confirmed for 10 minutes
 **Retry saving**. Real faults still stop it at once: a conflict, a capture
 that could not be read, or a journal that cannot write. Exit still waits for
 its final save, so a blip at exit shows **Retry saving** as before.
+
+## Who played, and the way back
+
+Each save records where it was played and who started it:
+
+```js
+origin: { runtime: 'web', deviceId, actor, madeBy: { core, build } }
+```
+
+The server writes it; one in a request is ignored. `actor` is a member id: the
+sender of a sent game, the signed-in person, or the player whose finger was read.
+`deviceId` is the screen, or the id a signed-in person's page gives, or null. Older
+and migrated saves have no `origin`, and count as the player's own.
+
+A sitting is every save with the same `sessionId`, which the page makes anew each
+time it opens a game. A save that follows one of its own sitting keeps that
+sitting's `actor`. So a late save still belongs to whoever started it, even when a
+newer send names someone else. The first save of a sitting has nothing to follow:
+if it arrives only after a newer send, it is recorded under the newer sender.
+
+When someone other than the player saves on top of the player's own save, that own
+save becomes the restore point, kept in `restore-point.json` beside `head.json`:
+`{ revision, actor, at }`, where `actor` is who played after it and `at` is when it
+was made. A send is not needed: a parent who opens the child's game on their own
+computer pins it the same way.
+
+- More saves by anyone else, in the same sitting or a later one, leave it alone.
+- After the player has played on their own, the next save by someone else moves it.
+- With no earlier save there is nothing to pin.
+- It ends when the player goes back to it and plays on.
+
+`GET /checkpoint/…` answers it as `restorePoint`, or null when there is none or the
+game is already back there. Going back is an ordinary `recover` with its `revision`,
+and every save stays in the history. The store never deletes a revision; if that
+changes, the one named here must be kept. A damaged file is set aside under
+`damaged/` and counts as no restore point (`emulator.restore_point.damaged`). One
+that cannot be written logs `emulator.restore_point.failed`. Neither stops a save.
 
 ## Restart vs Erase (the power switch)
 

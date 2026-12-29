@@ -130,7 +130,10 @@ export function createEmulatorRouter({
   if (checkpointService) {
     router.use('/checkpoint', createEmulatorCheckpointRouter({
       service: checkpointService, logger,
-      resolveUser: (req, res, game) => saveUserFor(req, res, 'checkpoint', game, { path: req.path }),
+      resolveUser: (req, res, game) => {
+        const who = saveUserFor(req, res, 'checkpoint', game, { path: req.path });
+        return who && { ...who, playedBy: access.playedBy(who) };
+      },
       notePlay: (who, what) => access.notePlay(who, what),
     }));
   }

@@ -3,6 +3,7 @@ export class IEmulatorCheckpointRepository {
   protect(_key) { throw new Error('protect not implemented'); }
   readMetadata(_key) { throw new Error('readMetadata not implemented'); }
   read(_key) { throw new Error('read not implemented'); }
+  readRestorePoint(_key) { throw new Error('readRestorePoint not implemented'); }
   commit(_key, _checkpoint) { throw new Error('commit not implemented'); }
   history(_key) { throw new Error('history not implemented'); }
   inspectRecovery(_key) { throw new Error('inspectRecovery not implemented'); }

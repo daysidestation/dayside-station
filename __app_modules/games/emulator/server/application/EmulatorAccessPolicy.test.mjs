@@ -114,6 +114,15 @@ describe('EmulatorAccessPolicy and a game sent to a screen', () => {
     expect(access.saveUser({ ...office, screenId: 'garage-tv' }, 'child-a', game).ok).toBe(false);
   });
 
+  it('says who started the play and where: the sender, the scanned player or the signed-in person', () => {
+    const { access, verification } = setup(send);
+    const playedBy = (caller, asked) => access.playedBy({ caller, ...access.saveUser(caller, asked, game) });
+    expect(playedBy(office, 'child-a')).toEqual({ actor: 'adult-a', deviceId: 'office-tv' });
+    verification.recordScan('child-b');
+    expect(playedBy(office, 'child-b')).toEqual({ actor: 'child-b', deviceId: 'office-tv' });
+    expect(playedBy({ userId: 'adult-a', deviceId: 'browser:one' }, 'child-a')).toEqual({ actor: 'adult-a', deviceId: 'browser:one' });
+  });
+
   it('only an accepted reset turns a new game into one to resume', () => {
     const { access } = setup(send);
     const who = { caller: office, ...access.saveUser(office, 'child-a', game) };
