@@ -149,7 +149,7 @@
 
   &__foot { margin: 0; font-size: 1.1rem; color: #a9a59a; }
 
-  // In a piece: the passage map (Learn's coach-rail coins, the current one ringed), the picker that
+  // In a piece: the passage map (Learn's coach-rail medallions, the current one ringed), the picker that
   // Previous and Next move along.
   &__map {
     display: flex;
@@ -159,7 +159,7 @@
     min-width: 0;
   }
   &__map-label { flex: 0 0 auto; font-size: 1.3rem; font-weight: 700; color: #a9a59a; }
-  &__map-coins { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; }
+  &__map-medallions { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; }
 }
 // The menu's grid gains the map row when it has one; a row Learn has not drawn into (the piece still
 // loading) is not shown as a label beside nothing.
@@ -274,7 +274,7 @@
 .office-piece-key {
   --opp-key-h: 4.6rem;
   --opp-title: 1.5rem;
-  --opp-coin: 1.5rem;
+  --opp-medallion: 1.5rem;
 
   min-width: 0;
   min-height: 0;
@@ -369,14 +369,14 @@
     &[data-level='new'] { background: #d9e6f5; color: #1b2f45; }
   }
 
-  // One line, never two: a coin per passage, or one coin and a count.
+  // One line, never two: a medallion per passage, or one medallion and a count.
   &__progress {
     display: flex;
     align-items: center;
     gap: 0.3rem;
     min-width: 0;
 
-    i { flex: 0 0 auto; display: block; width: var(--opp-coin); height: var(--opp-coin); border-radius: 50%; }
+    i { flex: 0 0 auto; display: block; width: var(--opp-medallion); height: var(--opp-medallion); border-radius: 50%; }
     i[data-current] { padding: 2px; box-shadow: inset 0 0 0 2px var(--osm-brass, #5fe39a); }
     svg { display: block; width: 100%; height: 100%; }
   }
@@ -399,7 +399,7 @@
   .office-piece-picker__keys[data-size='large'] & {
     --opp-key-h: 6rem;
     --opp-title: 2.25rem;
-    --opp-coin: 2rem;
+    --opp-medallion: 2rem;
     grid-template-columns: 6.5rem auto minmax(0, 1fr);
     gap: 1.5rem;
   }

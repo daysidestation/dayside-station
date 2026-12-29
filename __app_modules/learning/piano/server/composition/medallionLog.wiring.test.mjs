@@ -17,19 +17,19 @@ function call(source, start) {
   throw new Error(`no end: ${start}`);
 }
 
-describe('one coin log for the coach and the economy', () => {
+describe('one medallion log for the coach and the economy', () => {
   const piano = read('../composition.mjs');
   const app = read('../../../../../__backend/src/app.mjs');
 
   it('the piano module builds it with the economy hook, gives it to the coach and hands it out', () => {
-    expect(call(piano, 'const pianoCoinLog = createPianoCoinLog(')).toMatch(/\bonEvidenceChanged\b/);
-    expect(piano.match(/createPianoCoinLog\(/g)).toHaveLength(1);
-    expect(call(piano, 'new PianoLearnCoachService(')).toMatch(/coinLog: pianoCoinLog\b/);
-    expect(piano.slice(piano.lastIndexOf('return {'))).toMatch(/\bpianoCoinLog\b/);
+    expect(call(piano, 'const pianoMedallionLog = createPianoMedallionLog(')).toMatch(/\bonEvidenceChanged\b/);
+    expect(piano.match(/createPianoMedallionLog\(/g)).toHaveLength(1);
+    expect(call(piano, 'new PianoLearnCoachService(')).toMatch(/medallionLog: pianoMedallionLog\b/);
+    expect(piano.slice(piano.lastIndexOf('return {'))).toMatch(/\bpianoMedallionLog\b/);
   });
 
   it('the app takes that log from the module and gives the same one to the achievement provider', () => {
-    expect(app).toMatch(/const \{[^}]*\bpianoCoinLog\b[^}]*\} = await createPianoModule\(/);
-    expect(call(app, 'return createPianoAchievementEvidence(')).toMatch(/coinLog: pianoCoinLog\b/);
+    expect(app).toMatch(/const \{[^}]*\bpianoMedallionLog\b[^}]*\} = await createPianoModule\(/);
+    expect(call(app, 'return createPianoAchievementEvidence(')).toMatch(/medallionLog: pianoMedallionLog\b/);
   });
 });

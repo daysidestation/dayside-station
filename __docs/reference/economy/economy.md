@@ -29,7 +29,7 @@ pass), and metered arcade play. The pieces:
    append-only **ledger**, on school and piano events, `fitness.session.ended`
    (a workout ending) and an hourly failsafe reconcile.
 3. **WeekCloseService** converts each earner's unspent silver to gold on Sunday
-   night. Gold and gems are kept for good.
+   night. Gold, gems and pearls are kept for good.
 4. **Passes** spend silver or gold on one unit of a privilege. Economy owns the
    purchase, cap, price and refund; the privilege (the piano kiosk) owns
    consumption.
@@ -41,7 +41,7 @@ the earn rules. A catalog `mode` of `off`, `dry-run` or `live` decides whether
 any of it writes. Coins are meant to become convertible to real money (cash-out,
 a later phase), so the ledger is append-only and auditable.
 
-> **"coins" vs "rings":** the household currency is coins (silver, gold, gems).
+> **"coins" vs "rings":** silver and gold are currency. Gems and pearls record awards.
 > The Fitness HR-zone effort measure is **rings** (renamed from "fitness coins", see
 > `ops:docs/superpowers/specs/2026-08-26-rings-and-weekly-measures-design.md`). Rings
 > are a measure, not money. They are never exchanged or debited; reaching ring
@@ -54,7 +54,16 @@ a later phase), so the ledger is append-only and auditable.
 |---|---|---|---|
 | `silver` | payouts (every earn rule), parent deposits, legacy earns, pass refunds | early passes, arcade metered spend | the week: unspent silver of a payout earner becomes gold at the Sunday close |
 | `gold` | the week close (`silver → gold` at the catalog's rate, 10:1) | early passes | kept for good; **fractional** (see below) |
-| `gems` | earn rules that pay gems (for example ring thresholds or the contest) | nothing | kept for good, never converted, never buy a pass |
+| `gems` | weekly competition | recognition | one whole gem per winning category |
+| `pearls` | individual weekly standards | recognition | each child can earn up to one per category, including fractions |
+
+From `awardsFrom`, a sole winner gets one gem. A tie records one gem jointly held by all
+winners in the weekly contest result. The evaluator marks their lines `sharedGem` and
+the board lists `sharedWith`. Individual balances exclude jointly held awards.
+Silver follows its own tie rule. Earlier weeks retain their original rules.
+
+Rings, game scores and sheet music medallions provide evidence. A bronze, silver or gold
+medallion certifies a musical achievement and has no spending value.
 
 An entry written before currencies existed has no `currency` and is silver.
 Each currency is folded on its own (`foldBalances`) and floored at 0 for display.
@@ -64,7 +73,7 @@ Each currency is folded on its own (`foldBalances`) and floored at 0 for display
 The week close converts silver to gold at **10 silver : 1 gold**
 (`rate: 0.1`, which multiplies). Gold keeps the fraction: 56 silver closes to
 exactly **5.6 gold**, and fractions accumulate across weeks (5.6 + 4.7 = 10.3).
-Silver and gems stay whole coins; only gold may be fractional
+Silver and gems stay whole coins; gold and pearls may be fractional
 (`FRACTIONAL_CURRENCIES` in `domain/coins.mjs`).
 
 - **Precision.** A gold amount is a whole number of micro-gold
@@ -95,8 +104,8 @@ Silver and gems stay whole coins; only gold may be fractional
 - **Negatives.** `displayCoins`/`coinFigure` round toward zero, never past a
   figure's size: −0.4 reads 0 (not −1), −5.6 reads −5, never "−0".
 - **Corrections.** `POST /api/v1/economy/users/:id/adjust` takes
-  `currency` (default `silver`; one of silver, gold, gems). Silver and gems
-  take whole deltas; gold any figure non-zero on the 6-place grid. A
+  `currency` (default `silver`; one of silver, gold, gems, pearls). Silver and gems
+  take whole deltas. Gold and pearls take any figure non-zero on the 6-place grid. A
   `reverse:<ref>` adjust un-pays that ref in its own currency only. A ref is
   used once across currencies: the same ref, delta and currency is a
   duplicate; any other currency or delta under it is refused.
@@ -121,10 +130,9 @@ text and draw no coin.
   rebuilds the five roles as a tint ladder around that one colour and wins over
   `metal`.
 - `palette` (all five roles as hexes) draws exactly those fills and wins over both;
-  a partial one is ignored. The piano draws a due passage's dulled coin with it.
+  a partial one is ignored. The piano draws a due passage's dulled medallion with it.
 - Gems are `GemIcon`, a separate component with the same conventions.
-- Piano passage states reuse the coin: a passage certified Silver or Gold is drawn
-  as the silver or gold `CoinIcon` (no coin is paid for it). Before that it is a
+- Piano medallions reuse `CoinIcon` to show Bronze, Silver or Gold certification. Before that it is a
   `TomatoIcon` (Noto Emoji, Apache 2.0) or a `FlowerIcon`, two components with
   the same `size`/`label` conventions. See
   `__docs/reference/piano/sheet-music-player.md` (Passage rail and board).
@@ -146,7 +154,7 @@ ledger/{YYYY-MM-DD}.yml   # append-only transactions, sharded by txn date (UTC)
 wallet.yml               # { balance, balances, as_of, session } — cache, reconcilable from ledger
 ```
 
-`balances` is `{ silver, gold, gems }`. `balance` is the silver figure, kept for
+`balances` is `{ silver, gold, gems, pearls }`. `balance` is the silver figure, kept for
 callers that predate currencies; it is never gold.
 
 ### Writes, the user lock and strict reads
@@ -179,8 +187,8 @@ A day file that exists but does not parse is never appended to: the append fails
 - id: txn_ab12cd34ef
   at: "2026-07-17T20:15:00.000Z"
   kind: earn            # deposit | earn | prize | spend | withdraw | adjust | convert | pass
-  currency: silver      # silver | gold | gems; an entry with no currency is silver
-  delta: 5              # signed; sign must match kind. Whole for silver/gems; gold may be fractional (6 places)
+  currency: silver      # silver | gold | gems | pearls; an entry with no currency is silver
+  delta: 5              # signed; sign must match kind. Whole for silver/gems; gold and pearls may be fractional (6 places)
   action: payout:math-daily
   source: payout
   ref: "earn:learner_a:math-daily:2026-W42:on-time"   # traceability and idempotency key
@@ -330,7 +338,7 @@ defaults. Every write archives the replaced revision under
 | `ring-contest` | most rings in the roster at award-week close; `tie: all\|split\|none` |
 | `ring-days` | once per award week, as soon as at least `min` rings (default 1) land on at least `days` study days (default 5). Counts **final** workouts only, summed per study day by start (4 am boundary); `pending` with `progress: {have, need}` while the award week runs, `none` once it closes short |
 | `activity-days` | once per school week, as soon as `match.activity` was done on at least `days` study days (default 4). Activities: `piano-practice` (a passed piano challenge), `card-goal` (the flashcard day goal reached), `story-read` (story time credited). `pending` with progress until the week is over |
-| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (this award week's rings minus the learner's average over the previous four), `glider-score` and `invaders-score` (the week's best completed Skyline Glider flight, bells plus targets, and best passed Skyline Invaders round; the rider's, never a partner's), `chess-level`, `checkers-level` and `connect-four-level` (the highest opponent level beaten in a ranked game; one where any opponent reply did not come from the server is not ranked, and a chess [practice match](../piano/chess.md) past the help limits does not count either, nor does a Checkers or Connect Four win that took more than 3 hints (`MAX_GEM_HINTS`; a hint counts once per position); chess levels start at 0, and beating level 0 leads), `tiles-2048-score` (the best score in a finished 2048 game: 2048 reached or no move left, not a game ended early), `coins-bronze`, `coins-silver` and `coins-gold` (how many sheet music coins of that metal the child earned in the school week, by the 4 am study day, each coin once for ever, coins from before the log in no week; see [the coin log](../piano/sheet-music-player.md#coin-log)) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
+| `activity-contest` | the best score in the roster for `match.activity` that week; `tie` as `ring-contest`. Activities: `race` (the week's featured cycle course, from the race ladder), `ring-improved` (this award week's rings minus the learner's average over the previous four), `glider-score` and `invaders-score` (the week's best completed Skyline Glider flight, bells plus targets, and best passed Skyline Invaders round; the rider's, never a partner's), `chess-level`, `checkers-level` and `connect-four-level` (the highest opponent level beaten in a ranked game; one where any opponent reply did not come from the server is not ranked, and a chess [practice match](../piano/chess.md) past the help limits does not count either, nor does a Checkers or Connect Four win that took more than 3 hints (`MAX_GEM_HINTS`; a hint counts once per position); chess levels start at 0, and beating level 0 leads), `tiles-2048-score` (the best score in a finished 2048 game: 2048 reached or no move left, not a game ended early), `medallions-bronze`, `medallions-silver` and `medallions-gold` (how many sheet music medallions of that metal the child earned in the school week, by the 4 am study day, each medallion once, medallions from before the log in no week; see [the medallion log](../piano/sheet-music-player.md#medallion-log)) and `reflex-streak` (the week's longest [Reflex Ball](../fitness/reflex-ball.md) streak; a tie stays with whoever got there first, so it has one leader). Leading until the activity's own close, then won; a score of 0 never leads. Paid as `prize` |
 | `milestone` | one per NEW achievement of `match.activity` dated inside the week, oldest day first and the highest `level` first within a day (`bronze`, `silver`, `gold`, `diamond`), up to `cap: {count}` per week. Activities: `race-pb`, `glider-act`, `glider-bells`, `board-game-level` (first win at an opponent level), `piano-rung`, `piano-piece` (a whole piece first played through as its final join, "piece Silver", and first Polish-ready, every passage and join below the top Gold; see [the piece log](../piano/sheet-music-player.md#piece-log-and-the-piece-gems)), `piano-polish-gem` (retired 2026-11-23: pays only a gem a piece already held) and `piano-polish-diamond` (a piece's first all-green whole-piece Polish run at score tempo, once Polish is open; see [Polish rewards](../piano/sheet-music-player.md#polish-rewards-marks-and-the-diamond); key: the score id), `piano-whole-piece` (a whole piece first taken to all Bronze, all Silver, all Gold or a Polish diamond; its `level` says which, key `<level>:<score id>`; with `cap: {count: 1}` it is one pearl a week, whichever level was reached), `perfect-sheet` (rule retired 2026-11-10; provider kept, evidence still recorded), `cards-mastered` (every 10 words), `book-finished`, `rings-lifetime`. A milestone dated before the rule's `effective.from` never pays, so history is not back-paid |
 | `debrief-day` | each day whose school debrief meets `match.criterion`: `completed`, `substantive` (on time, rubric level at or above `rich_level`, not a day the AI never scored (`questioner: fallback`); a legacy day uses its old 1-10 score), `teachable` (level at or above `teachable_level`, not a `questioner: fallback` day; late counts) or `quiz-passed` (not a day whose questions fell back, `questionSource: fallback`; an AI-scored day with fallback questions keeps `substantive` and `teachable`) |
 | `debrief-week` | the week, once every owed debrief day is completed (late counts) or excused **and at least one is completed**: excused only keeps a day from blocking, so an all-excused week pays nothing ("No debriefs done this week"). Pending until Friday's grace closes. See [School debrief](../school/school-debrief.md) |
@@ -682,7 +690,7 @@ loaded host (load average 12–16), through the earnings router on a local port
 
 The first read after a start no longer parses a learner's whole piano attempt
 history a second time: the piano achievements share the piano module's attempt
-store, piece log and coin log (`createPianoModule` returns them), already warm
+store, piece log and medallion log (`createPianoModule` returns them), already warm
 from the kiosk. Skyline Glider runs are parsed once per file change
 (`YamlSkylineGliderRunDatastore`, ~50 ms → ~12 ms per fresh read). What a
 fresh read still costs is mostly the School term grid's live days (~30 ms) and
@@ -942,10 +950,10 @@ after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
   the week's folders of a race, Reflex Ball, Skyline or piano game its contest
   stays `settled: false` too: a folder missing in that hour is not yet known to
   be missing. That hour is always waited out, however late the first read is: a
-  server first started on the Wednesday decides the week an hour later. A coin contest waits in the same way for a child's coin log that
-  cannot be read, is cut short or has gone, or lacks a coin that could not be written, or for an
+  server first started on the Wednesday decides the week an hour later. A medallion contest waits in the same way for a child's medallion log that
+  cannot be read, is cut short or has gone, or lacks a medallion that could not be written, or for an
   unfinished save that cannot be opened, is damaged or is empty after a restart (a damaged
-  piece log holds no coin contest: it makes the Whole Piece award `indeterminate` for that child alone); the first hour holds it only while a
+  piece log holds no medallion contest: it makes the Whole Piece award `indeterminate` for that child alone); the first hour holds it only while a
   child has no log at all, a log started in the judged week or later counts as
   unreadable, and after the wait the children whose logs read are
   judged. The wait for a record is bounded: 6 hours after the start for a session that
@@ -1317,7 +1325,7 @@ broken into parts so a client can lay it out as a table. `source` is
 `entrySource`: `payout`, `earn`, `prize`, `refund`, `spend`, `deposit`,
 `correction`, `withdraw`, `conversion` (or `other`). `label` is the words after
 the amount, `detail` what a payout was for (below, or null), `legs` the signed amounts per currency (a conversion has two), and
-`balanceAfter` the `{ silver, gold, gems }` balances once the line landed. It is
+`balanceAfter` the `{ silver, gold, gems, pearls }` balances once the line landed. It is
 folded oldest first over the whole ledger read, before the 50-line cut, each
 currency floored at 0, so line 50 still knows what older lines left behind. An
 older client reads `text` only. Figures in `text` are floored (gold is

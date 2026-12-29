@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { piecePolishing, quickCheckLabel, cardBadge, coinLayout, coinSize, lessonNumber, lessonTitle, nextSkill, swipeTarget, mapColumns, mapRows, nextStep, passageBars, passageFaded, pieceCount, pieceFocus, pieceLabel, relativeTime, scoreHeading, shownCard, stripCards, stripGroups, pieceStarted } from './deskModel.js';
+import { piecePolishing, quickCheckLabel, cardBadge, medallionLayout, medallionSize, lessonNumber, lessonTitle, nextSkill, swipeTarget, mapColumns, mapRows, nextStep, passageBars, passageFaded, pieceCount, pieceFocus, pieceLabel, relativeTime, scoreHeading, shownCard, stripCards, stripGroups, pieceStarted } from './deskModel.js';
 
 const passages = [{ id: 'a', start: 0, end: 4, state: 'silver' }, { id: 'b', start: 5, end: 8, state: 'todo' }];
 const piece = { total: 2, silver: 1, gold: 0, practicedAt: '2026-11-18T10:00:00Z', next: { passageId: 'b' }, nextPassageId: 'a', passages };
@@ -84,40 +84,40 @@ describe('deskModel', () => {
     expect(nextStep({ kind: 'piece', piece: gold, focus: { start: 0, end: 3 } })).toBe('Whole piece');
     expect(nextStep({ kind: 'piece', piece: { ...gold, gold: 0, polishReady: false }, focus: { start: 0, end: 3 } })).toBe('Bars 1–4');
   });
-  it('never gives a longer piece bigger coins, with or without a Polish stone', () => {
+  it('never gives a longer piece bigger medallions, with or without a Polish stone', () => {
     for (const extra of [0, 1]) {
-      for (let n = 1; n <= 30; n += 1) expect(coinSize(n + 1, extra), `n=${n} extra=${extra}`).toBeLessThanOrEqual(coinSize(n, extra));
+      for (let n = 1; n <= 30; n += 1) expect(medallionSize(n + 1, extra), `n=${n} extra=${extra}`).toBeLessThanOrEqual(medallionSize(n, extra));
     }
   });
-  it('puts the count beside a short piece\'s coins, so two to four passages get big ones', () => {
-    expect(coinLayout(2)).toEqual({ rows: 1, columns: 2, size: 36, countBeside: true });
-    expect(coinLayout(3).size).toBe(36);
-    expect(coinLayout(4).size).toBe(30);
-    expect(coinLayout(4).countBeside).toBe(true);
+  it('puts the count beside a short piece\'s medallions, so two to four passages get big ones', () => {
+    expect(medallionLayout(2)).toEqual({ rows: 1, columns: 2, size: 36, countBeside: true });
+    expect(medallionLayout(3).size).toBe(36);
+    expect(medallionLayout(4).size).toBe(30);
+    expect(medallionLayout(4).countBeside).toBe(true);
   });
   it('moves the count above a one-row map once the row needs its full width', () => {
-    expect(coinLayout(6)).toEqual({ rows: 1, columns: 6, size: 24, countBeside: false });
-    expect(coinLayout(7)).toEqual({ rows: 1, columns: 7, size: 23, countBeside: false });
+    expect(medallionLayout(6)).toEqual({ rows: 1, columns: 6, size: 24, countBeside: false });
+    expect(medallionLayout(7)).toEqual({ rows: 1, columns: 7, size: 23, countBeside: false });
   });
-  it('takes more rows only when they give coins 3px bigger, and three for a very long piece', () => {
+  it('takes more rows only when they give medallions 3px bigger, and three for a very long piece', () => {
     // Eight stay on one row: two rows would win only 2px, not worth tall cards.
-    expect(coinLayout(8)).toEqual({ rows: 1, columns: 8, size: 20, countBeside: false });
-    // Nine take two rows, their coins held to eight's size so a longer piece never gets bigger ones.
-    expect(coinLayout(9)).toEqual({ rows: 2, columns: 5, size: 20, countBeside: false });
-    expect(coinLayout(10)).toEqual({ rows: 2, columns: 5, size: 20, countBeside: false });
-    expect(coinLayout(20)).toEqual({ rows: 2, columns: 10, size: 15, countBeside: false });
-    expect(coinLayout(24)).toEqual({ rows: 2, columns: 12, size: 12, countBeside: false });
-    expect(coinLayout(26)).toEqual({ rows: 3, columns: 9, size: 12, countBeside: false });
-    // Three rows keep coins at 12px or more up to 36 passages.
-    expect(coinLayout(36).size).toBe(12);
+    expect(medallionLayout(8)).toEqual({ rows: 1, columns: 8, size: 20, countBeside: false });
+    // Nine take two rows, their medallions held to eight's size so a longer piece never gets bigger ones.
+    expect(medallionLayout(9)).toEqual({ rows: 2, columns: 5, size: 20, countBeside: false });
+    expect(medallionLayout(10)).toEqual({ rows: 2, columns: 5, size: 20, countBeside: false });
+    expect(medallionLayout(20)).toEqual({ rows: 2, columns: 10, size: 15, countBeside: false });
+    expect(medallionLayout(24)).toEqual({ rows: 2, columns: 12, size: 12, countBeside: false });
+    expect(medallionLayout(26)).toEqual({ rows: 3, columns: 9, size: 12, countBeside: false });
+    // Three rows keep medallions at 12px or more up to 36 passages.
+    expect(medallionLayout(36).size).toBe(12);
     expect(mapRows(5)).toBe(1);
     expect(mapRows(20)).toBe(2);
     expect(mapColumns(20)).toBe(10);
-    expect(coinSize(20)).toBe(15);
+    expect(medallionSize(20)).toBe(15);
   });
-  it('makes room for one more coin-sized slot when the row ends in a Polish stone', () => {
-    expect(coinLayout(3, 1)).toEqual({ rows: 1, columns: 3, size: 30, countBeside: true });
-    expect(coinSize(10, 1)).toBeLessThanOrEqual(coinSize(10));
+  it('makes room for one more medallion-sized slot when the row ends in a Polish stone', () => {
+    expect(medallionLayout(3, 1)).toEqual({ rows: 1, columns: 3, size: 30, countBeside: true });
+    expect(medallionSize(10, 1)).toBeLessThanOrEqual(medallionSize(10));
   });
   it('reads the coach\'s next skill as the piece card\'s what-to-do line, never while polishing', () => {
     const piece = { total: 3, gold: 0, next: { passageId: 'a', skill: 'pulse', label: 'Settle into a beat' } };

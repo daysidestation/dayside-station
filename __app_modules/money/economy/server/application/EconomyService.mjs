@@ -24,7 +24,7 @@ export const REFUND_SETUP_MS = 5 * 60 * 1000;
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00.000Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const isPlayedMs = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-// `amount` at `rate` in `to`: exact for gold and gems (fractional), floored whole coins otherwise (domain/coins.mjs).
+// `amount` at `rate` in `to`: exact for gold and pearls (fractional), floored whole coins otherwise (domain/coins.mjs).
 export { convertedAmount };
 
 const isRate = (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
@@ -209,8 +209,8 @@ export class EconomyService {
    * go below zero; foldBalances deliberately floors only the displayed wallet,
    * so later earnings repay that debt before becoming spendable.
    *
-   * `currency` (default silver) picks the coin: silver and pearls take whole
-   * numbers, gold and gems any figure still non-zero on their 6-place grid (`isCoinDelta`).
+   * `currency` (default silver) picks the coin: silver and gems take whole
+   * numbers, gold and pearls any figure still non-zero on their 6-place grid (`isCoinDelta`).
    * A `reverse:<payout ref>` adjust un-pays that ref in ITS currency only
    * (`mint` sums `paidRefOf` per currency). A ref is used once across all
    * currencies: replaying it with another currency or delta is refused.
@@ -333,7 +333,7 @@ export class EconomyService {
    * @param {object} args
    * @param {'silver'|'gold'|'gems'|'pearls'} args.currency
    * @param {number} args.amount - the ref's full worth, positive: whole for silver and
-   *   pearls, on the 6-place grid for gold and gems (a shared gem is 0.5 or 0.333333)
+   *   gems, on the 6-place grid for gold and pearls (a fractional pearl is 0.5 or 0.333333)
    * @param {'earn'|'prize'} [args.kind='earn']
    * @param {string} args.ref - one key per currency (PayoutService suffixes `:gems`)
    * @param {string|null} [args.ruleId]
@@ -376,7 +376,7 @@ export class EconomyService {
    * Convert a wallet's whole `from` balance into `to` at `rate` (the week
    * close: silver → gold). Writes a pair of `convert` entries with one `at`:
    * −balance in `from` under `ref`, then +convertedAmount(balance, rate, to)
-   * in `to` under `${ref}:${to}` (exact for gold and gems: 56 silver at 0.1 is 5.6
+   * in `to` under `${ref}:${to}` (exact for gold and pearls: 56 silver at 0.1 is 5.6
    * gold; floored whole coins for any other target). Both carry `evidenceRef: ref` and
    * `meta: { ...meta, from, to, rate, spent, got }`.
    *
@@ -398,7 +398,7 @@ export class EconomyService {
    *                         `requireEntry`: no ledger entry passes it),
    *                         `below-rate` (balance too small for
    *                         any `to` at all — under one whole coin, or
-   *                         under one micro-unit for gold or gems: nothing is
+   *                         under one micro-unit for gold or pearls: nothing is
    *                         spent for nothing), or `converted`
    * `dryRun` gives the same answer (`would-convert`, `would-repair`) and
    * writes nothing, not even the wallet snapshot. A half the datastore cannot

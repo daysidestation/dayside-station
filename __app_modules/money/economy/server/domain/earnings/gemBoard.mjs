@@ -139,7 +139,7 @@ export function gemCategories(ruleset) {
 function lineState(line) {
   const contest = CONTEST_KINDS.has(line.kind);
   switch (line.status) {
-    case 'earned': return (line.amount?.gems ?? 0) > 0 ? (contest ? 'won' : 'earned') : 'none';
+    case 'earned': return line.sharedGem || (line.amount?.gems ?? 0) > 0 ? (contest ? 'won' : 'earned') : 'none';
     case 'pending': return contest ? (line.leader ? 'leading' : 'none') : 'pending';
     case 'indeterminate': return 'unknown';
     case 'disabled': return 'disabled';
@@ -264,7 +264,8 @@ function cell(row, learner, lifetimeByRule, week, contestBoard) {
   const streak = running
     ? { have: running.progress.have, need: running.progress.need, left: running.left, reach: running.reach, ruleId: running.ruleId }
     : null;
-  return { state: state ?? 'none', progress, week: weekGems, held, lifetime: Math.max(lifetime, weekGems), note, streak, parts };
+  const joint = lines.find((line) => line.sharedGem);
+  return { ...(joint ? { sharedWith: joint.winners.filter(id => id !== learner.learnerId) } : {}), state: state ?? 'none', progress, week: weekGems, held, lifetime: Math.max(lifetime, weekGems), note, streak, parts };
 }
 
 /**

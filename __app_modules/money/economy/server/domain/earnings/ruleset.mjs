@@ -23,7 +23,7 @@
  * achievement evidence (ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md):
  *   activity-days    piano-practice | card-goal | story-read
  *   activity-contest race | ring-improved | reflex-streak | glider-score | invaders-score | chess-level | checkers-level
- *                    | connect-four-level | tiles-2048-score | coins-bronze | coins-silver | coins-gold | tetris-score
+ *                    | connect-four-level | tiles-2048-score | medallions-bronze | medallions-silver | medallions-gold | tetris-score
  *                    | space-invaders-score | hero-score | side-scroller-score | flashcards-score
  *   milestone        race-pb | glider-act | glider-bells | board-game-level | piano-rung | piano-piece
  *                    | piano-polish-gem | piano-polish-diamond | piano-whole-piece | perfect-sheet | cards-mastered | book-finished | rings-lifetime
@@ -54,6 +54,7 @@
  * group and area; on a later rule in the same row, `gem.label` / `gem.group`
  * have no effect.
  */
+import { quantize } from "../coins.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { CURRENCIES } from '../entities/Transaction.mjs';
 
@@ -64,7 +65,7 @@ export const ACTIVITIES = Object.freeze({
   'activity-days': Object.freeze(['piano-practice', 'card-goal', 'story-read']),
   'activity-contest': Object.freeze([
     'race', 'ring-improved', 'reflex-streak', 'glider-score', 'invaders-score', 'chess-level', 'checkers-level', 'connect-four-level',
-    'tiles-2048-score', 'coins-bronze', 'coins-silver', 'coins-gold', 'tetris-score', 'space-invaders-score', 'hero-score',
+    'tiles-2048-score', 'medallions-bronze', 'medallions-silver', 'medallions-gold', 'tetris-score', 'space-invaders-score', 'hero-score',
     'side-scroller-score', 'flashcards-score',
   ]),
   milestone: Object.freeze(['race-pb', 'glider-act', 'glider-bells', 'board-game-level', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond', 'piano-whole-piece', 'perfect-sheet', 'cards-mastered', 'book-finished', 'rings-lifetime']),
@@ -114,7 +115,7 @@ function nonNegativeInt(value, field) {
 }
 
 /**
- * `2` or `{silver: 2, gems: 1}` → `{silver, gems, pearls?}`, all whole.
+ * `2` or `{silver: 2, gems: 1}` → `{silver, gems, pearls?}`, with optional fractional pearls.
  * `pearls` is named only when paid: a saved file with none stays readable by
  * code from before pearls. Read it as `reward.pearls ?? 0`.
  */
@@ -126,7 +127,10 @@ export function normalizeReward(reward, field = 'reward') {
     // Gold is minted only by the week close, never by a rule.
     if (key === 'gold') fail(`${field} cannot pay gold: rules pay silver, gems and pearls`, field);
   }
-  const pearls = nonNegativeInt(reward.pearls ?? 0, `${field}.pearls`);
+  const pearls = reward.pearls ?? 0;
+  if (!Number.isFinite(pearls) || pearls < 0 || quantize('pearls', pearls) !== pearls) {
+    fail(`${field}.pearls must be nonnegative with at most six decimal places`, `${field}.pearls`);
+  }
   return {
     silver: nonNegativeInt(reward.silver ?? 0, `${field}.silver`),
     gems: nonNegativeInt(reward.gems ?? 0, `${field}.gems`),

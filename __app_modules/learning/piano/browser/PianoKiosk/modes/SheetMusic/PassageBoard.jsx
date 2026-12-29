@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import PassageCoin from './PassageCoin.jsx';
+import PassageMedallion from './PassageMedallion.jsx';
 import { boardColumns } from './passageRail.js';
 import LevelLadder from './LevelLadder.jsx';
 import usePassageTomatoes from './usePassageTomatoes.js';
@@ -9,7 +9,7 @@ const Close = () => <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden=
 
 /**
  * The passage board: the piece's table of contents and trophy board, and the path's mirror. Every
- * passage is a lettered card (its coin or disc, its bars, its steps while under way); every join
+ * passage is a lettered card (its medallion or disc, its bars, its steps while under way); every join
  * played through is a silver card named for its span; the join on offer is a socket card; the same
  * single play disc marks the unit a tap on the path opens. Its header carries the same level ladder as
  * the path (Bronze → Silver → Gold → Diamond, the lap the child is on and its count; the Diamond is
@@ -47,8 +47,8 @@ export default function PassageBoard({ title, model, focusId = null, gemOffered 
       {list.map((card) => <li key={card.id}>
         <button type="button" className="piano-passage-board__card" data-passage={card.id} data-state={card.state} data-kind={card.kind ?? 'passage'}
           aria-current={card.id === current ? 'step' : undefined} aria-label={card.label} onClick={() => onSelect?.(card.id)}>
-          <span className="piano-passage-board__coin">
-            <PassageCoin state={card.state} letter={card.letter} ring={card.ring} tomato={tomatoes} dull={card.dull} size="100%" />
+          <span className="piano-passage-board__medallion">
+            <PassageMedallion state={card.state} letter={card.letter} ring={card.ring} tomato={tomatoes} dull={card.dull} size="100%" />
             {card.id === model.outlinedId && <i className="piano-passage-board__play" aria-hidden="true"><Icon name="mode-learn" /></i>}
           </span>
           <strong>{card.bars}</strong>

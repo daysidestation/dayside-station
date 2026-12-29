@@ -22,7 +22,7 @@
  * see ../deskAssignment.mjs.
  *
  * Due reviews (freshness, Stage 5): each passage carries `due`, so the strip draws
- * its coin dull like the Learn rail. The household day's REVIEWS_PER_SITTING is one
+ * its medallion dull like the Learn rail. The household day's REVIEWS_PER_SITTING is one
  * cap across a child's pieces: reviews played today in every piece are counted first
  * (`reviewsPlayedOn`), and each piece is projected with the ones played elsewhere, so
  * no piece recommends a third. `reviews` is the child's line across pieces: each
@@ -128,7 +128,7 @@ export class GetPianoDesk {
     // The learner's practice steps (a rhythm step they are not offered is never their next one), as the kiosk reads them.
     const standards = learnerStandards(sheetmusic?.learners, userId, (detail) => this.#logger.warn?.('piano.learn.standards.invalid', detail));
     const projection = projectRecord({ record, scoreId, segments, certification, goldLadder, freshness, standards, dayKey, reviewedElsewhere });
-    // `due`: the unit's freshness review is due, so its coin is drawn dull (as on the Learn rail).
+    // `due`: the unit's freshness review is due, so its medallion is drawn dull (as on the Learn rail).
     const passages = projection.segments.filter((segment) => segment.kind !== 'join')
       .map((segment) => ({ ...passageProgress(segment), due: Boolean(projection.freshness?.[segment.id]?.due),
         // Exited today (the coach gave up on a step of it): the card does not rest there.

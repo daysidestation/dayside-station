@@ -13,7 +13,7 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * Routes (mounted at /api/v1/economy):
  *   GET  /users/:userId/wallet                          → { userId, balance, balances: {silver, gold, gems, pearls}, session }   (`balance` is the silver figure)
  *   POST /users/:userId/deposit                         → { userId, balance }
- *   POST /users/:userId/adjust  {delta, ref, note, currency='silver'} → { userId, currency, adjusted, duplicate, balance, balances } (signed, idempotent on ref; gold and gems may be fractional; silver and pearls are whole)
+ *   POST /users/:userId/adjust  {delta, ref, note, currency='silver'} → { userId, currency, adjusted, duplicate, balance, balances } (signed, idempotent on ref; gold and pearls may be fractional; silver and gems are whole)
  *   POST /users/:userId/earn                            → { userId, earned, capped, duplicate, balance }
  *   POST /users/:userId/sessions                        → { userId, sessionId, balance, drainPerSecond }
  *   POST /users/:userId/sessions/:sessionId/settle      → { userId, balance, depleted }   (coins = CUMULATIVE consumed)

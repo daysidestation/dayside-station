@@ -68,6 +68,7 @@ export function resolveMarketConfig(raw = {}) {
     }
     if (c.types !== undefined) cur.types = c.types;
     if (!Number.isInteger(cur.precision) || cur.precision < 0 || cur.precision > 9) err(`currencies.${code}.precision`, 'precision must be a whole number 0–9');
+    if (code === 'gems' && cur.precision !== 0) err('currencies.gems.precision', 'gems must be whole');
     currencies[code] = cur;
   }
   for (const [code, cur] of Object.entries(currencies)) {

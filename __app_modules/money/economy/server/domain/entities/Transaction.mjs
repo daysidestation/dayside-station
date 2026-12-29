@@ -1,7 +1,7 @@
 /**
  * Household economy transaction — immutable ledger entry.
  * delta is a signed amount in one currency; sign must match kind. Silver and
- * pearls are whole numbers; gold and gems may be fractional, stored on the
+ * gems are whole numbers; gold and pearls may be fractional, stored on the
  * 6-place grid (`../coins.mjs`).
  * An entry written before currencies existed has no `currency`: it is silver.
  */
@@ -70,7 +70,7 @@ export function isPayoutEntry(t) {
 
 /**
  * `{silver, gold, gems, pearls}`, each folded on its own and floored at 0 (never
- * reports overdraft). Gold and gems are summed exactly (integer micro-units), so a
+ * reports overdraft). Gold and pearls are summed exactly (integer micro-units), so a
  * fractional balance reads 10.3, not 10.299999999999999. The figure is the
  * stored one; a screen shows `Math.floor` of it.
  */

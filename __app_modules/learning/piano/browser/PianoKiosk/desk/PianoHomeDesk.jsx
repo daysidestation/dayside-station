@@ -5,11 +5,11 @@ import ProfileAvatar from '../../../../../../frontend/src/lib/identity/ProfileAv
 import usePianoList from '../usePianoList.js';
 import { usePianoUser } from '../PianoUserContext.jsx';
 import { titleFromScoreId } from '../modes/SheetMusic/scoreTitle.js';
-import PassageCoin from '../modes/SheetMusic/PassageCoin.jsx';
+import PassageMedallion from '../modes/SheetMusic/PassageMedallion.jsx';
 import Icon from '../../ui/icons/Icon.jsx';
 import GemIcon from '../../../../../../frontend/src/lib/icons/GemIcon.jsx';
 import { polishStone } from '../modes/SheetMusic/polishAwards.js';
-import { cardBadge, coinLayout, lessonNumber, lessonTitle, nextSkill, nextStep, passageFaded, pieceLabel, quickCheckLabel, scoreHeading, shownCard, stripGroups, piecePolishing, swipeTarget } from './deskModel.js';
+import { cardBadge, medallionLayout, lessonNumber, lessonTitle, nextSkill, nextStep, passageFaded, pieceLabel, quickCheckLabel, scoreHeading, shownCard, stripGroups, piecePolishing, swipeTarget } from './deskModel.js';
 import useCardSwipe from './useCardSwipe.js';
 import { coursesDisabledFor } from '../courseAccessPolicy.js';
 import './PianoHomeDesk.scss';
@@ -36,16 +36,16 @@ function usePrintedTitle(scoreId) {
 const sized = (url, w, h) => `${url}${url.includes('?') ? '&' : '?'}w=${w}&h=${h}`;
 
 /**
- * The passage map: one coin per passage, in score order, the next one ringed.
- * A piece holding the Polish diamond ends the row with it, coin-sized,
+ * The passage map: one medallion per passage, in score order, the next one ringed.
+ * A piece holding the Polish diamond ends the row with it, medallion-sized,
  * standing beside both rows of a two-row map.
  */
-/** How this piece's coins sit: rows, columns, coin size, and whether the count stands beside them. */
-const pieceCoins = (piece) => coinLayout(piece.passages.length, polishStone(piece.polish) ? 1 : 0);
+/** How this piece's medallions sit: rows, columns, medallion size, and whether the count stands beside them. */
+const pieceMedallions = (piece) => medallionLayout(piece.passages.length, polishStone(piece.polish) ? 1 : 0);
 
 export function PassageMap({ piece, focusId }) {
   const stone = polishStone(piece.polish);
-  const { columns, rows, size } = pieceCoins(piece);
+  const { columns, rows, size } = pieceMedallions(piece);
   const track = `repeat(${columns}, minmax(0, ${size}px))${stone ? ` minmax(0, ${size}px)` : ''}`;
   return (
     <span className="piano-desk__map" style={{ gridTemplateColumns: track }} aria-hidden="true">
@@ -53,7 +53,7 @@ export function PassageMap({ piece, focusId }) {
         const current = passage.id === focusId;
         return (
           <i key={passage.id} data-state={passage.state} data-current={current || undefined} data-faded={passageFaded(passage, current) || undefined}>
-            <PassageCoin state={passage.state} size="100%" dull={passage.due === true} />
+            <PassageMedallion state={passage.state} size="100%" dull={passage.due === true} />
           </i>
         );
       })}
@@ -66,23 +66,23 @@ export function PassageMap({ piece, focusId }) {
   );
 }
 
-/** The same counters as the passage board: a coin and how many passages carry it. */
+/** The same counters as the passage board: a medallion and how many passages carry it. */
 export const PieceCount = ({ piece }) => (piece.total > 0 || piece.fresh !== true) && (
   <span className="piano-desk__count" aria-hidden="true">
-    <span data-level="silver"><PassageCoin state="silver" />{piece.silver}/{piece.total}</span>
-    {piece.gold > 0 && <span data-level="gold"><PassageCoin state="gold" />{piece.gold}/{piece.total}</span>}
+    <span data-level="silver"><PassageMedallion state="silver" />{piece.silver}/{piece.total}</span>
+    {piece.gold > 0 && <span data-level="gold"><PassageMedallion state="gold" />{piece.gold}/{piece.total}</span>}
   </span>
 );
 
 /**
- * A piece's passage map and its Bronze/Gold count, laid out by `coinLayout`: a short piece's one row of
- * coins has the count beside it, at its right; otherwise the coins sit under the count. The home strip's
+ * A piece's passage map and its Bronze/Gold count, laid out by `medallionLayout`: a short piece's one row of
+ * medallions has the count beside it, at its right; otherwise the medallions sit under the count. The home strip's
  * piece card and the score grid's poster rail both draw it.
  */
 export function PieceProgress({ piece, focusId = null, className = '' }) {
-  const coins = pieceCoins(piece);
+  const medallions = pieceMedallions(piece);
   return (
-    <span className={`piano-desk__progress${className ? ` ${className}` : ''}`} data-kind="piece" data-rows={coins.rows} data-count={coins.countBeside ? 'beside' : 'above'}>
+    <span className={`piano-desk__progress${className ? ` ${className}` : ''}`} data-kind="piece" data-rows={medallions.rows} data-count={medallions.countBeside ? 'beside' : 'above'}>
       <PassageMap piece={piece} focusId={focusId} />
       <PieceCount piece={piece} />
     </span>
@@ -129,7 +129,7 @@ export function EpisodeStill({ src }) {
 /**
  * Sheet music: the score poster the card's full height on the left; beside it
  * the badge, the title (two lines), the bars up next and what to do in them,
- * with the passage coins and their Silver/Gold count pinned at the bottom.
+ * with the passage medallions and their Silver/Gold count pinned at the bottom.
  */
 function PieceCard({ card }) {
   const title = usePrintedTitle(card.piece.scoreId);
@@ -206,8 +206,8 @@ function ChildPanel({ group, card, disabled, onChoose, onSwipe, onOpen }) {
       onSwipe(group.userId, card.kind, target.kind);
     },
   });
-  const coinRows = card.kind !== 'course' ? pieceCoins(card.piece).rows : 1;
-  const rows = coinRows > 1 ? coinRows : undefined;
+  const medallionRows = card.kind !== 'course' ? pieceMedallions(card.piece).rows : 1;
+  const rows = medallionRows > 1 ? medallionRows : undefined;
   return (
     <div className="piano-desk__child">
       <span className="piano-desk__head">
@@ -269,7 +269,7 @@ export default function PianoHomeDesk({ disabled, onOpenPassage, onOpenCourse, c
   const shown = groups.map((group) => ({ group, card: shownCard(group, chosen[group.userId]) }));
   const cards = shown.map(({ card }) => card);
   // Every card counts, shown or not, so switching a child's card never resizes the row.
-  const tall = groups.some((group) => group.cards.some((card) => card.kind !== 'course' && pieceCoins(card.piece).rows > 1));
+  const tall = groups.some((group) => group.cards.some((card) => card.kind !== 'course' && pieceMedallions(card.piece).rows > 1));
   useEffect(() => {
     logger.debug('piano.desk.view', { cards: cards.map((card) => card.key) });
   }, [logger, cards.map((card) => card.key).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps

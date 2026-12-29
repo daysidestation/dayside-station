@@ -14,7 +14,7 @@ import { tempoTrackStops } from './tempoStages.js';
 import { measureRangeLabel } from './resolveLearnPlan.js';
 import PassagePath from './PassagePath.jsx';
 import PassageBoard from './PassageBoard.jsx';
-import PassageCoin, { PassageTurn } from './PassageCoin.jsx';
+import PassageMedallion, { PassageTurn } from './PassageMedallion.jsx';
 import LevelLadder from './LevelLadder.jsx';
 import { replayLadderWord } from './goldHold.js';
 import useCardSwipe from '../../desk/useCardSwipe.js';
@@ -43,8 +43,8 @@ const setName = (task) => {
 };
 /**
  * What stands over a set's pills. A picture where one says it, so the row reads
- * without words: the hands, then the coin they earn; each timed step the metronome
- * with its speed (one hand at the first speed shows that hand), then the gold coin.
+ * without words: the hands, then the medallion they earn; each timed step the metronome
+ * with its speed (one hand at the first speed shows that hand), then the gold medallion.
  * A step with no picture keeps its words.
  */
 const SET_ICONS = Object.freeze({
@@ -53,7 +53,7 @@ const SET_ICONS = Object.freeze({
   together: <><Icon name="hand-left" /><Icon name="hand-right" /></>, notes: <Icon name="quarter-note" />,
   // "Almost on your own" (95%, notes shown) is the hands together once more, closer to the check.
   nearly: <><Icon name="hand-left" /><Icon name="hand-right" /></>,
-  silver: <PassageCoin state="silver" />, pulse: <Icon name="metronome" />, mastery: <PassageCoin state="gold" />,
+  silver: <PassageMedallion state="silver" />, pulse: <Icon name="metronome" />, mastery: <PassageMedallion state="gold" />,
 });
 /**
  * A one-hand step's reps are drawn as that hand on the rail (2026-12-03); a step for both hands keeps the
@@ -70,7 +70,7 @@ const iconOf = (skill) => {
   if (hand === 'lh') return <><Icon name="hand-left" /><Icon name="hand-right" className="is-resting" /><b>{percent}%</b></>;
   return <><Icon name="metronome" /><b>{percent}%</b></>;
 };
-/** A passage's coin holds the curtain for about two seconds; a finished piece, for more than three. */
+/** A passage's medallion holds the curtain for about two seconds; a finished piece, for more than three. */
 export const PASSAGE_CEREMONY_MS = 5000;
 export const PIECE_CEREMONY_MS = 7600;
 /** Every passage of a finished piece on the curtain, sized so any piece fits in the stage. */
@@ -186,7 +186,7 @@ const lockedIcon = (icon) => <span className="piano-learn-coach__locked">{icon}<
  * beat, the timed rungs, score tempo). Later-lap steps are not drawn. Every step shown is a set, and the
  * clean takes it needs are its reps. `access` (by step key, from the skipping policy) marks the steps
  * that cannot be started; `showLocks` draws a lock on them, which a `strict` ladder does not need.
- * The steps have no head of their own (2026-11-24, two rails): the coin beside them on the coach rail
+ * The steps have no head of their own (2026-11-24, two rails): the medallion beside them on the coach rail
  * is the unit's, and the level word is the ladder's.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- pure projection is exported for focused contract tests
@@ -520,7 +520,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   // A passage's first certificate is Bronze; a join's is Silver, and the final join (or the one passage of a
   // one-passage piece) is the piece played through. Gold is still every passage.
   const isJoin = segment.kind === 'join';
-  const coinOf = (level) => (level === 'silver' && isJoin ? 'joined' : level);
+  const medallionOf = (level) => (level === 'silver' && isJoin ? 'joined' : level);
   const pieceDone = celebrated === 'gold' ? piece.polishReady === true
     : celebrated === 'silver' && piece.pieceSilver === true && (isJoin ? segment.final === true : piece.total === 1);
   // The office screen has no score to return to, and the curtain just said "Next: Go for Gold": a played-through piece
@@ -595,7 +595,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
     else onBack?.('ceremony-end');
   };
   // The same path and board as the score view: every passage of the piece, this unit selected. While a
-  // join's Silver lands, the path keeps the Silver drawing so the coin turns where the child earned it.
+  // join's Silver lands, the path keeps the Silver drawing so the medallion turns where the child earned it.
   const holdLap = celebrated === 'silver' && isJoin ? 'silver' : null;
   // A step down (a join missed twice in one half): the half being practised, from the task or a drill under it.
   const stepDown = (() => { for (let at = task; at; at = at.parent) if (at.stepDown) return at.stepDown; return null; })();
@@ -620,9 +620,9 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
       copy: { eyebrow: barsOf(segment), headline: `Passed at ${played.tempoPercent}%`,
         line: played.tempoPercent > played.stepTempoPercent ? `Everything up to ${played.tempoPercent}% done` : 'Rhythm done' } };
     const upNextTask = task && task.key !== played.key ? task : null;
-    // A From memory pass (Stage 6) says so, with no coin: it is optional and certifies nothing.
+    // A From memory pass (Stage 6) says so, with no medallion: it is optional and certifies nothing.
     if (isMemoryTask(played)) return { id, score: raw.score ?? null, copy: { eyebrow: barsOf(segment), headline: 'From memory!', line: 'You played it without the music' } };
-    // A passed review (Stage 4) is fresh again: said in words, with no coin and no ceremony.
+    // A passed review (Stage 4) is fresh again: said in words, with no medallion and no ceremony.
     if (isFreshnessReview(played) && (played.depth ?? 0) === 0) return { id, score: raw.score ?? null,
       copy: { eyebrow: barsOf(segment), headline: 'Still sharp!', line: upNextTask ? `Next: ${nextName(upNextTask, segment, measures)}` : 'Fresh again' } };
     const steps = drill.projection.steps;
@@ -638,7 +638,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   }, [moment, celebrated, segment, drill, task, holding]);
 
   // Silver and Gold are the drill's big moment: its curtain closes on the take,
-  // the passage's icon turns into the coin on it, and it parts onto what is next.
+  // the passage's icon turns into the medallion on it, and it parts onto what is next.
   // The take that finishes the piece puts every passage on the curtain.
   const ceremonyMs = pieceDone ? PIECE_CEREMONY_MS : PASSAGE_CEREMONY_MS;
   const { isCurrent } = usePianoOwnership();
@@ -672,14 +672,14 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
           {passages.filter((item) => item.kind !== 'join').map((item, index) => <span key={item.id} style={{ '--turn-delay': `${Math.round(verdictAt(ceremonyMs) + index * stagger)}ms` }}>
             <PassageTurn from={celebrated === 'gold' ? 'silver' : 'silver'} to={celebrated === 'gold' ? 'gold' : 'joined'} /></span>)}
         </span>}
-        behind={celebrated === 'silver' ? { mark: <PassageCoin state="gold" />, eyebrow: 'Next', label: 'Go for Gold' }
-          : { mark: <PassageCoin state="gold" />, eyebrow: 'All Gold', label: title ?? barsOf(segment) }}
+        behind={celebrated === 'silver' ? { mark: <PassageMedallion state="gold" />, eyebrow: 'Next', label: 'Go for Gold' }
+          : { mark: <PassageMedallion state="gold" />, eyebrow: 'All Gold', label: title ?? barsOf(segment) }}
         onDone={momentDone} />;
     }
     return <GateCeremony key={celebrating} durationMs={ceremonyMs} word={`${metal}!`} announce={`${barsOf(segment)}. ${metal}!${leaveFor ? ` Next: ${lower(barsOf(leaveFor))}.` : ''}`}
-      mark={<span style={turnDelay}><PassageTurn from={celebrated === 'gold' ? 'silver' : isJoin ? 'todo' : moment.was.flower ? 'learning' : 'todo'} to={coinOf(celebrated)} /></span>}
-      behind={leaveFor ? { mark: <PassageCoin state={leaveFor.kind === 'join' && passageProgress(leaveFor).state === 'silver' ? 'joined' : passageProgress(leaveFor).state} />, eyebrow: 'Next', label: leaveFor.kind === 'join' ? `Play ${lower(barsOf(leaveFor))} together` : barsOf(leaveFor) }
-        : { mark: <PassageCoin state={coinOf(celebrated)} />, eyebrow: barsOf(segment), label: metal }}
+      mark={<span style={turnDelay}><PassageTurn from={celebrated === 'gold' ? 'silver' : isJoin ? 'todo' : moment.was.flower ? 'learning' : 'todo'} to={medallionOf(celebrated)} /></span>}
+      behind={leaveFor ? { mark: <PassageMedallion state={leaveFor.kind === 'join' && passageProgress(leaveFor).state === 'silver' ? 'joined' : passageProgress(leaveFor).state} />, eyebrow: 'Next', label: leaveFor.kind === 'join' ? `Play ${lower(barsOf(leaveFor))} together` : barsOf(leaveFor) }
+        : { mark: <PassageMedallion state={medallionOf(celebrated)} />, eyebrow: barsOf(segment), label: metal }}
       onDone={momentDone} />;
   })();
 
@@ -743,7 +743,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
     : reviewing && goldFirst && !run ? { label: 'Go for Gold', go: () => { logger.info('piano.learn.review.to-gold', { scoreId: score.id, passageId: segment.id });
       setReplayKey(null); begin(null); setLane('gold'); } }
     : forwardMove ?? backMove;
-  // The ladder's swipe and coin taps (owner, 2026-12-02): finger right = back to the earlier practice, finger left = forward to the
+  // The ladder's swipe and medallion taps (owner, 2026-12-02): finger right = back to the earlier practice, finger left = forward to the
   // coach's task; at either end nothing moves and the log says so. Never during a take, on the result card, or in a ceremony.
   const ladderMoves = Boolean(certification.silver && task && !reviewing && !isWarmUp(task) && !run && !result && !moment);
   const moveLadder = (direction, via) => {
@@ -880,7 +880,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   // lands, and a finished piece turns every token in a wave.
   const flips = useMemo(() => (!celebrated ? EMPTY : pieceDone && celebrated === 'gold' ? Object.fromEntries(coach.projection.segments.map((item) => [item.id, celebrated])) : { [segment.id]: celebrated }),
     [celebrated, pieceDone, coach.projection.segments, segment.id]);
-  // THE COACH RAIL'S ENDS (LearnLab `railStart` / `railEnd`, 2026-11-24): the piece's passages as coins,
+  // THE COACH RAIL'S ENDS (LearnLab `railStart` / `railEnd`, 2026-11-24): the piece's passages as medallions,
   // this unit ringed (a tap opens one), and the level ladder with its word (a tap opens the board).
   // THE NEXT-RUNG OFFER (Task 17): while the passed step's next take waits, one touch button sets the track to the next stop.
   // The pass card is a 2.2 s cover that takes no touch (RepInterstitial), so the button stands on the status line under it and
@@ -909,7 +909,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
       onPassageChange?.(queued.passageId); }}>Play it</button>}
   </div> : null;
   const notice = saveNotice || reviewBanner ? <>{saveNotice}{reviewBanner}</> : null;
-  const coins = <PassagePath variant="rail" model={rail} flips={flips} flipDelayMs={verdictAt(ceremonyMs)} wave={Boolean(pieceDone)} boardOpen={Boolean(board)}
+  const medallions = <PassagePath variant="rail" model={rail} flips={flips} flipDelayMs={verdictAt(ceremonyMs)} wave={Boolean(pieceDone)} boardOpen={Boolean(board)}
     onSelect={(passageId) => goToPassage(passageId, 'learn-rail')} onOpen={openFromPath} onOpenBoard={toggleBoard} />;
   // While a unit's earlier practice is replayed, the ladder's word is that level (a passage's Bronze, a join's Silver), said
   // done while Gold is held ("Bronze done · Gold tomorrow", owner 2026-12-10: the bare word read as a level still to do), or
@@ -918,7 +918,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   const replayWord = replaying ? replayLadderWord({ word: firstWord, held: heldReplay, opensOn: coach.projection.goldOpensOn, dayKey: coach.dayKey }) : null;
   const shownLadder = useMemo(() => (replayWord && rail.ladder ? { ...rail.ladder, word: replayWord } : rail.ladder), [replayWord, rail.ladder]);
   // A take under way (begun, no result yet): no level move fires, from the menu either.
-  // KEY-ONLY, THE WAY FORWARD SAID (owner, 2026-12-10): the office ladder has no chevrons or coins to press, so while a replay
+  // KEY-ONLY, THE WAY FORWARD SAID (owner, 2026-12-10): the office ladder has no chevrons or medallions to press, so while a replay
   // waits the footer names the menu choice that moves on ("Back to Gold: hold the lowest and highest keys, then C5"). The
   // menu, not a bare key: no key the piece plays is ever a command (officeMenu.js), and it is not offered during a take.
   const forwardHint = keyOnly && replaying && forwardMove && silverToggle === forwardMove && !takeUnderway && !celebrating
@@ -931,8 +931,8 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
       </button>
     : forwardHint ? `${forwardMove.label}: ${forwardHint}` : null;
   const swipe = useCardSwipe({ enabled: !keyOnly && ladderMoves, onSwipe: (side) => moveLadder(side === 'right' ? 'back' : 'forward', 'swipe') });
-  // The unit's first coin goes back from the coach's task; while replaying, it and every rung above it go forward. Rungs are
-  // read by this unit's certificates, not by the piece ladder's state (controller ruling, 2026-12-02): the first coin may be
+  // The unit's first medallion goes back from the coach's task; while replaying, it and every rung above it go forward. Rungs are
+  // read by this unit's certificates, not by the piece ladder's state (controller ruling, 2026-12-02): the first medallion may be
   // the ringed rung of a piece still on its Bronze lap. Every other rung, the word and the count open the board.
   const levelIndex = (level) => rail.ladder?.levels.findIndex((item) => item.level === level) ?? -1;
   const rungLabel = (level) => {
@@ -946,7 +946,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
   const readyHint = !keyOnly && ladderMoves && backMove && !hintSaid.current.has(task.key) ? `or tap ${firstWord} to practise it again` : null;
   const openBoardKey = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleBoard(null); } };
   const ladder = keyOnly ? <LevelLadder ladder={shownLadder} variant="word" note={ladderNote} />
-    // A div, not a button: the unit's coins inside it are buttons of their own. A tap anywhere else on it opens the board.
+    // A div, not a button: the unit's medallions inside it are buttons of their own. A tap anywhere else on it opens the board.
     : <div role="button" tabIndex={0} ref={swipe.ref} className="piano-learn-coach__ladder" aria-expanded={Boolean(board)} aria-label={`All passages, ${rail.count?.label ?? ''}`.trim()}
       {...swipe.handlers} onClick={() => toggleBoard(null)} onKeyDown={openBoardKey}>
       <LevelLadder ladder={shownLadder} variant="word" back={ladderMoves && Boolean(backMove)} forward={ladderMoves && Boolean(forwardMove)} onRung={onRung} rungLabel={rungLabel} /></div>;
@@ -993,7 +993,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
 
   // The office menu draws the whole passage map (the passage picker beside Previous and Next).
   const menuMap = keyOnly?.menuMapTarget ? createPortal(<PassagePath variant="rail" model={rail} />, keyOnly.menuMapTarget) : null;
-  const railProps = { railStart: coins, railEnd: ladder };
+  const railProps = { railStart: medallions, railEnd: ladder };
   if (!task) return <section className="piano-learn-coach"><h2>No playable notes in this passage</h2>{!keyOnly && <button type="button" onClick={onBack}>Back to score</button>}{map}{menuMap}</section>;
   return <div className="piano-learn-coach piano-learn-coach--running" data-save={coach.saveStatus} data-level={certification.gold ? 'gold' : certification.silver ? 'silver' : undefined} data-input={keyOnly ? 'keyboard-only' : undefined}>
     {loaded && confirmed && material ? <LearnLab key={`${runNumber}:${task.key}`} score={score} revision={plan.fingerprint} segment={material.segment} rung={material.rung}
@@ -1015,7 +1015,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
       : <div className="piano-learn-coach__loading" role="status" aria-label="Loading your practice">
         <span className="piano-learn-coach__loading-status">{paired && 'Release all keys and pedals to get ready.'}</span>
         <span className="piano-learn-coach__loading-score" />
-        <footer className="piano-learn-lab__rail"><div className="piano-learn-lab__rail-start">{coins}</div><div className="piano-learn-lab__rail-middle" /><div className="piano-learn-lab__rail-end">{ladder}</div></footer>
+        <footer className="piano-learn-lab__rail"><div className="piano-learn-lab__rail-start">{medallions}</div><div className="piano-learn-lab__rail-middle" /><div className="piano-learn-lab__rail-end">{ladder}</div></footer>
       </div>}
     {map}
     {menuMap}

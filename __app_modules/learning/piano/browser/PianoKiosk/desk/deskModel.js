@@ -196,13 +196,13 @@ export function swipeTarget(cards, kind, direction) {
  * - 16 padding - 88 poster - 10 gap. GAP is the map's CSS gap.
  */
 const COLUMN = 176;
-/** The count stacked beside one row of coins: 40px and an 8px gap. */
+/** The count stacked beside one row of medallions: 40px and an 8px gap. */
 const BESIDE = 48;
 const GAP = 2;
 
 /**
- * The ways a piece's coins can sit at the bottom of the column, each with the
- * largest coin its height allows. A 150px card leaves 40px under a two-line
+ * The ways a piece's medallions can sit at the bottom of the column, each with the
+ * largest medallion its height allows. A 150px card leaves 40px under a two-line
  * title, the bars and the skill line; a 170px (tall) card leaves 62px.
  *  - one row with the count stacked beside it: up to 36px, in 128px of width;
  *  - one row under the count line (16px): up to 24px, the full width;
@@ -216,20 +216,20 @@ const LAYOUTS = [
   { rows: 3, width: COLUMN, most: 14, countBeside: false },
 ];
 
-/** More rows (which make every card on the strip tall) must win coins this much bigger (px). */
+/** More rows (which make every card on the strip tall) must win medallions this much bigger (px). */
 const MORE_ROWS_GAIN = 3;
 
 /**
- * How a piece's coins are laid out. Among one-row arrangements the biggest coin
- * wins; more rows win only when their coin is at least 3px bigger, so eight
- * passages stay on one row (20px) and nine take two. A coin is never bigger than
+ * How a piece's medallions are laid out. Among one-row arrangements the biggest medallion
+ * wins; more rows win only when their medallion is at least 3px bigger, so eight
+ * passages stay on one row (20px) and nine take two. A medallion is never bigger than
  * the one a piece with one passage fewer gets, so a longer piece never gets
- * bigger coins: nine passages on two rows keep eight's 20px. Three rows keep coins
+ * bigger medallions: nine passages on two rows keep eight's 20px. Three rows keep medallions
  * at 12px or more up to 36 passages; past that they shrink further rather than
  * hiding passages. `extra` slots (a Polish stone) take one more column, beside
  * every row.
  */
-export function coinLayout(count, extra = 0) {
+export function medallionLayout(count, extra = 0) {
   const n = Math.max(1, count);
   let best = null;
   for (const layout of LAYOUTS) {
@@ -239,14 +239,14 @@ export function coinLayout(count, extra = 0) {
     const wins = !best || (layout.rows === best.rows ? size > best.size : size >= best.size + MORE_ROWS_GAIN);
     if (wins) best = { rows: layout.rows, columns, size, countBeside: layout.countBeside };
   }
-  if (n > 1) best.size = Math.min(best.size, coinLayout(n - 1, extra).size);
+  if (n > 1) best.size = Math.min(best.size, medallionLayout(n - 1, extra).size);
   return best;
 }
 
-/** Coins across a piece's map, its rows, and the coin size in px. */
-export const mapColumns = (count, extra = 0) => coinLayout(count, extra).columns;
-export const mapRows = (count, extra = 0) => coinLayout(count, extra).rows;
-export const coinSize = (count, extra = 0) => coinLayout(count, extra).size;
+/** Medallions across a piece's map, its rows, and the medallion size in px. */
+export const mapColumns = (count, extra = 0) => medallionLayout(count, extra).columns;
+export const mapRows = (count, extra = 0) => medallionLayout(count, extra).rows;
+export const medallionSize = (count, extra = 0) => medallionLayout(count, extra).size;
 
 // A passage's first certificate is Bronze; Silver is the piece played through (its joins).
 export const pieceCount = (piece) => `${piece.silver} of ${piece.total} Bronze`;

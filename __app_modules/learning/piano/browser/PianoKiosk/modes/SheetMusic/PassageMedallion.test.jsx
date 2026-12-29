@@ -6,16 +6,16 @@ vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => {
   return { default: () => logger, getLogger: () => logger };
 });
 
-import { LetterCoin } from './PassageCoin.jsx';
+import { LetterMedallion } from './PassageMedallion.jsx';
 import PianoUserContext from '../../PianoUserContext.jsx';
 import { ActivePianoProvider } from '../../PianoConfig.jsx';
 import usePassageTomatoes from './usePassageTomatoes.js';
 
-const tomatoOf = (container) => container.querySelector('.piano-letter-coin__tomato');
+const tomatoOf = (container) => container.querySelector('.piano-letter-medallion__tomato');
 
-describe('LetterCoin', () => {
+describe('LetterMedallion', () => {
   it('a todo disc wears a tomato at its shoulder when tomatoes are on', () => {
-    const { container } = render(<LetterCoin state="todo" letter="A" tomato />);
+    const { container } = render(<LetterMedallion state="todo" letter="A" tomato />);
     const mark = tomatoOf(container);
     expect(mark).not.toBeNull();
     // The same shoulder, and the same 17-unit size, as the flower a passage under way wears.
@@ -24,9 +24,9 @@ describe('LetterCoin', () => {
   });
 
   it('only a passage not started wears it: no tomato with tomatoes off, or on any other state', () => {
-    expect(tomatoOf(render(<LetterCoin state="todo" letter="A" />).container)).toBeNull();
+    expect(tomatoOf(render(<LetterMedallion state="todo" letter="A" />).container)).toBeNull();
     for (const state of ['learning', 'silver', 'joined', 'gold', 'socket']) {
-      expect(tomatoOf(render(<LetterCoin state={state} letter="B" tomato />).container)).toBeNull();
+      expect(tomatoOf(render(<LetterMedallion state={state} letter="B" tomato />).container)).toBeNull();
     }
   });
 });

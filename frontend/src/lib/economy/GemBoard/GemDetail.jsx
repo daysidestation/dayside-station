@@ -150,6 +150,7 @@ export const detailParts = (cell) => (cell?.parts ?? []).filter(partSpeaks);
 
 /** What the cell holds this week, in words: "2 gems this week", "Holding 1 gem while leading". */
 export function gemsLine(cell) {
+  if (cell?.sharedWith?.length) return 'Shared 1 gem this week';
   const earned = Math.max(0, Number(cell?.week) || 0);
   const held = Math.max(earned, Number(cell?.held) || 0);
   const leading = held - earned;

@@ -465,7 +465,7 @@ describe('the review line across pieces', () => {
     assert.ok(own.reviews.some((r) => r.scoreId === TRACKED));
   });
 
-  it('carries each passage\'s due flag, for the dull coin', () => {
+  it('carries each passage\'s due flag, for the dull medallion', () => {
     const { piece } = deskOf(firstState(), secondState()).execute().players[0];
     // FIRST: a due 11-13, b due 11-15, c due 11-17: all due on 11-18.
     assert.deepEqual(piece.passages.map((p) => p.due), [true, true, true]);

@@ -72,11 +72,12 @@ describe('gems and pearls (awardsFrom)', () => {
   const contest = (over = {}) => ({ id: 'race', kind: 'activity-contest', match: { activity: 'race' }, tie: { silver: 'all', gems: 'split' }, reward: { silver: 2, gems: 1 }, gem: { category: 'racing' }, ...over });
   const standard = (over = {}) => ({ id: 'move', kind: 'ring-days', reward: { pearls: 1 }, gem: { category: 'moving' }, ...over });
 
-  it('keeps a pearl reward, whole only, and still refuses gold', () => {
+  it('keeps a fractional pearl reward, and still refuses gold', () => {
     expect(doc([standard()]).rules[0].reward).toEqual({ silver: 0, gems: 0, pearls: 1 });
     expect(doc([standard({ reward: 2 })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
     expect(doc([standard({ reward: { silver: 2, pearls: 0 } })]).rules[0].reward).toEqual({ silver: 2, gems: 0 });
-    expect(() => doc([standard({ reward: { pearls: 0.5 } })])).toThrow(/reward\.pearls must be a whole number/);
+    expect(() => doc([standard({ reward: { pearls: 0.5 } })])).not.toThrow();
+    expect(() => doc([standard({ reward: { pearls: 0.0000001 } })])).toThrow(/six decimal/);
     expect(() => doc([contest({ reward: { gems: 0.5 } })])).toThrow(/reward\.gems must be a whole number/);
     expect(() => doc([standard({ reward: { gold: 1 } })])).toThrow(/gold/);
   });
@@ -802,30 +803,30 @@ describe('evaluateEarnings — pearls and shared gems', () => {
     { standings: rings(leaders), contestClosed: true, graceOver: { rings: true, school: true }, ...extra },
   );
 
-  it('a tied gem is shared to six places; silver is still floored', () => {
+  it('a tied gem is held jointly outside personal balances; silver is still floored', () => {
     expect(line(priced(WEEK.from, 1), 'contest').amount).toEqual({ silver: 5, gems: 1, pearls: 0 });
-    expect(line(priced(WEEK.from, 2), 'contest')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0.5, pearls: 0 }, winners: ['kid', 'kid-b'], decided: false });
-    expect(line(priced(WEEK.from, 3), 'contest').amount).toEqual({ silver: 1, gems: 0.333333, pearls: 0 });
+    expect(line(priced(WEEK.from, 2), 'contest')).toMatchObject({ status: 'earned', amount: { silver: 2, gems: 0, pearls: 0 }, sharedGem: true, winners: ['kid', 'kid-b'], decided: false });
+    expect(line(priced(WEEK.from, 3), 'contest').amount).toEqual({ silver: 1, gems: 0, pearls: 0 });
   });
 
   it('a week before awardsFrom, or a file without it, keeps the whole-gem floor', () => {
     expect(line(priced('2026-09-28', 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
     expect(line(priced(null, 2), 'contest').amount).toEqual({ silver: 2, gems: 0, pearls: 0 });
-    expect(line(priced('2026-09-14', 2), 'contest').amount.gems).toBe(0.5);
+    expect(line(priced('2026-09-14', 2), 'contest').amount.gems).toBe(0);
   });
 
-  it('sums shared gems exactly', () => {
+  it('keeps joint wins out of individual totals', () => {
     const rules = [contest('contest', from(WEEK.from)), ...['race', 'reflex-streak'].map((activity) => contest(activity, { kind: 'activity-contest', match: { activity }, ...from(WEEK.from) }))];
     const contests = Object.fromEntries(['race', 'reflex-streak'].map((a) => [a, { closed: true, standings: rings(3).map((s) => ({ learnerId: s.learnerId, score: 1 })) }]));
     const args = { standings: rings(2), contestClosed: true, graceOver: { rings: true, school: true }, contests };
-    expect(evaluate(validateRuleset({ rules, awardsFrom: WEEK.from }), { rings: 20 }, args).totals).toEqual({ silver: 4, gems: 1.166666, pearls: 0 });
+    expect(evaluate(validateRuleset({ rules, awardsFrom: WEEK.from }), { rings: 20 }, args).totals).toEqual({ silver: 4, gems: 0, pearls: 0 });
   });
 
   it('pays the recorded ring winners once closed, even with no standings', () => {
     const decided = { contest: { winners: ['kid'] } };
     expect(line(priced(WEEK.from, 2, { decided }), 'contest')).toMatchObject({ status: 'earned', count: 20, amount: { gems: 1 }, winners: ['kid'], decided: true });
     expect(line(priced(WEEK.from, 2, { decided, learnerId: 'kid-b' }), 'contest')).toMatchObject({ status: 'none', leader: false, count: 20, decided: true });
-    expect(line(priced(WEEK.from, 2, { decided, contestClosed: false }), 'contest')).toMatchObject({ status: 'pending', amount: { gems: 0.5 }, decided: false });
+    expect(line(priced(WEEK.from, 2, { decided, contestClosed: false }), 'contest')).toMatchObject({ status: 'pending', amount: { gems: 0 }, decided: false });
     expect(line(priced(WEEK.from, 2, { decided, standings: null }), 'contest')).toMatchObject({ status: 'earned', amount: { gems: 1 }, decided: true });
     expect(line(priced(WEEK.from, 2, { standings: null }), 'contest')).toMatchObject({ status: 'indeterminate', winners: [], decided: false });
   });
