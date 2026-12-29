@@ -6,11 +6,11 @@ import * as ui from './index.js';
 const PUBLIC_EXPORTS = [
   'useViewScroll', 'COMPACT_VIEWPORT_QUERY', 'useCompactViewport',
   'AppFrame', 'AppView', 'ViewOverlays', 'PlaybackFrame', 'useAppMainRef',
-  'AppThemeProvider', 'AppChrome', 'ChromeTools', 'DaysideWordmark', 'PlaybackHeader', 'Sheet', 'ActionMenu', 'ConfirmModal', 'FormDialog',
+  'AppThemeProvider', 'AppChrome', 'ChromeTools', 'DaysideWordmark', 'PlaybackHeader', 'Sheet', 'ActionMenu', 'ActionRow', 'ConfirmModal', 'FormDialog',
   'useOverlayScrollLock', 'useSheetSubmission', 'useKeyedSubmission', 'usePressHoldOffer',
   'useFocusAfterRemoval', 'useFocusRegion', 'useRetryRegion',
   'DismissStackProvider', 'useDismissLayer',
-  'LoadingState', 'ErrorState', 'EmptyState', 'StateMessage', 'BootSurface',
+  'LoadingState', 'MainAction', 'ErrorState', 'EmptyState', 'StateMessage', 'BootSurface',
   'Callout', 'ColorSchemeMenu', 'FieldRow', 'SectionCard', 'StatCard', 'Skeleton', 'DateStepper', 'createAppLogger',
   'TouchButton', 'ToastRegion', 'Toast', 'Button', 'SubmitButton', 'Select', 'UiIcon', 'Kbd', 'ProportionBar', 'ContextMenu',
   'splitTopMore', 'TopMoreList', 'TopMoreMenu',

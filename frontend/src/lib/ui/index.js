@@ -6,6 +6,7 @@ export { ChromeTools } from './chrome/ChromeTools.jsx';
 export { AppChrome, DaysideWordmark, PlaybackHeader } from './AppChrome.jsx';
 export { Sheet } from './Sheet.jsx';
 export { ActionMenu } from './ActionMenu.jsx';
+export { ActionRow, MainAction } from './ActionRow.jsx';
 export { ConfirmModal } from './ConfirmModal.jsx';
 export { FormDialog } from './FormDialog.jsx';
 export { useKeyedSubmission } from './useKeyedSubmission.js';

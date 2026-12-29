@@ -161,6 +161,7 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
           priority: query.priority || 5,
           meta: {
             bookId,
+            reading: { contentId: `komga:${bookId}`, page: pageNum },
             page: pageNum,
             seriesId: series.id,
             seriesLabel: series.label,

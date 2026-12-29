@@ -248,33 +248,6 @@
   background: var(--feed-surface-1);
 }
 
-.detail-open-link {
-  @include feed.feed-chip;
-  @include feed.feed-chip-active;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-right: 0.35rem;
-  font-weight: 600;
-  text-decoration: none;
-
-  &:hover { background: color-mix(in srgb, var(--feed-accent) 26%, transparent); }
-
-  // Phone: the main action takes the row; the four toggles share the next one.
-  @media (max-width: 600px) {
-    flex: 1 0 100%;
-    justify-content: center;
-    margin: 0 0 0.25rem;
-  }
-}
-
-// Beside a Read button the browser link is the second choice, not the main action.
-.detail-open-link--second {
-  border-color: var(--feed-border-strong);
-  background: var(--feed-surface-2);
-  color: var(--feed-text-1);
-}
-
 .detail-link-text {
   display: block;
   margin-bottom: 0.5rem;
@@ -628,36 +601,7 @@
     }
   }
 }
-.detail-note-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2rem;
-  padding-inline: 0.25rem;
-  color: var(--feed-accent-strong);
-  text-decoration: none;
-  &:hover { text-decoration: underline; }
-  @media (pointer: coarse) { min-height: 44px; }
-}
-
-.detail-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  margin: 0.85rem 0 0.5rem;
-  font-size: 0.8rem;
-
-  // State toggles are secondary to opening the article: shared plain buttons, no boxes.
-  // The first one's label lines up with the title above it.
-  .ds-touch--plain:first-of-type { margin-left: -0.75rem; }
-
-  // Phone: four words share one line, including the longest pair ("Mark unread", "Downloaded").
-  @media (max-width: 600px) {
-    .ds-touch--plain { padding-inline: 0.5rem; }
-    .ds-touch--plain:first-of-type { margin-left: -0.5rem; }
-  }
-  .ds-touch--plain[aria-pressed="true"] { background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
-}
+.detail-state-actions { margin: 0.85rem 0 0.5rem; }
 
 // Phone: the reading surface runs edge to edge instead of sitting boxed inside
 // the page margin, which gives the text column its width back.

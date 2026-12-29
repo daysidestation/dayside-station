@@ -41,12 +41,13 @@ describe('where Read opens something', () => {
     dispatchToTarget.mockClear();
     person = 'sam';
     hover = true;
+    Object.defineProperty(window.navigator, 'platform', { value: 'MacIntel', configurable: true });
     window.matchMedia = (query) => ({ matches: query.includes('hover: hover') && hover, addEventListener() {}, removeEventListener() {} });
   });
 
   it('is my own Mac, at the article, with nothing chosen before', async () => {
     const result = use();
-    expect(result.current.label).toBe('Read on Study Mac');
+    expect(result.current.label).toBe('Read on your Mac');
     await act(() => result.current.send(article, 'Kaziranga'));
     expect(dispatchToTarget).toHaveBeenCalledWith({ targetIds: ['study-mac'], document: article, mode: 'fork', title: 'Kaziranga' });
   });
@@ -64,12 +65,17 @@ describe('where Read opens something', () => {
     expect(use().current.elsewhere).toBe(false);
   });
 
-  it('is the chosen screen when that shows pages, and passes over a speaker', () => {
-    expect(use({ aim: ['den-tv'], here: false }).current.label).toBe('Read on Den TV');
-    expect(use({ aim: ['lamp'], here: false }).current.label).toBe('Read on Study Mac');
+  it('stays my Mac at my computer, whatever screen was picked before', () => {
+    habitsStore().recordScreen('document', ['den-tv']);
+    expect(use().current.label).toBe('Read on your Mac');
+    expect(use({ aim: ['den-tv'], here: false }).current.label).toBe('Read on your Mac');
+    expect(use({ offline: true }).current.label).toBe('Read');
   });
 
-  it('follows where I read last, here included', () => {
+  it('for anyone else is the chosen screen when that shows pages, else the last one', () => {
+    person = 'alex';
+    expect(use({ aim: ['den-tv'], here: false }).current.label).toBe('Read on Den TV');
+    expect(use({ aim: ['lamp'], here: false }).current.label).toBe('Read');
     habitsStore().recordScreen('document', ['den-tv']);
     expect(use().current.label).toBe('Read on Den TV');
     habitsStore().reset();

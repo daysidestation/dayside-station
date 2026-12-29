@@ -1,12 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { act, fireEvent, render as mount, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import DetailView from "./DetailView.jsx";
 
-vi.mock("../../offline/OfflineEditionButton.jsx", () => ({ default: () => <button>Download</button> }));
+const render = (ui) => mount(ui, { wrapper: MantineProvider });
+
+vi.mock("../../offline/useOfflineEdition.js", () => ({ useOfflineEdition: () => ({ available: true, label: 'Download', disabled: false, toggle: () => {}, said: '' }) }));
 vi.mock("./sections/index.jsx", () => ({ renderSection: () => null }));
 vi.mock("../../players/FeedPlayback.jsx", () => ({
   FeedVideo: () => null,
-  FeedRead: ({ reading, title, onRead }) => <><button onClick={() => onRead('here')}>Read</button><button data-reading={JSON.stringify(reading)} onClick={() => onRead('screen')}>Read {title} on…</button></>,
+  FeedRead: ({ reading, title, original, onRead }) => <>{original && <a href={original.href}>{original.label}</a>}<button onClick={() => onRead('here')}>Read</button><button data-reading={JSON.stringify(reading)} onClick={() => onRead('screen')}>Read {title} on…</button></>,
 }));
 vi.mock("./DocumentOverlay.jsx", () => ({
   default: ({ reading, title, onClose }) => <div role="dialog" aria-label={title}>
@@ -45,10 +48,9 @@ describe('DetailView: reading a page-based document', () => {
   const reading = { contentId: 'komga:book-abc', page: 119, range: [119, 124] };
   const pages = [{ type: 'media', data: { images: [], reading } }];
 
-  test('offers Read first and keeps Open in browser', () => {
+  test('offers Read, and hands it the browser link', () => {
     render(<DetailView item={magazine} sections={pages} loading={false} onBack={vi.fn()} />);
-    const actions = screen.getByRole('button', { name: 'Read' }).parentElement;
-    expect(actions.firstElementChild).toBe(screen.getByRole('button', { name: 'Read' }));
+    expect(screen.getByRole('button', { name: 'Read' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open in browser' })).toHaveAttribute('href', magazine.link);
   });
 
@@ -138,15 +140,14 @@ describe('DetailView recovery and navigation', () => {
     expect(screen.getByRole('status', { name: 'Loading the article' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Create note' }).getAttribute('href')).toMatch(/^\/notes\?new=/);
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('ds-touch--plain');
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    for (const name of ['Save', 'Archive', 'Mark read']) {
-      expect(screen.getByRole('button', { name })).toHaveClass('ds-touch--plain');
-    }
+    expect(screen.getByRole('menuitem', { name: 'Create note' }).getAttribute('href')).toMatch(/^\/notes\?new=/);
+    expect(screen.getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual(['Create note', 'Download', 'Mark read', 'Archive']);
   });
 
   test('leaves shifted arrow keys to text selection but keeps plain arrow navigation', () => {
-    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true });
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} });
     const onNext = vi.fn();
     const { container } = render(<DetailView item={article} sections={[]} loading={false} onBack={vi.fn()} onNext={onNext} />);
     const detail = container.querySelector('.detail-view');
@@ -167,7 +168,7 @@ describe('DetailView recovery and navigation', () => {
   });
 
   test('only advances for a complete single-finger swipe', () => {
-    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true });
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} });
     const onNext = vi.fn();
     const { container } = render(<DetailView item={article} sections={[]} loading={false} onBack={vi.fn()} onNext={onNext} />);
     const header = container.querySelector('.detail-source-bar');

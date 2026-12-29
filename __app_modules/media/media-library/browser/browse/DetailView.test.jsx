@@ -701,14 +701,15 @@ describe('DetailView Keep on Phone (lifecycle spec §3.2)', () => {
 });
 
 describe('DetailView of something to read', () => {
-  it('Read names the screen it opens on, and Read here stays beside it', () => {
+  it('Read names the screen it opens on, and Read here is under its arrow', () => {
     readOn = { elsewhere: true, label: 'Read on Study Mac', send: vi.fn(), choseHere: vi.fn() };
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged' };
     show('komga:b');
     fireEvent.click(screen.getByRole('button', { name: 'Read on Study Mac' }));
     expect(readOn.send).toHaveBeenCalledWith({ contentId: 'komga:b' }, 'December 1985');
     expect(navPush).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Read here' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Read here' }));
     expect(readOn.choseHere).toHaveBeenCalled();
     expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
   });
@@ -717,7 +718,8 @@ describe('DetailView of something to read', () => {
     contentState.info = { title: 'December 1985', type: 'issue', mediaType: 'document', format: 'readable_paged', metadata: { type: 'issue', parentTitle: 'Sample Geographic' } };
     show('komga:b');
     expect(screen.queryByTestId('detail-play-now')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Read on…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to read' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Another screen…' }));
     expect(screen.getByTestId('picker-open')).toHaveAttribute('data-kind', 'playOn');
     fireEvent.click(screen.getByTestId('detail-read'));
     expect(navPush).toHaveBeenCalledWith('read', { contentId: 'komga:b' });
