@@ -1,8 +1,8 @@
-# Document Processor — Design
+# Document Processor
 
 ## Overview
 
-Standalone Docker service that watches for scanned JPGs from a ScanSnap scanner, uses a vision LLM to intelligently group pages into documents, fix orientation, categorize, and name them — then feeds clean PDFs into Paperless-ngx for OCR and archival.
+A standalone Docker service, separate from the DaysideStation backend, that watches for scanned JPGs from a ScanSnap scanner, uses a vision LLM to intelligently group pages into documents, fix orientation, categorize, and name them — then feeds clean PDFs into Paperless-ngx for OCR and archival.
 
 ## Pipeline
 
@@ -13,11 +13,10 @@ ScanSnap → _Inbox/ (individual JPGs, one per page)
   → Generate thumbnails, stitch into numbered contact sheet grid
   → Send grid to vision LLM (single API call)
   → LLM returns: document groupings, orientations, categories, dates, descriptions
-  → If ambiguous pages: second pass at higher resolution
   → Fix rotation, group pages into PDFs
   → Name: "YYYY-MM-DD - Category - Description.pdf"
   → Success → _Ready/  (Paperless auto-ingests)
-  → Failure → _Pending/
+  → Failure → _Pending/ (the batch's JPGs)
   → Paperless OCRs, archives
   → Post-consume script copies to Dropbox/Documents/YYYY/
 ```
@@ -27,17 +26,15 @@ ScanSnap → _Inbox/ (individual JPGs, one per page)
 ```
 Dropbox/Documents/
 ├── _Inbox/        ← raw JPGs from ScanSnap
-├── _Processing/   ← agent working on a batch
+├── _Processing/   ← a batch being worked on
 ├── _Ready/        ← clean PDFs → Paperless consumes here
-├── _Pending/      ← failures (LLM down, ambiguous docs)
+├── _Pending/      ← failures (LLM down, a document that could not be built)
 ├── 2024/
 ├── 2025/
 └── 2026/          ← final archive after Paperless OCR
 ```
 
 ## Vision LLM Strategy
-
-### Pass 1 — Triage (cheap, fast)
 
 - Generate small thumbnails (~300px wide) for all pages via `sharp`
 - Overlay page number label on each thumbnail (SVG composite, southeast corner)
@@ -67,9 +64,7 @@ Example response:
 }
 ```
 
-### Pass 2 — Detail (only if needed)
-
-If the LLM flags ambiguous pages or can't determine a date, send those specific pages at higher resolution. Most batches resolve in pass 1.
+There is one pass. `vision.mjs` also has `analyzeDetailPages`, which would send unclear pages again at higher resolution, but nothing calls it.
 
 ### Orientation Issues
 
@@ -89,8 +84,8 @@ Tax, Medical, Insurance, Banking, Legal, Receipt, Correspondence, School, Church
 - Watch `_Inbox/` with `chokidar` (Node.js)
 - New JPG resets a 15-second debounce timer
 - Timer expiry = batch complete → trigger processing
-- Move entire batch to `_Processing/batch-{timestamp}/` atomically before starting
-- Longer timeout (5 min) catches partial batches from scanner jams
+- Move the batch's files to `_Processing/batch-{timestamp}/` before starting
+- A second timer (5 minutes from the first page) forces processing when pages keep arriving
 - Manual override: `POST /process` on port 8190
 
 ## Image Processing & PDF Assembly
@@ -112,18 +107,7 @@ Tax, Medical, Insurance, Banking, Legal, Receipt, Correspondence, School, Church
 └─────┴─────┴─────┴─────┴─────┘
 ```
 
-Page number labels via sharp SVG composite:
-
-```mjs
-const label = Buffer.from(
-  `<svg width="40" height="40">
-    <text x="20" y="28" text-anchor="middle"
-      font-size="20" fill="white" stroke="black"
-      stroke-width="1">${pageNum}</text>
-  </svg>`
-);
-sharp(thumbnail).composite([{ input: label, gravity: 'southeast' }]);
-```
+Each thumbnail carries its page number in the bottom-right corner (`addPageLabel` in `images.mjs`).
 
 ### Per-Batch Pipeline
 
@@ -132,84 +116,38 @@ sharp(thumbnail).composite([{ input: label, gravity: 'southeast' }]);
 3. Send to vision LLM → get document groupings
 4. Fix orientation on source JPGs (full resolution)
 5. For each document group: create PDF, embed pages, save with LLM-chosen filename
-6. Success: move PDFs to `_Ready/`, delete source JPGs from `_Processing/`
-7. Failure: move entire batch subdir to `_Pending/`
+6. Each PDF is written to `_Ready/` as it is built; when every document succeeded, the source JPGs are deleted from `_Processing/`
+7. Any failure: the whole batch folder moves to `_Pending/`. Documents that were already built stay in `_Ready/`, so a retry of that folder makes them again
 
 ## Date Resolution
 
 Priority:
 1. Document-level date identified by vision LLM (from page content)
-2. Scan date (file creation timestamp)
+2. The day the batch is processed (UTC)
 
 Paperless also extracts dates during OCR (`DOCUMENT_CREATED` vs `DOCUMENT_ADDED`), but the vision LLM's date is used for the initial filename since it runs first.
 
 ## Paperless Post-Consume Script
 
-After Paperless ingests from `_Ready/`, a post-consume script copies the processed PDF to the year archive:
-
-```bash
-#!/bin/bash
-YEAR=$(date -d "${DOCUMENT_CREATED:-$(date +%Y-%m-%d)}" +%Y)
-DEST="/data/Documents/${YEAR}/"
-mkdir -p "$DEST"
-cp "$DOCUMENT_FILENAME" "$DEST"
-```
-
-Set via `PAPERLESS_POST_CONSUME_SCRIPT` environment variable.
+After Paperless ingests from `_Ready/`, `src/post-consume.sh` copies the processed PDF to `/data/Documents/<year>/`. The year comes from `DOCUMENT_CREATED`, or today when Paperless has no date. Paperless runs it through its `PAPERLESS_POST_CONSUME_SCRIPT` setting.
 
 ## Docker Deployment
 
 Lives in `__app_modules/household/documents/services/document-processor/`.
 
-### Dockerfile
+The folder's `Dockerfile` and `docker-compose.yml` are the source of truth. The four Dropbox folders are mounted under `/data`, from the path in `DROPBOX_DOCUMENTS`. Settings come from an `.env` file beside the compose file:
 
-```dockerfile
-FROM node:22-slim
+| Variable | Default | Meaning |
+|---|---|---|
+| `OPENAI_API_KEY` | none | The vision model is called through the OpenAI client. No key is baked into the image |
+| `VISION_MODEL` | `gpt-4o` | Model name |
+| `CATEGORIES` | empty | Comma-separated categories the model may use |
+| `DEBOUNCE_MS` | `15000` | Wait after the last new page |
+| `STALE_BATCH_MS` | `300000` | Longest wait after the first page |
+| `PORT` | `8190` | The manual trigger's port |
+| `DROPBOX_DOCUMENTS` | none | Host folder that holds `_Inbox` and the others |
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    inotify-tools && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --production
-COPY src/ ./src/
-
-CMD ["node", "src/watcher.mjs"]
-```
-
-### docker-compose.yml
-
-```yaml
-services:
-  document-processor:
-    build: .
-    container_name: document-processor
-    restart: unless-stopped
-    volumes:
-      - ${DROPBOX_DOCUMENTS}/_Inbox:/data/_Inbox
-      - ${DROPBOX_DOCUMENTS}/_Processing:/data/_Processing
-      - ${DROPBOX_DOCUMENTS}/_Ready:/data/_Ready
-      - ${DROPBOX_DOCUMENTS}/_Pending:/data/_Pending
-    environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      VISION_MODEL: claude-sonnet-4-20250514
-      DEBOUNCE_MS: 15000
-      CATEGORIES: "Tax,Medical,Insurance,Banking,Legal,Receipt,Correspondence,School,Church,Mortgage,Auto,Utility,Employment,Government"
-    ports:
-      - "8190:8190"
-    networks:
-      kckern-net:
-        aliases:
-          - document-processor
-
-networks:
-  kckern-net:
-    external: true
-```
-
-### API key
-
-Pull from Infisical (already running) or pass as env var. No keys baked into the image.
+`.env.example` still names an Anthropic key and model, which this code does not use.
 
 ### Manual trigger
 
@@ -217,19 +155,20 @@ Port 8190 exposes:
 - `POST /process` — force-process whatever is in `_Inbox/`
 - `GET /status` — current state (idle, processing, last batch result)
 
-## File Structure
+## Files
 
 ```
 __app_modules/household/documents/services/document-processor/
 ├── Dockerfile
 ├── docker-compose.yml
+├── .env.example
 ├── package.json
-├── DESIGN.md
 └── src/
-    ├── watcher.mjs       ← chokidar on _Inbox/, debounce logic
+    ├── watcher.mjs       ← chokidar on _Inbox/, both timers
     ├── processor.mjs     ← orchestrates the pipeline
-    ├── vision.mjs        ← Anthropic vision API calls, prompt, response parsing
+    ├── vision.mjs        ← vision model call, prompt, response parsing
     ├── images.mjs        ← thumbnails, rotation, contact sheet (sharp)
-    ├── pdf.mjs           ← page grouping → PDF assembly (pdf-lib)
+    ├── pdf.mjs           ← page grouping → PDF assembly, file names (pdf-lib)
+    ├── post-consume.sh   ← Paperless script that fills the year folders
     └── server.mjs        ← Express for manual trigger + status
 ```
