@@ -165,7 +165,7 @@
   @include tablet-up { order: 0; flex-basis: auto; margin: 0; }
 }
 // Wide enough for its longest sentence, so what follows it stays put when the words change.
-@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; min-width: 17.5em; } }
+@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; min-width: 15em; } }
 
 // Before the screens have answered: the same heights the page will have.
 .fleet-skeleton.ds-state { gap: 0; padding: 0; background: none; }
