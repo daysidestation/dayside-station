@@ -22,12 +22,12 @@ import { instructRouter } from './api/instruct.mjs';
 export { authorize } from './application/access.mjs';
 
 export function createInstruct({
-  authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
+  ancestorLabels, classifyClip, authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
   eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
   householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
 }) {
   const school = new SchoolRead({ householdId, directory: schoolLearnerDirectory, completion, studyDay, ...schoolReads });
-  const clips = clipService({ authorizePlayback, clock, iam, householdId, presentation, screens, catalog: clipCatalog({ contentQueryService, contentCatalog, withCatalog }) });
+  const clips = clipService({ authorizePlayback, clock, iam, householdId, presentation, screens, catalog: clipCatalog({ contentQueryService, contentCatalog, withCatalog, classifyClip, ancestorLabels }) });
   const deps = { school, householdId, clock, iam, activities, clips };
   const providers = new Map([
     ...activityValidators,

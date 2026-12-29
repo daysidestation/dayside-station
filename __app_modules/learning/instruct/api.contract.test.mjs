@@ -649,7 +649,12 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
   const authorizePlayback = vi.fn(async ({ audience, operation, itemId }) =>
     ({ ok: deny !== 'playback', audience, ownerId: 'home', itemId, operation, expiresAt: 100 }));
   const base = '/api/v1/instruct/library';
+  let inherited = [];
   const install = () => createInstructRouter({ scopedAuth: auth, householdId: 'home', clock: () => 1, authorizePlayback,
+    ancestorLabels: () => inherited,
+    fitness: { exerciseLibrary: {}, workoutRepository: {}, loadFitnessConfig: () => ({ content: {
+      governed_labels: ['Locked'], no_capture_labels: ['Private'], study_ux_labels: ['Demo'],
+    } }) },
     contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
     programPath: dir + '/library.json' });
   const { grant, as, valid } = await routerFixture({
@@ -666,6 +671,11 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
   expect(clips).toEqual([{ id: 'files:video/clips/boats.webm', title: 'boats.webm', duration: null, revision: expect.any(String) }]);
   const { id, revision } = clips[0];
   const media = () => as('admin').get(base + '/clip').query({ id, revision });
+  inherited = [{ tag: 'PRIVATE' }, 'demo'];
+  expect(valid('get', base, await lookup().expect(200)).clips[0]).toMatchObject({ study: true, captureDisabled: true });
+  inherited = ['locked'];
+  await media().expect(404);
+  inherited = [];
   await media().expect(200).expect('Content-Length', '6').expect('Cache-Control', 'private, no-store');
   expect(authorizePlayback.mock.lastCall[0]).toMatchObject({ audience: 'admin', operation: 'play' });
   await media().set('Range', 'bytes=1-3').expect(206).expect('Content-Range', 'bytes 1-3/6').expect('Cache-Control', 'private, no-store');
@@ -733,4 +743,127 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
   await media().set('Range', 'bytes=1-3').expect(404);
   await media().expect(404);
   await post('publish', { draft, expectedRevision: 1 }).expect(422);
+});
+
+it('runs an installed Fitness workout once across takeover, expiry of consent and recovery of a native save', async ({ onTestFinished }) => {
+  const { createInstruct } = await import('#composition/instruct.mjs');
+  const { createTempDir, deleteDir, readTextFromPath } = await import('#system/utils/FileIO.mjs');
+  const { tmpdir } = await import('node:os');
+  const dir = await createTempDir(tmpdir() + '/instruct-fitness-');
+  onTestFinished(() => deleteDir(dir));
+  const { YamlSessionDatastore } = await import('../../wellness/fitness/server/adapters/persistence/YamlSessionDatastore.mjs');
+  const { YamlWorkoutRepository } = await import('../../wellness/fitness/server/adapters/YamlWorkoutRepository.mjs');
+  const configService = { getHouseholdPath: (path, id) => dir + '/' + id + '/' + path };
+  const sessionStore = new YamlSessionDatastore({ configService, mediaRoot: dir + '/media' });
+  const workoutRepository = new YamlWorkoutRepository({ configService, logger: {} });
+  workoutRepository.save({ id: 'warmup', title: 'Warm up', author: 'private', groups: [
+    { exercises: [{ slug: 'squat', sets: 3, reps: 8, restSeconds: 45 }] },
+  ] }, 'home');
+  let now = 1780000000000;
+  let denied, locked = false;
+  const user = (id, endpointId) => ({ householdId: 'home', endpointId, identity: { householdId: 'home',
+    actor: { kind: 'account', id }, membership: { householdId: 'home', accountId: id, personId: id,
+      active: true, ageClass: 'adult', roles: ['admin'] },
+    session: { id: endpointId }, evidence: [{ kind: 'session', ref: endpointId, expiresAt: now + 1000000 }] } });
+  const coach = user('coach', 'desk');
+  const learner = user('sam', 'phone');
+  const auth = { ...scopedAuth, accessService: { authorize: async (_, action) =>
+    ({ effect: denied === action ? 'deny' : 'allow', policyRevision: 1 }) } };
+  const saved = vi.spyOn(sessionStore, 'saveCoached');
+  const install = () => createInstruct({ householdId: 'home', scopedAuth: auth, clock: () => now,
+    programPath: dir + '/library.json', runPath: dir + '/runs.json', sessionPath: dir + '/sessions.json',
+    schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] },
+    fitness: { sessionStore, workoutRepository, emergencyLock: { activeAt: () => locked },
+      exerciseLibrary: { getExercise: () => ({ name: 'Squat' }) },
+      loadFitnessConfig: () => ({ content: { music_playlists: [{ id: '11', name: 'Calm', token: 'hidden' }] } }) } });
+  const first = install();
+  const app = express();
+  app.use(express.json());
+  const base = '/api/v1/instruct/';
+  app.use(base, (req, res, next) => { req.authIdentity = coach.identity; req.householdId = 'home'; next(); }, first.router);
+  const post = (path, input) => request(app).post(base + path).set('Sec-Fetch-Site', 'same-origin').send(input);
+  const library = () => request(app).get(base + 'library?provider=fitness.workout');
+  denied = 'fitness.read';
+  await library().expect(403);
+  denied = null;
+  const catalog = (await library().expect(200)).body;
+  expect(JSON.stringify(catalog)).not.toMatch(/private|hidden/);
+  const { owner, id, revision } = catalog.materials[0];
+  const draft = { id: 'pe', title: 'Fitness', activities: [{ provider: 'fitness.workout', slotId: 'legs',
+    config: { material: { owner, id, revision } }, progression: 'completion' }] };
+  const publish = () => post('library/publish', { draft, expectedRevision: 0 });
+  denied = 'fitness.shared.sessions.read';
+  await publish().expect(403);
+  denied = null;
+  const { programRef: ref } = (await publish().expect(200)).body;
+  await post('library/adopt', { ref, expectedRevision: 1 }).expect(200);
+  const { runId } = (await post('enrollments/enroll', { ref, participantId: 'sam',
+    term: { calendar: { kind: 'on-demand', timezone: 'UTC', rollover: '00:00' }, range: { count: 1 } } }).expect(200)).body;
+  const open = () => post('sessions', { assignmentId: runId + ':step:1', expectedRevision: 1, mode: 'instructor-led' });
+  denied = 'fitness.shared.strength.write';
+  await open().expect(403);
+  denied = null;
+  const { sessionId } = (await open().expect(200)).body;
+  const { sessions } = first;
+  const frames = [], other = [];
+  await sessions.observe(coach, sessionId, x => frames.push(x));
+  await sessions.observe(learner, sessionId, () => {});
+  await sessions.observe(user('bystander', 'tablet'), sessionId, x => other.push(x));
+  const { generation } = await sessions.acquire(coach, sessionId);
+  const send = (sequence, action, input) => sessions.direct(coach, { sequence, action, sessionId, generation,
+    revision: sequence, id: 'tap-' + sequence, ...(input && { input }) });
+  await send(1, 'start');
+  const share = (ctx, input) => sessions.contribute(ctx, { sessionId, slotId: 'legs', input });
+  const reading = { consent: true, pulse: 123 };
+  expect(await share(coach, reading)).toEqual({ status: 'denied' });
+  expect(await share(learner, { pulse: 123 })).toEqual({ status: 'denied' });
+  expect(await share(learner, reading)).toEqual({ status: 'accepted' });
+  expect(frames.at(-1).activity.reading).toEqual({ pulse: 123 });
+  expect(other.at(-1).activity.reading).toBeUndefined();
+  await share(learner, { consent: false });
+  expect(frames.at(-1).activity.reading).toBeUndefined();
+  await share(learner, reading);
+  sessions.disconnect(learner.endpointId);
+  const log = index => ({ type: 'log', index, reps: 8 });
+  await send(2, 'activity', log(0));
+  expect(frames.at(-1).activity.reading).toBeUndefined();
+  now += 5000;
+  await send(3, 'activity', { type: 'pause' });
+  await send(4, 'activity', { type: 'playlist', id: '11' });
+  const second = install().sessions;
+  sessions.disconnect(coach.endpointId);
+  const director = user('coach', 'new');
+  const view = [];
+  await second.observe(director, sessionId, x => view.push(x));
+  const lease = await second.acquire(director, sessionId);
+  expect(view.at(-1).activity).toMatchObject({ count: 1, paused: true, remainingMs: 40000, playlist: '11' });
+  const act = (sequence, input) => second.direct(director, { sequence, action: 'activity', sessionId, generation: lease.generation,
+    revision: 4 + sequence, id: 'new-' + sequence, input });
+  await act(1, { type: 'resume' });
+  await act(2, { type: 'skip' });
+  await act(3, log(2));
+  await act(4, { type: 'skip' });
+  locked = true;
+  expect(await act(5, log(4))).toEqual({ status: 'denied' });
+  expect(saved).not.toHaveBeenCalled();
+  locked = false;
+  const save = sessionStore.saveCoached.bind(sessionStore);
+  sessionStore.saveCoached = async (...args) => { await save(...args); throw new Error('lost response'); };
+  await expect(act(5, log(4))).rejects.toThrow('lost response');
+  second.disconnect(director.endpointId);
+  const third = install().sessions;
+  const recovered = await third.acquire(coach, sessionId);
+  const row = await third.store.read(sessionId);
+  expect(row.pending).toBeNull();
+  expect(row.evidence).toHaveLength(1);
+  const { receiptId } = row.evidence[0];
+  const record = await sessionStore.findById(receiptId, 'home');
+  expect(record.strength.runs[0]).toMatchObject({ participants: ['sam'], setsCompleted: 3, workSets: [
+    { reps: 8 }, { reps: 8 }, { reps: 8 },
+  ] });
+  expect(JSON.stringify(record) + readTextFromPath(dir + '/sessions.json')).not.toContain('pulse');
+  const finish = () => third.direct(coach, { sessionId, generation: recovered.generation, action: 'finish', revision: 10, sequence: 1, id: 'end' });
+  expect((await finish()).status).toBe('accepted');
+  expect(saved).toHaveBeenCalledOnce();
+  expect(JSON.parse(readTextFromPath(dir + '/runs.json'))[0].decisions.filter(x => x.credit)).toHaveLength(1);
 });

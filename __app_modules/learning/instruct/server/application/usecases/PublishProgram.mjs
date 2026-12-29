@@ -28,6 +28,12 @@ export class PublishProgram {
       const activities = plans.flatMap(plan => plan.activities.flatMap(activity =>
         choices(activity).map(config => ({ provider: activity.provider, config }))));
       await checkMaterials(this, identity, activities);
+      for (const plan of plans) for (const activity of plan.activities) {
+        const native = this.activities?.get(activity.provider);
+        if (native?.validateCues && choices(activity).some(config => !native.validateCues(config, activity.cues))) {
+          throw new ApplicationError('Choose exactly one complete video without trimming or repeat.', { code: 'material_unavailable' });
+        }
+      }
       if (plans.some(plan => plan.activities.some(activity => activity.cues?.some(cue => cue.operation === 'clip')))) {
         if (!this.clips) throw new ApplicationError('Clip catalog unavailable.', { code: 'material_unavailable' });
         await this.clips.check(identity, plans);
@@ -55,8 +61,21 @@ export class PublishProgram {
         await access();
         return this.clips.media(identity, resource, range, access);
       },
-      library: async (checkOnly, clip) => {
+      library: async (checkOnly, clip, provider) => {
         await access();
+        if (provider !== undefined) {
+          const native = this.activities?.get(provider);
+          const verify = async () => {
+            if (clip !== undefined || !native?.library || !await native.permitted?.(identity)) {
+              throw new ApplicationError('Access denied', { code: 'instruct_denied' });
+            }
+          };
+          await verify();
+          const materials = checkOnly ? [] : await native.library();
+          await verify();
+          await access();
+          return { materials, programs: [] };
+        }
         if (checkOnly) return { materials: [], programs: [] };
         if (clip !== undefined) {
           const clips = await this.clips.search(identity, clip);

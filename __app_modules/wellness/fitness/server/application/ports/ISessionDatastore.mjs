@@ -3,6 +3,12 @@
  */
 
 export class ISessionDatastore {
+  /** Strict native receipt lookup. Only a missing session returns null. */
+  readCoached(id, householdId) { throw new Error('Not implemented'); }
+
+  /** Persist a finished coached session only if still authorized and unoccupied. */
+  async saveCoached(session, householdId, current) { throw new Error('Not implemented'); }
+
   /**
    * Save a session
    * @param {Object} session - Session to save

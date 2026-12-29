@@ -159,3 +159,25 @@ test('findUnread names what the day list leaves out because it could not be read
     assert.deepEqual(await store.findUnread('2027-01-10', '2027-01-11', 'home', []), []);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('coaching writes only an absent native session and refuses damaged or unreadable receipts', async ({ onTestFinished }) => {
+  const { tmpdir } = await import('node:os');
+  const { createTempDir, deleteDir, ensureDir, writeFileAtomic, readTextFromPath } = await import('#system/utils/FileIO.mjs');
+  const { YamlSessionDatastore } = await import('./YamlSessionDatastore.mjs');
+  const dir = await createTempDir(tmpdir() + '/coaching-');
+  onTestFinished(() => deleteDir(dir));
+  const store = new YamlSessionDatastore({ configService: { getHouseholdPath: path => dir + '/' + path }, mediaRoot: dir + '/media' });
+  const id = '20260102010203';
+  const row = { sessionId: id, startTime: 1000, endTime: 2000, durationMs: 1000, strength: { runs: [{ setsCompleted: 1 }] } };
+  assert.equal(store.readCoached(id, 'home'), null);
+  assert.equal(await store.saveCoached(row, 'home', () => false), false);
+  const results = await Promise.all([1, 2].map(() => store.saveCoached(row, 'home', () => true)));
+  assert.deepEqual(results, [true, false]);
+  const path = store.getStoragePaths(id, 'home').sessionFilePath + '.yml';
+  writeFileAtomic(path, 'bad: [');
+  await assert.rejects(store.saveCoached(row, 'home', () => true), /Workout read failed/);
+  assert.equal(readTextFromPath(path), 'bad: [');
+  const unreadable = '20260102010204';
+  ensureDir(store.getStoragePaths(unreadable, 'home').sessionFilePath + '.yml');
+  assert.throws(() => store.readCoached(unreadable, 'home'), /Workout read failed/);
+});

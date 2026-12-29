@@ -1,3 +1,4 @@
+import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/browser/instruction.mjs';
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy } from 'react';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
@@ -30,6 +31,7 @@ async function submit(path, input, signal) {
 const api = {
   activities: new Map([
     ['school.lesson', createSchoolProvider()],
+    ['fitness.workout', createFitnessProvider({ library: signal => read('library?provider=fitness.workout', signal) })],
     ['piano.exercise', createPianoProvider()],
     ['piano.passage', createPianoProvider({ passage: true })],
   ]),

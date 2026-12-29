@@ -504,8 +504,9 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
   http:
-    description: Read the household authoring Library and available School lessons. A clip filename returns only matching catalog videos allowed for playback by the caller.
+    description: Read the household authoring Library and available School lessons. The workout catalog requires current Fitness and shared workout read access. A clip filename returns only matching catalog videos allowed for playback by the caller.
     parameters:
+      - {in: query, name: provider, required: false, schema: {enum: [fitness.workout]}}
       - {in: query, name: clip, required: false, schema: {type: string, maxLength: 400}}
     security: [{session: []}, {sessionCookie: []}]
     responses:
@@ -529,6 +530,8 @@ operations:
                       revision: {type: string}
                       title: {type: string}
                       duration: {type: [number, 'null']}
+                      study: {type: boolean}
+                      captureDisabled: {type: boolean}
                 materials:
                   type: array
                   items:
@@ -656,7 +659,9 @@ operations:
   access: protected
   registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
   http:
-    description: Check permission to view the Library.
+    description: Check permission to view the Library or the scoped workout catalog.
+    parameters:
+      - {in: query, name: provider, required: false, schema: {enum: [fitness.workout]}}
     security: [{session: []}, {sessionCookie: []}]
     responses:
       '200': {description: Library access allowed}

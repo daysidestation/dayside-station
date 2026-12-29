@@ -3,7 +3,7 @@ import { clipId } from '../domain/Program.mjs';
 
 // The catalog owns search exclusions, private paths and item metadata.
 // Only dereference IDs returned by the scoped query, even on exact lookup.
-export function clipCatalog({ contentQueryService, contentCatalog, withCatalog }) {
+export function clipCatalog({ contentQueryService, contentCatalog, withCatalog, classifyClip, ancestorLabels }) {
   return {
     search(identity, text, exact) {
       return withCatalog(identity, async () => {
@@ -16,9 +16,15 @@ export function clipCatalog({ contentQueryService, contentCatalog, withCatalog }
           if (item?.id !== id || item.mediaType !== 'video') continue;
           const { filePath, mimeType } = item.metadata ?? {};
           if (!filePath || !mimeType?.startsWith('video/')) continue;
+          const ancestors = classifyClip && await ancestorLabels?.(item);
+          const labels = [item.labels, item.metadata?.labels, item.metadata?.inheritedLabels,
+            item.metadata?.parentLabels, item.metadata?.grandparentLabels, ancestors].filter(Array.isArray).flat();
+          const policy = classifyClip?.(labels);
+          if (policy?.restricted) continue;
           let media;
           try { media = pinnedMediaResource(filePath, { id, mimeType }); } catch { continue; }
           results.push({ id, title: localId.slice('video/clips/'.length), revision: media.revision,
+            ...(policy?.study && { study: true }), ...(policy?.captureDisabled && { captureDisabled: true }),
             duration: item.duration ?? null, ...(exact && { media }) });
           if (exact || results.length >= 20) break;
         }

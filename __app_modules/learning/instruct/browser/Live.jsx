@@ -149,11 +149,13 @@ function Room({ api, sessionId }) {
         const stop = action === 'dismiss' && latest?.presentation?.status === 'pending';
         if ((waiting && !stop) || stopping || !latest || ws.readyState !== 1) return;
         const acquiring = requestsDirection(action);
-        if (!acquiring && !generation) return;
+        const contributing = action === 'contribute';
+        if (!acquiring && !generation && !contributing) return;
         ++waiting;
         stopping = stop;
         setBusy(true);
         setError('');
+        if (contributing) return write({ type: action, slotId: latest.slotId, input });
         if (action === 'refresh') return write({ type: 'refresh', generation });
         write(acquiring ? { type: action } : {
           type: 'direct', action, ...(input && { input }), generation, sequence: ++sequence, id: crypto.randomUUID(), revision: latest.revision,
@@ -223,6 +225,9 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost }) {
   if (!activity) return null;
   return <Suspense fallback={<LoadingState label="Activity" text="Loading activity…" />}>
     <provider.Lesson view={activity} name={name} busy={busy} presentationHost={setCueHost}
+      paused={state === 'paused'} presenting={Boolean(snapshot.presentation)}
+      contribute={input => send.current?.('contribute', input)}
+      refresh={active ? () => send.current?.('refresh') : undefined}
       direct={active ? input => handle.current && provider.dispatch(handle.current, input) : undefined}
       finish={() => send.current?.('finish')} />
   </Suspense>;

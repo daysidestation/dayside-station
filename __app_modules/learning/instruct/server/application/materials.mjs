@@ -17,6 +17,9 @@ export async function checkMaterials(owner, identity, items, cache = {}) {
       if (native.materialAction && !await mayAccess(iam, identity, [native.materialAction], { householdId, now: clock() })) {
         throw new ApplicationError('Access denied', { code: 'instruct_denied' });
       }
+      if (native.permitted && !await native.permitted(identity)) {
+        throw new ApplicationError('Access denied', { code: 'instruct_denied' });
+      }
       cache.verified ??= new Set();
       const key = JSON.stringify([provider, ref]);
       if (!cache.verified.has(key) && !await native.verifyMaterial(config)) unavailable();

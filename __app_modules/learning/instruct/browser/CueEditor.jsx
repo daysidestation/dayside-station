@@ -22,7 +22,7 @@ const withValue = (row, key, value) => {
   return next;
 };
 
-export function CueEditor({ activity, onSave, findClips, favorites = [] }) {
+export function CueEditor({ activity, onSave, findClips, suggestion, favorites = [] }) {
   const { cues = [] } = activity;
   const setCues = next => onSave({ ...activity, cues: next });
   // Keep search and preview state attached to the cue through reordering.
@@ -36,7 +36,7 @@ export function CueEditor({ activity, onSave, findClips, favorites = [] }) {
         setCues(cues.map((row, index) => i === index ? next : row));
       };
       return <div key={key} className="instruct-cue">
-        {cue.operation === 'clip' ? <ClipEditor {...{ cue, put, findClips }} /> :
+        {cue.operation === 'clip' ? <ClipEditor {...{ cue, put, findClips, suggestion }} /> :
         <FieldRow>
           <label>Cue {i + 1}<input className="ds-input" value={cue.args?.text ?? ''}
             onChange={event => put({ ...cue, args: withValue(cue.args ?? {}, 'text', event.target.value) })} /></label>
@@ -76,7 +76,7 @@ export function CueEditor({ activity, onSave, findClips, favorites = [] }) {
   </>;
 }
 
-function ClipEditor({ cue, put, findClips }) {
+function ClipEditor({ cue, put, findClips, suggestion }) {
   const { args } = cue;
   const [query, setQuery] = useState('');
   const [clips, setClips] = useState([]);
@@ -103,7 +103,7 @@ function ClipEditor({ cue, put, findClips }) {
     put({ ...cue, args: next, display: wholeClip(next) ? cue.display : 'overlay' });
   };
   const valid = args.resource && Number.isFinite(args.start) && args.start >= 0 && (args.end === undefined || args.end > args.start);
-  const selected = args.resource && clips.some(row => row.id === args.resource.id && row.revision === args.resource.revision);
+  const selected = args.resource && clips.find(row => row.id === args.resource.id && row.revision === args.resource.revision);
   return <>
     <FieldRow>
       <label>Clip filename<input className="ds-input" value={query} placeholder="boats.webm"
@@ -120,6 +120,9 @@ function ClipEditor({ cue, put, findClips }) {
       {clips.map(({ id, revision, title, duration }) => <option key={id} value={id}>{title}{duration && ' · ' + duration + ' s'}
         {id === args.resource?.id && revision !== args.resource.revision && ' · newer revision'}</option>)}
     </Select></label>
+    {selected && suggestion && <span role="status">
+      {suggestion(selected)}{selected.captureDisabled && ' · Capture disabled by library policy'}
+    </span>}
     <FieldRow>
       <label>In (seconds)<input className="ds-input" type="number" min="0" step="0.1" value={args.start ?? ''}
         onChange={event => set('start', event.target.value && Number(event.target.value))} /></label>

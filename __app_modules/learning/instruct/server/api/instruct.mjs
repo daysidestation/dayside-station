@@ -73,7 +73,8 @@ function projectDefinition(value) {
 
 function projectLibrary({ programs, materials, clips }) {
   return {
-    ...(clips && { clips: clips.map(({ id, revision, title, duration }) => ({ id, revision, title, duration })) }),
+    ...(clips && { clips: clips.map(({ id, revision, title, duration, study, captureDisabled }) =>
+      ({ id, revision, title, duration, study, captureDisabled })) }),
     programs: programs.map(({ id, revision, retired, adoptedRevision, draft, versions }) =>
       ({ id, revision, retired, adoptedRevision, draft: projectDefinition(draft), versions: versions.map(projectDefinition) })),
     materials: materials.map(({ owner, id, title, revision }) => ({ owner, id, title, revision })),
@@ -149,7 +150,7 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
   };
   registerScores(router, scores);
   const library = (run, allowed) => operation(programs, run, allowed);
-  router.get('/library', operation(programs, async (service, _, head, req) => projectLibrary(await service.library(head, req.query.clip)), [], ['clip']));
+  router.get('/library', operation(programs, async (service, _, head, req) => projectLibrary(await service.library(head, req.query.clip, req.query.provider)), [], ['clip', 'provider']));
   router.get('/library/clip', async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.set('X-Content-Type-Options', 'nosniff');

@@ -10,6 +10,7 @@ const conflict = { status: 'conflict' };
 const accepted = { status: 'accepted' };
 const refuse = () => { throw new ApplicationError('Access denied', { code: 'instruct_denied' }); };
 const invalid = () => { throw new ApplicationError('Check the lesson and mode.', { code: 'invalid_program' }); };
+const profileOf = ctx => ctx.identity.membership?.storageKey ?? ctx.identity.membership?.personId;
 const current = ctx => !ctx.current || ctx.current();
 const description = ({ sessionId, mode, state, plan, participantId, assignmentId }) =>
   ({ sessionId, mode, state, title: plan.title, participantId, assignmentId });
@@ -21,7 +22,7 @@ function source(session, ctx) {
   const { cues, ...activity } = plan.activities[cursor.activity];
   return [{ ...structuredClone(activity), ...session.runs[cursor.activity],
     activityRevision: plan.revision, sessionId, assignmentId, mode, cursor: { ...cursor } },
-  { participantId, actorId: ctx.identity.actor.id, endpointId: ctx.endpointId }];
+  { participantId, profileId: profileOf(ctx), actorId: ctx.identity.actor.id, endpointId: ctx.endpointId }];
 }
 
 export class Sessions {
@@ -72,7 +73,10 @@ export class Sessions {
     if (!participantId || (mode === 'independent' && participantId !== ctx.identity.membership.personId)) refuse();
     for (const activity of plan.activities) {
       const provider = this.providers.get(activity.provider);
-      if (await provider?.validate(activity.config, mode) !== true) {
+      if (provider?.safe && !provider.safe()) refuse();
+      if (provider?.permitted && !await provider.permitted(ctx.identity, true, activity.config, participantId)) refuse();
+      if (await provider?.validate(activity.config, mode) !== true
+          || (provider.validateCues && !provider.validateCues(activity.config, activity.cues))) {
         throw new ApplicationError('This activity cannot run here. Try a local prompt instead.', { code: 'material_unavailable' });
       }
     }
@@ -148,12 +152,48 @@ export class Sessions {
       if (this.leases.get(sessionId) !== owner || owner?.presentation !== live || !this.observers.has(observer)
           || revision < observer.revision || (owner && owner.lease.expiresAt <= this.clock())) return;
     }
+    if (provider?.contribution && native && session.state === 'active' && owner && owner.lease.expiresAt > this.clock()) {
+      const shared = owner.contribution;
+      if (native.participant) native.canShare = true;
+      if (shared && (mine || ctx === shared.ctx)) {
+        const consent = shared.slotId === activity.slotId && current(shared.ctx)
+          && await this.authorize(shared.ctx, session, true);
+        if (!await this.authorize(ctx, session, mine) || !current(ctx)) {
+          this.disconnect(ctx.endpointId);
+          ctx.deny?.();
+          return;
+        }
+        if (owner.contribution !== shared || this.leases.get(sessionId) !== owner || owner.lease.expiresAt <= this.clock()
+            || owner.presentation !== live || !this.observers.has(observer) || revision < observer.revision) return;
+        if (consent && current(shared.ctx)) {
+          if (mine) native.reading = shared.view;
+          if (ctx === shared.ctx) native.sharing = true;
+        }
+      }
+    }
     await stream({ ...description(session), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       slotId: activity.slotId, pending: Boolean(session.pending),
       control: mine ? 'mine' : lease ? 'busy' : 'available',
       canDirect: Boolean(direction), local: local(session, ctx.identity) });
+  }
+
+  // Participant input is transient and never enters the command journal,
+  // snapshots on disk, general observers or the next direction lease.
+  async contribute(ctx, { sessionId, slotId, input }) {
+    const owner = this.leases.get(sessionId);
+    const session = await this.store.read(sessionId);
+    const activity = session?.plan.activities[session.cursor.activity];
+    if (!owner || !session || session.state !== 'active' || session.pending || activity.slotId !== slotId
+        || session.participantId !== profileOf(ctx) || !await this.authorize(ctx, session, true)
+        || !current(ctx) || this.leases.get(sessionId) !== owner || owner.lease.expiresAt <= this.clock()) return denied;
+    const view = this.providers.get(activity.provider)?.contribution?.(input);
+    if (view === undefined || (owner.contribution && owner.contribution.ctx !== ctx)
+        || ![...this.observers].some(item => item.ctx === ctx && item.sessionId === sessionId)) return denied;
+    owner.contribution = view && { view, ctx, slotId };
+    await this.publish(session);
+    return accepted;
   }
 
   async refresh(ctx, sessionId, generation) {
@@ -185,7 +225,13 @@ export class Sessions {
 
   disconnect(endpointId) {
     for (const observer of this.observers) if (observer.ctx.endpointId === endpointId) this.observers.delete(observer);
-    for (const [id, { lease }] of this.leases) if (lease.endpointId === endpointId) this.release(id, true);
+    for (const [id, owner] of this.leases) {
+      if (owner.lease.endpointId === endpointId) this.release(id, true);
+      else if (owner.contribution?.ctx.endpointId === endpointId) {
+        owner.contribution = null;
+        void this.store.read(id).then(session => this.publish(session)).catch(() => this.snapshotFailed(id));
+      }
+    }
   }
 
   // Server-side only. Wire commands carry the direction generation, never
@@ -275,6 +321,13 @@ export class Sessions {
       return denied;
     }
     if (!valid()) return denied;
+    const shared = owner.contribution;
+    if (shared && (!current(shared.ctx) || !await this.authorize(shared.ctx, session, true))
+        && valid() && owner.contribution === shared) {
+      owner.contribution = null;
+      await this.publish(session);
+    }
+    if (!valid() || !current(ctx)) return denied;
     owner.cancel();
     this.arm(id, { ...owner.lease, expiresAt: this.clock() + lifetime }, owner);
     // Renewal bypasses a slow TV wake. A late check cannot replace a newer
@@ -368,6 +421,8 @@ export class Sessions {
     const run = session.runs[index];
     const provider = this.providers.get(activity.provider);
     if (!provider || (action === 'activity' && (!run.resumeRef || !provider.accepts?.(command.input)))) return denied;
+    const clip = provider.requiredClip?.(activity.config, activity.cues, command.input);
+    if (clip && (!await this.clips.verify(ctx.identity, clip, 'overlay') || !valid())) return denied;
     if (!owner.handle) {
       const handle = await provider.open(...source(session, ctx));
       if (!await allowed() || !valid()) { this.close({ provider, handle }); return denied; }
@@ -389,7 +444,7 @@ export class Sessions {
     }
     const live = this.leases.get(sessionId);
     const receipt = await provider.dispatch(live.handle.handle, {
-      action, input: command.input, idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
+      action, input: command.input, ...(clip && { resource: clip.resource }), idempotencyKey: pending.key, expectedRevision: run.providerRevision, cursor: session.cursor,
       leaving: transition(session, action).cursor.activity !== index || action === 'finish', current: valid, authorized: allowed,
     });
     if (receipt?.status === 'conflict' || receipt?.status === 'denied') {
@@ -443,6 +498,8 @@ export class Sessions {
     }
     next.decisions.push({ ...pending, revision });
     await this.store.save(next, staged);
+    const lease = this.leases.get(sessionId);
+    if (lease && (next.state !== 'active' || next.cursor.activity !== cursor.activity)) lease.contribution = null;
     if (next.state === 'completed') this.release(sessionId);
     else if (next.cursor.activity !== cursor.activity) {
       const owner = this.leases.get(sessionId);

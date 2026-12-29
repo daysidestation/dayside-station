@@ -90,6 +90,18 @@ TapTarget.propTypes = {
   onActivate: PropTypes.func.isRequired
 };
 
+export function RunnerTarget({ step, kiosk = false }) {
+  if (!kiosk) return <>Set {step.setNumber} of {step.totalSets} · {targetLabel(step)}</>;
+  return <>
+    <div className="workout-runner__set" data-testid="workout-runner-set">
+      Set {step.setNumber} of {step.totalSets}
+    </div>
+    <div className="workout-runner__target" data-testid="workout-runner-target">
+      {targetLabel(step)}
+    </div>
+  </>;
+}
+
 export default function WorkoutRunner({
   steps = [],
   exercises = {},
@@ -389,14 +401,7 @@ export default function WorkoutRunner({
                 {exercise.name}
               </h2>
 
-              {timedRide ? <p className="workout-runner__instruction">{exercises[step.slug]?.instruction}</p> : <>
-                <div className="workout-runner__set" data-testid="workout-runner-set">
-                  Set {step.setNumber} of {step.totalSets}
-                </div>
-                <div className="workout-runner__target" data-testid="workout-runner-target">
-                  {targetLabel(step)}
-                </div>
-              </>}
+              {timedRide ? <p className="workout-runner__instruction">{exercises[step.slug]?.instruction}</p> : <RunnerTarget step={step} kiosk />}
 
               {step.load && (
                 <div className="workout-runner__load" data-testid="workout-runner-load">

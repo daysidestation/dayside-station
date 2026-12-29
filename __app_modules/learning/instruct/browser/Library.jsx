@@ -219,7 +219,7 @@ function Definition({ findClips, providers, value, onChange, materials, favorite
 
 function NativeEditor({ provider, config, change }) {
   return <Suspense fallback={<p role="status">Loading material…</p>}>
-    <provider.Editor initial={provider.initial} material={config.material}
+    <provider.Editor initial={provider.initial} library={provider.library} material={config.material}
       change={material => change(optional(config, 'material', material))} />
   </Suspense>;
 }
@@ -236,7 +236,7 @@ function Activity({ providers, item, materials, favorites, findClips, update }) 
       <label>Material<Select density="compact" value={native?.Editor ? item.provider : config.material ? selected : ''}
         onChange={event => {
           const chosen = providers?.get(event.target.value);
-          if (chosen?.Editor) return update({ ...item, provider: event.target.value, progression: 'instructor',
+          if (chosen?.Editor) return update({ ...item, provider: event.target.value, progression: chosen.progression ?? 'instructor',
             config: optional(config, 'material', chosen.initial()), alternatives: [] });
           if (!event.target.value) return update({ ...item, provider: 'instruct.prompt', config: optional(config, 'material', null),
             alternatives: item.alternatives?.map(choice => optional(choice, 'material', null)) });
@@ -265,7 +265,7 @@ function Activity({ providers, item, materials, favorites, findClips, update }) 
       </Select></label>
     </FieldRow>
     <Selection {...{ native, item, materials, update }} />
-    <CueEditor activity={item} onSave={update} {...{ favorites, findClips }} />
+    <CueEditor suggestion={native?.suggestion} activity={item} onSave={update} {...{ favorites, findClips }} />
   </>;
 }
 

@@ -11,6 +11,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/learning/portable/participantConsumer.mjs': null,
   '__capabilities/learning/browser/public.mjs': null,
   '__capabilities/playback/browser/reference.mjs': null,
+  '__app_modules/wellness/fitness/browser/instruction.mjs': null,
+  '__app_modules/wellness/fitness/server/composition/instruction.mjs': 'composition',
   '__app_modules/learning/piano/browser/instruction.mjs': null,
   '__app_modules/learning/piano/server/composition/instruction.mjs': 'composition',
   '__app_modules/learning/school/browser/instruction.mjs': null,

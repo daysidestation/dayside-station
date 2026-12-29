@@ -39,6 +39,7 @@ import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
 import { DeviceStatePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
+import { workoutBuilderPath } from './widgets/FitnessInstruction/workoutBuilderModel.js';
 import { WorkoutPublisher } from "./hooks/fitness/workoutActivity.js";
 import EmergencyLockdownOverlay from "./player/overlays/EmergencyLockdownOverlay.jsx";
 import { IdentityProvider } from "./identity/IdentityProvider.jsx";
@@ -1140,7 +1141,7 @@ const FitnessApp = () => {
           setModuleReturnTo(null);
           setFitnessPlayQueue([]);
           setCurrentView('module');
-          navigate('/fitness/module/fitness_instruction', { replace: true });
+          navigate(workoutBuilderPath, { replace: true });
           logger.info('school-fitness-workout-started', { workSessionId, learnerId, workoutId });
         },
         async loadVideo(segment) {
