@@ -534,6 +534,26 @@ describe('session bridge', () => {
     expect(resultArtifacts.putMachineIfAbsent).toHaveBeenCalledWith('ws-1', Buffer.from('png-bytes'));
   });
 
+  it.each([
+    ['drawn', { render: async () => { throw new Error('font missing'); } }],
+    ['kept', { put: async () => { throw new Error('disk full'); } }],
+  ])('IF10.5: a result image that cannot be %s leaves the assessment as it would be without one', async (_step, { render, put }) => {
+    const run = async (extra) => {
+      const datastore = fakeDatastore();
+      const sessions = fakeSessions(seededSession('ws-1'));
+      let id = 0;
+      const outcome = await new RecordCardScanOutcome({ datastore, sessions, logger: quietLogger,
+        clock: () => new Date('2026-08-05T10:00:00.000Z'), newAttemptId: () => `attempt-${++id}`, ...extra,
+      }).execute({ testId: '1234567', card: gradedCard({ sessionId: 'ws-1' }) });
+      return { outcome, attempts: datastore.readAllAttempts('learner4'), events: await sessions.readEvents('ws-1') };
+    };
+    const failing = vi.fn(render ?? (async () => Buffer.from('png')));
+    const failed = await run({ renderMachineResult: failing, resultArtifacts: { putMachineIfAbsent: put ?? (async () => ({ created: true })) } });
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(failed).toEqual(await run({}));
+    expect(failed.outcome.session).toMatchObject({ advancedTo: 'graded', percent: 50 });
+  });
+
   it('a partial scan records attempts but does NOT advance the session', async () => {
     const datastore = fakeDatastore();
     const sessions = fakeSessions(seededSession('ws-1'));
