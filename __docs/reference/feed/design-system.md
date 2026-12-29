@@ -2,8 +2,8 @@
 
 The Feed app (Headlines, Scroll, Reader, Search, Detail, player surfaces) shares one
 dark design system. All values live as CSS custom properties on `.feed-app`
-(`__app_modules/media/feed/browser/FeedApp.scss`); surface stylesheets consume tokens and contain no
-raw hex colors.
+(`__app_modules/media/feed/browser/FeedApp.scss`). Most take their value from the shared `--ds-*` tokens of the
+`feed` theme pack. Surface stylesheets use the Feed tokens. A raw color needs a `data-color` comment that says why.
 
 ## Tokens
 
@@ -11,17 +11,17 @@ raw hex colors.
 |-------|--------|-------|
 | Surfaces | `--feed-canvas`, `--feed-surface-1..3` | Darkest (page) → lightest (elevated panels) |
 | Borders | `--feed-border`, `--feed-border-strong` | 8% / 16% white |
-| Text | `--feed-text-1..3` | Primary → muted |
+| Text | `--feed-text-1..4` | Primary → muted |
 | Accent | `--feed-accent`, `--feed-accent-strong`, `--feed-accent-bg` | One blue family; `-bg` is the selected-state tint |
-| Semantic | `--feed-danger-*`, `--feed-warning-*` | Error banners, sync status |
-| Geometry | `--feed-radius-sm/md/lg` (4/8/12px), `--feed-control` (36px) | Pill (999px) is reserved for chips |
+| Semantic | `--feed-danger`, `--feed-danger-*`, `--feed-warning-text` | Error banners, sync status |
+| Geometry | `--feed-radius-sm/md/lg` (4/8/12px), `--feed-control` (the shared compact control height) | Pill (999px) is reserved for chips |
 | Type | `--feed-font-ui`, `--feed-font-condensed` | Condensed (Roboto Condensed) is the Headlines matrix voice |
 | Reading | `--feed-reading-surface/ink/link` | Set per reading theme (dark/sepia/light) |
 
 ## Controls
 
-An opened article's actions are the shared `ActionRow` (see the frontend design system), with nothing styled here.
-Everywhere else there are exactly two button treatments, provided as mixins in
+The Scroll detail view's actions are the shared `ActionRow` (see the frontend design system). Most other buttons are the
+shared `Button`. For the ones styled here there are two treatments, provided as mixins in
 `__app_modules/media/feed/browser/feedMixins.scss`:
 
 - **Chip** (`feed-chip` / `feed-chip-active`): bordered pill on `surface-2`; the active
@@ -44,7 +44,7 @@ Everywhere else there are exactly two button treatments, provided as mixins in
   restyle `.article-expanded` / `.detail-article` via the `--feed-reading-*` tokens;
   the shell around them always stays dark. Controls that sit on the reading surface
   use `currentColor` borders so they work on every theme.
-- **Scroll** uses one gap per breakpoint (8px mobile, 12px desktop) and one card
+- **Scroll** uses an 8px gap between cards at every width and one card
   radius (flush at mobile, `--feed-radius-md` on the desktop masonry). Skeletons match
   real card geometry.
 
