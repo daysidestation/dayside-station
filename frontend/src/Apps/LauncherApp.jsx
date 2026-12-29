@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ActionIcon, Button, Title } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconArrowRight, IconDeviceDesktop, IconStarFilled } from '@tabler/icons-react';
 import useDocumentTitle from '../hooks/useDocumentTitle.js';
@@ -93,14 +93,33 @@ function Dashboard({ storageKey, launcher, onLogin }) {
   const { apps, sessionState, adminScope } = launcher;
   const guest = sessionState === 'signed-out';
   const { preferences, update, saved } = useLauncherPreferences(storageKey);
-  const [active, setActive] = useState(preferences.start);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [start] = useState(preferences.start);
   const [settings, setSettings] = useState(false);
   const stations = screenLinks(featuresOff);
   const trial = stations.find(link => link.id === 'screen');
   const canViewFleet = adminScope && !featuresOff.some(feature =>
     feature.admin?.some(path => isUnder('/admin/household/devices', path)));
   const tabs = launcherTabs.filter(tab => tab.id !== 'fleet' || canViewFleet);
-  const current = tabs.find(tab => tab.id === active) ?? tabs[0];
+  // Reload keeps history state, but should open the configured start tab.
+  const state = location.state;
+  const reloaded = state?.launcherDocument !== performance.timeOrigin
+    && performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  const active = reloaded ? null : state?.launcherTab;
+  const current = tabs.find(tab => tab.id === active) ?? tabs.find(tab => tab.id === start);
+  function setActive(launcherTab) {
+    navigate(location, {
+      replace: true,
+      state: { ...state, launcherTab, launcherDocument: performance.timeOrigin },
+    });
+  }
+  useLayoutEffect(() => {
+    if (state?.launcherTab && (reloaded || (active === 'fleet' && !canViewFleet && sessionState !== 'loading'))) {
+      const { launcherTab, launcherDocument, ...rest } = state;
+      navigate(location, { replace: true, state: rest });
+    }
+  }, [location, navigate, state, active, reloaded, canViewFleet, sessionState]);
   const links = current.id === 'web' ? apps : stations;
   const action = <ActionIcon variant="subtle" aria-label="Launcher settings" title="Launcher settings"
     onClick={() => setSettings(true)}><IconAdjustmentsHorizontal size={20} /></ActionIcon>;
@@ -121,9 +140,10 @@ function Dashboard({ storageKey, launcher, onLogin }) {
     tabs={tabs} activeTab={current.id} onTabChange={setActive}>
     <div className="station-directory">
       {current.id === 'fleet' ? <DeviceFleet stationStatus={stationStatus} key={adminScope} adminScope={adminScope} featuresOff={featuresOff} /> : <>
-        <section aria-labelledby="station-title">
+        <section aria-labelledby="station-title" className={current.id === 'station' ? 'station-local' : undefined}>
           <div className="station-heading">
             <Title order={2} id="station-title">{current.label}</Title>
+            {current.id === 'station' && <span>Opens on this device</span>}
             {stationStatus}
             {guest && <span>Explore the apps or try a screen in this browser.</span>}
             {current.id === 'web' && trial && <Link className="station-trial" to={trial.href} state={{ stationTrial: true }}>

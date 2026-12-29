@@ -159,3 +159,7 @@
     &:focus-visible { outline: 2px solid var(--ds-accent); }
   }
 }
+
+@media (min-width: 1024px) {
+  .station-local .station-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

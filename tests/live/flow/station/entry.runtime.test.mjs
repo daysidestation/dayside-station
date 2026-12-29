@@ -117,7 +117,7 @@ test('conceals stale household data throughout a recheck', async ({ page, contex
   release()
   await expect(page.getByText('Station reachable')).toBeVisible()
   await expect(page.locator('a[href="/admin"]')).toHaveCount(0)
-  await expect(page.getByText('Your Household')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Your Household', exact: true })).toHaveCount(0)
 })
 
 test('puts the screen trial in reach before the app list on phones', async ({page, context}) => {
@@ -284,6 +284,11 @@ test('rechecks a scoped account changed in another tab before showing private da
   await expect(page.getByText('Maple House')).toBeVisible();
   await expect(page.getByText(/Sam\b|Your Household|Getting Started|^Server$/)).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+  await page.unroute('**/auth/me');
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
+  await expect(page.getByText('Kitchen panel')).toHaveCount(0);
 });
 
 test('rechecks a scoped administrator without retaining identity on denial, failure or revocation', async ({ page, context }) => {
@@ -599,4 +604,27 @@ test('visible favorite respects access', async ({page, context}) => {
   await expect(grid.locator('a[href="/feed"]')).toHaveCount(0);
   await grid.getByRole('link', { name: 'Study' }).click();
   await expect(page).toHaveURL(/\/study$/);
+});
+
+test('local station returns to its tab and reload uses the configured start', async ({ page, context }) => {
+  await installStationFixtures(context, { featuresOff: [{ pages: ['/piano'] }], sessionMode: 'scoped' });
+  const reads = [];
+  page.on('request', request => {
+    if (/\/auth\/(context|me)$/.test(request.url())) reads.push(request.url());
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Device Fleet' })).toBeVisible();
+  const initialReads = reads.length;
+  const length = await page.evaluate(() => history.length);
+  await page.getByRole('button', { name: 'Station Apps' }).click();
+  await expect(page.getByText('Opens on this device')).toBeVisible();
+  await expect(page.locator('main a[href="/piano"],main a[href^="/app/"]')).toHaveCount(0);
+  expect(reads).toHaveLength(initialReads);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.getByRole('link', { name: 'Screen', exact: true }).click();
+  await expect(page.getByText('This browser is a screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Station Apps' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Web Apps' })).toBeVisible();
 });
