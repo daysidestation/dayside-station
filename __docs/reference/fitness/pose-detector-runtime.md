@@ -69,10 +69,8 @@ up on a page that is not isolated. Pose still works, at roughly a third of the
 speed. The usual causes:
 
 - the page was not served by this backend or the Vite dev server — e.g. a
-  static file server or proxy that does not send the two headers. This is what
-  happened in the Skyline Invaders garage spike on 2026-11-11: the build was
-  served from a localhost proxy without the headers, pose ran single-threaded
-  (~13 fps), and that number was briefly mistaken for the kiosk's
+  static file server or proxy that does not send the two headers. Do not take
+  pose speed from such a page as the kiosk's speed
 - the page was reached over plain `http://` on a non-localhost host — browsers
   ignore COOP/COEP outside a secure context
 
@@ -90,15 +88,14 @@ Cross-Origin-Embedder-Policy: credentialless
 ### Where the headers are set
 
 The backend sends the pair on **every** response from a global middleware in
-`__backend/src/app.mjs` (since 2026-03), and the Vite dev server sends the same
+`__backend/src/app.mjs`, and the Vite dev server sends the same
 pair through `server.headers`. Every app's document is therefore isolated,
 Fitness included; there is no per-app switch.
 
 Verify on prod with `curl -sI https://<host>/fitness | grep -i cross-origin`.
 
-A 2026-11 change that narrowed the headers to `/fitness` behind a flag was
-written and then dropped before shipping: it bought Fitness nothing (it was
-already isolated) and would have removed isolation from every other app.
+Do not narrow the headers to `/fitness`: Fitness gains nothing, and every other
+app loses its isolation.
 
 ### What isolation changes for the page
 
@@ -155,13 +152,10 @@ Rules the service holds:
   `reason: changed_during_load`).
 - **A failed switch falls back** to the previous model
   (`pose_detector.model_switch_failed`, `pose_detector.model_switch_reverted`).
-- **Metrics tell the truth.** `modelType` in metrics and `getState()` is the
+- **Metrics name the live model.** `modelType` in metrics and `getState()` is the
   model the live detector was built with; `requestedModelType` is what config
   asks for.
 - **The singleton applies options.** `getPoseDetectorService(options)` on an
   existing instance rebinds callbacks and pushes config keys through
   `updateConfig`.
 
-Before 2026-11 a switch built a second detector without disposing the first,
-and a switch made while the first model was loading changed the reported model
-type only — which is why `lite` once measured the same as `full`.
