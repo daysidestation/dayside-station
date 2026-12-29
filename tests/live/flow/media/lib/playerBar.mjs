@@ -38,10 +38,11 @@ export async function moreItem(scope, testId) {
   return scope.getByTestId(testId).first();
 }
 
-/** The speed item in ⚙ (tap cycles 1× → 1.25× → 1.5× → 2× → 0.75×). */
+/** The speed control: a button of its own in the bar, or an item in ⚙ when there is a quality to set too (tap cycles 1× → 1.25× → 1.5× → 2× → 0.75×). */
 export async function rateControl(scope) {
-  await openSettings(scope);
-  return scope.getByTestId('np-rate').first();
+  const rate = scope.getByTestId('np-rate').first();
+  if (!await rate.isVisible()) await openSettings(scope);
+  return rate;
 }
 
 /** A queue row's ⋯ verb: 'jump' (Play Now), 'moveup', 'movedown', 'remove', 'details'. */

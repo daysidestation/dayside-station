@@ -465,7 +465,6 @@ test('[STEER.5a/AC2] chosen playback speed survives Stop and retained-queue rest
   await (await rateControl(page)).click();
   await expect.poll(() => video.evaluate(el => el.playbackRate)).toBe(1.25);
   await expect(page.getByTestId('np-rate')).toContainText('1.25×');
-  await expect(page.getByTestId('np-rate-chip')).toHaveText('1.25×');
   await closeMenus(page);
   await pressStop(page);
   await expect(page.getByTestId('np-toggle')).toBeEnabled();
@@ -476,7 +475,7 @@ test('[STEER.5a/AC2] chosen playback speed survives Stop and retained-queue rest
   const before = await restarted.evaluate(el => el.currentTime);
   await expect.poll(() => restarted.evaluate(el => el.currentTime)).toBeGreaterThan(before + 0.25);
   await expect.poll(() => restarted.evaluate(el => el.playbackRate)).toBe(1.25);
-  await expect(page.getByTestId('np-rate-chip')).toHaveText('1.25×');
+  await expect(await rateControl(page)).toContainText('1.25×');
 });
 
 test('[PLAY.1a] selecting another title does not restart the previously paused movie', async ({ page }) => {

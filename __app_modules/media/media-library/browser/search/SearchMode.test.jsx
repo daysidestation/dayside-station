@@ -908,7 +908,7 @@ it('keeps Zoom out of search and joins only an eligible room on explicit confirm
   fireEvent.click(join);
   expect(joinZoom).toHaveBeenCalledTimes(1);
   expect(joinZoom).toHaveBeenCalledWith('tv', expect.objectContaining({ url }));
-  expect(await screen.findByText('Living Room TV is busy')).toBeTruthy();
+  expect(await screen.findByText('Living Room TV is busy', { selector: '[role=status]' })).toBeTruthy();
   fireEvent.click(screen.getByText('Clear invitation'));
   fireEvent.change(screen.getByTestId('search-mode-input'), { target: { value: 'https://zoom.us/register/private' } });
   expect(screen.getByText(/Use one direct Zoom/)).toBeTruthy();

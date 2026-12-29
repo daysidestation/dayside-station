@@ -54,7 +54,7 @@ it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add'
   expect(getController).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText(label));
   fireEvent.click(button);
-  if (action === 'play') expect(playLinkOn).toHaveBeenCalledWith(url, 'living');
+  if (action === 'play') await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living'));
   else {
     expect(getController).toHaveBeenCalledWith('tv');
     expect(queue[action]).toHaveBeenCalledWith({ contentId: 'youtube:amlOe66kYTw' });
@@ -68,7 +68,7 @@ it('says when a link was refused, and records nothing', async () => {
   playLinkOn.mockResolvedValue({ ok: false });
   mount({ url });
   fireEvent.click(await screen.findByText('Living Room TV'));
-  await screen.findByText(/did not start this/);
+  await screen.findByText(/did not start this/, { selector: '[role=status]' });
   expect(onSent).not.toHaveBeenCalled();
 });
 
@@ -84,11 +84,11 @@ it('says so when the screen it was sent to gives up on it, and takes it back whe
   </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>);
   fireEvent.click(await screen.findByText('Living Room TV'));
   // The problem it had before the send says nothing about this.
-  await screen.findByText('Sent to Living Room TV');
+  await screen.findByText('Sent to Living Room TV', { selector: '[role=status]' });
   report({ kind: 'waiting', at: 2, reason: 'media-error-unplayable' });
-  await screen.findByText(/Living Room TV couldn’t play this/);
+  await screen.findByText(/Living Room TV couldn’t play this/, { selector: '[role=status]' });
   report(null);
-  await screen.findByText('Sent to Living Room TV');
+  await screen.findByText('Sent to Living Room TV', { selector: '[role=status]' });
   page.unmount();
   expect(listeners.size).toBe(0);
 });
@@ -107,8 +107,19 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   const remote = () => screen.queryByRole('region', { name: 'Remote for Living Room TV' });
   report({ contentId: 'plex:1', title: 'Something else' });
   const first = show();
+  // It asks before it ends what is on, and queueing ends nothing.
   fireEvent.click(await screen.findByText('Living Room TV'));
-  await screen.findByText('Sent to Living Room TV');
+  expect(screen.getByText('Replace Something else?')).toBeTruthy();
+  fireEvent.click(screen.getByText('Living Room TV'));
+  expect(screen.queryByText('Replace Something else?')).toBeNull();
+  expect(playLinkOn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Living Room TV'));
+  // The second half of a double tap lands on the question and is no answer to it.
+  fireEvent.click(screen.getByText('Play here instead'), { detail: 2 });
+  expect(playLinkOn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Play here instead'));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sent to Living Room TV'));
+  expect(playLinkOn).toHaveBeenCalledTimes(1);
   expect(remote()).toBeNull();
   // It plays as the station's own file, under another id.
   report({ contentId: 'files:overture.mp4', title: 'Overture (Live)' });
@@ -118,8 +129,8 @@ it('gives a remote to the screen that plays this, now or when opened again, and 
   expect(screen.queryByLabelText('Add to queue')).toBeNull();
   fireEvent.click(screen.getByText('Send to another screen'));
   expect(screen.getByLabelText('Add to queue')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Living Room TV' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Office Screen' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Living Room TV/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /Office Screen/ })).toBeTruthy();
   fireEvent.click(screen.getByText('Close'));
   expect(screen.queryByLabelText('Add to queue')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
@@ -144,7 +155,7 @@ it('treats a meeting as one more link: same tabs, no preview, no sorting, no his
   expect(sortShare).not.toHaveBeenCalled();
   expect(joinZoom).not.toHaveBeenCalled();
   fireEvent.click(join);
-  await screen.findByText('Zoom opened on Living Room TV');
+  await screen.findByText('Zoom opened on Living Room TV', { selector: '[role=status]' });
   expect(onSent).not.toHaveBeenCalled();
   expect(join.closest('button').disabled).toBe(true);
 });
@@ -298,7 +309,7 @@ it('sends what a mapping read with the link, to look and to play', async () => {
   fireEvent.click(await screen.findByText('Living Room TV'));
   const sent = { play: ['immich:1'], details: { title: 'Beach' } };
   expect(describeShare).toHaveBeenCalledWith(mappedShare.url, expect.objectContaining({ sent }));
-  expect(playLinkOn).toHaveBeenCalledWith(mappedShare.url, 'living', { sent });
+  await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(mappedShare.url, 'living', { sent }));
   expect(screen.queryByText(/Your mapping/)).toBeNull();
   await waitFor(() => expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ sent })));
 });
@@ -345,7 +356,7 @@ it('draws what it found last time at once, and still looks again', async () => {
   mount({ url });
   expect(screen.getByText('Overture')).toBeTruthy();
   fireEvent.click(screen.getByText('Living Room TV'));
-  expect(playLinkOn).toHaveBeenCalledWith(url, 'living');
+  await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living'));
   await screen.findByText('Overture (new name)');
 });
 
@@ -439,4 +450,77 @@ it('says why a link that plays nowhere opens as a note', async () => {
   mount({ url });
   await screen.findByText('Nothing at this link plays on a screen. You can keep it here instead.');
   expect(await screen.findByLabelText('Note text')).toBeTruthy();
+});
+
+it('keeps the cover in one box from the first drawing to the picture', async () => {
+  describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'url:x', thumbnail: 'https://a.example/tall.jpg' });
+  const { container } = mount({ url });
+  const box = () => container.querySelector('.share-page__cover');
+  expect(box().querySelector('svg')).toBeTruthy();
+  await screen.findByText('Living Room TV');
+  expect(box().hasAttribute('data-there')).toBe(false);
+  fireEvent.load(box().querySelector('img'));
+  expect(box().querySelector('.share-page__cover-fill').style.backgroundImage).toContain('tall.jpg');
+  expect(box().querySelector('svg')).toBeNull();
+});
+
+it('lists a screen as the Library does: its kind, its name, and its room only when the name leaves it out', async () => {
+  const rooms = [{ id: 'tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room' }, { id: 'pc', name: 'Office Screen', type: 'linux-pc', location: 'Study' }];
+  fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'pc' }] });
+  render(<MantineProvider><FleetContext.Provider value={{ devices: rooms }}><PeekContext.Provider value={{ getController }}>
+    <ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+  const [tv, pc] = [await screen.findByRole('button', { name: /Living Room TV/ }), screen.getByRole('button', { name: /Office Screen/ })];
+  expect(tv.textContent).toBe('Living Room TVReady');
+  expect(pc.textContent).toBe('Office ScreenStudy · Ready');
+  expect(tv.querySelector('.tabler-icon-device-tv')).toBeTruthy();
+  expect(pc.querySelector('.tabler-icon-device-desktop')).toBeTruthy();
+});
+
+it('tells Dispatch what a screen plays, and not what was only queued or refused', async () => {
+  const postMessage = vi.fn();
+  const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage });
+  try {
+    playLinkOn.mockResolvedValueOnce({ ok: false });
+    mount({ url });
+    const row = await screen.findByText('Living Room TV');
+    fireEvent.click(row);
+    await screen.findByText(/did not start this/, { selector: '[role=status]' });
+    fireEvent.click(screen.getByLabelText('Add to queue'));
+    fireEvent.click(row);
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ dayside: 'playing' }), '*');
+    fireEvent.click(screen.getByLabelText('Play now'));
+    fireEvent.click(row);
+    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ dayside: 'playing', about: url }, '*'));
+  } finally { parent.mockRestore(); }
+});
+
+it.each([
+  ['where the page has got to', { seconds: 130.7, length: 346 }, 130],
+  ['the beginning, when the page shows an advertisement', { seconds: 12, length: 30 }, null],
+  ['the beginning, when the page is all but over', { seconds: 340, length: 346 }, null],
+  ['the beginning, when the page does not answer', undefined, null],
+])('starts a screen at %s', async (_, position, startSeconds) => {
+  describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw', durationSec: 345 });
+  const dispatch = { postMessage: vi.fn(({ dayside, about }) => {
+    if (dayside === 'where' && position) window.dispatchEvent(Object.assign(new Event('message'), { source: dispatch, data: { dayside: 'at', about, position } }));
+  }) };
+  const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue(dispatch);
+  try {
+    mount({ url });
+    fireEvent.click(await screen.findByText('Living Room TV'));
+    await waitFor(() => expect(playLinkOn).toHaveBeenCalledWith(url, 'living', ...(startSeconds ? [{ startSeconds }] : [])));
+    await screen.findByText(startSeconds ? 'Sent to Living Room TV, from 2:10' : 'Sent to Living Room TV', { selector: '[role=status]' });
+  } finally { parent.mockRestore(); }
+});
+
+it('asks once more by itself when a link cannot be looked up, then offers to try again', async () => {
+  describeShare.mockRejectedValue(new Error('offline'));
+  mount({ url });
+  const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 4000 });
+  expect(screen.getByRole('alert')).toHaveTextContent('Your station could not look this link up.');
+  expect(describeShare).toHaveBeenCalledTimes(2);
+  describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' });
+  fireEvent.click(again);
+  await screen.findByText('Living Room TV');
 });

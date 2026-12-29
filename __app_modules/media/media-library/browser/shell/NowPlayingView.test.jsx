@@ -69,7 +69,6 @@ function renderNowPlaying(opts = {}) {
 }
 
 const openMore = () => fireEvent.click(screen.getByTestId('np-more'));
-const openSettings = () => fireEvent.click(screen.getByTestId('np-settings'));
 
 function makeSnapshot({ item, index = 1, containerTitle = 'Primary Songs' } = {}) {
   const items = [0, 1, 2].map((i) => ({
@@ -244,7 +243,6 @@ describe('NowPlayingView', () => {
     renderNowPlaying();
 
     expect(screen.getByRole('button', { name: 'Expand video', exact: true })).toBeVisible();
-    openSettings();
     expect(screen.getByTestId('np-rate')).toBeDisabled();
   });
 
@@ -303,9 +301,8 @@ describe('NowPlayingView', () => {
     expect(screen.getByTestId('np-ffw')).toBeInTheDocument();
   });
 
-  it('keeps speed (in ⚙) visible but unavailable without a controller rate capability', () => {
+  it('keeps speed visible but unavailable without a controller rate capability', () => {
     renderNowPlaying();
-    openSettings();
     expect(screen.getByTestId('np-rate')).toBeDisabled();
     expect(screen.getByText('Playback speed is not available for this screen')).toBeInTheDocument();
   });
@@ -390,7 +387,6 @@ describe('NowPlayingView', () => {
   it('does not use the controller media accessor as a speed control pathway', () => {
     state.mediaElement = { playbackRate: 1 };
     renderNowPlaying();
-    openSettings();
     expect(screen.getByTestId('np-rate')).toBeDisabled();
   });
 });

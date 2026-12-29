@@ -97,7 +97,8 @@ $(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null)"
 $(printf '%s' "$added" | grep '^+' | grep -v '^+++')"
 done
 
-npm run registration:check || exit 1
+# Only in a checkout that has the check: a push from any other repo has nothing to compare.
+if [ -f tools/scripts/registration/cli.mjs ]; then npm run registration:check || exit 1; fi
 
 # Cheap checks that otherwise fail minutes later in CI (see lib/ci-preflight.sh).
 # stdin is closed above; hand the changed paths over on a pipe.

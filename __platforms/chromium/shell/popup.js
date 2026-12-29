@@ -75,6 +75,22 @@ function sketch(url) {
   document.querySelector('#waiting .well').textContent = shared.get('text') ?? '';
 }
 
+// The tab the popout was opened from, and the page it showed then.
+let from = null;
+const page = address => { try { const url = new URL(address); url.hash = ''; return url.href; } catch { return null; } };
+
+/** The tab that shows `about`, when that is the one the popout was opened from and it has not moved on since. */
+async function tabOf(about) {
+  const now = from && await chrome.tabs.get(from.id).catch(() => null);
+  return page(about) && page(from?.url) === page(about) && (!now?.url || page(now.url) === page(about)) ? from.id : null;
+}
+
+/** What a feature can say or do about the page that is being shared: `position` or `playing`. */
+async function withPage(name, about) {
+  const tab = await tabOf(String(about ?? ''));
+  return tab === null ? null : await features.find(feature => feature[name])?.[name](tab, { browser: chrome }) ?? null;
+}
+
 /** The station's page in its frame, over the drawing of it and unseen until it has something to show. */
 function frameOf(station, url, answers) {
   const frame = document.createElement('iframe');
@@ -92,6 +108,8 @@ function frameOf(station, url, answers) {
   const hear = async ({ source, origin, data }) => {
     if (source !== frame.contentWindow || origin !== station) return;
     if (data?.dayside) reveal();
+    if (data?.dayside === 'playing') return withPage('playing', data.about);
+    if (data?.dayside === 'where') return source.postMessage({ dayside: 'at', about: data.about, position: await withPage('position', data.about) }, station);
     // The station's page can lead to Settings, saying which address it is about.
     if (data?.dayside !== 'settings') return;
     await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
@@ -159,6 +177,7 @@ async function start() {
   const { popout } = await chrome.storage.session.get('popout');
   await chrome.storage.session.remove('popout');
   const station = stationOrigin(saved);
+  [from] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = station && (popout ?? await fromTab(station));
   if (!url || new URL(url).origin !== station) {
     await chrome.runtime.openOptionsPage();
