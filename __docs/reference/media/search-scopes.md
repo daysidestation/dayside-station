@@ -39,7 +39,7 @@ The `params` string is appended directly to the streaming search endpoint URL
 | Param | Description | Example |
 |-------|-------------|---------|
 | `source` | Content source adapter name | `plex`, `immich`, `abs`, `komga`, `singalong`, `youtube` |
-| `mediaType` | Media type filter | `video`, `audio`, `image`; `ebook` with `source=abs` |
+| `mediaType` | Media type filter | `video`, `audio`, `image`. Ebooks have none: name their library with `abs.libraryId` |
 | `capability` | Content capability | `playable`, `displayable`, `readable` |
 | `take` | Max results | `50` |
 | `plex.libraryId` | Plex library section ID(s), comma-separated | `6,12` |

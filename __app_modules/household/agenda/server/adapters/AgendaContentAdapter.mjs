@@ -84,6 +84,8 @@ export class AgendaContentAdapter {
     }
   }
   async getList(address, {viewer,participantLaunchVersion = null} = {}) {
+    // The source itself, as Browse asks every source: a series is opened by its own address, so nothing is listed here.
+    if (/^(agenda:?)?$/.test(String(address ?? ''))) return {id:'agenda:', title:'Agenda', itemType:'container', items:[]};
     const {seriesId, route, planId, occurrence} = listAddress(address);
     const householdId = await this.resolveHousehold({viewer,seriesId});
     let programSeries;

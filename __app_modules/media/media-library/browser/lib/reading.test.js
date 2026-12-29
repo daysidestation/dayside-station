@@ -1,3 +1,4 @@
+import { headerFacts, watchedSubtitle, watchState } from '../browse/browseHeaderModel.js';
 import { describe, expect, it } from 'vitest';
 import { readingOf } from './reading.js';
 import { itemMenuEntries, menuItemKind, splitItemMenu } from '../actions/itemMenuTable.js';
@@ -38,5 +39,23 @@ describe('what is read', () => {
     expect(resultSubtitle(issueListed)).toBe('Issue · Sample Geographic');
     expect(resultSubtitle(series)).toBe('Series · 3 issues');
     expect(resultSubtitle(ebook)).toBe('Ebook · A. Writer');
+  });
+});
+
+describe('a magazine in Browse', () => {
+  const terms = { kind: 'unknown', collection: 'series', collections: 'series', unit: 'issue', units: 'issues' };
+  const issue = { id: 'komga:b', title: 'August', type: 'issue', itemType: 'leaf', mediaType: 'document', duration: 128, watchSeconds: 104, watchProgress: 81, terms };
+
+  it('says what it is, though the server knows no media kind for it', () => {
+    expect(headerFacts({ id: 'komga:series:s', type: 'series', mediaType: 'document', terms }, { itemCount: 12 })).toEqual(['Series', '12 issues']);
+    expect(headerFacts({ id: 'komga:lib:l', type: 'library', mediaType: 'document', terms }, { itemCount: 4 })).toEqual(['Library', '4 series']);
+    expect(headerFacts({ id: 'plex:1', type: 'series', terms }, { itemCount: 12 })[0]).toBe('TV Show');
+  });
+
+  it('gives its place in pages, never in minutes', () => {
+    expect(resultSubtitle(issue)).toBe('Issue');
+    expect(watchedSubtitle('Issue', watchState(issue))).toBe('Issue · Page 104 of 128');
+    expect(watchedSubtitle('Issue', watchState({ ...issue, watchProgress: 100 }))).toBe('Read · Issue');
+    expect(watchState({ ...issue, watchSeconds: undefined, watchProgress: undefined })).toBeNull();
   });
 });

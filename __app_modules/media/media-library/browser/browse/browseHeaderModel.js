@@ -343,8 +343,12 @@ export function sectionsFor(container, items) {
 export function watchState(row) {
   if (!row || row.itemType === 'container') return null;
   const pct = Number(row.watchProgress ?? row.metadata?.watchProgress);
-  if (row.watched === true || (Number.isFinite(pct) && pct >= 90)) return { kind: 'watched' };
+  const reading = row.mediaType === 'document';
+  if (row.watched === true || (Number.isFinite(pct) && pct >= 90)) return reading ? { kind: 'watched', word: 'Read' } : { kind: 'watched' };
   const duration = Number(row.duration ?? row.metadata?.duration);
+  // Of something to read, the place is a page and the length its pages.
+  const page = Number(row.watchSeconds ?? row.metadata?.watchSeconds);
+  if (reading) return page > 0 && duration > 0 ? { kind: 'partial', place: `Page ${page} of ${duration}` } : null;
   if (Number.isFinite(pct) && pct > 0 && Number.isFinite(duration) && duration > 0) {
     return { kind: 'partial', leftSeconds: Math.round(duration * (1 - pct / 100)) };
   }
@@ -354,7 +358,9 @@ export function watchState(row) {
 /** "Watched · Episode · 12 min", "Episode · 12 min · 9 min left". */
 export function watchedSubtitle(base, state) {
   if (!state) return base;
-  if (state.kind === 'watched') return base ? `Watched · ${base}` : 'Watched';
+  const { word = 'Watched' } = state;
+  if (state.kind === 'watched') return base ? `${word} · ${base}` : word;
+  if (state.place) return [base, state.place].filter(Boolean).join(' · ');
   const left = formatDuration(state.leftSeconds);
   return left ? [base, `${left} left`].filter(Boolean).join(' · ') : base;
 }

@@ -1580,13 +1580,14 @@ remain generic filesystem media.
   2026-12-26). It opens with the featured source (Movies & TV): its own row as
   the section's label (its name, then "22 libraries"), then a band per kind,
   **Films**, **Series** and **Audio**, each with the kind's name above its
-  table. On a wide screen the bands fill two columns (dealt by row count,
+  table, then **Books and magazines** (Books, Magazines & comics) when those
+  sources hold something. On a wide screen the bands fill two columns (dealt by row count,
   `shelfModel.groupColumns`), so the whole library is on one screen; on a
   tablet and a phone they follow one another. Each kind
   opens with its lead library (Movies, TV Shows, Music): a larger name with
   its count beside it, over its first titles. A library is words only, with no
   pictures. Under the bands one line, **Other sources**, names the sources
-  that hold something ("Live TV, Audiobooks, Sing-along, …", in the curated
+  that hold something ("Live TV, Sing-along, Read-along, …", in the curated
   order of `shelfModel.ROOT_ORDER`). It is a link to their page; Back from
   that page returns focus to the line. A household with no featured source
   gets that page's table as the root, with no line to open. On a phone the
@@ -1596,8 +1597,8 @@ remain generic filesystem media.
   `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under Home /
   Library, titled "Other sources" with how many there are. It reads the root's
   list and leaves the featured source out. It is one table in bands by what a
-  source is for (`shelfModel.groupSources`): **Watch and listen** (Live TV,
-  Audiobooks), **Sing and read**, **Pictures**, **Games and apps**, and
+  source is for (`shelfModel.groupSources`): **Watch and listen** (Live TV),
+  **Sing and read**, **Pictures**, **Games and apps**, and
   **More** for a source the list does not know. A row is the source's icon,
   name, count ("704 channels", "3 folders") and first titles. A source small
   enough that its first page is all of it (`shelfModel.wholeShelf`: Sing-along's
@@ -1611,7 +1612,7 @@ remain generic filesystem media.
   and their names, each still a link to its page (on a phone the words are
   the last band's name, with the names as a short paragraph under it).
   Nothing on this page folds.
-- **A source's own page** (Sing-along, Audiobooks, Live TV, Movies & TV) has
+- **A source's own page** (Sing-along, Books, Live TV, Movies & TV) has
   its title and count, then the header's row of controls for the whole
   source (`BrowseHeader` with `titled={false}`): Play, Shuffle and More, the
   same row a library's page has. The source is the row the page was opened

@@ -36,7 +36,9 @@ const isWord = (value) => typeof value === 'string' && value.trim() !== '';
 export function wordsOf(item) {
   // A search row has no `terms` yet; something to read brings its own words.
   const terms = item?.terms ?? (item?.mediaType === 'document' ? item.metadata?.mediaTerms : undefined);
-  if (terms === null || typeof terms !== 'object' || Array.isArray(terms) || terms.kind === 'unknown') return null;
+  if (terms === null || typeof terms !== 'object' || Array.isArray(terms)) return null;
+  // Something to read is of no media kind the server knows, yet its words are right ("series", "issue").
+  if (terms.kind === 'unknown' && item.mediaType !== 'document') return null;
   if ((item.sourceType ?? item.metadata?.sourceType) === 'librarySection') return null;
   if (!typeOf(item) && String(item.id ?? '').startsWith('text:')) return null;
   return terms;
@@ -80,7 +82,7 @@ export function isBook(item) {
 
 export function kindLabel(item) {
   const type = typeOf(item);
-  const terms = wordsOf(item);
+  const terms = type === 'library' ? null : wordsOf(item);
   if (terms) {
     if (type === 'movie') return 'Film';
     const word = isHolder(item) ? collectionWord(item, terms) : PICTURE_TYPES.has(type) ? null : terms.unit;
@@ -101,6 +103,8 @@ export function kindLabel(item) {
  */
 export function unitWords(item) {
   const terms = wordsOf(item);
+  // A library of things to read lists its series.
+  if (terms && typeOf(item) === 'library') return isWord(terms.collection) ? [terms.collection, terms.collections || `${terms.collection}s`] : null;
   if (!terms || !isWord(terms.unit) || typeOf(item) === 'collection' && !FLAT_KINDS.has(terms.kind)) return null;
   return [terms.unit, isWord(terms.units) ? terms.units : `${terms.unit}s`];
 }
