@@ -1320,6 +1320,129 @@ async function expectFilterFit(select) {
   expect.soft(hit, `${name} caret targets select`).toBe(true);
 }
 
+async function expectFilterRow(...fields) {
+  const boxes = await Promise.all(fields.map(field => field.boundingBox()));
+  for (const [index, box] of boxes.entries()) {
+    expect.soft(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
+    if (!index) continue;
+    const previous = boxes[index - 1];
+    expect.soft(box.y + box.height).toBeCloseTo(previous.y + previous.height);
+    const gap = box.x - previous.x - previous.width;
+    expect.soft(gap).toBeGreaterThanOrEqual(0);
+    expect.soft(gap).toBeLessThanOrEqual(32);
+  }
+  return boxes;
+}
+
+it('Actions filter layout puts the All roles picker beside role search at 900 px', async () => {
+  const page = await openMap('/roles', 900, 'light');
+  try {
+    await page.getByRole('table').waitFor();
+    const picker = page.getByRole('combobox', { name: 'Looking at' });
+    const search = page.getByRole('button', { name: 'Filter roles', exact: true });
+    expect(await picker.locator('option:checked').textContent()).toBe('All roles');
+    await expectFilterRow(picker, search);
+    await search.tap();
+    const field = page.getByRole('searchbox', { name: 'Filter roles' });
+    expect(await field.evaluate(el => el === document.activeElement)).toBe(true);
+    await expectFilterRow(picker, field);
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([900, 1440])('Actions filter layout groups API choices and gives Rules room at %i px', async width => {
+  const page = await openMap('/apis?q=nfc/admin', width, 'dark');
+  try {
+    const type = page.getByRole('combobox', { name: 'Type of API' });
+    const rules = page.getByRole('combobox', { name: 'Rules', exact: true });
+    const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+    const methods = page.locator('.access-map__api .access-map__pair');
+    await methods.last().waitFor();
+    const [api, rule] = await expectFilterRow(type, rules, clear);
+    expect.soft(Math.max(api.width, rule.width)).toBeLessThanOrEqual(260);
+    await expectFilterFit(type);
+    await expectFilterFit(rules);
+    expect(await page.getByRole('navigation', { name: 'Groups' }).isVisible()).toBe(true);
+    const heading = await page.locator('.access-map__columns').getByText('Rules', { exact: true }).boundingBox();
+    const rows = await methods.evaluateAll(items => items.map(item => {
+      const method = item.querySelector('a').getBoundingClientRect();
+      const rule = item.querySelector('.access-map__rule').getBoundingClientRect();
+      return { left: rule.left, width: rule.width, action: method.width, right: rule.right,
+        edge: item.closest('.ds-chrome__main').getBoundingClientRect().right };
+    }));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect.soft(row.left).toBeCloseTo(heading.x);
+      expect.soft(row.width).toBeGreaterThan(row.action);
+      expect.soft(row.right).toBeLessThanOrEqual(row.edge);
+      if (width === 1440) {
+        expect.soft(row.action).toBeGreaterThanOrEqual(330);
+        expect.soft(row.action).toBeLessThanOrEqual(480);
+      }
+    }
+  } finally { await page.close(); }
+}, 60000);
+
+it.each([320, 390])('Actions filter layout keeps the subject, target and single reset usable at %i px', async width => {
+  const page = await openMap('/permissions?who=person%3Alee&q=nfc.tags.map', width, 'light', [['Lee', longName]]);
+  try {
+    const picker = page.getByRole('combobox', { name: 'Looking at' });
+    const target = page.getByRole('combobox', { name: 'Target', exact: true });
+    const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    await page.locator('.access-map__row[data-focus="nfc.tags.map"]').getByText('Depends').waitFor();
+    expect(await picker.locator('option:checked').textContent()).toBe(longName);
+    await expectFilterFit(picker);
+    await target.selectOption({ label: 'Phone A' });
+    await expectFilterFit(target);
+    await expectFilterRow(target, clear);
+    const hit = await page.evaluate(tapAreas, { include: mapTargets });
+    expect.soft(hit).toMatchObject({ small: [], meeting: [], missed: [], sideways: [] });
+    expect(await page.locator('.ds-chrome__main').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await search.fill('no such action');
+    const status = page.getByRole('status').filter({ hasText: 'No matches. Try another name, ID or address.' });
+    await status.waitFor();
+    expect.soft(await status.evaluate(el => getComputedStyle(el).textAlign)).toBe('center');
+    expect(await clear.count()).toBe(1);
+    await clear.tap();
+    expect(await search.inputValue()).toBe('');
+    expect(await picker.inputValue()).toBe('person:lee');
+    expect(await status.count()).toBe(0);
+  } finally { await page.close(); }
+}, 60000);
+
+it('Actions filter layout shows the first NFC action and restores search after a tap at 390 px', async () => {
+  const page = await openMap('/permissions?q=nfc.tags', 390, 'dark');
+  try {
+    await page.setViewportSize({ width: 390, height: 840 });
+    const row = page.locator('.access-map__row[data-focus="nfc.tags.map"]');
+    await row.waitFor();
+    const before = await positionOf(row);
+    expect.soft(before.scroll).toBe(0);
+    expect.soft(before.y + before.height).toBeLessThanOrEqual(840);
+    const expectClear = async () => {
+      const gaps = await page.evaluate(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const warn = box('.access-map__mode[data-mode=warn]');
+        const title = box('.access-map__heading');
+        return [warn.top - box('.access-bar').bottom, title.top - warn.bottom];
+      });
+      expect.soft(Math.abs(gaps[0])).toBeLessThanOrEqual(1);
+      expect.soft(gaps[1]).toBeGreaterThanOrEqual(0);
+    };
+    await expectClear();
+    await row.tap();
+    await row.and(page.locator('[aria-expanded=true]')).waitFor();
+    await expectClear();
+    await page.goBack();
+    await row.and(page.locator('[aria-expanded=false]')).waitFor();
+    await expectPosition(row, before);
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox', { name: /Find an action/ });
+    await expectSearchVisible(search);
+    expect(await search.inputValue()).toBe('nfc.tags');
+  } finally { await page.close(); }
+}, 60000);
+
 it.each(phones)('Actions keeps the selected Pages rule readable with Clear filters at %i px in %s', async (width, scheme) => {
   const page = await openMap('/views', width, scheme);
   try {
@@ -1422,12 +1545,19 @@ it.each(phones)('Actions reveals the whole search field after keyboard return at
     const returnToSearch = async target => {
       await target.focus();
       await page.mouse.move(width / 2, 500);
-      const distance = await search.evaluate(el => {
+      const { distance, scrollTop } = await search.evaluate(el => {
+        const main = el.closest('.ds-chrome__main');
         const label = el.labels[0].getBoundingClientRect();
         const heading = document.querySelector('.access-map__heading').getBoundingClientRect();
-        return label.top - heading.bottom + label.height + 5;
+        const delta = Math.round(label.top - heading.bottom + label.height + 5);
+        const scrollTop = Math.max(0, Math.min(main.scrollHeight - main.clientHeight, main.scrollTop + delta));
+        return { distance: scrollTop - main.scrollTop, scrollTop };
       });
-      await page.mouse.wheel(0, distance);
+      // The label may already be covered while the requested wheel is still pending.
+      if (distance !== 0) {
+        await page.mouse.wheel(0, distance);
+        await page.waitForFunction(top => document.querySelector('.ds-chrome__main').scrollTop === top, scrollTop);
+      }
       await page.waitForFunction(() => {
         const label = document.querySelector('.access-map__search label').getBoundingClientRect();
         return label.top < document.querySelector('.access-map__heading').getBoundingClientRect().bottom;

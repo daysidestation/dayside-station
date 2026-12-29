@@ -339,7 +339,7 @@ function targetChoices(answer) {
   return [...targets.values()];
 }
 
-function Target({ map, change }) {
+function Target({ map, change, clear }) {
   const { selection, answer } = map;
   const { target, invalidTarget } = selection;
   const [choices, setChoices] = useState([]);
@@ -377,6 +377,7 @@ function Target({ map, change }) {
         {target && !selected && <option value={key}>{target.id}</option>}
         <option value="custom">{ACTIONS.custom}</option>
     </NativeSelect>
+    {clear}
     {custom && <form onSubmit={event => {
       event.preventDefault();
       if (type.trim() && id.trim()) update(type, id);
@@ -418,12 +419,11 @@ function RoleControls({ map, roles, change, switchTo }) {
   </div>;
 }
 
-function Controls({ map, change, switchTo, wide, count }) {
+function Controls({ map, change, switchTo, wide, count, hasTarget, hasRules, clear }) {
   const { state, selection } = map;
   const modes = { all: ACTIONS.all, pages: ACTIONS.pages, apis: KIND.operation.many };
   const setMode = mode => change({ ...noDetail, mode, scope: '', at: '', group: '' });
-  const clear = (state.at || state.scope || state.show || state.q || state.extra)
-    && <UnstyledButton unstyled type="button" onClick={() => change(noFilters)}>{ACTIONS.clear}</UnstyledButton>;
+  const headingClear = !hasRules && !hasTarget && clear;
   const search = useRef(null);
   useHotkeys([['/', () => search.current?.focus()]]);
   // Typing can move the results without a new focus event. Reveal the field
@@ -438,8 +438,11 @@ function Controls({ map, change, switchTo, wide, count }) {
     <div className="access-map__heading">
       <h1 className="access__title">{ACTIONS.title}</h1>
       <span>{count}</span>
-      {selection.kind === 'everyone' && <Link className="access-map__all-roles"
-        to={mapTo({ ...state, ...noTarget, who: 'roles', edit: false, give: '', roleQuery: '' })}>{ACTIONS.allRoles}</Link>}
+      {(selection.kind === 'everyone' || headingClear) && <div className="access-map__links">
+        {selection.kind === 'everyone' && <Link className="access-map__all-roles"
+          to={mapTo({ ...state, ...noTarget, who: 'roles', edit: false, give: '', roleQuery: '' })}>{ACTIONS.allRoles}</Link>}
+        {headingClear}
+      </div>}
     </div>
     <TextInput unstyled className="access-map__search" label={ACTIONS.search}
       leftSection={<IconSearch size={18} aria-hidden />} ref={search} type="search" data-focus={searchFocus} value={state.q}
@@ -448,13 +451,14 @@ function Controls({ map, change, switchTo, wide, count }) {
       <span>{ACTIONS.show}</span>
       <div>{Object.entries(modes).map(([mode, label]) => <UnstyledButton unstyled type="button" key={mode}
         aria-pressed={state.mode === mode} onClick={() => setMode(mode)}>{label}</UnstyledButton>)}</div>
-    </div> : <NativeSelect unstyled rightSection={caret} label={ACTIONS.show} value={state.mode} onChange={event => setMode(event.target.value)}>
+    </div> : <NativeSelect unstyled className="access-map__show" rightSection={caret} label={ACTIONS.show} value={state.mode} onChange={event => setMode(event.target.value)}>
       {Object.entries(modes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
     </NativeSelect>}
     <Picker map={map} switchTo={switchTo} />
-    {principals.includes(selection.kind) && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change} />}
-    {(state.mode !== 'all' || state.show) ? <div className="access-map__filters">
-      {state.mode === 'apis' && <NativeSelect unstyled rightSection={caret} label={TREE.typeOfApi} value={state.type}
+    {hasTarget && <Target key={state.who + '/' + map.model.policyRevision} map={map} change={change}
+      clear={!hasRules && clear} />}
+    {hasRules && <div className="access-map__filters">
+      {state.mode === 'apis' && <NativeSelect unstyled className="access-map__api-type" rightSection={caret} label={TREE.typeOfApi} value={state.type}
         onChange={event => change({ ...noDetail, group: '', type: event.target.value })}>
         {API_TYPES.map(({ type, channel }) => <option key={type} value={type}>{channel === 'http' ? TREE.overHttp : ACTIONS.channel[channel]}</option>)}
       </NativeSelect>}
@@ -464,7 +468,7 @@ function Controls({ map, change, switchTo, wide, count }) {
         {Object.entries(ACTIONS.filter).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
       </NativeSelect>
       {clear}
-    </div> : clear}
+    </div>}
   </div>;
 }
 
@@ -638,6 +642,12 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     role: id => mapTo({ ...state, ...noTarget, who: 'role:' + id, edit: false, give: '' }),
     pages: id => mapTo({ ...state, ...noFilters, group: '', mode: 'pages', scope: id }),
   };
+  const noMatches = !missing && !entry && !groups.length;
+  const hasTarget = principals.includes(selection.kind);
+  const hasRules = state.mode !== 'all' || Boolean(state.show);
+  const clear = (state.at || state.scope || state.show || state.q || state.extra)
+    && <UnstyledButton unstyled className="access-map__reset" type="button" onClick={() => change(noFilters)}>{ACTIONS.clear}</UnstyledButton>;
+  const clearInResults = noMatches && !hasTarget && !hasRules;
   const count = isDefaultList(state)
     ? ACTIONS.count(catalog?.permissions.length ?? 0, groups.length - 1)
     : ACTIONS.results(groups.reduce((sum, group) => sum + group.rows.length, 0));
@@ -649,7 +659,8 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
     </div>}
     {!blocked && !catalog && map.pending && <p role="status">{ACTIONS.loading}</p>}
     {catalog && (listing ? <RoleControls map={map} roles={roles} change={change} switchTo={switchTo} />
-      : <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count} />)}
+      : <Controls map={map} change={change} switchTo={switchTo} wide={wide} count={count}
+        hasTarget={hasTarget} hasRules={hasRules} clear={!clearInResults && clear} />)}
     {renderRole?.({ state, catalog, model: blocked ? null : model, navigate, blocked })}
     <ActionRoles roles={roles} map={map} change={change}>
       {mark => catalog && <>
@@ -657,7 +668,10 @@ export default function ActionsPage({ renderRole, renderMark, roleName }) {
       {!missing && entry && !inline && <EntryDetail key={entry.id} entry={entry} navigation={navigation} map={map} />}
       {!missing && (!entry || wide) && groups.length > 0 && <GroupList map={map} groups={groups} active={active} wide={wide} change={change}
         navigation={navigation} renderMark={renderMark ?? mark} />}
-      {!missing && !entry && !groups.length && <p role="status">{ACTIONS.noMatches}</p>}
+      {noMatches && <div className="access-map__no-matches">
+        <p role="status">{ACTIONS.noMatches}</p>
+        {clearInResults && clear}
+      </div>}
     </>}
     </ActionRoles>
   </div>;

@@ -8,7 +8,7 @@
   --map-ink: color-mix(in srgb, var(--ds-accent) 78%, var(--ds-text-high));
   --top: calc(var(--access-bar-height, 44px) + var(--mode-height, 40px));
   --gutter: clamp(16px, 2vw, 36px);
-  --cols: minmax(0, min(52%, 460px)) minmax(0, 1fr);
+  --cols: minmax(0, min(41%, 390px)) minmax(0, 1fr);
   max-width: none;
   min-width: 0;
   font-size: .9375rem;
@@ -134,10 +134,35 @@
   [data-position='right'] { right: 11px; }
   select { appearance: none; padding-right: 34px; }
 }
-.access-map__filters { display: contents; }
+.access-map__filters, .access-map__target {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  grid-column: 1 / -1;
+}
+.access-map__filters > :has(> label) { flex: 0 1 210px; }
+.access-map__reset {
+  min-height: 46px;
+  min-width: 44px;
+  padding-inline: 6px;
+  font-weight: 500;
+}
+.access-map__no-matches {
+  padding-block: 24px;
+  text-align: center;
+  color: var(--ds-text-mid);
+  .access-map__reset { margin-top: 4px; }
+}
 .access-map__heading {
   padding-block: 2px;
   > span { display: block; color: var(--ds-text-mid); font-size: .875rem; margin-top: 4px; }
+  .access-map__links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
   .access-map__all-roles {
     display: inline-flex;
     align-items: center;
@@ -151,10 +176,12 @@
 .access-map__search, .access-map__role-search {
   input { padding-left: 37px; }
   input::placeholder { color: var(--ds-text-mid); }
+  input::-webkit-search-cancel-button { margin-inline-start: 9px; }
 }
 .access-map__controls.access-map__role-controls {
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) minmax(135px, 260px);
-  max-width: 1080px;
+  grid-template-columns: minmax(202px, 260px) minmax(180px, 260px) minmax(135px, 260px);
+  max-width: 900px;
+  > button { justify-self: start; }
   .access-map__heading {
     display: flex;
     flex-wrap: wrap;
@@ -194,12 +221,20 @@
   .access-index__name { width: 100%; }
   .access-index__id { display: block; margin: 0 0 6px; }
 }
-@container (max-width: 680px) {
+@container (max-width: 850px) {
   .access-map__controls.access-map__role-controls {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 260px) minmax(130px, 260px);
     gap: 8px;
-    > button { justify-self: start; }
+    .access-map__heading { grid-column: 1 / -1; }
   }
+}
+@container (max-width: 540px) {
+  .access-map__controls.access-map__role-controls {
+    grid-template-columns: minmax(0, 1.25fr) minmax(100px, 1fr);
+    &:has(.access-map__role-search) { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+@container (max-width: 680px) {
   .access-map .access-index.access-index--role {
     font-size: .8125rem;
     th, td, .access-index__number { padding: 0 4px 0 0; }
@@ -230,11 +265,6 @@
   }
 }
 .access-map__target {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  grid-column: 2 / -1;
   > :has(> label) { flex: 0 1 230px; }
   form { display: flex; flex: 1 1 320px; gap: 10px; align-items: end; flex-wrap: wrap; }
   form > :has(> label) { flex: 1 1 120px; }
@@ -361,6 +391,7 @@
   align-items: start;
   font-weight: 500;
   gap: 2px;
+  text-wrap: pretty;
 }
 .access-map__note { font-size: .875rem; font-weight: 400; color: var(--ds-text-mid); }
 .access-map__note:empty { display: none; }
@@ -489,6 +520,7 @@
   .access-map__pair {
     padding-block: 5px;
     > * { padding-inline: 10px; }
+    .access-map__note { max-inline-size: 52ch; }
   }
   .access-map__pair + .access-map__pair { border-top: 1px solid var(--line); }
 }
@@ -600,7 +632,6 @@
 
 @container (max-width: 850px) {
   .access-map__controls { grid-template-columns: minmax(180px, 1fr) minmax(0, 1fr); }
-  .access-map__target { grid-column: 1 / -1; }
   .access-map__details { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .access-map__details > div, .access-map__details > div:first-child { padding-inline: 10px; }
   .access-map__entry-title { flex-wrap: wrap; }
@@ -611,6 +642,19 @@
     > .access-tree__controls { grid-column: 1; grid-row: 2; }
   }
 }
+@media (min-width: 900px) {
+  @container (min-width: 851px) {
+    .access-map__filters:has(.access-map__api-type), .access-map__target { grid-column: 2 / -1; }
+  }
+  @container (max-width: 760px) {
+    .access.access-map { --cols: minmax(0, 40%) minmax(0, 1fr); }
+    .access-map__body { grid-template-columns: minmax(172px, 31%) minmax(0, 1fr); }
+    .access-map__group { padding-inline: 6px; }
+    .access-map__columns > *, .access-map__row > *, .access-map__api .access-map__pair > * { padding-inline: 6px; }
+    .access-map__name { gap: 4px; }
+    .access-map__lead { gap: 4px 10px; }
+  }
+}
 @media (max-width: 899px) {
   .access-map__body { display: block; }
   .access-map__body > nav { position: static; max-height: none; overflow: visible; }
@@ -619,9 +663,11 @@
     background: var(--ground);
     border-bottom: 1px solid var(--line);
     font-weight: 600;
-    padding-block: 10px;
+    padding-block: 6px;
+    gap: 2px 7px;
     small {
-      grid-column: 3 / -1;
+      grid-column: 2 / -1;
+      line-height: 1.25;
       font-size: .84375rem;
       font-weight: 400;
       color: var(--ds-text-mid);
@@ -630,27 +676,29 @@
   }
   .access-map__filter + div { margin: 0; }
   .access-map__columns { display: none; }
-  .access-map__rows .access-map__section { padding: 10px 12px 10px 32px; background: var(--ds-surface); }
-  .access-map__row { grid-template-columns: minmax(0, 1fr); padding-block: 10px; gap: 6px; }
+  .access-map__rows .access-map__section { padding: 6px 12px 6px 32px; background: var(--ds-surface); }
+  .access-map__row { grid-template-columns: minmax(0, 1fr); padding-block: 8px; gap: 4px; }
   .access-map__row > .access-map__rule { padding-left: 33px; }
   .access-map__api .access-map__pair { grid-template-columns: minmax(0, 1fr); }
   .access-map__item:has(.access-map__tick) {
     grid-template-rows: auto auto;
     .access-map__row { grid-column: 2; grid-row: 1 / 3; grid-template-rows: subgrid; }
-    .access-map__tick { grid-row: 1; margin-top: 10px; }
+    .access-map__tick { grid-row: 1; margin-top: 8px; }
   }
   .access-map__details { padding: 15px 0; }
-  .access-map__controls { grid-template-columns: minmax(87px, .7fr) minmax(0, 1.3fr); gap: 10px; }
-  .access-map__search, .access-map__heading, .access-map__target { grid-column: 1 / -1; }
-  // Size the filters independently of Show and Looking at. Keep their
-  // selected labels and the clear button together when the row has room.
-  .access-map__filters {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
+  .access-map__controls {
+    grid-template-columns: minmax(87px, .7fr) minmax(0, 1.3fr);
+    gap: 7px 10px;
+    padding-block: 6px;
+    &:has(.access-map__target) { grid-template-columns: 87px minmax(0, 1fr); }
+  }
+  .access-map__search, .access-map__heading { grid-column: 1 / -1; }
+  // Keep the selected labels beside Clear filters when there is room.
+  .access-map__filters, .access-map__target {
     gap: 10px;
-    > * { flex: 1 1 auto; max-width: 100%; }
+    > :has(> label) { flex: 1 1 auto; max-width: 220px; }
+    > :has(> label):only-child { max-width: none; }
+    .access-map__reset { flex: none; }
     select { field-sizing: content; }
   }
   .access-map__heading {
@@ -663,14 +711,45 @@
     z-index: 10;
     background: var(--ds-surface);
   }
-  .access-map__all-roles { margin-inline-start: auto; }
-  .access-map__target > :has(> label), .access-map__target form > :has(> label) { flex-basis: 100%; }
+  .access-map__links { margin-inline-start: auto; }
+  .access-map__heading:has(.access-map__links) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0;
+    .access-map__links:has(.access-map__reset) { grid-column: 1 / -1; }
+  }
+  .access-map__target form > :has(> label) { flex-basis: 100%; }
   .access-map__heading > span { margin: 0; }
   .access-map__target form { gap: 8px; }
 }
+@media (max-width: 600px) {
+  // The Admin frame already supplies the phone's outer gutter.
+  .admin-content:has(> .access-shell .access-map) { padding-inline: 0; }
+  .access-shell:has(.access-map) .access-bar { margin-bottom: 0; }
+  // Role editor checkboxes extend beyond their artwork on the leading edge.
+  .access.access-map .access--entity > .access__page { padding-inline: var(--ds-space-lg); }
+  // Keep the 2px outline and its 2px offset inside the clipped main pane.
+  .access-map__controls { padding: 4px; row-gap: 6px; }
+  .access-map__group {
+    padding-block: 5px;
+    small { grid-column: 1 / -1; text-wrap: pretty; }
+  }
+  .access-map__row { padding-block: 6px; }
+  .access-map__item:has(.access-map__tick) .access-map__tick { margin-top: 6px; }
+}
+@container (max-width: 304px) {
+  .access-map__heading:has(.access-map__links) {
+    grid-template-columns: auto auto;
+    > span { grid-column: 1 / -1; grid-row: 2; }
+    .access-map__links:not(:has(.access-map__reset)) { grid-row: 1; grid-column: 2; }
+  }
+}
 @container (max-width: 340px) {
-  // A selected person's full name needs the width of both controls on a small phone.
-  .access-map__controls:has(.access-map__target) { grid-template-columns: minmax(0, 1fr); }
+  // A selected person's full name needs both columns. Keep Show compact.
+  .access-map__controls:has(.access-map__target) {
+    grid-template-columns: minmax(0, 1fr);
+    .access-map__show { width: 95px; }
+  }
 }
 @media (forced-colors: active) {
   .access-map__group[aria-expanded='true'], .access-map__modes button[aria-pressed='true'] { border-color: Highlight; }
