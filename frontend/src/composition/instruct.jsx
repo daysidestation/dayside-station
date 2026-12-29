@@ -2,7 +2,7 @@ import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/b
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
 import { lazy } from 'react';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
-import { InstructApp, lessonProtocol, ParticipantAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
+import { InstructApp, activityProtocol, lessonProtocol, ParticipantAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 
 const SchoolWorkspace = lazy(() => import('./school/teacher.jsx'));
 
@@ -35,6 +35,8 @@ const api = {
     ['piano.exercise', createPianoProvider()],
     ['piano.passage', createPianoProvider({ passage: true })],
   ]),
+  assigned: signal => read('assigned', signal),
+  activitySocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', activityProtocol),
   sessions: signal => read('sessions', signal),
   openSession: (input, signal) => submit('sessions', input, signal),
   lessonSocket: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws', lessonProtocol),

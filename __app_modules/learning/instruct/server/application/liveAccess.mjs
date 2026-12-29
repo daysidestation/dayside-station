@@ -1,8 +1,12 @@
 import { mayAccess } from './access.mjs';
 
-export function liveAccess({ iam, clock, householdId, school, activities }) {
+export function liveAccess({ iam, clock, householdId, school, activities, assigned }) {
   return async (ctx, session, write) => {
     if (ctx.householdId !== householdId || (session && session.householdId !== householdId)) return false;
+    if (ctx.observationOnly) {
+      if (write || !ctx.endpointId || ctx.assignmentId || !await assigned.observation(ctx.identity, session)) return false;
+      return { observationOnly: true };
+    }
     const member = ctx.identity?.membership;
     if (ctx.assignmentId && session && (session.assignmentId !== ctx.assignmentId
       || session.participantId !== (member?.storageKey ?? member?.personId))) return false;

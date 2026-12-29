@@ -32,7 +32,8 @@ import { createArtAdminService } from '../../__app_modules/media/art/server/comp
 import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
-import { createInstructRouter } from './5_composition/instruct.mjs';
+import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
+import { createInstructRouter, designatedInstallation } from './5_composition/instruct.mjs';
 import { isSchoolLifecycleEnabled, isSchoolConfigured } from '../../__app_modules/learning/school/server/lifecycle-runtime.mjs';
 import { createSchoolLearnerWork } from '../../__app_modules/learning/school/server/composition/learner-work.mjs';
 import { getScreenOverrideService } from '#composition/modules/screenOverride.mjs';
@@ -989,6 +990,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   });
   app.use('/api/v1', markHttpMiddleware(resolveToken));
+  app.use('/api/v1', markHttpMiddleware(restrictedInstructionSession));
 
   const gateways = defaultGateways();
   const fromHome = req => arrivesFromHome(req, { gateways });
@@ -3974,6 +3976,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     eventBus, sessionPath: configService.getHouseholdPath('instruct/sessions.json', householdId),
     programPath: configService.getHouseholdPath('instruct/library.json', householdId),
     runPath: configService.getHouseholdPath('instruct/runs.json', householdId),
+    relationshipPath: configService.getHouseholdPath('instruct/relationships.json', householdId),
+    designatedEnabled: designatedInstallation({ configured: authConfig.iam?.households?.[householdId]?.instructDesignated,
+      rollout, liveEnforced, scopedAuth: scopedAuthRuntime }),
     householdId, timezone: configService.getTimezone?.() || null, clock: installationClock.epoch,
     schoolLearnerDirectory: isSchoolConfigured(schoolFullConfig) ? schoolLearnerDirectory : null,
     completion: schoolLifecycle?.useCases?.getLearnerDayCompletion,

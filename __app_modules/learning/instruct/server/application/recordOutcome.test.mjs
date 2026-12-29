@@ -237,7 +237,7 @@ it('offers only the earned successor in an open repeat and preserves original at
 
 it('limits participant receipt access to verified evidence for the signed-in assignment', async () => {
   const f = await fixture();
-  const allowed = ['admin.enter', 'instruct.assignments.read', 'instruct.sessions.write', 'instruct.observe.read', 'instruct.direct.write'];
+  const allowed = ['admin.enter', 'instruct.enter', 'instruct.assignments.read', 'instruct.sessions.write', 'instruct.observe.read', 'instruct.direct.write'];
   f.iam.accessService.authorize = async (_, action) => ({
     policyRevision: 1, effect: allowed.includes(action) ? 'allow' : 'deny',
   });

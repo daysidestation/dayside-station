@@ -120,8 +120,19 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     enforced: () => live?.enforced() !== false,
     canDeliver, deliveryCurrent, revisionFor,
     installProtocol(protocol) {
-      if (protocol !== 'instruct.v1') throw new Error('Unknown private protocol');
       const [manifest] = loadContractManifests(['__backend']);
+      if (protocol === 'instruct.activity.v1') {
+        const action = 'instruct.activity.read';
+        const permission = manifest.permissions.find(item => item.id === action);
+        if (!permission || permission.authority || permission.defaultRoles.length) throw new Error('Invalid lesson status permission');
+        if (!catalog.action(action)) catalog.registerAction(permission);
+        catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, null));
+        catalog.registerProjection({ id: 'instruct.activity.status', action, audience: 'actor' });
+        register('subscribe ' + protocol, action, 'lesson-interest', 'router', 'instruct.activity.status');
+        register('deliver ' + protocol, action, 'lesson-delivery', 'router', 'instruct.activity.status');
+        return;
+      }
+      if (protocol !== 'instruct.v1') throw new Error('Unknown private protocol');
       for (const action of ['instruct.observe.read', 'instruct.direct.write']) {
         const permission = manifest.permissions.find(item => item.id === action);
         if (permission?.authority !== 'admin') throw new Error('Missing live lesson permission');
@@ -134,7 +145,9 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       register('deliver instruct.v1', read, 'lesson-delivery', 'router', 'instruct.live.snapshot');
       register('publish instruct.v1', 'instruct.direct.write', 'lesson-command', 'router', null, 'instruct.direct.write');
     },
-    protocolCurrent: name => name === 'instruct.v1' && current('subscribe instruct.v1')
+    protocolCurrent: name => name === 'instruct.activity.v1'
+      ? current('subscribe ' + name) && current('deliver ' + name) && live?.enforced() !== false
+      : name === 'instruct.v1' && current('subscribe instruct.v1')
       && current('deliver instruct.v1') && current('publish instruct.v1'),
     async publish(actor, message, live) {
       if (!media || message.topic !== 'media:command' || !current('publish media:command') || actor.householdId !== media.ownerId
@@ -149,6 +162,13 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       if (!stillCurrent()) return;
       return media.execute({ action, contentId, householdId:actor.householdId }, guard);
     },
+    restricted({ headers }) {
+      const householdId = hosts.get(headers.host?.toLowerCase());
+      if (!householdId) return false;
+      const req = { headers, householdId, householdBinding: { mapped: true, ingressKind: 'browser' } };
+      authenticate(req, null, () => {});
+      return req.authIdentity?.membership?.roles?.includes('instruct-only') === true;
+    },
     async connect({ headers }) {
       const host = headers.host?.toLowerCase();
       const householdId = hosts.get(host);
@@ -158,6 +178,10 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
       authenticate(req, null, () => {});
       if (!req.authIdentity) return null;
       const identity = { ...req.authIdentity, surface: 'browser' };
+      const designated = identity.membership?.roles?.includes('instruct-only') === true;
+      const observer = headers['sec-websocket-protocol'] === 'instruct.activity.v1';
+      if (observer !== designated || (observer && (live?.enforced() === false
+          || !await routes.instructionAccess?.enter(identity)))) return null;
       bindings.set(identity, { householdId, householdBinding:req.householdBinding,
         policyRevision:revisionFor(householdId), headers:{host, origin:headers.origin} });
       if (!active(identity)) return null;

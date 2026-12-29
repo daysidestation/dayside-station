@@ -2,6 +2,7 @@ export const modes = {
   'instructor-led': 'Instructor-led', supervised: 'Supervised', independent: 'Independent',
 };
 
+export const activityProtocol = 'instruct.activity.v1';
 export const lessonProtocol = 'instruct.v1';
 
 export const controls = {

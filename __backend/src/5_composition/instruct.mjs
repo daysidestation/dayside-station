@@ -9,14 +9,23 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { expandContractManifest } from './access/contractManifest.mjs';
 import { permissionRecord } from './access/contractCatalog.mjs';
 
+// An opt-in cannot compensate for an open event bus or a non-isolated installation.
+export function designatedInstallation({ configured, rollout, liveEnforced, scopedAuth }) {
+  return () => configured === true && rollout.required === true && rollout.available() === true
+    && liveEnforced() === true && typeof scopedAuth?.inheritedAdmission === 'function';
+}
+
 export function createInstruct({ timezone, clock = Date.now, scopedAuth, presentation, ...deps }) {
   // Keep the same role permissions when the installation disables contract dispatch.
   if (scopedAuth) {
-    const manifests = loadContractManifests(['__app_modules/learning/instruct', '__app_modules/learning/school']);
+    const manifests = loadContractManifests(['__app_modules/learning/instruct', '__app_modules/learning/school', 'frontend']);
     const permissions = manifests.flatMap(manifest => expandContractManifest(manifest).declaration.permissions);
     for (const permission of permissions) {
       if (!permission.id.startsWith('instruct.') && !['school.teacher.read', 'school.teacher.write'].includes(permission.id)) continue;
-      if (permission.authority !== 'admin') throw new Error('Missing Instruct admin permission ' + permission.id);
+      const scoped = ['instruct.enter', 'instruct.assigned.read', 'instruct.assessment.read'].includes(permission.id);
+      if (scoped ? permission.authority || permission.defaultRoles.length : permission.authority !== 'admin') {
+        throw new Error('Invalid Instruct permission ' + permission.id);
+      }
       if (!scopedAuth.catalog.action(permission.id)) scopedAuth.catalog.registerAction(permission);
       scopedAuth.catalog.registerRolePermission(permissionRecord({ ...permission, operations: [] }, permission.authority));
     }
@@ -41,7 +50,7 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, present
     activities.set('school.lesson', school);
     schoolReads = { ...schoolReads, materials: school.materials };
   }
-  return compose({
+  const installed = compose({
     classifyClip: activities.get('fitness.workout')?.classifyClip,
     withCatalog: (identity, read) => runWithContentAccess(contentAccessFor(identity,
       scopedAuth.policies.readForDecision(identity.householdId), scopedAuth.catalog), read),
@@ -58,11 +67,15 @@ export function createInstruct({ timezone, clock = Date.now, scopedAuth, present
     newId: deps.newId ?? (() => crypto.randomUUID()), clock, studyDay: now => studyDayForInstant(now, { timezone }),
     iam: scopedAuth && {
       accessService: scopedAuth.accessService,
+      members: householdId => scopedAuth.directory?.snapshot(householdId)?.members,
+      revision: scopedAuth.policies && (householdId => scopedAuth.policies.read(householdId).revision),
       current: identity => scopedAuth.routes.isCurrent(identity) && Boolean(scopedAuth.sessionStore.resolve({
         householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
       })),
     },
   });
+  if (scopedAuth) scopedAuth.routes.instructionAccess = installed.access;
+  return installed;
 }
 
 export const createInstructRouter = deps => createInstruct(deps).router;

@@ -1,0 +1,65 @@
+import { ValidationError } from '#domains/core/errors/index.mjs';
+
+// Literal names only. Adding a new action never expands an existing grant.
+export const instructionFamilies = Object.freeze({
+  visibility: ['identify', 'enrollment', 'schedule', 'progress', 'history', 'submissions', 'recordings', 'biometrics', 'instructorNotes'],
+  assessment: ['annotate', 'feedback', 'notes', 'grade', 'regrade', 'attest', 'requestRevision', 'approveAdvancement', 'flag'],
+  curriculum: ['browse', 'author', 'compose', 'defineCriteria', 'publish', 'revise', 'retire'],
+  assignments: ['recommend', 'enroll', 'assign', 'scheduleAssignment', 'setGoals', 'adjustPacing', 'excuse', 'unlock', 'reassign', 'withdraw', 'overrideAssignment'],
+  observation: ['presence', 'activity', 'performance', 'telemetry', 'appView', 'listen', 'watch'],
+  communication: ['message', 'prompt', 'invite', 'call', 'present', 'point', 'annotateLive', 'demonstrate', 'participate'],
+  direction: ['navigate', 'transport', 'configure', 'direct', 'assist', 'intervene', 'override'],
+});
+const actions = new Set(Object.values(instructionFamilies).flat());
+const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,121}$/.test(value);
+const fields = ['id', 'householdId', 'accountId', 'personId', 'participantId', 'discipline', 'resourceId'];
+
+export function validRelationships(value) {
+  const invalid = () => { throw new ValidationError('Invalid instruction relationships', { code: 'invalid_relationships' }); };
+  if (!Number.isSafeInteger(value?.revision) || value.revision < 1 || !Array.isArray(value.grants)
+      || Object.keys(value).some(key => !['revision', 'grants'].includes(key))) invalid();
+  const seen = new Set();
+  for (const row of value.grants) {
+    if (!fields.every(key => identifier(row?.[key])) || seen.has(row.id)
+        || Object.keys(row).some(key => !fields.includes(key) && !['actions', 'effect', 'startsAt', 'expiresAt', 'condition'].includes(key))
+        || !['allow', 'deny'].includes(row.effect) || !Array.isArray(row.actions) || !row.actions.length
+        || !row.actions.every(name => actions.has(name)) || !Number.isSafeInteger(row.startsAt)
+        || !Number.isSafeInteger(row.expiresAt) || row.expiresAt <= row.startsAt || row.condition !== 'standing') invalid();
+    seen.add(row.id);
+  }
+  return value;
+}
+
+export function boundInstructor(identity, householdId, members, now) {
+  const { actor, membership, session, evidence } = identity ?? {};
+  if (!householdId || householdId !== identity?.householdId || actor?.kind !== 'account' || !actor.id
+      || !membership?.personId || !session?.id || !Array.isArray(evidence)
+      || !evidence.some(item => item.kind === 'session' && item.ref === session.id && Number.isFinite(item.expiresAt)
+        && item.expiresAt > now) || !Array.isArray(members)) return false;
+  const bindings = members.filter(row => row.active && (row.accountId === actor.id || row.personId === membership.personId));
+  return bindings.length === 1 && [bindings[0], membership].every(member =>
+    member.accountId === actor.id && member.personId === membership.personId && member.active === true
+    && member.householdId === householdId && member.ageClass === 'adult' && member.revision === membership.revision
+    && Number.isSafeInteger(member.revision) && member.roles?.length === 1 && member.roles[0] === 'instruct-only'
+    && !member.groups?.length);
+}
+
+export function activeScope(identity, grant, now) {
+  return grant.accountId === identity.actor.id && grant.personId === identity.membership.personId
+    && grant.householdId === identity.householdId && grant.startsAt <= now && now < grant.expiresAt
+    && grant.condition === 'standing';
+}
+
+// A single grant covers the complete requested operation. A matching denial
+// of any constituent action wins even when a second grant covers all of them.
+export function instructionScope(identity, grants, required, target, now) {
+  if (target?.householdId !== identity.householdId || !required.length || !required.every(action => actions.has(action))) return false;
+  let allowed = false;
+  for (const grant of grants) {
+    if (!activeScope(identity, grant, now) || grant.participantId !== target.participantId
+        || grant.discipline !== target.discipline || grant.resourceId !== target.resourceId) continue;
+    if (grant.effect === 'deny' && required.some(action => grant.actions.includes(action))) return false;
+    if (grant.effect === 'allow' && required.every(action => grant.actions.includes(action))) allowed = true;
+  }
+  return allowed;
+}

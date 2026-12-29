@@ -63,6 +63,9 @@ export function useAppLauncher(app) {
   // AuthGate controls administrator and finance entries. Phone services check sign-in on demand.
   function available({ id, href }) {
     if (featuresOff.some(feature => feature.pages?.some(page => isUnder(href, page)))) return false;
+    if (scoped && access.apps?.includes('instruct') && !access.apps.includes('admin')) {
+      return id === 'instruct' && sessionState === 'signed-in' && !access.stepUpApps?.includes(id);
+    }
     if (id === 'instruct' && !scoped) return false;
     if (!['admin', 'auto', 'finance', 'instruct'].includes(id)) return true;
     if (sessionState !== 'signed-in') return false;

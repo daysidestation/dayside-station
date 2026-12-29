@@ -187,11 +187,6 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/virtual-devices","variant":"","operationId":"browser.admin.virtual-devices"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto","variant":"","operationId":"browser.auto"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto/*","variant":"","operationId":"browser.auto.splat"},
-      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/instruct","variant":"","operationId":"browser.instruct"},
-      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/school/teacher-next","variant":"","operationId":"browser.school.teacher.next"},
-      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/school/teacher-next/*","variant":"","operationId":"browser.school.teacher.next.splat"},
-      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/school/teacher","variant":"","operationId":"browser.school.teacher"},
-      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/school/teacher/*","variant":"","operationId":"browser.school.teacher.splat"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"nested:/admin/*","variant":"","operationId":"browser.admin.nested-fallback"}
     ],
     "sensitive": false,

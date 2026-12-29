@@ -150,6 +150,13 @@ export class Sessions {
     // independently, even when this endpoint previously held direction.
     const direction = canDirect(session, ctx.identity) && await this.authorize(ctx, session, true);
     const access = direction || await this.authorize(ctx, session);
+    // This protocol never projects native views, cues, handoffs, control or telemetry.
+    if (access?.observationOnly && current(ctx)) {
+      if (!this.observers.has(observer) || session.revision < observer.revision) return;
+      observer.revision = session.revision;
+      return stream({ sessionId, state: session.state, revision: session.revision,
+        activity: session.cursor.activity + 1, total: session.plan.activities.length });
+    }
     const provider = this.providers.get(session.plan.activities[session.cursor.activity].provider);
     const resume = session.runs[session.cursor.activity].resumeRef;
     const native = access && current(ctx) && resume && !session.pending && session.state !== 'completed'

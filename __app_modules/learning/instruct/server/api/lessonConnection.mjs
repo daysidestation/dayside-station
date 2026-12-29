@@ -1,7 +1,7 @@
 // One private endpoint, one session. There is no addressable public topic.
-export function lessonConnection(sessions) {
+export function lessonConnection(sessions, observationOnly = false) {
   return ({ identity, endpointId, current, send, deny, retry }) => {
-    const ctx = { identity, householdId: identity.householdId, endpointId, current, deny, retry };
+    const ctx = { observationOnly, identity, householdId: identity.householdId, endpointId, current, deny, retry };
     let observed;
     return {
       async receive(message) {
@@ -14,6 +14,7 @@ export function lessonConnection(sessions) {
         if (!message || typeof message !== 'object' || Array.isArray(message)) return deny();
         const { type, ...input } = message;
         const { sessionId, generation } = input;
+        if (observationOnly && (Object.keys(input).length !== 1 || !['observe', 'refresh'].includes(type))) return deny();
         if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(sessionId)) return deny();
         if (type === 'observe' && !observed) {
           if (Object.keys(input).length !== 1) {

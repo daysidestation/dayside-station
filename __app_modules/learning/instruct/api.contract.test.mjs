@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -171,6 +171,8 @@ it.each(['warn', 'off'])('checks live grants, stronger proof and session revocat
         strong = true;
         denied = 'admin.enter';
         await request(app)[method](url).expect(403);
+        denied = 'instruct.enter';
+        await request(app)[method](url).expect(403);
         denied = null;
         expect(listLearners).not.toHaveBeenCalled();
         await request(app)[method](url).expect(200);
@@ -195,7 +197,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -287,7 +289,7 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
@@ -508,7 +510,7 @@ it('gates lesson preparation, rejects forged participants and projects only unfi
   onTestFinished(() => deleteDir(dir));
   const base = '/api/v1/instruct/sessions';
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home',
         clock: () => 1, sessionPath: dir + '/sessions.json' }));
@@ -543,7 +545,7 @@ it('registers separate score permissions and projects no Admin learner or storag
   const upload = vi.fn(async () => row);
   const read = vi.fn(async () => ({ xml, contentSha256: 'a'.repeat(64), internal: 'private' }));
   const { as, grant, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
         pianoScoreReader: { read }, sheetMusicAdminService: { scoreFiles: library, uploadFolders: () => ['studies'], upload } }));
@@ -591,7 +593,7 @@ it.each(['instructor-led', 'participant'])('installs Piano through publish, enro
     get: (user, id) => bank.get(id),
   };
   let participantOnly = false;
-  const participantActions = ['admin.enter', 'instruct.assignments.read', 'instruct.launch.write', 'instruct.sessions.write',
+  const participantActions = ['admin.enter', 'instruct.enter', 'instruct.assignments.read', 'instruct.launch.write', 'instruct.sessions.write',
     'instruct.observe.read', 'instruct.direct.write'];
   const auth = { ...scopedAuth, accessService: { authorize: async (_, action) => ({
     effect: !participantOnly || participantActions.includes(action) ? 'allow' : 'deny', policyRevision: 1,
@@ -703,7 +705,7 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
     contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
     programPath: dir + '/library.json' });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) { app.use('/api/v1/instruct', install()); },
   });
   grant('instruct.library.read', 'admin');
@@ -937,7 +939,7 @@ it('shows a completed School regrade once, keeps the original date and drops ret
   const { adjustmentId } = await new AdjustSessionGrade(deps).execute({ sessionId, reason: 'private', percent: 50, adjustedBy: 'teacher', apply: true });
   const base = '/api/v1/instruct/reviews';
   const { as, valid, grant } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 37,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
         schoolLearnerDirectory: { listLearners: () => [{ id: 'sam', name: 'Sam' }] }, runPath: dir + '/runs.json',

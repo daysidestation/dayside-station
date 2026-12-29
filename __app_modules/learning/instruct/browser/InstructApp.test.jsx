@@ -139,7 +139,7 @@ it.each(['/school/teacher', '/school/teacher-next/students/sample/operations'])(
 });
 
 it('never mounts native panels after API denial despite SPA admission', async () => {
-  mount(['instruct'], () => Response.json({}, { status: 403 }), '/school/teacher-next/curriculum/art');
+  mount(['admin', 'instruct'], () => Response.json({}, { status: 403 }), '/school/teacher-next/curriculum/art');
   await screen.findByText('Household administrator access required.');
   expect(fetch).toHaveBeenCalledWith('/api/v1/instruct/courses', expect.objectContaining({ method: 'HEAD' }));
   expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/school/'))).toBe(false);
@@ -169,7 +169,7 @@ it('loads curriculum bookmarks inside one authorized shell with Courses selected
     return Response.json({}, { status: 404 });
   };
   const query = '?courseLearner=sam&tag=a&tag=b&return=%2Fschool#work';
-  mount(['instruct'], (url, options) => {
+  mount(['admin', 'instruct'], (url, options) => {
     if (options.method === 'HEAD') return new Response(null, { status: 200 });
     return Response.json(url.endsWith('/courses') ? { courses: catalog } : { roster: [] });
   }, '/school/teacher-next/curriculum/art' + query, school);
@@ -318,7 +318,7 @@ it.each(['teacher', 'teacher-next'])('renews admission before opening Queue from
     if (url.endsWith('/teachers')) return Response.json({ configured: true, teachers: [{ id: 'jordan', name: 'Jordan' }] });
     return Response.json({}, { status: 404 });
   });
-  mount(['instruct'], check, '/school/' + base + '/dashboard', school);
+  mount(['admin', 'instruct'], check, '/school/' + base + '/dashboard', school);
   await screen.findByRole('button', { name: 'Sam' }, { timeout: 5000 });
   fireEvent.click(screen.getByRole('button', { name: /^Queue/ }));
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
@@ -332,7 +332,7 @@ it('closes admission if School rejects the roster after a successful access chec
   const school = url => url.endsWith('/teachers')
     ? Response.json({ configured: true, teachers: [{ id: 'jordan', name: 'Jordan' }] })
     : Response.json({}, { status: 403 });
-  mount(['instruct'], () => new Response(null, { status: 200 }), '/school/teacher/dashboard', school);
+  mount(['admin', 'instruct'], () => new Response(null, { status: 200 }), '/school/teacher/dashboard', school);
   await screen.findByText('Household administrator access required.');
   expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull();
 });
@@ -797,3 +797,19 @@ it.each(['school', 'piano', 'fitness'])('launches a new assignment inside %s wit
     expectedRevision: 5 }, expect.anything());
   expect(api.lessonSocket).toHaveBeenCalledOnce();
 });
+
+it.each(['/instruct?view=library', '/school/teacher/dashboard', '/school/teacher-next/learner/other'])(
+  'only shows assigned courses for a designated account at %s', async url => {
+    const native = vi.fn();
+    const read = vi.fn(async () => Response.json({ courses: [
+      { runId: 'r', participantId: 'a', name: 'Sam', discipline: 'piano', title: 'Scales', progress: { completed: 1, total: 2 } },
+    ] }));
+    mount(['instruct'], read, url, native);
+    expect(await screen.findByText('Scales')).toBeTruthy();
+    expect(screen.getByText('1 of 2 lessons')).toBeTruthy();
+    expect(screen.queryByText('Tools')).toBeNull();
+    expect(screen.queryByText('Library')).toBeNull();
+    expect(screen.queryByText('Observe lesson')).toBeNull();
+    expect(read.mock.calls.map(([path]) => path)).toEqual(['/api/v1/instruct/assigned']);
+    expect(native).not.toHaveBeenCalled();
+  });

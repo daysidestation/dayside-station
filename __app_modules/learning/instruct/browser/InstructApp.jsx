@@ -33,6 +33,7 @@ export function InstructApp({ api, SchoolWorkspace }) {
   const navigate = useNavigate();
   const location = useLocation();
   const query = new URLSearchParams(location.search);
+  const assigned = session?.apps?.includes('instruct') && !session.apps.includes('admin');
   const native = /^\/school\/teacher(?:-next)?(?:\/|$)/.test(location.pathname);
   const route = native && teacherLocation(location).route;
   const panelTab = route?.courseId || route?.section === 'curriculum' ? 'courses'
@@ -55,12 +56,12 @@ export function InstructApp({ api, SchoolWorkspace }) {
     href: id === 'tools' ? teacherLink(selected, { section: 'dashboard' })
       : instructLocation(selected, { view: id === 'courses' ? null : id }),
   }));
-  useDocumentTitle('Instruct · ' + (schedule ? 'Schedule' : library ? 'Library' : tabs.find(tab => tab.id === view).label));
+  useDocumentTitle('Instruct · ' + (assigned ? 'Courses' : schedule ? 'Schedule' : library ? 'Library' : tabs.find(tab => tab.id === view).label));
   return <AppThemeProvider pack="health" className="instruct">
-    <AppChrome app="Instruct" width="standard" appearance activeTab={view} tabs={tabs}
-      account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: () => navigate('/settings/sessions') }}>
-      <div key={session && scopedSessionKey(session)} className={native ? 'instruct-tools' : 'instruct-overview'}>
-        {native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
+    <AppChrome app="Instruct" width="standard" appearance activeTab={assigned ? 'courses' : view} tabs={assigned ? tabs.slice(0, 1) : tabs}
+      account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: assigned ? undefined : () => navigate('/settings/sessions') }}>
+      <div key={session && scopedSessionKey(session)} className={native && !assigned ? 'instruct-tools' : 'instruct-overview'}>
+        {assigned ? <Courses api={api} assigned /> : native ? <SchoolRead key={admissionKey(route, query)} load={api.checkAccess}>{(_, deny) =>
           <Suspense fallback={<LoadingState label="School tools" />}><SchoolWorkspace onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
         </SchoolRead> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
@@ -73,5 +74,5 @@ export function InstructApp({ api, SchoolWorkspace }) {
 }
 
 export { ParticipantAssignments } from './Live.jsx';
-export { lessonProtocol } from '../portable/activity.mjs';
+export { activityProtocol, lessonProtocol } from '../portable/activity.mjs';
 export default InstructApp;

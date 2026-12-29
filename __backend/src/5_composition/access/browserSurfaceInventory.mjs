@@ -12,6 +12,10 @@ export async function browserAccess(identity, foundation, instructTarget) {
   const policyRevision = foundation.policies.read(householdId).revision;
   const apps = [];
   const stepUpApps = [];
+  if (identity.membership?.roles?.includes('instruct-only')) {
+    if (instructTarget?.householdId === householdId && await instructTarget.access?.enter(identity, policyRevision)) apps.push('instruct');
+    return { apps, stepUpApps, revision: policyRevision };
+  }
   const entries = [['admin', 'admin.enter'], ['finance', 'finance.enter']];
   if (identity.membership?.personId) entries.push(['settings', 'access.sessions.self']);
   for (const [id, action] of entries) {
@@ -26,7 +30,10 @@ export async function browserAccess(identity, foundation, instructTarget) {
   }
   // A delegated admin.enter grant alone cannot admit an instructor.
   if (authorizeInstruct(identity, 'instruct.today.read', instructTarget) === 'allow') {
-    if (apps.includes('admin')) apps.push('instruct');
+    if (apps.includes('admin')) {
+      const entry = await foundation.accessService.authorize(context, 'instruct.enter', { type: 'app', id: 'instruct', householdId });
+      if (entry.effect === 'allow' && entry.policyRevision === policyRevision) apps.push('instruct');
+    }
     if (stepUpApps.includes('admin')) stepUpApps.push('instruct');
   }
   return { apps, stepUpApps, revision: policyRevision };

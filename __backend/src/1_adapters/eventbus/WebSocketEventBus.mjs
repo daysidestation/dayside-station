@@ -272,7 +272,13 @@ export class WebSocketEventBus {
         const origin = this.#verifyOrigin(info.req);
         if (origin[0] && this.#refuseUpgrade?.(info.req)) return accept(false, 409, 'Conflict');
         const protocol = info.req.headers['sec-websocket-protocol']?.split(',')[0].trim();
-        if (!origin[0] || (!this.#guard && !this.#privateProtocols.has(protocol))) return accept(...origin);
+        if (!origin[0]) return accept(...origin);
+        if (!this.#guard && !this.#privateProtocols.has(protocol)) {
+          try {
+            if (!this.#socketAccess?.restricted?.(info.req)) return accept(...origin);
+          } catch { /* A failed identity check cannot establish unrestricted access. */ }
+          return accept(false, 403, 'Forbidden');
+        }
         let identity;
         try { identity = await this.#socketAccess.connect(info.req); } catch { /* Fail closed. */ }
         if (!identity) return accept(false, 403, 'Forbidden');

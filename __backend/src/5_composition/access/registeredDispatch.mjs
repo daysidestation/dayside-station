@@ -131,6 +131,9 @@ export function matchesSocketObservation(operation, row) {
   if (policy.startsWith('lesson-')) {
     const command = policy === 'lesson-command';
     const expected = command ? 'publish' : policy === 'lesson-interest' ? 'subscribe' : 'deliver';
+    if (action === 'instruct.activity.read') return !command && selector === expected + ' instruct.activity.v1'
+      && row.socketResourceType === 'router' && operation.registeredDispatch.owner === 'instruct'
+      && operation.registeredDispatch.projectionId === 'instruct.activity.status';
     return selector === expected + ' instruct.v1' && row.socketResourceType === 'router'
       && operation.registeredDispatch.owner === 'instruct' && (command
         ? action === 'instruct.direct.write' && operation.registeredDispatch.effectTarget === action
@@ -145,7 +148,7 @@ export function matchesSocketObservation(operation, row) {
 
 function validSocketPermission(operation, permission, observation) {
   const self = operation.action === 'access.sessions.self';
-  const lesson = operation.registeredDispatch.socketPolicy.startsWith('lesson-');
+  const lesson = operation.registeredDispatch.socketPolicy.startsWith('lesson-') && operation.action !== 'instruct.activity.read';
   const command = operation.action === 'media.queue' || operation.action === 'instruct.direct.write';
   return permission.resolver === (self ? 'browser.sessions' : registeredResolver)
     && permission.resourceType === observation.socketResourceType && permission.scope === (self ? 'person' : 'household')

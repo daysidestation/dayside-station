@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 // The browser entry catalog describes the shell's existing access boundary.
 // A shell declaration cannot dispatch an API effect.
 const policies = Object.freeze({
+  instruct: ['instruct.enter', 'protected', 'app', 'household', ['session']],
   admin: ['admin.enter', 'protected', 'app', 'household', ['session']],
   'finance-household': ['finance.enter', 'protected', 'app', 'household', ['session']],
   'personal-settings': ['access.sessions.self', 'protected', 'sessions', 'person', ['session']],
@@ -28,7 +29,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
   render = render.slice('SetupCheck>'.length);
   if (developmentOnly) return ['developmentRoute:React.Suspense', 'developmentRoute:FilterPoc'].includes(render) ? 'development-only' : null;
   switch (render) {
-    case 'AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp': return 'admin';
+    case 'AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp': return 'instruct';
     case 'AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp': return 'admin';
     case 'AuthGate:finance:scopedOnly=false:legacy=React.Fragment:FinanceApp': return 'finance-household';
     case 'AuthGate:settings:scopedOnly=true:legacy=default:PersonalSessions': return 'personal-settings';
@@ -114,6 +115,7 @@ export const browserEntryResolvers = Object.freeze({
   'browser.entry': () => null,
   'browser.personal': ctx => ctx?.membership?.personId && { type: 'person', id: ctx.membership.personId,
     ownerId: ctx.membership.personId, householdId: ctx.householdId } || null,
+  'browser.instruct': ctx => ctx?.householdId ? { type: 'app', id: 'instruct', householdId: ctx.householdId } : null,
   'browser.finance': ctx => ctx?.householdId ? { type: 'app', id: 'finance', householdId: ctx.householdId } : null,
   'browser.sessions': ctx => ctx?.membership?.personId && { type: 'sessions', id: ctx.householdId,
     ownerId: ctx.membership.personId, householdId: ctx.householdId } || null,

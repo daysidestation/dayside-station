@@ -233,6 +233,7 @@ export function createFoundationActionCatalog() {
     { id: 'finance.provider.read', scope: 'household', ...browser },
     { id: 'finance.refresh', scope: 'household', ...browser },
     { id: 'grants.change', scope: 'household', authority: 'admin', ...browser },
+    { id: 'instruct.enter', scope: 'household', ...browser },
     { id: 'admin.enter', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.invite.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.manage', scope: 'household', authority: 'admin', ...browser },
@@ -258,6 +259,7 @@ export function createFoundationActionCatalog() {
   // from their owner declaration by composition.
   for (const [surfaceId, action, operations] of [
     ['finance-household', 'finance.enter', ['/budget', '/finances']],
+    ['instruct', 'instruct.enter', []],
     ['personal-settings', 'access.sessions.self', []],
     ['admin', 'admin.enter', ['/admin/*']],
   ]) {

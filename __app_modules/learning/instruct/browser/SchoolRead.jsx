@@ -13,7 +13,7 @@ export function Roster({ api, children }) {
   return <SchoolRead load={load}>{children}</SchoolRead>;
 }
 
-export function SchoolRead({ load, children, navigation, onDenied, label = 'School' }) {
+export function SchoolRead({ load, children, navigation, onDenied, label = 'School', deniedTitle }) {
   const [view, setView] = useState({});
   const failed = useCallback(() => setView({ load, failed: true }), [load]);
   const read = useCallback(async (current, signal) => {
@@ -35,8 +35,8 @@ export function SchoolRead({ load, children, navigation, onDenied, label = 'Scho
   if (view.data) return <>{navigation}{children(view.data, deny)}</>;
   const denied = view.data === null;
   return <>
-    <ErrorState title={denied ? 'Household administrator access required.' : label + ' is unavailable.'}
-      detail={denied ? 'Sign in with a verified household administrator account.' : undefined}
+    <ErrorState title={denied ? deniedTitle || 'Household administrator access required.' : label + ' is unavailable.'}
+      detail={denied && !deniedTitle ? 'Sign in with a verified household administrator account.' : undefined}
       retryLabel="Try again" onRetry={() => reload()} />
     <Link to="/">Available apps</Link>
   </>;

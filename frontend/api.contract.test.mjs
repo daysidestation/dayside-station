@@ -55,7 +55,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
   expect(operations).toHaveLength(169);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
-    operationId: 'browser.instruct', action: 'admin.enter', access: 'protected', surfaceId: 'admin',
+    operationId: 'browser.instruct', action: 'instruct.enter', access: 'protected', surfaceId: 'instruct',
     browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
   });
   expect(operations.find(row => row.operation === '/admin/economy/gems')).toMatchObject({

@@ -1,5 +1,19 @@
 [
   {
+    "id": "instruct.activity.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"browser-socket","channel":"ws","operation":"subscribe instruct.activity.v1","variant":"","operationId":"socket.subscribe.instruct.activity"},
+      {"surfaceId":"browser-socket","channel":"ws","operation":"deliver instruct.activity.v1","variant":"","operationId":"socket.deliver.instruct.activity"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
     "id": "instruct.adjust.write",
     "resourceType": "router",
     "scope": "household",
@@ -24,6 +38,34 @@
     "effects": ["read","write"],
     "serviceId": "instruct",
     "authority": "admin"
+  },
+  {
+    "id": "instruct.assessment.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assessment","variant":"","operationId":"instruct.assessment.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assessment","variant":"","operationId":"instruct.assessment.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
+  },
+  {
+    "id": "instruct.assigned.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/assigned","variant":"","operationId":"instruct.assigned.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/assigned","variant":"","operationId":"instruct.assigned.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
   },
   {
     "id": "instruct.assignments.read",
@@ -118,6 +160,23 @@
     "effects": ["read"],
     "serviceId": "instruct",
     "authority": "admin"
+  },
+  {
+    "id": "instruct.enter",
+    "resourceType": "app",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"instruct","channel":"spa","operation":"/instruct","variant":"","operationId":"browser.instruct"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher-next","variant":"","operationId":"browser.school.teacher.next"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher-next/*","variant":"","operationId":"browser.school.teacher.next.splat"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher","variant":"","operationId":"browser.school.teacher"},
+      {"surfaceId":"instruct","channel":"spa","operation":"/school/teacher/*","variant":"","operationId":"browser.school.teacher.splat"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "instruct",
+    "authority": null
   },
   {
     "id": "instruct.launch.write",

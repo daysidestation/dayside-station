@@ -2,22 +2,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
-import { EmptyState, Select } from '@/lib/ui';
+import { Button, EmptyState, Select } from '@/lib/ui';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation, teacherLink } from './teacherLocation.js';
 import { Cover, Identity, Progress, Status } from './Progress.jsx';
 
-export function Courses({ api }) {
+export function Courses({ api, assigned = false }) {
   const load = useCallback(async signal => {
-    const result = await api.courses(signal);
+    const result = assigned ? await api.assigned(signal) : await api.courses(signal);
+    if (assigned && result) return { courses: result.courses.map(row => ({
+      ...row, courseId: row.runId, learners: [{ id: row.participantId, name: row.name }],
+    })) };
     if (result === null) return null;
     if (!Array.isArray(result?.courses) || result.courses.some(row => !row?.courseId || !Array.isArray(row.learners))) {
       throw new Error('Unexpected School courses');
     }
     return result;
-  }, [api]);
-  return <SchoolRead load={load}>{({ courses }, deny) =>
-    <Catalog courses={courses} api={api} onDenied={deny} />}
+  }, [api, assigned]);
+  return <SchoolRead load={load} deniedTitle={assigned ? 'Course access ended.' : undefined}>{({ courses }, deny) =>
+    <Catalog courses={courses} api={api} assigned={assigned} onDenied={deny} />}
   </SchoolRead>;
 }
 
@@ -45,7 +48,7 @@ function ReviewLink({ api, onDenied }) {
   </Link>;
 }
 
-function Catalog({ courses, api, onDenied }) {
+function Catalog({ courses, api, onDenied, assigned }) {
   const location = useLocation();
   const navigate = useNavigate();
   const learners = new Map();
@@ -68,11 +71,11 @@ function Catalog({ courses, api, onDenied }) {
   return <ReadingPosition unfilteredSearch={target(null).search}>
     <header>
       <h2 tabIndex={-1}>Courses</h2>
-      <nav aria-label="Course actions">
+      {!assigned && <nav aria-label="Course actions">
         <Link to={instructLocation(location, { view: 'library' })} state={location.state}>Library<IconChevronRight size={16} aria-hidden /></Link>
         <Link to={instructLocation(location, { view: 'schedule' })} state={location.state}>Schedule<IconChevronRight size={16} aria-hidden /></Link>
         <Link to={teacherLink(location, { section: 'curriculum' })}>Manage curriculum<IconChevronRight size={16} aria-hidden /></Link>
-      </nav>
+      </nav>}
     </header>
     <div className="instruct-catalog">
       <aside className="instruct-filters">
@@ -80,18 +83,19 @@ function Catalog({ courses, api, onDenied }) {
           <strong>Learners</strong>
           {options.map(({ id, name, count }) =>
             <Link key={id} to={target(id)} state={location.state} aria-current={selected === id ? 'true' : undefined}>
-              {id ? <Identity id={id} name={name} /> : name}<span>{count}</span>
+              {id ? <Identity id={assigned ? null : id} name={name} /> : name}<span>{count}</span>
             </Link>)}
         </nav>
         <Select density="compact" aria-label="Learners" value={selected}
           onChange={event => navigate(target(event.target.value), { state: location.state })}>
           {options.map(({ id, name, count }) => <option key={id} value={id}>{name} ({count})</option>)}
         </Select>
-        <ReviewLink api={api} onDenied={onDenied} />
+        {!assigned && <ReviewLink api={api} onDenied={onDenied} />}
       </aside>
-      {!courses.length ? <EmptyState title="No courses published yet" hint="Manage curriculum to review School’s catalog." />
+      {!courses.length ? <EmptyState title={assigned ? 'No assigned courses' : 'No courses published yet'} hint={assigned ? undefined : 'Manage curriculum to review School’s catalog.'} />
         : <ul className="instruct-courses">{visible.map(course =>
-          <Course key={course.courseId} course={course} selected={selected} />)}</ul>}
+          assigned ? <AssignedCourse key={course.courseId} course={course} api={api} onDenied={onDenied} />
+            : <Course key={course.courseId} course={course} selected={selected} />)}</ul>}
     </div>
   </ReadingPosition>;
 }
@@ -117,4 +121,57 @@ function Course({ course: { courseId, title, subject, posterUrl, learners }, sel
       </li>)}</ul>
       : <Status>No learners enrolled</Status>}
   </li>;
+}
+
+function AssignedCourse({ course, api, onDenied }) {
+  const { name, title, discipline, progress, entries, sessionId } = course;
+  return <li className="instruct-course">
+    <div className="instruct-title"><span className="instruct-subject">{discipline}</span><strong>{title}</strong></div>
+    <div className="instruct-line">
+      <Identity name={name} />
+      {progress && <Progress {...progress} unit="lesson" />}
+    </div>
+    {!!entries?.length && <details>
+      <summary>Schedule</summary>
+      <ul>{entries.map((entry, index) => <li className="instruct-line" key={index}>
+        {entry.title}{entry.date && <time dateTime={entry.date}>{entry.date}</time>}
+      </li>)}</ul>
+    </details>}
+    {sessionId && <ActivityStatus key={sessionId} {...{ api, sessionId, onDenied }} />}
+  </li>;
+}
+
+function ActivityStatus({ api, sessionId, onDenied }) {
+  const [watching, setWatching] = useState(false);
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (!watching) return;
+    let active = true;
+    const socket = api.activitySocket();
+    const send = type => socket.send(JSON.stringify({ type, sessionId }));
+    socket.onopen = () => send('observe');
+    socket.onmessage = event => {
+      const frame = JSON.parse(event.data);
+      if (active && frame.type === 'snapshot' && frame.sessionId === sessionId) {
+        setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state);
+      }
+    };
+    socket.onclose = event => {
+      if (!active) return;
+      if (event.code === 1008) return onDenied();
+      setText('Connection lost.');
+      setWatching(false);
+    };
+    const timer = setInterval(() => {
+      if (socket.readyState === 1) send('refresh');
+    }, 10000);
+    return () => { active = false; clearInterval(timer); socket.close(); };
+  }, [watching, api, sessionId, onDenied]);
+  return <div className="instruct-line">
+    <Button variant="secondary" onClick={() => {
+      setText(watching ? '' : 'Connecting…');
+      setWatching(!watching);
+    }}>{watching ? 'Stop observing' : 'Observe lesson'}</Button>
+    <span role="status">{text}</span>
+  </div>;
 }

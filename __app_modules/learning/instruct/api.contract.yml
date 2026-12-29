@@ -1,6 +1,8 @@
 version: 1
 owner: __app_modules/learning/instruct
 permissions:
+- {"id": "instruct.assessment.read", "label": "Check assigned grading eligibility", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
+- {"id": "instruct.assigned.read", "label": "See assigned learners and courses", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"]}
 - {"id": "instruct.scores.read", "label": "Read Piano scores for lesson preparation", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.scores.write", "label": "Upload MusicXML for lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
 - {"id": "instruct.sessions.read", "label": "See unfinished lessons", "serviceId": "instruct", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin"}
@@ -1743,3 +1745,132 @@ operations:
       '413': {description: Score too large}
       '422': {description: Invalid score or unavailable folder}
       '500': {description: Scores unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assigned
+  variant: ""
+  operationId: instruct.assigned.get
+  action: instruct.assigned.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  http:
+    description: Read a designated instructor's assigned courses. Each optional field requires its own scope on that course.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, schema: {type: string}, example: sample}
+    - {name: runId, in: query, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Only authorized courses with separately authorized schedule, progress and current lesson
+        content:
+          application/json:
+            example: {courses: [{runId: course, participantId: sample, name: Sam, discipline: piano, title: Scales}]}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courses]
+              properties:
+                courses:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [runId, participantId, name, discipline, title]
+                    properties:
+                      runId: {type: string}
+                      participantId: {type: string}
+                      name: {type: string}
+                      discipline: {type: string}
+                      title: {type: string}
+                      sessionId: {type: string}
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [title, date]
+                          properties:
+                            title: {type: string}
+                            date: {type: [string, 'null']}
+                      progress:
+                        type: object
+                        additionalProperties: false
+                        required: [completed, total]
+                        properties:
+                          completed: {type: integer}
+                          total: {type: integer}
+      '400': {description: Invalid filter}
+      '401': {description: Current session required}
+      '403': {description: Course access denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assigned
+  variant: ""
+  operationId: instruct.assigned.head
+  action: instruct.assigned.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assigned.read.response}
+  http:
+    description: Check designated access to assigned courses.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, schema: {type: string}, example: sample}
+    - {name: runId, in: query, schema: {type: string}, example: course}
+    responses:
+      '200': {description: Course access allowed}
+      '400': {description: Invalid filter}
+      '401': {description: Current session required}
+      '403': {description: Course access denied}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: GET /api/v1/instruct/assessment
+  variant: ""
+  operationId: instruct.assessment.get
+  action: instruct.assessment.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  http:
+    description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    - {name: runId, in: query, required: true, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Grade eligibility confirmed
+        content:
+          application/json:
+            example: {canGrade: true}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [canGrade]
+              properties:
+                canGrade: {type: boolean, enum: [true]}
+      '400': {description: Invalid target}
+      '401': {description: Current session required}
+      '403': {description: Grading unavailable}
+      '500': {description: Instruct unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/assessment
+  variant: ""
+  operationId: instruct.assessment.head
+  action: instruct.assessment.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.assessment.read.response}
+  http:
+    description: Check grade eligibility for one assigned learner and course. No submissions or grades are returned or written.
+    security: [{session: []}, {sessionCookie: []}]
+    parameters:
+    - {name: participantId, in: query, required: true, schema: {type: string}, example: sample}
+    - {name: runId, in: query, required: true, schema: {type: string}, example: course}
+    responses:
+      '200':
+        description: Grade eligibility confirmed
+      '400': {description: Invalid target}
+      '401': {description: Current session required}
+      '403': {description: Grading unavailable}
+      '500': {description: Instruct unavailable}

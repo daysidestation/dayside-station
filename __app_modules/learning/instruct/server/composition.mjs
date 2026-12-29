@@ -1,3 +1,6 @@
+import { ReadAssigned } from './application/usecases/ReadAssigned.mjs';
+import { ResolveInstructionAccess } from './application/access.mjs';
+import { RelationshipStore } from './adapters/RelationshipStore.mjs';
 import { clipCatalog } from './adapters/ClipCatalog.mjs';
 import { clipService } from './application/clips.mjs';
 import { scorePreparation } from './application/scores.mjs';
@@ -7,7 +10,7 @@ import { SessionStore } from './adapters/SessionStore.mjs';
 import { manualActivity } from './adapters/ManualActivity.mjs';
 import { activityProvider } from './application/ports/IActivityProvider.mjs';
 import { lessonConnection } from './api/lessonConnection.mjs';
-import { lessonProtocol } from '../portable/activity.mjs';
+import { lessonProtocol, activityProtocol } from '../portable/activity.mjs';
 import { RecordOutcome } from './application/recordOutcome.mjs';
 import { RunStore } from './adapters/RunStore.mjs';
 import { Enrollment } from './application/enrollment.mjs';
@@ -22,6 +25,7 @@ import { instructRouter } from './api/instruct.mjs';
 export { authorize } from './application/access.mjs';
 
 export function createInstruct({
+  designatedEnabled, relationshipPath,
   ancestorLabels, classifyClip, authorizePlayback, contentQueryService, contentCatalog, withCatalog, screens, scores, presentation,
   eventBus, sessionPath, schedule, activities = new Map(), activityValidators = new Map(), lookupOutcome,
   householdId, iam, schoolLearnerDirectory, schoolReads, completion, studyDay, clock, programPath, runPath, newId, logger,
@@ -42,13 +46,19 @@ export function createInstruct({
   const enrollment = new Enrollment({ ...deps, activities: installed, providers, newId, programs: library, store });
   const reviews = new RecordOutcome({ ...deps, store, lookupOutcome, manualProviders: new Set(['instruct.prompt']) });
   const recordOutcome = reviews.recordOutcome.bind(reviews);
+  const sessionStore = new SessionStore({ path: sessionPath });
+  const access = new ResolveInstructionAccess({ ...deps, designatedEnabled, relationships: new RelationshipStore({ path: relationshipPath }) });
+  const assigned = new ReadAssigned({ ...deps, access, store, sessions: sessionStore });
   const sessions = new Sessions({ ...deps, presentation, enrollment, recordOutcome, newId, schedule, logger,
-    store: new SessionStore({ path: sessionPath }), authorize: liveAccess(deps),
+    store: sessionStore, authorize: liveAccess({ ...deps, assigned }),
     providers: installed,
   });
-  if (eventBus) eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
-  const router = instructRouter({ scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
-  return { router, recordOutcome, sessions };
+  if (eventBus) {
+    eventBus.registerPrivateProtocol(activityProtocol, lessonConnection(sessions, true));
+    eventBus.registerPrivateProtocol(lessonProtocol, lessonConnection(sessions));
+  }
+  const router = instructRouter({ assigned, scores: scorePreparation({ ...deps, scores }), sessions, reviews, programs, enrollment, readCourses: new ReadCourses(deps), readToday: new ReadToday(deps), readPerson: new ReadPerson(deps), logger });
+  return { router, recordOutcome, sessions, access };
 }
 
 export const createInstructRouter = deps => createInstruct(deps).router;

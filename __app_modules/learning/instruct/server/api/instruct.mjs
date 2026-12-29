@@ -109,7 +109,7 @@ function projectRuns({ learners, runs }) {
   };
 }
 
-export function instructRouter({ scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
+export function instructRouter({ assigned, scores, readCourses, readToday, readPerson, programs, enrollment, reviews, sessions, logger }) {
   const router = express.Router();
   const read = (operation, project) => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -150,6 +150,18 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
       return sendInternalError(res, { error: 'Instruct unavailable' });
     }
   };
+  router.get('/assessment', operation(assigned, async (service, _, head, req) => {
+    const { canGrade } = await service.assessment(req.query);
+    return { canGrade };
+  }, [], ['participantId', 'runId']));
+  router.get('/assigned', operation(assigned, async (service, _, head, req) => {
+    const { courses } = await service.list(req.query, head);
+    return { courses: courses.map(({ runId, participantId, name, discipline, title, entries, progress, sessionId }) => ({
+      runId, participantId, name, discipline, title, sessionId,
+      entries: entries?.map(({ title, date }) => ({ title, date })),
+      progress: progress && { completed: progress.completed, total: progress.total },
+    })) };
+  }, [], ['participantId', 'runId']));
   registerScores(router, scores);
   const library = (run, allowed) => operation(programs, run, allowed);
   router.get('/library', operation(programs, async (service, _, head, req) => projectLibrary(await service.library(head, req.query.clip, req.query.provider)), [], ['clip', 'provider']));

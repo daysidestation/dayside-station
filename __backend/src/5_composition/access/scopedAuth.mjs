@@ -186,7 +186,7 @@ export function createScopedAuthRuntime({
     },
     async appsFor(identity) {
       const { apps, stepUpApps, revision } = await browserAccess(identity, foundation, {
-        householdId: configService.getDefaultHouseholdId?.(), now: clock(),
+        householdId: configService.getDefaultHouseholdId?.(), now: clock(), access: routes.instructionAccess,
       });
       if (identity.householdId === configService.getDefaultHouseholdId?.()) {
         if (apps.includes('admin')) apps.push('auto');

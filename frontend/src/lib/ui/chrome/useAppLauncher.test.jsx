@@ -155,3 +155,12 @@ it('describes the job of each destination', () => {
     study: 'Plan what to learn and track your progress.'
   });
 });
+
+it('keeps a designated instructor in the assigned workspace', () => {
+  const { result } = launcher('Instruct', { data: scoped }, {
+    state: 'signed-in', accountId: 't', personId: 'p', sessionId: 's', householdId: 'house', apps: ['instruct'],
+  });
+  expect(ids(result)).toEqual(['instruct']);
+  expect(result.current.switcher.map(app => app.id)).toEqual(['instruct']);
+  expect(result.current.adminScope).toBeNull();
+});
