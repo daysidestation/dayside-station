@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
-import { sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
+import { pairableScreens, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { station } from '../../../../__platforms/linux/terminal/station.mjs';
 import { pairScreens } from '../../../../tools/cli/pair-screens.cli.mjs';
@@ -169,4 +169,12 @@ it('gives up when nobody opens Dispatch, and refuses a folder that holds somethi
   expect(existsSync(join(folder, 'pair.json'))).toBe(false);
   expect(await begin(dispatchFolder('Other')).done).toEqual(['study']);
   expect(logs.join()).toMatch(/nobody opened Dispatch in time.*does not hold Dayside Dispatch/);
+});
+
+it('offers somebody’s own browser for pairing without making it a screen, and no owned phone, speaker or TV', () => {
+  const devices = {
+    dispatch: { type: 'browser', owner: 'pat', name: 'Dispatch' }, laptop: { type: 'computer', owner: 'pat' }, wall: { type: 'browser', content_control: {} },
+    nobodys: { type: 'browser' }, phone: { type: 'phone', owner: 'pat', content_control: {} }, speaker: { type: 'speaker', owner: 'pat', fleet: true }, tv: { type: 'android-tv', owner: 'pat' },
+  };
+  expect(pairableScreens({ devices }).map(row => row.id)).toEqual(['dispatch', 'laptop', 'wall']);
 });

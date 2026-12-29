@@ -69,6 +69,7 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   // often cannot supply; a Mac selection's own file still asks for one.
   expect(matrix('__backend/index.mjs\0')).toEqual(full.filter(row => row.platform !== 'macos'))
   expect(matrix('__platforms/macos/Package.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
+  expect(matrix('__platforms/macos/README.md\0').filter(row => row.platform === 'macos')).toEqual([])
   expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   // The rescue-key push (97a51a8466..ab12ad5a2d) also changed the Android
   // phone. Keep the paths here so a shallow checkout exercises the same push.

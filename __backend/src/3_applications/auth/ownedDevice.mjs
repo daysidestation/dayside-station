@@ -3,7 +3,7 @@
  * most paired screens stand in a room for everybody, so any other type is refused, `owner:` or not.
  * A phone signs in with its own token and needs no pairing.
  */
-const PERSONAL_TYPES = new Set(['browser', 'computer']);
+export const PERSONAL_TYPES = new Set(['browser', 'computer']);
 
 /**
  * Whose a device is: `{ owner, pairing }` from the household's device list, read for each request.
