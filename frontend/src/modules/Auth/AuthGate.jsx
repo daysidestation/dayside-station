@@ -1,7 +1,7 @@
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { Button } from '@mantine/core';
-import { createContext, Fragment, useCallback, useContext, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useMemo, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
 import { LoadingWordmark } from '../../lib/ui/chrome/WordmarkHost.jsx';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
@@ -82,10 +82,23 @@ export default function AuthGate(props) {
  * by app id. Such a page must hold no protected data of that app: nothing here has checked an account. */
 export const WithoutScopedSignIn = createContext({});
 
+/** The session for an app the server also opens to the household's administrator sign-in.
+ * The server names the app only for an administrator, and checks each request again. */
+function useAdministratorSession({ data, owner } = {}, app) {
+  const { signedIn, apps } = (data?.sessionMode !== 'scoped' && !data?.station && data?.browserAccess) || {};
+  const names = app && signedIn && Array.isArray(apps) && apps.includes(app) ? apps.join(' ') : '';
+  return useMemo(() => {
+    if (!names) return null;
+    const [householdId, personId] = JSON.parse(owner);
+    return personId ? { administrator: true, householdId, accountId: personId, personId, sessionId: owner, apps: names.split(' '), stepUpApps: [] } : null;
+  }, [names, owner]);
+}
+
 function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, LegacyBoundary = LegacyGate }) {
   const context = useContext(PublicAuthContext);
   const admitted = useContext(AccessSessionContext);
   const Substitute = useContext(WithoutScopedSignIn)[app];
+  const administrator = useAdministratorSession(context ?? undefined, scopedOnly ? app : null);
   const legacyApp = app === 'auto' ? 'admin' : app;
   const held = useHeldView(context ?? undefined, app, !scopedOnly && ['admin', 'finance'].includes(legacyApp) && legacyApp);
   const waiting = !context?.data || (context.pending && !held);
@@ -106,6 +119,7 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
     }
     return <ScopedGate key={householdId} app={app} householdId={householdId} renderOffline={renderOffline} methods={methods} asked={asked}>{children}</ScopedGate>;
   }
+  if (administrator) return <AccessSessionContext.Provider key={context.owner} value={administrator}>{children}</AccessSessionContext.Provider>;
   if (scopedOnly && Substitute) return <Substitute />;
   if (scopedOnly) return <AuthFrame page><DetailedAccessOff detail={app === 'instruct'
     ? 'Instruct requires scoped sign-in. Ask your administrator to enable it.'

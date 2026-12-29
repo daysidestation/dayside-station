@@ -1,6 +1,6 @@
 # Live browser policy and rollback
 
-The live browser policy is `enabled` in the switch record, `system/auth/iam-rollout.yml`. It is not part of the [access mode](access-mode.md): where it is on, it refuses anyone but an administrator at Admin, Finance, the sessions list and invitation creation in `off`, in `warn` and in `enforce` alike, and setting the mode never changes it. It has its own command, `iam-rollout.mjs on | off | status`.
+The live browser policy is `enabled` in the switch record, `system/auth/iam-rollout.yml`. It is not part of the [access mode](access-mode.md): where it is on, it refuses anyone but an administrator at Admin, Finance, Instruct, the sessions list and invitation creation in `off`, in `warn` and in `enforce` alike, and setting the mode never changes it. It has its own command, `iam-rollout.mjs on | off | status`.
 
 ## What the single-household switch protects
 
@@ -12,6 +12,7 @@ The [browser middleware](../../../__backend/src/4_api/middleware/liveBrowserAcce
 | Configured Finance routes, `/finance`, `/cost` | `finance.enter` |
 | `POST /auth/invite` | `access.invite.manage` |
 | `/auth/sessions` and its subpaths | `access.sessions.manage` |
+| `/instruct` | `admin.enter`, then Instruct's own permission for each operation ([parent side](../learning/instruct.md#configuration-and-access)) |
 
 The [live policy](../../../__backend/src/5_composition/access/liveBrowserPolicy.mjs) checks the signed session against the current session store, household roster and adult profile. A network role alone cannot satisfy it. Finance rejects a conflicting household in the query or request body. The context response lists app entry permissions only.
 

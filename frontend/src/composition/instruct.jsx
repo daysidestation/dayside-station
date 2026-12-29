@@ -1,7 +1,8 @@
 import { useInstructionMedia } from '../../../__app_modules/household/homeline/browser/instructionMedia.mjs';
 import { createFitnessProvider } from '../../../__app_modules/wellness/fitness/browser/instruction.mjs';
 import { createPianoProvider } from '../../../__app_modules/learning/piano/browser/instruction.mjs';
-import { lazy } from 'react';
+import { lazy, useContext } from 'react';
+import { AccessSessionContext } from '../modules/Auth/useAccessSession.js';
 import { createSchoolProvider } from '../../../__app_modules/learning/school/browser/instruction.mjs';
 import { InstructApp, activityProtocol, lessonProtocol, participantProtocol, mediaProtocol, NativeAssignments } from '../../../__app_modules/learning/instruct/browser/InstructApp.jsx';
 
@@ -63,8 +64,13 @@ const api = {
   person: (participantId, studyDay, signal) => read('people?' + new URLSearchParams({ participantId, studyDay }), signal),
 };
 
+// The administrator sign-in names no learner, so the server opens no live lesson,
+// clip or consent on it. Those controls are left out instead of failing.
+const parentApi = { ...api, live: false, relationships: undefined, revoke: undefined, consent: undefined, findClips: undefined };
+
 export default function Instruct() {
-  return <InstructApp api={api} SchoolWorkspace={SchoolWorkspace} />;
+  const session = useContext(AccessSessionContext);
+  return <InstructApp api={session?.administrator ? parentApi : api} SchoolWorkspace={SchoolWorkspace} />;
 }
 
 export function Assignments({ host }) {

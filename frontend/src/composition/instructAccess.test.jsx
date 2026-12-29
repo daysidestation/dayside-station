@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import AuthGate from '@/modules/Auth/AuthGate.jsx';
 import { AssignmentLauncher } from '@/lib/identity/AssignmentLauncher.jsx';
 import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
+import Instruct from './instruct.jsx';
 import { InstructAccess } from './instructAccess.jsx';
 
 beforeAll(() => import('./school/teacher.jsx'), 120_000);
@@ -22,12 +23,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const Place = () => { const { pathname, search } = useLocation(); return <output>{pathname + search}</output>; };
-function mount(url, data, app = 'instruct') {
-  return render(<MantineProvider><PublicAuthContext.Provider value={{ data: { householdId: 'home', ...data } }}>
+function mount(url, data, app = 'instruct', page = 'Instruct page') {
+  return render(<MantineProvider><PublicAuthContext.Provider value={{ data: { householdId: 'home', ...data }, owner: JSON.stringify(['home', 'adult', 'home']) }}>
     <InstructAccess assignments={() => null}><MemoryRouter initialEntries={[url]}>
       <Place />
       <AssignmentLauncher host="school">My assignments</AssignmentLauncher>
-      <Routes><Route path="*" element={<AuthGate app={app} scopedOnly>Instruct page</AuthGate>} /></Routes>
+      <Routes><Route path="*" element={<AuthGate app={app} scopedOnly>{page}</AuthGate>} /></Routes>
     </MemoryRouter></InstructAccess>
   </PublicAuthContext.Provider></MantineProvider>);
 }
@@ -62,4 +63,41 @@ it('keeps School tools away from a scoped station and a paired screen', async ()
   cleanup();
   mount('/school/teacher', { station: 'kitchen' });
   expect(screen.getByText('Unavailable on this screen')).toBeTruthy();
+});
+
+const administrator = { browserAccess: { signedIn: true, apps: ['admin', 'finance', 'instruct'] } };
+
+it('asks for the administrator sign-in at /instruct and leaves School tools open', async () => {
+  mount('/instruct', { browserAccess: { signedIn: false, apps: [] } });
+  expect(await screen.findByLabelText(/password/i)).toBeTruthy();
+  expect(screen.queryByText('Instruct page')).toBeNull();
+  cleanup();
+  mount('/school/teacher', { browserAccess: { signedIn: false, apps: [] } });
+  expect(await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 10_000 })).toBeTruthy();
+});
+
+it('does not open Instruct for a signed-in person the server does not name', async () => {
+  mount('/instruct', { browserAccess: { signedIn: true, apps: [] } });
+  expect(await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 10_000 })).toBeTruthy();
+  expect(screen.queryByText('Instruct page')).toBeNull();
+});
+
+it('opens Instruct for the household administrator without any live lesson', async () => {
+  mount('/instruct', administrator, 'instruct', <Instruct />);
+  expect(await screen.findByRole('link', { name: 'Courses' })).toBeTruthy();
+  for (const name of ['Today', 'People', 'Tools']) expect(screen.getByRole('link', { name })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Live' })).toBeNull();
+  await waitFor(() => expect(asked.some(path => path.includes('/instruct/courses'))).toBe(true));
+  expect(asked.filter(path => /sessions|relationships|auth\/me/.test(path))).toEqual([]);
+  cleanup();
+  mount('/instruct?view=live', administrator, 'instruct', <Instruct />);
+  expect(await screen.findByText('Live lessons are not available yet')).toBeTruthy();
+});
+
+it('keeps the School workspace inside Instruct for the administrator', async () => {
+  const plain = fetch.getMockImplementation();
+  fetch.mockImplementation(async url => (String(url).includes('/instruct/') ? Response.json({ learners: [], roster: [], courses: [] }) : plain(url)));
+  mount('/school/teacher', administrator, 'instruct', <Instruct />);
+  expect(await screen.findByRole('navigation', { name: 'Workspace' }, { timeout: 10_000 })).toBeTruthy();
+  expect(asked.some(path => path.includes('/auth/me'))).toBe(false);
 });
