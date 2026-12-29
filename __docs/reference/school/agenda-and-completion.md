@@ -328,9 +328,8 @@ the panel and returns focus to its chest. Escape is consumed before app/screen
 shortcuts. Screen sleep and the resting-pane flip yield while it is open.
 Human opening/activity events remain visible to the Portal idle gate, with
 activity logging throttled to once per 30 seconds. Viewing does not claim a
-learner. School's header has no shared Gem Board entry or public reward-total
-ceremony. Other `AgendaStatusBoard` consumers can retain legacy coin/gem
-controls by omitting `onOpenRewards`.
+learner. School's header has no shared Rewards Board entry or public reward-total
+ceremony.
 
 **Days.** Last week (dimmer) above this week, seven squares each, today
 outlined, weekday letters above. The ring count with its ring icon sits

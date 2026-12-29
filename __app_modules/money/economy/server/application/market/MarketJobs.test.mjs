@@ -20,8 +20,8 @@ describe('MarketJobs', () => {
     const people = { isKnown: () => true, parents: () => [] };
     const intents = new IntentService({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, people });
     const jobs = new MarketJobs({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, intents, calendar });
-    expect(await jobs.settleGems()).toBe(1);
-    expect(await jobs.settleGems()).toBe(0);
+    expect(await jobs.settleAwards()).toBe(1);
+    expect(await jobs.settleAwards()).toBe(0);
     expect(m.ledger.balance(walletId('k1', 'gold'))).toBe(3);
     expect(m.ledger.balance(walletId('k1', 'gems'))).toBe(4);
     expect(jobs.integrity()).toEqual([]);

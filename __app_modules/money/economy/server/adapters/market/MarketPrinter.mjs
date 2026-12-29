@@ -28,7 +28,7 @@ export class MarketPrinter {
   #registry; #logger; #default; #timezone;
 
   constructor({ printerRegistry, timezone = "UTC", defaultPrinter = null, logger = null }) {
-    this.#timezone = timezone; this.#registry = printerRegistry; this.#default = defaultPrinter; this.#logger = logger;
+    this.#timezone = timezone ?? 'UTC'; this.#registry = printerRegistry; this.#default = defaultPrinter; this.#logger = logger;
   }
 
   async print(lines, { printer = null, kind, id, note }) {

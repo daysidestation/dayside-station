@@ -7,7 +7,7 @@ import { currentStep, passageAccess, resolveSkipMode } from '../../../../../../.
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { roundScore } from '../../../performance/timedVerdicts.js';
 import useLearnCoach from './useLearnCoach.js';
-import usePieceGemOffer from './usePieceGemOffer.js';
+import usePiecePearlOffer from './usePiecePearlOffer.js';
 import LearnLab from './LearnLab.jsx';
 import useLearnDrillFullscreen from './useLearnDrillFullscreen.js';
 import { tempoTrackStops } from './tempoStages.js';
@@ -859,7 +859,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
     <strong>Progress not saved</strong><button type="button" onClick={retrySave}>Retry saving</button>
   </div> : null;
 
-  const gemOffered = usePieceGemOffer({ userId: coach.profileId, enabled: Boolean(board) });
+  const pearlOffered = usePiecePearlOffer({ userId: coach.profileId, enabled: Boolean(board) });
   const goToPassage = (passageId, source) => {
     setBoard(null);
     if (passageId === segment.id) return;
@@ -951,7 +951,7 @@ function CoachSession({ resumedDrill, score, title, plan, segment, coach, measur
       {...swipe.handlers} onClick={() => toggleBoard(null)} onKeyDown={openBoardKey}>
       <LevelLadder ladder={shownLadder} variant="word" back={ladderMoves && Boolean(backMove)} forward={ladderMoves && Boolean(forwardMove)} onRung={onRung} rungLabel={rungLabel} /></div>;
   const map = <>
-    {board && <PassageBoard title={title ?? barsOf(segment)} model={rail} focusId={board.focusId ?? segment.id} gemOffered={gemOffered} polish={polish}
+    {board && <PassageBoard title={title ?? barsOf(segment)} model={rail} focusId={board.focusId ?? segment.id} pearlOffered={pearlOffered} polish={polish}
       review={Boolean(coach.projection.review)}
       onReview={() => { const review = coach.projection.review; coach.selectTask(review); setBoard(null);
         if (review.passageId === segment.id) begin(review); else onPassageChange?.(review.passageId); }}

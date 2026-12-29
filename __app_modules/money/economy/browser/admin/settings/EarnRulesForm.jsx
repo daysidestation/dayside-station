@@ -24,7 +24,7 @@ import {
 
 /** Which `match` key a kind reads (none for the day / week / ring kinds). */
 export const MATCH_KEY = {
-  unit: 'subject', 'section-day': 'subject', 'section-week': 'subject',
+  unit: 'subject', 'school-activity': 'subject', 'section-day': 'subject', 'section-week': 'subject',
   'debrief-day': 'criterion', 'activity-days': 'activity', 'activity-contest': 'activity', milestone: 'activity',
   'activity-variety': 'activity',
 };
@@ -112,7 +112,7 @@ function RuleRow({ rule, setRule, remove, kinds }) {
     if (v === '') delete next[k]; else next[k] = v;
     set(block, Object.keys(next).length ? next : undefined);
   };
-  const setGem = (k, v) => setIn('gem', k, v);
+  const setAward = (k, v) => setIn('award', k, v);
   const paysAward = reward.gems > 0 || reward.pearls > 0;
   return (
     <Table.Tr data-rule={rule.id}>
@@ -139,15 +139,15 @@ function RuleRow({ rule, setRule, remove, kinds }) {
         <Group gap={4} wrap="nowrap">
           <NumberInput size="xs" w={70} aria-label={`${rule.id} silver`} min={0} allowDecimal={false} value={reward.silver ?? 0} onChange={(v) => setReward('silver', v)} />
           <Text size="xs">silver</Text>
-          <NumberInput size="xs" w={60} aria-label={`${rule.id} gems`} min={0} allowDecimal={false} value={reward.gems ?? 0} onChange={(v) => setReward('gems', v)} />
+          <NumberInput size="xs" w={60} aria-label={`${rule.id} gems`} min={0} max={1} allowDecimal={false} value={reward.gems ?? 0} onChange={(v) => setReward('gems', v)} />
           <Text size="xs">gems</Text>
-          <NumberInput size="xs" w={60} aria-label={`${rule.id} pearls`} min={0} allowDecimal={false} value={reward.pearls ?? 0} onChange={(v) => setReward('pearls', v)} />
+          <NumberInput size="xs" w={60} aria-label={`${rule.id} pearls`} min={0} max={1} decimalScale={6} value={reward.pearls ?? 0} onChange={(v) => setReward('pearls', v)} />
           <Text size="xs">pearls</Text>
         </Group>
         {paysAward && (
           <Group gap={4} mt={4} wrap="nowrap">
-            <TextInput size="xs" w={130} aria-label={`${rule.id} category`} placeholder="category" value={rule.gem?.category ?? ''} onChange={(e) => setGem('category', e.currentTarget.value)} />
-            <TextInput size="xs" w={150} aria-label={`${rule.id} gem label`} placeholder="board label" value={rule.gem?.label ?? ''} onChange={(e) => setGem('label', e.currentTarget.value)} />
+            <TextInput size="xs" w={130} aria-label={`${rule.id} category`} placeholder="category" value={rule.award?.category ?? ''} onChange={(e) => setAward('category', e.currentTarget.value)} />
+            <TextInput size="xs" w={150} aria-label={`${rule.id} award label`} placeholder="board label" value={rule.award?.label ?? ''} onChange={(e) => setAward('label', e.currentTarget.value)} />
           </Group>
         )}
         {rule.kind === 'ring-threshold' && (

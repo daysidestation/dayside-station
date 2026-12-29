@@ -161,13 +161,18 @@ Currencies are config (`market.currencies`): `precision`, `display`
 (name, icon, rounding), `mint_by`, `spendable_on` (product kinds),
 `conversion` (`to`, `when`, `rate.source`), `cash_out` (`tranches`), `expiry`.
 The household runs silver (everyday), gold (long-term; the only currency that
-cashes out) and gems (recognition). Each gem type's value is config
+cashes out), Gems and Pearls. See [weekly Gem competitions](economy.md#gem-competitions)
+for the rotating Gold values and joint prizes. Older unpriced payouts can
+also use the original fixed rates in config
 (`currencies.gems.types.<rule or type>.value`): `settle_to` + `rate` turns those
 gems into that currency once the week they were earned has closed (a type is
 matched by its earn rule id, or `match.rule`); no value (the fallback) is a
 badge. Silver → gold at the Sunday close stays the earning side's
 `week_close.convert`. A new
 currency — a household coin pegged to anything — is one more entry.
+
+[Weekly rewards and game-time pricing](rewards.md) describes personal Silver
+rates, variable cash-out sources and the certificate printer.
 
 ## Prices are sources
 

@@ -19,7 +19,7 @@ export function defaultGemRules(from) {
     rules.push({
       id: 'gem-' + (category === 'tiles-2048' ? '2048' : category), label,
       kind: activity ? 'activity-contest' : 'ring-contest', match: activity ? { activity } : {},
-      gem: { category, label, group }, effective: { from },
+      award: { category, label, group }, effective: { from },
       tie: { silver: 'all', gems: 'split' }, reward: { silver: activity ? 0 : 5, gems: 1 },
     });
   }
@@ -51,7 +51,7 @@ export function gemRegistry(doc, date) {
 }
 
 // Version only changed contests. Disabling the gem preserves any silver prize.
-export function scheduleGems(doc, date, changes, limit) {
+export function scheduleGems(doc, date, changes, policy) {
   if (!doc.awardsFrom || date < doc.awardsFrom) throw Error('Activate weekly awards first.');
   const to = new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
   const rules = [...doc.rules];
@@ -63,7 +63,7 @@ export function scheduleGems(doc, date, changes, limit) {
     const next = {
       ...base, effective: { from: date },
       id: pending ? rule.id : template.id + '-' + date,
-      gem: { ...template.gem, ...base.gem },
+      award: { ...template.award, ...base.award },
       tie: { silver: typeof base.tie === 'string' ? base.tie : base.tie?.silver ?? 'all', gems: 'split' },
       reward: { ...base.reward, gems: changes[key] ? 1 : 0 },
     };
@@ -75,9 +75,9 @@ export function scheduleGems(doc, date, changes, limit) {
     if (!pending) rules.splice(rule ? index + 1 : rules.length, 0, next);
   }
   const patch = { rules, baseRevision: doc.revision };
-  if (limit !== undefined) {
+  if (policy) {
     const entries = (doc.gemLimits ?? []).filter(x => x.from !== date);
-    patch.gemLimits = [...entries, { from: date, maxPerUser: limit }].sort((a, b) => a.from.localeCompare(b.from));
+    patch.gemLimits = [...entries, { ...policy, from: date }].sort((a, b) => a.from.localeCompare(b.from));
   }
   return patch;
 }

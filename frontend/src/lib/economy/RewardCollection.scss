@@ -136,3 +136,15 @@
     }
   }
 }
+
+.reward-personal {
+  h3 small { margin-left: auto; font-size: .78em; font-weight: 400; }
+  &__line:not([data-earned=true]) > span { color: var(--ds-text-mid, #bfccdc); }
+  &__prizes {
+    display: grid;
+    margin-top: .65em;
+    gap: .6em;
+    > div { display: flex; gap: .6em; align-items: flex-start; }
+    small { margin-top: .15em; line-height: 1.35; }
+  }
+}

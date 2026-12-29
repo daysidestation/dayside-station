@@ -51,7 +51,7 @@
   // headline doesn't reflow when the real total hydrates in.
   &__house-rings--skel { width: 5rem; height: 1.4rem; border-radius: 5px; background: #2a2f38; }
   // The Gems chip is the area legend (a gem in each area's colour, and its
-  // name) and the way into the Gem Board.
+  // name) and the way into the Rewards Board.
   &__gems-chip {
     display: inline-flex;
     align-items: center;
@@ -210,7 +210,7 @@
   &__weekseg { width: 100%; display: block; }
 
   // The foot of the card: silver, then one plain gem per area with gems held
-  // this week. A button (it opens the Gem Board) as wide as the card. Every
+  // this week. A button (it opens the Rewards Board) as wide as the card. Every
   // token is its picture over its count (the coin over the bank's silver, a gem
   // over its number), the pictures one size and the counts one size, so every
   // count sits on one line. The coin and three areas fit one line of the

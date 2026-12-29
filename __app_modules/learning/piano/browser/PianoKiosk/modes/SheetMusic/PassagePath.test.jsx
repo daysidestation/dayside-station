@@ -13,7 +13,7 @@ vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: ap
 import PassagePath from './PassagePath.jsx';
 import { LetterMedallion } from './PassageMedallion.jsx';
 import PassageBoard from './PassageBoard.jsx';
-import usePieceGemOffer from './usePieceGemOffer.js';
+import usePiecePearlOffer from './usePiecePearlOffer.js';
 import { railModel } from './passageRail.js';
 
 const segment = (index, state, done = 0) => ({ id: `p${index}`, inMeasure: index * 4, outMeasure: index * 4 + 3, barLabel: `Bars ${index * 4 + 1}–${index * 4 + 4}`,
@@ -227,13 +227,13 @@ describe('a dull silver medallion reads matte (Stage 3 review)', () => {
 describe('PassageBoard', () => {
   const four = [segment(0, 'gold'), segment(1, 'silver'), segment(2, 'learning', 2), segment(3, 'todo')];
   it('lists every passage as a lettered card with its bars and progress, the goals, and one next marker', () => {
-    render(<PassageBoard title="Minuet in G" model={modelOf(four, 'p2')} gemOffered onClose={vi.fn()} />);
+    render(<PassageBoard title="Minuet in G" model={modelOf(four, 'p2')} pearlOffered onClose={vi.fn()} />);
     const board = screen.getByRole('dialog', { name: 'Passage board' });
     expect(within(board).getByRole('heading', { name: 'Minuet in G' })).toBeInTheDocument();
-    // One level ladder, the Bronze lap and its count; a Bronze lap pays no gem, so none is promised.
+    // One level ladder, the Bronze lap and its count; a Bronze lap pays no Pearl, so none is promised.
     const ladder = within(board).getByRole('group', { name: 'Levels for this piece: Bronze · 2 of 4' });
     expect(ladder).toHaveTextContent('Bronze · 2 of 4');
-    expect(within(board).queryByText(/earn a gem/)).not.toBeInTheDocument();
+    expect(within(board).queryByText(/earn a Pearl/)).not.toBeInTheDocument();
     const partway = within(board).getByRole('button', { name: 'C, bars 9–12, Partway, 2 of 4 steps' });
     expect(partway).toHaveTextContent(/^C\s*Bars 9–12$/);
     expect(partway.querySelector('svg.piano-letter-medallion[data-state="learning"]')).not.toBeNull();
@@ -262,16 +262,16 @@ describe('PassageBoard', () => {
     expect(screen.getByRole('dialog', { name: 'Passage board' }).querySelector('.piano-passage-board__cards').style.gridTemplateColumns).toBe('repeat(6, minmax(0, 1fr))');
   });
 
-  it('promises one gem, on the current level, only when one is on offer', () => {
+  it('promises one Pearl, on the current level, only when one is on offer', () => {
     const silver = [segment(0, 'silver'), segment(1, 'silver')];
     const lap = (segments) => railModel({ segments, projection: { ...projectionOf(segments, null), lap: 'silver', lapProgress: { done: 0, total: 1 },
       piece: { ...projectionOf(segments, null).piece, joins: { total: 1, silver: 0, gold: 0 }, pieceSilver: false } } });
     const { rerender } = render(<PassageBoard title="T" model={lap(silver)} onClose={vi.fn()} />);
     expect(screen.getByRole('group', { name: 'Levels for this piece: Silver · 0 of 1' })).toBeInTheDocument();
     expect(screen.queryByText(/gem/)).not.toBeInTheDocument();
-    rerender(<PassageBoard title="T" model={lap(silver)} gemOffered onClose={vi.fn()} />);
-    expect(screen.getByRole('group', { name: 'Levels for this piece: Silver · 0 of 1, earn a gem' })).toBeInTheDocument();
-    expect(screen.getAllByText('earn a gem')).toHaveLength(1);
+    rerender(<PassageBoard title="T" model={lap(silver)} pearlOffered onClose={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Levels for this piece: Silver · 0 of 1, earn a Pearl' })).toBeInTheDocument();
+    expect(screen.getAllByText('earn a Pearl')).toHaveLength(1);
   });
 
   it('fills the Diamond once it is earned in Polish', () => {
@@ -299,16 +299,17 @@ describe('PassageBoard', () => {
   });
 });
 
-describe('usePieceGemOffer', () => {
-  const board = { mode: 'live', learners: [{ learnerId: 'kid' }], categories: [{ id: 'piano', parts: [{ ruleId: 'piano-piece', activity: 'piano-piece' }] }],
-    cells: { piano: { kid: { state: 'none', parts: [{ ruleId: 'piano-piece', state: 'none' }] } } } };
+describe('usePiecePearlOffer', () => {
+  const board = { mode: 'live', rewards: { personal: { kid: { goals: [
+    { activity: 'piano-whole-piece', target: 1, amount: 0, state: 'none' },
+  ] } } } };
   it('asks once the board opens and fails closed', async () => {
     api.call.mockResolvedValueOnce(board);
-    const hook = renderHook((props) => usePieceGemOffer(props), { initialProps: { userId: 'kid', enabled: false } });
+    const hook = renderHook((props) => usePiecePearlOffer(props), { initialProps: { userId: 'kid', enabled: false } });
     expect(api.call).not.toHaveBeenCalled();
     hook.rerender({ userId: 'kid', enabled: true });
     await act(async () => {});
-    expect(api.call).toHaveBeenCalledWith('api/v1/earnings/gems');
+    expect(api.call).toHaveBeenCalledWith('api/v1/earnings/rewards');
     expect(hook.result.current).toBe(true);
     api.call.mockRejectedValueOnce(new Error('down'));
     hook.rerender({ userId: 'other', enabled: true });

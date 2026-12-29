@@ -1,19 +1,19 @@
 // @vitest-environment node
-// The Gem Board's kept answer: shared while nothing has changed, dropped by
+// The Rewards Board's kept answer: shared while nothing has changed, dropped by
 // evidence, never kept when overtaken, and never served to a `fresh` read.
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { GemBoardService } from './GemBoardService.mjs';
+import { RewardsBoardService } from './RewardsBoardService.mjs';
 import { EarningsPreviewService } from './EarningsPreviewService.mjs';
 import { createEarningsRouter } from '../api/earnings.mjs';
 import { validateRuleset } from '../domain/earnings/index.mjs';
-import { GEM_BOARD_EVIDENCE_TOPICS, watchGemBoardEvidence } from '../composition/earnings.mjs';
+import { REWARDS_BOARD_EVIDENCE_TOPICS, watchRewardsBoardEvidence } from '../composition/earnings.mjs';
 
 const silent = { info() {}, warn() {}, error() {}, debug() {} };
 const RULES = validateRuleset({
   revision: 1,
-  rules: [{ id: 'moved', label: 'Moved', kind: 'ring-days', days: 2, reward: { gems: 1 }, gem: { category: 'exercise', label: 'Exercise' } }],
+  rules: [{ id: 'moved', label: 'Moved', kind: 'ring-days', days: 2, reward: { gems: 1 }, award: { category: 'exercise', label: 'Exercise' } }],
 });
 
 const deferred = () => { let resolve; let reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
@@ -35,14 +35,14 @@ function build({ rules = RULES, keepMs = 60_000, roster } = {}) {
     getHistory: vi.fn(async () => []),
     peekBalance: vi.fn(async () => ({ silver: 0, gold: 0, gems: 2 })),
   };
-  const svc = new GemBoardService({
+  const svc = new RewardsBoardService({
     preview, rules: { get: async () => ruleset.current }, economy, config: { catalog: () => ({ mode: 'live' }) },
     logger: silent, now: () => t, keepMs,
   });
   return { svc, preview, economy, calls, ruleset, advance: (ms) => { t += ms; } };
 }
 
-describe('GemBoardService kept answer', () => {
+describe('RewardsBoardService kept answer', () => {
   it('prices the week once for repeated shared reads, and hands each reader its own copy', async () => {
     const { svc, preview } = build();
     const a = await svc.board();
@@ -193,13 +193,13 @@ describe('GemBoardService kept answer', () => {
   it('logs a stage breakdown at debug for each computation', async () => {
     const debug = [];
     const { preview, economy } = build();
-    const svc = new GemBoardService({ preview, rules: { get: async () => RULES }, economy, config: { catalog: () => ({ mode: 'live' }) },
+    const svc = new RewardsBoardService({ preview, rules: { get: async () => RULES }, economy, config: { catalog: () => ({ mode: 'live' }) },
       logger: { ...silent, debug: (e, d) => debug.push([e, d]) } });
     await svc.board();
     await svc.board();
-    const reads = debug.filter(([e]) => e === 'economy.gems.board.read');
+    const reads = debug.filter(([e]) => e === 'economy.rewards.board.read');
     expect(reads.map(([, d]) => d.served)).toEqual(['computed', 'kept']);
-    expect(reads[0][1].stages).toEqual(expect.objectContaining({ rulesMs: expect.any(Number), rosterMs: expect.any(Number), lifetimeMs: expect.any(Number), buildMs: expect.any(Number) }));
+    expect(reads[0][1].stages).toEqual(expect.objectContaining({ rulesMs: expect.any(Number), rosterMs: expect.any(Number), walletsMs: expect.any(Number), buildMs: expect.any(Number) }));
   });
 });
 
@@ -223,21 +223,21 @@ describe('EarningsPreviewService.invalidateAchievements', () => {
   });
 });
 
-describe('watchGemBoardEvidence', () => {
+describe('watchRewardsBoardEvidence', () => {
   it('drops the kept board and the shared achievement copy on every evidence topic, and stops cleanly', () => {
     const handlers = new Map();
     const bus = { subscribe: (topic, fn) => { handlers.set(topic, fn); return () => handlers.delete(topic); } };
-    const gemBoard = { invalidate: vi.fn() };
+    const rewardsBoard = { invalidate: vi.fn() };
     const preview = { invalidateAchievements: vi.fn() };
-    const watch = watchGemBoardEvidence({ eventBus: bus, gemBoard, preview, logger: silent });
-    expect(GEM_BOARD_EVIDENCE_TOPICS).toEqual(expect.arrayContaining([
+    const watch = watchRewardsBoardEvidence({ eventBus: bus, rewardsBoard, preview, logger: silent });
+    expect(REWARDS_BOARD_EVIDENCE_TOPICS).toEqual(expect.arrayContaining([
       'economy.coins-changed', 'school', 'school.session.outcome-recorded', 'piano.lesson.completed', 'fitness.session.ended',
       'state-gates',
     ]));
-    for (const topic of GEM_BOARD_EVIDENCE_TOPICS) handlers.get(topic)({ learnerId: 'kid1' });
-    expect(gemBoard.invalidate).toHaveBeenCalledTimes(GEM_BOARD_EVIDENCE_TOPICS.length);
-    expect(preview.invalidateAchievements).toHaveBeenCalledTimes(GEM_BOARD_EVIDENCE_TOPICS.length);
-    expect(gemBoard.invalidate).toHaveBeenCalledWith('economy.coins-changed');
+    for (const topic of REWARDS_BOARD_EVIDENCE_TOPICS) handlers.get(topic)({ learnerId: 'kid1' });
+    expect(rewardsBoard.invalidate).toHaveBeenCalledTimes(REWARDS_BOARD_EVIDENCE_TOPICS.length);
+    expect(preview.invalidateAchievements).toHaveBeenCalledTimes(REWARDS_BOARD_EVIDENCE_TOPICS.length);
+    expect(rewardsBoard.invalidate).toHaveBeenCalledWith('economy.coins-changed');
     watch.stop();
     expect(handlers.size).toBe(0);
   });
@@ -246,7 +246,7 @@ describe('watchGemBoardEvidence', () => {
     const handlers = new Map();
     const bus = { subscribe: (topic, fn) => { handlers.set(topic, fn); return () => handlers.delete(topic); } };
     const { svc, preview } = build();
-    watchGemBoardEvidence({ eventBus: bus, gemBoard: svc, preview: { invalidateAchievements() {} } });
+    watchRewardsBoardEvidence({ eventBus: bus, rewardsBoard: svc, preview: { invalidateAchievements() {} } });
     await svc.board();
     handlers.get('state-gates')({ schema: 'dayside.state-gates-event/v1', gateId: 'fitness.weekly-rings' });
     await svc.board();
@@ -257,27 +257,27 @@ describe('watchGemBoardEvidence', () => {
     const handlers = new Map();
     const bus = { subscribe: (topic, fn) => { handlers.set(topic, fn); return () => {}; } };
     const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    watchGemBoardEvidence({ eventBus: bus, gemBoard: { invalidate() { throw new Error('boom'); } }, preview: null });
+    watchRewardsBoardEvidence({ eventBus: bus, rewardsBoard: { invalidate() { throw new Error('boom'); } }, preview: null });
     handlers.get('school')({});
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 
   it('is a no-op without a bus', () => {
-    expect(() => watchGemBoardEvidence({ eventBus: null, gemBoard: { invalidate() {} }, preview: {} }).stop()).not.toThrow();
+    expect(() => watchRewardsBoardEvidence({ eventBus: null, rewardsBoard: { invalidate() {} }, preview: {} }).stop()).not.toThrow();
   });
 });
 
 describe('GET /earnings/preview', () => {
-  it('serves the Gem Board\'s shared priced week when the board is wired', async () => {
+  it('serves the Rewards Board\'s shared priced week when the board is wired', async () => {
     const earningsPreview = { preview: vi.fn(), roster: vi.fn(async () => pricedWeek(1)) };
-    const gemBoard = { board: vi.fn(), pricedWeek: vi.fn(async () => pricedWeek(9)) };
+    const rewardsBoard = { board: vi.fn(), pricedWeek: vi.fn(async () => pricedWeek(9)) };
     const app = express();
-    app.use('/earnings', createEarningsRouter({ earningsPreview, earnRules: { describe: async () => ({}) }, gemBoard, logger: silent }));
+    app.use('/earnings', createEarningsRouter({ earningsPreview, earnRules: { describe: async () => ({}) }, rewardsBoard, logger: silent }));
     const res = await request(app).get('/earnings/preview?week=2026-11-04');
     expect(res.status).toBe(200);
     expect(res.body.learners[0].totals.silver).toBe(9);
-    expect(gemBoard.pricedWeek).toHaveBeenCalledWith({ week: '2026-11-04' });
+    expect(rewardsBoard.pricedWeek).toHaveBeenCalledWith({ week: '2026-11-04' });
     expect(earningsPreview.roster).not.toHaveBeenCalled();
   });
 });

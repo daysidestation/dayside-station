@@ -157,6 +157,13 @@ export function resolveMarketConfig(raw = {}) {
   if (config.cash_out.enabled && config.cash_out.currency && !currencies[config.cash_out.currency]) err('cash_out.currency', `unknown currency ${config.cash_out.currency}`);
   if (config.cash_in.enabled && config.cash_in.currency && !currencies[config.cash_in.currency]) err('cash_in.currency', `unknown currency ${config.cash_in.currency}`);
 
+  const rates = config.metered?.silver_per_15_minutes;
+  if (rates !== undefined) {
+    if (!isObj(rates)) err('metered.silver_per_15_minutes', 'expected a map of people to Silver prices');
+    else for (const [person, rate] of Object.entries(rates)) {
+      if (!person || !Number.isSafeInteger(rate) || rate < 1) err('metered.silver_per_15_minutes.' + person, 'use a positive whole Silver price or clear the field');
+    }
+  }
   return { config, defaultsUsed: used, errors, valid: errors.length === 0 };
 }
 

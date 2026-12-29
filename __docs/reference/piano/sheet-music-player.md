@@ -1308,12 +1308,10 @@ header is the piece's title and the same level ladder as the path. Tapping a car
 closes the board. Otherwise it closes with **Close** (or Escape). **Review a
 passage** appears in its header when a review is due.
 
-The ladder adds one quiet `earn a gem` under its count, on a Silver, Gold or
-Diamond lap (a Bronze lap pays none), and only when a gem is really on offer: the Gem
-Board (`GET /api/v1/earnings/gems`, asked when the board first opens) reports
-`mode: live`, lists this player as a learner, and carries a `piano-piece` rule that
-is not switched off for them. A guest, an unreadable Gem Board or a missing rule
-gets the plain ladder.
+The ladder shows **earn a Pearl** on eligible laps while the learner has
+a remaining `piano-whole-piece` goal in `GET /api/v1/earnings/rewards`.
+Guests, unavailable goals and completed weekly goals get the plain ladder.
+Passage certifications still earn Medallions.
 
 The ladder's Diamond fills once the **Polish diamond** is earned (one `GemIcon`,
 the same colour as the run summary, `POLISH_DIAMOND_COLOR` in `polishAwards.js`). It comes from the
@@ -3467,7 +3465,7 @@ during an active run so the judge and falling highway cannot jump timelines.
 | `PassagePath.jsx` / `PassageBoard.jsx` / `PassagePath.scss` | the path under the score and the drill, and the board that slides over it |
 | `PassageMedallion.jsx` / `PassageMedallion.scss` | a passage's mark: tomato, flower, bronze/silver/gold medallion; `LetterMedallion` (the path's lettered medallions and discs); the turn animation |
 | `passageChime.js` | the chime for a passage or a whole piece turning Silver or Gold, played by the drill's ceremony |
-| `usePieceGemOffer.js` | asks the Gem Board whether a piece gem is on offer |
+| `usePiecePearlOffer.js` | checks the remaining whole-piece Pearl goal |
 | `server/application/PianoPieceLog.mjs` | dated whole-piece Bronze, Silver and Gold, and the Polish marks and diamond (and old, retired Polish gems), read by the `piano-whole-piece`, `piano-piece`, `piano-polish-gem` and `piano-polish-diamond` milestones |
 | `server/application/PianoMedallionLog.mjs` | every medallion with its date, read by the `medallions-*` contests |
 | `server/application/PianoPolishReward.mjs` | judges a reported Polish run for the tempo marks and the diamond and notes them in the piece log |

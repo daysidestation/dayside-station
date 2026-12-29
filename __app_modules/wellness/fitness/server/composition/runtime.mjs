@@ -35,7 +35,7 @@ export function createFitnessServices(config) {
     haGateway: preloadedHaGateway,
     loadFitnessConfig,
     openaiAdapter,
-    // Late-bound economy hook: a race, Skyline or Reflex Ball run saved drops the Gem Board's kept board.
+    // Late-bound economy hook: a race, Skyline or Reflex Ball run saved drops the Rewards Board's kept board.
     onEvidenceChanged = null,
     now = () => Date.now(),
     logger = console

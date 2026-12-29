@@ -770,7 +770,7 @@ describe('a scan updates the board immediately', () => {
     expect(schoolApi.stateGates.mock.calls.length).toBe(rings);
   });
 
-  it('fires no gem-ceremony look: nothing on the Portal listens since the reward chests replaced it', async () => {
+  it('fires no reward-ceremony look: nothing on the Portal listens since the reward chests replaced it', async () => {
     schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
     const looks = vi.fn();
@@ -1675,12 +1675,12 @@ const priced = (learnerId, silver, { gems = 0, pending = {}, lines = [{ status: 
 const roster = (...learners) => ({ ok: true, status: 200, data: { windows: { school: WEEK }, learners } });
 
 describe('earningsByLearner', () => {
-  it('maps the roster preview by learner: earned silver, gems held (contest gem included)', () => {
+  it('maps the roster preview by learner: earned silver, contest wins only', () => {
     // A ring-contest lead files 5 silver + 1 gem under `pending` until Saturday
-    // noon: the gem is held now, the silver is not shown.
+    // noon: neither is earned yet.
     expect(earningsByLearner(roster(priced('user_4', 21, { gems: 2 }), priced('user_5', 23, { pending: { silver: 5, gems: 1 } })).data)).toEqual({
       user_4: { silver: 21, gems: 2, from: WEEK.from, to: WEEK.to, earned: [] },
-      user_5: { silver: 23, gems: 1, from: WEEK.from, to: WEEK.to, earned: [] },
+      user_5: { silver: 23, gems: 0, from: WEEK.from, to: WEEK.to, earned: [] },
     });
   });
 
@@ -1730,13 +1730,12 @@ describe('AgendaStatusBoard silver earned this week', () => {
     schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21, { gems: 3 }), priced('learner2', 45, { gems: 1 })));
     const onOpenRewards = vi.fn();
     const onOpenBank = vi.fn();
-    render(<AgendaStatusBoard kids={KIDS} day={DAY} onOpenRewards={onOpenRewards} onOpenBank={onOpenBank} onOpenGems={vi.fn()} />);
+    render(<AgendaStatusBoard kids={KIDS} day={DAY} onOpenRewards={onOpenRewards} onOpenBank={onOpenBank} />);
     const first = await screen.findByRole('button', { name: "Open Learner One's rewards" });
     const second = screen.getByRole('button', { name: "Open Learner Two's rewards" });
     expect(first.textContent).toBe('');
     expect(first.innerHTML).toBe(second.innerHTML);
     expect(screen.queryByLabelText(/silver earned this week/)).toBeNull();
-    expect(screen.queryByTestId('board-gems-door')).toBeNull();
     expect(screen.queryByTestId('board-coins-door')).toBeNull();
     expect(schoolApi.earningsRoster).not.toHaveBeenCalled();
     expect(schoolApi.boardCoins).not.toHaveBeenCalled();
@@ -1790,7 +1789,7 @@ describe('AgendaStatusBoard silver earned this week', () => {
     expect(screen.queryByRole('button', { name: /'s bank/ })).toBeNull();
   });
 
-  it('one number per coin: no +N, and the contest gem shows as a held gem', async () => {
+  it('one number per coin: no +N, and no credit for leads', async () => {
     schoolApi.earningsRoster.mockResolvedValue(roster(
       priced('learner1', 23, { pending: { silver: 5, gems: 1 } }),
       priced('learner2', 10, { gems: 2 }),
@@ -1801,9 +1800,9 @@ describe('AgendaStatusBoard silver earned this week', () => {
       expect(within(cells[0]).getByRole('img', { name: '23 silver earned this week' })).toBeTruthy();
       return cells;
     });
-    // Leading the ring contest: no "+5" silver, and the gem reads 1, not "0 +1".
+    // Leading the ring contest: no "+5" silver, and no provisional Gem.
     expect(one.textContent).not.toMatch(/\+/);
-    expect(within(one).getByRole('img', { name: '1 gem this week' })).toBeTruthy();
+    expect(within(one).queryByRole('img', { name: '1 gem this week' })).toBeNull();
     expect(within(two).getByRole('img', { name: '10 silver earned this week' })).toBeTruthy();
     expect(within(two).getByRole('img', { name: '2 gems this week' })).toBeTruthy();
     // No visible captions anywhere in the cell.

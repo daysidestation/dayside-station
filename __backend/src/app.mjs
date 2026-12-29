@@ -2039,7 +2039,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Fitness domain
   // Earnings evidence written without a bus fact (a race or glider run, a
   // workout saved or deleted, a board game, rung, piece or Polish entry, a
-  // piano challenge attempt) drops the Gem Board's kept board at once. Built
+  // piano challenge attempt) drops the Rewards Board's kept board at once. Built
   // here, before those writers; bound to the earnings runtime once it exists.
   const earningsEvidenceHook = createEvidenceChangedHook();
   const onEarningsEvidenceChanged = (source) => earningsEvidenceHook.notify(source);
@@ -4546,7 +4546,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       gameHistory: pianoGamesModule?.repository ?? null,
       // The piano module's own stores, so their parse caches (already warm
       // from the kiosk) are shared: a second attempt store parsed a learner's
-      // whole history again, ~1.5 s on the first Gem Board read after a start.
+      // whole history again, ~1.5 s on the first Rewards Board read after a start.
       attemptStore: pianoAttemptStore ?? null,
       pieceLog: pianoPieceLog ?? null,
       medallionLog: pianoMedallionLog ?? null,
@@ -4572,7 +4572,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
         const session = await fitnessServices.sessionService.getSession(id, householdId, { decodeTimeline: false });
         return Object.keys(session?.participants ?? {});
       }});
-    // Writers that announce nothing on the bus now drop the kept Gem Board at once.
+    // Writers that announce nothing on the bus now drop the kept Rewards Board at once.
     earningsEvidenceHook.bind(economyEarnings.onEvidenceChanged);
     server?.once?.('close', () => economyEarnings.evidenceWatch?.stop?.());
     // The economy Admin's corrections and what-if: what the earn rules say a

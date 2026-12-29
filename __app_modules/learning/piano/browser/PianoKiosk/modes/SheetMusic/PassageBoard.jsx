@@ -13,12 +13,12 @@ const Close = () => <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden=
  * played through is a silver card named for its span; the join on offer is a socket card; the same
  * single play disc marks the unit a tap on the path opens. Its header carries the same level ladder as
  * the path (Bronze → Silver → Gold → Diamond, the lap the child is on and its count; the Diamond is
- * filled from `polish.diamond` through the model) with the one "earn a gem" when that lap pays one. Its cards are shared evenly between the rows
+ * filled from `polish.diamond` through the model) with the one "earn a Pearl" when that lap pays one. Its cards are shared evenly between the rows
  * (`boardColumns`), so no row ends in blank cells. It slides over the score from the path without
  * moving the music, and closes only with its own control. Tapping a card selects that unit. A
  * passage not started wears the path's tomato (`tomatoes`, else `sheetmusic.learn.tomatoes`).
  */
-export default function PassageBoard({ title, model, focusId = null, gemOffered = false, review = false, tomatoes: tomatoesProp, onSelect, onReview, onClose }) {
+export default function PassageBoard({ title, model, focusId = null, pearlOffered = false, review = false, tomatoes: tomatoesProp, onSelect, onReview, onClose }) {
   const tomatoesFor = usePassageTomatoes();
   const tomatoes = tomatoesProp ?? tomatoesFor;
   const cards = useRef(null);
@@ -39,7 +39,7 @@ export default function PassageBoard({ title, model, focusId = null, gemOffered 
   return <section className="piano-passage-board" role="dialog" aria-label="Passage board">
     <header className="piano-passage-board__head">
       <h2 className="piano-passage-board__title">{title}</h2>
-      <LevelLadder ladder={model.ladder} gemOffered={gemOffered} className="piano-passage-board__ladder" />
+      <LevelLadder ladder={model.ladder} pearlOffered={pearlOffered} className="piano-passage-board__ladder" />
       {review && <button type="button" className="piano-passage-board__review" onClick={onReview}>Review a passage</button>}
       <button ref={close} type="button" className="piano-passage-board__close" onClick={onClose}><Close /><span>Close</span></button>
     </header>

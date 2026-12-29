@@ -1,3 +1,6 @@
+import { defaultGemRules } from '../../../portable/gemRegistry.mjs';
+import { defaultDraw, validDraw } from '../../../portable/gemPrizes.mjs';
+import { schoolActivities, goals, dailySilver } from '../../../portable/schoolRewards.mjs';
 /**
  * Earn rules: what the household pays in silver (and gems and pearls) for which evidence.
  * Pure — validation, defaults and per-learner resolution; no I/O, no clock.
@@ -7,6 +10,7 @@
  *
  * Fourteen kinds, one per earning trigger (scope × period):
  *   unit            each served unit matching the selector        School × Unit
+ *   school-activity one completed program instance each day, or standalone subject work
  *   section-day     each day the matched section was served        School × Day, one subject
  *   section-week    every obligated day that week served           School × Week, one subject
  *   day-met         each term-grid day `met`                       School × Day
@@ -45,21 +49,15 @@
  * currency (`{silver: all, gems: split}`; one left out is `all`). Read it with
  * `tieOf`, never directly.
  *
- * Any rule may carry `gem: {category?, label?, group?}` — how its gems read on
- * the Gem Board (ops:docs/superpowers/specs/2026-11-04-achievement-gems-design.md).
- * Rules that share a `category` share a board row; a gem's colour comes from its
- * area (`GEM_AREAS`), never the rule; `group` is the board section the row sits under
- * (`move`, `games`, `school`, or any slug). Display only: it never changes
- * what a rule pays. The FIRST rule of a board row decides the row's label,
- * group and area; on a later rule in the same row, `gem.label` / `gem.group`
- * have no effect.
+ * Award metadata supplies a stable category, a label and a group.
+ * Gem colors and prices come from the dated household draw.
  */
 import { quantize } from "../coins.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { CURRENCIES } from '../entities/Transaction.mjs';
 
 export { CURRENCIES };
-export const RULE_KINDS = Object.freeze(['unit', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
+export const RULE_KINDS = Object.freeze(['unit', 'school-activity', 'section-day', 'section-week', 'day-met', 'week-met', 'ring-threshold', 'ring-contest', 'debrief-day', 'debrief-week', 'ring-days', 'activity-days', 'activity-contest', 'milestone', 'activity-variety']);
 /** What each achievement kind may name in `match.activity`. */
 export const ACTIVITIES = Object.freeze({
   'activity-days': Object.freeze(['piano-practice', 'card-goal', 'story-read']),
@@ -72,7 +70,7 @@ export const ACTIVITIES = Object.freeze({
   'activity-variety': Object.freeze(['game-variety']),
 });
 const DEBRIEF_CRITERIA = ['completed', 'substantive', 'quiz-passed', 'teachable'];
-const SECTION_KINDS = new Set(['section-day', 'section-week']);
+const SECTION_KINDS = new Set(['school-activity', 'section-day', 'section-week']);
 /** The kinds one winner (or a tie) takes: the only ones that pay a gem from `awardsFrom` on. */
 export const CONTEST_KINDS = new Set(['ring-contest', 'activity-contest']);
 /** The non-contest kinds that pay at most once a week, so may pay a pearl (a milestone only with `cap.count: 1`). */
@@ -82,27 +80,33 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_MULTIPLIER = 10;
 
-/**
- * The starting rules — placeholder rates (the owner has not fixed them yet),
- * shaped after the 2026-09-26 brief: Korean pays every day it is done;
- * scripture pays only a whole week; a green day and a green week pay on top;
- * rings pay per ring with thresholds, plus a weekly contest.
- */
+// Versioned starting rates for households without saved rules.
+const firstWeek = '2026-12-28';
 export const DEFAULT_RULESET = Object.freeze({
-  revision: 0,
-  currency: 'silver',
+  revision: 0, currency: 'silver', users: {}, awardsFrom: firstWeek, weeklyGoldFrom: firstWeek,
+  gemLimits: [{ from: firstWeek, maxPerUser: null, cooldownWeeks: 1, requireTwo: false, draw: defaultDraw }],
   rules: [
-    { id: 'korean-daily', label: 'Korean (each day done)', kind: 'section-day', match: { subject: 'language' }, reward: { silver: 2 } },
-    { id: 'scripture-week', label: 'Scripture', kind: 'section-week', match: { subject: 'scripture' }, reward: { silver: 5 } },
-    { id: 'piano-daily', label: 'Piano (each day done)', kind: 'section-day', match: { subject: 'arts' }, reward: { silver: 1 } },
-    { id: 'reading-daily', label: 'Reading (each day done)', kind: 'section-day', match: { subject: 'english' }, reward: { silver: 1 } },
-    { id: 'green-day', label: 'Green day', kind: 'day-met', reward: { silver: 1 } },
-    { id: 'green-week', label: 'Green every school day', kind: 'week-met', reward: { silver: 5, gems: 1 }, gem: { label: 'Green Week' } },
-    // Rings run large (hundreds a week), so the rate is a ratio.
+    ...schoolActivities(),
+    { id: 'worksheet-done', label: 'Worksheet', kind: 'unit', reward: 1 },
+    { id: 'scripture-week', label: 'Scripture', kind: 'section-week', match: { subject: 'scripture' }, reward: 5 },
+    { id: 'green-day', label: 'Green day', kind: 'day-met', reward: dailySilver['green-day'] },
+    ...['completed', 'substantive', 'teachable'].map(criterion => ({
+      id: 'debrief-' + criterion, label: 'Debrief (' + criterion + ')', kind: 'debrief-day',
+      match: { criterion }, reward: criterion === 'completed' ? dailySilver['debrief-done'] : 1,
+    })),
     { id: 'rings', label: 'Rings', kind: 'ring-threshold', rate: { rings: 100, silver: 1 }, thresholds: [{ at: 250, reward: { silver: 2 } }, { at: 500, reward: { silver: 3 } }, { at: 1000, reward: { silver: 5 } }] },
-    { id: 'ring-contest', label: 'Most rings', kind: 'ring-contest', tie: 'all', reward: { silver: 5, gems: 1 }, gem: { label: 'Most Rings' } },
+    ...defaultGemRules(firstWeek),
+    ...goals.map(([category, label, kind, activity, group, { silver = 0, ...criteria } = {}]) => ({
+      id: 'pearl-' + category, label, kind, match: activity ? { activity } : {},
+      effective: { from: firstWeek }, award: { category, label, group },
+      reward: { silver: dailySilver['pearl-' + category] ?? silver, pearls: 1 },
+      ...(kind === 'milestone' ? { cap: { count: 1 } } : criteria),
+    })),
+    ...['race-pb', 'glider-act', 'glider-bells', 'board-game-level', 'piano-rung', 'piano-piece', 'piano-polish-gem', 'piano-polish-diamond'].map(activity => ({
+      id: 'trophy-' + activity, label: activity.replaceAll('-', ' '), kind: 'milestone',
+      match: { activity }, reward: 0, effective: { from: firstWeek },
+    })),
   ],
-  users: {},
 });
 
 function fail(message, field) {
@@ -167,7 +171,7 @@ export const isAwardRule = (rule, awardsFrom) => Boolean(awardsFrom) && !(rule.e
  * `{percent: P}` takes P% of what that day was worth to the line (a per-day
  * rule: that day's pay; a weekly rule: the week's silver), `{silver: N}`
  * takes N silver. Never below zero; gems are never taken, so a made-up Green
- * Week keeps its gem. `null` is no penalty.
+ * Week keeps its Pearl. `null` is no penalty.
  */
 export function normalizeMakeupPenalty(raw, field = 'makeup') {
   if (raw == null) return null;
@@ -243,27 +247,27 @@ function normalizeEffective(effective, field) {
 }
 
 /**
- * `{category?, label?, group?}` — the rule's row on the Gem Board.
+ * `{category?, label?, group?}` — the rule's row on the Rewards Board.
  * `group` is the board section the row sits under (`move`, `games`, `school`,
  * or any slug).
  */
-function normalizeGem(gem, field, ruleId) {
-  if (gem == null) return null;
-  if (typeof gem !== 'object' || Array.isArray(gem)) fail(`${field} must be {category, label, group}`, field);
+function normalizeAward(award, field, ruleId) {
+  if (award == null) return null;
+  if (typeof award !== 'object' || Array.isArray(award)) fail(`${field} must be {category, label, group}`, field);
   const out = {};
-  if (gem.category != null) {
-    if (typeof gem.category !== 'string' || !ID.test(gem.category)) fail(`${field}.category must be a lowercase slug`, `${field}.category`);
-    out.category = gem.category;
+  if (award.category != null) {
+    if (typeof award.category !== 'string' || !ID.test(award.category)) fail(`${field}.category must be a lowercase slug`, `${field}.category`);
+    out.category = award.category;
   }
-  if (gem.group != null) {
-    if (typeof gem.group !== 'string' || !ID.test(gem.group)) fail(`${field}.group must be a lowercase slug`, `${field}.group`);
-    out.group = gem.group;
+  if (award.group != null) {
+    if (typeof award.group !== 'string' || !ID.test(award.group)) fail(`${field}.group must be a lowercase slug`, `${field}.group`);
+    out.group = award.group;
   }
-  if (gem.label != null) {
-    if (typeof gem.label !== 'string' || !gem.label.trim()) fail(`${field}.label must be a string`, `${field}.label`);
-    out.label = gem.label.trim();
+  if (award.label != null) {
+    if (typeof award.label !== 'string' || !award.label.trim()) fail(`${field}.label must be a string`, `${field}.label`);
+    out.label = award.label.trim();
   }
-  if (gem.color != null) fail(`rule "${ruleId}": ${field}.color is not allowed — a gem's colour comes from the area (move, school, games)`, `${field}.color`);
+  if (award.color != null) fail(`rule "${ruleId}": ${field}.color is not allowed — the weekly draw sets the color`, `${field}.color`);
   return Object.keys(out).length ? out : null;
 }
 
@@ -286,8 +290,8 @@ function normalizeRule(rule, i) {
   };
   const effective = normalizeEffective(rule.effective, `${field}.effective`);
   if (effective) out.effective = effective;
-  const gem = normalizeGem(rule.gem, `${field}.gem`, rule.id);
-  if (gem) out.gem = gem;
+  const award = normalizeAward(rule.award, `${field}.award`, rule.id);
+  if (award) out.award = award;
   // A rule's own makeup penalty replaces the household one (`{percent: 0}`
   // exempts the rule).
   if (rule.makeup != null) out.makeup = normalizeMakeupPenalty(rule.makeup, `${field}.makeup`);
@@ -428,7 +432,7 @@ export function gemContestOf(ruleset, rule) {
  * The gem and pearl rules, for every rule in force on or after `awardsFrom`:
  * a gem is a contest's one prize, split on a tie; a pearl is a non-contest
  * rule's, at most one a week; a ring threshold pays neither; and each rule
- * that pays one has a `gem.category` of its own. No two rules pay a gem for
+ * that pays one has a `award.category` of its own. No two rules pay a gem for
  * the same contest. A successor may take over a category or a contest from the
  * Monday after the first rule ends. A learner's own reward or thresholds are
  * held to the same.
@@ -460,14 +464,14 @@ function validateAwards(rules, users, awardsFrom) {
     }
     checkAwardDates(rule, pays, `rules[${i}].effective`, awardsFrom);
     if (!pays) return;
-    const category = rule.gem?.category;
-    if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs a gem.category`, `rules[${i}].gem.category`);
+    const category = rule.award?.category;
+    if (!category) fail(`rule "${rule.id}" pays a gem or a pearl, so it needs an award.category`, `rules[${i}].award.category`);
     const contest = paysGem ? contestOf(rule) : null;
     for (const other of awards) {
       if (!awardsOverlap(other.rule, rule, awardsFrom)) continue;
       const both = `rules "${other.rule.id}" and "${rule.id}"`;
       if (contest && other.contest === contest) fail(`${both} both pay a gem for the same contest (${contest}): end one before the other starts`, `rules[${i}]`);
-      if (other.rule.gem.category === category) fail(`${both} share the gem.category "${category}": give each its own`, `rules[${i}].gem.category`);
+      if (other.rule.award.category === category) fail(`${both} share the award.category "${category}": give each its own`, `rules[${i}].award.category`);
     }
     awards.push({ rule, contest });
   });
@@ -489,9 +493,17 @@ export function validateRuleset(doc) {
   const users = normalizeUsers(doc.users, ids);
   const awardsFrom = normalizeAwardsFrom(doc.awardsFrom);
   validateAwards(rules, users, awardsFrom);
+  const weeklyGoldFrom = dayText(doc.weeklyGoldFrom);
+  if (weeklyGoldFrom != null && (!awardsFrom || weeklyGoldFrom < awardsFrom || weekdayOf(weeklyGoldFrom) !== 1)) {
+    fail('Weekly Gold must start on an award Monday', 'weeklyGoldFrom');
+  }
   const limits = doc.gemLimits ?? [];
   if (!Array.isArray(limits)) fail('gemLimits must be a list', 'gemLimits');
-  const gemLimits = limits.map(entry => ({ from: dayText(entry?.from), maxPerUser: entry?.maxPerUser }));
+  const gemLimits = limits.map(entry => ({
+    ...(entry?.draw !== undefined ? { draw: entry.draw } : {}),
+    from: dayText(entry?.from), maxPerUser: entry?.maxPerUser ?? null,
+    cooldownWeeks: entry?.cooldownWeeks ?? 0, requireTwo: entry?.requireTwo ?? false,
+  }));
   let last = '';
   for (const entry of gemLimits) {
     if (!awardsFrom || typeof entry?.from !== 'string' || weekdayOf(entry.from) !== 1 || entry.from < awardsFrom || entry.from <= last) {
@@ -500,6 +512,11 @@ export function validateRuleset(doc) {
     if (entry.maxPerUser !== null && (!Number.isSafeInteger(entry.maxPerUser) || entry.maxPerUser < 1)) {
       fail('Weekly Gem limit must be a positive whole number or null for unlimited', 'gemLimits');
     }
+    if (!Number.isInteger(entry.cooldownWeeks) || entry.cooldownWeeks < 0 || entry.cooldownWeeks > 4) {
+      fail('Gem cooldown must be 0 (off) or 1 to 4 weeks', 'gemLimits');
+    }
+    if (typeof entry.requireTwo !== 'boolean') fail('requireTwo must be true or false', 'gemLimits');
+    if (entry.draw !== undefined && !validDraw(entry.draw)) fail('Invalid Gem rotation, values or weights', 'gemLimits');
     last = entry.from;
   }
   return {
@@ -511,6 +528,7 @@ export function validateRuleset(doc) {
     ...(doc.makeup != null ? { makeup: normalizeMakeupPenalty(doc.makeup, 'makeup') } : {}),
     // The Monday gems and pearls start; see the header.
     ...(awardsFrom ? { awardsFrom } : {}),
+    ...(weeklyGoldFrom ? { weeklyGoldFrom } : {}),
     ...(gemLimits.length ? { gemLimits } : {}),
     rules,
     users,

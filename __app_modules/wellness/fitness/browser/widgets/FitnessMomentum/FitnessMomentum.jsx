@@ -5,7 +5,7 @@
 // green/yellow/orange/red zone breakdown) with each week's ring count above and
 // its Monday ("19 Oct") below, the current week in cyan, and a rail with bank
 // silver and one plain gem per area the person HOLDS gems in this week. The
-// rail opens the Gem Board; it sits at the foot of the card so a child can
+// rail opens the Rewards Board; it sits at the foot of the card so a child can
 // reach it on the touch screen. Someone without a wallet has no rail: the card
 // ends at its bars.
 //
@@ -25,9 +25,9 @@ import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import PearlIcon from '@/lib/icons/PearlIcon.jsx';
 import { rewardNumber } from '@/lib/economy/rewardModel.js';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
-import { AREAS, AREA_COLORS, AREA_WORDS } from '@/lib/economy/GemBoard/AreaIcon.jsx';
+
 import getLogger from '@/lib/logging/Logger.js';
-import GemBoardOverlay from '@/lib/economy/GemBoard/GemBoard.jsx';
+import RewardsBoardOverlay from '@/lib/economy/RewardsBoard/RewardsBoard.jsx';
 import { useGamepadKeys } from "../../lib/useGamepadKeys.js";
 import { computeMomentum, mondayWeekStart } from "./momentum.js";
 import { readCache, writeCache } from '@/lib/kioskCache.js';
@@ -129,12 +129,11 @@ function Avatar({ id, name }) {
   return <img className="fitness-momentum__avatar" src={`/api/v1/static/img/users/${id}`} alt={name} onError={() => setFailed(true)} />;
 }
 
-/**
- * The areas a person HOLDS gems in this week (`purse.gems`, rolled up by the
- * server in Move · School · Games order). held = earned, plus a contest gem
- * while leading: what the Gem Board draws solid. A running day-count or a zero
- * never reaches this list; anything malformed is dropped rather than drawn.
- */
+const AREAS = ['move', 'school', 'games'];
+const AREA_COLORS = Object.freeze({ move: '#1e88e5', school: '#f2c94c', games: '#2e9e5b' });
+const AREA_WORDS = Object.freeze({ move: 'Move', school: 'School', games: 'Games' });
+
+// Decided contest wins grouped by area, including each joint holder.
 export function heldChips(purse) {
   return (Array.isArray(purse?.gems) ? purse.gems : [])
     .filter((g) => AREAS.includes(g?.area) && Number.isInteger(g.held) && g.held > 0 && typeof g.color === 'string');
@@ -228,7 +227,7 @@ export default function FitnessMomentum() {
   // Until the standings are known (fresh or kept), every card keeps its foot and the
   // headline its Gems chip, so neither appears late and moves the bars.
   const reserveRails = standings == null;
-  // The Gem Board: opened from a card's rail (focused on that child) or the
+  // The Rewards Board: opened from a card's rail (focused on that child) or the
   // headline's gem chip. The garage pads drive it while it is open.
   const economyOn = reserveRails || standings.mode !== 'off';
   const [board, setBoard] = useState(null); // null closed, else { focus }
@@ -302,7 +301,7 @@ export default function FitnessMomentum() {
             </span>
           )}
         {economyOn && (
-          // The area legend, and the way into the Gem Board.
+          // The area legend, and the way into the Rewards Board.
           <button type="button" className="fitness-momentum__gems-chip" onClick={() => setBoard({ focus: null })} aria-label="Open weekly rewards">
             {AREAS.map((a) => (
               <span key={a} className="fitness-momentum__legend" data-area={a}>
@@ -340,7 +339,7 @@ export default function FitnessMomentum() {
           </div>
         ))}
       </div>
-      <GemBoardOverlay
+      <RewardsBoardOverlay
         open={board != null}
         surface="fitness"
         focusLearnerId={board?.focus ?? null}

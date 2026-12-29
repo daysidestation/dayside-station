@@ -32,7 +32,7 @@ The Games mode runs the gem ceremony for the piano surface. Its queue is held
 above the routes, so a ceremony interrupted by opening a game shows again on
 return; looking is enabled only on the picker and the card renders only there, so
 it never appears during a live game. The coin cue is primed from the first
-gesture. See [Household economy](../economy/economy.md#gem-board).
+gesture. See [Household economy](../economy/economy.md#rewards-board).
 
 ## The chrome kit
 

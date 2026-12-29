@@ -19,6 +19,27 @@ import { evaluatePolicies, refusalMessage } from '../../domain/market/policyEngi
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const none = () => null;
 
+// The last four completed study weeks, including zero weeks. Group by the
+// earning ref so late settlements count toward the week they were earned.
+export function weeklySilverMeans(txns, date) {
+  const day = new Date(date);
+  const monday = day.getTime() - ((day.getUTCDay() + 6) % 7) * 86400000;
+  const means = new Map();
+  const reversed = new Set(txns.filter(t => t.type === 'reversal').map(t => t.links?.reverses));
+  for (const t of txns) {
+    if (!['payout','prize'].includes(t.type) || reversed.has(t.id)) continue;
+    const match = /^earn:([^:]+):[^:]+:(\d{4}-\d{2}-\d{2}):/.exec(t.meta?.legacy?.ref ?? '');
+    if (!match) continue;
+    const [, person, week] = match;
+    const age = monday - Date.parse(week);
+    if (!(age > 0 && age <= 28 * 86400000)) continue;
+    for (const line of t.lines) if (line.account === 'acct:' + person + ':wallet:silver' && line.delta > 0) {
+      means.set(person, (means.get(person) ?? 0) + line.delta / 4);
+    }
+  }
+  return means;
+}
+
 /** The rollout steps, in order, each with one sentence from the rollout runbook. */
 const HOW = {
   plan_clean: 'Run the migration plan (market.cli.mjs plan, or the plan here) and fix every child whose per-user ledger and journal totals differ.',
@@ -71,7 +92,13 @@ export class EconomyAdminReadModel {
 
   async overview() {
     const last = this.#jobs.lastIntegrity ? this.#jobs.lastIntegrity() : { problems: this.#jobs.integrity(), checkedAt: null };
-    return { ...(await this.#bank.parentOverview()), integrity: last.problems, integrityCheckedAt: last.checkedAt, ledgerStore: this.#ledgerStore(), pendingRestart: this.#pendingRestart() };
+    const overview = await this.#bank.parentOverview();
+    if (overview.roster?.length && this.#ledgerStore() === 'journal') {
+      const date = this.#calendar.at(this.#ledger.now()).date;
+      const means = weeklySilverMeans(this.#ledger.transactions(), date);
+      overview.roster = overview.roster.map(row => ({ ...row, weeklySilver: means.get(row.person) ?? 0 }));
+    }
+    return { ...overview, integrity: last.problems, integrityCheckedAt: last.checkedAt, ledgerStore: this.#ledgerStore(), pendingRestart: this.#pendingRestart() };
   }
 
   /** Run the integrity check now (the Overview's "Check now"). */
@@ -134,7 +161,7 @@ export class EconomyAdminReadModel {
       const units = offer.package?.minutes != null ? { minutes: offer.package.minutes } : { uses: offer.package?.uses ?? 1 };
       const request = { action: 'purchase', checkPoint: 'purchase', person, product: offer.product, offer: offerId, type: 'purchase', units };
       const facts = { ...(await this.#facts.gather(person, request)), calendar: cal };
-      const ctx = { ...this.#market.priceContext(atMs, facts), calendar: cal };
+      const ctx = { ...this.#market.priceContext(atMs, facts), calendar: cal, person };
       const prices = Object.keys(offer.price || {}).map((currency) => {
         try { return { currency, amount: quoteOffer({ offerId, currency, config: cfg, ctx, nowMs: atMs }).amount }; } catch (e) {
           return { currency, error: e?.message || String(e) };

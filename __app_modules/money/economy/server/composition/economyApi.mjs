@@ -92,6 +92,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // Each week's contest winners, recorded before anyone is paid. One instance:
   // the preview and the payout must share its write queue.
   const contestResults = new YamlContestResultsStore({ configService, clock, logger });
+  if (ledgerStore === 'journal') market.jobs?.useContestResults?.(contestResults);
   // The bank names payout lines from the current week's preview, which is
   // built later (the earnings runtime); until it binds a source, the ruleset
   // labels name them.

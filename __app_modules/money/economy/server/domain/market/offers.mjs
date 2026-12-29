@@ -32,7 +32,13 @@ export function quoteOffer({ offerId, currency, config, ctx, factor = 1, nowMs }
   }
   const units = packageUnits(offer);
   let value; let reading = null;
-  if (price.source) {
+  const personal = currency === 'silver' && offer.product === config.arcade?.product
+    && product.kind === 'metered' && offer.package?.minutes && ctx?.person
+    ? config.metered?.silver_per_15_minutes?.[ctx.person] : null;
+  if (personal != null) {
+    // A personal package replaces schedule discounts and short-block fees.
+    value = personal * units / 15 * factor;
+  } else if (price.source) {
     reading = evaluateSource(price.source, ctx);
     const perUnit = (price.per ?? 'unit') === 'package' ? reading.value / units : reading.value;
     value = perUnit * units * (price.factor ?? 1) * factor;

@@ -91,7 +91,7 @@ export async function createPianoModule({practiceAuthority, pianoStation, config
     logger: rootLogger.child({ module: 'school-teacher-gate' }),
   });
   // onEvidenceChanged: the economy's late-bound hook. A challenge attempt, a
-  // piece entry or a Polish award drops the Gem Board's kept board.
+  // piece entry or a Polish award drops the Rewards Board's kept board.
   const pianoAttemptStore = new YamlPianoAttemptStore({
     usersDir: join(configService.getDataDir(), 'users'),
     onEvidenceChanged,

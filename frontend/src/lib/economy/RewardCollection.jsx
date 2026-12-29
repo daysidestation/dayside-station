@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import RewardIcon from './RewardIcon.jsx';
 import { rewardCounts, rewardNumber } from './rewardModel.js';
-import { formatMeasure } from './GemBoard/GemDetail.jsx';
+import { formatMeasure } from './formatMeasure.js';
 import './RewardCollection.scss';
 
 const stateText = { open: 'Up for grabs', unclaimed: 'Unclaimed', unknown: 'Waiting for results', leading: 'Leading', won: 'Won' };
@@ -17,7 +17,7 @@ function Contest({ contest, names, cursor, onToggle, expanded }) {
     : shared && state === 'won' ? 'Shared win' : stateText[state];
   const content = <>
     <RewardIcon type="gems" size="2em" color={color} />
-    <span><b>{label}</b><small>{caption}{people && ` · ${people}`}</small></span>
+    <span><b>{label}</b><small>{contest.prize && `${contest.prize.name} · ${contest.prize.gold} Gold · `}{caption}{people && ` · ${people}`}</small></span>
   </>;
   return <div className="reward-collection__contest" data-mine={mine} data-state={state} data-cursor={cursor} ref={ref}>
     {names ? <button type="button" aria-expanded={expanded} onClick={onToggle}>{content}<span aria-hidden="true">{expanded ? '−' : '+'}</span></button> : <div>{content}</div>}
@@ -46,7 +46,7 @@ export default function RewardCollection({ profile, contests, names, cursor, exp
     </div>
     <div className="reward-collection__columns">
       <section>
-        <h3>Personal goals</h3>
+        <h3>Personal goals{profile.pearlGold && ` · 1 Pearl = ${profile.pearlGold} Gold`}</h3>
         <div className="reward-collection__goals">
           {profile.goals.map(goal => <div key={goal.id} data-state={goal.state}>
             <RewardIcon type="pearls" size="1.5em" />
@@ -85,6 +85,19 @@ function goalStatus(goal) {
   return goal.state === 'none' ? 'Not yet' : goalText[goal.state];
 }
 
+function PrizeList({ contests }) {
+  return <div className="reward-personal__prizes">
+    {[...new Map(contests.map(g => [g.prize.name, g.prize])).values()]
+      .sort((a, b) => b.gold - a.gold).map(({ name, color, gold: value }) => {
+      const events = contests.filter(g => g.prize.name === name);
+      return <div key={name}>
+        <RewardIcon type="gems" size="1.35em" color={color} />
+        <div><b>{name}</b> · {value} Gold<small>{events.map(g => g.label).join(' · ')}</small></div>
+      </div>;
+    })}
+  </div>;
+}
+
 function PersonalCollection({ profile, rings }) {
   const priority = g => g.state === 'earned' ? 1 : g.progress?.need === 0 ? 3 : g.progress?.have ? 0 : 2;
   const goals = [...profile.goals].sort((a, b) => priority(a) - priority(b));
@@ -101,7 +114,8 @@ function PersonalCollection({ profile, rings }) {
     {profile.legacy && <small>Earlier rules applied. {profile.goals.filter(g => g.state === 'earned').length} goals met before Pearls started.</small>}
     <div className="reward-personal__spread">
       <section>
-        <h3><RewardIcon type="pearls" size="1.2em" />Personal goals</h3>
+        <h3><RewardIcon type="pearls" size="1.2em" />Personal goals
+          {profile.pearlGold && <small>1 Pearl = {profile.pearlGold} Gold</small>}</h3>
         {goals.map(g => <div className="reward-personal__line" key={g.id} data-earned={g.state === 'earned'}>
           <span>{g.label}</span>
           <small>{goalStatus(g)}</small>
@@ -112,13 +126,14 @@ function PersonalCollection({ profile, rings }) {
       <section>
         <h3><RewardIcon type="gems" size="1.2em" />Weekly competitions</h3>
         {results.map(g => <div className="reward-personal__line" key={g.id} data-earned={g.mine}>
-          <span>{g.label}</span>
+          <span>{g.label}{g.prize && <small>{g.prize.name} · {g.prize.gold} Gold{g.shared && g.state === 'won' && ' shared'}</small>}</span>
           <small>{g.state === 'won' ? !g.mine ? 'Closed' : g.shared ? 'Shared win' : 'Won'
             : g.state === 'leading' && !g.mine ? 'In play' : stateText[g.state]}</small>
         </div>)}
         {open.length > 0 && <div className="reward-personal__open">
           <b>{open.length} {open.length === 1 ? 'Gem' : 'Gems'} up for grabs</b>
-          <ul>{open.map(g => <li key={g.id}>{g.label}</li>)}</ul>
+          {open.every(g => g.prize) ? <PrizeList contests={open} />
+            : <ul>{open.map(g => <li key={g.id}>{g.label}</li>)}</ul>}
         </div>}
         {!profile.contests.length && <small>No competitions this week</small>}
         <h3>Sheet music</h3>
