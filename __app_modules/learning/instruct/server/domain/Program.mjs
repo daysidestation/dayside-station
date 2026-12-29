@@ -43,7 +43,7 @@ function clip(value) {
 }
 
 function cue(value) {
-  fields(value, ['operation', 'args', 'waitFor', 'favorite', 'privateNotes', ...(value.operation === 'clip' ? ['display'] : [])]);
+  fields(value, ['operation', 'args', 'waitFor', 'favorite', 'privateNotes', ...(value?.operation === 'clip' ? ['display'] : [])]);
   if ('privateNotes' in value) text(value.privateNotes, 'private notes', 2000);
   if ('favorite' in value) requireValue(typeof value.favorite === 'boolean', 'Invalid favorite');
   if (value.operation === 'clip') return clip(value);

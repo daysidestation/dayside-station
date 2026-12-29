@@ -763,7 +763,6 @@ export class FileAdapter extends IContentSource {
           type: mediaType,
           filePath: resolved.path,
           fileSize: stats.size,
-          ...(localId.startsWith('video/clips/') && { modifiedMs: stats.mtimeMs }),
           mimeType: MIME_TYPES[ext] || 'application/octet-stream',
           parentTitle,
           librarySectionTitle: 'Media',

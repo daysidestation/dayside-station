@@ -3,7 +3,7 @@ import { wholeClip } from '../../portable/activity.mjs';
 
 // The in-app slot belongs to the session's direction lease. A second screen
 // additionally needs a physical claim shared with Showrunner.
-export async function presentClip(sessions, ctx, session, command, valid) {
+export async function presentClip(sessions, ctx, session, command, valid, onClaim) {
   const { clips } = sessions;
   const { sessionId } = session;
   const { generation, input } = command;
@@ -23,6 +23,7 @@ export async function presentClip(sessions, ctx, session, command, valid) {
     target: { device: target, kind: 'screen' } }, allowed);
   if (!handle.generation) return failed(handle.status === 'busy' ? 'BUSY' : 'UNAVAILABLE');
   try {
+    await onClaim(handle, { index, target, status: 'pending' });
     const result = await sessions.present(handle, { kind: 'play', content: args.resource.id });
     if (result.ok || result.late) return { index, target, status: result.confirmed ? 'on' : 'sent' };
     return failed(result.code === 'IN_CALL' ? 'IN_CALL' : 'UNAVAILABLE');
@@ -34,11 +35,21 @@ export async function presentClip(sessions, ctx, session, command, valid) {
   }
 }
 
+// A native screen or piano can already occupy the direction lease.
+// Only the handle acquired for this clip belongs to its dismissal.
+export function releaseClip(sessions, owner, leave = false) {
+  const handle = owner.clipTarget;
+  if (!handle) return;
+  sessions.presentation.release(handle, { leave });
+  if (owner.target === handle) owner.target = null;
+  owner.clipTarget = null;
+}
+
 export async function currentPresentation(sessions, ctx, session, owner, live) {
   try {
     const { target, index } = live;
     const { args } = session.plan.activities[session.cursor.activity].cues[index];
-    if (target !== 'overlay' && (!sessions.presentation.owns(owner.target)
+    if (target !== 'overlay' && (!sessions.presentation.owns(owner.clipTarget)
       || !(await sessions.clips.targets(ctx.identity, target)).some(item => item.id === target))) return false;
     return await sessions.clips.verify(ctx.identity, args, target);
   } catch {

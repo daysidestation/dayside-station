@@ -41,7 +41,8 @@ it('preview never dispatches', async () => {
   change('Answer', 'stays here');
   const answer = screen.getByLabelText('Answer');
   click('Preview privately');
-  expect(await screen.findByLabelText('Private preview')).toBeTruthy();
+  const url = '/api/v1/instruct/library/clip?' + new URLSearchParams(resource);
+  expect((await screen.findByLabelText('Private preview')).getAttribute('src')).toBe(url);
   expect(dispatch).not.toHaveBeenCalled();
   click('Present clip');
   const command = JSON.parse(dispatch.mock.calls[0][0]);
@@ -52,6 +53,7 @@ it('preview never dispatches', async () => {
   receive({ ...snapshot, presentation: learnerView });
   receive({ type: 'direct', status: 'accepted' });
   const video = screen.getByLabelText('Presented clip');
+  expect(video.getAttribute('src')).toBe(url);
   video.play = vi.fn(async () => {});
   video.pause = vi.fn();
   Object.defineProperty(video, 'duration', { value: 40 });
@@ -134,4 +136,40 @@ it('keeps a zoomed reference open and its viewport intact after a clip error', a
   expect(screen.getByTestId('page')).toBe(page);
   expect(viewer.scrollTop).toBe(221);
   expect(page.style.transform).toBe('scale(1.5)');
+});
+
+it.each([
+  ['busy', 'Take over here', 'takeover'],
+  ['available', 'Take control', 'acquire'],
+])('lets a local observer dismiss an overlay and request direction when control is %s', (control, label, type) => {
+  const { receive, socket, snapshot } = liveFixture({ Lesson: () => null, clip: whole });
+  const observer = { ...snapshot, control, local: true, cues: undefined,
+    presentation: { args: whole.args, index: 1, target: 'overlay', status: 'sent' } };
+  receive(observer);
+  click('Dismiss clip');
+  receive(observer);
+  expect(screen.queryByLabelText('Presented clip')).toBeNull();
+  expect(socket.send).not.toHaveBeenCalled();
+  click(label);
+  expect(socket.send).toHaveBeenCalledOnce();
+  expect(JSON.parse(socket.send.mock.lastCall[0])).toEqual({ sessionId: 'one', type });
+  receive(snapshot);
+  receive({ type, status: 'accepted', generation: 'new' });
+  click('Hold');
+  expect(JSON.parse(socket.send.mock.lastCall[0])).toMatchObject({ type: 'direct', generation: 'new', sequence: 1 });
+});
+
+it('allows Stop while a confirmed display is waking', async () => {
+  const { socket, receive, snapshot } = liveFixture({ Lesson: () => null, clip: whole, targets: [{ id: 'hall', name: 'Hall' }] });
+  change('Present on', 'hall');
+  click('Present clip');
+  fireEvent.click(await screen.findByRole('button', { name: 'Present on screen' }));
+  receive({ ...snapshot, presentation: { index: 1, target: 'hall', status: 'pending' } });
+  click('Stop');
+  expect(JSON.parse(socket.send.mock.lastCall[0])).toMatchObject({ action: 'dismiss', sequence: 2 });
+  receive(snapshot);
+  receive({ type: 'direct', status: 'accepted' });
+  expect(screen.getByRole('button', { name: 'Next' }).disabled).toBe(true);
+  receive({ type: 'direct', status: 'accepted' });
+  expect(screen.getByRole('button', { name: 'Next' }).disabled).toBe(false);
 });

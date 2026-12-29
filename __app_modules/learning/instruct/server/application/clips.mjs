@@ -32,24 +32,43 @@ export function clipService({ authorizePlayback, clock, iam, householdId, presen
     return { items, policy };
   }
 
+  async function playable(identity, id, policy, { device, operation = device ? 'cast' : 'play', recheck } = {}) {
+    const audience = identity.membership.personId;
+    if (!audience || !authorizePlayback) return false;
+    const itemId = device ? id : clipPath(id);
+    const grant = await authorizePlayback({ actor: { ...identity, surface: 'browser' }, audience, itemId, operation });
+    if (recheck) await recheck();
+    return grant?.ok && grant.audience === audience && grant.ownerId === householdId && grant.itemId === itemId
+      && grant.operation === operation && policy === await policyRevision(identity, device) && Number.isFinite(grant.expiresAt) && grant.expiresAt > clock();
+  }
+
   async function verify(identity, args, target) {
     const { resource: { id, revision }, start, end } = args;
     if (!clipId(id)) return false;
     const device = target && target !== 'overlay' ? target : undefined;
     const { items: [item], policy } = await lookup(identity, id.slice(6), id, device);
     if (item?.revision !== revision || (item.duration && (start >= item.duration || end > item.duration))) return false;
-    if (!target) return true;
-    const audience = identity.membership.personId;
-    const itemId = device ? id : clipPath(id);
-    const operation = device ? 'cast' : 'play';
-    const grant = await authorizePlayback({ actor: { ...identity, surface: 'browser' }, audience, itemId, operation });
-    return grant?.ok && grant.audience === audience && grant.ownerId === householdId && grant.itemId === itemId
-      && grant.operation === operation && policy === await policyRevision(identity, device) && grant.expiresAt > clock();
+    return !target || playable(identity, id, policy, { device });
   }
 
   return {
     verify,
-    search: async (identity, text) => (await lookup(identity, text)).items,
+    async search(identity, text) {
+      const { items, policy } = await lookup(identity, text);
+      const allowed = [];
+      for (const item of items) if (await playable(identity, item.id, policy)) allowed.push(item);
+      if (items.length && !allowed.length) denied();
+      return allowed;
+    },
+    async media(identity, { id, revision }, range, recheck) {
+      if (!clipId(id) || typeof revision !== 'string' || !revision || revision.length > 400) {
+        throw new ApplicationError('Invalid clip', { code: 'invalid_program' });
+      }
+      const { items: [item], policy } = await lookup(identity, id.slice(6), id);
+      if (item?.revision !== revision) return null;
+      if (!await playable(identity, id, policy, { operation: range ? 'range' : 'play', recheck })) denied();
+      return item.media;
+    },
     async check(identity, plans) {
       const verified = new Set();
       for (const { activities } of plans) for (const { cues } of activities) for (const cue of cues ?? []) {

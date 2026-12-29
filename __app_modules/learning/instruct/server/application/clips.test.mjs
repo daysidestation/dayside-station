@@ -179,3 +179,40 @@ it('refuses a content scope change during search and device revocation while a c
   expect(await clips.verify(identity, { resource }, 'hall')).toBe(false);
   expect(authorizePlayback.mock.calls[0][0]).toMatchObject({ itemId: resource.id, audience: 'sample', operation: 'cast' });
 });
+
+it.each(['screen', 'piano'])('leaves the existing %s claim alone on failure, overlay and unpaired dismissal', async kind => {
+  const { sessions, send, gateway, generation, ctx } = await fixture();
+  const handle = await sessions.acquireTarget(ctx, { sessionId: 'one', generation, slot: 'drawing', target: { kind, device: 'hall' } });
+  expect(sessions.presentation.owns(handle)).toBe(true);
+  for (const action of ['dismiss', 'hall', 'overlay', 'dismiss']) {
+    if (action === 'dismiss') await send('dismiss');
+    else await send('present', { index: 1, target: action });
+    expect(sessions.presentation.owns(handle)).toBe(true);
+  }
+  expect(gateway.release).not.toHaveBeenCalled();
+});
+
+it('stops a pending presentation immediately, allowing a new cue before a late wake', async () => {
+  const { send, sessions, gateway, stored, frames } = await fixture();
+  stored.plan.activities[0].cues[1].args = { resource, start: 0, loop: false, mix: 'original', speed: 1 };
+  const wake = Promise.withResolvers(), pending = Promise.withResolvers();
+  const load = vi.fn();
+  gateway.present.mockImplementationOnce(async (_handle, _cue, signal) => {
+    pending.resolve();
+    await wake.promise;
+    if (!signal.cancelled && await signal.authorized()) load();
+    return { ok: true, status: 'on' };
+  });
+  const result = send('present', { index: 1, target: 'hall' });
+  await pending.promise;
+  expect(frames.at(-1).presentation?.status).toBe('pending');
+  expect((await send('dismiss')).status).toBe('accepted');
+  expect(sessions.presentation.available('hall')).toBe(true);
+  expect(gateway.release).not.toHaveBeenCalled();
+  await send('present', { index: 1, target: 'overlay' });
+  wake.resolve();
+  await result;
+  await gateway.present.mock.results[0].value;
+  expect(load).not.toHaveBeenCalled();
+  expect(frames.at(-1).presentation.target).toBe('overlay');
+});

@@ -666,6 +666,62 @@ operations:
       '500': {description: Library unavailable}
 - surfaceId: http.instruct
   channel: http
+  operation: GET /api/v1/instruct/library/clip
+  variant: ""
+  operationId: instruct.library.clip.get
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read a pinned clip after checking current access and playback permission.
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string, maxLength: 400}}
+      - {in: query, name: revision, required: true, schema: {type: string, maxLength: 400}}
+      - {in: header, name: Range, required: false, schema: {type: string}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pinned video
+        content:
+          video/*: {schema: {type: string, format: binary}}
+      '206':
+        description: Requested bytes
+        content:
+          video/*: {schema: {type: string, format: binary}}
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Clip access denied}
+      '404': {description: Clip unavailable or changed}
+      '416': {description: Range out of bounds}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
+  operation: HEAD /api/v1/instruct/library/clip
+  variant: ""
+  operationId: instruct.library.clip.head
+  action: instruct.library.read
+  access: protected
+  registeredDispatch: {owner: instruct, kind: data, projectionId: instruct.library.read.response}
+  http:
+    description: Read a pinned clip after checking current access and playback permission.
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string, maxLength: 400}}
+      - {in: query, name: revision, required: true, schema: {type: string, maxLength: 400}}
+      - {in: header, name: Range, required: false, schema: {type: string}}
+    security: [{session: []}, {sessionCookie: []}]
+    responses:
+      '200':
+        description: Pinned video
+      '206':
+        description: Requested bytes
+      '400': {description: Invalid request}
+      '401': {description: Current session required}
+      '403': {description: Clip access denied}
+      '404': {description: Clip unavailable or changed}
+      '416': {description: Range out of bounds}
+      '500': {description: Library unavailable}
+- surfaceId: http.instruct
+  channel: http
   operation: POST /api/v1/instruct/library/preview
   variant: ""
   operationId: instruct.library.preview.post

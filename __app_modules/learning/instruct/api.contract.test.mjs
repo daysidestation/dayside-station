@@ -19,7 +19,7 @@ it('registers GET and HEAD, enforces current administrator access and projects o
   const listLearners = vi.fn(() => [{ id: 'sample', name: 'Sam', birthyear: 2015 }]);
   const execute = vi.fn(async ({ learnerId }) => ({ learnerId, studyDate: '1969-12-31', state: 'incomplete', sections: [{ subject: 'Math', state: 'obligated', private: true }] }));
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', schoolLearnerDirectory: { listLearners },
         completion: { execute }, clock: () => 1 }));
@@ -78,7 +78,7 @@ it('requires a separate People grant, validates the target and returns only that
     attestations: [{ at: '2026-12-28T12:00Z', attestedBy: 'adult', reason: 'Finished on paper' }],
   }));
   const { grant, revoke, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth,
         householdId: 'home', schoolLearnerDirectory: { listLearners }, clock: () => 1,
@@ -195,7 +195,7 @@ it('requires distinct current grants and same-origin writes, pins School materia
   const base = '/api/v1/instruct/library';
   const materials = vi.fn(async () => [{ unitId: 'u1', revision: 'first', title: 'Drawing', answers: 'private' }]);
   const { grant, revoke, as, valid, state } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1,
@@ -287,7 +287,7 @@ it('gates the installed enrollment commands and projects one released assignment
   const work = '/api/v1/instruct/assignments';
   const listLearners = () => [{ id: 'sam', name: 'Sam', note: 'private' }, { id: 'alex', name: 'Alex' }];
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({
         scopedAuth, householdId: 'home', clock: () => 1, schoolLearnerDirectory: { listLearners },
@@ -501,7 +501,7 @@ it('gates lesson preparation, rejects forged participants and projects only unfi
   onTestFinished(() => deleteDir(dir));
   const base = '/api/v1/instruct/sessions';
   const { grant, as, valid, revoke } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home',
         clock: () => 1, sessionPath: dir + '/sessions.json' }));
@@ -536,7 +536,7 @@ it('registers separate score permissions and projects no Admin learner or storag
   const upload = vi.fn(async () => row);
   const read = vi.fn(async () => ({ xml, contentSha256: 'a'.repeat(64), internal: 'private' }));
   const { as, grant, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
     mount(app) {
       app.use('/api/v1/instruct', createInstructRouter({ scopedAuth, householdId: 'home', clock: () => 1,
         pianoScoreReader: { read }, sheetMusicAdminService: { scoreFiles: library, uploadFolders: () => ['studies'], upload } }));
@@ -646,14 +646,15 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
   let deny;
   const auth = { ...scopedAuth, policies: { readForDecision: householdId => ({ householdId, revision: 1, grants: [] }) },
     accessService: { authorize: async (_, action) => ({ effect: action === deny ? 'deny' : 'allow', policyRevision: 1 }) } };
+  const authorizePlayback = vi.fn(async ({ audience, operation, itemId }) =>
+    ({ ok: deny !== 'playback', audience, ownerId: 'home', itemId, operation, expiresAt: 100 }));
   const base = '/api/v1/instruct/library';
+  const install = () => createInstructRouter({ scopedAuth: auth, householdId: 'home', clock: () => 1, authorizePlayback,
+    contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
+    programPath: dir + '/library.json' });
   const { grant, as, valid } = await routerFixture({
-    owner: '__app_modules/learning/instruct', owned: () => true, count: 31,
-    mount(app) {
-      app.use('/api/v1/instruct', createInstructRouter({ scopedAuth: auth, householdId: 'home', clock: () => 1,
-        contentCatalog, contentQueryService, schoolReads: { materials: async () => [] }, schoolLearnerDirectory: {},
-        programPath: dir + '/library.json' }));
-    },
+    owner: '__app_modules/learning/instruct', owned: () => true, count: 33,
+    mount(app) { app.use('/api/v1/instruct', install()); },
   });
   grant('instruct.library.read', 'admin');
   grant('instruct.publish.write', 'admin');
@@ -664,10 +665,60 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
   const { clips } = valid('get', base, await lookup().expect(200));
   expect(clips).toEqual([{ id: 'files:video/clips/boats.webm', title: 'boats.webm', duration: null, revision: expect.any(String) }]);
   const { id, revision } = clips[0];
+  const media = () => as('admin').get(base + '/clip').query({ id, revision });
+  await media().expect(200).expect('Content-Length', '6').expect('Cache-Control', 'private, no-store');
+  expect(authorizePlayback.mock.lastCall[0]).toMatchObject({ audience: 'admin', operation: 'play' });
+  await media().set('Range', 'bytes=1-3').expect(206).expect('Content-Range', 'bytes 1-3/6').expect('Cache-Control', 'private, no-store');
+  expect(authorizePlayback.mock.lastCall[0].operation).toBe('range');
+  await media().set('Range', 'bytes=9-').expect(416);
+  authorizePlayback.mockImplementationOnce(async ({ audience, operation, itemId }) =>
+    ({ ok: true, audience, ownerId: 'home', itemId, operation, expiresAt: 1 }));
+  await media().expect(403);
+  await as('admin').head(base + '/clip').query({ id, revision }).expect(200).expect('Content-Length', '6');
+  await as('admin').get(base + '/clip').query({ id, revision: 'wrong' }).expect(404);
+  await as('admin').get(base + '/clip').query({ id }).expect(400);
+  for (deny of ['content.read', 'proxy.read', 'instruct.library.read', 'playback']) {
+    await media().expect(403).expect('Cache-Control', 'private, no-store');
+    await media().set('Range', 'bytes=1-3').expect(403);
+    await as('admin').head(base + '/clip').query({ id, revision }).expect(403);
+  }
+  await lookup().expect(403);
+  for (const mode of ['warn', 'off']) {
+    const app = express();
+    const router = install();
+    const stop = mode === 'warn' && watchRoutes({
+      routes: new Map(router.stack.map(layer => [layer, ['GET', 'HEAD'].map(method => ({
+        operation: method + ' /api/v1/instruct' + layer.route.path, surfaceId: 'http.instruct',
+      }))])),
+      warnings: { record: vi.fn(), skipped: vi.fn() }, judge: async () => ({ effect: 'allow' }),
+    });
+    app.use('/api/v1/instruct', (req, _res, next) => {
+      req.householdId = 'home';
+      req.authIdentity = { householdId: 'home', actor: { kind: 'account', id: 'admin' },
+        membership: { householdId: 'home', accountId: 'admin', personId: 'admin', ageClass: 'adult', roles: ['admin'], active: true },
+        session: { id: 'sid' }, evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }] };
+      next();
+    }, router);
+    try {
+      const read = () => request(app).get(base + '/clip').query({ id, revision });
+      deny = null;
+      await read().expect(200).expect('Cache-Control', 'private, no-store');
+      deny = 'playback';
+      await read().expect(403);
+      await read().set('Range', 'bytes=0-').expect(403);
+      await request(app).get(base + '?clip=boat.webm').expect(403);
+    } finally {
+      if (stop) stop();
+    }
+  }
+  deny = null;
   const clip = { operation: 'clip', display: 'overlay', privateNotes: 'Instructor only', waitFor: 'instructor',
     args: { resource: { id, revision }, start: 15, end: 32, speed: 1, loop: true, mix: 'muted' } };
   const draft = { id: 'art', title: 'Art', activities: [{ slotId: 'shape', provider: 'instruct.prompt', config: { instructions: 'Draw' }, cues: [clip] }] };
   const post = (action, body) => as('admin').post(base + '/' + action).set('Sec-Fetch-Site', 'same-origin').send(body);
+  const malformed = structuredClone(draft);
+  malformed.activities[0].cues = [null];
+  await post('publish', { draft: malformed, expectedRevision: 0 }).expect(400);
   await post('publish', { draft, expectedRevision: 0 }).expect(200);
   const library = valid('get', base, await as('admin').get(base).expect(200));
   expect(library.programs[0].versions[0].activities[0].cues).toEqual([clip]);
@@ -675,6 +726,11 @@ it('scopes clip lookup, saves only exact revisions and hides private notes in ev
     const preview = valid('post', base + '/preview', await post('preview', { draft, mode }).expect(200));
     expect(JSON.stringify(preview)).not.toContain(clip.privateNotes);
   }
-  writeBinaryAtomic(path, Buffer.from('changed sample'));
+  authorizePlayback.mockImplementationOnce(async ({ audience, operation, itemId }) => {
+    writeBinaryAtomic(path, Buffer.from('newest'));
+    return { ok: true, audience, ownerId: 'home', itemId, operation, expiresAt: 100 };
+  });
+  await media().set('Range', 'bytes=1-3').expect(404);
+  await media().expect(404);
   await post('publish', { draft, expectedRevision: 1 }).expect(422);
 });

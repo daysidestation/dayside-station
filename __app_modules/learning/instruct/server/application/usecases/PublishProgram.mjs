@@ -51,6 +51,10 @@ export class PublishProgram {
       return { id, revision: change.publish ? row.versions.length : row.revision };
     };
     return {
+      clip: async (resource, range) => {
+        await access();
+        return this.clips.media(identity, resource, range, access);
+      },
       library: async (checkOnly, clip) => {
         await access();
         if (checkOnly) return { materials: [], programs: [] };

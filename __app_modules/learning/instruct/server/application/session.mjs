@@ -1,4 +1,4 @@
-import { cueView, presentClip, currentPresentation } from './presentation.mjs';
+import { cueView, presentClip, currentPresentation, releaseClip } from './presentation.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 import { canonical, fingerprint } from '#system/utils/canonicalJson.mjs';
 import { checkId, fields, resolvePlan, validateDefinition } from '../domain/Program.mjs';
@@ -284,7 +284,7 @@ export class Sessions {
       const permitted = await currentPresentation(this, ctx, session, owner, live);
       if (!valid() || !current(ctx)) return denied;
       if (owner.presentation === live && !permitted) {
-        if (owner.target) this.presentation.release(owner.target, { leave: false });
+        releaseClip(this, owner);
         owner.presentation = { status: 'failed', code: 'UNAVAILABLE' };
         await this.publish(session);
       }
@@ -297,6 +297,11 @@ export class Sessions {
     const command = structuredClone(input);
     const { sessionId } = command;
     if (!current(ctx) || !holds(this.leases.get(sessionId)?.lease, ctx, command.generation, this.clock())) return denied;
+    // A pending wake owns the lane. Stop can revoke that exact claim
+    // without waiting on the device, with the usual authority and tap checks.
+    if (command.action === 'dismiss' && this.leases.get(sessionId).presentation?.status === 'pending') {
+      return this.execute(ctx, command);
+    }
     return this.inOrder(sessionId, () => this.execute(ctx, command));
   }
 
@@ -328,9 +333,15 @@ export class Sessions {
       if (session.state !== 'active' || !canDirect(session, ctx.identity)) return conflict;
       if (action === 'present') {
         if (owner.presentation && owner.presentation.status !== 'failed') return conflict;
-        let live;
+        let live, pending;
         try {
-          live = await presentClip(this, ctx, session, command, valid);
+          live = await presentClip(this, ctx, session, command, valid, async (handle, view) => {
+            owner.clipTarget = handle;
+            pending = owner.presentation = view;
+            owner.taps.set(id, hash);
+            owner.lease = { ...owner.lease, sequence };
+            await this.publish(session);
+          });
         } catch (error) {
           if (error.code === 'invalid_program') throw error;
           live = { status: 'failed', code: 'UNAVAILABLE' };
@@ -339,14 +350,11 @@ export class Sessions {
           if (valid()) this.release(sessionId, true);
           return denied;
         }
-        if (live.status === 'failed' && owner.target) {
-          this.presentation.release(owner.target, { leave: false });
-          owner.target = null;
-        }
+        if (pending && owner.presentation !== pending) return { ...accepted, revision };
+        if (live.status === 'failed') releaseClip(this, owner);
         owner.presentation = live;
       } else {
-        if (owner.target) this.releaseTarget(owner.target);
-        owner.target = null;
+        releaseClip(this, owner, owner.presentation?.status !== 'pending');
         owner.presentation = null;
       }
       owner.taps.set(id, hash);

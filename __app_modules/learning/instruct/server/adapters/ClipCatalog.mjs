@@ -1,4 +1,4 @@
-import { fingerprint } from '#system/utils/canonicalJson.mjs';
+import { pinnedMediaResource } from '#system/http/streamFile.mjs';
 import { clipId } from '../domain/Program.mjs';
 
 // The catalog owns search exclusions, private paths and item metadata.
@@ -14,10 +14,12 @@ export function clipCatalog({ contentQueryService, contentCatalog, withCatalog }
           const localId = id.slice('files:'.length);
           const item = await contentCatalog.getItem({ source: 'files', localId });
           if (item?.id !== id || item.mediaType !== 'video') continue;
-          const { fileSize, modifiedMs } = item.metadata ?? {};
-          if (!Number.isFinite(fileSize) || !Number.isFinite(modifiedMs)) continue;
-          const revision = fingerprint([id, fileSize, modifiedMs]);
-          results.push({ id, title: localId.slice('video/clips/'.length), revision, duration: item.duration ?? null });
+          const { filePath, mimeType } = item.metadata ?? {};
+          if (!filePath || !mimeType?.startsWith('video/')) continue;
+          let media;
+          try { media = pinnedMediaResource(filePath, { id, mimeType }); } catch { continue; }
+          results.push({ id, title: localId.slice('video/clips/'.length), revision: media.revision,
+            duration: item.duration ?? null, ...(exact && { media }) });
           if (exact || results.length >= 20) break;
         }
         return results;

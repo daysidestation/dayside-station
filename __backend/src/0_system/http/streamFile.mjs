@@ -8,6 +8,7 @@
  */
 
 import fs from 'node:fs';
+import { fingerprint } from '../utils/canonicalJson.mjs';
 import { isPrivateMediaPath } from '../utils/privateMediaPath.mjs';
 
 const localFilePaths = new WeakMap();
@@ -66,6 +67,40 @@ export function statLocalFileResource(filePath, { mimeType = 'application/octet-
   });
   localFilePaths.set(resource, filePath);
   return resource;
+}
+
+// Pin a catalog selection to a particular regular file. Revalidate the
+// descriptor used to stream each range so even a rename during the grant
+// check cannot substitute another file. Omit validators for private reads.
+export function pinnedMediaResource(filePath, { id, mimeType }) {
+  const version = stat => fingerprint([id, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]);
+  const unavailable = () => Object.assign(new Error('Media unavailable'), { code: 'media_unavailable' });
+  const stat = fs.lstatSync(filePath);
+  if (!stat.isFile() || isPrivateMediaPath(filePath)) throw unavailable();
+  const revision = version(stat);
+  function checked(open) {
+    let fd;
+    try {
+      if (isPrivateMediaPath(filePath)) throw unavailable();
+      fd = fs.openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const actual = fs.fstatSync(fd);
+      if (!actual.isFile() || version(actual) !== revision) throw unavailable();
+      if (open) {
+        const stream = open(fd);
+        fd = undefined; // The stream now owns the descriptor.
+        return stream;
+      }
+    } catch {
+      throw unavailable();
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+  }
+  return Object.freeze({
+    revision, size: stat.size, mimeType,
+    assertAvailable: () => checked(),
+    open: bounds => checked(fd => fs.createReadStream(filePath, { ...bounds, fd, autoClose: true })),
+  });
 }
 
 /**

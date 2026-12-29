@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/lib/ui';
-import { clipPath } from '../portable/activity.mjs';
 
 export function ClipPlayer({ args, preview = false }) {
   const { resource, start, end, mix, speed, loop } = args;
@@ -46,7 +45,7 @@ export function ClipPlayer({ args, preview = false }) {
   }, []);
   return <div className="instruct-video">
     <video ref={video} aria-label={preview ? 'Private preview' : 'Presented clip'}
-      playsInline muted={mix === 'muted'} src={'/api/v1/proxy' + clipPath(resource.id)}
+      playsInline muted={mix === 'muted'} src={'/api/v1/instruct/library/clip?' + new URLSearchParams({ id: resource.id, revision: resource.revision })}
       onLoadedMetadata={ready} onTimeUpdate={boundary} onEnded={boundary}
       onPlaying={() => setState('Playing')} onWaiting={() => setState('Buffering')}
       onPause={() => setState(current => current === 'Ended' ? current : 'Paused')}

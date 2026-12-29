@@ -9,6 +9,7 @@ import { Identity, Status } from './Progress.jsx';
 import { ReadingPosition, SchoolRead } from './SchoolRead.jsx';
 import { instructLocation } from './teacherLocation.js';
 
+const requestsDirection = action => action === 'acquire' || action === 'takeover';
 const labels = { start: 'Start', repeat: 'Repeat', hold: 'Hold', resume: 'Resume', next: 'Next', finish: 'Finish' };
 const open = (location, lesson) => instructLocation(location, { view: 'live', lesson, liveAssignment: null });
 
@@ -97,7 +98,7 @@ function Room({ api, sessionId }) {
     let ended = false, socket, retry, heartbeat;
     function connect() {
       const ws = socket = api.lessonSocket();
-      let generation, sequence = 0, latest, waiting = false, lastFrame = Date.now();
+      let generation, sequence = 0, latest, waiting = 0, stopping = false, lastFrame = Date.now();
       const write = input => {
         if (ended || ws !== socket || ws.readyState !== 1) return;
         ws.send(JSON.stringify({ ...input, sessionId }));
@@ -129,8 +130,9 @@ function Room({ api, sessionId }) {
           if (frame.status !== 'accepted') { setSnapshot(null); ws.close(); }
           return;
         }
-        waiting = false;
-        setBusy(false);
+        if (waiting) --waiting;
+        if (!waiting) stopping = false;
+        setBusy(waiting > 0);
         if (frame.status !== 'accepted') {
           setError('Lesson changed. Reconnecting to check the latest step.');
           ws.close();
@@ -144,10 +146,12 @@ function Room({ api, sessionId }) {
         else if (latest) write({ type: 'refresh' });
       }, 10000);
       send.current = (action, input) => {
-        if (waiting || !latest || ws.readyState !== 1) return;
-        const acquiring = action === 'acquire' || action === 'takeover';
+        const stop = action === 'dismiss' && latest?.presentation?.status === 'pending';
+        if ((waiting && !stop) || stopping || !latest || ws.readyState !== 1) return;
+        const acquiring = requestsDirection(action);
         if (!acquiring && !generation) return;
-        waiting = true;
+        ++waiting;
+        stopping = stop;
         setBusy(true);
         setError('');
         if (action === 'refresh') return write({ type: 'refresh', generation });
@@ -170,7 +174,8 @@ function Room({ api, sessionId }) {
   const provider = api.activities?.get(snapshot.provider);
   const directing = canDirect && control === 'mine';
   const button = (action, text) => <Button key={action} density="compact" variant={action === 'finish' ? 'secondary' : 'primary'}
-    disabled={busy || Boolean(snapshot.presentation) || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
+    disabled={busy || (Boolean(snapshot.presentation) && !requestsDirection(action))
+      || (snapshot.activity?.blocksNavigation && ['finish', 'next'].includes(action))}
     onClick={() => send.current?.(action)}>{text}</Button>;
   return <section className="instruct-library">
     <div className="instruct-line">
@@ -285,11 +290,11 @@ function CueControls({ snapshot, busy, send, findClips, cueHost }) {
             confirmLabel="Present on screen" confirmDisabled={busy || target?.id !== confirm} />
         </>}
         {presentation && !presentation.args && <>
-          {presentation.status === 'failed'
+          {presentation.status === 'pending' ? <p role="status">Waiting for the screen…</p> : presentation.status === 'failed'
             ? <p role="alert">{presentation.code === 'IN_CALL' ? 'That screen is in a call.' : 'Clip unavailable.'} Try the overlay or continue the lesson.</p>
             : <p role="status">{presentation.status === 'on' ? 'Confirmed on screen.' : 'Sent. Playback unconfirmed.'} Waiting for instructor.</p>}
-          <Button density="compact" onClick={() => send.current?.('dismiss')} disabled={busy}>
-            {presentation.status === 'failed' ? 'Continue lesson' : 'Dismiss clip'}
+          <Button density="compact" onClick={() => send.current?.('dismiss')} disabled={busy && presentation.status !== 'pending'}>
+            {presentation.status === 'pending' ? 'Stop' : presentation.status === 'failed' ? 'Continue lesson' : 'Dismiss clip'}
           </Button>
         </>}
       </>} />

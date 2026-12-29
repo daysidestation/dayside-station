@@ -2,6 +2,7 @@ import { registerScores } from './scores.mjs';
 import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';
 import { crossSiteRefusal } from '#system/http/middleware/crossSiteGuard.mjs';
 import express from 'express';
+import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 
 const schedule = rows => rows?.map(({ day, time, title, participantName, instructorName }) =>
@@ -149,6 +150,23 @@ export function instructRouter({ scores, readCourses, readToday, readPerson, pro
   registerScores(router, scores);
   const library = (run, allowed) => operation(programs, run, allowed);
   router.get('/library', operation(programs, async (service, _, head, req) => projectLibrary(await service.library(head, req.query.clip)), [], ['clip']));
+  router.get('/library/clip', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    try {
+      if (Object.keys(req.query).some(key => !['id', 'revision'].includes(key))) return res.status(400).end();
+      const service = programs.bind({ identity: req.authIdentity, householdId: req.householdId });
+      const media = await service.clip(req.query, Boolean(req.headers.range));
+      if (!media) return res.status(404).end();
+      return streamMediaResourceWithRanges(req, res, media);
+    } catch (error) {
+      if (error.code === 'instruct_denied') return res.status(403).end();
+      if (error.code === 'invalid_program') return res.status(400).end();
+      if (error.code === 'media_unavailable') return res.status(404).end();
+      logger?.error?.('instruct.clip.failed', { code: error.code ?? 'unavailable' });
+      return sendInternalError(res, { error: 'Clip unavailable' });
+    }
+  });
   router.post('/library/preview', library(async (service, input) => {
     const { plans, term } = await service.preview(input);
     return { plans: plans.map(plan => projectLesson(plan)), term: term && projectTerm(term) };

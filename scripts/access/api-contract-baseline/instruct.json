@@ -140,6 +140,8 @@
     "operations": [
       {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library","variant":"","operationId":"instruct.library.get"},
       {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library","variant":"","operationId":"instruct.library.head"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"GET /api/v1/instruct/library/clip","variant":"","operationId":"instruct.library.clip.get"},
+      {"surfaceId":"http.instruct","channel":"http","operation":"HEAD /api/v1/instruct/library/clip","variant":"","operationId":"instruct.library.clip.head"},
       {"surfaceId":"http.instruct","channel":"http","operation":"POST /api/v1/instruct/library/preview","variant":"","operationId":"instruct.library.preview.post"}
     ],
     "sensitive": true,
