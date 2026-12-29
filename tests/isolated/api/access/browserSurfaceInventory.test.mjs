@@ -1,6 +1,5 @@
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
@@ -9,11 +8,7 @@ import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '#compo
 import { browserRouteInventoryPlugin } from '../../../../frontend/scripts/browser-route-inventory.mjs';
 
 it('reports both Finance paths, nested Admin entries and screen apps from the shipped route sources', () => {
-  const plugin = browserRouteInventoryPlugin({
-    sourceFile: resolve('frontend/src/main.jsx'),
-    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
-    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
-  });
+  const plugin = browserRouteInventoryPlugin();
   const emitFile = vi.fn();
   plugin.generateBundle.call({ emitFile });
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
@@ -50,11 +45,7 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
 });
 
 it('blocks a release whose shipped pages include one that nobody declared', () => {
-  const plugin = browserRouteInventoryPlugin({
-    sourceFile: resolve('frontend/src/main.jsx'),
-    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
-    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
-  });
+  const plugin = browserRouteInventoryPlugin();
   const emitFile = vi.fn();
   plugin.generateBundle.call({ emitFile });
   const shipped = JSON.parse(emitFile.mock.calls[0][0].source);
@@ -105,11 +96,7 @@ it('keeps the protected household access section classified after contract compi
   });
   const explorer = { surfaceId: 'admin', channel: 'spa', operation: '/admin/developer/api-explorer' };
   expect(catalog.contractOperation(explorer)).toMatchObject({ action: 'explorer.view', access: 'protected', operationId: 'explorer.page' });
-  const plugin = browserRouteInventoryPlugin({
-    sourceFile: resolve('frontend/src/main.jsx'),
-    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
-    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
-  });
+  const plugin = browserRouteInventoryPlugin();
   const emitFile = vi.fn();
   plugin.generateBundle.call({ emitFile });
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);

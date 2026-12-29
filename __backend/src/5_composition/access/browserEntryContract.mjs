@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
+// The baseline checker needs Node's ESM resolution in this package scope.
+export function resolveBrowserPolicyImport(specifier) {
+  return import.meta.resolve(specifier);
+}
+
 // The browser entry catalog describes the shell's existing access boundary.
 // A shell declaration cannot dispatch an API effect.
 const policies = Object.freeze({

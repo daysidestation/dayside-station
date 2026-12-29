@@ -49,14 +49,19 @@ export function createBrowserSurfaceCatalog() {
 
 /** Report actual built entries, including routes that have no policy registration. */
 export function inspectBuiltBrowserSurfaces(manifest, catalog) {
+  const registrations = [...catalog.surfaces(), ...(catalog.inventory?.().contracts ?? [])];
+  return inspectBrowserSurfaces(manifest, registrations, loadContractManifests(['frontend']));
+}
+
+/** Match a route inventory against the registrations and renderer reviews supplied by the caller. */
+export function inspectBrowserSurfaces(manifest, registrations, declarations) {
   const classifications = Object.create(null);
   const mounted = [];
   const opaque = [];
   const missing = reason => opaque.push({ channel: 'spa', reason });
-  const [manifestOwner] = loadContractManifests(['frontend']);
-  const reviewed = new Map(manifestOwner.operations.map(operation => [operation.operation, operation.browserEntry]));
-  const registered = new Map([...catalog.surfaces(), ...(catalog.inventory?.().contracts ?? [])].filter(row => row.channel === 'spa')
-    .map(row => [row.operation, row.surfaceId]));
+  const reviewed = new Map(declarations.flatMap(owner => owner.operations)
+    .filter(row => row.channel === 'spa').map(row => [row.operation, row.browserEntry]));
+  const registered = new Map(registrations.filter(row => row.channel === 'spa').map(row => [row.operation, row.surfaceId]));
   function add(operation, developmentOnly = false, browserRender = null, browserParent = null, screenApp = false) {
     const expected = registered.get(operation);
     const review = reviewed.get(operation);

@@ -7,25 +7,44 @@ import { browserAccess } from '../__backend/src/5_composition/access/browserSurf
 import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
 import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
 import { resolve } from 'node:path';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
-import { browserRouteInventoryPlugin, browserRoutesFromSource } from './scripts/browser-route-inventory.mjs';
+import { browserRouteInventoryPlugin, browserRouteSources, buildBrowserRouteInventory } from './scripts/browser-route-inventory.mjs';
 import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
 import { inventory } from '../__backend/src/5_composition/access/operationInventory.mjs';
 import { compileContracts } from '../__backend/src/5_composition/access/contractCatalog.mjs';
 import { browserEntryResolvers } from '../__backend/src/5_composition/access/browserEntryContract.mjs';
 import { iamContracts, nativePilotContract } from '../__backend/src/5_composition/access/policyAdministration.mjs';
 
+const { sourceFile: shell, applicationRegistry, nested } = browserRouteSources;
+const generated = resolve('frontend/src/composition/generated/Routes.jsx');
+const launches = resolve('frontend/src/composition/generated/launches.mjs');
+
 export function builtManifest() {
   let manifest;
-  browserRouteInventoryPlugin({
-    sourceFile: resolve('frontend/src/main.jsx'),
-    applicationRegistry: resolve('frontend/src/lib/appRegistry.js'),
-    nested: [{ parent: '/admin/*', sourceFile: resolve('frontend/src/Apps/AdminApp.jsx') }],
-  }).generateBundle.call({ emitFile: asset => { manifest = JSON.parse(asset.source); } });
+  browserRouteInventoryPlugin().generateBundle.call({ emitFile: asset => { manifest = JSON.parse(asset.source); } });
   return manifest;
 }
+
+function suppliedInventory(file, edit) {
+  const files = [shell, applicationRegistry, nested[0].sourceFile, generated, launches];
+  const inputs = new Map(files.map(path => [path, readFileSync(path, 'utf8')]));
+  if (edit) {
+    const original = inputs.get(file);
+    const changed = edit(original);
+    expect(changed).not.toEqual(original);
+    inputs.set(file, changed);
+  } else if (file) inputs.delete(file);
+  return buildBrowserRouteInventory(browserRouteSources, path => inputs.get(path));
+}
+
+it('reads the same inventory as the Vite asset from supplied sources', () => {
+  expect(suppliedInventory()).toEqual(builtManifest());
+});
+
+it.for([generated, launches])('rejects an omitted supplied fragment %s even when it exists locally', file => {
+  expect(() => suppliedInventory(file)).toThrow(file);
+});
 
 it('declares the public Station shell and the four protected shared screen entries', () => {
   const [browser] = loadContractManifests(['frontend']);
@@ -205,37 +224,45 @@ it('detects removed, duplicate and new built entry selectors independently of de
   expect(bad.result.issues).toContainEqual(expect.objectContaining({ code: 'invalid_browser_entry', operation: '/budget' }));
 });
 
+it.for([
+  ["import { Route as PageRoute } from 'react-router-dom';", 'PageRoute'],
+  ["import * as Router from 'react-router-dom';", 'Router.Route'],
+])('includes or rejects an extra route introduced through %s', ([routerImport, tag]) => {
+  const { routes, opaque } = suppliedInventory(shell, text => routerImport + '\n' + text.replace('<Routes>\n', `<Routes>
+    <${tag} path="/extra" element={<SetupPage />} />\n`));
+  expect(opaque.length > 0 || routes.some(route => route.path === '/extra')).toBe(true);
+});
+
+it.for([
+  ['substituted import', text => text.replace('../../modules/Auth/PhoneServiceAuth.jsx', '../../modules/Auth/SetupPage.jsx')],
+  ['shadowed binding', text => text.replace('{StationEntry}', '{StationEntry, PhoneServiceAuth}')],
+])('rejects a %s for the PhoneServiceAuth wrapper on /study', ([, edit]) => {
+  const { routes, opaque } = suppliedInventory(generated, edit);
+  const study = routes.find(route => route.path === '/study');
+  expect(opaque.length > 0 || study?.render !== 'SetupCheck>PhoneServiceAuth').toBe(true);
+});
+
+it.for([
+  ['a different loader target', text => text.replace('../../Apps/AdminApp.jsx', '../../modules/Auth/SetupPage.jsx')],
+  ['a shadowed AdminApp', text => text.replace('{StationEntry}', '{StationEntry, AdminApp}')],
+  ['a different lazy loader', text => text.replace(
+    'import("../../Apps/AdminApp.jsx")', 'import("../../Apps/AdminApp.jsx").then(m => ({ default: m["Other"] }))')],
+])('rejects %s for the nested Admin parent', ([, edit]) => {
+  const { routes, opaque } = suppliedInventory(generated, edit);
+  const parent = routes.find(route => route.path === '/admin/*');
+  expect(opaque.length > 0 || parent?.render !== 'SetupCheck>AuthGate:admin:scopedOnly=false:legacy=default:AdminApp').toBe(true);
+});
+
 it('rejects actual source changes to scoped-only, legacy fallback and enclosing setup policy', () => {
-  const sourceFile = resolve('frontend/src/main.jsx');
-  const source = readFileSync(sourceFile, 'utf8');
-  const file = resolve('frontend/src/composition/generated/Routes.jsx');
-  const generated = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  function editedRoutes(edit, operation) {
-    if (!generated.includes('<Route path="' + operation + '"')) {
-      const edited = edit(source);
-      expect(edited).not.toEqual(source);
-      return browserRoutesFromSource(edited, sourceFile);
-    }
-    // Mutate the installed route's actual owner in an isolated frontend tree.
-    const edited = edit(generated);
-    expect(edited).not.toEqual(generated);
-    const root = mkdtempSync(resolve(tmpdir(), 'browser-access-'));
-    try {
-      mkdirSync(resolve(root, 'frontend/src/composition/generated'), {recursive:true});
-      writeFileSync(resolve(root, 'frontend/src/composition/generated/Routes.jsx'), edited);
-      return browserRoutesFromSource(source, resolve(root, 'frontend/src/main.jsx'));
-    } finally {
-      rmSync(root, {recursive:true,force:true});
-    }
-  }
+  const editedRoutes = (edit, operation) => suppliedInventory(operation === '/budget' ? generated : shell, edit);
   function changed(edit, operation) {
-    const manifest = { ...builtManifest(), ...editedRoutes(edit, operation) };
+    const manifest = editedRoutes(edit, operation);
     const { result, mounts } = compileBrowser(manifest);
     expect(mounts.classifications[operation] ?? 'unknown').toBe('unknown');
     expect(result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
   }
-  const equivalent = { ...builtManifest(), ...editedRoutes(
-    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), '/settings/sessions') };
+  const equivalent = editedRoutes(
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), '/settings/sessions');
   expect(compileBrowser(equivalent).result.issues).toEqual([]);
   for (const edit of [
     text => text.replace('app="settings" scopedOnly', 'app="settings"'),
