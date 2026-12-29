@@ -25,11 +25,9 @@ export function eventsFor({ scale, passage }, xml) {
   if (!parts?.length) return [];
   const events = new Map();
   for (const part of parts) {
-    const bars = part.match(/<measure\b[^>]*>[\s\S]*?<\/measure>/g);
-    if (!bars || end > bars.length) return [];
-    const attributes = bars.slice(0, start - 1).join('').match(/<attributes\b[^>]*>[\s\S]*?<\/attributes>/g) ?? [];
-    const source = attributes.reverse().join('') + bars.slice(start - 1, end).join('');
-    const { ppq, notes } = musicXmlToNotes(source);
+    const parsed = musicXmlToNotes(part, { start, end });
+    if (!parsed) return [];
+    const { ppq, notes } = parsed;
     for (const { ticks, durationTicks, midi } of notes) {
       if (!Number.isInteger(midi) || midi < 0 || midi > 127 || ticks < 0 || ppq <= 0) return [];
       const onsetQuarter = ticks / ppq;

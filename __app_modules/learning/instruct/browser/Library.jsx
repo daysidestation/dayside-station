@@ -318,6 +318,9 @@ function Activity({ providers, item, materials, favorites, update }) {
 function Selection({ native, item, materials, update }) {
   const { alternatives = [], selection = 'repeat', fallback = 'request' } = item;
   const setOptions = next => update({ ...item, alternatives: next });
+  // Local editor state follows the choice through moves, even while its
+  // material is temporarily cleared for editing. Keep IDs out of the draft.
+  const [editorKeys] = useState(() => new WeakMap());
   return <>
     <FieldRow>
       <label>Selection<Select density="compact" value={selection} onChange={event => {
@@ -334,9 +337,14 @@ function Selection({ native, item, materials, update }) {
     </FieldRow>
     <p>The activity above is choice 1. Additional choices use the same activity provider.</p>
     {alternatives.map((config, i) => {
-      const set = next => setOptions(replace(alternatives, i, next));
+      if (!editorKeys.has(config)) editorKeys.set(config, newId());
+      const key = editorKeys.get(config);
+      const set = next => {
+        editorKeys.set(next, key);
+        setOptions(replace(alternatives, i, next));
+      };
       const index = materialIndex(materials, config.material);
-      return <div key={i}>
+      return <div key={key}>
         <div className="instruct-line">
           <strong>Choice {i + 2}</strong>
           <Order rows={alternatives} index={i} change={setOptions} name="choice" />

@@ -704,3 +704,41 @@ it('publishes a native Piano scale with an instructor decision through the insta
     provider: 'piano.exercise', progression: 'instructor', config: { material: { owner: 'piano', id: 'scale-G', revision: '1' } },
   });
 });
+
+it.each(['one score', 'two scores'])('keeps passage editors attached to their choices when moving and removing rows (%s)', async count => {
+  const scores = ['First', 'Second'].map(title => ({ id: 'files:docs/sheet-music/studies/' + title + '.musicxml', title }));
+  const first = scores[0].id, second = count === 'one score' ? first : scores[1].id;
+  const revision = 'b'.repeat(64);
+  const xml = '<score-partwise><part id="one">' + [1, 2, 3, 4].map(number => '<measure number="' + number +
+    '"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note></measure>').join('') + '</part></score-partwise>';
+  const choice = (id, bars) => ({ material: { owner: 'piano', id, revision: revision + ':' + bars } });
+  const draft = { id: 'study', title: 'Study', activities: [{ slotId: 'drill', provider: 'piano.passage',
+    config: choice(first, '1-1'), alternatives: [choice(first, '1-2'), choice(second, '3-4')] }] };
+  let saved;
+  mount(['admin', 'instruct'], async (url, options) => {
+    if (url.endsWith('/library')) return Response.json({ programs: [{ id: draft.id, revision: 1, draft, versions: [] }], materials: [] });
+    if (url.endsWith('/scores')) return Response.json({ scores, folders: [] });
+    if (url.includes('/scores?')) return Response.json({ id: new URL(url, 'http://local').searchParams.get('id'), xml, revision });
+    if (url.endsWith('/draft')) {
+      saved = JSON.parse(options.body).draft;
+      return Response.json({ id: draft.id, revision: 2 });
+    }
+    return Response.json([]);
+  }, '/instruct?view=library&libraryId=study');
+  await screen.findByText('Selected bars 3-4', {}, { timeout: 5000 });
+  const values = label => screen.getAllByLabelText(label).map(field => field.value);
+  expect(values('Last bar')).toEqual(['1', '2', '4']);
+  fireEvent.click(screen.getByText('Move up'));
+  expect(values('Sheet music')).toEqual([first, second, first]);
+  expect(values('First bar')).toEqual(['1', '3', '1']);
+  expect(values('Last bar')).toEqual(['1', '4', '2']);
+  fireEvent.change(screen.getAllByLabelText('Last bar')[2], { target: { value: '3' } });
+  fireEvent.click(screen.getAllByText('Remove choice')[0]);
+  expect(values('Sheet music')).toEqual([first, first]);
+  expect(values('First bar')).toEqual(['1', '1']);
+  expect(values('Last bar')).toEqual(['1', '3']);
+  fireEvent.click(screen.getByText('Use bars 1-3'));
+  fireEvent.click(screen.getByText('Save draft'));
+  await screen.findByText('Draft saved.');
+  expect(saved.activities[0].alternatives).toEqual([choice(first, '1-3')]);
+});

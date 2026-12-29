@@ -109,3 +109,27 @@ it('keeps a long attributed passage below the private socket limit', () => {
   provider.dispatch(handle, { type: 'check', notes });
   expect(direct).toHaveBeenCalledOnce();
 });
+
+it('plays through each downbeat when a passage changes meter and divisions', async () => {
+  const id = 'files:docs/sheet-music/studies/sample.musicxml';
+  const revision = 'a'.repeat(64);
+  const bar = (n, beats, ticks) => '<measure number="' + n + '"><attributes><divisions>' + ticks +
+    '</divisions><time><beats>' + beats + '</beats><beat-type>4</beat-type></time></attributes>' +
+    ('<note><pitch><step>C</step><octave>4</octave></pitch><duration>' + ticks + '</duration></note>').repeat(beats) + '</measure>';
+  const xml = '<score-partwise><part id="one">' + bar(1, 3, 1) + bar(2, 4, 2) + bar(3, 4, 2) + '</part></score-partwise>';
+  vi.stubGlobal('fetch', async () => Response.json({ id, revision, xml }));
+  const lesson = stage => <MantineProvider><LivePiano view={{ id, revision, passage: '1-3', stage, attempts: 0, tempo: 60 }}
+    direct={vi.fn()} /></MantineProvider>;
+  const { rerender } = render(lesson('practice'));
+  await screen.findByText('Engraved 3 bars');
+  vi.useFakeTimers();
+  try {
+    rerender(lesson('playback'));
+    act(() => vi.advanceTimersByTime(10899));
+    expect(screen.queryByText(/Example finished/)).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText(/Example finished/)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});

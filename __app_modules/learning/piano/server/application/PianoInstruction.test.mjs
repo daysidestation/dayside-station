@@ -98,3 +98,26 @@ it('rechecks authority after preparing the material and before saving', async ()
   expect(result.status).toBe('denied');
   expect(store.save).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['meter', 3, 2], ['divisions', 4, 1], ['both', 3, 1],
+])('keeps every repeated note across changing timing (%s)', (_, beats, divisions) => {
+  const bar = (count, ticks, attrs = true) => '<measure>' + (attrs
+    ? '<attributes><divisions>' + ticks + '</divisions><time><beats>' + count + '</beats><beat-type>4</beat-type></time></attributes>'
+    : '') + ('<note><pitch><step>C</step><octave>4</octave></pitch><duration>' + ticks + '</duration></note>').repeat(count) + '</measure>';
+  const score = '<score-partwise><part>' + bar(beats, divisions) + bar(4, 2) + bar(4, 2, false) + '</part></score-partwise>';
+  const events = eventsFor({ passage: '1-3' }, score);
+  const presses = Array.from({ length: beats + 8 }, () => student(60));
+  expect(events.map(event => event.onsetQuarter)).toEqual(presses.map((_, i) => i));
+  expect(events.every(event => event.notes[0].durationQuarters === 1)).toBe(true);
+  expect(evaluate(events, presses.slice(1)).verdict.passed).toBe(false);
+  expect(evaluate(events, presses).verdict.passed).toBe(true);
+  expect(eventsFor({ passage: '2-3' }, score).map(event => event.onsetQuarter)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+});
+
+it('refuses unsupported mid-bar timing changes at preflight', async () => {
+  const { provider, reader, snapshot } = await fixture(true);
+  const changed = xml.replace('</note></measure></part>', '</note><attributes><divisions>8</divisions></attributes></measure></part>');
+  reader.read.mockResolvedValue({ xml: changed, contentSha256: revision });
+  expect(await provider.preflight(snapshot.config)).toBeNull();
+});
