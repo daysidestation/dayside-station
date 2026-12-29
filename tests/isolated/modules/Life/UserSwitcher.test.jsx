@@ -80,10 +80,8 @@ describe('LifeApp header switcher', () => {
       </MemoryRouter>
     );
 
-    const select = await screen.findByRole('textbox', { name: 'Switch household member' });
-    expect(select).toBeTruthy();
-    // Mantine Select shows the resolved user's display name as its value.
-    await waitFor(() => expect(select.value).toBe('Head User'));
+    const switcher = await screen.findByRole('button', { name: 'Switch household member' });
+    await waitFor(() => expect(switcher.textContent).toContain('Head User'));
   });
 
   it('hides the switcher for a single-member household', async () => {
@@ -96,6 +94,6 @@ describe('LifeApp header switcher', () => {
 
     // Wait for the roster fetch to settle, then assert no switcher.
     await waitFor(() => expect(fetch.mock.calls.some(([u]) => u.includes('/life/users'))).toBe(true));
-    expect(screen.queryByRole('textbox', { name: 'Switch household member' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch household member' })).toBeNull();
   });
 });
