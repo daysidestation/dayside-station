@@ -80,6 +80,10 @@ describe('games', () => {
   it('is null for a word with an unknown runtime, or none', () => {
     for (const word of ['gbc:magic', 'gbc:', 'gbc']) expect(gameRuntime({ games: [word] }, 'gbc')).toBeNull();
   });
+  it('is null for a list or a word that is not what the contract says', () => {
+    for (const games of ['gbc:web', [3], [null], {}]) expect(gameRuntime({ games }, 'gbc')).toBeNull();
+    expect(gameRuntime({ games: [3, 'gbc:web'] }, 'gbc')).toBe('web');
+  });
   it('takes the first word when a system is listed twice', () => {
     expect(gameRuntime({ games: ['gbc:native', 'gbc:web'] }, 'gbc')).toBe('native');
     expect(gameRuntime({ games: ['gbc:magic', 'gbc:web'] }, 'gbc')).toBeNull();

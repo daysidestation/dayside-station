@@ -4461,7 +4461,8 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 `DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
 `commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
 table (`{ transport, queue, config, input, load, reading, games, other }`, each group a map of word to handler; `other` holds the
-commands the contract does not list: system, session, handoff, adopt-snapshot) and:
+commands the contract does not list: system, session, handoff, adopt-snapshot). `games` is the exception: no command calls
+its handlers, and its words only tell others which game systems the screen can run. The receiver:
 
 - subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and
   `topics` the surface needs (the device's own configured content topic), and never to a wildcard; with no device

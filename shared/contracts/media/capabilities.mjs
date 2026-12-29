@@ -87,7 +87,8 @@ export function commandAllowed(capabilities, envelope) {
  */
 export function gameRuntime(capabilities, system) {
   const prefix = `${system}:`;
-  const word = capabilities?.games?.find((w) => w.startsWith(prefix));
+  if (!Array.isArray(capabilities?.games)) return null;
+  const word = capabilities.games.find((w) => typeof w === 'string' && w.startsWith(prefix));
   const runtime = word?.slice(prefix.length);
   return GAME_RUNTIMES.includes(runtime) ? runtime : null;
 }
