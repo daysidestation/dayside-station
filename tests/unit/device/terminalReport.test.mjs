@@ -134,6 +134,8 @@ it('names the package it was started from, reads its units, and takes the real s
   expect(await here.health()).toEqual([{ id: 'services', state: 'warn', detail: 'could not be read' }])
   const shot = await machine({ release: join(dir, 'current') }).screenshot('DP-9')
   expect(Buffer.from(shot.data, 'base64').toString()).toBe('picture DP-9')
+  writeFileSync(join(dir, 'releases/0123456789abcdef/display/display.sh'), 'display_capture() { echo "The screen is dark now" >&2; return 1; }')
+  await expect(machine({ release: join(dir, 'current') }).screenshot()).rejects.toThrow(/^The screen is dark now$/)
 })
 
 it('gives the program its own package folder', () => {

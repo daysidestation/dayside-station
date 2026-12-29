@@ -624,6 +624,7 @@ export function useShareIntro({ media }) {
     if (!jobId && !playlistItem.pending) return null;
     // A later item that can play plays straight away, like any queue advance.
     if (quiet && playable && !failed) return frameOnly;
-    return { status, minHoldMs: quiet ? 0 : SHARE_MIN_HOLD_MS, render, startSec: 0, resumeOk: false, holdRequest, abandon, hold, quiet, frame };
+    // `resumeOk`: a share opens with its scene wherever it starts (the page it came from may have been 95 s in).
+    return { status, minHoldMs: quiet ? 0 : SHARE_MIN_HOLD_MS, render, startSec: 0, resumeOk: true, holdRequest, abandon, hold, quiet, frame };
   }, [jobId, playlistItem.pending, status, render, holdRequest, abandon, hold, released, skip, quiet, playable, failed, frame]);
 }

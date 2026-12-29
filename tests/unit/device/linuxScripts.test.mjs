@@ -105,6 +105,14 @@ case "$*" in *get_outputs*) cat "$ROOT/outputs";; *get_version*) ;; *) echo "$@"
   expect(await ended).toBe(1)
 })
 
+it('takes a picture of a lit screen and says so when it is dark', () => {
+  const { root, env } = box({ swaymsg: `echo '[{"name":"DESK","active":true,"power":true},{"name":"DARK","active":true,"power":false}]'`, grim: 'echo picture', cjpeg: 'cat' })
+  const shot = output => spawnSync('bash', ['-c', '. "$1"; display_capture "$2"', '_', '__capabilities/screen-host/linux/display-sway/display.sh', join(root, 'shot')], { env: { ...env, KIOSK_OUTPUT: output }, encoding: 'utf8' })
+  expect(shot('DARK')).toMatchObject({ status: 1, stderr: 'The screen is dark now\n' })
+  expect(shot('DESK').status).toBe(0)
+  expect(readFileSync(join(root, 'shot'), 'utf8')).toBe('picture\n')
+})
+
 it('places, focuses and sleeps by title and output, and fails for an output that is not there', () => {
   // Sway carries out the rest of a chain when one part of it fails.
   const { env, calls } = box({ swaymsg: `case "$*" in *get_outputs*) echo '[{"name":"DESK","active":true},{"name":"OFF","active":false}]'; exit;; esac; echo "$@" >> "$ROOT/calls"; case "$*" in *NONE*) exit 2;; esac` })

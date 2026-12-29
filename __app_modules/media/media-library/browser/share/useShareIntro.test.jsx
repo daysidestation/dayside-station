@@ -37,7 +37,8 @@ describe('useShareIntro', () => {
   it('holds the play request from the first render, until the job is ready', async () => {
     answers.push(job('downloading', 0.4), job('ready', 1));
     const { result } = renderHook(() => useShareIntro({ media: { assetId: 'share:s000000000001' } }));
-    expect(result.current).toMatchObject({ holdRequest: true, startSec: 0 });
+    // `resumeOk`: it covers a share that starts part-way in too, as one sent from a page 95 s in does.
+    expect(result.current).toMatchObject({ holdRequest: true, startSec: 0, resumeOk: true });
     await waitFor(() => expect(result.current.status).toBe('ready'));
     await waitFor(() => expect(result.current.holdRequest).toBe(false), { timeout: 3000 });
   });
