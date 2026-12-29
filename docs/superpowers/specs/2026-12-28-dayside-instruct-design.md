@@ -2,6 +2,8 @@
 
 December 28, 2026 · Proposed for review. The shared instructional domain (approach B), parent experience, capability taxonomy, grantable standing observation of app activity, conditional progression and recurring syllabus planning are agreed. The contract shapes, lifecycle, defaults and release boundaries below are design proposals.
 
+[Class diagrams and domain mappings](2026-12-28-dayside-instruct-class-model.md) cover plan inheritance, scheduling, execution, evidence, access and provider interfaces.
+
 ## Intent and acceptance test
 
 An instructor prepares a lesson once, adapts it for a participant, conducts it live or assigns independent practice, then uses evidence to decide what comes next. A parent can oversee that work inside the same WebApp without teaching it. Participants keep using their native apps.
