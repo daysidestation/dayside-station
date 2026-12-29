@@ -26,7 +26,7 @@
  * the corrections service nets its own applied reprice batches.
  */
 import { weekWindowFor, isInWindow } from '../../../../../learning/school/server/study-calendar.mjs';
-import { walletId } from '../../domain/market/journal.mjs';
+import { walletId, reversalTargets } from '../../domain/market/journal.mjs';
 import { paidRefOf } from '../../domain/index.mjs';
 
 export const PAID_CURRENCIES = Object.freeze(['silver', 'gems', 'pearls']);
@@ -45,11 +45,12 @@ export function journalWeekPaid({ ledger, studyDayFor }) {
     const window = weekWindowFor(week);
     const wallets = new Set(PAID_CURRENCIES.map((c) => walletId(person, c)));
     const txns = ledger.transactions();
-    const byId = new Map(txns.map((t) => [t.id, t]));
-    // What one transaction counts toward the week, per currency (memoized).
+    const targets = reversalTargets(txns);
+    // What one transaction counts toward the week, per currency (memoized by
+    // ref: two people can hold migrated transactions with the same ID).
     const memo = new Map();
     const counted = (t, depth = 0) => {
-      if (memo.has(t.id)) return memo.get(t.id);
+      if (memo.has(t.ref)) return memo.get(t.ref);
       let out = null;
       const legacy = t.meta?.legacy;
       if (legacy && (t.lines || []).some((l) => wallets.has(l.account))) {
@@ -60,11 +61,11 @@ export function journalWeekPaid({ ledger, studyDayFor }) {
           if (isInWindow(day, window)) out = { [currency]: Number(legacy.delta) || 0 };
         }
       } else if (t.type === 'reversal' && t.links?.reverses && depth < 50) {
-        const target = byId.get(t.links.reverses);
+        const target = targets.get(t.ref);
         const inner = target ? counted(target, depth + 1) : null;
         if (inner) out = Object.fromEntries(Object.entries(inner).map(([c, v]) => [c, -v]));
       }
-      memo.set(t.id, out);
+      memo.set(t.ref, out);
       return out;
     };
     const total = Object.fromEntries(PAID_CURRENCIES.map((c) => [c, 0]));

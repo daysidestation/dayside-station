@@ -149,10 +149,10 @@ describe('EconomyAdminReadModel: rollout', () => {
 
 it('averages four completed weeks including zero, ignoring reversed, older and current earnings', async () => {
   const { weeklySilverMeans } = await import('./EconomyAdminReadModel.mjs');
-  const payout = (week, delta) => ({ type: 'payout', id: week, meta: { legacy: { ref: 'earn:kid:rule:' + week + ':early' } },
+  const payout = (week, delta) => ({ type: 'payout', id: week, ref: 'legacy:kid:' + week, meta: { legacy: { ref: 'earn:kid:rule:' + week + ':early' } },
     lines: [{ account: 'acct:kid:wallet:silver', delta }] });
   const means = weeklySilverMeans([payout('2026-11-23', 500), payout('2026-11-30', 80), payout('2026-12-07', 40),
-    payout('2026-12-21', 100), payout('2026-12-28', 600), { type: 'reversal', links: { reverses: '2026-12-21' } }], '2026-12-30');
+    payout('2026-12-21', 100), payout('2026-12-28', 600), { type: 'reversal', ref: 'reverse:legacy:kid:2026-12-21', links: { reverses: '2026-12-21' } }], '2026-12-30');
   expect(means.get('kid')).toBe(30);
 });
 

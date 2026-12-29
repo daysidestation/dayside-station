@@ -4,7 +4,8 @@
  *
  *   plan({ kind, actor, ... })   → a stored batch with status 'planned'
  *     adjust    { person, currency, delta, tranche?, reason }
- *     reverse   { txnId, reason }           (a plain transaction only)
+ *     reverse   { txnId, person?, ref?, reason }  (a plain transaction only; person or
+ *                                           ref when two people hold the ID)
  *     backfill  { weeks, people?, reason }  what the payout would pay now,
  *                                            per earning-line ref
  *     reprice   { weeks, people?, reason }  the same payout lines, plus a
@@ -49,7 +50,7 @@
  * closeRate(week) (gold per silver for that study Monday), newId, logger.
  */
 import { planAdjust, planReprice } from '../../domain/market/corrections.mjs';
-import { walletId, houseId, movementLines, allocateDebit, reversalOf, parseAccountId, TRANCHES } from '../../domain/market/journal.mjs';
+import { walletId, houseId, movementLines, allocateDebit, reversalOf, reversalTargets, parseAccountId, TRANCHES } from '../../domain/market/journal.mjs';
 import { currencyTable } from '../../domain/market/config.mjs';
 import { MARKET_DEFAULTS } from '../../domain/market/defaults.mjs';
 import { toUnits, fromUnits, snap } from '../../domain/market/amounts.mjs';
@@ -152,9 +153,8 @@ export class CorrectionsService {
     return { people: [{ person, lines, writtenOff: 0 }] };
   }
 
-  #planReverse({ txnId }) {
-    const t = this.#ledger.transactions().find((x) => x.id === txnId);
-    if (!t) throw fail('UNKNOWN_TXN', `no transaction ${txnId}`);
+  #planReverse({ txnId, person = null, ref = null }) {
+    const t = this.#ledger.find(txnId, { person, ref });
     const stateful = STATEFUL_LINKS.find((k) => t.links?.[k]);
     if (stateful || STATEFUL_TYPES.includes(t.type)) {
       throw fail('NOT_REVERSIBLE', `Undo this through its ${stateful || t.type} (refund, void or dissolve), not a reversal.`);
@@ -170,7 +170,7 @@ export class CorrectionsService {
       if (!byPerson.has(a.owner)) byPerson.set(a.owner, { person: a.owner, lines: [], writtenOff: 0 });
       byPerson.get(a.owner).lines.push({ person: a.owner, currency: a.currency, delta: -l.delta, tranche: l.tranche || 'earned', reason: null });
     }
-    return { txnId, people: [...byPerson.values()] };
+    return { txnId, txnRef: t.ref, people: [...byPerson.values()] };
   }
 
   async #targets(people) {
@@ -492,20 +492,19 @@ export class CorrectionsService {
   }
 
   /** Whether `t` is reversed now: a reversal of it that is not itself reversed. */
-  #isReversed(t, all = this.#ledger.transactions(), depth = 0) {
+  #isReversed(t, targets = reversalTargets(this.#ledger.transactions()), depth = 0) {
     if (depth > 50) return false;
-    return all.some((r) => r.type === 'reversal' && r.links?.reverses === t.id && !this.#isReversed(r, all, depth + 1));
+    return [...targets].some(([ref, target]) => target.ref === t.ref && !this.#isReversed({ ref }, targets, depth + 1));
   }
 
   async #postReverse(batch, actor) {
-    const t = this.#ledger.transactions().find((x) => x.id === batch.txnId);
-    if (!t) throw fail('UNKNOWN_TXN', `no transaction ${batch.txnId}`);
+    const t = this.#ledger.find(batch.txnId, { ref: batch.txnRef ?? null });
     if (this.#isReversed(t)) throw fail('ALREADY_REVERSED', `transaction ${batch.txnId} has already been reversed`);
     this.#assertCovered([t]);
     const authorizedBy = { kind: 'admin', person: actor, batch: batch.id };
     // A reversal that was undone leaves `reverse:<ref>` in the journal; a
     // second reversal takes a ref of its own.
-    if (!this.#ledger.findByRef(`reverse:${t.ref}`)) return this.#ledger.reverse(batch.txnId, { authorizedBy, note: batch.reason || null });
+    if (!this.#ledger.findByRef(`reverse:${t.ref}`)) return this.#ledger.reverse(batch.txnId, { ref: t.ref, authorizedBy, note: batch.reason || null });
     const r = reversalOf(t, { id: undefined, at: new Date(this.#ledger.now()).toISOString(), authorizedBy, note: batch.reason || null }, currencyTable(this.#cfg()));
     return this.#ledger.post({ type: r.type, ref: `reverse:${t.ref}:${batch.id}`, lines: r.lines, links: r.links, note: r.note, authorizedBy });
   }
@@ -548,7 +547,7 @@ export class CorrectionsService {
       if (!batch) throw fail('UNKNOWN_BATCH', `no correction batch ${id}`);
       if (batch.status !== 'applied') throw fail('NOT_APPLIED', `batch ${id} is ${batch.status}; only an applied batch can be undone`);
       const all = this.#ledger.transactions();
-      const posted = (batch.postedTxnIds || []).map((tid) => all.find((t) => t.id === tid));
+      const posted = (batch.postedTxnIds || []).map((tid) => all.find((t) => t.id === tid && t.authorized_by?.batch === id));
       if (posted.some((t) => !t)) throw fail('UNKNOWN_TXN', `a transaction batch ${id} posted is missing from the journal`);
       // A crash after the undo posted but before the save: finish the bookkeeping.
       const reversals = posted.map((t) => this.#ledger.findByRef(`reverse:${t.ref}`));

@@ -102,6 +102,30 @@ export function reversalOf(txn, { id, at, authorizedBy, note = null }, currencie
   }, currencies);
 }
 
+/**
+ * What each reversal in `txns` takes back: Map of the reversal's ref → the
+ * transaction it reverses. `links.reverses` names an ID, and two people can
+ * hold migrated transactions with the same ID, so a shared ID is settled by
+ * the reversal's own ref (`reverse:<ref>`, or `reverse:<ref>:<batch>`).
+ */
+export function reversalTargets(txns) {
+  const byId = new Map();
+  for (const t of txns || []) byId.set(t.id, [...(byId.get(t.id) || []), t]);
+  const out = new Map();
+  for (const r of txns || []) {
+    if (r.type !== 'reversal' || !r.links?.reverses) continue;
+    const holders = byId.get(r.links.reverses) || [];
+    const target = holders.length > 1
+      ? holders.find((t) => r.ref === `reverse:${t.ref}`) ?? holders.find((t) => r.ref.startsWith(`reverse:${t.ref}:`))
+      : holders[0];
+    if (target) out.set(r.ref, target);
+  }
+  return out;
+}
+
+/** The refs of every transaction some reversal in `txns` names. */
+export const reversedRefs = (txns) => new Set([...reversalTargets(txns).values()].map((t) => t.ref));
+
 /* ---------- folding ---------- */
 
 /**
