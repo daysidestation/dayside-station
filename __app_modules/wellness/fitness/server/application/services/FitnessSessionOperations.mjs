@@ -32,13 +32,14 @@ export class FitnessSessionOperations {
 
   /**
    * Tell the bus a workout has ended, so ring payouts need not wait for the
-   * hourly reconcile. Never fails the write that already committed.
+   * hourly reconcile. Never fails the write that already committed. The event
+   * names the household, because a payout ignores another household's workout.
    * @returns {Promise<boolean>} false when the event could not be delivered
    */
-  async publishEnded(session, fallbackId) {
+  async publishEnded(session, fallbackId, householdId) {
     if (!this.publications?.ended) return true;
     try {
-      const payload = endedPayloadFor(session, fallbackId);
+      const payload = endedPayloadFor(session, fallbackId, this.sessions.resolveHouseholdId?.(householdId) ?? householdId);
       if (payload) await this.publications.ended(payload);
       return true;
     } catch (error) {
@@ -79,7 +80,7 @@ export class FitnessSessionOperations {
     const sessionId = SessionId.sanitize(requestedId) ?? requestedId;
     const session = await this.sessions.endSession(sessionId, householdId, endTime);
     this.notifySessionsChanged({ operation: 'ended', sessionId, householdId });
-    await this.publishEnded(session, sessionId);
+    await this.publishEnded(session, sessionId, householdId);
     this.logger.info?.('fitness.sessions.finalized', { sessionId, endTime, durationMs: session.durationMs });
     if (this.timelapse) Promise.resolve(this.timelapse.execute({ sessionId, householdId }))
       .then((result) => this.logger.info?.('fitness.timelapse.trigger_done', { sessionId, status: result?.status }))
@@ -109,8 +110,8 @@ export class FitnessSessionOperations {
       return { kind: 'forbidden' };
     }
     const sessionId = canonicalSaveId(sessionData);
-    // What was stored before: a re-save of a session already ended (and as final)
-    // is not news and must not re-settle anyone.
+    // What was stored before: a re-save that changes nothing a payout reads is
+    // not news and must not re-settle anyone.
     let before = null;
     try {
       before = await this.sessions.getSession(sessionId, householdId, { decodeTimeline: false });
@@ -121,10 +122,7 @@ export class FitnessSessionOperations {
 
     const warnings = [];
     this.notifySessionsChanged({ operation: 'saved', sessionId, householdId });
-    // A stored v3 end is a whole second and the payload's is not, so compare seconds.
-    const news = !before?.endTime || wholeSecond(before.endTime) !== wholeSecond(after?.endTime)
-      || (after?.finalized === true && before.finalized !== true);
-    if (news && !await this.publishEnded(after, sessionId)) warnings.push('ended_event_not_delivered');
+    if (changesEndedFact(before, after) && !await this.publishEnded(after, sessionId, householdId)) warnings.push('ended_event_not_delivered');
     if (this.transportIncidents) {
       try {
         await this.transportIncidents.recordCommitted(after, this.sessions.resolveHouseholdId?.(householdId) ?? householdId);
@@ -137,6 +135,22 @@ export class FitnessSessionOperations {
     }
     return { kind: 'saved', sessionId, session: publicSession(after, { omit: ['snapshots'] }), warnings };
   }
+}
+
+/**
+ * Would `fitness.session.ended` say something new? Who took part, when it
+ * started, when it ended and whether it is final all move a payout: a corrected
+ * roster pays somebody else, a corrected start can move the workout to another
+ * study day. A stored v3 instant is a whole second and the payload's is not, so
+ * instants are compared in seconds.
+ */
+function changesEndedFact(before, after) {
+  if (!before?.endTime) return true;
+  const roster = (session) => Object.keys(session?.participants ?? {}).sort().join('\n');
+  return wholeSecond(before.endTime) !== wholeSecond(after?.endTime)
+    || wholeSecond(before.startTime) !== wholeSecond(after?.startTime)
+    || (after?.finalized === true && before.finalized !== true)
+    || roster(before) !== roster(after);
 }
 
 function wholeSecond(value) {

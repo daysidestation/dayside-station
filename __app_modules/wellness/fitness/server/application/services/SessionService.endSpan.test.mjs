@@ -92,7 +92,7 @@ describe('SD05.3 ending a session stores the edited span', () => {
     expect(reloaded.durationMs).toBe(40_000);
 
     expect(published).toEqual([{
-      sessionId: ID, learnerIds: ['rider-a'], endMs: reloaded.endTime, startMs: START_MS, finalized: true,
+      sessionId: ID, learnerIds: ['rider-a'], endMs: reloaded.endTime, startMs: START_MS, finalized: true, householdId: HH,
     }]);
 
     const projected = serializeSession(reloaded);

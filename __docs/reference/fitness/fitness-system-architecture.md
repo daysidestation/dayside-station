@@ -583,9 +583,10 @@ uses the same field list, so an extension field of the stored record is never sh
 `filename` repeats `sessionId` for old readers and is deprecated.
 
 Local time text in a save is read in the session's `timezone`, or UTC when it has none, the
-same rule the store uses. A save announces the ended event when the session had no stored
-end, when its end moved by at least a second, or when it became final. Saving the same
-ended session again announces nothing.
+same rule the store uses. A save announces the ended event when a payout would read
+something new: the session had no stored end, or its end, its start, its participant IDs or
+its `finalized` flag changed. Instants are compared in whole seconds, as the file keeps them,
+so saving an ended session again unchanged announces nothing. The event names its household.
 
 Every server edit of a stored session (`saveSession`, `endSession`, `addParticipant`,
 `addSnapshot`, `recordStrengthRun`, the merge) reads and writes inside the store's write

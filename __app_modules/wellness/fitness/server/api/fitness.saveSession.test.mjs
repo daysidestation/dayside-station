@@ -110,6 +110,14 @@ describe('what a save publishes (SD08.1)', () => {
     expect(t.ended).toHaveBeenCalledTimes(1);
   });
 
+  it('a corrected roster publishes again, for the household it was saved in', async () => {
+    const t = setUp();
+    await t.save(payload());
+    await t.save(payload({ participants: { ...payload().participants, 'rider-b': { display_name: 'Rider B' } } }));
+    expect(t.ended.mock.calls.map(([fact]) => [fact.householdId, fact.learnerIds]))
+      .toEqual([[HH, ['test-rider']], [HH, ['test-rider', 'rider-b']]]);
+  });
+
   it('a nested-only retry finds what the first save stored', async () => {
     const t = setUp();
     await t.save(payload());

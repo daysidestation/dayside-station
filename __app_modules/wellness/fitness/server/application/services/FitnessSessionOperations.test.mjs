@@ -35,7 +35,19 @@ describe('FitnessSessionOperations ended publication', () => {
     const ended = vi.fn();
     const sessions = { endSession: vi.fn(async () => session()) };
     await new FitnessSessionOperations({ sessions, publications: { ended } }).end('20261109120000', 'home', 5000);
-    expect(ended).toHaveBeenCalledWith({ sessionId: '20261109120000', learnerIds: ['test-learner'], endMs: 5000, startMs: 1000, finalized: true });
+    expect(ended).toHaveBeenCalledWith({ sessionId: '20261109120000', learnerIds: ['test-learner'], endMs: 5000, startMs: 1000, finalized: true, householdId: 'home' });
+  });
+
+  it('names the household the session belongs to, on save and on end', async () => {
+    const ended = vi.fn();
+    const sessions = {
+      endSession: vi.fn(async () => session()), saveSession: vi.fn(async () => session()),
+      resolveHouseholdId: (explicit) => explicit || 'house-default',
+    };
+    const ops = new FitnessSessionOperations({ sessions, publications: { ended } });
+    await ops.end('20261109120000', 'house-b', 5000);
+    await ops.save({ sessionData: { sessionId: '20261109120000' } });
+    expect(ended.mock.calls.map(([fact]) => fact.householdId)).toEqual(['house-b', 'house-default']);
   });
 
   it('save publishes an ended, unfinalized session; a running one publishes nothing', async () => {
@@ -79,6 +91,23 @@ describe('FitnessSessionOperations save publishes transitions only', () => {
   it('running -> ended publishes; a moved endTime re-publishes', async () => {
     expect(await run(rec({ endTime: null }), rec({ finalized: false }))).toHaveBeenCalledTimes(1);
     expect(await run(rec({ finalized: false }), rec({ finalized: false, endTime: 9000 }))).toHaveBeenCalledTimes(1);
+  });
+  it('a corrected roster publishes, with nothing else changed', async () => {
+    const both = { 'test-learner': { rings: 3 }, 'learner-b': {} };
+    expect(await run(rec(), rec({ participants: both }))).toHaveBeenCalledTimes(1);
+    expect(await run(rec({ participants: both }), rec())).toHaveBeenCalledTimes(1);
+  });
+  it('the same roster in another order, or with other details, publishes nothing', async () => {
+    expect(await run(
+      rec({ participants: { 'test-learner': {}, 'learner-b': {} } }),
+      rec({ participants: { 'learner-b': { rings: 1 }, 'test-learner': { rings: 4 } } }),
+    )).not.toHaveBeenCalled();
+  });
+  it('a corrected start publishes', async () => {
+    expect(await run(rec({ startTime: 3000 }), rec())).toHaveBeenCalledTimes(1);
+  });
+  it('start and end are compared in the whole seconds the store keeps', async () => {
+    expect(await run(rec(), rec({ startTime: 1640, endTime: 5999 }))).not.toHaveBeenCalled();
   });
   it('an unreadable previous record still publishes', async () => {
     const ended = vi.fn();
