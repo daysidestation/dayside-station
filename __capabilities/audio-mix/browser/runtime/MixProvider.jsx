@@ -305,7 +305,7 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
     }
     const revision = store.getServerRevision();
     const out = await send(channel, res.entry, {
-      ...pickMixValue(value),
+      ...res.command,
       origin: wireOrigin(origin),
       ...(revision != null ? { revision } : {}),
       ...(commandId ? { commandId } : {}),
@@ -356,7 +356,7 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
   };
 }
 
-function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, defaults, locks, children }) {
+function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, defaults, locks, masterPolicy, storedMaster, children }) {
   const store = getMixStore();
   const declRef = useRef(declaration);
   declRef.current = declaration;
@@ -372,9 +372,11 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
     const cacheKey = mixCacheKey({ deviceId, app });
     const cached = readMixCache(cacheKey);
     const decl = declRef.current ?? null;
+    const view = withDeclaredChannels(cached ?? seedView({ deviceId, declaration: decl, defaults }), decl, defaults);
+    if (!cached?.channels.master && storedMaster) view.channels.master = storedMaster;
     store.mount({
       identity,
-      view: withDeclaredChannels(cached ?? seedView({ deviceId, declaration: decl, defaults }), decl, defaults),
+      view, masterPolicy, seedMaster: !cached?.channels.master && !storedMaster,
       declaration: decl,
       locks: locks ?? [],
     });
@@ -387,7 +389,7 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
     syncRef.current = sync;
 
     const offCache = store.subscribe(() => {
-      if (store.getIdentity() === identity) writeMixCache(cacheKey, store.getView());
+      if (store.getIdentity() === identity) writeMixCache(cacheKey, store.getCacheView());
     });
     const release = registerMixController({ apply: sync.apply });
     let offWs = () => {};
@@ -417,6 +419,10 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one provider per device/app (keyed by the wrapper)
 
+  useLayoutEffect(() => {
+    store.setMasterPolicy(masterPolicy);
+  }, [store, masterPolicy]);
+
   const channelsKey = declaredOf(declaration).join(',');
   const firstDecl = useRef(true);
   useEffect(() => {
@@ -444,12 +450,14 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, def
  *   legacyImport?: ((context: {previousVersion: number|null}) => ({channels?: object, contentTrims?: object, version?: number, replaces?: object}|null)) & {version?: number},
  *   toast?: {corner: string}|false,
  *   defaults?: Record<string, number>  levels to seed with when there is no cache (before the server answers),
+ *   masterPolicy?: object  live normalized master defaults, ceiling and local control permissions,
+ *   storedMaster?: object  legacy master setting takes priority over startup defaults,
  *   locks?: string[]  channels this screen locks itself, over whatever the server reports (a change remounts),
  *   children?: React.ReactNode}} props
  */
-export function MixProvider({ deviceId = null, app, declaration, legacyImport = null, toast = { corner: 'top-right' }, defaults = null, locks = null, children }) {
+export function MixProvider({ deviceId = null, app, declaration, legacyImport = null, toast = { corner: 'top-right' }, defaults = null, locks = null, masterPolicy = null, storedMaster = null, children }) {
   return (
-    <MixProviderInner key={`${deviceId ?? ''}|${app ?? ''}|${(locks ?? []).join(',')}`} deviceId={deviceId} app={app} declaration={declaration} legacyImport={legacyImport} toast={toast} defaults={defaults} locks={locks}>
+    <MixProviderInner key={`${deviceId ?? ''}|${app ?? ''}|${(locks ?? []).join(',')}`} deviceId={deviceId} app={app} declaration={declaration} legacyImport={legacyImport} toast={toast} defaults={defaults} locks={locks} masterPolicy={masterPolicy} storedMaster={storedMaster}>
       {children}
     </MixProviderInner>
   );

@@ -67,6 +67,8 @@ COPY --chown=node:node __backend/ ./__backend/
 COPY --chown=node:node frontend/ ./frontend/
 COPY --chown=node:node __app_modules/ ./__app_modules/
 COPY --chown=node:node __capabilities/ ./__capabilities/
+COPY --chown=node:node tools/scripts/registration/ ./tools/scripts/registration/
+COPY --chown=node:node tools/scripts/owner-entry-policy.mjs ./tools/scripts/
 COPY --chown=node:node tools/cli/ ./tools/cli/
 COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.

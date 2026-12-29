@@ -1,5 +1,5 @@
 import {it,expect,vi} from 'vitest';
-vi.mock('../../../../__app_modules/household/supervision/browser/index.js',()=>({SupervisedActivity:({children})=>children}));
+vi.mock('../../../../__app_modules/household/supervision/browser/index.js',()=>import('../../../../__app_modules/household/supervision/browser/ActivityScope.jsx'));
 import {parseAppInput} from './AppContainer.jsx';
 it('preserves the complete app parameter after the first slash',()=>{
  expect(parseAppInput('fake/one/two')).toEqual({app:'fake',param:'one/two'});
@@ -99,4 +99,225 @@ it('gives an app on a page of its own the whole window, and leaves a screen to i
     const { container } = render(React.createElement(AppContainer, { open: 'probe', clear: () => {} }));
     expect((await screen.findByText('an app')).parentElement).toBe(container);
   } finally { cleanup(); registry.mockRestore(); }
+});
+
+import React from 'react';
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach } from 'vitest';
+import * as rooms from '../../composition/screens/RoomContext.js';
+import * as registry from '../../lib/appRegistry.js';
+import AppContainer from './AppContainer.jsx';
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+async function renderEntry({mode='remote',room=true,open='probe',entry={},child, ...props}={}) {
+  const startMedia = vi.fn();
+  const load = vi.fn(async () => ({default: child ?? function Probe({params}) {
+    React.useEffect(() => { startMedia(); }, []);
+    return <div>mounted {params?.name}</div>;
+  }}));
+  vi.spyOn(rooms,'useRoomApp').mockImplementation(() => room);
+  vi.spyOn(registry,'getApp').mockReturnValue({component:load,...entry});
+  const tree=()=><AppContainer mode={mode} open={open} {...props}/>;
+  const view=render(tree());
+  return {load,startMedia,view,setRoom: async value => {room=value;view.rerender(tree());}};
+}
+
+it('denies a remote launch before loading the child', async () => {
+  const run=await renderEntry({mode:'remote',room:null});
+  expect(run.load).not.toHaveBeenCalled();
+  await run.setRoom(false);
+  expect(run.load).not.toHaveBeenCalled();
+  expect(run.startMedia).not.toHaveBeenCalled();
+});
+
+it('rejects malformed remote params before loading', async () => {
+  const run=await renderEntry({open:{app:'probe',params:['bad']}});
+  expect(run.load).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+it('admits a registered app omitted from menus and revokes it on explicit denial', async () => {
+  const run=await renderEntry({open:{app:'probe',params:{name:'valid'}}});
+  expect(await screen.findByText('mounted valid')).toBeTruthy();
+  await run.setRoom(false);
+  expect(screen.queryByText('mounted valid')).toBeNull();
+});
+
+import {usePresentation} from '../../../../__capabilities/screen-host/browser/runtime.mjs';
+import {createAppHost, standaloneDestination} from './AppContainer.jsx';
+import {ActivityScopeProvider} from '../../../../__app_modules/household/supervision/browser/ActivityScope.jsx';
+
+it('uses history when possible and falls back to home on a direct link', () => {
+  expect(standaloneDestination({length:1})).toBe('/');
+  expect(standaloneDestination({length:2})).toBe(-1);
+});
+
+it('limits capabilities, restores a nested caller and delivers one guarded exit', async () => {
+  const exit = vi.fn();
+  const dispose = vi.fn();
+  const save = Promise.withResolvers();
+  const guard = vi.fn(() => save.promise);
+  const Parent = () => {
+    const {navigation, lifecycle, extra} = usePresentation();
+    expect(lifecycle.revoke).toBeUndefined();
+    expect(extra).toBeUndefined();
+    return <button onClick={() => navigation.launch({id:'child', mode:'agenda', params:{name:'nested'}})}>launch</button>;
+  };
+  const Child = ({params,clear}) => {
+    const {lifecycle} = usePresentation();
+    React.useEffect(() => lifecycle.guard(guard), [lifecycle]);
+    return <button onClick={() => clear('result')}>{params.name}</button>;
+  };
+  const entries = {
+    parent:{component: async()=>({default:Parent})},
+    child:{component: async()=>({default:Child})},
+  };
+  vi.spyOn(registry,'getApp').mockImplementation(id=>entries[id]);
+  render(<React.StrictMode><AppContainer open="parent" clear={exit} bindings={{demo:{dispose},extra:1}}/></React.StrictMode>);
+  const caller=await screen.findByText('launch');
+  caller.focus();
+  fireEvent.click(caller);
+  const child=await screen.findByText('nested');
+  expect(screen.queryByRole('button',{name:'launch'})).toBeNull();
+  fireEvent.click(child);
+  fireEvent.keyDown(window,{key:'Escape'});
+  expect(guard).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('nested')).toBeTruthy();
+  await act(async()=>save.resolve({allow:true}));
+  expect(screen.queryByText('nested')).toBeNull();
+  expect(screen.getByRole('button')).toBe(caller);
+  expect(document.activeElement).toBe(caller);
+  expect(exit).not.toHaveBeenCalled();
+  await act(async()=>fireEvent.keyDown(window,{key:'Escape'}));
+  expect(exit).toHaveBeenCalledTimes(1);
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a guarded app on remote replacement veto and checks the new room first', async () => {
+  const appHost = createAppHost();
+  const guard=vi.fn(async()=>({allow:false}));
+  function Child() {
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(guard),[lifecycle]);
+    return <div>guarded</div>;
+  }
+  const run=await renderEntry({appHost,child:Child});
+  await screen.findByText('guarded');
+  let outcome;
+  await act(async()=>{outcome=appHost.replace('probe','remote');});
+  expect(await outcome).toBe('blocked');
+  expect(guard).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('guarded')).toBeTruthy();
+  expect(run.load).toHaveBeenCalledTimes(1);
+});
+
+it('does not start an obsolete loader result or bypass declared modes',async()=>{
+  const pending = Promise.withResolvers();
+  const start = vi.fn(()=>null);
+  const run=await renderEntry({entry:{component:()=>pending.promise}});
+  await run.setRoom(false);
+  await act(async()=>pending.resolve({default:start}));
+  expect(start).not.toHaveBeenCalled();
+  run.view.unmount();
+  const restricted=await renderEntry({open:'screen-view',mode:'layout'});
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(restricted.load).not.toHaveBeenCalled();
+});
+
+it('rechecks a remote replacement after a guard and rejects a concurrent replacement', async () => {
+  const appHost=createAppHost();
+  const guard=Promise.withResolvers();
+  const save=vi.fn(()=>guard.promise);
+  const load=vi.fn(async()=>({default:()=> <div>new app</div>}));
+  function Original() {
+    const {lifecycle}=usePresentation();
+    React.useEffect(()=>lifecycle.guard(save),[lifecycle]);
+    return <div>old app</div>;
+  }
+  const original={component:async()=>({default:Original})};
+  const candidate={component:load};
+  const exit=vi.fn();
+  let allow=false;
+  vi.spyOn(rooms,'useRoomApp').mockImplementation(id=>id==='old' || allow);
+  vi.spyOn(registry,'getApp').mockImplementation(id=>id==='old'?original:candidate);
+  const tree=()=> <AppContainer appHost={appHost} open="old" clear={exit}/>;
+  const view=render(tree());
+  await screen.findByText('old app');
+  let answer;
+  await act(async()=>{answer=appHost.replace('next','remote');});
+  expect(await answer).toBe('denied');
+  expect(save).not.toHaveBeenCalled();
+  allow=true;
+  await act(async()=>{answer=appHost.replace('next','remote');});
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(await appHost.replace('third','remote')).toBe('busy');
+  expect(load).not.toHaveBeenCalled();
+  allow=false;
+  view.rerender(tree());
+  await act(async()=>guard.resolve({allow:true}));
+  expect(await answer).toBe('denied');
+  expect(exit).toHaveBeenCalledTimes(1);
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('respects a restricted activity before invoking child code', async()=>{
+  const load=vi.fn();
+  vi.spyOn(registry,'getApp').mockReturnValue({component:load});
+  render(<ActivityScopeProvider value={{restricted:true,activityId:'app:other'}}>
+    <AppContainer open="probe" mode="remote"/>
+  </ActivityScopeProvider>);
+  expect(screen.getByRole('status')).toBeTruthy();
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('admits a new launch after a denied root without manual dismissal', async () => {
+  const appHost = createAppHost();
+  const onDecision = vi.fn();
+  const run = await renderEntry({room:false, appHost, onDecision});
+  expect(onDecision).toHaveBeenCalledWith('denied');
+  rooms.useRoomApp.mockImplementation(id => id === 'next');
+  let answer;
+  await act(async () => { answer = appHost.replace('next','remote'); });
+  expect(await answer).toBe('ready');
+  expect(await screen.findByText('mounted')).toBeTruthy();
+  expect(run.load).toHaveBeenCalledTimes(1);
+  expect(onDecision).toHaveBeenCalledTimes(1);
+});
+
+it.each(['cancel','unmount','admit'])('settles the pending root once after Strict Mode replay on %s', async result => {
+  const decision = vi.fn();
+  const appHost = createAppHost();
+  const room = vi.spyOn(rooms, 'useRoomApp').mockReturnValue(null);
+  const tree = () => <React.StrictMode><AppContainer open="weekly-review" appHost={appHost}
+    clear={() => view.unmount()} onDecision={decision}/></React.StrictMode>;
+  vi.spyOn(registry,'getApp').mockReturnValue({component: async()=>({default:()=>null})});
+  const view = render(tree());
+  await act(async () => {});
+  expect(decision).not.toHaveBeenCalled();
+  if (result === 'cancel') await act(async () => { await appHost.close(); });
+  else if (result === 'unmount') await act(async () => view.unmount());
+  else {
+    room.mockReturnValue(true);
+    await act(async () => view.rerender(tree()));
+    await act(async () => view.unmount());
+  }
+  expect(decision).toHaveBeenCalledExactlyOnceWith(result === 'admit' ? 'ready' : 'unavailable');
+});
+
+vi.mock('../../../../shared/registration/generated/catalog.mjs', async importOriginal => {
+  const catalog = await importOriginal();
+  const capabilities = { ...catalog.capabilities };
+  for (const key of ['aware', 'ordinary', 'probe', 'child', 'old', 'next', 'third']) {
+    capabilities[key] = { launch: { key, modes: ['standalone', 'agenda', 'remote'], requires: [], optional: [] } };
+  }
+  capabilities.parent = { launch: { key: 'parent', modes: ['agenda'], requires: ['navigation','demo'], optional: [] } };
+  return { ...catalog, capabilities };
+});
+
+it('does not load an entry without a generated declaration', async () => {
+  const onDecision = vi.fn();
+  const run = await renderEntry({open:'undeclared', onDecision});
+  expect(onDecision).toHaveBeenCalledWith('invalid');
+  expect(run.load).not.toHaveBeenCalled();
 });

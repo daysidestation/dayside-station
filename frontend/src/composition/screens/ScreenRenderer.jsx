@@ -1,7 +1,8 @@
-import { RoomContext } from './RoomContext.js';
+import { useWidgetHost } from '../../modules/Features/FeatureOff.jsx';
+import { RoomContext, useRoomApp } from './RoomContext.js';
 import {menuSourceHost,screenOwnership} from './menuSourceHosts.js';
 import {focusUidFromSearch} from '../../../../__capabilities/screen-host/browser/return-navigation.mjs';
-import {useActivityStop} from '../../../../__app_modules/household/supervision/browser/index.js';
+import {useActivityStop, useActivityScope} from '../../../../__app_modules/household/supervision/browser/index.js';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
@@ -12,11 +13,10 @@ import { ScreenProvider } from "../../../../__capabilities/screen-host/browser/p
 import { ScreenOverlayProvider, useScreenOverlay } from "../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { PipManager } from "../../../../__capabilities/screen-host/browser/pip.mjs";
 import { usePip } from "../../../../__capabilities/screen-host/browser/pip.mjs";
-import { ScreenVolumeProvider } from "../../../../__capabilities/screen-host/browser/providers.mjs";
+import { StationApp, useStationOwner } from "../../../../__capabilities/screen-host/browser/station.mjs";
 import { PortalInputBridge } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { registerBuiltinWidgets } from './widgets/builtins.js';
 import { getActionBus } from "../../../../__capabilities/screen-host/browser/input.mjs";
-import { createInputManager } from "../../../../__capabilities/screen-host/browser/input.mjs";
 import { ScreenActionHandler } from './actions/ScreenActionHandler.jsx';
 import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
@@ -323,6 +323,17 @@ export function ScreenRenderer({ screenId: propScreenId, captureBack = true }) {
   return <ScreenSurface screenId={screenId} configLoad={configLoad} captureBack={captureBack} />;
 }
 
+// Only dual presentations have an app access contract in the room API.
+function RoomPlacement({app, children}) {
+  const room = useRoomApp(app);
+  const supervision = useActivityScope();
+  const activity = app === 'school' ? 'school:workspace' : `app:${app}`;
+  if (!room || (supervision?.restricted && supervision.activityId !== activity)) {
+    return <span role="status">Unavailable</span>;
+  }
+  return children;
+}
+
 function ScreenSurface({ screenId, configLoad, captureBack }) {
   useDocumentTitle('Screen');
   // `$browser` (an ad-hoc screen) becomes this browser's own id before anything
@@ -334,13 +345,19 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   const config = resolvedConfig?.config ?? null;
   /** True on an ad-hoc screen: its device is this browser (`$browser` resolved), not a fleet name. */
   const browserScreen = resolvedConfig?.browserScreen ?? false;
-  const screenKeys = useScreenKeyLabels(config?.input);
+  const embedded = useStationOwner();
   // Two screens in one room: the one that is not in charge hears no keys, opens nothing for an event
   // and makes no sound. The monitor then shows the page beside the TV's. The TV shows no such page: it opens what was last
   // asked for as soon as it is in charge. Both still answer commands. A screen with no partner is always in charge.
   const pairDevice = browserScreen ? null : config?.websocket?.guardrails?.device ?? null;
   const pair = useScreenPair(pairDevice);
   const piano = usePianoGrant(pairDevice, pair);
+  const widgetHost = {
+    ...useWidgetHost(),
+    RoomPlacement,
+    sources: config?.data ?? {},
+    bindings: piano.isCurrent() ? {midi: {isCurrent: piano.isCurrent}} : {},
+  };
   const beside = pair.paired && !pair.lead;
   const [companionView, setCompanionView] = useState('own');
   const besideRef = React.useRef(beside);
@@ -421,7 +438,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   //    cannot fire by accident, and no interceptor gets a vote on it.
   //
   // The listening itself, and why it is in the capture phase: listenForRescue.
-  useEffect(() => listenForRescue({
+  useEffect(() => embedded ? undefined : listenForRescue({
     inputHealthy: () => inputHealthyRef.current,
     standsDown: () => Boolean(besideRef.current),
     reload: (inputHealthy) => {
@@ -430,7 +447,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
       });
       window.location.reload();
     },
-  }), [screenId]);
+  }), [screenId, embedded]);
 
   // Focus probe: if the document loses focus, attempt to recover so keyboard input
   // from remotes/keyboards continues to route through the screen input adapters.
@@ -474,37 +491,6 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   }, [screenId]);
 
 
-  // Initialize input system
-  useEffect(() => {
-    if (!config?.input) return;
-    const manager = createInputManager(getActionBus(), config.input);
-
-    // The adapter's attach() is async (keymap fetch). Wait for it to complete,
-    // then set inputHealthy only if the adapter reports itself healthy.
-    // Adapters without isHealthy() fall back to "attached = healthy" (unchanged
-    // behavior for KeyboardAdapter/GamepadAdapter).
-    let cancelled = false;
-    manager.ready
-      .then(() => {
-        if (cancelled) return;
-        const adapter = manager.adapter;
-        const healthy = typeof adapter?.isHealthy === 'function'
-          ? adapter.isHealthy()
-          : true;
-        inputHealthyRef.current = healthy;
-      })
-      .catch(() => {
-        if (cancelled) return;
-        inputHealthyRef.current = false;
-      });
-
-    return () => {
-      cancelled = true;
-      manager.destroy();
-      inputHealthyRef.current = false;
-    };
-  }, [config]);
-
   // Registry-backed session source: bridges whatever Player is currently
   // registered (overlay or nav stack) to <SessionStatePublisher> via
   // SessionSourceContext. Idle snapshot when nothing is registered. Only
@@ -543,9 +529,15 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
   const fullbleed = config?.fullbleed === true;
   useEffect(() => (fullbleed && typeof document !== 'undefined' ? lockPageScroll(document) : undefined), [fullbleed]);
 
-  // A touch screen stays fixed in view: no pinch or double-tap zoom.
-  const touch = config?.input?.type === 'touch';
-  useEffect(() => (touch ? lockTouchZoom(document) : undefined), [touch]);
+  const canControl = React.useCallback(() => Boolean(pairDevice)
+    && sessionControls?.ownerId === pairDevice && sessionSource?.ownerId === pairDevice,
+  [pairDevice, sessionControls, sessionSource]);
+  const stationConfig = useMemo(() => ({
+    kind: 'screen', screen: screenId, deviceId: pairDevice, canControl,
+    publishState: config?.websocket?.publishState === true, browserActivity: browserScreen, source: sessionSource,
+    input: config?.input ?? null, station: config?.station, resolution: config?.resolution,
+    diagnostics: config?.diagnostics, controls: config?.controls, audio: config?.audio, volume: config?.volume,
+  }), [screenId, pairDevice, canControl, config, sessionSource, browserScreen]);
 
   // Convert theme to --screen-* CSS custom properties
   const themeStyle = useMemo(() => {
@@ -602,29 +594,16 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
     <RoomContext.Provider value={config.room ?? null}>
     <ScreenDataProvider sources={config.data}>
       {viewport(
-        <div ref={screenRootRef} tabIndex={-1} className={`screen-root screen-root--${screenId}${frame.rootClassExtra}`} style={{
-          ...frame.rootSize,
-          display: 'flex',
-          position: 'relative',
-          overflow: 'hidden',
-          ...themeStyle,
-        }}>
-          {/* The screen's sound mix (Master and the channels in `audio.mix`), held by the
-              server per device; it renders the standard volume toast itself. An ad-hoc
-              screen (this browser) keeps a local mix. The legacy `volume:` block is read
-              only to carry this browser's stored level over once. */}
-          <ScreenVolumeProvider
-            deviceId={browserScreen ? null : (config.websocket?.guardrails?.device ?? null)}
-            screenId={screenId}
-            mixDeclaration={config.audio?.mix ?? null}
-            storageKey={`screen-volume-${screenId}`}
-            defaultMaster={config.volume?.defaultMaster}
-            outputCeiling={config.volume?.outputCeiling}
-            curveExponent={config.volume?.curveExponent}
-            curve={config.volume?.curve}
-            rangeDb={config.volume?.rangeDb}
-            fixed={config.volume?.fixed}
-          >
+        <StationApp config={stationConfig} rootRef={screenRootRef} inputHealthyRef={inputHealthyRef}
+          rootProps={({ resolution }) => ({
+            tabIndex: -1,
+            className: `screen-root screen-root--${screenId}${frame.rootClassExtra}`,
+            style: {
+              ...screenFrame({ ...config, resolution: resolution ?? config.resolution }).rootSize,
+              display: 'flex', position: 'relative', overflow: 'hidden', ...themeStyle,
+            },
+          })}>
+          {({ input }, binding) => <>
             <PortalInputBridge />
             {/* Screen-level surround setting: 'auto' (default) or 'off', and
                 nothing else. Read by SurroundHost at the two player seams. */}
@@ -635,16 +614,16 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
               {/* How this screen is operated, for the Player's held card
                   (touch / remote / numpad; undeclared = no input), and whether
                   its Player levels loudness (`audio.leveling`, default off). */}
-              <PlaybackSurfaceProvider input={inputFromScreenType(config.input?.type)} keys={screenKeys} leveling={levelingFromScreenConfig(config)}>
-              <ScreenOverlayProvider inputType={config.input?.type}>
+              <ScreenPlayback input={input} config={config}>
+              <ScreenOverlayProvider inputType={input?.type}>
                 <SessionSourceProvider source={sessionSource}>
                 <PipManager config={config.pip}>
                   <ScreenAutoplay routes={config.routes} layout={config.layout} />
-                  <ScreenActionHandler actions={config.actions} inputType={config.input?.type} deviceId={config.websocket?.guardrails?.device ?? null} />
+                  <ScreenActionHandler ownsVolume={!embedded} actions={config.actions} inputType={input?.type} deviceId={config.websocket?.guardrails?.device ?? null} />
                   <ScreenMoveProgress />
                   <ScreenCommandReceiver wsConfig={config.websocket} screenId={screenId} controls={sessionControls} source={sessionSource} />
                   {sessionControls && sessionSource && (
-                    <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
+                    <ScreenSessionControlsHost stationBinding={binding} controls={sessionControls} source={sessionSource} />
                   )}
                   <PianoResumeOverlay />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} catchUp={pair.tv} />
@@ -654,25 +633,34 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                   <IdleRefresh enabled={config.refreshWhenIdle === true && !browserScreen && !inPreviewFrame(window)}
                     deviceId={config.websocket?.guardrails?.device ?? null} companionView={companionView} />
                   <ScreenProvider config={config.layout}>
-                    {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer />}
+                    {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer host={widgetHost} />}
                   </ScreenProvider>
                   <ScreenCompanion pair={pair} follow={scoreFollow} live={LIVE_VIEWS} onView={setCompanionView} />
                 </PipManager>
                 </SessionSourceProvider>
               </ScreenOverlayProvider>
-              </PlaybackSurfaceProvider>
+              </ScreenPlayback>
               </ScreenSceneProvider>
             </MenuNavigationProvider>
             </ScreenAmbientProvider>
             </SurroundSettingContext.Provider>
-          </ScreenVolumeProvider>
-        </div>
+          </>}
+        </StationApp>
       )}
     </ScreenDataProvider>
     </RoomContext.Provider>
     </PianoResumeProvider>
     </PianoOwnership.Provider>
   );
+}
+
+function ScreenPlayback({ input, config, children }) {
+  const keys = useScreenKeyLabels(input);
+  const touch = input?.type === 'touch';
+  useEffect(() => (touch ? lockTouchZoom(document) : undefined), [touch]);
+  return <PlaybackSurfaceProvider input={inputFromScreenType(input?.type)} keys={keys} leveling={levelingFromScreenConfig(config)}>
+    {children}
+  </PlaybackSurfaceProvider>;
 }
 
 export default ScreenRenderer;

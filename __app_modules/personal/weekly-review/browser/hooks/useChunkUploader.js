@@ -56,6 +56,7 @@ export function useChunkUploader({ sessionId, week }) {
   const acknowledgedRef = useRef(new Set());
   const pendingCountRef = useRef(0); // C1: ref-backed count for finalize drain loop (avoids stale closure)
   const busyRef = useRef(false);
+  const flushRef = useRef(null);
   const backoffRef = useRef(1000);
   const aliveRef = useRef(true);
   // C1: Single pending retry timer — cancellation prevents pile-up
@@ -91,6 +92,8 @@ export function useChunkUploader({ sessionId, week }) {
     }
     if (busyRef.current) return;
     if (queueRef.current.length === 0) {
+      flushRef.current?.resolve();
+      flushRef.current = null;
       setStatus(prev => prev === 'syncing' ? 'saved' : prev);
       return;
     }
@@ -169,7 +172,19 @@ export function useChunkUploader({ sessionId, week }) {
     drain();
   }, [sessionId, week, drain]);
 
-  const flushNow = useCallback(() => { drain(); }, [drain]);
+  const flushNow = useCallback(() => {
+    if (!queueRef.current.length || preview) return;
+    // drain may already be uploading. All callers wait for the same empty
+    // queue, including chunks that need a retry.
+    if (!flushRef.current) {
+      let resolve;
+      const promise = new Promise(done => { resolve = done; });
+      flushRef.current = { promise, resolve };
+    }
+    const { promise } = flushRef.current;
+    drain();
+    return promise;
+  }, [drain, preview]);
 
   // I3: beaconFlush is now fully synchronous — no awaits — uses precomputed base64 cache
   const beaconFlush = useCallback(() => {

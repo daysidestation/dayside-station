@@ -1,40 +1,8 @@
-import {LESSON_PARTICIPANT_KEY} from '../../../__capabilities/learning/portable/participantConsumer.mjs';
+import { launches } from '../composition/generated/launches.mjs';
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
 import { DaysideAPI, DaysideMediaPath } from './api.mjs';
-import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../__app_modules/games/party-games/portable/participantConsumer.mjs';
 
-// App icon SVGs (Vite resolves these to hashed URLs)
-import webcamIcon from '../assets/app-icons/webcam.svg';
-import { gratitudeIcon } from '../../../__app_modules/personal/gratitude/browser/assets.mjs';
-import wrapupIcon from "../../../__app_modules/household/home/browser/assets/wrap-up-icon.mjs";
-import officeOffIcon from "../../../__app_modules/household/home/browser/assets/office-off-icon.mjs";
-import keycodeIcon from '../assets/app-icons/keycode.svg';
-import familySelectorIcon from '../assets/app-icons/family-selector.svg';
-import glympseIcon from '../assets/app-icons/glympse.svg';
-import websocketIcon from '../assets/app-icons/websocket.svg';
-import { videocallIcon } from "../../../__app_modules/household/homeline/browser/assets.mjs";
-
-// Optional participantLaunch: {consumer:{id,version}, outputSchema}; only an
-// exact matching ready result is forwarded by AppContainer to that app.
-export const APP_REGISTRY = {
-  'webcam':          { label: 'Webcam',           icon: webcamIcon,         param: null, component: () => import('../modules/AppContainer/Apps/Webcam/Webcam.jsx') },
-  'videocall':       { label: 'Video Call',       icon: videocallIcon,      param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/tv.mjs") },
-  'screen-view':     { label: 'Shared Screen',    icon: null,               param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/screen-view.mjs") },
-  'gratitude':       { label: 'Gratitude & Hope', icon: gratitudeIcon,      param: null, component: () => import('../../../__app_modules/personal/gratitude/browser/public.mjs') },
-  'wrapup':          { label: 'Wrap Up',          icon: wrapupIcon,         param: null, component: () => import("../../../__app_modules/household/home/browser/wrap-up.mjs") },
-  'office_off':      { label: 'Office Off',       icon: officeOffIcon,      param: null, component: () => import("../../../__app_modules/household/home/browser/office-off.mjs") },
-  'keycode':         { label: 'Key Test',         icon: keycodeIcon,        param: null, component: () => import('../modules/AppContainer/Apps/KeyTest/KeyTest.jsx') },
-  'family-selector': { label: 'Family Selector',  icon: familySelectorIcon, param: { name: 'winner', options: 'household' }, component: () => import('../../../__capabilities/household-identity/browser/public.mjs') },
-  'glympse':         { label: 'Glympse',          icon: glympseIcon,        param: { name: 'id' }, component: () => import('../modules/AppContainer/Apps/Glympse/Glympse.jsx') },
-  'websocket':       { label: 'WebSocket',        icon: websocketIcon,      param: { name: 'topic' }, component: () => import('../modules/AppContainer/Apps/WebSocket/WebSocket.jsx') },
-  'weekly-review':   { label: 'Weekly Review',    icon: null,               param: null, component: () => import("../../../__app_modules/personal/weekly-review/browser/widget.mjs") },
-  lesson: { participantLaunch:LESSON_PARTICIPANT_KEY, label:'Lesson', icon:null, param:{name:'lessonPath'}, component:()=>import('../composition/participants/LessonApp.jsx') },
-  'party-games':      { participantLaunch:{consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,outputSchema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
-  'school':          { label: 'School',           icon: null,               param: null, component: () => import("../../../__app_modules/learning/school/browser/kiosk.mjs") },
-  // The garage kid Bank on its own page, for testing: /app/bank, /app/bank/<child id>.
-  'bank':            { label: 'Bank',             icon: null,               param: { name: 'person' }, component: () => import("../../../__app_modules/money/economy/browser/public.mjs").then((m) => ({ default: m.StandaloneBank })) },
-  'controllers':     { label: 'Controllers',      icon: null,               param: null, component: () => import("../../../__app_modules/games/emulator/browser/bluetooth.mjs").then((m) => ({ default: m.ControllersApp })) },
-};
+export const APP_REGISTRY = launches;
 
 /**
  * Lookup an app by ID.

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useStationOwner } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import { getActionBus } from "../../../../__capabilities/screen-host/browser/input.mjs";
 import { CommandAckPublisher }   from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { SessionStatePublisher, useActivityPublisher, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
@@ -18,7 +19,8 @@ export function ScreenSessionPublishers({ wsConfig, screenId, source }) {
   useDeviceActivity(publishing && screenId ? {
     schema:'app.running',foreground:true,label:screenId,payload:{appId:'screen',mode:screenId},
   } : null);
-  useActivityPublisher(publishing || null,source);
+  const station = useStationOwner();
+  useActivityPublisher(station ? null : publishing || null, source);
   if (!deviceId) return null;
 
   const wantsAck = wsConfig?.commands === true;

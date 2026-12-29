@@ -28,14 +28,15 @@ const special = {
   '/finance': 'Finance redirect',
 };
 
-function elements(path) {
+function elements(path, factory) {
   const result = [];
   function visit(node) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'JSXElement') result.push(node);
     for (const child of Object.values(node)) visit(child);
   }
-  visit(parse(readFileSync(path, 'utf8'), { sourceType: 'module', plugins: ['jsx'] }).program);
+  const program = parse(readFileSync(path, 'utf8'), { sourceType: 'module', plugins: ['jsx'] }).program;
+  visit(factory ? program.body.find(node => node.declaration?.id?.name === factory) : program);
   return result;
 }
 const tag = node => node.openingElement?.name.name;
@@ -45,6 +46,9 @@ it('accounts for every WebApp route, including dedicated surfaces', () => {
   const viewport = elements('frontend/src/main.jsx').find(node =>
     tag(node) === 'Route' && tag(attr(node, 'element')?.expression ?? {}) === 'BrowserAppViewport');
   const paths = viewport.children.filter(child => tag(child) === 'Route').map(node => attr(node, 'path')?.value);
+  expect(viewport.children.some(child => child.expression?.callee?.name === 'registeredRoutes')).toBe(true);
+  paths.push(...elements('frontend/src/composition/generated/Routes.jsx', 'registeredRoutes')
+    .filter(node => tag(node) === 'Route').map(node => attr(node, 'path')?.value));
   expect(paths.sort()).toEqual([...Object.keys(special), ...Object.values(apps).flatMap(([, routes]) => routes)].sort());
 });
 

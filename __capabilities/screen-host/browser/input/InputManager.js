@@ -5,7 +5,7 @@ import { RemoteAdapter } from './adapters/RemoteAdapter.js';
 import { acquireGamepadInputHost } from './adapters/GamepadAdapter.js';
 import { TouchAdapter } from './adapters/TouchAdapter.js';
 
-export function createInputManager(actionBus, inputConfig) {
+export function createInputManager(actionBus, inputConfig, acceptKey) {
   if (!actionBus || !inputConfig) {
     return { adapter: null, ready: Promise.resolve(), destroy() {} };
   }
@@ -13,7 +13,6 @@ export function createInputManager(actionBus, inputConfig) {
   const type = inputConfig?.type;
   const keyboard_id = inputConfig?.keyboard_id;
   let adapter;
-  let gamepadLease = null;
 
   switch (type) {
     case 'numpad':
@@ -23,8 +22,6 @@ export function createInputManager(actionBus, inputConfig) {
       adapter = new RemoteAdapter(actionBus, { keyboardId: keyboard_id });
       break;
     case 'gamepad':
-      gamepadLease = acquireGamepadInputHost(actionBus, { gamepadIndex: inputConfig.gamepad_index ?? null });
-      adapter = gamepadLease.adapter;
       break;
     case 'touch':
       adapter = new TouchAdapter();
@@ -35,22 +32,27 @@ export function createInputManager(actionBus, inputConfig) {
       break;
   }
 
-  const attachResult = type === 'gamepad' ? undefined : adapter.attach();
-  const ready = attachResult instanceof Promise ? attachResult : Promise.resolve();
-
-  // Always attach a GamepadAdapter alongside the primary adapter.
-  // It only polls when a gamepad is connected, so there's no overhead.
-  // This ensures face/shoulder buttons work even without explicit gamepad config.
-  if (type !== 'gamepad') {
-    gamepadLease = acquireGamepadInputHost(actionBus, { gamepadIndex: inputConfig?.gamepad_index ?? null });
+  const controller = new AbortController();
+  // Share a single hotplug listener alongside any configured primary input.
+  const gamepadLease = acquireGamepadInputHost(actionBus, { gamepadIndex: inputConfig.gamepad_index ?? null });
+  if (type === 'gamepad') adapter = gamepadLease.adapter;
+  let ready;
+  try {
+    const options = { acceptKey, signal: controller.signal };
+    ready = Promise.resolve(type === 'gamepad' ? undefined : adapter.attach(options));
+  } catch (error) {
+    gamepadLease.release();
+    throw error;
   }
 
   return {
     adapter,
     ready,
     destroy() {
+      if (controller.signal.aborted) return;
+      controller.abort();
       if (type !== 'gamepad') adapter.destroy();
-      gamepadLease?.release();
+      gamepadLease.release();
     },
   };
 }

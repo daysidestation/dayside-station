@@ -1,2 +1,14 @@
 # No hardware is enrolled by default. Add devices explicitly in Admin.
 devices: {}
+
+# Optional siblings of devices. Leave commented for legacy behavior.
+# stationDefaults:
+#   audio: { ceiling: 0.6 }
+#   diagnostics: false
+# stationTypes:
+#   screen:
+#     input: { type: touch }
+# Under an existing devices.<id> entry, add e.g.
+#   station:
+#     audio: { level: 0.3 }
+#     controls: { mute: false }

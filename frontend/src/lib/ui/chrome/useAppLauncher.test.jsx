@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { PublicAuthContext } from '../../../modules/Auth/PublicAuthContext.jsx';
 import { AccessSessionContext } from '../../../modules/Auth/useAccessSession.js';
 import { readAccessSession } from '../../../modules/Auth/browserEnrollment.js';
-import { useAppLauncher } from './useAppLauncher.js';
+import { launcherLabelForPath, useAppLauncher } from './useAppLauncher.js';
 
 vi.mock('../../../modules/Auth/browserEnrollment.js', () => ({ readAccessSession: vi.fn() }));
 
@@ -119,4 +119,13 @@ it.each(['loading', 'denied', 'unavailable', 'signed-out'])('drops old scoped gr
   expect(ids(result).filter(id => ['admin', 'auto', 'finance'].includes(id))).toEqual([]);
   expect(result.current.sessionState).toBe(state);
   expect(result.current.adminScope).toBeNull();
+});
+
+it('labels aliases immediately and leaves separate utilities to their own headers', () => {
+  expect(launcherLabelForPath('/budget')).toBe('Finance');
+  expect(launcherLabelForPath('/finance')).toBe('Finance');
+  expect(launcherLabelForPath('/showrunner')).toBe('Showtime');
+  expect(launcherLabelForPath('/showtime')).toBe('Showtime');
+  expect(launcherLabelForPath('/media/channels/foo')).toBeUndefined();
+  expect(launcherLabelForPath('/')).toBe('Station');
 });

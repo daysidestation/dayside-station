@@ -79,3 +79,100 @@ workspace is [under `__docs/`](../../DaysideStation.code-workspace), and the
 main Docker build uses [`Dockerfile.dockerignore`](../../../tools/docker/Dockerfile.dockerignore).
 That image holds no device code. When a page needs a file from a device folder, such as `<owner>/chromium/`, admit that one
 file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device input" check. The build stops on any other.
+
+## Register an application or feature
+
+1. Add a literal default export in `__app_modules/<category>/<app>/manifest.mjs`.
+   Use `frontend/src/composition/manifest.mjs` for shell entries. Declare the owner,
+   experiences and features. A feature-only owner can leave `experiences` empty.
+   Reference public exports by file and name. Keep household settings in configuration.
+2. Give each experience a stable ID and feature ID, or `null` for an always available
+   experience. Declare launch and widget presentations together when they share an ID.
+   Enable `launch.appContainer` only for public screen apps. Set `launch.order` for
+   portable lists and use `launch.browserOrder` only when browser search differs.
+   The compiler derives screen keys and route prefixes. List only extra pages on a feature.
+3. Keep persisted IDs when changing a label. For a renamed entry, retain the old launch
+   key in `launch.aliases` or keep an additional route. Use `redirectTo` only when
+   navigation should change the URL. Before removal, migrate saved references and
+   check menus, layouts, deep links and feature settings.
+4. Review each route independently in `frontend/api.contract.yml` following the
+   [API contract playbook](../../runbooks/api-contract-playbook.md). Confirm the
+   installed route, gate and activity ID. A manifest grants no access.
+5. Run `npm run registration:generate` from the repository root after every change,
+   including deletions. Review and commit the generated changes with the manifest.
+   Check `shared/registration/generated/inventory.json` for output paths.
+   Run `npm run registration:check` and
+   `node_modules/.bin/vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/unit/registration frontend/api.contract.test.mjs`.
+   Review any deliberate compatibility changes against the observed baseline.
+
+## Give a child a capability
+
+Declare the service name in the owner's launch or widget `requires` or `optional`
+array and regenerate the registry. Declare named widget data sources in
+`dataSources` for built-ins or `inputs` for Fitness dashboard widgets.
+Supply a narrow binding from the host and read it through `usePresentation()`
+from `__capabilities/screen-host/browser/runtime.mjs`. Reuse station input,
+settings and activity ownership. Keep device handles, credentials and the queue
+in the host. Missing required services prevent mounting. Test optional services
+both present and absent. A binding cannot grant access or resolve a pending check.
+
+Register child subscriptions and track cleanup with `lifecycle.own(stop)`.
+The returned function releases early. The scope also disposes services with a
+`dispose` method, so pass a child-specific wrapper around shared resources.
+Use `lifecycle.signal` to ignore late responses after teardown.
+
+For an ordinary exit, including Back, dismissal or remote replacement, call
+`lifecycle.close(result)`. An applet can register a save check with
+`lifecycle.guard` and return `{allow, persisted}`. A fixed widget has no close
+action. A dismissible widget can request removal of its own placement. Only the
+host can revoke a scope on access loss or teardown. Revocation aborts immediately
+and skips guards. Keep recoverable drafts before shutdown.
+
+Migrate one child at a time to a single exit path. Retire AppContainer's `clear`
+prop and the item launch `onExit` bridge when their respective last consumers
+use scoped close. In Fitness, replace `onClose` with scoped close and
+`registerCloseGuard` with scoped guard, then remove each adapter after its last
+consumer migrates. Weekly Review already uses scoped exit in both presentations.
+Use `tests/unit/registration/handoff.test.jsx` to check ownership across hosts.
+
+## Configure a StationApp
+
+Mount `StationApp` from `__capabilities/screen-host/browser/station.mjs` inside
+the existing access gates. Pass `config` with a stable `kind`, the verified
+`deviceId` (null for a browser trial), resolved layout, input requirements
+and any domain `ports`. Read geometry, settings, input and controls through
+`useStation()`. Nested mounts inherit the outer owner. Keep one mix, input
+manager and publication lifecycle per station. School opts in on standalone
+learner routes. Layout widgets and previews stay embedded. The teacher
+console and Dayside Station launcher stay outside this shell.
+
+Keep physical bindings in device configuration. Check authorization for
+the exact target before exposing controls. Never infer access from a route
+or configured ID, issue automatic power commands or end a session solely
+on a remote request. Missing snapshot access must leave local input usable.
+
+The shell calls `useStationConfig(kind, deviceId, layout)`. The portable resolver applies
+these layers in order. Later settings win by leaf, including zero and false.
+Arrays replace earlier arrays.
+
+| Source | Settings |
+| --- | --- |
+| `builtin` | Diagnostics off |
+| `fleet` | `stationDefaults` in [hardware/devices.yml](../../../__config/templates/household/hardware/devices.example.yml) |
+| `kind` | `stationTypes[kind]` alongside `devices` in that file |
+| `legacy` | Existing layout settings such as `input.type` and `resolution` |
+| `device` | `devices[id].station` in the hardware file |
+| `instance` | Top-level `station` in the [screen layout](../../../__config/templates/household/screens/kitchen.example.yml) |
+
+Use `values` for effective settings and `sources['audio.level']` to see which
+layer supplied a value. Invalid settings are skipped and listed by layer and
+path in `issues`. Input accepts a primary `type` and a `types` list of keyboard,
+numpad, remote, touch or gamepad. Resolution width and height are positive
+integers. Audio level and ceiling use 0–1. The lowest ceiling applies across
+all layers. A false `controls.volume` or `controls.mute` stays disabled.
+`audio.mute` and `diagnostics` are booleans.
+
+`useDeviceConfig(options, kind, deviceId)` retains the device directory and
+returns the selected fleet, kind and device overrides under `stationSettings`.
+Keep hardware bindings, IDs and permissions in their existing owners. Settings
+grant no access and leave [DeviceSnapshot enrollment](../devices/device-snapshot.md) unchanged.

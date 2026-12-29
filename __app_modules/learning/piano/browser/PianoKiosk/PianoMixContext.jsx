@@ -1,4 +1,5 @@
 import { createContext, useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useAudioChannel } from '../../../../../__capabilities/audio-mix/browser/public.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoMidi } from './PianoMidiContext.jsx';
 import { usePianoKioskConfigOptional } from './PianoConfig.jsx';
@@ -43,6 +44,7 @@ const FALLBACK = {
 const Ctx = createContext(FALLBACK);
 
 export function PianoMixProvider({ children }) {
+  const { gain: effectiveMaster } = useAudioChannel('master');
   const { outputConnected, sendControlChange } = usePianoMidi();
   const pianoId = usePianoKioskConfigOptional()?.pianoId || 'default';
   const logger = useMemo(() => getLogger().child({ component: 'piano-mix' }), []);
@@ -67,18 +69,18 @@ export function PianoMixProvider({ children }) {
     const level = clamp01(v);
     setPianoLevelState(level);
     try { localStorage.setItem(pianoKey, String(level)); } catch { /* storage unavailable */ }
-    const cc = Math.round(level * 127);
+    const cc = Math.round(level * effectiveMaster * 127);
     sendControlChange(CC_VOLUME, cc);
     logger.info('piano.mix.piano-level', { level, cc });
-  }, [pianoKey, sendControlChange, logger]);
+  }, [pianoKey, sendControlChange, logger, effectiveMaster]);
 
   const reassertPianoLevel = useCallback(() => {
     const level = pianoRef.current;
-    const cc = Math.round(level * 127);
+    const cc = Math.round(level * effectiveMaster * 127);
     const sent = sendControlChange(CC_VOLUME, cc);
     logger.info('piano.mix.cc7-reassert', { pianoId, level, cc, sent });
     return sent;
-  }, [sendControlChange, logger, pianoId]);
+  }, [sendControlChange, logger, pianoId, effectiveMaster]);
 
   useEffect(() => {
     const level = readPianoLevel();
@@ -118,14 +120,14 @@ export function PianoMixProvider({ children }) {
   // outputConnected (the port that actually flaps), not input-level `connected`.
   useEffect(() => {
     if (!outputConnected) return;
-    const cc = Math.round(pianoRef.current * 127);
+    const cc = Math.round(pianoRef.current * effectiveMaster * 127);
     sendControlChange(CC_VOLUME, cc);
     logger.info('piano.mix.cc7-assert', { level: pianoRef.current, cc });
-  }, [outputConnected, sendControlChange, logger]);
+  }, [outputConnected, sendControlChange, logger, effectiveMaster]);
 
   const value = useMemo(
-    () => ({ pianoLevel, mediaLevel, setPianoLevel, setMediaLevel, reassertPianoLevel, mediaOutput }),
-    [pianoLevel, mediaLevel, setPianoLevel, setMediaLevel, reassertPianoLevel, mediaOutput],
+    () => ({ pianoLevel, mediaLevel, mediaGain: mediaLevel * effectiveMaster, setPianoLevel, setMediaLevel, reassertPianoLevel, mediaOutput }),
+    [effectiveMaster, pianoLevel, mediaLevel, setPianoLevel, setMediaLevel, reassertPianoLevel, mediaOutput],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

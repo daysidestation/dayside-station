@@ -1,8 +1,7 @@
 import React from 'react';
 import { Text, Title, Group, Stack, Badge, Paper } from '@mantine/core';
 import { DaysideMediaPath } from '@/lib/api.mjs';
-import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
-import { useFitnessScreen } from "../../useFitnessScreen.js";
+import { usePresentation } from "../../../../../../__capabilities/screen-host/browser/runtime.mjs";
 import { DashboardCard } from "../_shared/DashboardCard.jsx";
 import { contentPath, parseContentId } from "../../lib/contentRef.js";
 import "./FitnessUpNextWidget.scss";
@@ -71,15 +70,15 @@ function UpNextCard({ curated, onPlay }) {
 }
 
 export default function FitnessUpNextWidget() {
-  const dashboard = useScreenData('dashboard');
-  const { onPlay } = useFitnessScreen();
+  const { data, playback } = usePresentation();
+  const dashboard = data.read('dashboard');
 
   if (!dashboard?.dashboard?.curated) return null;
 
   const handlePlay = (contentItem) => {
-    if (!contentItem?.content_id || !onPlay) return;
+    if (!contentItem?.content_id) return;
     const { source, localId } = parseContentId(contentItem.content_id);
-    onPlay({
+    playback.request({
       id: localId,
       contentSource: source,
       type: 'episode',

@@ -11,12 +11,9 @@
 // deviceId must be explicit (URL param or served config) — never inferred
 // from UA/hostname, or a laptop opening the same route would impersonate the
 // kiosk in the fleet.
-import React, { useMemo } from 'react';
+import React from 'react';
 import { SessionStatePublisher } from './SessionStatePublisher.jsx';
-import { createRegistrySessionSource } from "../../../playback/browser/sessions.mjs";
-import { getPlayerSessionRegistry } from "../../../playback/browser/sessions.mjs";
-import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-
+import { useRegistrySource, useStationActivity } from '../station/StationActivity.jsx';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { useDeviceActivity } from "../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js";
 import { useActivityPublisher } from "./activityStore.js";
@@ -25,29 +22,17 @@ import { useActivityPublisher } from "./activityStore.js";
 // Embedded apps contribute to their surrounding screen's transport.
 export function RouteActivity({ appId, label, embedded = false, children, local, deviceId }) {
   useDeviceActivity({schema:'app.running',foreground:true,label:label || appId,payload:{appId}});
-  useActivityPublisher(embedded ? null : deviceId ?? getDeviceId(),null,local);
+  const station = useStationActivity();
+  useActivityPublisher(station || embedded ? null : deviceId ?? getDeviceId(),null,local);
   return children ?? null;
 }
 
 export function DeviceStatePublisher({ deviceId, appId, label }) {
-  const source = useMemo(() => {
-    if (!deviceId) return null;
-    try {
-      return createRegistrySessionSource({
-        registry: getPlayerSessionRegistry(),
-        ownerId: deviceId,
-      });
-    } catch (err) {
-      getLogger().child({ component: 'DeviceStatePublisher' }).warn(
-        'source-create-failed',
-        { deviceId, error: String(err?.message ?? err) },
-      );
-      return null;
-    }
-  }, [deviceId]);
-
+  const station = useStationActivity();
+  const fallback = useRegistrySource(station ? null : deviceId);
+  const source = station ? (station.id === deviceId ? station.source : null) : fallback;
   useDeviceActivity(appId ? {schema:"app.running", foreground:true, label:label || appId, payload:{appId}} : null);
-  useActivityPublisher(deviceId ?? (appId ? getDeviceId() : null),source);
+  useActivityPublisher(station ? null : deviceId ?? (appId ? getDeviceId() : null),source);
   if (!deviceId || !source) return null;
   return <SessionStatePublisher deviceId={deviceId} source={source} />;
 }

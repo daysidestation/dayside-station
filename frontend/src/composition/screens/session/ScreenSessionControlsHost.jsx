@@ -21,6 +21,7 @@ import {
 } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import { parseAutoplayParams, AUTOPLAY_ACTIONS } from '../../../lib/parseAutoplayParams.js';
 import getLogger from '../../../lib/logging/Logger.js';
+import { bindControls } from '../../../../../__capabilities/screen-host/browser/station.mjs';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { ScreenPlayerFeaturesHost } from './ScreenPlayerFeaturesHost.jsx';
 import './ScreenSessionControls.css';
@@ -52,7 +53,7 @@ export function requestRestore(snapshot, { autoplay, reason }) {
   });
 }
 
-export function ScreenSessionControlsHost({ controls, source }) {
+export function ScreenSessionControlsHost({ controls, source, stationBinding }) {
   const { setFade } = useScreenVolume();
   const setFadeRef = useRef(setFade);
   setFadeRef.current = setFade;
@@ -96,34 +97,27 @@ export function ScreenSessionControlsHost({ controls, source }) {
   // device's power control — the same /device/:id/off the House view's Off uses.
   useEffect(() => {
     if (!controls || !ownerId || String(ownerId).startsWith('browser:')) return undefined;
-    controls.setPorts({
-      powerOff: async (reason) => {
-        try {
-          const result = await DaysideAPI(`api/v1/device/${encodeURIComponent(ownerId)}/off`);
-          return result?.ok === false ? { ok: false, error: result.error ?? null } : { ok: true };
-        } catch (error) {
-          logger().warn('power-off.failed', { ownerId, reason, error: error?.message });
-          return { ok: false, code: error?.code ?? null, error: error?.message ?? null };
-        }
-      },
+    if (stationBinding === null) return undefined;
+    const binding = stationBinding ?? bindControls({
+      deviceId: ownerId, api: DaysideAPI, mix: null,
+      canControl: () => (controls.ownerId ?? source?.ownerId) === ownerId
+        && (source?.ownerId ?? ownerId) === ownerId,
     });
+    controls.setPorts({ powerOff: binding.powerOff });
     let cancelled = false;
-    let timer = null;
-    const check = (attempt) => {
-      DaysideAPI(`api/v1/device/${encodeURIComponent(ownerId)}`).then((device) => {
-        if (cancelled) return;
-        const offered = device?.capabilities?.deviceControl === true;
-        logger().info('power-off.capability', { ownerId, offered });
-        controls.setPowerOffOffered(offered);
-      }).catch((error) => {
-        if (cancelled) return;
-        logger().warn('power-off.capability-failed', { ownerId, attempt, error: error?.message });
-        if (attempt < 5) timer = setTimeout(() => check(attempt + 1), 5_000 * (attempt + 1));
-      });
+    binding.ready.then(() => {
+      if (cancelled) return;
+      const offered = binding.canPower();
+      logger().info('power-off.capability', { ownerId, offered });
+      controls.setPowerOffOffered(offered);
+    });
+    return () => {
+      cancelled = true;
+      if (!stationBinding) binding.dispose();
+      controls.setPorts({ powerOff: undefined });
+      controls.setPowerOffOffered(false);
     };
-    check(0);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [controls, ownerId]);
+  }, [controls, ownerId, source, stationBinding]);
 
   // --- Commands ------------------------------------------------------------
   useEffect(() => {

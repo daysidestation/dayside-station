@@ -7,7 +7,7 @@
     "dev": "vite",
     "predev": "node scripts/prepare-public-assets.mjs",
     "prepare:assets": "node scripts/prepare-public-assets.mjs",
-    "prebuild": "node scripts/prepare-public-assets.mjs",
+    "prebuild": "node ../tools/scripts/registration/cli.mjs && node scripts/prepare-public-assets.mjs",
     "build": "vite build",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",

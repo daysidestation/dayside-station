@@ -1,4 +1,6 @@
 import { browserRouteInventoryPlugin } from './scripts/browser-route-inventory.mjs'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
@@ -77,6 +79,28 @@ function buildIdHtmlPlugin(id) {
 }
 
 // https://vitejs.dev/config/
+function registrationPlugin() {
+  const root = path.resolve(__dirname, '..');
+  const generate = () => promisify(execFile)(process.execPath, ['tools/scripts/registration/cli.mjs'], {cwd: root});
+  return {
+    name: 'dayside-registration',
+    apply: 'serve',
+    async configureServer(server) {
+      const sources = ['__app_modules', '__backend/src/5_composition', 'frontend/src/composition'];
+      server.watcher.add(sources.map(dir => path.join(root, dir)));
+      let pending = generate();
+      server.watcher.on('all', (event, file) => {
+        if (!['add', 'change', 'unlink'].includes(event) || path.basename(file) !== 'manifest.mjs') return;
+        pending = pending.then(generate).catch(error => {
+          server.config.logger.error(error.message);
+          server.ws.send({type: 'error', err: {message: error.message, stack: error.stack}});
+        });
+      });
+      await pending;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Load env from root .env (one level up from frontend/)
   const env = loadEnv(mode, path.resolve(__dirname, '..'), '');
@@ -91,6 +115,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      registrationPlugin(),
       browserRouteInventoryPlugin({
         sourceFile: path.join(__dirname, 'src/main.jsx'),
         applicationRegistry: path.join(__dirname, 'src/lib/appRegistry.js'),

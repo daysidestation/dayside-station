@@ -35,6 +35,7 @@ beforeAll(async () => {
         import { MantineProvider } from '@mantine/core';
         import { createRoot } from 'react-dom/client';
         import { BrowserRouter, Routes, Route } from 'react-router-dom';
+        import { WordmarkHost } from '@/lib/ui/chrome/WordmarkHost.jsx';
         import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
         import { dsRootCss } from '@/lib/theme/tokens.mjs';
         import { createAppTheme } from '@/lib/theme/createAppTheme.js';
@@ -44,10 +45,10 @@ beforeAll(async () => {
         const App = { ${Object.keys(apps).join(', ')} }[location.search.slice(1)];
         createRoot(document.getElementById('root')).render(
           <MantineProvider theme={createAppTheme(null)} defaultColorScheme="dark">
-            <BrowserRouter><RouteLeaveGuard><Routes>
+            <BrowserRouter><RouteLeaveGuard><WordmarkHost><Routes>
               <Route path="/feed/*" element={<Feed />} />
               <Route path="*" element={<App />} />
-            </Routes></RouteLeaveGuard></BrowserRouter>
+            </Routes></WordmarkHost></RouteLeaveGuard></BrowserRouter>
           </MantineProvider>);
       ` : null }],
     build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: entry } },

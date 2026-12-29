@@ -7,7 +7,8 @@ import { browserAccess } from '../__backend/src/5_composition/access/browserSurf
 import { dispatchContract } from '../__backend/src/5_composition/access/contractDispatch.mjs';
 import { foundationGrants } from '../__backend/src/3_applications/auth/ActionCatalog.mjs';
 import { resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { loadContractManifests } from '../__backend/src/0_system/config/apiContractLoader.mjs';
 import { browserRouteInventoryPlugin, browserRoutesFromSource } from './scripts/browser-route-inventory.mjs';
 import { inspectBuiltBrowserSurfaces, createBrowserSurfaceCatalog } from '../__backend/src/5_composition/access/browserSurfaceInventory.mjs';
@@ -179,16 +180,34 @@ it('detects removed, duplicate and new built entry selectors independently of de
 it('rejects actual source changes to scoped-only, legacy fallback and enclosing setup policy', () => {
   const sourceFile = resolve('frontend/src/main.jsx');
   const source = readFileSync(sourceFile, 'utf8');
+  const file = resolve('frontend/src/composition/generated/Routes.jsx');
+  const generated = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  function editedRoutes(edit, operation) {
+    if (!generated.includes('<Route path="' + operation + '"')) {
+      const edited = edit(source);
+      expect(edited).not.toEqual(source);
+      return browserRoutesFromSource(edited, sourceFile);
+    }
+    // Mutate the installed route's actual owner in an isolated frontend tree.
+    const edited = edit(generated);
+    expect(edited).not.toEqual(generated);
+    const root = mkdtempSync(resolve(tmpdir(), 'browser-access-'));
+    try {
+      mkdirSync(resolve(root, 'frontend/src/composition/generated'), {recursive:true});
+      writeFileSync(resolve(root, 'frontend/src/composition/generated/Routes.jsx'), edited);
+      return browserRoutesFromSource(source, resolve(root, 'frontend/src/main.jsx'));
+    } finally {
+      rmSync(root, {recursive:true,force:true});
+    }
+  }
   function changed(edit, operation) {
-    const edited = edit(source);
-    expect(edited).not.toEqual(source);
-    const manifest = { ...builtManifest(), ...browserRoutesFromSource(edited, sourceFile) };
+    const manifest = { ...builtManifest(), ...editedRoutes(edit, operation) };
     const { result, mounts } = compileBrowser(manifest);
     expect(mounts.classifications[operation] ?? 'unknown').toBe('unknown');
     expect(result.issues).toContainEqual(expect.objectContaining({ code: 'unobserved_operation', operation }));
   }
-  const equivalent = { ...builtManifest(), ...browserRoutesFromSource(
-    source.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), sourceFile) };
+  const equivalent = { ...builtManifest(), ...editedRoutes(
+    text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly={true}'), '/settings/sessions') };
   expect(compileBrowser(equivalent).result.issues).toEqual([]);
   for (const edit of [
     text => text.replace('app="settings" scopedOnly', 'app="settings"'),
@@ -199,9 +218,11 @@ it('rejects actual source changes to scoped-only, legacy fallback and enclosing 
     text => text.replace('app="settings" scopedOnly', 'app="settings" scopedOnly children={<PersonalSessions />}'),
     text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" Component={PersonalSessions}'),
     text => text.replace('<Route path="/settings/sessions"', '<Route path="/settings/sessions" {...unknown}'),
-    text => text.replace("import AuthGate from './modules/Auth/AuthGate.jsx';", "import AuthGate from './other.jsx';"),
+    text => text.replace(/import AuthGate from '[^']+';/, "import AuthGate from './other.jsx';"),
   ]) changed(edit, '/settings/sessions');
   for (const edit of [
+    text => text.replace(/<AuthGate app="finance" [^>]+>(.*?)<\/AuthGate>/, '$1'),
+    text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="admin" LegacyBoundary={React.Fragment}'),
     text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance"'),
     text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={unknown}'),
     text => text.replace('app="finance" LegacyBoundary={React.Fragment}', 'app="finance" LegacyBoundary={React["Fragment"]}'),

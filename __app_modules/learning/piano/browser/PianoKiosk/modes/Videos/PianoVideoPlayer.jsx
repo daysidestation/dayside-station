@@ -72,7 +72,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   }, [ctrlPause]);
   const { pressNote, releaseNote } = usePianoMidi();
   const { activeNotes } = usePianoMidiNotes();
-  const { mediaLevel } = usePianoMix();
+  const { mediaLevel, mediaGain = mediaLevel } = usePianoMix();
   const [isPlaying, setIsPlaying] = useState(true);
   // Played time counts from the first frame (`playing`), not from mount: an
   // autoplay block or a slow Plex start is not minutes watched. Reset per lesson.
@@ -486,7 +486,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   }, [mediaEl, contentId]);
 
   // Apply the shared media level to the resolved element (mirrors MusicPlayer).
-  useEffect(() => { if (mediaEl) mediaEl.volume = mediaLevel; }, [mediaEl, mediaLevel]);
+  useEffect(() => { if (mediaEl) mediaEl.volume = mediaGain; }, [mediaEl, mediaGain]);
 
   // The resolved element AND content identify a generation. Check the live
   // controller too: it can swap elements before the 100ms resolver sees it.

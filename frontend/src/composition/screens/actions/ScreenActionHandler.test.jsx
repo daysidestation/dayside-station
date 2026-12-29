@@ -77,7 +77,7 @@ vi.mock('../../../../../__capabilities/screen-host/browser/widgets/registry.js',
     if (props.collection === 'throw-on-mount') throw new Error('mount failed');
     return <button data-testid="art-scene" data-collection={props.collection || ''} onClick={props.onExit}>art</button>;
   };
-  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt}) };
+  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt, getMeta: () => ({ requires: [], optional: [] })}) };
 });
 
 vi.mock('../../../../../__app_modules/household/agenda/browser/screen.mjs', () => ({ default: ({contentId}) => <div data-testid="agenda-host">{contentId}</div>, createAgendaMenuController: vi.fn() }));
@@ -1741,4 +1741,58 @@ it('remounts an art scene when the same preset is displayed again',async()=>{
   await act(async()=>{getActionBus().emit('display:content',{id:'art:quiet',commandId:'two'});});
   expect(view.getByTestId('art-scene')).not.toBe(first);
   spy.mockRestore();
+});
+
+it.each(['display:content','media:queue-op'])('preserves a nested app on refused %s replacement and allows a retry', async event => {
+  const { usePresentation } = await import('../../../../../__capabilities/screen-host/browser/runtime.mjs');
+  const registry = await import('../../../lib/appRegistry.js');
+  const load = async () => ({default:function Caller() {
+    const { navigation } = usePresentation();
+    return <button onClick={() => navigation.launch({id:'nested', mode:'agenda', params:{}})}>Launch nested</button>;
+  }});
+  const entries = {
+    caller:{component:load},
+    nested:{component:async()=>({default:()=> <span>Nested app</span>})}
+  };
+  const spy = vi.spyOn(registry,'getApp').mockImplementation(id => entries[id]);
+  const rejected = vi.fn();
+  const applied = vi.fn();
+  const bus = getActionBus();
+  const offError = bus.subscribe('command-handler-error',rejected);
+  const queue = event === 'media:queue-op';
+  const offApplied = bus.subscribe(queue ? 'media:queue-op-applied' : 'display:applied',applied);
+  const start = commandId => bus.emit(event, queue
+    ? {op:'play-now',contentId:'book:one',commandId}
+    : {id:'book:one',commandId});
+  const view = render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+  try {
+    await act(async () => {bus.emit('display:content',{id:'app:caller'});});
+    fireEvent.click(await view.findByText('Launch nested'));
+    await view.findByText('Nested app');
+    await act(async () => {
+      start('nested-book');
+      if (queue) start('duplicate-book');
+    });
+    expect(view.queryByText('Nested app')).toBeTruthy();
+    expect(applied).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'nested-book'}));
+    await act(async () => {bus.emit('escape',{});});
+    if (queue) expect(rejected).toHaveBeenCalledWith(expect.objectContaining({commandId:'duplicate-book', error:'blocked'}));
+    await act(async () => {start('single-book');});
+    expect(view.queryByTestId('player')).toBeTruthy();
+    expect(applied).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({commandId:'single-book'}));
+  } finally {
+    view.unmount();
+    offError();
+    offApplied();
+    spy.mockRestore();
+  }
+});
+
+vi.mock('../../../../../shared/registration/generated/catalog.mjs', async importOriginal => {
+  const catalog = await importOriginal();
+  const capabilities = { ...catalog.capabilities };
+  capabilities.nested = { launch: { key: 'nested', modes: ['agenda'], requires: [], optional: [] } };
+  capabilities.caller = { launch: { key: 'caller', modes: ['remote'], requires: ['navigation'], optional: [] } };
+  return { ...catalog, capabilities };
 });

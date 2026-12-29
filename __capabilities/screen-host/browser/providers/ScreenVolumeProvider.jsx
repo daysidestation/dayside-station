@@ -151,6 +151,7 @@ export function ScreenVolumeProvider({
   curve = null,
   rangeDb = null,
   fixed = false,
+  masterPolicy = null,
 }) {
   const key = storageKey ?? (screenId ? `screen-volume-${screenId}` : 'screen-volume');
   const volumeConfig = useMemo(
@@ -165,9 +166,12 @@ export function ScreenVolumeProvider({
   }, [mixDeclaration, screenId]);
 
   // Before the server answers: the browser's own stored level, else the screen's default.
-  const defaults = useMemo(() => {
+  const { defaults, storedMaster } = useMemo(() => {
     const stored = legacyScreenMaster(readStored(key), volumeConfig);
-    return { master: (stored ?? legacyMasterLevel({ master: defaultMaster }, volumeConfig)).level };
+    return {
+      defaults: { master: (stored ?? legacyMasterLevel({ master: defaultMaster }, volumeConfig)).level },
+      storedMaster: stored,
+    };
   }, [key, volumeConfig, defaultMaster]);
 
   // Once, when the server's mix is not yet migrated: this browser's stored master.
@@ -186,6 +190,8 @@ export function ScreenVolumeProvider({
       declaration={declaration}
       legacyImport={legacyImport}
       defaults={defaults}
+      masterPolicy={masterPolicy}
+      storedMaster={storedMaster}
       locks={locks}
     >
       <ScreenVolumeBridge>{children}</ScreenVolumeBridge>

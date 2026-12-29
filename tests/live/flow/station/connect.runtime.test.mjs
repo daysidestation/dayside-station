@@ -102,3 +102,22 @@ test('an empty directory leaves media off', async ({ page, context }) => {
   await expect(page.getByText(/No screen in the house/)).toBeVisible();
   expect(await page.evaluate(() => window.previewTracks.length)).toBe(0);
 });
+
+test('disabled Home Line hides both launch links and blocks direct entry', async ({ page, context }) => {
+  await installStationFixtures(context, {
+    featuresOff: [{ id: 'homeline', title: 'Home line', pages: ['/connect', '/call', '/share/screen'], screenApps: ['videocall', 'screen-view'] }],
+  });
+  await page.goto('/');
+  const connect = { name: 'Connect', exact: true };
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Study' })).toBeVisible();
+  await expect(main.getByRole('link', connect)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dayside Station' }).press('Enter');
+  const menu = page.getByRole('dialog', { name: 'Dayside Station' });
+  await expect(menu.getByRole('link', { name: 'Study' })).toBeVisible();
+  await expect(menu.getByRole('link', connect)).toHaveCount(0);
+  for (const path of ['/connect', '/connect/call', '/connect/call/tv%202', '/call', '/share/screen', '/app/videocall', '/app/screen-view']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Home line is turned off' })).toBeVisible();
+  }
+});

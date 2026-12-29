@@ -29,7 +29,8 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { FitnessCastReceiver } from "./hooks/fitness/FitnessCastReceiver.jsx";
-import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { StationApp } from "../../../../__capabilities/screen-host/browser/station.mjs";
+import { getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
 import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
 import { fitnessMixLegacyImport } from "./audio/fitnessLegacyImport.js";
@@ -50,8 +51,8 @@ import { computeVideoFpsSample, deriveVideoState, pickProfiledVideo } from "./ho
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ScreenDataProvider, ScreenDataActionsContext } from "../../../../__capabilities/screen-host/browser/data.mjs";
 import { ScreenProvider } from "../../../../__capabilities/screen-host/browser/providers.mjs";
-import { PanelRenderer } from "../../../../__capabilities/screen-host/browser/public.mjs";
-import { FitnessScreenProvider } from "./FitnessScreenProvider.jsx";
+import { createFitnessTransitions } from "./fitnessRuntime.js";
+import { FitnessScreenProvider, FitnessPanels } from "./FitnessScreenProvider.jsx";
 import { sessionDetailSeed } from "./widgets/FitnessSessionsWidget/sessionDetailPane.js";
 import { registerBuiltinWidgets } from "../../../../frontend/src/composition/screens/widgets/builtins.js";
 // Ensure fitness modules are registered in widget registry
@@ -101,6 +102,15 @@ function layoutUsesWidget(node, widgets) {
 // one-video trim on that item alone (audio/handoffLevel.js), read against the Video
 // level now; the screen's mix itself is not changed.
 const handoffFields = (handoff) => handoffItemFields(handoff, getMixStore().getView());
+
+function WorkoutBinding({ bindings }) {
+  const active = useFitnessSelector(context => Boolean(context?.isSessionActive));
+  React.useLayoutEffect(() => {
+    bindings.workout = Object.freeze({ active });
+    return () => { delete bindings.workout; };
+  }, [bindings, active]);
+  return null;
+}
 
 const FitnessApp = () => {
   useDocumentTitle('Fitness');
@@ -777,24 +787,40 @@ const FitnessApp = () => {
     };
   }, []);
 
+  // Fitness owns the workout provider for the lifetime of this station.
+  // The container binds its current snapshot only after supervision admits it.
+  const moduleExit = useRef(null);
+  const moduleBindings = useRef({});
+  const [modules] = useState(() => createFitnessTransitions({
+    bindings: moduleBindings.current,
+    setActiveModule,
+    onExit: () => moduleExit.current(),
+  }));
+  React.useLayoutEffect(() => modules.revoke, [modules]);
+  const openModule = useCallback((module, path, returnTo = null) => (
+    modules.open(module, () => {
+      setModuleReturnTo(returnTo);
+      setActiveCollection(null);
+      setSelectedShow(null);
+      setCurrentView('module');
+      if (path) navigate(path, { replace: true });
+    })
+  ), [modules, navigate]);
+
   // Sim-panel seam: let the simulation popup open a module (e.g. the cycle game)
   // via SPA navigation — NO page reload, so window.__fitnessSimController and the
   // popup's reference to it survive.
   useEffect(() => {
     const launch = (moduleId) => {
       if (!moduleId) return;
-      setActiveModule({ id: moduleId });
-      setActiveCollection(null);
-      setSelectedShow(null);
-      setCurrentView('module');
-      navigate(`/fitness/module/${moduleId}`, { replace: true });
+      return openModule({ id: moduleId }, `/fitness/module/${moduleId}`);
     };
     window.__fitnessLaunchModule = launch;
     return () => {
       // Only clear if it's still ours (guards a StrictMode/remount interleave).
       if (window.__fitnessLaunchModule === launch) delete window.__fitnessLaunchModule;
     };
-  }, [navigate]);
+  }, [openModule]);
 
   // The emergency lockdown's powerdown sound (config `emergency.audio`, media-relative).
   const emergencySound = useMemo(() => {
@@ -920,9 +946,39 @@ const FitnessApp = () => {
       : new Set();
   }, [fitnessConfiguration, contentSource]);
 
+  // School and direct play use the same item shape. Building an item never
+  // changes the active view, queue, or pending cast handoff.
+  const episodeQueueItem = (episodeId, response, { handoff = null, schoolSegment = null }) => {
+    const itemSource = isStarterId(episodeId) ? 'starter' : contentSource;
+    const itemPath = contentPath(contentSource, episodeId);
+    // Build queue item from API response (includes labels for governance)
+    const contentId = String(response.key || episodeId);
+    return {
+      id: contentId,
+      contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
+      contentSource: itemSource,
+      type: response.type || 'episode',
+      title: response.title || `Episode ${episodeId}`,
+      grandparentTitle: response.metadata?.grandparentTitle || null,
+      parentTitle: response.metadata?.parentTitle || null,
+      // The session save fills in a Plex item's show later; a starter item brings its own.
+      ...(itemSource === 'starter' ? { grandparentId: response.metadata?.grandparentId } : {}),
+      videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${itemPath}`),
+      thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
+      image: response.image || DaysideMediaPath(`api/v1/display/${itemPath}`),
+      labels: response.labels || response.metadata?.labels || [],
+      summary: response.metadata?.summary || null,
+      duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
+      // What home says it is, for whoever controls this screen (itemMedia.mjs).
+      ...presentedMedia(response),
+      ...(schoolSegment ? { schoolSegment } : {}),
+      ...handoffFields(handoff),
+    };
+  };
+
   // Handle /fitness/play/:id route
   const castHandoffRef = useRef(null);
-  const handlePlayFromUrl = async (episodeId, { nogovern = false, append = false, schoolSegment = null, handoff: givenHandoff = null } = {}) => {
+  const handlePlayFromUrl = async (episodeId, { nogovern = false, handoff: givenHandoff = null } = {}) => {
     // A cast or move that arrived for this item says where it starts; used once.
     const handoff = givenHandoff
       ?? (castHandoffRef.current?.plexId === String(episodeId) ? castHandoffRef.current.start : null);
@@ -947,10 +1003,9 @@ const FitnessApp = () => {
           videoUrl: DaysideMediaPath(`api/v1/play/${itemPath}`),
           thumbId: episodeId,
           image: DaysideMediaPath(`api/v1/display/${itemPath}`),
-          ...(schoolSegment ? { schoolSegment } : {}),
           ...handoffFields(handoff),
         };
-        setFitnessPlayQueue((previous) => append ? [...previous, fallbackItem] : [fallbackItem]);
+        setFitnessPlayQueue([fallbackItem]);
         logger.info('fitness-play-url-started-fallback', { episodeId, contentSource: itemSource });
         return true;
       }
@@ -963,6 +1018,7 @@ const FitnessApp = () => {
       if (isInSequentialShow && !nogovern) {
         const showId = response.metadata?.grandparentId || response.metadata?.grandparentRatingKey;
         if (showId) {
+          if (!await modules.leave()) return false;
           logger.info('fitness-play-url-sequential-blocked', { episodeId, showId });
           setSelectedShow(String(showId));
           setCurrentView('show');
@@ -971,31 +1027,8 @@ const FitnessApp = () => {
         }
       }
 
-      // Build queue item from API response (includes labels for governance)
-      const contentId = String(response.key || episodeId);
-      const queueItem = {
-        id: contentId,
-        contentId: contentSource ? compoundContentId(contentSource, contentId) : null,
-        contentSource: itemSource,
-        type: response.type || 'episode',
-        title: response.title || `Episode ${episodeId}`,
-        grandparentTitle: response.metadata?.grandparentTitle || null,
-        parentTitle: response.metadata?.parentTitle || null,
-        // The session save fills in a Plex item's show later; a starter item brings its own.
-        ...(itemSource === 'starter' ? { grandparentId: response.metadata?.grandparentId } : {}),
-        videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${itemPath}`),
-        thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
-        image: response.image || DaysideMediaPath(`api/v1/display/${itemPath}`),
-        labels: response.labels || response.metadata?.labels || [],
-        summary: response.metadata?.summary || null,
-        duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
-        // What home says it is, for whoever controls this screen (itemMedia.mjs).
-        ...presentedMedia(response),
-        ...(schoolSegment ? { schoolSegment } : {}),
-        ...handoffFields(handoff),
-      };
-
-      setFitnessPlayQueue((previous) => append ? [...previous, queueItem] : [queueItem]);
+      const queueItem = episodeQueueItem(episodeId, response, { handoff });
+      setFitnessPlayQueue([queueItem]);
       logger.info('fitness-play-url-started', { episodeId, contentSource: itemSource, hasLabels: queueItem.labels.length > 0 });
       return true;
     } catch (err) {
@@ -1025,11 +1058,11 @@ const FitnessApp = () => {
   const playQueueLengthRef = useRef(0);
   playQueueLengthRef.current = fitnessPlayQueue.length;
   handlePlayFromUrlRef.current = handlePlayFromUrl;
-  const handleCastPlay = useCallback((plexId, { commandId, start = null, move = null } = {}) => {
+  const handleCastPlay = useCallback(async (plexId, { commandId, start = null, move = null } = {}) => {
+    if (!await modules.leave()) return { ok: false, code: 'COMMAND_FAILED', error: 'The module is still open' };
     logger.info('fitness-cast-play', { plexId, commandId, startSeconds: start?.startSeconds ?? null, moveId: move?.moveId ?? null });
     // Where the item was on the screen it came from; handlePlayFromUrl reads it once.
     castHandoffRef.current = start ? { plexId: String(plexId), start } : null;
-    setActiveModule(null);
     setActiveCollection(null);
     setSelectedShow(null);
     setCurrentView('menu');
@@ -1051,20 +1084,20 @@ const FitnessApp = () => {
     }
     // An empty queue: the /fitness/play route starts it (above); the app has taken the load.
     return { ok: true };
-  }, [logger, navigate]);
+  }, [logger, navigate, modules]);
 
   // Home and Back from a phone, and the move card's "it started over there": stop what
   // plays, drop the queue and go to the menu. No voice-memo prompt: nobody is here to answer it.
-  const handleCastHome = useCallback((action) => {
+  const handleCastHome = useCallback(async (action) => {
+    if (!await modules.leave()) return { ok: false, code: 'COMMAND_FAILED', error: 'The module is still open' };
     logger.info('fitness-cast-home', { action, queued: playQueueLengthRef.current });
     getPlayerQueueOpRegistry().dispatch({ op: 'stop' });
     setFitnessPlayQueue([]);
-    setActiveModule(null);
     setActiveCollection(null);
     setSelectedShow(null);
     setCurrentView('menu');
     navigate('/fitness', { replace: true });
-  }, [logger, navigate]);
+  }, [logger, navigate, modules]);
   // The home view (nav rail + screen widgets) by pad and arrow keys. Off while the
   // player is up or another view shows; a modal (reward flow, Gem Board, unlock
   // prompt) suspends it from inside (lib/homePadNav/useHomePadNav.js).
@@ -1085,6 +1118,8 @@ const FitnessApp = () => {
       episodeId, learnerId, workSessionId: schoolActivity?.workSessionId ?? null,
     });
     if (!schoolActivity?.workSessionId) {
+      if (!await modules.leave()) return;
+      setCurrentView('menu');
       navigate(`/fitness/play/${episodeId}`, { replace: true });
       await handlePlayFromUrl(episodeId, { nogovern });
       return;
@@ -1092,54 +1127,41 @@ const FitnessApp = () => {
 
     try {
       const workSessionId = schoolActivity.workSessionId;
-      const plan = await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`);
-      await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST');
-      setActiveSchoolAttempt({ ...plan, learnerId });
-      // An explicit School launch is already sequence-authorized by School.
-      // It must not bounce back to the Plex show browser's ordinary sequential
-      // gate, so load it with the same bypass used by vetted resume traffic.
-      const playableSegments = (plan.segments ?? []).filter((segment) => segment.kind === 'plex-video');
-      const workoutSegments = (plan.segments ?? []).filter((segment) => segment.kind === 'saved-workout');
-      if (!playableSegments.length && workoutSegments.length === 1) {
-        setFitnessPlayQueue([]);
-        setActiveModule({
-          id: 'fitness_instruction',
-          config: {
-            initialWorkoutId: workoutSegments[0].workoutId,
-            onSchoolWorkoutComplete: async ({ fitnessSessionId }) => {
-              const reconciled = await handleSchoolAttemptClosed({
-                fitnessSessionId,
-                observations: { segments: { completed: 1, in_order: true } },
-              });
-              if (reconciled) {
-                setActiveModule(null);
-                setCurrentView('menu');
-                navigate('/fitness', { replace: true });
-              }
-            },
-          },
-        });
-        setCurrentView('module');
-        navigate('/fitness/module/fitness_instruction', { replace: true });
-        logger.info('school-fitness-workout-started', {
-          workSessionId, learnerId, workoutId: workoutSegments[0].workoutId,
-        });
-        return;
-      }
-      if (!playableSegments.length) throw new Error('School Fitness plan has no playable video or saved workout segment');
-      for (const [index, segment] of playableSegments.entries()) {
-        // Preserve authored warmup/main/cooldown order in one Fitness queue.
-         
-        const loaded = await handlePlayFromUrl(segment.sourceId, {
-          nogovern: true, append: index > 0, schoolSegment: segment,
-        });
-        if (!loaded) throw new Error(`School Fitness segment ${segment.id} could not be loaded`);
-        if (index === 0) navigate(`/fitness/play/${segment.sourceId}`, { replace: true });
-      }
-      logger.info('school-fitness-attempt-started', {
-        workSessionId, learnerId, episodeId: playableSegments[0].sourceId,
-        playableSegments: playableSegments.length,
+      const outcome = await modules.launchSchool({
+        loadPlan: () => DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`),
+        accept: () => DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST'),
+        complete: ({ fitnessSessionId }) => handleSchoolAttemptClosed({
+          fitnessSessionId,
+          observations: { segments: { completed: 1, in_order: true } },
+        }),
+        enter(plan, workoutId) {
+          setActiveSchoolAttempt({ ...plan, learnerId });
+          setModuleReturnTo(null);
+          setFitnessPlayQueue([]);
+          setCurrentView('module');
+          navigate('/fitness/module/fitness_instruction', { replace: true });
+          logger.info('school-fitness-workout-started', { workSessionId, learnerId, workoutId });
+        },
+        async loadVideo(segment) {
+          // School authorizes the sequence. Require metadata for every segment
+          // before replacing a running module or publishing any queue entries.
+          const path = contentPath(contentSource, segment.sourceId);
+          const response = await DaysideAPI(`api/v1/info/${path}`);
+          if (!response || response.error) return null;
+          return episodeQueueItem(segment.sourceId, response, { schoolSegment: segment });
+        },
+        play(plan, queue) {
+          const episodeId = queue[0].schoolSegment.sourceId;
+          setActiveSchoolAttempt({ ...plan, learnerId });
+          setCurrentView('menu');
+          setFitnessPlayQueue(queue);
+          navigate(`/fitness/play/${episodeId}`, { replace: true });
+          logger.info('school-fitness-attempt-started', {
+            workSessionId, learnerId, episodeId, playableSegments: queue.length,
+          });
+        },
       });
+      if (outcome !== 'ready') logger.warn('school-fitness-launch-skipped', { workSessionId, outcome });
     } catch (error) {
       logger.error('school-fitness-attempt-start-failed', {
         workSessionId: schoolActivity.workSessionId, learnerId, error: error?.message,
@@ -1216,7 +1238,7 @@ const FitnessApp = () => {
     }
   }, [navigate]);
 
-  const handleNavigate = (type, target, _item) => {
+  const handleNavigate = async (type, target, _item) => {
     // Where the navigation came from and who was working out, so a launch is traceable.
     const memory = window.__fitnessSession?.getMemoryStats?.() || null;
     logger.info('fitness-navigate', {
@@ -1227,11 +1249,24 @@ const FitnessApp = () => {
       target,
     });
 
+    if (type === 'module_direct') {
+      return openModule({ ...target.config, id: target.module_id, config: target.config ?? {} },
+        `/fitness/module/${target.module_id}`);
+    }
+    if (type === 'module') {
+      return openModule(target, `/fitness/module/${target.id}`, target.return_to ?? activeCollection);
+    }
+    if (type === 'ambience') {
+      return openModule({ id: 'dance_party', config: { ambience: { ...target, name: _item?.name ?? target.id } } },
+        `/fitness/ambience/${target.id}`);
+    }
+    if (['collection', 'plex_collection', 'collection_group', 'plex_collection_group', 'module_menu',
+      'screen', 'view_direct', 'show', 'movie'].includes(type) && !await modules.leave()) return;
+
     switch (type) {
       case 'collection':
       case 'plex_collection':
         setActiveCollection(target.collection_id);
-        setActiveModule(null);
         setCurrentView('menu');
         setSelectedShow(null);
         navigate(`/fitness/menu/${target.collection_id}`, { replace: true });
@@ -1240,7 +1275,6 @@ const FitnessApp = () => {
       case 'collection_group':
       case 'plex_collection_group':
         setActiveCollection(target.collection_ids);
-        setActiveModule(null);
         setCurrentView('menu');
         setSelectedShow(null);
         navigate(`/fitness/menu/${target.collection_ids.join(',')}`, { replace: true });
@@ -1248,54 +1282,14 @@ const FitnessApp = () => {
 
       case 'module_menu':
         setActiveCollection(target.menu_id);
-        setActiveModule(null);
         setCurrentView('menu');
         setSelectedShow(null);
         navigate(`/fitness/menu/${target.menu_id}`, { replace: true });
         break;
 
-      case 'module_direct':
-        // target.config is the widget's config (e.g. the Bank's `screens`);
-        // its keys also stay spread on the module record as before.
-        setActiveModule({
-          id: target.module_id,
-          ...(target.config || {}),
-          config: target.config || {},
-        });
-        setActiveCollection(null);
-        setCurrentView('module');
-        setSelectedShow(null);
-        navigate(`/fitness/module/${target.module_id}`, { replace: true });
-        break;
-
-      case 'module':
-        // Launched from FitnessModuleMenu — remember the menu we came from so the
-        // module's exit returns there (e.g. app_menu1), not the default home.
-        setModuleReturnTo(target.return_to ?? activeCollection ?? null);
-        setActiveModule({
-          id: target.id,
-          ...(target || {})
-        });
-        setActiveCollection(null);
-        setCurrentView('module');
-        setSelectedShow(null);
-        navigate(`/fitness/module/${target.id}`, { replace: true });
-        break;
-
-      case 'ambience':
-        // An ambience is the Dance Party screen run from the nav item's own
-        // video / playlist / HA script (no strobe, no workout).
-        setActiveModule({ id: 'dance_party', config: { ambience: { ...target, name: _item?.name ?? target.id } } });
-        setActiveCollection(null);
-        setCurrentView('module');
-        setSelectedShow(null);
-        navigate(`/fitness/ambience/${target.id}`, { replace: true });
-        break;
-
       case 'screen':
         setActiveScreen(target.screen_id);
         setActiveCollection(null);
-        setActiveModule(null);
         setSelectedShow(null);
         setCurrentView('screen');
         navigate(`/fitness/${target.screen_id}`, { replace: true });
@@ -1303,7 +1297,6 @@ const FitnessApp = () => {
 
       case 'view_direct':
         setActiveCollection(null);
-        setActiveModule(null);
         setSelectedShow(null);
         if (target.view === 'users') {
           setCurrentView('users');
@@ -1329,6 +1322,7 @@ const FitnessApp = () => {
       }
 
       case 'movie': {
+        if (currentView === 'module') setCurrentView('menu');
         //send directly to player queue
         const movieId = bareContentId(target.contentId || target.plex || target.id);
         // Boundary normalize: prefer existing prefixed id, else synthesize from plex
@@ -1368,7 +1362,8 @@ const FitnessApp = () => {
   handleNavigateRef.current = handleNavigate;
   const handleScreenNavigate = useCallback((...args) => handleNavigateRef.current(...args), []);
 
-  const handleBackToMenu = () => {
+  const handleBackToMenu = async () => {
+    if (!await modules.leave()) return;
     setCurrentView('menu');
     setSelectedShow(null);
     if (activeCollection) {
@@ -1381,8 +1376,7 @@ const FitnessApp = () => {
 
   // Close an active module and return to the menu it was launched from (e.g. the
   // Game Boy emulator's exit goes back to app_menu1), falling back to home.
-  const handleModuleClose = () => {
-    setActiveModule(null);
+  moduleExit.current = () => {
     setSelectedShow(null);
     setCurrentView('menu');
     if (moduleReturnTo) {
@@ -1590,14 +1584,12 @@ const FitnessApp = () => {
       setSelectedShow(id);
       setCurrentView('show');
     } else if (view === 'module' && id) {
-      setActiveModule({ id });
-      setCurrentView('module');
+      openModule({ id });
     } else if (view === 'ambience' && id) {
       // Reload on /fitness/ambience/:id — only while its tab is visible today.
       const item = navItems.find((n) => n?.type === 'ambience' && String(n?.target?.id) === String(id));
       if (item) {
-        setActiveModule({ id: 'dance_party', config: { ambience: { ...item.target, name: item.name ?? id } } });
-        setCurrentView('module');
+        openModule({ id: 'dance_party', config: { ambience: { ...item.target, name: item.name ?? id } } });
       } else {
         logger.warn('fitness-ambience-url-unavailable', { id });
         navigate('/fitness', { replace: true });
@@ -1605,8 +1597,7 @@ const FitnessApp = () => {
     } else if (view === 'games' && id) {
       // /fitness/games/:system/:game — testing deep link into the arcade; the
       // emulator widget launches the game past its admin gate (and logs it).
-      setActiveModule({ id: 'emulator', config: { directLaunch: parseDirectLaunch(id) } });
-      setCurrentView('module');
+      openModule({ id: 'emulator', config: { directLaunch: parseDirectLaunch(id) } });
     } else if (view === 'play' && id) {
       handlePlayFromUrl(id, { nogovern });
     } else if (view === 'menu' && ids) {
@@ -1724,14 +1715,13 @@ const FitnessApp = () => {
       {/* The screen's sound mix (Master + Video, Music, Background, Effects, Games),
           held by the server for this device. The toast sits top-left: clear of the
           sidebar's rider cards and the video's centre. */}
-      <MixProvider
-        deviceId={FLEET_DEVICE_ID || null}
-        app="fitness"
-        declaration={mixDeclaration}
-        legacyImport={fitnessMixLegacyImport}
-        defaults={FITNESS_MIX_DEFAULTS}
-        toast={FITNESS_MIX_TOAST}
-      >
+      <StationApp config={{
+        kind: 'fitness', publishState: true, browserActivity: true, deviceId: FLEET_DEVICE_ID || null, input: null,
+        deviceMix: {
+          app: 'fitness', declaration: mixDeclaration, legacyImport: fitnessMixLegacyImport,
+          defaults: FITNESS_MIX_DEFAULTS, toast: FITNESS_MIX_TOAST,
+        },
+      }}>
       <ScreenMoveProgress />
       <>
         <FitnessProvider
@@ -1741,6 +1731,7 @@ const FitnessApp = () => {
           setFitnessPlayQueue={setFitnessPlayQueue}
           kioskMode={kioskUI}
         >
+          <WorkoutBinding bindings={moduleBindings.current} />
           <IdentityProvider>
           <RemoteButtonsHost>
           <GlobalOverlays moduleLive={currentView === 'module' && Boolean(activeModule)} />
@@ -1830,7 +1821,7 @@ const FitnessApp = () => {
                   currentState={{
                     currentView,
                     activeCollection,
-                    activeModule,
+                    activeModule: activeModule && { id: activeModule.id, config: activeModule.config },
                     activeScreen
                   }}
                   onNavigate={handleNavigate}
@@ -1863,7 +1854,7 @@ const FitnessApp = () => {
                           config={activeScreenLayout}
                           initialReplacements={sessionDetailSeed(pendingSelectedSessionId)}
                         >
-                          <PanelRenderer />
+                          <FitnessPanels sources={screenSources} />
                         </ScreenProvider>
                       </ScreenDataProvider>
                     </FitnessScreenProvider>
@@ -1907,7 +1898,9 @@ const FitnessApp = () => {
                     mode="standalone"
                     deviceId={FLEET_DEVICE_ID}
                     config={activeModule.config ?? {}}
-                    onClose={handleModuleClose}
+                    key={activeModule.instance}
+                    bindings={moduleBindings.current}
+                    scope={activeModule.scope}
                   />
                 )}
               </div>
@@ -1922,7 +1915,9 @@ const FitnessApp = () => {
                   mode="standalone"
                   deviceId={FLEET_DEVICE_ID}
                   config={activeModule.config ?? {}}
-                  onClose={handleModuleClose}
+                  key={activeModule.instance}
+                  bindings={moduleBindings.current}
+                  scope={activeModule.scope}
                 />
               </div>
             )}
@@ -1946,7 +1941,7 @@ const FitnessApp = () => {
                   viewportRef={viewportRef}
                   nogovern={nogovern}
                   onSchoolAttemptClosed={activeSchoolAttempt ? handleSchoolAttemptClosed : null}
-                  onSessionEndRedirect={(redirect) => {
+                  onSessionEndRedirect={async (redirect) => {
                     if (!redirect) return;
                     // Short browse-out from a show: the FitnessShow is still mounted
                     // behind the player overlay (currentView stayed 'show'), so just
@@ -1956,7 +1951,7 @@ const FitnessApp = () => {
                       navigate(`/fitness/show/${selectedShow}`, { replace: true });
                       return;
                     }
-                    if (redirect.clearActiveModule) setActiveModule(null);
+                    if (!await modules.leave()) return;
                     if (redirect.clearActiveCollection) setActiveCollection(null);
                     if (redirect.clearSelectedShow) {
                       setSelectedShow(null);
@@ -1994,7 +1989,7 @@ const FitnessApp = () => {
           </IdentityProvider>
       </FitnessProvider>
     </>
-      </MixProvider>
+      </StationApp>
     </MantineProvider>
   );
 };
