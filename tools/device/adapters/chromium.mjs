@@ -86,7 +86,8 @@ function chromiumAdapter(root) {
       // One file: on a busy machine Chromium sometimes never started a
       // background worker that had to load imports.
       for (const [name, bytes] of packaged) if (name.endsWith('.js')) writeFileSync(join(background, name), bytes)
-      buildSync({ entryPoints: [join(background, 'shell-worker.js')], outfile: join(out, 'shell-worker.js'), bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
+      // Its folder is the working one, or the file would name this computer's folders and the person whose they are.
+      buildSync({ absWorkingDir: background, entryPoints: [join(background, 'shell-worker.js')], outfile: join(out, 'shell-worker.js'), bundle: true, format: 'iife', allowOverwrite: true, logLevel: 'silent' })
       rmSync(background, { recursive: true })
       const files = Object.fromEntries(readdirSync(out).sort().map(name => [name, hash(readFileSync(join(out, name)))]))
       writeFileSync(join(out, 'selection.json'), JSON.stringify({

@@ -117,6 +117,11 @@ export class DeviceReportService {
   /** Ends a call that is being held, with nothing to do: the answer around the commands has changed. */
   nudge(deviceId) { this.#devices.get(deviceId)?.wake?.(true); }
 
+  /** The devices of a household that have reported their hardware since the server started. */
+  hardwareHosts(householdId) {
+    return [...this.#devices].filter(([, device]) => device.report?.hardware && device.hardware?.householdId === householdId).map(([id]) => id);
+  }
+
   hardware(deviceId, householdId) {
     const device = this.#devices.get(deviceId);
     if (!device?.report?.hardware || device.hardware?.householdId !== householdId) return null;

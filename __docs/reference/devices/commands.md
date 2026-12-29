@@ -9,6 +9,7 @@ dscli device status den-tv                      # one: its page, sound, services
 dscli device logs den-tv --lines 50
 dscli device screenshot den-tv --out den.jpg    # never replaces a file
 dscli device sound den-tv                       # does its sound still play? Makes no noise
+dscli device equipment den-tv                   # what is attached to it, by the names given in Admin
 dscli device reload den-tv --allow-write
 dscli device restart den-tv --allow-write
 dscli device show-page den-tv --allow-write
@@ -20,6 +21,7 @@ dscli device do den-tv next --allow-write       # one of those. --confirm for on
 
 `commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,
 `restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page` and `screenshot`.
+`equipment` comes from the station's last [hardware report](hardware-names.md), so it works for any device that sends one.
 `volume`, `on` and `off` are not in that list: they use the controls set for the device in `hardware/devices.yml`.
 
 `health` in `status` is what the device checks on itself. On a Linux terminal that is its page, its sound, each service

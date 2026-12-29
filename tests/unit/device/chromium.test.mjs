@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registry } from '../../../tools/device/registry.mjs'
@@ -46,6 +46,8 @@ it('removes optional files and registration on rebuild and detects a changed wor
   expect(names).toEqual(expect.arrayContaining(['app.js', 'app.css', 'pairing.js']))
   expect(names).not.toContain('background.js')
   expect(execFileSync('unzip', ['-p', full.path, 'popup.html']).toString()).not.toMatch(/https?:|iframe/)
+  // No file names a folder of the computer that built it.
+  for (const file of names.filter(name => /\.(js|css|html|json)$/.test(name))) expect(execFileSync('unzip', ['-p', full.path, file], { maxBuffer: 1e8 }).toString().includes(basename(out)), file).toBe(false)
   const reduced = await build(select('share'), adapter, out)
   expect(reduced.modules).toEqual(['app/household/share/share'])
   // Its files, its registration and its code are gone. The share feature still names YouTube as a site it plays.

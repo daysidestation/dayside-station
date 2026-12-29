@@ -11,6 +11,9 @@ heard, which build it runs and how it is doing.
 See [Working a screen from a terminal](commands.md) for its commands, and [Device inventory and audit](audit.md) for `dscli device`: what each device is, what is
 attached to it, and whether it is ours and trusted.
 
+See [Names for station equipment](hardware-names.md) for naming what is attached to a
+station, such as a receiver or a television.
+
 See [Virtual devices](virtual-devices.md) for how the demo household makes its
 devices do something without any hardware.
 

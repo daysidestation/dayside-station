@@ -198,7 +198,8 @@ it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them fr
   expect(result.status).toBe(1)
   expect(result.stdout + result.stderr).not.toContain(secret)
   expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
-})
+  // A whole build runs each time, the extension's screens included.
+}, 60_000)
 
 it.for([
   { category: 'wrapper download, timeout', reason: 'Downloading from https://private-text/gradle.zip failed: timeout\n at org.gradle.wrapper.Download.downloadInternal(Download.java:1)' },

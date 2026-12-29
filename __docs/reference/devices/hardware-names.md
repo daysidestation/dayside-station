@@ -1,0 +1,47 @@
+# Names for station equipment
+
+A station reports the equipment attached to it, such as a USB receiver or a television. The household can give each
+piece a name. The name follows the equipment to another port and shows on the station within ten seconds.
+
+Name it in Admin, Devices, **Station equipment**. What has no name comes first. **Remove name** brings the label back.
+
+## The key
+
+| Equipment | Key |
+| --- | --- |
+| USB | `usb:<vendor>:<product>`, then `:` and the first 12 hex digits of the serial number's SHA-256 when it has one |
+| Television or monitor | `display:<connector>` |
+| USB hub | `hub:<port chain>` |
+
+Two connected devices with the same key each get `@<port chain>` at the end, and `keyShared: true`. Their names then
+belong to the ports. The server drops a key in any other form, so a raw serial number is neither kept nor shown. An
+older station sends no keys, and its equipment keeps its labels.
+
+## Which name is shown
+
+The household's name, then the label in the station's build, then the reported model, then "New device". A name belongs
+to one key on one station. Another device in the same port has another key, so it never shows the missing one's name.
+
+## The file
+
+`hardware/hardware-names.yml` in the household folder ([example](../../configuration/hardware-names.example.yml)). A
+name has up to 64 characters. `icon` and `note` are optional, are edited in the file only, and stay when Admin changes
+the name. Comments in the file are lost when Admin saves.
+
+Without the file, or with a damaged one, stations show the labels and the server logs `hardware.names.unreadable` once.
+Admin refuses to save over a damaged file.
+
+## Where names are used
+
+| Reader | What it gets |
+| --- | --- |
+| `GET /api/v1/device/station/hardware` | Slots and topology rows with the name in `label`, `named: true`, and `icon` and `note` when set |
+| `GET /api/v1/admin/household/hardware-names` | Each station's equipment: `name`, `label` without the name, kind, place, and whether it is connected |
+| `PUT /api/v1/admin/household/hardware-names` | Takes `{ host, key, name }` and answers with the same list. An empty name removes it |
+| `dscli device equipment ID` | One station's equipment |
+
+The two Admin operations need a signed-in administrator. `connected` is null when the station is not in touch.
+
+[HardwareNames](../../../__backend/src/3_applications/devices/services/HardwareNames.mjs) holds the rules and
+[YamlHardwareNamesStore](../../../__backend/src/1_adapters/persistence/yaml/YamlHardwareNamesStore.mjs) reads and
+writes the file.
