@@ -132,7 +132,10 @@ class Arms:
     def progress(self, slot, cast_id, phase, pid=None, first_entry=None):
         """How far a play got, for a sender that gave it an id and waits for the answer."""
         def change(arm):
-            if not arm.get('dispatch_id') or phase == 'connecting' and arm.get('dispatch_progress'):
+            # Keep failed selections terminal even when there is no waiting sender.
+            if phase == 'failed' and (arm.get('start') or 'start_seconds' in arm):
+                arm.pop('start_seconds', None)
+            elif not arm.get('dispatch_id') or phase == 'connecting' and arm.get('dispatch_progress'):
                 return arm
             loaded = {'pid': pid, 'first_entry': first_entry} if phase in ('checking', 'loaded') else {}
             return {**arm, 'dispatch_progress': {'phase': phase, **loaded}, **({'played': True} if phase == 'loaded' else {})}

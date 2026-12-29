@@ -123,6 +123,8 @@ class Speaker:
             return Plan(queue, selection.shuffle_for(device, now, session['phase']), resume_track=same, resume_position=same,
                         session=session) if queue else None
         arm = self._hub.arms.read(self.slot)
+        if arm and not arm.get('played') and arm.get('dispatch_progress', {}).get('phase') == 'failed':
+            return None  # Keep the failure visible until a new request replaces it.
         if arm and self.light_pending(self._hub.arms.cast_id(arm)):
             return None
         if arm is None and (self.is_shared or self._hub.arms.is_armed(self.slot)):

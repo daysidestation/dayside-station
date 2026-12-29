@@ -392,6 +392,55 @@ class Transfer(Case):
         self.assertEqual(succeeds, arm['played'])
         self.assertEqual(succeeds, bool(self.player.pid))
 
+    def test_failed_seek_waits_for_a_new_request(self):
+        for replacement in (False, True):
+            for dispatch in ('move', ''):
+                with self.subTest(replacement=replacement, dispatch=dispatch):
+                    self.speaker.end()
+                    if replacement:
+                        self.assertTrue(self.speaker.start())
+                        self.settle()
+                    cast = self.speaker.cast('200', dispatch_id=dispatch, start_seconds=95)
+                    self.player.seek = lambda *_: False
+                    self.speaker.play()
+                    self.assertFalse(self.player.pid)
+                    del self.player.seek  # another attempt would succeed
+                    self.speaker.look()
+                    self.speaker.came()
+                    self.assertFalse(self.player.pid)
+                    self.assertIsNone(self.speaker.plan())
+                    arm = self.arms.read(1)
+                    self.assertEqual(cast, arm['cast_id'])
+                    self.assertNotIn('start_seconds', arm)
+                    self.assertFalse(arm['played'])
+                    if dispatch:
+                        self.assertEqual(dispatch, arm['dispatch_id'])
+                        self.assertEqual('failed', arm['dispatch_progress']['phase'])
+                    self.speaker.cast('200', start_seconds=95)
+                    self.assertTrue(self.speaker.play())
+                    self.settle()
+                    self.assertTrue(self.arms.read(1)['played'])
+
+    def test_failed_selection_does_not_retry_when_the_list_recovers(self):
+        self.speaker.cast('200', start='plex:2')
+        self.lists.works = False
+        self.assertFalse(self.speaker.play())
+        self.lists.works = True
+        self.speaker.look()
+        self.assertFalse(self.player.pid)
+
+    def test_reconnect_can_retry_a_previously_played_cast(self):
+        self.speaker.cast('200', dispatch_id='move', start_seconds=95)
+        self.assertTrue(self.speaker.play())
+        self.settle()
+        self.speaker.halt()
+        self.sound.output = None
+        self.speaker.came()
+        self.assertFalse(self.player.pid)
+        self.sound.output = 'pipewire/x'
+        self.speaker.look()
+        self.assertTrue(self.player.pid)
+
     def test_initial_seek(self):
         self.check_transfer(False, True)
 
