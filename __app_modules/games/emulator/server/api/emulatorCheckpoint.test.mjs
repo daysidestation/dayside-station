@@ -31,7 +31,7 @@ beforeEach(() => {
   sentGames = createSentGames({});
   tv = express();
   tv.use((req, _res, next) => { req.screen = { id: 'office-tv' }; next(); });
-  tv.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
+  tv.use('/api/v1/emulator', createEmulatorRouter({ access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), sentGames, fromHome: () => true }), emulatorResources: {}, emulatorLibrary: { getLibrary: () => ({ games: [] }) }, checkpointService: service }));
   app = express();
   // Signed in as the save owner: the access policy lets a person touch their own saves.
   app.use((req, _res, next) => { req.user = { sub: 'user_5' }; next(); });

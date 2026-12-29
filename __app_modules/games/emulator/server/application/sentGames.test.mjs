@@ -23,7 +23,7 @@ describe('createSentGames', () => {
   it('finds a grant by its screen, game and player, and by nothing less', () => {
     const { sent } = setup();
     sent.record(grant());
-    expect(sent.find(asked(grant()))).toMatchObject({ ...grant(), at: START });
+    expect(sent.find(asked(grant()))).toMatchObject({ ...grant(), sentAt: START, at: START });
     for (const other of [{ screenId: 'den-tv' }, { system: 'gbc' }, { gameId: 'other-game' }, { player: 'child-b' }, { player: null }]) {
       expect(sent.find(asked(grant(other))), JSON.stringify(other)).toBeNull();
     }
@@ -48,6 +48,30 @@ describe('createSentGames', () => {
     clock.now += 1;
     expect(sent.find(asked(grant()))).toBeNull();
     expect(sent.newest('office-tv')).toBeNull();
+  });
+
+  it('ends twelve hours after the send, however often the game saves', () => {
+    const { clock, open, sent } = setup();
+    sent.record(grant());
+    while (clock.now < START + 12 * HOUR) { clock.now += HOUR; sent.used({ sendId: 'send-1' }); }
+    expect(sent.find(asked(grant()))).not.toBeNull();
+    clock.now += 1;
+    sent.used({ sendId: 'send-1' });
+    expect(sent.find(asked(grant()))).toBeNull();
+    expect(sent.newest('office-tv')).toBeNull();
+    expect(open().newest('office-tv')).toBeNull();
+  });
+
+  it('a clock set back by more than a minute ends the grant, also after a restart', () => {
+    const { clock, open, sent } = setup();
+    sent.record(grant());
+    clock.now = START - 60_000;
+    expect(sent.find(asked(grant()))).not.toBeNull();
+    expect(open().newest('office-tv')).not.toBeNull();
+    clock.now -= 1;
+    expect(sent.find(asked(grant()))).toBeNull();
+    expect(sent.newest('office-tv')).toBeNull();
+    expect(open().newest('office-tv')).toBeNull();
   });
 
   it('keeps the grant of the game that is running when another is sent, for its last save', () => {
@@ -130,7 +154,7 @@ describe('createSentGames', () => {
 
   it.each([
     ['an unreadable store', () => { throw new Error('damaged'); }, 0],
-    ['a list with damaged rows', () => [null, 7, { ...grant(), at: 'x' }, { ...grant(), player: 4, at: START }, { ...grant(), at: START + HOUR }, { ...grant({ sendId: 'good' }), at: START }], 1],
+    ['a list with damaged rows', () => [null, 7, { ...grant(), sentAt: START, at: 'x' }, { ...grant(), sentAt: START, player: 4, at: START }, { ...grant(), at: START }, { ...grant({ sendId: 'good' }), sentAt: START, at: START }], 1],
     ['something that is no list', () => ({ grants: [] }), 0],
   ])('%s gives one warning and no error', (_case, read, kept) => {
     const logger = { warn: vi.fn() };

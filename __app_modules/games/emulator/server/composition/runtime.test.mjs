@@ -5,6 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
+import { deviceResolver } from '#api/middleware/deviceResolver.mjs';
+import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
+import { screenIdentityResolver } from '#api/middleware/screenIdentityResolver.mjs';
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createEmulatorRuntime, emulatorLibraryLinks } from './runtime.mjs';
 
 // EV2: the runtime hands the detection's own time to the access policy.
@@ -62,7 +66,7 @@ describe('emulator runtime and sent games', () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => logger };
   const boot = () => createEmulatorRuntime({
     configService: { getMediaDir: () => dir }, rootLogger: logger, ticketSecret: 'synthetic', eventBus: { subscribe() {}, broadcast() {} },
-    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a',
+    mayStartFor: (sender, player) => sender === 'adult-a' && player === 'child-a', fromHome: arrivesFromHome,
   });
   const app = (router, who) => express().use((req, _res, next) => { Object.assign(req, who); next(); }).use(router);
   beforeEach(() => {
@@ -85,6 +89,26 @@ describe('emulator runtime and sent games', () => {
     const office = app(boot().router, { screen: { id: 'office-tv' } });
     expect((await request(office).get('/library')).body.viewer.sent).toBeNull();
     expect(logger.warn.mock.calls.filter(([event]) => event.startsWith('emulator.sent_games'))).toHaveLength(1);
+  });
+
+  // The proxy is the peer of all of these, and every one names the television in its header.
+  it.each([
+    ['a screen that asks the station directly', {}, true],
+    ['a screen whose public name leads to the house proxy', { 'X-Forwarded-For': '10.0.0.7', 'X-Real-IP': '10.0.0.7', 'X-Forwarded-Proto': 'https' }, true],
+    ['a visitor from outside', { 'X-Forwarded-For': '203.0.113.9', 'X-Real-IP': '203.0.113.9', 'X-Forwarded-Proto': 'https' }, false],
+    ['a visitor who writes a house address in front of their own', { 'X-Forwarded-For': '10.0.0.7, 203.0.113.9' }, false],
+    ['a request the edge network brought, wherever it began', { 'X-Forwarded-For': '10.0.0.7', 'CF-Connecting-IP': '203.0.113.9' }, false],
+  ])('%s', async (_who, headers, opens) => {
+    const { router, sentGames } = boot();
+    sentGames.record({ sendId: 'send-1', screenId: 'office-tv', system: 'gb', gameId: 'sample', catalogId: 'gb/sample-usa', player: 'child-a', startedBy: 'adult-a', start: 'resume' });
+    const station = express().use(deviceResolver(), networkTrustResolver({ householdRoles: {} }),
+      screenIdentityResolver({ isDeclaredScreen: id => id === 'office-tv' }), router);
+    const ask = (method, url) => request(station)[method](url).set({ 'X-Dayside-Device': 'fleet:office-tv', ...headers });
+    const { viewer } = (await ask('get', '/library')).body;
+    expect(viewer.screen).toBe('office-tv');
+    expect(viewer.sent?.sendId ?? null).toBe(opens ? 'send-1' : null);
+    const save = await ask('put', '/save/gb/sample?user=child-a').type('application/octet-stream').send(Buffer.from([1]));
+    expect(save.status).toBe(opens ? 200 : 403);
   });
 
   it('asks the household who may name whom', async () => {

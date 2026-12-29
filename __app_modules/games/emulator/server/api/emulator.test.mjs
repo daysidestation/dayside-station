@@ -129,6 +129,7 @@ function makeApp(overrides = {}) {
     identityScreens: () => ['garage-tv'],
     sentGames,
     mayStartFor,
+    fromHome: () => true,
   });
   const deps = {
     logger: NOOP_LOGGER,

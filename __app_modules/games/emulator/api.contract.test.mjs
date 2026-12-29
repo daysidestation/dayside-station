@@ -15,6 +15,7 @@ import { buildCatalog, resolveGameRules } from './server/application/EmulatorCat
 import { EmulatorCheckpointService } from './server/application/EmulatorCheckpointService.mjs';
 import { EmulatorEffectService } from './server/application/EmulatorEffectService.mjs';
 import { EmulatorLibraryService } from './server/application/EmulatorLibraryService.mjs';
+import { arrivesFromHome } from '#system/http/homeArrival.mjs';
 import { createSentGames } from './server/application/sentGames.mjs';
 import { createRomTickets } from './server/application/romTickets.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
@@ -66,7 +67,7 @@ async function emulator() {
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, effectService, publishBtPair, makeRequestId: () => 'pair-1',
         emulatorLibrary: new EmulatorLibraryService({ loadConfig: () => config, buildCatalog, resolveGameRules, logger }), romTickets: createRomTickets({ sign: text => createHmac('sha256', 'fixture').update(text).digest('base64url') }),
-        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, logger }) }));
+        access: new EmulatorAccessPolicy({ verification: createPlayerVerification(), effectScreens: () => ['den'], sentGames, fromHome: arrivesFromHome, logger }) }));
     } });
   const asStation = request => request.set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' });
   return { ...fixture, resources, blobs, callService, publishBtPair, stateRepository, station, screen, asStation, sentGames };
@@ -319,6 +320,6 @@ it('tells a paired screen which game was sent to it, whatever device its request
   const send = { system: 'gb', gameId: 'example-quest', player: 'member', startedBy: 'other', start: 'new' };
   sentGames.record({ ...send, sendId: 'send-1', screenId: 'den', catalogId: 'gb/example-quest-usa' });
   sentGames.record({ ...send, sendId: 'send-2', screenId: 'elsewhere', catalogId: 'gb/example-quest-usa' });
-  const answer = await asStation(as(null).get(base + '/library')).set('X-Dayside-Device', 'fleet:elsewhere').expect(200);
+  const answer = await asStation(as(null).get(base + '/library')).set({ 'X-Dayside-Device': 'fleet:elsewhere', 'X-Forwarded-For': '10.0.0.7' }).expect(200);
   expect(valid('get', base + '/library', answer).viewer).toEqual({ userId: null, screen: 'den', admitted: true, sent: { ...send, sendId: 'send-1' } });
 });

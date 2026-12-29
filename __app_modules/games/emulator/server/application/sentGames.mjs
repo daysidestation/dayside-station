@@ -1,14 +1,17 @@
 /**
  * Games sent to screens. Each send leaves a grant: this screen may read and
  * write this player's saves for this game, because the server said so. A grant
- * ends two hours after the send, or after the last save accepted under it.
+ * ends two hours after the send or the last save accepted under it, and twelve
+ * hours after the send however often the game saves.
  *
  * A screen can hold several. The game that was running when another one was sent
  * still has its last save to write, so a send never takes an earlier grant away.
  *
  * @typedef {object} SentGame
  * @property {string} sendId
- * @property {string} screenId       a devices.yml id (`office-tv`), or a browser's own id (`browser:<token>`)
+ * @property {string} screenId       the id of the page that shows the game: a devices.yml id (`office-tv`) or a
+ *                                   browser's own id (`browser:<token>`). A device can have more than one page, such
+ *                                   as a TV and a monitor, so the id the sender addressed can differ from it.
  * @property {string} system
  * @property {string} gameId         the web library's id for the game
  * @property {string} catalogId
@@ -16,12 +19,15 @@
  *                                   saves are opened. Save folders carry the same id in lower case.
  * @property {string|null} startedBy the sender's member id
  * @property {'resume'|'new'} start  `new` until the player's progress was reset for this send
+ * @property {number} sentAt         the send, ms
  * @property {number} at             the send or the last accepted save, ms
  */
 
-import { CLOCK_SKEW_MS } from './EmulatorAccessPolicy.mjs';
-
 const WINDOW_MS = 2 * 60 * 60 * 1000;
+/** A game left running saves by itself, so saves alone must not keep a grant open. */
+const LONGEST_MS = 12 * 60 * 60 * 1000;
+/** A time further ahead than this means the clock was set back: the grant's age is unknown, so it has ended. */
+const CLOCK_SKEW_MS = 60_000;
 /** A game saves every 15 seconds; the store hears of it once a minute. */
 const PERSIST_EVERY_MS = 60_000;
 
@@ -39,10 +45,13 @@ const isPerson = (value) => value === null || isText(value);
 export function createSentGames({ now = () => Date.now(), store = null, logger = null, windowMs = WINDOW_MS } = {}) {
   const grants = new Map(); // sendId -> SentGame, in the order of sending
   const writtenAt = new Map(); // sendId -> when a save under it last reached the store
-  const isLive = (grant) => now() <= grant.at + windowMs;
+  function isLive({ sentAt, at }) {
+    const current = now();
+    return current <= at + windowMs && current <= sentAt + LONGEST_MS && Math.max(at, sentAt) <= current + CLOCK_SKEW_MS;
+  }
   const isGrant = (row) => [row?.sendId, row?.screenId, row?.system, row?.gameId].every(isText)
     && isPerson(row.player) && isPerson(row.startedBy) && ['resume', 'new'].includes(row.start)
-    && Number.isFinite(row.at) && row.at <= now() + CLOCK_SKEW_MS;
+    && Number.isFinite(row.sentAt) && Number.isFinite(row.at);
 
   try {
     const rows = store?.read() ?? [];
@@ -67,13 +76,14 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
   const latest = (matches) => [...grants.values()].findLast((grant) => isLive(grant) && matches(grant)) ?? null;
 
   return {
-    /** Remember a send. @param {Omit<SentGame, 'at'>} grant */
+    /** Remember a send. @param {Omit<SentGame, 'sentAt'|'at'>} grant */
     record({ sendId, screenId, system, gameId, catalogId, player, startedBy, start }) {
       // The same send asked for again must not reset progress a second time.
       const again = grants.get(sendId)?.start === 'resume';
+      const sentAt = now();
       grants.delete(sendId);
       grants.set(sendId, Object.freeze({
-        sendId, screenId, system, gameId, catalogId, player, startedBy, start: again ? 'resume' : start, at: now(),
+        sendId, screenId, system, gameId, catalogId, player, startedBy, start: again ? 'resume' : start, sentAt, at: sentAt,
       }));
       persist();
     },
@@ -81,7 +91,7 @@ export function createSentGames({ now = () => Date.now(), store = null, logger =
     revoke(sendId) {
       if (grants.delete(sendId)) persist();
     },
-    /** A save was accepted under this grant: it stays open for another window. */
+    /** A save was accepted under this grant: it stays open for another window, up to its longest. */
     used({ sendId }) {
       const grant = grants.get(sendId);
       if (!grant) return;

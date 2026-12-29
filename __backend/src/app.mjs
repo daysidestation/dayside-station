@@ -2764,7 +2764,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     lightingHold: fitnessServices?.ambientLedController ?? null,
     // ROM tickets (romTickets.mjs) must outlive a restart: a kiosk keeps its library for days.
     ticketSecret: grantSecret || null,
-    mayStartFor: gamePlayers.mayStartFor,
+    mayStartFor: gamePlayers.mayStartFor, fromHome,
   });
   v1Routers.emulator = emulatorRuntime.router;
 

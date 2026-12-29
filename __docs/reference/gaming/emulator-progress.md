@@ -62,7 +62,7 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 | Caller | May touch | Refusal |
 |---|---|---|
 | Signed in (Bearer token or the `dayside_session` cookie) | their own saves, and a child's whose game they may start (`gamePlayers.mjs`: a parent or guardian); `?user=` may be left out | anyone else's, a sibling's included → 403 `save_identity_mismatch` |
-| A screen a game was sent to | the saves of the player it was sent for, for that game only, until 2 hours after the send or the last accepted save | another game or player, or a game sent for nobody → the next row's rule |
+| A screen a game was sent to | the saves of the player it was sent for, for that game only, until 2 hours after the send or the last accepted save, and never more than 12 hours after the send; only for a request that comes from home | another game or player, or a game sent for nobody → the next row's rule |
 | A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified, or a screen with no reader → 403 `identity_not_verified`; no `?user=` → 400 `player_required` |
 | Anyone else (anonymous play) | nothing: anonymous play is `persist: false` and writes no save | 401 `identity_required` |
 
@@ -83,7 +83,8 @@ A screen can hold several, so the game that was running when another was sent ca
 still write its last save. A save under a grant renews that grant and never the
 player's fingerprint window, which would open their saves on every fingerprint
 screen; this holds even when the player was also scanned. Grants are kept in
-`emulation/_state/sent-games.json`, in the order they were sent. A damaged file
+`emulation/_state/sent-games.json`, in the order they were sent. If the clock is
+set back by more than a minute, the grants from before have ended. A damaged file
 gives no grants and one warning (`emulator.sent_games.unreadable` or
 `emulator.sent_games.rows_damaged`).
 
@@ -97,11 +98,20 @@ Which screen is asking:
 
 - Under scoped sign-in, the paired screen's own cookie says it. The
   `X-Dayside-Device` header counts for nothing there.
-- Without it, the header names a declared screen, from the house network only. Any
-  device in the house can send that header, so a grant is as safe as the network,
-  as the fingerprint rule already was.
+- Without it, the header names a declared screen. The check behind that
+  (`req.isLocal`) sees only the last hop, so a visitor whom the reverse proxy
+  passed on also counts as local and can name any screen.
 - A signed-in browser is matched by the device id it sends and by `startedBy`. The
   id only picks among games that person sent; the saves still follow the first row.
+
+So a grant also needs a request that certainly comes from home (`arrivesFromHome`,
+`homeArrival.mjs`), in every one of these cases. Otherwise `viewer.sent` is null
+and the grant opens no save. A screen that uses the station's public name passes
+when that name leads to the house's own proxy. It does not pass when the name leads
+through the outside edge network (Cloudflare): such a request cannot be told from a
+visitor's, so that screen needs a name or address that stays in the house. The
+fingerprint rule does not have this check. Any device in the house can still name
+any screen.
 
 Players are named by member id (`personId`), which in lower case is also the save
 folder's name. Where a member's storage key differs from their member id, scoped
