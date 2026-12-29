@@ -1,3 +1,5 @@
+import { isReadFormat } from '@shared-contracts/media/reading.mjs';
+
 /**
  * The document open on a screen, from its activities: the reading activity with a `view`, the focused one first.
  *
@@ -12,7 +14,7 @@ export function documentOf(snapshot) {
 }
 
 /** The session says a document is on, whether or not its pages can be read here. */
-export const showsDocument = (snapshot) => snapshot?.currentItem?.format === 'readable_paged';
+export const showsDocument = (snapshot) => isReadFormat(snapshot?.currentItem?.format);
 
 const context = (entry, schema) => entry.contexts?.find((c) => c.schema === schema && c.version === 1)?.payload;
 

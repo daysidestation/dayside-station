@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
-import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
+import { AccessProblem, EditSlot, EntityLink, Section, spells } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import { COMMON, GROUP, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
@@ -26,6 +26,13 @@ export function describeRevision(row) {
   if (row.sourceRevision !== undefined) return HISTORY.restored(row.sourceRevision);
   if (row.note) return HISTORY.notes[row.note] ?? row.note;
   return row.affectedCount ? HISTORY.changedFor(row.affectedCount) : HISTORY.changedNobody;
+}
+
+/** What a change was, in the server's words. It puts an id after every name; one that only spells the name again is left out. */
+export function sentenceOf(row) {
+  if (!row.sentence) return describeRevision(row);
+  return (row.entities ?? []).filter(entry => entry.label && spells(entry.label, entry.id))
+    .reduce((text, entry) => text.replaceAll(HISTORY.named(entry.label, entry.id), entry.label), row.sentence);
 }
 
 /** The rows of the history that are about one entity, as far as the history records it. */
@@ -65,7 +72,7 @@ export function EntityChanges({ kind, id, history = undefined, permission = null
     {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
       <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.newRevision ?? row.revision)}</span>
         <span className="access__row-note">{whenSaved(row.at)}</span></span>
-      <span className="access__row-why">{row.sentence ?? describeRevision(row)}</span>
+      <span className="access__row-why">{sentenceOf(row)}</span>
     </li>)}</ul>}
     {rows.length > CHANGES_SHOWN && <p className="access__row-note">{HISTORY.earlier(rows.length - CHANGES_SHOWN)}</p>}
     {groupUnread && <p className="access__none">{GROUP.changesUnread}</p>}
@@ -102,7 +109,7 @@ function ChangeDetail({ row, editing }) {
   return <article className="access-history__detail" aria-label={HISTORY.about}>
     <p className="access-history__when">{whenSaved(row.at)}</p>
     <h2>{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(number)}{current && <em className="access__flag">{HISTORY.current}</em>}</h2>
-    <p className="access-history__sentence">{row.sentence ?? describeRevision(row)}</p>
+    <p className="access-history__sentence">{sentenceOf(row)}</p>
     {revision && row.affectedCount != null && <p className="access-history__who">{HISTORY.whoFor(row.affectedCount)}</p>}
     {entities.length > 0 && <ul className="access-history__entities">{entities.map(entry => <li key={`${entry.kind}:${entry.id}`}>
       <span className="access-history__entity-kind">{WORD_OF[entry.kind].one}</span><EntityLink kind={entry.kind} id={entry.id} mono={false}>{labelOf(entry)}</EntityLink>
@@ -179,7 +186,7 @@ export function HistoryTimeline({ editing }) {
             <Link to={to(row.receipt)} replace aria-current={shown?.receipt === row.receipt ? 'true' : undefined}>
               <time dateTime={new Date(row.at).toISOString()}>{timeOf(row.at)}</time>
               <span className="access-history__label">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(numberOf(row))}</span>
-              <span className="access-history__words">{row.sentence ?? describeRevision(row)}{current && <em className="access__flag">{HISTORY.current}</em>}</span>
+              <span className="access-history__words">{sentenceOf(row)}{current && <em className="access__flag">{HISTORY.current}</em>}</span>
             </Link>
           </li>;
         })}</ol>

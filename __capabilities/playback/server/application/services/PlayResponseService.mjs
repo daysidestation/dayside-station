@@ -30,6 +30,9 @@ const AUDIO_TYPES = new Set(['audio', 'track', 'audiobook', 'podcast']);
 /** The neutral stream request (GET /api/v1/stream/:contentId, spec S1), not singalong/readalong files. */
 const NEUTRAL_STREAM = /\/api\/v1\/stream\/[a-z][a-z0-9-]*:/;
 
+/** Read rather than played: its place is a page number, which no media server may take for seconds. */
+const isRead = (item) => item?.contentType === 'paged' || item?.contentType === 'flow';
+
 export class PlayResponseService {
   #mediaProgressMemory;
   #progressSyncService;
@@ -101,6 +104,7 @@ export class PlayResponseService {
       ...(item.contentType === 'paged' && item.manifestUrl
         ? { manifestUrl: item.manifestUrl, totalPages: item.totalPages }
         : {}),
+      ...(item.contentType === 'flow' && item.contentUrl ? { contentUrl: item.contentUrl } : {}),
       title: item.title,
       duration: item.duration,
       // Catalog seconds are authoritative; descriptor/native duration is observational.
@@ -131,7 +135,7 @@ export class PlayResponseService {
     // Skip if resume explicitly disabled (e.g., list items with resume: false)
     const savedPage = this.#savedPage(item, watchState, resume);
     if (savedPage) response.resume_position = savedPage;
-    if (item.contentType !== 'paged') {
+    if (!isRead(item)) {
       const progress = this.#resumeProgress(response.resumable, watchState, resume, response.mediaType);
       if (progress) {
         response.resume_position = progress.playhead;
@@ -269,14 +273,15 @@ export class PlayResponseService {
    */
   /** The progress a play resumes from, or null when it starts from the top. */
   /**
-   * The page a paged document was left at, or null. Its place is a page number
+   * The page a document or an ebook was left at, or null. Its place is a page number
    * held in `playhead`, so the seconds rules below (a peek, a nearly-finished
    * film) do not apply: any page short of the last is a place to come back to.
    */
   #savedPage(item, watchState, resume) {
-    if (item?.contentType !== 'paged' || resume === false || !item.resumable) return null;
+    if (!isRead(item) || resume === false || !item.resumable) return null;
     const page = Number(watchState?.playhead);
-    const total = Number(item.totalPages);
+    // Only its reader knows how many pages an ebook has; it saves the count with the place.
+    const total = Number(item.contentType === 'paged' ? item.totalPages : watchState?.duration);
     return Number.isSafeInteger(page) && page >= 1 && total > 0 && page < total ? page : null;
   }
 
@@ -297,7 +302,7 @@ export class PlayResponseService {
    * @returns {number}
    */
   startPositionFor(item, watchState) {
-    if (item?.contentType === 'paged') return this.#savedPage(item, watchState) ?? 0;
+    if (isRead(item)) return this.#savedPage(item, watchState) ?? 0;
     return this.#resumeProgress(item?.resumable ?? false, watchState, undefined, item?.mediaType)?.playhead ?? 0;
   }
 
@@ -306,7 +311,7 @@ export class PlayResponseService {
    * reconcileOnPlay would land, with none of its writes.
    */
   async peekWatchState(item, progressNamespace, source) {
-    if (this.#progressSyncService && this.#progressSyncSources?.has(source)) {
+    if (!isRead(item) && this.#progressSyncService && this.#progressSyncSources?.has(source)) {
       const colonIdx = item.id.indexOf(':');
       const localId = colonIdx > 0 ? item.id.slice(colonIdx + 1) : item.id;
       return this.#progressSyncService.peekOnPlay(item.id, progressNamespace, localId);
@@ -317,7 +322,7 @@ export class PlayResponseService {
   }
 
   async getWatchState(item, progressNamespace, source) {
-    if (this.#progressSyncService && this.#progressSyncSources?.has(source)) {
+    if (!isRead(item) && this.#progressSyncService && this.#progressSyncSources?.has(source)) {
       const colonIdx = item.id.indexOf(':');
       const localId = colonIdx > 0 ? item.id.slice(colonIdx + 1) : item.id;
       return this.#progressSyncService.reconcileOnPlay(item.id, progressNamespace, localId);

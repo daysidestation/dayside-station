@@ -6,9 +6,11 @@ import { isContainer } from '../../../../../__capabilities/content-catalog/brows
 const HOLDERS = new Set(['series', 'library']);
 const formatOf = (item) => String(item.format ?? item.contentFormat ?? item.metadata?.contentFormat ?? '');
 
+const fileOf = (item) => String(item.fileFormat ?? item.metadata?.fileFormat ?? 'epub');
+
 /**
- * 'pages': opens in the page reader, here or on a screen.
- * 'ebook': text that flows, which nothing here can open yet.
+ * 'pages': opens in the reader, here or on a screen. An EPUB does too.
+ * 'closed': an ebook in a kind of file nothing here can open (`closedReason` says which).
  * 'series': holds others, and opens as a list.
  * null: not something to read.
  */
@@ -18,7 +20,9 @@ export function readingOf(item) {
   const format = [formatOf(item), String(item.contentFormat ?? item.metadata?.contentFormat ?? '')].find((f) => f.startsWith('readable')) ?? '';
   if (item.mediaType !== 'document' && !format) return null;
   if (isContainer(item) || HOLDERS.has(item.type ?? item.metadata?.type)) return 'series';
-  return format === 'readable_flow' || (item.type ?? item.metadata?.type) === 'ebook' ? 'ebook' : 'pages';
+  const ebook = format === 'readable_flow' || (item.type ?? item.metadata?.type) === 'ebook';
+  return ebook && fileOf(item) !== 'epub' ? 'closed' : 'pages';
 }
 
-export const NO_EBOOKS_YET = 'Ebooks can’t be opened here yet.';
+/** Why an ebook has no Read button. */
+export const closedReason = (item) => `This book is a ${fileOf(item).toUpperCase()} file, which can’t be opened here yet.`;
