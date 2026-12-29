@@ -372,14 +372,16 @@ final class DeviceSurface {
      * {@code actions}: what it says can be done to it now (READING_ACTIONS); null when it does not say.
      */
     static final class Reading {
-        final int page, pageCount;
+        /** {@code to}: the last page showing, the same as {@code page} when it shows one. */
+        final int page, to, pageCount;
         final float zoom;
         final String fit;
         final List<String> actions;
 
-        private Reading(int page, int pageCount, float zoom, String fit, List<String> actions) {
+        private Reading(int page, int to, int pageCount, float zoom, String fit, List<String> actions) {
             this.actions = actions;
             this.page = page;
+            this.to = Math.max(page, to);
             this.pageCount = pageCount;
             this.zoom = zoom;
             this.fit = fit;
@@ -395,7 +397,7 @@ final class DeviceSurface {
             if (page < 1) return null;
             double zoom = o.optDouble("zoom", 1);
             String fit = o.optString("fit", "");
-            return new Reading(page, Math.max(0, o.optInt("pageCount", 0)),
+            return new Reading(page, o.optInt("to", 0), Math.max(0, o.optInt("pageCount", 0)),
                     zoom > 0 && !Double.isInfinite(zoom) ? (float) zoom : 1f,
                     fit.equals("page") || fit.equals("width") ? fit : "", words(o.optJSONArray("actions")));
         }
@@ -411,7 +413,7 @@ final class DeviceSurface {
         static String encode(Reading reading) { return reading == null ? "" : reading.encode(); }
 
         String encode() {
-            return "{\"page\":" + page + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\""
+            return "{\"page\":" + page + ",\"to\":" + to + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\""
                     + (actions == null ? "" : ",\"actions\":" + new org.json.JSONArray(actions)) + "}";
         }
 
@@ -420,11 +422,13 @@ final class DeviceSurface {
             try { return parse(new org.json.JSONObject(words)); } catch (Exception unreadable) { return null; }
         }
 
-        /** "126 / 128"; the page alone when the screen did not say how many there are. */
-        String pageLine() { return pageCount > 0 ? page + " / " + pageCount : String.valueOf(page); }
+        private String pages() { return to > page ? page + "\u2013" + to : String.valueOf(page); }
 
-        /** The same for TalkBack: "Page 126 of 128". */
-        String pageSaid() { return pageCount > 0 ? "Page " + page + " of " + pageCount : "Page " + page; }
+        /** "126 / 128", "28\u201329 / 100" for two pages; no count when the screen did not say how many there are. */
+        String pageLine() { return pageCount > 0 ? pages() + " / " + pageCount : pages(); }
+
+        /** The same for TalkBack: "Page 126 of 128", "Pages 28\u201329 of 100". */
+        String pageSaid() { return (to > page ? "Pages " : "Page ") + pages() + (pageCount > 0 ? " of " + pageCount : ""); }
 
         /** Zoomed in: the page is larger than its fit, so there is something to pan to on every side. */
         boolean zoomed() { return zoom > 1.001f; }

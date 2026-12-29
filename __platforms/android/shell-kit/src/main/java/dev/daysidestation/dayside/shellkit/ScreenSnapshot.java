@@ -375,12 +375,13 @@ public final class ScreenSnapshot {
             case ERROR: return "Home could not answer for " + screenName;
             // Idle says nothing (phone 375: blank when idle, as its device tile is).
             case IDLE: return "";
-            // A note says why playback stopped ("Paused by Phone"); while the screen plays it is history.
+            // A note says why playback stopped ("Paused by Phone"); while the screen plays it is history. So is a stop once
+            // something else is on, such as a magazine, which never plays.
             default: {
                 // A skip to the next item of a YouTube playlist whose job is not playing yet: the item and its place.
                 String skip = playlistStarting();
                 if (!skip.isEmpty()) return skip;
-                return "playing".equals(state) ? "" : pausedWords(noteLine(startedHere), noteKind,
+                return "playing".equals(state) || "stopped".equals(noteKind) && currentEntry() != null ? "" : pausedWords(noteLine(startedHere), noteKind,
                         place == null || place.isEmpty() ? place(screenName, "", "") : place);
             }
         }
