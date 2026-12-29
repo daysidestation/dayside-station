@@ -1,3 +1,4 @@
+import { isPublicDisplay } from '@/modules/Station/isPublicDisplay.js';
 import { mountId, useDeviceActivity, useActivityPublisher } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 import React,{useState,useEffect} from 'react';
 import './Supervision.scss';
@@ -43,7 +44,7 @@ function useSupervisionActivity(access, approval, requestOnly) {
 export function checkingStatus(reason){
   if(reason==='checking' || reason==='parent-controls' || reason==null)return null;
   if(reason==='connection')return 'Can’t reach the server. Retrying…';
-  if(reason==='KIOSK_AUTHENTICATION_REQUIRED')return 'This screen needs an admin to pair it.';
+  if(reason==='KIOSK_AUTHENTICATION_REQUIRED')return null;
   return 'Waiting for access…';
 }
 /** Admin controls are drawn only once bootstrap says supervision is on: an unanswered or failed
@@ -63,7 +64,8 @@ export function SupervisionHost({children,activityId='kiosk:menu',routePath=null
     void api(`api/v1/supervision/catalog?${new URLSearchParams({path:routePath})}`).then(result=>{if(!disposed)setCatalog({...result,path:routePath});}).catch(()=>{if(!disposed)setCatalog({path:routePath,activities:[],learners:[],currentActivityId:null});});
     return()=>{disposed=true;};
   },[routePath,access.enabled,access.deviceId,api]);
-  const effective=parentOpen?{...access,allowed:false,reason:'parent-controls'}:access.enabled!==false && !canonicalReady?{...access,allowed:false,reason:access.reason==='connection'?'connection':'checking'}:access;
+  const untrusted=access.reason==='KIOSK_AUTHENTICATION_REQUIRED';
+  const effective=untrusted?access:parentOpen?{...access,allowed:false,reason:'parent-controls'}:access.enabled!==false && !canonicalReady?{...access,allowed:false,reason:access.reason==='connection'?'connection':'checking'}:access;
   useEffect(()=>{
     if(access.enabled!==true || !Number.isSafeInteger(access.commandRevision))return;
     void api('api/v1/supervision/consumer-ack',{protocol:2,blocked:!effective.allowed,commandRevision:access.commandRevision},'POST').catch(()=>{});
@@ -74,7 +76,7 @@ export function SupervisionHost({children,activityId='kiosk:menu',routePath=null
     renderChecking={reason=><BootSurface tone={bootTone} label="Checking access" status={checkingStatus(reason)}/>}
     onResume={onResume??(()=>window.location.replace(homeHref))}
     blockedContent={requestOnly?<ApprovalRequestShell context={context} activities={catalog?.activities??[]} learners={catalog?.learners??[]} approval={approval} onLearnerChange={setLearnerId} onActivityChange={id=>{const selected=catalog?.activities?.find(activity=>activity.id===id);if(selected?.path)window.location.assign(selected.path);}}/>:null}
-    parentControls={access.enabled===true?<SupervisionControls devices={access.devices??[]} api={api} onOpenChange={setParentOpen} onChanged={()=>access.refresh({invalidate:true})}/>:null}>
+    parentControls={!isPublicDisplay() && !untrusted && access.enabled===true?<SupervisionControls devices={access.devices??[]} api={api} onOpenChange={setParentOpen} onChanged={()=>access.refresh({invalidate:true})}/>:null}>
     <ActivityScopeProvider value={{restricted:!!approval.session,activityId:context.activityId,learnerId,onMismatch:approval.endSession}}>{children}</ActivityScopeProvider>
   </SupervisionBoundary>;
 }
