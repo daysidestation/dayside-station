@@ -31,6 +31,14 @@ function makeStore(sessionDoc) {
       const data = serializeSession(session);
       saved.set(`${householdId}:${data.sessionId}`, data);
     },
+    // The real store runs this inside the session's write queue.
+    async update(id, householdId, mutate) {
+      const record = await this.findById(id, householdId);
+      if (!record) return null;
+      const next = await mutate(record);
+      if (next) await this.save(next, householdId);
+      return next;
+    },
     async findById(id, householdId) {
       const doc = saved.get(`${householdId}:${id}`);
       if (!doc) return null;

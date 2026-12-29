@@ -34,10 +34,13 @@ function mkSession(id, startStr, endStr) {
 
 // Fake store that mimics the prod mapper: on read it RE-DERIVES the numeric
 // startTime/endTime from the session.start/end strings (this is what makes the
-// stale-string bug observable). On save it persists the session block the real
-// store's serializer derives from the entity.
+// stale-string bug observable). On save it persists what the real store's
+// serializer derives from the entity. These sessions have no frames, so the
+// merge's frame steps have nothing to move.
 function makeStore(seed) {
   const db = new Map(seed.map((s) => [s.id, s]));
+  const journals = new Map();
+  const journalKey = (sourceId, targetId) => `${targetId}_${sourceId}`;
   return {
     _db: db,
     async findById(id) {
@@ -51,24 +54,31 @@ function makeStore(seed) {
     },
     async save(session) {
       const id = session.sessionId.toString();
-      db.set(id, {
-        id,
-        sessionId: id,
-        version: 3,
-        timezone: session.timezone,
-        // The real store writes the readable block from the entity's span.
-        session: { ...dehydrateSessionRecord(session).session },
-        timeline: session.timeline,
-        participants: session.participants,
-        events: session.events,
-        treasureBox: session.treasureBox,
-        strava: session.strava,
-        strava_notes: session.strava_notes,
-        summary: session.summary,
-      });
+      const data = dehydrateSessionRecord(session);
+      db.set(id, { ...data, id, session: { ...data.session } });
     },
     async delete(id) { db.delete(String(id)); },
+    async update(id, householdId, mutate) {
+      const record = await this.findById(id);
+      const next = record && await mutate(record);
+      if (next) await this.save(next);
+      return next || null;
+    },
+    async readMergeJournal(sourceId, targetId) { return journals.get(journalKey(sourceId, targetId)) ?? null; },
+    async writeMergeJournal(sourceId, targetId, _householdId, entry) { journals.set(journalKey(sourceId, targetId), entry); },
+    async clearMergeJournal(sourceId, targetId) { journals.delete(journalKey(sourceId, targetId)); },
+    async copyCaptures() { return { files: {}, captures: [] }; },
+    async missingCaptureFiles() { return []; },
+    async retireMergedSource(sourceId) { db.delete(String(sourceId)); return { retired: true, leftover: [] }; },
   };
+}
+
+// The merge refuses sessions that ended outside the merge window. These
+// fragments are further apart than the window, as stitched history is, so the
+// clock sits at the first fragment's end: inside the window for every fragment.
+function serviceFor(store) {
+  const firstEnd = Math.min(...[...store._db.values()].map((s) => parseTs(s.session.end)));
+  return new SessionService({ sessionStore: store, defaultHouseholdId: 'test', now: () => firstEnd });
 }
 
 test('mergeSessions rewrites session.start/end strings to the merged span', async () => {
@@ -76,7 +86,7 @@ test('mergeSessions rewrites session.start/end strings to the merged span', asyn
     mkSession('20260616182610', '2026-06-16 18:26:10', '2026-06-16 18:35:25'),
     mkSession('20260616185313', '2026-06-16 19:09:30', '2026-06-16 19:15:56'),
   ]);
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
 
   await svc.mergeSessions('20260616182610', '20260616185313', 'test');
 
@@ -94,7 +104,7 @@ test('chained merges (3 fragments) span earliest start to latest end', async () 
     mkSession('20260616184005', '2026-06-16 18:46:49', '2026-06-16 18:53:24'),
     mkSession('20260616185313', '2026-06-16 19:09:30', '2026-06-16 19:15:56'),
   ]);
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
 
   // Merge the two earlier fragments into the latest-ending target, one at a time.
   await svc.mergeSessions('20260616182610', '20260616185313', 'test');
@@ -121,7 +131,7 @@ test('folds the SOURCE\'s participants + strava in even when the source starts L
   store._db.get('20260616184005').participants.user_4 = { display_name: 'User_4' };
   store._db.get('20260616184005').strava = { name: 'Evening Ride', type: 'Ride' };
 
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
   await svc.mergeSessions('20260616184005', '20260616182610', 'test'); // source starts later than target
 
   const saved = store._db.get('20260616182610');
@@ -136,7 +146,7 @@ test('participants are unioned into the target', async () => {
     mkSession('20260616182610', '2026-06-16 18:26:10', '2026-06-16 18:35:25'),
     mkSession('20260616185313', '2026-06-16 19:09:30', '2026-06-16 19:15:56'),
   ]);
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
   await svc.mergeSessions('20260616182610', '20260616185313', 'test');
   const saved = store._db.get('20260616185313');
   assert.deepEqual(
@@ -161,7 +171,7 @@ test('fills source-only participant sub-fields when both sides share a participa
     user_1: { display_name: 'User_1', hr_device: '40475' }, // same id, no strava sub-block
   };
 
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
   await svc.mergeSessions('20260617131853', '20260617134452', 'test');
 
   const saved = store._db.get('20260617134452');
@@ -183,7 +193,7 @@ test('joins voice memos from both sessions, chronologically, deduped by timestam
     voiceMemos: [{ transcript: 'block 2', durationSeconds: 135, timestamp: 1781729166305 }],
   };
 
-  const svc = new SessionService({ sessionStore: store, defaultHouseholdId: 'test' });
+  const svc = serviceFor(store);
   await svc.mergeSessions('20260617131853', '20260617134452', 'test');
 
   const memos = store._db.get('20260617134452').summary.voiceMemos;
@@ -198,7 +208,7 @@ test('joins voice memos from both sessions, chronologically, deduped by timestam
   const shared = { transcript: 'dup', durationSeconds: 10, timestamp: 1781728448876 };
   store2._db.get('20260617131853').summary = { voiceMemos: [shared] };
   store2._db.get('20260617134452').summary = { voiceMemos: [{ ...shared }] };
-  const svc2 = new SessionService({ sessionStore: store2, defaultHouseholdId: 'test' });
+  const svc2 = serviceFor(store2);
   await svc2.mergeSessions('20260617131853', '20260617134452', 'test');
   assert.equal(store2._db.get('20260617134452').summary.voiceMemos.length, 1, 'same-timestamp memo not duplicated');
 });

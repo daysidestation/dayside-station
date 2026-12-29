@@ -608,12 +608,82 @@ durationMs: 2536000
 roster: [{ name: "user_2", isPrimary: true, hrDeviceId: "90001" }]
 ```
 
-A strength run is appended (never replaced) by
+A strength run is appended by
 `POST /api/v1/fitness/sessions/:sessionId/strength`, whose body carries the workout id and
 the WORK steps the runner finished. Planned counts come from the stored workout, so a plan
 can never be filed as performance. Bailing and restarting therefore reads as two runs, and
 the day's total is the sum. Shape pinned by
 `tests/unit/domains/fitness/sessionStoredShape.char.test.mjs`.
+
+One case does replace: a run with the same `workoutId` and the same `completedAt` as a
+stored run is the same run reported again (a retried request, a double tap on Done), and
+it takes the stored run's place. A workout completed at times 1, 1 and 2 leaves two runs.
+
+Strength runs are held by the server. The kiosk's whole-session autosave does not carry
+them, so they are protected in three places:
+
+- The `Session` entity copies the strength block it is given and hands out copies, so no
+  caller holds its array. `addStrengthRun` and `absorbStrengthRuns` are the only ways in.
+- `SessionService.recordStrengthRun` runs as one step of the store's per-session write
+  queue (`YamlSessionDatastore.update`): the record is read, the run added and the file
+  written with no other save of that session in between.
+- Every `YamlSessionDatastore.save` stores the union of the runs already in the file and
+  the runs being saved (`mergeStrengthRuns`), inside the same queue. An autosave that
+  races a strength completion keeps both, in either order, and a payload carrying an
+  older copy of the runs cannot drop a newer stored one.
+
+No save removes a strength run.
+
+#### Session merge
+
+`POST /api/v1/fitness/sessions/merge` with `{ sourceSessionId, targetSessionId }` folds the
+source session into the target, which keeps its id. The merged session spans the earliest
+start to the latest end, with the gap between the fragments filled with null ticks. It
+holds the participants, events, rings, voice memos, Strava links, strength runs, frame
+manifest entries and frame files of both.
+
+The merge is refused with a 400, before anything is read or written, when:
+
+| Code | Reason |
+|---|---|
+| `SAME_SESSION` | Both ids name one session. Ids are compared in canonical form (the 14 digits), so `fs_20261010020000` and `20261010020000` are the same session. |
+| `INVALID_SESSION_ID` | An id is not 14 digits, or its digits are not a real date and time (month 13, 30 February, hour 25). |
+
+It is refused after both records are read, still before any write, when:
+
+| Code | Reason |
+|---|---|
+| `SESSION_FINALIZED` | Either session was explicitly ended. |
+| `MERGE_WINDOW_ELAPSED` | Either session ended longer ago than the resume/merge window (30 minutes, `SESSION_RESUME_MERGE_WINDOW_MS`). Past that window the recap may already have rendered the session and cleared its frames. See [session time-lapse](./session-timelapse.md). |
+
+A stored session with a prefixed or otherwise unusual id is still readable; only the merge
+asks whether the ids are distinct, real dates.
+
+The merge runs in three steps. Each is recorded durably in a journal file,
+`_merge/{targetId}_{sourceId}.yml`, beside the date folders of the session history:
+
+1. **copy**: the source's frame files are copied into the target's frame folder. The
+   source is not touched. A frame already there with the same bytes is not copied again.
+   A source frame whose name the target already uses for a different image is stored as
+   `{name}_m{sourceId}.{ext}`, so both images are kept. Frames in the source folder that
+   no manifest lists are copied too.
+2. **verify**: the source is folded into the target inside the target's write queue, so
+   an autosave of the target cannot land in between. The target is saved with a flush to disk and marked
+   `metadata.mergedFrom: [sourceId]`. It is then read back and checked: the mark, every
+   source strength run, every source manifest entry and every copied frame file must be
+   there. If anything is missing the merge stops with `MERGE_NOT_VERIFIED`, the source
+   is left whole and the journal goes back to **copy**, so the next call copies again
+   before it checks again.
+3. **retire**: a source frame is removed only when the target holds a byte-identical
+   copy. Then the source manifest, its media folder and last its record are removed.
+
+A merge that stopped part way (a restart, a full disk) is finished by posting the same
+merge again. The journal and the `mergedFrom` mark say how far it got, so the source is
+never folded in twice, and a resumed merge is not refused for the window or for
+finalization. If the source's media folder cannot be removed (something the merge does
+not know is in it), the source record is kept, `fitness.sessions.merge.source_not_retired`
+is logged with what is left, the journal stays at `retire`, and the response carries
+`sourceRetired: false`. Posting the merge again retries the cleanup.
 
 #### Session span, units and extension fields
 

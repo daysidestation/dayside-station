@@ -124,6 +124,16 @@ rendered, no frames are touched, and the session's recap status is left untouche
 later attempt retries cleanly. The settle window is a single shared constant used by both
 the consolidation logic and the recap, so the two can never drift apart.
 
+The merge enforces the window itself. `SessionService.mergeSessions` applies the same
+settle test as the recap (`evaluateRecapReadiness`) to both sessions and refuses with
+`MERGE_WINDOW_ELAPSED` when either one ended longer ago than the window, and with
+`SESSION_FINALIZED` when either one was finalized. So a session the recap is allowed to
+render, and whose frames it may clear, is never a session the merge will accept. The one
+exception is a merge that was admitted inside the window and then stopped part way: it is
+finished whenever the same merge is posted again. The merge copies the source's frames
+into the target's folder and checks them there before it removes the source's. See
+[Session merge](./fitness-system-architecture.md#session-merge).
+
 ### Render statuses & idempotency
 
 The recap status on the session moves through a small state machine:

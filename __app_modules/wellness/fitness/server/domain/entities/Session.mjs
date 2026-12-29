@@ -9,7 +9,7 @@
 
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { SessionId } from "../value-objects/SessionId.mjs";
-import { appendStrengthRun } from "../workout/strengthLog.mjs";
+import { appendStrengthRun, mergeStrengthRuns } from "../workout/strengthLog.mjs";
 
 const toEpochMs = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -72,7 +72,9 @@ export class Session {
     this.finalized = !!finalized;
     this.provisional = !!provisional;
     this.timelapse = timelapse;
-    this.strength = strength;
+    // A copy: the caller's block and array stay the caller's, so nothing outside
+    // the aggregate can add, drop or reorder runs after construction.
+    this.strength = Array.isArray(strength?.runs) ? { ...strength, runs: [...strength.runs] } : null;
     this.extensions = extensions && typeof extensions === 'object' && !Array.isArray(extensions) ? { ...extensions } : {};
   }
 
@@ -104,7 +106,7 @@ export class Session {
    *
    * A garage session is one visit, and a visit can contain a ride, a bailed workout and a
    * restart of it. The aggregate root owns the accumulation so no caller can overwrite
-   * sets somebody actually performed — see `appendStrengthRun` for the append/replace rule.
+   * sets somebody actually performed. See `appendStrengthRun` for the append/replace rule.
    *
    * @param {Object} run A run block from `makeStrengthRun` (2_domains/fitness/workout).
    */
@@ -113,9 +115,20 @@ export class Session {
     this.strength = appendStrengthRun(this.strength, run);
   }
 
-  /** Strength runs recorded on this session, oldest first. */
+  /**
+   * Take in the runs another copy of this session holds (the stored record on a
+   * whole-session save, the other session in a merge). No run of either side is
+   * lost and a run both hold is kept once. See `mergeStrengthRuns`.
+   *
+   * @param {Object|null} block A strength block: { runs: [...] }
+   */
+  absorbStrengthRuns(block) {
+    this.strength = mergeStrengthRuns(block, this.strength);
+  }
+
+  /** Strength runs recorded on this session, oldest first. A copy. */
   getStrengthRuns() {
-    return Array.isArray(this.strength?.runs) ? this.strength.runs : [];
+    return Array.isArray(this.strength?.runs) ? [...this.strength.runs] : [];
   }
 
   /**

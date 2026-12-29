@@ -15,6 +15,8 @@ describe('SessionService', () => {
       findInRange: vi.fn(),
       findActive: vi.fn(),
       delete: vi.fn(),
+      // No merge is in progress for any pair.
+      readMergeJournal: vi.fn().mockResolvedValue(null),
       getStoragePaths: vi.fn().mockReturnValue({
         sessionDate: '2026-01-11',
         sessionsDir: '/data/sessions/2026-01-11',
