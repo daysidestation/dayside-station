@@ -205,9 +205,8 @@ it('can explicitly repair a damaged pointer from a durable local branch or reset
 });
 
 describe('who played, and the way back to before someone else did', () => {
-  const pinFile = () => path.join(gameDir(), 'restore-point.json');
   const by = actor => ({ runtime: 'web', deviceId: 'office-tv', actor, madeBy: { core: 'gambatte', build: 'b'.repeat(64) } });
-  let count, logger;
+  let count;
   /** One accepted save on top of the current one. `actor` undefined: a save from before saves said who played. */
   async function save(actor, sessionId, extra = {}) {
     const head = await repository.read(key);
@@ -217,13 +216,9 @@ describe('who played, and the way back to before someone else did', () => {
   }
   const goBackTo = (source, actor, sessionId) => save(actor, sessionId, {
     kind: 'recover', restoredFrom: source.revision, snapshot: source.snapshot, battery: source.battery });
-  const pinned = async () => (await repository.readRestorePoint(key))?.revision ?? null;
-  beforeEach(() => {
-    count = 0;
-    logger = { warn: vi.fn() };
-    repository = new FilesystemEmulatorCheckpointRepository({ emulationDir: dir, logger });
-  });
-  afterEach(() => expect(logger.warn).not.toHaveBeenCalled());
+  const point = async () => (await repository.read(key)).restorePoint ?? null;
+  const pinned = async () => (await point())?.revision ?? null;
+  beforeEach(() => { count = 0; });
 
   it('keeps where a save was played and who started it, and a repeated capture keeps its first answer', async () => {
     const first = await repository.commit(key, capture('first', null, { origin: by('user_5') }));
@@ -239,7 +234,7 @@ describe('who played, and the way back to before someone else did', () => {
     const last = await save('User_5', 'own');
     expect(await pinned()).toBeNull();
     await save('adult-a', 'visit');
-    expect(await repository.readRestorePoint(key)).toEqual({ revision: last.revision, actor: 'adult-a', at: last.createdAt });
+    expect(await point()).toEqual({ revision: last.revision, actor: 'adult-a', at: last.createdAt });
     await save('adult-a', 'visit');
     expect(await pinned()).toBe(last.revision);
   });
@@ -249,11 +244,11 @@ describe('who played, and the way back to before someone else did', () => {
     await save('adult-a', 'visit-1');
     await save('adult-a', 'visit-2');
     await save('adult-b', 'visit-3');
-    expect(await repository.readRestorePoint(key)).toMatchObject({ revision: before.revision, actor: 'adult-a' });
+    expect(await point()).toMatchObject({ revision: before.revision, actor: 'adult-a' });
     const since = await save('user_5', 'own-again');
     expect(await pinned()).toBe(before.revision);
     await save('adult-b', 'visit-4');
-    expect(await repository.readRestorePoint(key)).toMatchObject({ revision: since.revision, actor: 'adult-b' });
+    expect(await point()).toMatchObject({ revision: since.revision, actor: 'adult-b' });
   });
 
   it('a save from before saves said who played counts as the player\'s own', async () => {
@@ -266,7 +261,7 @@ describe('who played, and the way back to before someone else did', () => {
   it('pins nothing when there was no save before', async () => {
     await save('adult-a', 'visit');
     await save('adult-a', 'visit');
-    expect(await repository.readRestorePoint(key)).toBeNull();
+    expect(await point()).toBeNull();
   });
 
   it('a late save belongs to whoever started its sitting, whoever is named by then', async () => {
@@ -292,8 +287,7 @@ describe('who played, and the way back to before someone else did', () => {
     await save('adult-a', 'visit');
     await goBackTo(before, 'user_5', 'own-again');
     await save('user_5', 'own-again');
-    expect(await repository.readRestorePoint(key)).toBeNull();
-    expect(fs.existsSync(pinFile())).toBe(false);
+    expect(await point()).toBeNull();
     expect(await repository.history(key)).toHaveLength(4);
   });
 
@@ -349,32 +343,54 @@ describe('who played, and the way back to before someone else did', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it.each([['unreadable', '{'], ['a list', '[]'], ['without its fields', '{"schema":1,"revision":"r"}']])('a restore point that is %s is no restore point, one warning and no failed save', async (_case, text) => {
-    const before = await save('user_5', 'own');
-    await save('adult-a', 'visit');
-    fs.writeFileSync(pinFile(), text);
-    await save('adult-a', 'visit');
-    await save('adult-a', 'visit');
-    expect(await repository.readRestorePoint(key)).toBeNull();
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith('emulator.restore_point.damaged', expect.objectContaining({ gameId: key.gameId }));
-    const kept = fs.readdirSync(path.join(gameDir(), 'damaged')).filter(name => name.startsWith('restore-point-'));
-    expect(kept.map(name => fs.readFileSync(path.join(gameDir(), 'damaged', name), 'utf8'))).toEqual([text]);
-    expect((await repository.readRevision(key, before.revision)).snapshot).toEqual(before.snapshot);
-    logger.warn.mockClear();
-  });
-
-  it('a pin that cannot be written leaves the save as it is', async () => {
+  it.each(['revisions', 'seals', 'head.json'])('a visit whose write stops at %s leaves the old answer, and its next try the right one', async (stop) => {
     await save('user_5', 'own');
+    await save('adult-a', 'visit-1');
+    const recent = await save('user_5', 'own-again');
+    const answer = await repository.read(key);
     const rename = fs.renameSync;
-    vi.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
-      if (destination === pinFile()) throw new Error('disk full');
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
+      if (destination.startsWith(path.join(gameDir(), stop))) throw new Error('stopped');
       return rename(source, destination);
     });
-    const saved = await save('adult-a', 'visit');
-    expect((await repository.read(key)).revision).toBe(saved.revision);
-    expect(await repository.readRestorePoint(key)).toBeNull();
-    expect(logger.warn.mock.calls).toEqual([['emulator.restore_point.failed', expect.objectContaining({ error: 'disk full' })]]);
-    logger.warn.mockClear();
+    await expect(save('adult-a', 'visit-2')).rejects.toThrow('stopped');
+    spy.mockRestore();
+    expect(await repository.read(key)).toEqual(answer);
+    await save('adult-a', 'visit-2');
+    expect(await pinned()).toBe(recent.revision);
+  });
+
+  it('a save by nobody known is not the player\'s own', async () => {
+    const before = await save('user_5', 'own');
+    await save(null, 'unknown', { origin: by(null) });
+    expect(await point()).toEqual({ revision: before.revision, actor: null, at: before.createdAt });
+    await save('user_5', 'unknown');
+    await save('adult-a', 'visit');
+    expect(await pinned()).toBe(before.revision);
+  });
+
+  it('a repair with a damaged save among the records offers no way back rather than an older one', async () => {
+    const older = await save('user_5', 'own');
+    const recent = await save('user_5', 'own');
+    fs.writeFileSync(path.join(gameDir(), 'revisions', `${recent.revision}.json`), 'damaged');
+    const { headToken } = await repository.inspectRecovery(key);
+    await repository.repairHead(key, { sourceRevision: older.revision, expectedHeadToken: headToken, provenance,
+      captureId: 'repair', sessionId: 'repair', sequence: 1, origin: by('adult-a') });
+    await save('adult-a', 'repair', { sequence: 99 });
+    expect(await point()).toBeNull();
+  });
+
+  it('saves written by an older server in between say nothing about who played, so there is no way back', async () => {
+    await save('user_5', 'own');
+    await save('adult-a', 'visit');
+    await save(undefined, 'older-server');
+    // An older server does not carry the restore point on either.
+    expect(await point()).toBeNull();
+    await save(undefined, 'older-server');
+    await save('adult-a', 'visit-2');
+    expect(await point()).toBeNull();
+    const since = await save('user_5', 'own-again');
+    await save('adult-a', 'visit-3');
+    expect(await pinned()).toBe(since.revision);
   });
 });

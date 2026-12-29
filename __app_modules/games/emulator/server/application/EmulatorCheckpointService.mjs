@@ -104,8 +104,15 @@ export class EmulatorCheckpointService {
   }
   async read(key, options) {
     const description = await this.#description(key, options);
-    const point = description.head && await this.#checkpoints.readRestorePoint({ ...key, user: String(key.user).toLowerCase() });
-    return { ...description, restorePoint: point && !isAtRestorePoint(description.head, point) ? point : null };
+    return { ...description, restorePoint: await this.#restorePoint(key, description.head) };
+  }
+  /** The way back to offer: none when the game is already there, or when that save is damaged. */
+  async #restorePoint(key, head) {
+    const point = head?.restorePoint;
+    if (!point || isAtRestorePoint(head, point)) return null;
+    try { await this.#checkpoints.readRecoveryRevision({ ...key, user: String(key.user).toLowerCase() }, point.revision); }
+    catch (err) { if (err.code === 'ECHECKPOINTCORRUPT') return null; throw err; }
+    return point;
   }
   #requiredBytes(mode, captured, { importOnly = false } = {}) {
     const valid = value => value instanceof Uint8Array && value.length > 0 && value.length <= 8 * 1024 * 1024;

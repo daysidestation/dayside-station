@@ -177,9 +177,10 @@ newer send names someone else. The first save of a sitting has nothing to follow
 if it arrives only after a newer send, it is recorded under the newer sender.
 
 When someone other than the player saves on top of the player's own save, that own
-save becomes the restore point, kept in `restore-point.json` beside `head.json`:
-`{ revision, actor, at }`, where `actor` is who played after it and `at` is when it
-was made. A send is not needed: a parent who opens the child's game on their own
+save becomes the restore point: `{ revision, actor, at }`, where `actor` is who
+played after it and `at` is when it was made. Each save carries it in its own sealed
+record, so the current save and its way back are published together and cannot
+disagree. A send is not needed: a parent who opens the child's game on their own
 computer pins it the same way.
 
 - More saves by anyone else, in the same sitting or a later one, leave it alone.
@@ -187,12 +188,21 @@ computer pins it the same way.
 - With no earlier save there is nothing to pin.
 - It ends when the player goes back to it and plays on.
 
-`GET /checkpoint/…` answers it as `restorePoint`, or null when there is none or the
-game is already back there. Going back is an ordinary `recover` with its `revision`,
-and every save stays in the history. The store never deletes a revision; if that
-changes, the one named here must be kept. A damaged file is set aside under
-`damaged/` and counts as no restore point (`emulator.restore_point.damaged`). One
-that cannot be written logs `emulator.restore_point.failed`. Neither stops a save.
+`GET /checkpoint/…` answers it as `restorePoint`, or null when there is none, the
+game is already back there, or that save is damaged. Going back is an ordinary
+`recover` with its `revision`, and every save stays in the history. The store never
+deletes a revision; if that changes, the one named here must be kept.
+
+Two limits:
+
+- What the player plays under someone else's send counts as that person's sitting,
+  because the server cannot tell who holds the controller. The way back can then
+  lead to before the player's own play, so whatever offers it must show its date
+  (`at`).
+- After a rollback of the server the point can be missing. An older server writes
+  saves without `origin` or restore point, and nobody can say who played them. The
+  same holds after a repair with a damaged record. There is a point again once
+  someone else plays after the player's next own save.
 
 ## Restart vs Erase (the power switch)
 

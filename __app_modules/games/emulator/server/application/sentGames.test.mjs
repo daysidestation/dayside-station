@@ -29,6 +29,17 @@ describe('createSentGames', () => {
     }
   });
 
+  it('refuses a send for a player that does not say who sent it, new or stored', () => {
+    const { sent, file, logger } = setup();
+    expect(() => sent.record(grant({ startedBy: null }))).toThrow('who sent it');
+    expect(sent.newest('office-tv')).toBeNull();
+    expect(file.writes).toBe(0);
+    sent.record(grant({ player: null, startedBy: null }));
+    expect(sent.newest('office-tv')).toMatchObject({ player: null, startedBy: null });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(setup([{ ...grant({ startedBy: null }), sentAt: START, at: START }]).sent.newest('office-tv')).toBeNull();
+  });
+
   it('a grant for nobody opens nobody\'s saves', () => {
     const { sent } = setup();
     sent.record(grant({ player: null }));

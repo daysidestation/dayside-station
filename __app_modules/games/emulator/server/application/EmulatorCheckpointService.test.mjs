@@ -111,6 +111,11 @@ describe('checkpoint application policy', () => {
     const visit = await service.commit(key, input({ ...empty, head: own }, { captureId: 'visit', snapshot: Buffer.from('visit-state'), ...as('adult-a', 'visit') }));
     const { restorePoint } = await service.read(key);
     expect(restorePoint).toEqual({ revision: own.revision, actor: 'adult-a', at: own.createdAt });
+    const ownRecord = path.join(root, '_checkpoints/gb/user_5/example-quest/revisions', `${own.revision}.json`);
+    const kept = fs.readFileSync(ownRecord);
+    fs.writeFileSync(ownRecord, 'damaged');
+    expect(await service.read(key)).toMatchObject({ head: { revision: visit.revision }, restorePoint: null });
+    fs.writeFileSync(ownRecord, kept);
     const back = await service.recover(key, input({ ...empty, head: visit }, { captureId: 'back', sourceRevision: restorePoint.revision, ...as('user_5', 'own-again') }));
     expect(back.snapshot).toEqual(own.snapshot);
     expect(back.origin.actor).toBe('user_5');

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
-import { deleteFileStrict, readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
+import { readBinaryFromPath, readDirectory, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 import { IEmulatorCheckpointRepository } from '../application/ports/IEmulatorCheckpointRepository.mjs';
 import { nextRestorePoint } from '../domain/restorePoint.mjs';
 import { assertSafeSegment } from './emulatorFileSupport.mjs';
@@ -31,12 +31,11 @@ function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 /** Immutable content blobs and revision records, published by one durable head. */
 export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointRepository {
-  #root; #logger;
-  constructor({ emulationDir, logger = null } = {}) {
+  #root;
+  constructor({ emulationDir } = {}) {
     super();
     if (!emulationDir) throw new Error('Checkpoint repository requires emulationDir');
     this.#root = emulationDir;
-    this.#logger = logger;
   }
   #directory(key) { return checkpointDirectory(this.#root, key); }
   #head(key) {
@@ -104,8 +103,8 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     const head = this.#head(key);
     return head ? this.#materialize(key, this.#record(key, head)) : null;
   }
-  async history(key) {
-    let ref = this.#head(key);
+  /** The record a reference names, and every record before it, newest first. */
+  #chain(key, ref) {
     const records = [];
     const seen = new Set();
     while (ref) {
@@ -117,47 +116,30 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
     }
     return records;
   }
+  async history(key) { return this.#chain(key, this.#head(key)); }
   async readRevision(key, revision) {
     assertSafeSegment(revision);
     const record = (await this.history(key)).find(item => item.revision === revision);
     if (!record) throw fail('ENOENT', 'Checkpoint revision not found in committed history');
     return this.#materialize(key, record);
   }
-  #restorePointFile(key) { return path.join(this.#directory(key), 'restore-point.json'); }
-  #parseRestorePoint(bytes) {
-    const point = parse(bytes);
-    if (point?.schema !== 1 || !validId(point.revision) || !point.actor || typeof point.actor !== 'string'
-      || !Number.isFinite(Date.parse(point.at))) throw corrupt('Invalid restore point');
-    return { revision: point.revision, actor: point.actor, at: point.at };
-  }
-  /** The player's last own save before someone else played, or null. A damaged one counts as none. */
-  async readRestorePoint(key) {
+  /**
+   * The save that was the latest before this one, for the restore point, or null when that cannot be known: then
+   * there is no way back, never one to an older save. A fault here must not stop the save.
+   */
+  #latestSave(key, current, repair) {
     try {
-      const bytes = optionalBytes(this.#restorePointFile(key));
-      return bytes ? this.#parseRestorePoint(bytes) : null;
-    } catch (error) { this.#warnRestorePoint(key, error); return null; }
-  }
-  #warnRestorePoint(key, error) {
-    this.#logger?.warn?.(error.code === 'ECHECKPOINTCORRUPT' ? 'emulator.restore_point.damaged' : 'emulator.restore_point.failed',
-      { ...identity(key), error: error.message });
-  }
-  /** Runs inside the save lock. The restore point is a help beside the save, so no fault here may stop the save. */
-  #updateRestorePoint(key, saves) {
-    try {
-      const file = this.#restorePointFile(key);
-      const bytes = optionalBytes(file);
-      let held = null;
-      try { held = bytes && this.#parseRestorePoint(bytes); }
-      catch (error) {
-        writeBinaryAtomic(path.join(this.#directory(key), 'damaged', `restore-point-${digest(bytes)}.json`), bytes, { durable: true });
-        deleteFileStrict(file, { durable: true });
-        this.#warnRestorePoint(key, error);
+      let latest = current;
+      if (repair) {
+        // `current` was picked by hand here, and the pointer to the latest save may be the damaged part.
+        latest = readDirectory(path.join(this.#directory(key), 'revisions')).filter(file => file.endsWith('.json') && validId(file.slice(0, -5)))
+          .map(file => this.#record(key, this.#sealedReference(key, file.slice(0, -5))))
+          .reduce((a, b) => (a && a.createdAt > b.createdAt ? a : b), null);
       }
-      const next = nextRestorePoint({ ...saves, held });
-      if (next === held) return;
-      if (next) writeBinaryAtomic(file, Buffer.from(JSON.stringify({ schema: 1, ...next })), { durable: true });
-      else deleteFileStrict(file, { durable: true });
-    } catch (error) { this.#warnRestorePoint(key, error); }
+      if (!latest || latest.origin) return latest;
+      // No origin: from before saves had one, or, when an earlier save has one, written after a rollback of the server.
+      return this.#chain(key, latest.parent).some(record => record.origin) ? null : latest;
+    } catch { return null; }
   }
   #sealedReference(key, revision) {
     assertSafeSegment(revision);
@@ -281,12 +263,15 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
         this.#blob(key, artifacts[name]);
       }
       // A late save belongs to whoever started its sitting, even when the caller acts for a newer send.
-      const sittingActor = current?.sessionId === sessionId ? current.origin?.actor : null;
-      const origin = checkpoint.origin && { ...checkpoint.origin, ...(sittingActor ? { actor: sittingActor } : {}) };
+      const sitting = current?.sessionId === sessionId ? current.origin : null;
+      const origin = checkpoint.origin && { ...checkpoint.origin, ...(sitting ? { actor: sitting.actor } : {}) };
+      // Sealed with the save, so the current save and its way back are always published together.
+      const restorePoint = origin && nextRestorePoint(this.#latestSave(key, current, repair), { key: identity(key), origin });
       const record = { schema: 1, revision: randomUUID(), parent: head, key: identity(key),
         createdAt: new Date().toISOString(), kind, captureId, sessionId, sequence,
         provenance: JSON.parse(JSON.stringify(provenance)), artifacts,
         ...(origin ? { origin } : {}),
+        ...(restorePoint ? { restorePoint } : {}),
         ...(checkpoint.restoredFrom ? { restoredFrom: checkpoint.restoredFrom } : {}),
         ...(repair ? { repairToken: repair.expectedHeadToken } : {}),
       };
@@ -295,8 +280,6 @@ export class FilesystemEmulatorCheckpointRepository extends IEmulatorCheckpointR
       const nextHead = { schema: 1, revision: record.revision, hash: digest(recordBytes) };
       this.#record(key, nextHead);
       writeBinaryAtomic(path.join(dir, 'seals', `${record.revision}.json`), Buffer.from(JSON.stringify(nextHead)), { durable: true });
-      // Before the head: once that is published, a retry answers from it and comes past here no more.
-      this.#updateRestorePoint(key, { current, next: record, isRepair: !!repair });
       writeBinaryAtomic(path.join(dir, 'head.json'), Buffer.from(JSON.stringify(nextHead)), { durable: true });
       return this.#materialize(key, record);
     });

@@ -86,7 +86,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
     const assetRepository = new FilesystemEmulatorAssetRepository({ emulationDir, engineDir, loadCatalog: loadConfig });
     const saveRepository = new FilesystemEmulatorSaveRepository({ emulationDir });
     const checkpointService = new EmulatorCheckpointService({
-      checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir, logger: emuLogger }),
+      checkpointRepository: new FilesystemEmulatorCheckpointRepository({ emulationDir }),
       assetRepository, saveRepository, loadConfig, makeId: randomUUID,
     });
     const emulatorResources = new EmulatorResourceService({
