@@ -1074,7 +1074,7 @@
       "revision": 0,
       "observedAt": 0,
       "activities": [
-        {"id":"new","schema":"puzzle.session","version":1,"label":"Puzzle","primary":true,"focused":true,"payload":{"title":"unread"},"progress":[{"key":"p","kind":"rounds","unit":"rounds","direction":"up","current":2,"rate":0,"advancing":false,"total":5,"label":"Corners"}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"new","actions":["pause","skipNext"]}},{"schema":"later","version":1,"payload":{}},{"schema":"source","version":1,"payload":{"contentId":"x"}}]}
+        {"id":"new","schema":"puzzle.session","version":1,"label":"Puzzle","primary":true,"focused":true,"payload":{"title":"unread"},"progress":[{"key":"p","kind":"rounds","unit":"rounds","direction":"up","current":2,"rate":0,"advancing":false,"total":5,"label":"Corners"}],"contexts":[{"schema":"controlTarget","version":1,"payload":{"activityId":"new","actions":["pause","skipNext"]}},{"schema":"controls","version":1,"payload":{"activityId":"new","items":[{"id":"hint","label":"Give a hint"},{"id":"end","label":"End puzzle","confirm":true}]}},{"schema":"later","version":1,"payload":{}},{"schema":"source","version":1,"payload":{"contentId":"x"}}]}
       ]
     },
     "expectedIds": ["new"],
@@ -1083,6 +1083,7 @@
     "says": {
       "new": {"title":"Puzzle","line":"Round 2 of 5 · Corners","picture":null}
     },
+    "controls": ["Give a hint","End puzzle (asks first)"],
     "actions": {"player":["pause","skipNext"]}
   },
   {
