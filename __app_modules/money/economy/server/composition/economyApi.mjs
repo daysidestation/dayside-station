@@ -113,6 +113,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
   // receipt's "+2 silver" lines): the uncached preview's `quote` / `ifDone`.
   // Late-bound for the same reason as `rewardFor`: null until the runtime binds it.
   let earningsQuote = null;
+  const displayLearners = () => earningsQuote?.displayLearners?.() ?? [];
   return {
     economyService, earnRulesService, contestResults, bankService, configProjection, studyCalendar, ledgerStore,
     useEvidenceLabels(fn) { evidenceLabels = typeof fn === 'function' ? fn : null; },
@@ -121,7 +122,7 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     useEarningsQuote(service) { earningsQuote = service && typeof service.quote === 'function' ? service : null; },
     earningsQuote: () => earningsQuote,
     market,
-    router: (() => { const r = createEconomyRouter({ economyService, bankService, logger }); r.use('/market', market.router); return r; })(),
+    router: (() => { const r = createEconomyRouter({ economyService, bankService, displayLearners, logger }); r.use('/market', market.router); return r; })(),
   };
 }
 

@@ -8,6 +8,8 @@ import { stringify } from 'yaml';
 import { loadYaml } from '#system/utils/FileIO.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
+import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import * as sharedScreen from '#apps/auth/sharedScreen.mjs';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
@@ -27,7 +29,7 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
+async function fixture({ teacher = false, journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
@@ -51,6 +53,8 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
   } }) };
   const members = ['kid', 'other', 'parent'].map(id => ({ householdId: 'home', personId: id, storageKey: id,
     accountId: id, active: true, ageClass: id === 'parent' ? 'adult' : 'child', roles: [id === 'parent' ? 'admin' : 'member'] }));
+  if (teacher) members.push({ householdId: 'home', personId: 'teacher', storageKey: 'teacher',
+    accountId: 'teacher', active: true, ageClass: 'adult', roles: ['member', 'teacher'] });
   const configService = {
     getHouseholdAppConfig: () => config, getHouseholdAppConfigPath: () => file,
     reloadHouseholdAppConfig: () => { config = loadYaml(file); },
@@ -86,7 +90,8 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
       rewardsBoard = new RewardsBoardService({ preview, rules: api.earnRulesService, economy: api.economyService, config: api.configProjection, logger });
       const workoutEarnings = new WorkoutEarningsService({ preview, economy: api.economyService, config: api.configProjection, rewardsBoard, logger });
       rt.bindAdmin({ earnRules: api.earnRulesService, earningsPreview: preview });
-      const app = express();
+      api.useEarningsQuote(preview);
+      const app = express().set('trust proxy', 'loopback');
       app.use(express.json(), (req, _res, next) => {
         req.householdId = 'home';
         const member = members.find(m => m.accountId === actor);
@@ -97,6 +102,10 @@ async function fixture({ journal = false, cashOut = false, chores = null, timezo
         }
         next();
       });
+      const panel = { id: 'panel', kind: 'device', householdId: 'home', credentialId: 'key', version: 1,
+        grants: sharedScreen.sharedScreenGrants('panel', [{ id: 'school', act: false }, { id: 'fitness', act: false }]) };
+      const station = roomAccess({ sharedScreen, registry: { verifyStation: () => panel }, installationHousehold: 'home', scopedAuth: runtime });
+      app.use('/api/v1', (req, res, next) => req.authIdentity ? next() : station(req, res, next));
       app.use(economy, api.router);
       app.use(admin, rt.adminRouter);
       app.use(earnings, createEarningsRouter({ earningsPreview: preview, earnRules: api.earnRulesService, workoutEarnings, rewardsBoard, logger }));
@@ -484,4 +493,40 @@ it('a household without chores answers as before', async () => {
   expect(await f.invoke('get', market + '/people/kid/bank', market + '/people/{id}/bank')).not.toHaveProperty('chores');
   expect(await f.invoke('post', market + '/people/kid/chores/set-table/done', market + '/people/{id}/chores/{choreId}/done', {}, 404)).toMatchObject({ code: 'NO_CHORE' });
   expect(f.rt.store.readState('approvals')).toEqual({});
+});
+
+it('validates each restricted display response against its registered schema', async () => {
+  const f = await fixture();
+  f.actor(null);
+  const document = f.compiled.openApi;
+  const get = path => f.call.get(path).set({ 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' });
+  for (const [path, template = path] of [
+    [earnings + '/preview'], [earnings + '/preview/kid', earnings + '/preview/{learnerId}'],
+    [earnings + '/standings'], [earnings + '/workout/session/paid', earnings + '/workout/{sessionId}/paid'],
+    [economy + '/users/kid/bank', economy + '/users/{userId}/bank'],
+  ]) {
+    const { body } = await get(path).expect(200);
+    const schema = document.paths[template].get.responses['200'].content['application/json'].schema;
+    expect(validateApiPayload(schema, body, document), path).toEqual([]);
+    const display = schema.anyOf[1];
+    expect(validateApiPayload(display, body, document), path).toEqual([]);
+    expect(validateApiPayload(display, { ...body, history: [] }, document), path).not.toEqual([]);
+  }
+  await get(economy + '/users/parent/bank').expect(403);
+});
+
+it('denies a teacher initiating withdrawal from a funded learner wallet before creating an intent or printing', async () => {
+  const f = await fixture({ journal: true, cashOut: true, teacher: true });
+  await f.rt.ledger.post({ type: 'payout', ref: 'sample', authorizedBy: { kind: 'system', job: 'fixture' },
+    lines: [{ account: houseId('mint', 'gold'), delta: -30 }, { account: walletId('kid', 'gold'), delta: 30, tranche: 'earned' }] });
+  const withdrawal = { owner: 'kid', action: 'cash-out', details: { coins: 4 } };
+  const before = structuredClone(f.rt.ledger.transactions());
+  f.actor('teacher');
+  await f.call.post(market + '/intents').send(withdrawal).expect(403);
+  expect(f.rt.intents.intents()).toEqual({});
+  expect(f.rt.ledger.transactions()).toEqual(before);
+  expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
+  expect(f.printing.attempts).toBe(0);
+  f.actor('kid');
+  await f.call.post(market + '/intents').send(withdrawal).expect(200);
 });

@@ -144,6 +144,11 @@ export class EarningsPreviewService {
     return { windows: ctx.windows, contestClosed: ctx.contestClosed, rulesRevision: ctx.ruleset.revision, today: ctx.today, learners };
   }
 
+  // A display decision needs the current approved roster, never a cached week.
+  async displayLearners() {
+    return (await this.#roster()).map(learner => learner.id);
+  }
+
   async #roster() {
     const list = await this.#learners();
     return (list ?? []).map((l) => ({ id: l.id ?? l.learnerId, name: l.name ?? l.displayName ?? l.id ?? l.learnerId }))

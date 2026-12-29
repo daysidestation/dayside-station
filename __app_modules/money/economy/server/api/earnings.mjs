@@ -35,7 +35,8 @@ export function createEarningsRouter({ earningsPreview, earnRules, workoutEarnin
     res.set('Cache-Control', 'no-store');
     let scope;
     try {
-      scope = resolveRewardScope(req, { operation: '/earnings' + operation, action });
+      const displayLearners = req.screen?.shared ? await earningsPreview.displayLearners?.() : [];
+      scope = resolveRewardScope(req, { operation: '/earnings' + operation, action, displayLearners });
     } catch (error) {
       if ([401, 403].includes(error.status)) return res.sendStatus(error.status);
       throw error;

@@ -52,7 +52,7 @@ const refusingRoute = (statuses) => (fn) => asyncHandler(async (req, res, next) 
 const passRoute = refusingRoute(PASS_STATUS);
 const adjustRoute = refusingRoute(ADJUST_STATUS);
 
-export function createEconomyRouter({ economyService, bankService = null, logger = console }) {
+export function createEconomyRouter({ economyService, bankService = null, displayLearners = () => [], logger = console }) {
   if (!economyService) throw new Error('createEconomyRouter requires economyService');
   const router = express.Router();
 
@@ -99,7 +99,8 @@ export function createEconomyRouter({ economyService, bankService = null, logger
 
   if (bankService) {
     router.get('/users/:userId/bank', asyncHandler(async (req, res) => {
-      if (req.screen?.shared && !req.rewardSubjects?.().includes(req.params.userId)) return res.sendStatus(403);
+      if (req.screen?.shared && (!req.rewardSubjects?.().includes(req.params.userId)
+          || !(await displayLearners()).includes(req.params.userId))) return res.sendStatus(403);
       const bank = await bankService.bank(req.params.userId);
       res.set('Cache-Control', 'no-store').json(req.screen?.shared ? { balances: { silver: bank.balances.silver } } : bank);
     }));

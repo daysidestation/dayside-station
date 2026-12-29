@@ -13,6 +13,7 @@ import { createEconomyRouter } from './economy.mjs';
 import { createMarketRouter } from './market.mjs';
 
 const path = '/api/v1/earnings/rewards';
+const displayLearners = async () => ['kid'];
 const headers = { 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=test' };
 const board = { week: '2026-12-28', mode: 'live', learners: [{ learnerId: 'kid', name: 'Kid' }, { learnerId: 'gone', name: 'Gone' }],
   rewards: { gems: [{ holders: ['gone'] }], personal: { kid: { silver: 4, gold: 8, trophies: ['private'] }, gone: { silver: 5 } } } };
@@ -49,10 +50,10 @@ async function fixture(who, rewardsBoard = { board: () => board }) {
       permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
       (_req, _res, next) => { if (who === 'revoked') station.grants = []; next(); });
       app.use('/api/v1/earnings', createEarningsRouter({ earnRules: { describe() {} },
-        earningsPreview: { preview: ({ learnerId }) => ({ learnerId }), roster() {} }, rewardsBoard,
+        earningsPreview: { displayLearners, preview: ({ learnerId }) => ({ learnerId }), roster() {} }, rewardsBoard,
         workoutEarnings: { paid: () => ({ sessionId: 's', mode: 'live', learners: [{ learnerId: 'kid', learnerName: 'Kid',
           wallet: { silver: 4, gold: 8 }, entries: [{ txnId: 't', at: 'now', silver: 2, note: 'private' }] }] }) } }));
-      app.use('/api/v1/economy', createEconomyRouter({ economyService: {}, bankService: { bank: () => ({
+      app.use('/api/v1/economy', createEconomyRouter({ displayLearners, economyService: {}, bankService: { bank: () => ({
         balances: { silver: 4, gold: 8 }, history: ['private'] }) } }));
       app.use('/api/v1/economy/market', createMarketRouter({ approverCheck: async () => who, money: { redeem: () => ({}) } }));
       return app;
@@ -87,7 +88,11 @@ it('limits paid evidence and school bank reads while preserving the identified l
   await app.get('/api/v1/earnings/workout/s/paid').set(headers).expect(200, { sessionId: 's', mode: 'live',
     learners: [{ learnerId: 'kid', learnerName: 'Kid', wallet: { silver: 4 }, entries: [{ txnId: 't', at: 'now', silver: 2 }] }] });
   const bank = '/api/v1/economy/users/kid/bank';
-  await (await fixture('school')).get(bank).set(headers).expect(200, { balances: { silver: 4 } });
+  const school = await fixture('school');
+  await school.get(bank).set(headers).expect(200, { balances: { silver: 4 } });
+  await school.get('/api/v1/economy/users/admin/bank').set(headers).expect(403);
+  await school.get(path + '?learnerId=admin').set(headers).expect(403);
+  await school.get('/api/v1/earnings/preview/admin').set(headers).expect(403);
   await (await fixture('kid')).get(bank).expect(200, { balances: { silver: 4, gold: 8 }, history: ['private'] });
 });
 

@@ -1,6 +1,6 @@
 // The registered dispatcher supplies either the verified account projection or
 // the exact operation(s) rechecked against the current station credential.
-export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards' } = {}) {
+export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read', operation = '/earnings/rewards', displayLearners = [] } = {}) {
   const household = req.householdId;
   const deny = (status = 403) => { throw Object.assign(new Error('Reward access denied'), { status }); };
   if (!['GET', 'HEAD'].includes(req.method)) deny();
@@ -13,6 +13,7 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
   if (station) {
     const rows = station.operations.filter(row => row.operation === req.method + ' /api/v1' + operation && row.kind === 'view');
     if (!rows.length || !req.screen?.shared || req.screen.householdId !== household || req.authIdentity) deny();
+    subjects = subjects.filter(id => displayLearners.includes(id));
     screen = req.screen.id;
     revision = station.revision;
     contexts = rows.map(row => row.area);
