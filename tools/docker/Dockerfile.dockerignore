@@ -113,7 +113,7 @@ __app_modules/*/*/android/
 __app_modules/*/*/macos/
 __app_modules/*/*/esp32/
 __app_modules/*/*/chromium/
-# The share page offers the same bookmark as the extension's settings. The file imports nothing.
+# The share page offers the same bookmark as the extension's settings, and knows the same sites. The files import nothing.
 !__app_modules/household/share/chromium/
 __app_modules/household/share/chromium/*
 !__app_modules/household/share/chromium/share/
