@@ -1,6 +1,6 @@
 /**
  * BuxferAdapter - Adapter for Buxfer financial API
- * Implements ITransactionSource port
+ * Implements the IFinanceProvider port
  */
 
 import { Transaction } from "../domain/entities/Transaction.mjs";
@@ -130,7 +130,7 @@ export class BuxferAdapter extends IFinanceProvider {
     }
   }
 
-  // ============ ITransactionSource Implementation ============
+  // ============ IFinanceProvider domain queries ============
 
   /**
    * Find transactions by category
@@ -276,7 +276,7 @@ export class BuxferAdapter extends IFinanceProvider {
     if (type) params.type = type;
 
     try {
-      const response = await this.request('transaction_edit', params, 'POST');
+      const response = this.#accepted(await this.request('transaction_edit', params, 'POST'));
       this.logger.info?.('buxfer.transaction_updated', { id });
       return response;
     } catch (error) {
@@ -333,7 +333,7 @@ export class BuxferAdapter extends IFinanceProvider {
     if (fromAccountId) params.fromAccountId = fromAccountId;
 
     try {
-      const response = await this.request('transaction_add', params, 'POST');
+      const response = this.#accepted(await this.request('transaction_add', params, 'POST'));
       this.logger.info?.('buxfer.transaction_added', { description, amount, type });
       return response;
     } catch (error) {
@@ -356,6 +356,25 @@ export class BuxferAdapter extends IFinanceProvider {
       this.logger.error?.('buxfer.delete_failed', { id, error: error.message });
       throw error;
     }
+  }
+
+  /** Every Buxfer row can be edited on its own; it has no split lines. */
+  canUpdateTransaction(_id) {
+    return true;
+  }
+
+  /**
+   * Buxfer can refuse a write with HTTP 200 and an error in the body. An
+   * accepted one echoes the transaction, whose `status` is its own ("cleared").
+   */
+  #accepted(response) {
+    if (response?.error || /^ERROR/i.test(String(response?.status ?? ''))) {
+      throw new InfrastructureError(`Buxfer refused the write: ${response.error?.message || response.error || response.status}`, {
+        code: 'WRITE_REFUSED',
+        service: 'Buxfer'
+      });
+    }
+    return response;
   }
 
   // ============ Legacy Compatibility Methods ============
@@ -555,6 +574,8 @@ export class BuxferAdapter extends IFinanceProvider {
    */
   inferTransactionType(raw) {
     if (raw.type === 'transfer') return 'transfer';
+    // A record's amount is positive either way, so a stated type comes first.
+    if (raw.type === 'expense') return 'expense';
     if (raw.type === 'income' || raw.amount > 0) return 'income';
     return 'expense';
   }

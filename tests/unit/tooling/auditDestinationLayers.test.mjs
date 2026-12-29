@@ -192,7 +192,7 @@ test('declared server entry layers apply source rules to the public files', () =
   assert.ok(rules(scanAstViolations('__capabilities/household-identity/server/public.mjs', "import fs from 'node:fs';")).includes('apps-no-fs'));
 });
 
-test('layer audits temporarily warn on API imports and timers without masking other regressions', (t) => {
+test('layer audits fail on API imports and timers, and a staged run names the new sites', (t) => {
   const repo = repository(t);
   const script = 'audit-layer-imports.mjs';
   const server = '__capabilities/gratitude/server';
@@ -201,10 +201,9 @@ test('layer audits temporarily warn on API imports and timers without masking ot
   execFileSync('git', ['add', '.'], { cwd: repo });
   for (const args of [[], ['--staged']]) {
     const result = cli(repo, script, ...args);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /api-no-apps +1 .*WARNING/);
-    assert.match(result.stdout, /apps-no-global-timers +1 .*WARNING/);
-    assert.equal(cli(repo, script, ...args, '--strict').status, 1);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /api-no-apps +1 .*REGRESSION/);
+    assert.match(result.stdout, /apps-no-global-timers +1 .*REGRESSION/);
   }
   put(repo, server + '/domain/Item.mjs', 'export const now = Date.now();');
   const failed = cli(repo, script);

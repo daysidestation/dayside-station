@@ -124,7 +124,10 @@ How a batch is handled (`IngestPoints`):
 3. Once per batch, before the store is called: new geofence events are recorded by
    id, and `location.points.received` is published on the event bus (topic
    `location`; user, batch id and counts, never coordinates). The ledger marks the
-   batch `live`, so a resend never repeats these effects.
+   batch `live` before the publish, so a resend never repeats these effects. The
+   event is best effort: at most once per batch while the ledger keeps it, and a
+   failed publish is logged and not retried. It stays inside the server; no
+   WebSocket client receives it. The timeline is the record.
 4. The points go to the store in chunks of 500. When all are stored the ledger
    marks the batch `stored`. If the store is not set up or not answering, the
    phone keeps the batch and resends it; the store skips points it already holds.

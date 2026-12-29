@@ -1,7 +1,7 @@
 /** Find capability-compatible identifiers for the same content artifact. */
 export class ContentAlternatesService {
   constructor({ contentCatalog }) {
-    if (!contentCatalog?.findAlternates) throw new Error('ContentAlternatesService requires contentCatalog');
+    if (typeof contentCatalog?.findAlternates !== 'function') throw new Error('ContentAlternatesService requires contentCatalog.findAlternates()');
     this.contentCatalog = contentCatalog;
   }
 

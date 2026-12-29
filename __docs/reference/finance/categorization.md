@@ -23,7 +23,7 @@ Callers: the hourly `FinanceHarvestService` (apply) and
 
 For each transaction in the batch:
 
-0. **Read-only rows are set aside.** A row the provider has refused to edit
+0. **Read-only rows are set aside.** A row the provider cannot edit
    (see "Confirmed writes" below) takes no part in the rule step or the LLM
    step, on apply, preview and `getUncategorized` alike.
 1. **Description rules.** `descriptionRules` are regexes tried in order. The
@@ -67,12 +67,11 @@ LLM step alike, and only those rows are changed in the batch the harvest saves.
 | Any other error | unchanged | `failed`, with the error as `reason`; tried again next run |
 
 A row whose rule write failed is not handed to the LLM in that run: the rule
-still owns it and applies on the next run. The service learns that a row is
-read-only from the provider's refusal, so the first sight of such a row costs
-one write attempt (and, for an untagged or raw-looking row, one LLM call). After
-that the id is remembered for the life of the process and the row is set aside
-before both steps. The memory is not stored; a restart costs one more attempt
-per read-only row.
+still owns it and applies on the next run. The service asks the provider's
+`canUpdateTransaction(id)` first, so a row known to be read-only costs no write
+and no LLM call. If a provider refuses a row it had not ruled out, the id is
+remembered for the life of the process and the row is set aside from then on.
+That memory is not stored; a restart costs one more attempt per such row.
 
 **Apply and preview decide alike.** `categorize()` (apply) and `preview()`
 (dry run) share the rule matcher (`#compileRules` / `#matchRule`) and the same
@@ -190,7 +189,7 @@ Events (structured log; the service logs through the backend's `finance` child l
 | `categorization.jev.failed` | warn | `id`, `error`, `ms`. The Jev call failed; no compare is logged for that row. |
 | `categorization.jev.policy.invalid` | warn | `mode`, `confidenceFloor`, `using` |
 | `categorization.settled` | info | `id`, `friendlyName` |
-| `categorization.readOnly` | info | `id`, `reason`. The provider refused the edit; the row is set aside from now on. |
+| `categorization.readOnly` | info | `id`, `reason`. The provider refused an edit it had not ruled out; the row is set aside from now on. |
 | `categorization.rule.updateFailed` | error | `id`, `error`. A rule write failed for another reason; the row is in `failed`. |
 | `categorization.success` | info | `id`, `date`, `friendlyName`, `category`, `categoryVia` |
 | `finance.categorization.enabled` | info | `validTags` (count), `jev` (bool) |

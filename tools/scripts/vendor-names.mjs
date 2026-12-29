@@ -3,8 +3,8 @@
 // or api/ that contains one of them counts once toward the
 // `inner-layers-vendor-neutral` rule in audit-layer-imports.mjs.
 //
-// Matching is whole word and case-insensitive, comments included: a comment
-// that names a vendor usually marks a place where the vendor's shape leaked.
+// Matching is whole word and case-insensitive. Comments do not count: they do
+// not run, and counting them hid new vendor code behind a reworded comment.
 //
 // Words that are also ordinary English or ordinary code (exist, canvas,
 // harvest, shield, notion, slack, apple, zoom, memos) are left out on purpose.

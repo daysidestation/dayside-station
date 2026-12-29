@@ -1,10 +1,11 @@
 /**
- * JournalEntry Entity - Represents a journal entry
+ * JournalDocument - a journal page a person writes and edits, with a title, mood
+ * and tags. The chat's messages grouped by time of day are JournalPeriod.
  */
 
 import { ValidationError } from '#domains/core/errors/index.mjs';
 
-export class JournalEntry {
+export class JournalDocument {
   constructor({
     id,
     userId,
@@ -123,4 +124,4 @@ export class JournalEntry {
 
 }
 
-export default JournalEntry;
+export default JournalDocument;

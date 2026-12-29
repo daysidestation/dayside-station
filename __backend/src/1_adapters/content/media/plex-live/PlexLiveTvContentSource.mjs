@@ -34,6 +34,7 @@ export class PlexLiveTvContentSource {
   }
 
   get source() { return 'plex-live'; }
+  get progressIdentity() { return 'plex-live'; }
   get prefixes() { return [{ prefix: 'plex-live' }]; }
   getCapabilities() { return ['playable']; }
 

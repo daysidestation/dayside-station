@@ -63,6 +63,11 @@ export class IFeedSourceAdapter {
     throw new Error('IFeedSourceAdapter.fetchItems must be implemented');
   }
 
+  // Optional: getHistoryPage(username, { count, continuation }) answers
+  // `{ items, continuation }`, older articles first page to last. A source that
+  // has it is the one the search history is filled from. Items carry `isRead`
+  // and `tags`; the source's own category names stay in the adapter.
+
   async getDetail(localId, meta, username) {
     return null;
   }

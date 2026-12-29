@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
-import { startEconomyPayouts, startWeekClose } from "./earnings.mjs";
+import { PayoutService } from "../application/PayoutService.mjs";
+import { startEconomyJobs, startEconomyPayouts, startWeekClose } from "./earnings.mjs";
 
 function fakeTimers() {
   let now = 0;
@@ -37,15 +38,16 @@ const FRIDAY = '2026-10-02';
 
 const T0 = 1_800_000_000_000;
 const SUNDAY_START = 42;
-const WINDOW = 30 * 60 * 1000 + 5000;
+const GRACE = 5000;
+const WINDOW = 30 * 60 * 1000 + GRACE;
 
 function setup({ mode = 'live', settle = async () => ({}), settleAll = async () => ({}), now = WEDNESDAY, enabled = true } = {}) {
-  const state = { mode };
+  const state = { mode, today: now };
   const clock = fakeTimers();
   const bus = fakeBus();
   const tasks = new Map();
   const scheduler = { registerTask: vi.fn((key, cron, fn) => tasks.set(key, { cron, fn })) };
-  const payoutService = { settle: vi.fn(settle), settleAll: vi.fn(settleAll), currentStudyDay: vi.fn(() => now), studyDayFor: vi.fn((ms) => (ms === SUNDAY_START ? '2026-09-27' : now)) };
+  const payoutService = { settle: vi.fn(settle), settleAll: vi.fn(settleAll), currentStudyDay: vi.fn(() => state.today), studyDayFor: vi.fn((ms) => (ms === SUNDAY_START ? '2026-09-27' : state.today)) };
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
   const wiring = startEconomyPayouts({
     payoutService, config: { catalog: () => ({ mode: state.mode }) }, eventBus: bus, scheduler, logger, enabled,
@@ -56,6 +58,7 @@ function setup({ mode = 'live', settle = async () => ({}), settleAll = async () 
 
 describe('startEconomyPayouts: a workout becoming final', () => {
   const ended = (over = {}) => ({ sessionId: '20261109120000', learnerIds: ['test-learner', 'test-learner-b'], endMs: T0, finalized: true, ...over });
+  const open = (over = {}) => ended({ finalized: false, eligibleAtMs: T0 + 30 * 60_000, ...over });
 
   it('a finalized end settles every learner now, fresh', async () => {
     const { bus, payoutService, clock, logger } = setup();
@@ -86,21 +89,32 @@ describe('startEconomyPayouts: a workout becoming final', () => {
     expect(payoutService.settle).toHaveBeenCalledTimes(2);
   });
 
-  it('an unfinalized end settles once, at endMs + 30 min + 5 s', async () => {
+  it.each([15, 30, 45])('an unfinalized end settles once, 5 s after the time Fitness published (%i minute window)', async (minutes) => {
     const { bus, payoutService, clock, logger } = setup();
-    bus.emit('fitness.session.ended', ended({ finalized: false }));
-    await clock.advance(WINDOW - 1);
+    const wait = minutes * 60_000 + GRACE;
+    bus.emit('fitness.session.ended', ended({ finalized: false, eligibleAtMs: T0 + minutes * 60_000 }));
+    await clock.advance(wait - 1);
     expect(payoutService.settle).not.toHaveBeenCalled();
     await clock.advance(1);
     expect(payoutService.settle).toHaveBeenCalledTimes(2);
     expect(payoutService.settle.mock.calls[0][0]).toMatchObject({ fresh: true });
     expect(logger.info).toHaveBeenCalledWith('economy.payout.fitness-trigger', expect.objectContaining({ reason: 'window' }));
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('an unfinalized end with no eligible time (the older event) settles at once: the evidence decides, the hourly check pays it later', async () => {
+    const { bus, payoutService, clock, logger } = setup();
+    bus.emit('fitness.session.ended', ended({ finalized: false, learnerIds: ['test-learner'] }));
+    await clock.advance(0);
+    expect(payoutService.settle.mock.calls).toEqual([[{ learnerId: 'test-learner', week: null, fresh: true }]]);
+    expect(logger.info).toHaveBeenCalledWith('economy.payout.fitness-trigger', expect.objectContaining({ reason: 'no-eligible-time' }));
+    expect(clock.pending()).toBe(0);
   });
 
   it('a second end for the same session replaces the pending timer', async () => {
     const { bus, payoutService, clock } = setup();
-    bus.emit('fitness.session.ended', ended({ finalized: false }));
-    bus.emit('fitness.session.ended', ended({ finalized: false, learnerIds: ['test-learner'] }));
+    bus.emit('fitness.session.ended', open());
+    bus.emit('fitness.session.ended', open({ learnerIds: ['test-learner'] }));
     expect(clock.pending()).toBe(1);
     await clock.advance(WINDOW);
     expect(payoutService.settle).toHaveBeenCalledTimes(1);
@@ -108,16 +122,38 @@ describe('startEconomyPayouts: a workout becoming final', () => {
 
   it('a finalized end cancels the pending window settle', async () => {
     const { bus, payoutService, clock } = setup();
-    bus.emit('fitness.session.ended', ended({ finalized: false }));
+    bus.emit('fitness.session.ended', open());
     bus.emit('fitness.session.ended', ended({ learnerIds: ['test-learner'] }));
     await clock.advance(WINDOW);
     expect(payoutService.settle).toHaveBeenCalledTimes(1);
   });
 
+  it('a Sunday ride that turns final on Monday pays Sunday\'s week, with or without a start (C02.5)', async () => {
+    const { state, bus, payoutService, clock } = setup({ now: '2026-09-27' });
+    const late = { finalized: false, eligibleAtMs: T0 + 30 * 60_000, learnerIds: ['test-learner'], endMs: SUNDAY_START };
+    bus.emit('fitness.session.ended', ended({ ...late, sessionId: 'with', startMs: SUNDAY_START }));
+    bus.emit('fitness.session.ended', ended({ ...late, sessionId: 'without' }));
+    bus.emit('fitness.session.ended', ended({ ...late, sessionId: 'nan', startMs: NaN }));
+    state.today = '2026-09-28'; // the study day rolls over while the window is open
+    await clock.advance(WINDOW);
+    expect(payoutService.settle.mock.calls).toEqual(Array(3).fill([{ learnerId: 'test-learner', week: '2026-09-21', fresh: true }]));
+  });
+
+  it('a roster correction inside the minute settles again, into the ride\'s own week, off fresh evidence (J15-B)', async () => {
+    const { bus, payoutService, clock } = setup({ now: FRIDAY }); // past the Monday to Wednesday reconcile
+    const sunday = ended({ learnerIds: ['test-learner'], endMs: SUNDAY_START });
+    bus.emit('fitness.session.ended', sunday);
+    bus.emit('fitness.session.ended', { ...sunday, learnerIds: ['test-learner', 'test-learner-b'] });
+    bus.emit('fitness.session.ended', { ...sunday, learnerIds: ['test-learner-b', 'test-learner'] }); // the same roster again
+    await clock.advance(0);
+    const settled = (learnerId) => [{ learnerId, week: '2026-09-21', fresh: true }];
+    expect(payoutService.settle.mock.calls).toEqual([settled('test-learner'), settled('test-learner'), settled('test-learner-b')]);
+  });
+
   it('catalog off: nothing settles, nothing is scheduled', async () => {
     const { bus, payoutService, clock } = setup({ mode: 'off' });
     bus.emit('fitness.session.ended', ended());
-    bus.emit('fitness.session.ended', ended({ sessionId: 'x', finalized: false }));
+    bus.emit('fitness.session.ended', open({ sessionId: 'x' }));
     await clock.advance(WINDOW);
     expect(payoutService.settle).not.toHaveBeenCalled();
     expect(clock.pending()).toBe(0);
@@ -125,7 +161,7 @@ describe('startEconomyPayouts: a workout becoming final', () => {
 
   it('stop() drops a pending window settle', async () => {
     const { bus, payoutService, clock, wiring } = setup();
-    bus.emit('fitness.session.ended', ended({ finalized: false }));
+    bus.emit('fitness.session.ended', open());
     wiring.stop();
     await clock.advance(WINDOW);
     expect(payoutService.settle).not.toHaveBeenCalled();
@@ -317,6 +353,135 @@ describe('startEconomyPayouts', () => {
     await tasks.get('economy:payout-reconcile').fn(); // the scheduler has no unregister
     expect(payoutService.settle).not.toHaveBeenCalled();
     expect(payoutService.settleAll).not.toHaveBeenCalled();
+  });
+});
+
+describe('one bus, one settlement per household (IF13.5)', () => {
+  // A bus as the server has it: every subscriber hears every fact.
+  function sharedBus() {
+    const handlers = new Map();
+    return {
+      subscribe: (topic, fn) => { handlers.set(topic, [...(handlers.get(topic) ?? []), fn]); return () => handlers.set(topic, handlers.get(topic).filter((h) => h !== fn)); },
+      emit: (topic, payload) => (handlers.get(topic) ?? []).forEach((fn) => fn(payload)),
+      count: () => [...handlers.values()].flat().length,
+    };
+  }
+  const logger = { info() {}, warn: vi.fn(), error() {}, debug() {} };
+  const REF = 'earn:test-learner:rings:2026-09-28:on-time';
+  // The real payout service over a home's own preview and ledger. `calls` counts
+  // settles, `writes` counts ledger entries.
+  function home(eventBus, householdId, { silver = 5, mode = 'live' } = {}) {
+    const clock = fakeTimers();
+    const state = { silver, mode };
+    const writes = [];
+    const paid = () => writes.reduce((sum, w) => sum + w.delta, 0);
+    const payout = new PayoutService({
+      preview: { currentStudyDay: () => WEDNESDAY, studyDayFor: () => WEDNESDAY, roster: async () => ({ learners: [] }),
+        preview: async () => ({ windows: { school: { from: '2026-09-28' } }, lines: [{ ref: REF, ruleId: 'rings', kind: 'unit', status: 'earned', amount: { silver: state.silver } }] }) },
+      economy: { getHistory: async () => writes, mint: async (_id, { amount, ref, kind, currency }) => {
+        const owed = amount - paid();
+        if (owed > 0) writes.push({ ref, kind, currency, delta: owed });
+        return { minted: Math.max(0, owed), txnId: `t${writes.length}` };
+      } },
+      config: { catalog: () => ({ mode: state.mode }) }, logger,
+    });
+    const settle = vi.spyOn(payout, 'settle');
+    const start = () => startEconomyPayouts({ payoutService: payout, config: { catalog: () => ({ mode: state.mode }) }, householdId, eventBus, logger, timers: clock.timers, now: () => T0 });
+    return { clock, state, writes, settle, start };
+  }
+  const ride = (over = {}) => ({ sessionId: 's1', learnerIds: ['test-learner'], startMs: T0 - 1000, endMs: T0, finalized: true, ...over });
+  const drain = async (...homes) => { for (let i = 0; i < 3; i++) for (const h of homes) await h.clock.advance(2_000); };
+
+  it('starting twice settles once, and says so', async () => {
+    const bus = sharedBus();
+    const one = home(bus, 'home-one'); const again = home(bus, 'home-one');
+    const first = one.start();
+    const listeners = bus.count();
+    expect(again.start()).toBe(first);
+    expect(bus.count()).toBe(listeners);
+    expect(logger.warn).toHaveBeenCalledWith('economy.payout.already-started', { householdId: 'home-one' });
+    bus.emit('fitness.session.ended', ride());
+    bus.emit('school.session.outcome-recorded', { learnerId: 'test-learner' });
+    await drain(one, again);
+    expect([one.settle.mock.calls.length, again.settle.mock.calls.length]).toEqual([2, 0]);
+    expect([one.writes.length, again.writes.length]).toEqual([1, 0]);
+  });
+
+  it('stop during the debounce cancels it, takes every listener off, and a later start works', async () => {
+    const bus = sharedBus();
+    const one = home(bus, 'home-one');
+    const wiring = one.start();
+    bus.emit('school.session.outcome-recorded', { learnerId: 'test-learner' });
+    wiring.stop();
+    await drain(one);
+    expect([bus.count(), one.clock.pending(), one.settle.mock.calls.length, one.writes.length]).toEqual([0, 0, 0, 0]);
+    one.start();
+    bus.emit('fitness.session.ended', ride());
+    await drain(one);
+    expect([one.settle.mock.calls.length, one.writes.length]).toEqual([1, 1]);
+  });
+
+  it('two homes on one bus with the same learner and session IDs do not cross', async () => {
+    const bus = sharedBus();
+    const one = home(bus, 'home-one'); const two = home(bus, 'home-two');
+    one.start(); two.start();
+    bus.emit('fitness.session.ended', ride({ householdId: 'home-two' }));
+    bus.emit('school.session.outcome-recorded', { learnerId: 'test-learner', householdId: 'home-two' });
+    await drain(one, two);
+    expect([one.settle.mock.calls.length, two.settle.mock.calls.length]).toEqual([0, 2]);
+    expect([one.writes.length, two.writes.length]).toEqual([0, 1]);
+  });
+
+  it('payout controls: a repeat writes nothing, growth tops up, zero and a dry run write nothing', async () => {
+    const bus = sharedBus();
+    const one = home(bus, 'home-one');
+    one.start();
+    const ends = async (endMs) => { bus.emit('fitness.session.ended', ride({ endMs })); await drain(one); return one.writes.map((w) => w.delta); };
+    one.state.silver = 0;
+    expect(await ends(T0)).toEqual([]);
+    one.state.silver = 5; one.state.mode = 'dry-run';
+    expect(await ends(T0 + 1)).toEqual([]);
+    one.state.mode = 'live';
+    expect(await ends(T0 + 2)).toEqual([5]);
+    expect(await ends(T0 + 3)).toEqual([5]);
+    one.state.silver = 8;
+    expect(await ends(T0 + 4)).toEqual([5, 3]);
+    expect(one.settle).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('startEconomyJobs', () => {
+  const quietLogger = () => { const l = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }; l.child = () => l; return l; };
+  function jobs(over = {}) {
+    const bus = fakeBus();
+    const tasks = new Map();
+    const runtime = {
+      payoutService: { settle: vi.fn(async () => ({})), settleAll: vi.fn(async () => ({})), currentStudyDay: () => WEDNESDAY, studyDayFor: () => WEDNESDAY },
+      weekCloseService: { close: vi.fn(async () => ({})), recover: vi.fn(async () => ({})) },
+      evidenceWatch: { stop: vi.fn() },
+      ...over,
+    };
+    const logger = quietLogger();
+    const handle = startEconomyJobs({ runtime, config: { catalog: () => ({ mode: 'live', week_close: { cron: '30 23 * * 0' } }) }, householdId: 'home-one',
+      eventBus: bus, scheduler: { registerTask: (key, _cron, fn) => tasks.set(key, fn) }, logger });
+    return { bus, tasks, runtime, logger, handle };
+  }
+
+  it('starts the payouts and the week close, and one stop ends both with the board watch', async () => {
+    const { bus, tasks, runtime, handle } = jobs();
+    expect([...tasks.keys()].sort()).toEqual(['economy:payout-reconcile', 'economy:week-close', 'economy:week-close-recover']);
+    handle.stop();
+    expect(bus.topics()).toEqual([]);
+    for (const run of tasks.values()) await run();
+    expect(runtime.payoutService.settleAll).not.toHaveBeenCalled();
+    expect(runtime.weekCloseService.close).not.toHaveBeenCalled();
+    expect(runtime.evidenceWatch.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a runtime that did not build starts nothing, and stop is still safe', () => {
+    const { bus, handle } = jobs({ payoutService: undefined });
+    expect(bus.topics()).toEqual([]);
+    expect(() => handle.stop()).not.toThrow();
   });
 });
 

@@ -157,13 +157,12 @@ describe('Item entity', () => {
   });
 
   describe('media identifiers', () => {
-    it('should extract plex key from compound ID', () => {
+    it('keeps the compound ID as the asset ID', () => {
       const item = new Item({
         id: 'plex:12345',
         source: 'plex',
         title: 'Test'
       });
-      expect(item.plex).toBe('12345');
       expect(item.assetId).toBe('plex:12345');
     });
 
@@ -184,25 +183,6 @@ describe('Item entity', () => {
         assetId: 'custom-key'
       });
       expect(item.assetId).toBe('custom-key');
-    });
-
-    it('should return null for plex if not a plex item', () => {
-      const item = new Item({
-        id: 'files:test.mp3',
-        source: 'files',
-        title: 'Test'
-      });
-      expect(item.plex).toBeNull();
-    });
-
-    it('should check metadata.plex as fallback', () => {
-      const item = new Item({
-        id: 'watchlist:tvapp',
-        source: 'watchlist',
-        title: 'Test',
-        metadata: { plex: '99999' }
-      });
-      expect(item.plex).toBe('99999');
     });
   });
 });

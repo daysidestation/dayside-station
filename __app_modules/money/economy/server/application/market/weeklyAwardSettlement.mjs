@@ -1,4 +1,4 @@
-import { walletId, houseId } from '../../domain/market/journal.mjs';
+import { walletId, houseId, reversedRefs } from '../../domain/market/journal.mjs';
 import { settlementPlan } from '../settlementPlan.mjs';
 import { fromUnits } from '../../domain/market/amounts.mjs';
 import { stones, validGold } from '../../../portable/gemPrizes.mjs';
@@ -28,16 +28,20 @@ export async function settleWeeklyAwards({ ledger, calendar, results, config, we
     if (!result.duplicate && !result.dryRun) count++;
   }
   const transactions = [...ledger.transactions()];
-  const reversed = new Set(transactions.filter(t => t.type === 'reversal').map(t => t.links?.reverses));
+  const reversed = reversedRefs(transactions);
+  // A settlement names its source by ID; two people can hold that ID, so the
+  // source is the one that credited the wallet this settlement debits.
+  const sourceReversed = t => transactions.some(s => s.id === t.links?.source && reversed.has(s.ref)
+    && s.lines.some(l => l.account.startsWith('acct:') && t.lines.some(own => own.account === l.account)));
   for (const t of transactions) {
-    if (t.authorized_by?.job === 'weekly-awards' && reversed.has(t.links?.source) && !reversed.has(t.id)) {
-      const undo = await ledger.reverse(t.id, { authorizedBy: { kind: 'system', job: 'weekly-awards' },
+    if (t.authorized_by?.job === 'weekly-awards' && !reversed.has(t.ref) && sourceReversed(t)) {
+      const undo = await ledger.reverse(t.id, { ref: t.ref, authorizedBy: { kind: 'system', job: 'weekly-awards' },
         note: 'Weekly award source reversed' });
       if (!undo.duplicate && !undo.dryRun) count++;
     }
     const entry = t.meta?.legacy;
     const award = entry?.meta?.weeklyAward;
-    if (!award || !['payout', 'prize'].includes(t.type) || reversed.has(t.id) || !(await closed(award.week))) continue;
+    if (!award || !['payout', 'prize'].includes(t.type) || reversed.has(t.ref) || !(await closed(award.week))) continue;
     const currency = entry.currency;
     const pearl = currency === 'pearls';
     if (pearl ? award.name !== 'Pearl' || !validGold(award.gold) : currency !== 'gems' || !validStone(award)) continue;

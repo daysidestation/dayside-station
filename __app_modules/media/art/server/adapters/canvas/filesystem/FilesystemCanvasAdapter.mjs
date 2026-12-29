@@ -38,6 +38,8 @@ export class FilesystemCanvasAdapter {
     return 'canvas-filesystem';
   }
 
+  get progressIdentity() { return 'canvas-filesystem'; }
+
   get prefixes() {
     return [{ prefix: 'canvas' }];
   }
@@ -56,8 +58,15 @@ export class FilesystemCanvasAdapter {
   resolveFilePath(localId) {
     if (!localId) return null;
     const full = path.join(this.#basePath, localId.replace(/^canvas:/, ''));
-    if (isPrivateMediaPath(full) || !this.#fs.existsSync(full)) return null;
+    if (!this.#idWithin(full) || isPrivateMediaPath(full) || !this.#fs.existsSync(full)) return null;
     return full;
+  }
+
+  /** A path as an id under the canvas root, or null for the root itself and anything outside it. */
+  #idWithin(target) {
+    const relative = path.relative(path.resolve(this.#basePath), path.resolve(target));
+    if (!relative || path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') return null;
+    return relative.split(path.sep).join('/');
   }
 
   /**
@@ -69,14 +78,7 @@ export class FilesystemCanvasAdapter {
    */
   localIdForFilePath(filePath) {
     if (!filePath || isPrivateMediaPath(filePath)) return null;
-    const base = path.resolve(this.#basePath);
-    const target = path.resolve(filePath);
-    // Require the separator so a sibling dir sharing the prefix doesn't match.
-    if (target !== base && !target.startsWith(base + path.sep)) return null;
-
-    const relative = path.relative(base, target);
-    if (!relative || relative.startsWith('..')) return null;
-    return relative.split(path.sep).join('/');
+    return this.#idWithin(filePath);
   }
 
   async list(filters = {}) {
@@ -123,6 +125,7 @@ export class FilesystemCanvasAdapter {
     let localPath = id.replace(/^canvas(?:-filesystem)?:/, '');
     if (!localPath) return null;
     let fullPath = `${this.#basePath}/${localPath}`;
+    if (!this.#idWithin(fullPath)) return null;
 
     // Try adding image extensions if exact path not found (best-effort, first wins)
     if (!this.#fs.existsSync(fullPath)) {
@@ -192,6 +195,7 @@ export class FilesystemCanvasAdapter {
   async resolveDisplayables(id) {
     const localPath = id.replace(/^canvas:/, '');
     const fullPath = `${this.#basePath}/${localPath}`;
+    if (!this.#idWithin(fullPath)) return [];
 
     // Check if it's a directory (category) or file
     if (this.#fs.existsSync(fullPath) && this.#fs.statSync(fullPath).isDirectory()) {
@@ -305,7 +309,7 @@ export class FilesystemCanvasAdapter {
 
     const category = parts[0];
     const categoryPath = `${this.#basePath}/${category}`;
-    if (isPrivateMediaPath(categoryPath) || !this.#fs.existsSync(categoryPath)) return null;
+    if (!this.#idWithin(categoryPath) || isPrivateMediaPath(categoryPath) || !this.#fs.existsSync(categoryPath)) return null;
 
     const files = this.#listImageFiles(categoryPath);
     const items = [];

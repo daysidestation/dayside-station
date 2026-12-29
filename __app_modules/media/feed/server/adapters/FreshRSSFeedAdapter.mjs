@@ -37,8 +37,10 @@ function normalizeItem(item) {
       break;
     }
   }
+  const categories = item.categories || [];
   return {
     id: item.id,
+    source: 'freshrss',
     title: item.title,
     content,
     preview,
@@ -47,8 +49,9 @@ function normalizeItem(item) {
     author: item.author || null,
     feedTitle: item.origin?.title || null,
     feedId: item.origin?.streamId || null,
-    categories: item.categories || [],
-    isRead: (item.categories || []).some(tag => tag.endsWith('/state/com.google/read')),
+    categories,
+    tags: categories.filter(category => category.includes('/label/')).map(category => category.split('/label/').pop()),
+    isRead: categories.some(tag => tag.endsWith('/state/com.google/read')),
   };
 }
 

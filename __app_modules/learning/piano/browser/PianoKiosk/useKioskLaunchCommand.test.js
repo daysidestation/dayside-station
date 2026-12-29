@@ -213,6 +213,15 @@ describe('useKioskLaunchCommand', () => {
       expect(h.DaysideAPI).not.toHaveBeenCalled();
       expect(h.launchIntent).not.toHaveBeenCalled();
     });
+    it('leaves a course lesson for another tablet alone (J17-B)', async () => {
+      const onPianoCourseOpen = vi.fn();
+      mount({ onPianoCourseOpen });
+      await deliver({
+        deviceId: 'another-tablet', type: 'piano.course-lesson.launch',
+        learnerId: 'learner4', courseId: 'plex:675689', lessonId: 'plex:9001',
+      });
+      expect(onPianoCourseOpen).not.toHaveBeenCalled();
+    });
     it('routes a piano.launch message to onPianoOpen, never launchIntent', async () => {
       const onPianoOpen = vi.fn();
       mount({ onPianoOpen });

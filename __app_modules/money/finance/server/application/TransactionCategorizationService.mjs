@@ -8,7 +8,7 @@
  *
  * Dependencies:
  * - IAIGateway: AI service for categorization
- * - ITransactionSource: For updating transactions in external system
+ * - IFinanceProvider (writes): For updating transactions in external system
  * - YamlFinanceStore: For reading categorization config
  */
 
@@ -40,10 +40,8 @@ export class TransactionCategorizationService {
   #settled = new Map();
   #settledLoaded = false;
 
-  // Ids the provider has refused to edit. Such a row is set aside before the
-  // rule path and the AI path: no rename, no LLM call, no write. The only
-  // source of this knowledge is the provider's own refusal, so the first sight
-  // of a row costs one attempt. In-process only: a restart costs one more.
+  // Ids the provider has refused to edit although it had not said so beforehand
+  // (see #isReadOnly). In-process only: a restart costs one more attempt each.
   #readOnly = new Set();
 
   // Patterns that indicate raw/unprocessed descriptions
@@ -60,7 +58,7 @@ export class TransactionCategorizationService {
   /**
    * @param {Object} deps - Dependencies
    * @param {Object} deps.aiGateway - IAIGateway implementation
-   * @param {Object} deps.transactionSource - ITransactionSource implementation
+   * @param {Object} deps.transactionSource - IFinanceProvider, for its writes
    * @param {Object} deps.financeStore - YamlFinanceStore instance
    * @param {Object} [deps.decisionGateway] - IDecisionGateway (optional; Jev category shadow/promotion)
    * @param {Object} [deps.logger] - Logger instance
@@ -212,6 +210,14 @@ export class TransactionCategorizationService {
   }
 
   /**
+   * A row the provider only lets us read is set aside before the rule path and
+   * the AI path: no rename, no LLM call, no write.
+   */
+  #isReadOnly(id) {
+    return this.#readOnly.has(String(id)) || this.#transactionSource.canUpdateTransaction?.(id) === false;
+  }
+
+  /**
    * Remember a row the provider refused to edit. Returns false for any other
    * error, which the caller reports as a failure.
    */
@@ -283,7 +289,7 @@ export class TransactionCategorizationService {
     // descriptions) that categorize() would send. Preview never mutates input.
     const compiled = this.#compileRules(descriptionRules);
     const ruleMatches = [];
-    const simulated = transactions.filter(txn => !this.#readOnly.has(String(txn.id))).map(txn => {
+    const simulated = transactions.filter(txn => !this.#isReadOnly(txn.id)).map(txn => {
       const desc = txn.description || '';
       const rule = this.#matchRule(txn, compiled);
       if (!rule) return txn;
@@ -355,7 +361,7 @@ export class TransactionCategorizationService {
     if (!compiled.length) return { applied, unwritten };
 
     for (const txn of transactions) {
-      if (this.#readOnly.has(String(txn.id))) continue;
+      if (this.#isReadOnly(txn.id)) continue;
       const originalDescription = txn.description || '';
       const rule = this.#matchRule(txn, compiled);
       if (!rule) continue;
@@ -417,7 +423,7 @@ export class TransactionCategorizationService {
    * @returns {boolean}
    */
   #needsCategorization(transaction) {
-    if (this.#readOnly.has(String(transaction.id))) return false;
+    if (this.#isReadOnly(transaction.id)) return false;
     const hasNoTag = !transaction.tagNames?.length;
     if (!hasNoTag && this.#settled.get(String(transaction.id)) === transaction.description) return false;
     const hasRawDescription = this.#hasRawDescription(transaction.description);

@@ -122,7 +122,7 @@ const gateEnvelope = (n, gateId = GATE.id) => ({
   schema: 'dayside.state-gates-event/v1', transitionId: `state-gates:home:${n}`, kind: 'GateStateChanged',
   payload: { gateId, subject: { ...GATE.subject } },
 });
-const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', ok: true, type: 'trigger.fired', ...extra });
+const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', ok: true, receipt: 'accepted', effect: 'succeeded', type: 'trigger.fired', ...extra });
 
 describe('home-assistant-bridge composition', () => {
   it('coalesces a burst of gate envelopes into one state read and one state message', async () => {

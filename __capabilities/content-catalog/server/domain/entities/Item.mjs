@@ -99,17 +99,6 @@ export class Item {
   }
 
   /**
-   * Get the plex rating key (for plex items)
-   * @returns {string|null}
-   */
-  get plex() {
-    if (this.source === 'plex') {
-      return this.getLocalId();
-    }
-    return this.metadata?.plex ?? null;
-  }
-
-  /**
    * Get display label (falls back to title)
    * @returns {string}
    */

@@ -1,12 +1,27 @@
 /**
- * JournalEntry Entity
- * @module journalist/domain/entities/JournalEntry
+ * JournalPeriod Entity
+ * @module journalist/domain/entities/JournalPeriod
  *
- * Represents a journal entry aggregated from conversation messages.
+ * What a person told the journal in one part of one day, put together from
+ * conversation messages. The page a person edits is JournalDocument.
  */
 
 import { EntrySource, isValidEntrySource } from "../value-objects/EntrySource.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
+
+/** A timestamp without an offset is already local; one with an offset is read in the given zone. */
+function localHour(timestamp, timezone) {
+  const local = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):[\d:.]+$/.exec(timestamp);
+  if (local) return Number(local[1]);
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(new Date(timestamp)));
+}
+
+function periodOf(hour) {
+  if (hour >= 5 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 17) return 'afternoon';
+  if (hour >= 17 && hour < 21) return 'evening';
+  return 'night';
+}
 
 /**
  * @typedef {Object} EntryAnalysis
@@ -17,9 +32,9 @@ import { ValidationError } from '#domains/core/errors/index.mjs';
  */
 
 /**
- * JournalEntry entity
+ * JournalPeriod entity
  */
-export class JournalEntry {
+export class JournalPeriod {
   #uuid;
   #chatId;
   #date;
@@ -125,10 +140,10 @@ export class JournalEntry {
   /**
    * Add analysis to entry
    * @param {EntryAnalysis} analysis
-   * @returns {JournalEntry}
+   * @returns {JournalPeriod}
    */
   withAnalysis(analysis) {
-    return new JournalEntry({
+    return new JournalPeriod({
       uuid: this.#uuid,
       chatId: this.#chatId,
       date: this.#date,
@@ -144,10 +159,10 @@ export class JournalEntry {
   /**
    * Update text
    * @param {string} text
-   * @returns {JournalEntry}
+   * @returns {JournalPeriod}
    */
   withText(text) {
-    return new JournalEntry({
+    return new JournalPeriod({
       uuid: this.#uuid,
       chatId: this.#chatId,
       date: this.#date,
@@ -165,70 +180,48 @@ export class JournalEntry {
   /**
    * Create a new journal entry
    * @param {object} props
-   * @returns {JournalEntry}
+   * @returns {JournalPeriod}
    */
   static create(props) {
-    return new JournalEntry(props);
+    return new JournalPeriod(props);
   }
 
   /**
-   * Create entries from conversation messages
+   * Group a day's messages into the parts of that day.
+   *
+   * The same messages always give the same IDs: `{chatId}:{date}:{period}`.
+   * The part of the day is read in `timezone`, never in the server's own zone.
    * @param {import('./ConversationMessage.mjs').ConversationMessage[]} messages
-   * @param {string} date
-   * @param {string} [botName]
-   * @returns {JournalEntry[]}
+   * @param {string} date - The local day the messages belong to, YYYY-MM-DD
+   * @param {{ timezone: string, botName?: string }} options
+   * @returns {JournalPeriod[]}
    */
-  static fromMessages(messages, date, botName = 'Journalist') {
-    // Group user messages by period
-    const userMessages = messages.filter((m) => !m.isFromBot(botName));
-
-    if (userMessages.length === 0) {
-      return [];
+  static fromMessages(messages, date, { timezone, botName = 'Journalist' } = {}) {
+    if (!timezone) throw new ValidationError('timezone is required');
+    const byPeriod = new Map();
+    for (const message of messages.filter((m) => !m.isFromBot(botName))) {
+      const period = periodOf(localHour(message.timestamp, timezone));
+      byPeriod.set(period, [...(byPeriod.get(period) ?? []), message]);
     }
-
-    // Determine period from timestamp
-    const getPeriod = (timestamp) => {
-      const hour = new Date(timestamp).getHours();
-      if (hour >= 5 && hour < 12) return 'morning';
-      if (hour >= 12 && hour < 17) return 'afternoon';
-      if (hour >= 17 && hour < 21) return 'evening';
-      return 'night';
-    };
-
-    // Group by period and concatenate
-    const byPeriod = {};
-    for (const msg of userMessages) {
-      const period = getPeriod(msg.timestamp);
-      if (!byPeriod[period]) {
-        byPeriod[period] = [];
-      }
-      byPeriod[period].push(msg);
-    }
-
-    // Create entries
-    return Object.entries(byPeriod).map(([period, msgs]) => {
-      const text = msgs.map((m) => m.text).join('\n\n');
-      const firstMsg = msgs[0];
-
-      return new JournalEntry({
-        chatId: firstMsg.chatId,
-        date,
-        period,
-        text,
-        source: EntrySource.TEXT,
-        createdAt: firstMsg.timestamp,
-      });
-    });
+    return [...byPeriod].map(([period, group]) => new JournalPeriod({
+      uuid: `${group[0].chatId}:${date}:${period}`,
+      chatId: group[0].chatId,
+      date,
+      period,
+      text: group.map((m) => m.text).join('\n\n'),
+      source: EntrySource.TEXT,
+      createdAt: group[0].timestamp,
+    }));
   }
 
   /**
    * Create from plain object
    * @param {object} data
-   * @returns {JournalEntry}
+   * @returns {JournalPeriod}
    */
   static from(data) {
-    return new JournalEntry(data);
+    return new JournalPeriod(data);
   }
 }
 
-export default JournalEntry;
+export default JournalPeriod;

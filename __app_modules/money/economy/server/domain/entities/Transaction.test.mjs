@@ -139,3 +139,23 @@ describe('isPayoutEntry', () => {
     ['nothing', null],
   ])('is not %s', (_label, t) => { expect(isPayoutEntry(t)).toBe(false); });
 });
+
+describe('a validated transaction cannot change (SD07.4)', () => {
+  const make = (meta) => createTransaction({ id: 't1', kind: 'earn', delta: 5, action: 'payout:x', source: 'payout', at: '2026-11-09T10:00:00Z',
+    meta, price: { silver: 5 } });
+
+  it('does not follow a caller who edits the meta it passed, at any depth', () => {
+    const meta = { x: 1, session: { id: 's1' }, days: ['2026-11-09'] };
+    const txn = make(meta);
+    meta.x = 2; meta.session.id = 's2'; meta.days.push('2026-11-10');
+    expect(txn.meta).toEqual({ x: 1, session: { id: 's1' }, days: ['2026-11-09'] });
+  });
+
+  it('refuses a write to the record or anything inside it', () => {
+    const txn = make({ session: { id: 's1' }, days: ['2026-11-09'] });
+    for (const change of [() => { txn.delta = 500; }, () => { txn.note = 'x'; }, () => { txn.meta.session.id = 's2'; }, () => { txn.meta.days.push('x'); }, () => { txn.price.silver = 0; }]) {
+      expect(change).toThrow(TypeError);
+    }
+    expect(txn).toMatchObject({ delta: 5, price: { silver: 5 }, meta: { session: { id: 's1' }, days: ['2026-11-09'] } });
+  });
+});

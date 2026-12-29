@@ -173,6 +173,9 @@ At the HTTP/application boundary, `normalizeFeedItem()` adds the cross-mode cont
 - `stateKey`: canonical story identity derived from a tracking-free URL, falling back to source identity
 - `publishedAt`, `summary`, `origins`, `sourceInfo`, `imageInfo`, and `capabilities`
 - `state`: independent `isRead`, `isSaved`, and `isArchived` values plus timestamps and source-sync status
+- `capabilities.play` is true only when the item names something to open: a `contentId`, a video ID in `meta`, or an ID of its own source. A source cannot claim a capability itself.
+- An item carries only the fields listed in `domain/feedItem.mjs`. Add a new field there on purpose.
+- Source adapters translate their own category names into `isRead` and `tags`, and name themselves in `source`. The history backfill uses the source that offers `getHistoryPage`.
 - Legacy `source`, `image`, `link`, `timestamp`, `preview`, and `isRead` aliases remain during frontend migration
 
 State is user-scoped in `feed/item-state.yml`. It is locally authoritative: FreshRSS write failures are persisted as a per-item `pendingSync` queue, retried with bounded exponential backoff, and exposed to the shell for a manual retry. Browser-network failures use a separate `feed:pending-mutations:{username}` local queue; the workspace overlays only the current account's operations on fetched items and replays them sequentially when connectivity returns. The item and annotation queues use one native Web Lock per account and queue on browsers that support it. A tab that finds the lock occupied ends that replay attempt. A later online event or manual retry can drain a retained operation. The Feed shell observes the current account’s item queue and refreshes its counts after a remote drain. An account change reloads that scope before another mutation or replay can begin. Search documents are retained in monthly `feed/history/YYYY-MM.jsonl` shards for 12 months; expired shards are physically deleted. Saved documents are also snapshotted in `feed/saved-items.yml` and remain addressable indefinitely. An in-memory token index narrows text candidates before ranking, while source, mode, state, and date filters remain composable. Reader/search use triggers a bounded background FreshRSS backfill (up to the 12-month cutoff); its persisted progress survives restarts and is returned as search coverage. Legacy household dismissals are lazily migrated into per-user archived state as their items are encountered.
@@ -412,6 +415,10 @@ Search accepts `q`, `state`, `mode`, `source`, `from`, `to`, `limit`, and opaque
 ### Portable data and device-local editions
 
 `dayside.feed-export/v1` contains normalized preferences, source preferences, checkpoints, canonical state, annotations, and bounded normalized history records. Import is a merge: valid fields are normalized, invalid entries are ignored, imported synchronization state is reset to `synced`, and current unrelated account data is retained. It is not OPML and intentionally does not export a complete copy of publisher article bodies.
+A history row whose `tags`, `origins`, `sourceRefs`, `sourceLinks` or `sourceInfo` has the wrong shape is skipped whole.
+A row's own `stateKey` wins over one worked out from its address, so imported states still find their articles.
+History is written before state. If history cannot be kept, no state has changed; if a later step fails, import the same
+file again, because every step merges.
 Imports accept at most 20,000 states, 20,000 annotations, and 50,000 history
 items. An oversized collection rejects the entire import before any account data
 is written, and the UI reports the collection, supplied count, and limit.

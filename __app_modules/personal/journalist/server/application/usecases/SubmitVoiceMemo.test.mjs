@@ -36,6 +36,7 @@ function build({ transcription = TRANSCRIPT, fail = {}, journal = new Map(), sto
     logger: { info: (event, data) => events.push({ event, data }) },
     memoLedger: new MemoLedger({ store, clock: () => NOW, limits }),
     journalEntryRepository: {
+      saveMessage: async () => { throw new Error('the text use case saves, not the memo'); },
       findById: async (id, chatId) => journal.get(`${chatId}|${id}`) || null,
     },
     processVoiceEntry: {
@@ -189,7 +190,7 @@ test('an apology that cannot be sent does not fail the memo', async () => {
 test('the collaborators are required', () => {
   const all = {
     processVoiceEntry: {}, processTextEntry: {}, memoLedger: {},
-    journalEntryRepository: { findById() {} },
+    journalEntryRepository: { findById() {}, saveMessage() {} },
   };
   for (const name of Object.keys(all)) {
     assert.throws(() => new SubmitVoiceMemo({ ...all, [name]: undefined }), new RegExp(name));

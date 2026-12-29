@@ -51,8 +51,9 @@
 already-wired use case or port; it does not import or construct it. These rules
 are authoritative where older examples in this reference use broader imports.
 
-`npm run audit:layers` checks this table. Two rules, `api-no-apps` and `apps-no-global-timers`, only warn in the normal
-run; `npm run audit:layers -- --strict` fails on them too.
+`npm run audit:layers` checks this table and fails on any rule above its baseline in `tools/scripts/audit-baseline.json`.
+A count can stay level while a new site replaces an old one, so every commit also lists the sites it added and removed.
+For a branch, run `npm run audit:layers -- --site-diff=origin/main`.
 
 **The inner layers are stable; the outer layers are volatile.**
 
@@ -106,9 +107,10 @@ lower baseline.
 A port is proven by its second adapter. A port that is meant to take more
 than one outside service has a contract: a map of rule name to check, in a
 `tests/<Port>.contract.mjs` file beside the port, run against every adapter by
-`describePortContract` (`tests/_lib/portContract.mjs`), which refuses fewer
-than two adapters. One of the adapters is in memory, and application tests
-use it in place of hand-made fakes. `brokenRules` turns the same rules on a
+`describePortContract` (`tests/_lib/portContract.mjs`). It fails unless the
+labels stand for at least two different adapter classes, one in memory
+(`InMemory...`) and one not. The same class under two labels counts once.
+Application tests use the in-memory adapter in place of hand-made fakes. `brokenRules` turns the same rules on a
 deliberately wrong adapter. Ports with a contract today:
 
 | Port | Owner | Adapters under the contract |
@@ -222,7 +224,7 @@ Level 2 (features):     ambient, art, automotive, barcode, concierge, cost,
 Level 3 (aggregators):  health, journalist, lifelog, weekly-review
 ```
 
-**Rule:** Import DOWN only. Level 3 can use Level 2, but Level 2 cannot use Level 3.
+**Rule:** Import DOWN only. Level 3 can use Level 2, but Level 2 cannot use Level 3. One folder in `2_domains/` cannot use another on its own level. A folder without a level fails the audit.
 
 The table below assigns **every** domain folder in `2_domains/` a level (Decision D6, 2026-07-06). It covers the legacy `2_domains/` tree only; domains that live under an owner (`__capabilities/<owner>/server/domain/`, such as location) are bounded by their owner and are not listed here. Most names in it are historical: their code has moved to an owner, and the row keeps the level that moved domain is held to. The folders still in `2_domains/` are `access`, `barcode`, `common`, `content`, `core`, `cost`, `devices`, `entropy`, `finance`, `journaling`, `messaging`, `midi`, `notification`, `scan`, `scheduling` and `shutdown`. `content` is Level 1 (shared), which legalizes `fitness → content` and `barcode → content`. Every new domain must be added to this table in the same change that creates it.
 

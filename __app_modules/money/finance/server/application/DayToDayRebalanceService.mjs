@@ -1,10 +1,10 @@
 /**
  * DayToDayRebalanceService
  *
- * Runs inside the Buxfer budget sync (FinanceHarvestService.harvest, after
+ * Runs inside the budget sync (FinanceHarvestService.harvest, after
  * compilation): for each open budget period with a `dayToDay.rebalance` rule,
  * plans the current month (on its burn-down as of today) and the month before
- * it (landing on $0), retags the fungible purchases in Buxfer, mirrors the new
+ * it (landing on $0), retags the fungible purchases at the provider, mirrors the new
  * tags into the stored period transactions, and recompiles when anything moved.
  * See domain/services/DayToDayRebalancer.mjs for the rule.
  *
@@ -27,7 +27,7 @@ export class DayToDayRebalanceService {
   /**
    * @param {Object} deps
    * @param {Object} deps.financeStore - getBudgetConfig / getCompiledFinances / getTransactions / saveTransactions
-   * @param {Object} deps.transactionGateway - updateTransaction(id, { tags })
+   * @param {Object} deps.transactionGateway - canUpdateTransaction(id) / updateTransaction(id, { tags }), which rejects a refused edit
    * @param {Object} deps.compilationService - compile(householdId)
    * @param {() => string} [deps.today] - household-local YYYY-MM-DD
    * @param {Object} [deps.logger]
@@ -67,6 +67,7 @@ export class DayToDayRebalanceService {
         const plan = planDayToDayRebalance({
           month, monthData, shortTermBuckets: budget.shortTermBuckets, rule, today,
           swingRoom: this.#swingRoom(period, budget, rule),
+          canMove: (id) => this.#transactionGateway.canUpdateTransaction?.(id) !== false,
         });
         if (!plan) continue;
 
@@ -85,13 +86,7 @@ export class DayToDayRebalanceService {
         let movedTotal = 0;
         for (const move of plan.moves) {
           try {
-            const response = await this.#transactionGateway.updateTransaction(move.id, { tags: move.tags });
-            // A successful edit echoes the transaction back (its `status` is the
-            // transaction's own, e.g. "cleared"). A refusal can arrive with 200 and
-            // an error body; counting that as moved would mirror a tag Buxfer never took.
-            if (response?.error || /^ERROR/i.test(String(response?.status ?? ''))) {
-              throw new Error(`Buxfer refused the edit: ${response.error?.message || response.error || response.status}`);
-            }
+            await this.#transactionGateway.updateTransaction(move.id, { tags: move.tags });
             retagged.set(String(move.id), move.tags);
             movedTotal += move.amount;
             summary.moves.push({ id: move.id, date: move.date, description: move.description, amount: move.amount, from: move.from, to: move.to });

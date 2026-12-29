@@ -3,6 +3,8 @@
  * Each rule takes `make()`, which builds a new, empty repository.
  */
 import assert from 'node:assert/strict';
+import { isNoteId } from '../../../domain/Note.mjs';
+import { NotesService } from '../../NotesService.mjs';
 
 const NOTE_KEYS = ['body', 'createdAt', 'id', 'labels', 'notebookId', 'sourceUrl', 'title', 'updatedAt'];
 const SUMMARY_KEYS = ['createdAt', 'id', 'labels', 'notebookId', 'title', 'updatedAt'];
@@ -54,6 +56,21 @@ export const noteRepositoryContract = {
     assert.deepEqual(list.map((note) => note.id), [first.id, second.id]);
     for (const note of list) assert.deepEqual(keys(note), SUMMARY_KEYS);
     assert.equal(list[0].title, 'First again');
+  },
+
+  'an ID taken from a list opens, changes and trashes that note': async (make) => {
+    const service = new NotesService({ repository: make() });
+    const { supported } = await service.notebooks();
+    if (supported) await service.createNotebook({ title: 'Inbox' });
+    const [book] = (await service.notebooks()).notebooks;
+    if (supported) assert.ok(isNoteId(book.id), `${book.id} is outside the ID alphabet`);
+    await service.create({ title: 'Rope', body: 'x', notebookId: book?.id });
+    const [{ id }] = await service.list();
+    assert.equal((await service.list('rope'))[0].id, id);
+    assert.equal((await service.read(id)).id, id);
+    assert.equal((await service.update(id, { title: 'Rope', body: 'y', notebookId: book?.id })).id, id);
+    await service.trash(id);
+    assert.deepEqual(await service.list(), []);
   },
 
   'search finds a note by words in its title or text': async (make) => {

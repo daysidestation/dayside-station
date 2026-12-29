@@ -73,9 +73,11 @@ export function largestFirst(amounts, need, tolerance = 0, room = Infinity) {
  * @param {string} args.today - 'YYYY-MM-DD'
  * @param {number} [args.swingRoom] - dollars left in the short-term bucket that owns
  *   `swingTag`; caps what an over-pace month may move into it. Omit for no cap.
+ * @param {(id) => boolean} [args.canMove] - false for a row that cannot be retagged,
+ *   such as one line of a split; such a row is no candidate
  * @returns {Object|null} null without a rule, without balances, or for a month not yet started
  */
-export function planDayToDayRebalance({ month, monthData, shortTermBuckets, rule, today, swingRoom }) {
+export function planDayToDayRebalance({ month, monthData, shortTermBuckets, rule, today, swingRoom, canMove = () => true }) {
   if (!rule?.dayTag || !rule?.swingTag) return null;
   const dailyBalances = monthData?.dailyBalances;
   if (!dailyBalances || !Object.keys(dailyBalances).length) return null;
@@ -123,6 +125,7 @@ export function planDayToDayRebalance({ month, monthData, shortTermBuckets, rule
     })
     .filter((t) => t.date >= `${month}-01` && t.date <= asOf)
     .filter((t) => amountOf(t) > 0)
+    .filter((t) => canMove(t.id))
     // Single-tag rows only: a row tagged [Shopping, Groceries] would stay in
     // day-to-day after the Shopping tag moved, so the "move" would not move it.
     .filter((t) => t.tagNames?.length === 1 && t.tagNames[0] === from)

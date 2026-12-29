@@ -2224,7 +2224,7 @@ Example: `{ "action": "turn", "to": "next", "commandId": "<uuid>" }`. Any other 
 is dropped. The command goes out as a `reading` CommandEnvelope (§6.2.8) and the answers are those
 of `/input`: **200** when the screen acked it, **400** for a command the contract refuses, **409**
 when the screen is offline, **422** `UNSUPPORTED` for an action the screen does not advertise and
-for a speaker, **502** when the screen refused it or sent no ack (`NO_DOCUMENT` when no document is
+for a speaker, **409** `CONTROL_UNAVAILABLE` when the open document lists its actions without this one, **502** when the screen refused it or sent no ack (`NO_DOCUMENT` when no document is
 open). Nothing is kept for a screen that is off.
 
 The permission is `device.write`, as for `/input`: a signed-in person whose role holds it, or an
@@ -4593,6 +4593,7 @@ the backend's own `error` words. Nothing on the phone changed.
 | `DEVICE_OFFLINE` | 503 / 409 | Device unreachable; last-known snapshot included. |
 | `NO_RECEIVER` | 409 | The device publishes state but no command handler is mounted on it (no `command-handler-presence` heartbeat or ack for 30 s, once the backend has been up that long). Answered at once instead of after the ack timeout; not sent. Applies to screens; a playback-hub speaker is served by the hub. |
 | `UNSUPPORTED` | 422 | The device's command handler advertised `capabilities` (see Receiver capabilities) and this command is outside them (a garage-style receiver asked to `clear` a queue). Answered at once, nothing sent. A device that advertised none is unknown and never refused on this ground. A playback-hub speaker answers the same code from `HubSessionControl`. |
+| `CONTROL_UNAVAILABLE` | 409 | The screen takes the command, but the page of the item on it lists what may be done to it and leaves this out. Nothing is sent. See [When an offer is checked again](../devices/device-snapshot.md#when-an-offer-is-checked-again). |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |

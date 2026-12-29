@@ -13,17 +13,18 @@ filterable by source uniformly.
 
 | Event | When | Key fields |
 |---|---|---|
-| `trigger.fired` | Every dispatch outcome (success, unregistered, error) | `location`, `modality`, `value`, `registered`, `action`, `target`, `ok`, `elapsedMs`, `dispatchId`, `error`, `code` |
+| `trigger.fired` | Every dispatch outcome (success, unregistered, error) | `location`, `modality`, `value`, `registered`, `action`, `target`, `ok`, `effect`, `elapsedMs`, `dispatchId`, `error`, `code` |
 | `trigger.debounced` | Repeat within the per-key debounce window | `location`, `modality`, `value`, `sinceMs`, `windowMs` |
 | `trigger.denied` | `authorize` stage denied the event | `location`, `modality`, `value`, `reason` |
 | `trigger.guard.suppressed` | HA zombie-wake-guard suppressed for a target | `target`, `guardEntity`, `durationMs` |
 | `trigger.observed_recorded` | Unknown NFC tag recorded to history | `location`, `uid` |
 | `trigger.note_set` | NFC tag note curated | `location`, `value`, `created` |
 
-**WS broadcast:** every dispatch emits on topic **`trigger:<location>:<modality>`**
-with `type: 'trigger.fired'` (or `'trigger.note_set'`) and the summary payload
-(`location`, `modality`, `value`, `action`, `target`, `ok`, `dispatchId`). Same
-shape for every source.
+**WS broadcast:** topic **`trigger:<location>:<modality>`** with `type:
+'trigger.fired'` (or `'trigger.note_set'`). Which outcomes broadcast, and with
+which fields, is the branch table in [Trigger events](./events.md#branches). A
+broadcast carries a public `code`; the exception message (`error`) is only in the
+log line.
 
 ## Response-handler events (per response kind)
 

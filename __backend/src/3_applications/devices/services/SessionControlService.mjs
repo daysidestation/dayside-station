@@ -7,7 +7,8 @@
  *   1. validate the envelope against the media contract,
  *   2. enforce idempotency (same commandId replays return the cached ack;
  *      same commandId with a different payload is a conflict),
- *   3. short-circuit when the target device is offline (liveness-gated),
+ *   3. short-circuit when the target device is offline (liveness-gated), takes no
+ *      such command, or shows an item whose own list leaves it out,
  *   4. arm an ack subscription on `device-ack:<deviceId>` BEFORE publishing
  *      to avoid racing with a very-fast device,
  *   5. publish on `screen:<deviceId>`,
@@ -24,7 +25,7 @@
  */
 
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
-import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
+import { capabilityOfCommand, commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { ISessionControl } from '../ports/ISessionControl.mjs';
 import { isDeviceTransportGateway } from '../ports/IDeviceTransportGateway.mjs';
 import { RoutineTriggerDedupeService } from './RoutineTriggerDedupeService.mjs';
@@ -35,6 +36,11 @@ const DEFAULT_ACK_TIMEOUT_MS       = 5000;
 // envelope (it would change the idempotency fingerprint shape for no reason).
 const originField = (origin) => (origin && typeof origin === 'object' ? { origin } : {});
 const DEFAULT_IDEMPOTENCY_TTL_MS   = 60000;
+// The transport commands an item's page can offer, each with the names it goes by there. Play and pause are one control:
+// the item may have changed state since the button was drawn. Stop, seek and rate have no name in an offer.
+const TRANSPORT_OFFERS = Object.freeze({
+  play: ['play', 'pause'], pause: ['play', 'pause'], skipNext: ['skipNext'], skipPrev: ['skipPrev'],
+});
 
 /**
  * @typedef {Object} AckResult
@@ -190,6 +196,14 @@ export class SessionControlService extends ISessionControl {
         code: 'UNSUPPORTED',
         error: `This device does not take ${verdict.group} "${verdict.word}"`,
       };
+    }
+
+    // 4d. Offer gate. The screen takes the command, but what is on it now may not: its page lists what may be done to it.
+    // Only a list that leaves the command out refuses it. A page that lists nothing is unknown.
+    const withheld = this.#withheldByItem(targetDevice, envelope, cached?.snapshot?.sessionId);
+    if (withheld) {
+      this.#logger.warn?.('session-control.not_offered', { targetDevice, commandId, ...withheld });
+      return { ok: false, code: 'CONTROL_UNAVAILABLE', error: 'That cannot be done now' };
     }
 
     const result = await this.#routineDedupe.run({
@@ -438,6 +452,21 @@ export class SessionControlService extends ISessionControl {
   // ---------------------------------------------------------------------------
   // Internals
   // ---------------------------------------------------------------------------
+
+  /**
+   * The command, when the item it is for says what may be done to it and that is not in the list.
+   * @private
+   */
+  #withheldByItem(deviceId, envelope, sessionId) {
+    const needed = capabilityOfCommand(envelope);
+    const names = needed?.group === 'transport' ? TRANSPORT_OFFERS[needed.word] : needed?.group === 'reading' ? [needed.word] : null;
+    if (!names) return null;
+    const offer = this.#livenessService.activityService?.offerOf(deviceId, needed.group, sessionId) ?? null;
+    if (!offer || names.some((name) => offer.includes(name))) return null;
+    // Moving an item to another screen starts with a pause here.
+    if (needed.word === 'pause' && envelope.params?.moveId && offer.includes('move')) return null;
+    return needed;
+  }
 
   /**
    * Serialize the "relevant" portion of an envelope for idempotency

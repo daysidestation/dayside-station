@@ -541,6 +541,12 @@ export class PlexAdapter {
     return 'plex';
   }
 
+  /** The first part of every stored progress key (`plex/<section>_<slug>`). */
+  get progressIdentity() { return 'plex'; }
+
+  /** Progress is filed per library, so a caller may read them all at once. */
+  get progressByLibrary() { return true; }
+
   /**
    * URL prefixes this adapter handles
    * @returns {Array<{prefix: string}>}

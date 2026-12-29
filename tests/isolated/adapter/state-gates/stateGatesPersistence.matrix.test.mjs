@@ -94,6 +94,31 @@ describe('State Gates durable-state verification matrix', () => {
     expect((await engine.replayAfter('home', 1, 10)).events).toHaveLength(2);
   });
 
+  it('IF09.4: a revision with no public events moves the cursor and leaves a gap, not an error', async () => {
+    const { engine } = memoryEngine();
+    await engine.commit('home', 0, projection(1), [event(1)]);
+    await engine.commit('home', 1, projection(2), []);
+    await engine.commit('home', 2, projection(3), [event(3)]);
+    await engine.commit('home', 3, projection(4), []);
+    const first = await engine.replayAfter('home', 0, 1);
+    expect(first).toMatchObject({ nextRevision: 1, currentRevision: 4, hasMore: true });
+    const rest = await engine.replayAfter('home', first.nextRevision, 10);
+    expect(rest).toMatchObject({ nextRevision: 4, hasMore: false });
+    expect(rest.events.map(item => item.householdRevision)).toEqual([3]);
+  });
+
+  it('IF09.4: a consumer with an expired cursor restarts from the snapshot revision and catches up', async () => {
+    const { engine } = memoryEngine({ maxEntries: 1, maxAgeMs: 60_000 });
+    await engine.commit('home', 0, projection(1), [event(1)]);
+    await engine.markPublished('home', [event(1).transitionId]);
+    await engine.commit('home', 1, projection(2), [event(2)]);
+    await expect(engine.replayAfter('home', 0, 10)).rejects.toMatchObject({ code: 'CURSOR_EXPIRED', status: 410 });
+    const { householdRevision } = await engine.loadProjection('home');
+    expect(await engine.replayAfter('home', householdRevision, 10)).toMatchObject({ events: [], hasMore: false });
+    await engine.commit('home', 2, projection(3), [event(3)]);
+    expect((await engine.replayAfter('home', householdRevision, 10)).events.map(item => item.householdRevision)).toEqual([3]);
+  });
+
   it('never compacts through an unpublished revision batch', async () => {
     const { engine } = memoryEngine({ maxEntries: 1, maxAgeMs: 1 });
     await engine.commit('home', 0, projection(1), [event(1, 0), event(1, 1)]);

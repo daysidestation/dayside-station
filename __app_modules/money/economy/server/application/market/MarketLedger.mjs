@@ -126,10 +126,25 @@ export class MarketLedger {
     });
   }
 
-  /** Reverse a posted transaction by id. */
-  async reverse(txnId, { authorizedBy, note }) {
-    const t = this.transactions().find((x) => x.id === txnId);
-    if (!t) throw new MarketError('UNKNOWN_TXN', `no transaction ${txnId}`);
+  /**
+   * The one transaction with this ID. The ref is the unique key: the legacy
+   * move kept each person's own IDs, so two people can hold the same one.
+   * `person` (a line on their account) or `ref` narrows it; an ID that still
+   * names several is refused.
+   */
+  find(txnId, { person = null, ref = null } = {}) {
+    const hits = this.transactions().filter((t) => t.id === txnId && (!ref || t.ref === ref)
+      && (!person || t.lines.some((l) => l.account.startsWith(`acct:${person}:`))));
+    if (!hits.length) throw new MarketError('UNKNOWN_TXN', `no transaction ${txnId}`);
+    if (hits.length > 1) {
+      throw new MarketError('AMBIGUOUS_TXN', `${hits.length} transactions have the ID ${txnId}; name the person or the ref`, { refs: hits.map((t) => t.ref) });
+    }
+    return hits[0];
+  }
+
+  /** Reverse a posted transaction by id (plus `person` or `ref` when the ID is shared). */
+  async reverse(txnId, { authorizedBy, note, person = null, ref = null }) {
+    const t = this.find(txnId, { person, ref });
     // A transaction that created state (an entitlement, a certificate, a held
     // gift, a deposit, a position, a pool) is undone through that state's own
     // refund / void / dissolve, never by negating its lines alone.

@@ -12,7 +12,7 @@ const MANY = 'https://films.example/all';
 const NONE = 'https://news.example/story';
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
-function build({ coverLoads = async () => true } = {}) {
+function build({ coverLoads = async () => true, schedule = () => {}, clock = Date.now } = {}) {
   const lookup = {
     find: vi.fn(async (url) => url === FILM ? { kind: 'media', title: 'Found', guess: 'f', author: 'Films', durationSec: 60 }
       : url === MANY ? { kind: 'several', title: 'Clips', choices: [{ url: FILM, title: 'One', cover: null }, { url: FILM + '8', title: 'Two', cover: null }] } : null),
@@ -24,7 +24,7 @@ function build({ coverLoads = async () => true } = {}) {
   const load = vi.fn(async () => ({ ok: true }));
   const jobs = new ShareJobs();
   const handler = new PlaySharedMedia({
-    jobs, logger, coverLoads, schedule: () => {}, screens: { load, stop: async () => {}, current: () => null }, notify: async () => {},
+    jobs, logger, coverLoads, schedule, clock, screens: { load, stop: async () => {}, current: () => null }, notify: async () => {},
     streamPlayable: async () => true,
     sources: [site, new ContentIdSharedSource({ resolveItem: async (id) => (id === 'immich:mine' ? { title: 'Photo', mediaUrl: '/p' } : null), logger }), new WebSharedSource({ lookup, content })],
   });
@@ -48,6 +48,24 @@ describe('any web address', () => {
     expect(lookup.site).toHaveBeenCalledWith(page);
     lookup.site.mockRejectedValue(new Error('down'));
     expect((await handler.status(summary.jobId)).provenance).toMatchObject({ siteName: 'music.example', logo: null });
+  });
+
+  it('a slow website gives way to its address on the injected timer, and its late answer changes nothing (C03.7)', async () => {
+    const waits = [];
+    const { router, handler, lookup } = build({ schedule: (fn, ms) => { waits.push({ fn, ms }); }, clock: () => 1_000 });
+    const page = 'https://www.music.example/play/7';
+    const { summary } = await router.route({ text: page, target: 'tv', play: ['url:' + FILM] });
+    let answer;
+    lookup.site.mockReturnValue(new Promise((done) => { answer = done; }));
+    waits.length = 0;
+    const status = handler.status(summary.jobId);
+    await settle();
+    expect(waits).toHaveLength(1);
+    expect(waits[0].ms).toBeGreaterThan(0);
+    waits[0].fn();
+    expect((await status).provenance).toMatchObject({ siteName: 'music.example', logo: null });
+    answer({ name: 'Too late', icon: null });
+    await settle();
   });
 
   it('a page with nothing to play is a note, for a preview and for a send', async () => {

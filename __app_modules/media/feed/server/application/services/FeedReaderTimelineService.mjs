@@ -34,8 +34,6 @@ export class FeedReaderTimelineService {
       const articleUrl = item.link || null;
       return {
         ...item,
-        tags: (item.categories || []).filter((category) => category.includes('/label/'))
-          .map((category) => category.split('/label/').pop()),
         iconUrl: this.content.resolveIconPath(feedUrl, articleUrl),
       };
     });

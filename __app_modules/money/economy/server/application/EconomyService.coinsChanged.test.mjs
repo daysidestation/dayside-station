@@ -118,6 +118,17 @@ describe('EconomyService coins-changed', () => {
     expect(logger.warn).toHaveBeenCalledWith('economy.coins-changed.no-publish', { topic: 'economy.coins-changed' });
   });
 
+  it('names one trimmed person, and publishes nothing for a blank one (IF09.1)', () => {
+    const bus = { publish: vi.fn() };
+    const logger = quiet();
+    const events = new EventBusEconomyEvents({ eventBus: bus, logger });
+    events.coinsChanged({ userId: ` ${USER} `, reason: 'mint' });
+    expect(bus.publish.mock.calls).toEqual([['economy.coins-changed', { userId: USER, reason: 'mint' }]]);
+    for (const userId of ['', '   ', null, undefined, 7]) events.coinsChanged({ userId, reason: 'mint' });
+    expect(bus.publish).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith('economy.coins-changed.no-user', { reason: 'mint' });
+  });
+
   it('publishes economy.coins-changed {userId} on the bus (internal publish)', async () => {
     const bus = { publish: vi.fn(), broadcast: vi.fn() };
     await make(new EventBusEconomyEvents({ eventBus: bus })).mint(USER, { amount: 2, ref: 'line:1' });

@@ -14,6 +14,7 @@
  * fitnessNav() → the Fitness nav items (and app-menu items), flat.
  */
 import { quoteOffer } from '../../domain/market/offers.mjs';
+import { reversedRefs } from '../../domain/market/journal.mjs';
 import { evaluatePolicies, refusalMessage } from '../../domain/market/policyEngine.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -25,9 +26,9 @@ export function weeklySilverMeans(txns, date) {
   const day = new Date(date);
   const monday = day.getTime() - ((day.getUTCDay() + 6) % 7) * 86400000;
   const means = new Map();
-  const reversed = new Set(txns.filter(t => t.type === 'reversal').map(t => t.links?.reverses));
+  const reversed = reversedRefs(txns);
   for (const t of txns) {
-    if (!['payout','prize'].includes(t.type) || reversed.has(t.id)) continue;
+    if (!['payout','prize'].includes(t.type) || reversed.has(t.ref)) continue;
     const match = /^earn:([^:]+):[^:]+:(\d{4}-\d{2}-\d{2}):/.exec(t.meta?.legacy?.ref ?? '');
     if (!match) continue;
     const [, person, week] = match;
@@ -141,11 +142,8 @@ export class EconomyAdminReadModel {
     return { items, nextCursor: start + size < hits.length ? start + size : null, total: hits.length };
   }
 
-  transaction(id) {
-    const t = this.#ledger.transactions().find((x) => x.id === id);
-    if (!t) throw fail('UNKNOWN_TXN', `no transaction ${id}`);
-    return t;
-  }
+  /** One transaction by ID; `person` or `ref` picks one when two people hold the ID. */
+  transaction(id, { person = null, ref = null } = {}) { return this.#ledger.find(id, { person, ref }); }
 
   /**
    * Every offer for one person at one instant: its prices per currency and the
