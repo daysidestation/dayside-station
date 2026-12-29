@@ -9,6 +9,8 @@ import StepMatVitalsTile from "../../components/StepMatVitalsTile.jsx";
 import { GENERIC_EQUIPMENT_FALLBACK_SRC, PunchingBallGlyph } from "../../shared/EquipmentGlyph.jsx";
 import { DEFAULT_ANONYMOUS_HR_HARD_FLOOR_BPM } from "../../hooks/fitness/ParticipantRoster.js";
 import { resolveUserZone } from "./resolveUserZone.js";
+import { EquipmentReading } from "../RiderEquipment.jsx";
+import { bikeReading, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import "./FullscreenVitalsOverlay.scss";
 import { fullscreenVitalsLayout } from "./fullscreenVitalsLayout.js";
 import { isStepMatInUse } from "../../hooks/fitness/PressureMatActivityTracker.js";
@@ -67,6 +69,11 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     heartRateDevices = [],
     rpmDevices = [],
     getUserByDevice,
+    activeHeartRateParticipants = [],
+    participantRoster = [],
+    participantsByDevice,
+    deviceAssignments = [],
+    getDeviceAssignment,
     userCurrentZones,
     zones,
     users: _allUsers = [],
@@ -101,18 +108,21 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         if (item.cadence != null) {
           map[String(item.cadence)] = {
             name: item.name || String(item.cadence),
+            type: item.type,
             id: equipmentId
           };
         }
         if (item.speed != null) {
           map[String(item.speed)] = {
             name: item.name || String(item.speed),
+            type: item.type,
             id: equipmentId
           };
         }
         if (item.ble != null) {
           map[String(item.ble)] = {
             name: item.name || String(item.ble),
+            type: item.type,
             id: equipmentId
           };
         }
@@ -173,7 +183,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       });
   }, [getUserByDevice, heartRateDevices, userCurrentZones, usersConfigRaw, zones, resolveDisplayZone, boostContributions, governanceStatuses]);
 
-  const rpmItems = useMemo(() => {
+  const rpmMeters = useMemo(() => {
     const cadenceConfig = deviceConfiguration?.cadence || {};
 
     return rpmDevices.map((device) => {
@@ -193,6 +203,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
 
       return {
         deviceId: device.deviceId,
+        reading: bikeReading(device, equipmentConfig),
         rpm,
         avatarSrc,
         animationDuration,
@@ -206,42 +217,34 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
   // use (a step or stomp within STEP_MAT_CARD_IDLE_MS). Re-judged on each
   // timeline tick so a mat put away leaves without a new packet arriving.
   const timelineTicks = Number(fitnessCtx?.timelineTimebase?.tickCount) || 0;
-  const matItems = useMemo(() => {
-    const session = fitnessCtx?.fitnessSessionInstance || null;
+  const matReadings = useMemo(() => {
     const now = Date.now();
     return Object.values(pressureMatActivities || {})
       .filter((snapshot) => isStepMatInUse(snapshot, now))
       .map((snapshot) => {
         const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
           .find((entry) => String(entry?.id) === String(snapshot.equipmentId)) || null;
-        const assignedUserId = session?.getEquipmentUser?.(snapshot.equipmentId) || null;
         return {
           equipmentId: snapshot.equipmentId,
           name: equipmentEntry?.name || 'Step Mat',
-          // A mat cannot sense who is on it: the face is a person only when
-          // someone picked them on the card this session; otherwise the tile
-          // draws its own step-mat glyph.
-          avatarSrc: assignedUserId
-            ? DaysideMediaPath(`/static/img/users/${assignedUserId}`)
-            : null,
+          kind: 'mat',
+          snapshot,
           stepsPerMinute: Number(snapshot.stepsPerMinute) || 0,
           sessionSteps: Number(snapshot.sessionSteps) || 0,
           sessionStomps: Number(snapshot.sessionStomps) || 0,
           isInactive: !snapshot.active || !snapshot.online,
         };
       });
-  }, [pressureMatActivities, equipment, fitnessCtx?.fitnessSessionInstance, timelineTicks]);
+  }, [pressureMatActivities, equipment, timelineTicks]);
 
   // Punching balls: the same tile, shown from the first punch of the session
   // to its end (a sleeping ball keeps its numbers), like the roster card.
-  const ballItems = useMemo(() => {
-    const session = fitnessCtx?.fitnessSessionInstance || null;
+  const ballReadings = useMemo(() => {
     return Object.values(punchingBallActivities || {})
       .filter(isPunchingBallShown)
       .map((snapshot) => {
         const equipmentEntry = (Array.isArray(equipment) ? equipment : [])
           .find((entry) => String(entry?.id) === String(snapshot.equipmentId)) || null;
-        const assignedUserId = session?.getEquipmentUser?.(snapshot.equipmentId) || null;
         const name = equipmentEntry?.name || snapshot.deviceName || 'Punching Ball';
         const ppm = Number(snapshot.punchesPerMinute) || 0;
         const punches = Number(snapshot.sessionPunches) || 0;
@@ -249,7 +252,8 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         return {
           equipmentId: snapshot.equipmentId,
           name,
-          avatarSrc: assignedUserId ? DaysideMediaPath(`/static/img/users/${assignedUserId}`) : null,
+          kind: 'ball',
+          snapshot,
           ppm,
           punches,
           peak,
@@ -257,8 +261,28 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           ariaLabel: `${name}: ${ppm} punches per minute, ${punches} punches${peak == null ? '' : `, peak ${peak}`}`,
         };
       });
-  }, [punchingBallActivities, equipment, fitnessCtx?.fitnessSessionInstance]);
+  }, [punchingBallActivities, equipment]);
 
+  // A picker change can re-render without a fresh sensor snapshot.
+  const riders = hrItems.map(({ deviceId }) => {
+    const id = String(deviceId);
+    const participant = participantRoster?.find(p => String(p?.hrDeviceId) === id)
+      || participantsByDevice?.get?.(id) || participantsByDevice?.[id]
+      || activeHeartRateParticipants?.find(p => String(p?.deviceId) === id);
+    const assignment = deviceAssignments?.find(entry => String(entry?.deviceId) === id)
+      || getDeviceAssignment?.(id);
+    return { deviceId, ids: riderAliases(participant, assignment, getUserByDevice?.(deviceId)) };
+  });
+  const readings = [...rpmMeters.map(item => item.reading).filter(Boolean), ...matReadings, ...ballReadings];
+  const claims = equipmentClaims(readings, fitnessCtx?.fitnessSessionInstance);
+  const { byDevice, standalone } = groupRiderEquipment(riders, readings, id => claims.get(id));
+  const rpmItems = rpmMeters.filter(item => !item.reading || standalone.includes(item.reading));
+  const matItems = standalone.filter(item => item.kind === 'mat');
+  const ballItems = standalone.filter(item => item.kind === 'ball');
+  const standaloneAvatar = ({ equipmentId }) => {
+    const claim = claims.get(equipmentId);
+    return claim ? DaysideMediaPath(`/static/img/users/${claim}`) : null;
+  };
   const equipmentTiles = matItems.length + ballItems.length;
   const hasItems = Boolean(hrItems.length || rpmItems.length || equipmentTiles);
   useLayoutEffect(() => {
@@ -278,7 +302,12 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     observer.observe(parent);
     return () => observer.disconnect();
   }, [visible, hasItems]);
-  const layout = fullscreenVitalsLayout({ ...parentSize, heartRates: hrItems.length, equipment: rpmItems.length + equipmentTiles });
+  const layout = fullscreenVitalsLayout({
+    ...parentSize,
+    heartRates: hrItems.length,
+    equipment: rpmItems.length + equipmentTiles,
+    pillCounts: hrItems.map(item => byDevice.get(item.deviceId)?.length || 0),
+  });
 
   const handleToggleAnchor = useCallback((event) => {
     if (event) {
@@ -288,7 +317,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
     setAnchor((prev) => (prev === 'right' ? 'left' : 'right'));
   }, []);
 
-  if (!visible || (!hrItems.length && !rpmItems.length && !equipmentTiles)) {
+  if (!visible || !hasItems) {
     return null;
   }
 
@@ -318,20 +347,27 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
       {hrItems.length > 0 && (
         <div className={`fullscreen-vitals-group hr-group count-${hrItems.length}`}>
           {hrItems.map((item) => (
-            <CircularUserAvatar
-              key={`hr-${item.deviceId}`}
-              name={item.name}
-              avatarSrc={item.avatarSrc}
-              fallbackSrc={DaysideMediaPath('/static/img/users/user')}
-              heartRate={item.heartRate}
-              zoneId={item.zoneId}
-              zoneColor={item.zoneColor}
-              progress={item.progressValue}
-              className={item.isInactive ? 'inactive' : ''}
-              showIndicator={item.progressValue !== null}
-              boostBadge={item.boostBadge}
-              statusBadge={item.statusBadge}
-            />
+            <div key={item.deviceId} className="vital-rider">
+              <CircularUserAvatar
+                name={item.name}
+                avatarSrc={item.avatarSrc}
+                fallbackSrc={DaysideMediaPath('/static/img/users/user')}
+                heartRate={item.heartRate}
+                zoneId={item.zoneId}
+                zoneColor={item.zoneColor}
+                progress={item.progressValue}
+                className={item.isInactive ? 'inactive' : ''}
+                showIndicator={item.progressValue !== null}
+                boostBadge={item.boostBadge}
+                statusBadge={item.statusBadge}
+              />
+              {byDevice.get(item.deviceId)?.map(reading => (
+                <div key={reading.equipmentId}>
+                  <span className="vital-equipment-name">{reading.name} </span>
+                  <EquipmentReading reading={reading} mode="fullscreen" />
+                </div>
+              ))}
+            </div>
           ))}
         </div>
       )}
@@ -364,7 +400,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
               key={`ball-${item.equipmentId}`}
               className="punching-ball-tile"
               name={item.name}
-              avatarSrc={item.avatarSrc}
+              avatarSrc={standaloneAvatar(item)}
               stepsPerMinute={item.ppm}
               sessionSteps={item.punches}
               sessionStomps={item.peak}
@@ -380,7 +416,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
             <StepMatVitalsTile
               key={`mat-${item.equipmentId}`}
               name={item.name}
-              avatarSrc={item.avatarSrc}
+              avatarSrc={standaloneAvatar(item)}
               stepsPerMinute={item.stepsPerMinute}
               sessionSteps={item.sessionSteps}
               sessionStomps={item.sessionStomps}

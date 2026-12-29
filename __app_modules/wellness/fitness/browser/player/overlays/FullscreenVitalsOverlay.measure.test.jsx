@@ -40,18 +40,25 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => { await browser?.close(); });
 
-async function mount(width, height, people = 6, equipment = 2) {
+async function mount(width, height, people = 6, equipment = 2, stacked = false) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style><div id="player" class="fitness-player mode-fullscreen" style="position:relative;background:linear-gradient(135deg,#243746,#14242c);width:${width}px;height:${height}px"><div id="content" class="fitness-player-content" style="position:relative;width:100%;height:100%"></div></div>`);
-  await page.evaluate(({ people, equipment }) => {
+  await page.evaluate(({ people, equipment, stacked }) => {
     window.observerDisconnects=0;const NativeObserver=window.ResizeObserver;window.ResizeObserver=class extends NativeObserver {disconnect(){window.observerDisconnects++;super.disconnect();}};
     window.fixture = {
+      ...(stacked && {
+        fitnessSessionInstance: {
+          getEquipmentRider: id => ({ 'bike-0': 'sensor-0', 'bike-1': 'sensor-4' })[id],
+          getEquipmentUser: () => 'sensor-0',
+        },
+        punchingBallActivities: { ball: { equipmentId: 'ball', seenThisSession: true, sessionPunches: 1373 } },
+      }),
       heartRateDevices: Array.from({ length: people }, (_, i) => ({ deviceId: `sensor-${i}`, heartRate: 130, connectionState: 'connected' })),
       getUserByDevice: id => ({ id, name: id }),
       rpmDevices: Array.from({ length: Math.max(0, equipment - 1) }, (_, i) => ({ deviceId: `bike-${i}`, cadence: 80 })),
       pressureMatActivities: equipment ? { mat: { equipmentId: 'mat', seenThisSession: true, lastActivityAt: Date.now(), active: true, online: true, stepsPerMinute: 50, sessionSteps: 125, sessionStomps: 10 } } : {},
     };
-  }, { people, equipment });
+  }, { people, equipment, stacked });
   await page.addScriptTag({ content: script });
   await page.evaluate(() => window.renderOverlay());
   await page.waitForFunction(() => document.querySelector('.fullscreen-vitals-overlay')?.getBoundingClientRect().width > 0);
@@ -63,7 +70,7 @@ async function geometry(page) {
     const box = el => { const r = el.getBoundingClientRect(); return { x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height }; };
     const overlay = document.querySelector('.fullscreen-vitals-overlay');
     return { parent:box(document.getElementById('player')), overlay:box(overlay), fab:box(document.querySelector('.fitness-player__voice-memo-fab')),
-      tiles:[...overlay.querySelectorAll('.circular-user-avatar,.vital-rpm,.step-mat-tile')].map(box),
+      tiles:[...overlay.querySelectorAll('.equipment-reading,.circular-user-avatar,.vital-rpm,.step-mat-tile')].map(box),
       hr:[...overlay.querySelectorAll('.circular-user-avatar')].map(box),
       equipment:[...overlay.querySelectorAll('.vital-rpm,.step-mat-tile')].map(box) };
   });
@@ -106,4 +113,28 @@ describe('FullscreenVitalsOverlay browser geometry', () => {
       expectFits(await geometry(page));
     } finally { await page.close(); }
   });
+});
+
+it('fits uneven stacks across rows at both anchors without overlapping portraits or meters', async () => {
+  const page = await mount(1280, 720, 6, 4, true);
+  try {
+    const overlay = page.locator('.fullscreen-vitals-overlay');
+    for (const anchor of ['right', 'left']) {
+      await page.waitForSelector('.anchor-' + anchor);
+      const g = await geometry(page);
+      expectFits(g);
+      expect(g.tiles).toHaveLength(11);
+      expect(g.equipment).toHaveLength(1);
+      expect(await page.locator(".equipment-reading").count()).toBe(4);
+      expect(await page.getByRole('button', { name: /bike-0 80 RPM Step Mat 50 SPM Punching Ball 1373 punches/ }).count()).toBe(1);
+      expect(g.hr[4].y).toBeGreaterThan(g.hr[0].bottom);
+      for (const [i, a] of g.tiles.entries()) {
+        for (const b of g.tiles.slice(i + 1)) {
+          expect(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y).toBe(true);
+        }
+      }
+      await overlay.press(anchor === 'right' ? 'Enter' : 'Space');
+    }
+    await page.waitForSelector('.anchor-right');
+  } finally { await page.close(); }
 });
