@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ItemId } from './ItemId.mjs';
+import { ItemId as ContentItemId } from '../../../../../../__capabilities/content-catalog/server/domain/value-objects/ItemId.mjs';
 
 describe('ItemId', () => {
   it.each([
@@ -32,5 +33,13 @@ describe('ItemId', () => {
     expect(Object.isFrozen(id)).toBe(true);
     expect(() => { id.slug = 'b'; }).toThrow();
     expect(String(id)).toBe('once-a1');
+  });
+
+  it('C02.2: an agenda item id and a content id are two grammars, and each parser refuses the other\'s', () => {
+    const content = ContentItemId.parse('archive:book:one');
+    expect([content.source, content.localId, String(content)]).toEqual(['archive', 'book:one', 'archive:book:one']);
+    expect(ItemId.tryParse('archive:book:one')).toBeNull();
+    expect(ItemId.parse('once-demo').scope).toBe('occurrence');
+    expect(ContentItemId.tryParse('once-demo')).toBeNull();
   });
 });

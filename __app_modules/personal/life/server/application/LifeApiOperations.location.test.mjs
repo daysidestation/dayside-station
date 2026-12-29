@@ -60,3 +60,16 @@ it('refuses a reversed range instead of answering that nothing was logged', asyn
   expect(aggregateRange).not.toHaveBeenCalled();
   expect((await api.range('member', '2026-06-01', '2026-06-01')).kind).toBe('found');
 });
+
+it('C02.4: unconfigured, unavailable and empty are three answers', async () => {
+  const day = (reading, saved = []) => new LifeApiOperations({
+    readLocationHistory: async () => reading, readSavedWaypoints: async () => saved,
+  }).dayLocation('member', '2026-06-01');
+  const found = extra => ({ kind: 'found', value: { waypoints: [], routes: [], timezone: 'UTC', ...extra } });
+  expect(await day({ kind: 'unconfigured' })).toEqual({ kind: 'unconfigured' });
+  expect(await day({ kind: 'unavailable' })).toEqual(found({ mapUnavailable: true }));
+  expect(await day({ kind: 'ok', sourceKey: 'account', waypoints: [], routes: [] })).toEqual(found());
+  // A saved record outlives the setting: the day is shown, with no map.
+  const waypoints = [{ id: '1', placeName: 'Library' }];
+  expect(await day({ kind: 'unconfigured' }, waypoints)).toEqual(found({ waypoints, mapUnavailable: true }));
+});
