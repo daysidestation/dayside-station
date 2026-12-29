@@ -20,7 +20,8 @@ export function stripUserIdFromSchema(schema) {
  * 1. The wrapped tool's parameters schema has `userId` removed (the LLM
  *    doesn't need to supply it — the context provides it).
  * 2. At execute time, `context.userId` is injected into args before calling
- *    the underlying tool.
+ *    the underlying tool. A `userId` the model supplied anyway is dropped, so
+ *    a run without a user never reads the person the model named.
  *
  * Matches the ToolDecorator contract: `(tool, context) => wrappedTool`.
  *
@@ -31,7 +32,7 @@ export function userIdInjector(tool, context = {}) {
     ...tool,
     parameters: stripUserIdFromSchema(tool.parameters),
     execute: async (args, ctx) => {
-      const merged = { ...args };
+      const { userId: _supplied, ...merged } = args ?? {};
       if (context.userId) merged.userId = context.userId;
       return tool.execute(merged, { ...ctx, userId: context.userId });
     },
