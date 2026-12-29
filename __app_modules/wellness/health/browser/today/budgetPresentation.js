@@ -1,9 +1,13 @@
 import { budgetLines } from '../../portable/contracts/health/budgetTiers.mjs';
+import { isExerciseKnown } from '../../portable/contracts/health/budgetAssessment.mjs';
 
 const n = value => Math.round(value).toLocaleString('en-US');
 
 /** Independent comparisons with the food-scale goal and estimated expenditure. */
 export function budgetPresentation(budget, { finished = false } = {}) {
+  if (!isExerciseKnown(budget)) return { tone: 'unknown',
+    position: { value: null, text: 'Exercise unavailable: no goal verdict' },
+    balance: 'Estimated calorie balance unavailable' };
   const { food, floor, ceiling, even } = budgetLines(budget);
   const position = food > ceiling ? { value: Math.round(food - ceiling), text: 'over goal range' }
     : food < floor ? { value: Math.round(floor - food), text: 'under goal range' }

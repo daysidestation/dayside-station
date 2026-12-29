@@ -246,6 +246,14 @@ in four situations, and its headline answers whichever one applies
 | **Contain** | live day, past the ceiling | "302 kcal to break even" / "198 over plan"; past it: "198 kcal past break even" |
 | **Judge** | a past date, or today closed as Done/Fasted | "On plan" / "workout banked (311) · ended 1,132 under break even"; "ate back N of M workout"; "Missed plan by N"; "Surplus of N"; "Fasted"; an unclosed past day under the floor reads "Incomplete log … no verdict" |
 
+**Unknown is not zero.** When the day has no food or no exercise figure,
+`assessBudgetDay` leaves its net and plan state unknown. The card then says
+"Exercise unavailable" (or "Food total unavailable") with no verdict, both
+allowances and the exercise lines of the accounting read unavailable, and the
+week strip shows a gap. An explicit zero is a known burn and is judged. Verdicts
+are decided on the exact figures: a difference under half a calorie reads "less
+than 1".
+
 A skipped meal makes a day trustworthy (`zone: declared`) but does **not** finish it.
 Trust still leads with the free number while there is base-plan room; at an exact
 capped limit it names that limit instead of saying "0 free". Dimming and the
@@ -359,6 +367,9 @@ reloaded day will. It does not recalculate goals, burn or the range. The overlay
    `CalorieReconciliationService.estimateCaloriesFromHR`, using the day's weight and the
    goals' `birthYear`/`sex`). When Strava catches up and links the activity, the ledger
    row replaces the estimate. Merge rules: `3_applications/health/homeWorkouts.mjs`.
+   If the session store cannot be read, the day keeps its ledger exercise and carries
+   `exerciseIncomplete: true`. Its burn is then unknown and the day gets no verdict.
+   A day with no home sessions has no such field.
 8. Reads the day's closure (`users/{id}/day_closed.yml`) for `declared`; an unreadable
    closure file logs `health.budget.closures_unreadable` and reads as not declared.
 9. Returns `{ date, budget, maintenance, deficit, deficitSource, range: {floor, top},
@@ -1349,7 +1360,7 @@ web, Telegram, and the coach's `log_food` alike.
 
 **Recovering from failures (Telegram).**
 
-- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. A second tap is harmless.
+- **Undo is reversible.** An undone receipt reads "↩️ Removed from food log" and carries a **↩️ Restore** button (callback `rs`). `RestoreFoodLog` restores the log's tombstoned rows (`restoreByLogId`), marks the log `accepted`, refreshes the receipt and re-arms post-meal coaching. The ledger is written first and decides what is shown: a receipt reads "saved" as soon as the rows are back. If the capture status could not be written, a second tap or the next nutrition sweep (`FoodLogReview.recover`) sets it from the ledger. A second tap adds nothing.
 - **A failed transcription offers 🔄 Retry** (callback `vr`). Telegram voice files stay fetchable by id, so the retry re-runs the same recording.
 - **Transient failures retry automatically first.** HTTP 429/5xx and network cuts are retried with backoff inside `retryTransient`, including raw axios errors, which carry the status on `error.response`.
 - **Retry state never replaces the conversation's root flow.** A photo retry (`ir`) and a voice retry (`vr`) are each stored in a *session keyed to their own failure message* (`conversationStateStore.set(id, state, messageId)`). A failure during an open revision leaves that revision open.

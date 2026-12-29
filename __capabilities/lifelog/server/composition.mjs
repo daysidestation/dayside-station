@@ -21,10 +21,19 @@ export function createHarvestedLifelogAggregator({ dataService, logger, workActi
   });
 }
 
+/**
+ * Saved stays for a local day. With `live` (the current account's answer for
+ * that day) only what the live answer does not already hold is returned: the
+ * account's own saved rows are left out, and so are copies of its stays kept
+ * under an earlier account.
+ * @returns {(username: string, date: string, live?: { sourceKey: string, timezone: string, waypoints: Object[] }) => Promise<Object[]>}
+ */
 export function createSavedWaypointsReader({ load }) {
-  return async (username, date, excludeSource) => {
+  return async (username, date, live) => {
     const saved = await load(username, 'location-waypoints');
-    const history = excludeSource === undefined ? saved : saved?.filter(item => item.sourceKey !== excludeSource);
-    return locationWaypointsExtractor.extractForDate(history, date) ?? [];
+    if (!live) return locationWaypointsExtractor.extractForDate(saved, date) ?? [];
+    const current = live.waypoints.map(waypoint => ({ ...waypoint, sourceKey: live.sourceKey, timezone: live.timezone }));
+    const earlier = (Array.isArray(saved) ? saved : []).filter(item => item.sourceKey !== live.sourceKey);
+    return locationWaypointsExtractor.extractEarlier(earlier, current, date);
   };
 }

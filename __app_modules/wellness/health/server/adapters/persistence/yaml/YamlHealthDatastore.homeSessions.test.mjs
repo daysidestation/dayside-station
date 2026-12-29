@@ -30,9 +30,16 @@ describe('home Fitness sessions join the workout views', () => {
     expect(range['2026-09-25'].home.map((s) => s.sessionId)).toEqual(['a']);
   });
 
-  it('an unreadable fitness store reads as no home sessions, not a failure', async () => {
-    const store = make({ findInRange: async () => { throw new Error('boom'); } });
-    expect((await store.getWorkoutsForDate('kc', '2026-09-25')).home).toEqual([]);
+  it('an unreadable fitness store does not fail the view, and is told apart from no sessions', async () => {
+    const broken = make({ findInRange: async () => { throw new Error('boom'); } });
+    expect(await broken.getWorkoutsForDate('kc', '2026-09-25')).toMatchObject({ home: [], homeUnreadable: true });
+    const range = await broken.getWorkoutsForRange('kc', '2026-09-24', '2026-09-25');
+    expect(Object.keys(range)).toEqual(['2026-09-24', '2026-09-25']);
+    expect(Object.values(range).every((day) => day.homeUnreadable === true && day.home.length === 0)).toBe(true);
+
+    const empty = make({ findInRange: async () => [] });
+    expect(await empty.getWorkoutsForDate('kc', '2026-09-25')).not.toHaveProperty('homeUnreadable');
+    expect(await empty.getWorkoutsForRange('kc', '2026-09-24', '2026-09-25')).toEqual({});
   });
 
   it('without a fitness store the views are unchanged', async () => {

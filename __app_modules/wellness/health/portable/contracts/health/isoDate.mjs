@@ -44,3 +44,16 @@ export const utcDateISO = (d = new Date()) => d.toISOString().slice(0, 10);
 export const defaultBucketForDate = (targetDate, now, bucketForHour) => (
   targetDate === localDateISO(now) ? bucketForHour(now.getHours()) : 'morning'
 );
+
+// Inclusive [from, to] as YYYY-MM-DD, walked at a noon-UTC anchor so no DST
+// transition can drop or duplicate a day.
+export const eachDate = (from, to) => {
+  const out = [];
+  const cursor = new Date(`${from}T12:00:00Z`);
+  const end = new Date(`${to}T12:00:00Z`);
+  while (cursor <= end) {
+    out.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+};

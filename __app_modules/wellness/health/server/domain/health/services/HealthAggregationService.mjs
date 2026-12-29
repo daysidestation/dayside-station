@@ -26,8 +26,9 @@ export class HealthAggregator {
     const dates = [];
 
     for (let i = 0; i < daysBack; i++) {
+      // UTC steps, as the string is UTC: local steps skip or repeat a date across a clock change.
       const date = new Date(today);
-      date.setDate(date.getDate() - i);
+      date.setUTCDate(date.getUTCDate() - i);
       dates.push(date.toISOString().split('T')[0]);
     }
 

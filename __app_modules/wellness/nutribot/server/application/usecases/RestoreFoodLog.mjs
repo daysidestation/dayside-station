@@ -6,17 +6,22 @@
  * from the ledger's tombstones and marks the log accepted again. Backs the
  * ↩️ Restore button on a "Removed from food log" receipt, so a mis-tapped
  * Undo costs one tap, not a meal.
+ *
+ * The ledger is written first and decides what is logged. If the capture status
+ * cannot be written after it, a second tap or the next nutrition sweep
+ * (FoodLogReview.recover) corrects it from the ledger.
  */
 export class RestoreFoodLog {
   #nutriListStore;
-  #foodLogStore;
+  #reviewService;
   #receipts;
   #logger;
 
   constructor(deps) {
     if (!deps.nutriListStore) throw new Error('nutriListStore is required');
+    if (!deps.reviewService) throw new Error('reviewService is required');
     this.#nutriListStore = deps.nutriListStore;
-    this.#foodLogStore = deps.foodLogStore || null;
+    this.#reviewService = deps.reviewService;
     this.#receipts = deps.receipts || (() => null);
     this.#logger = deps.logger || console;
   }
@@ -28,21 +33,26 @@ export class RestoreFoodLog {
   async execute({ userId, conversationId, logUuid, responseContext }) {
     const result = await this.#nutriListStore.restoreByLogId(userId, logUuid);
     const restored = result.items?.length || 0;
+    const corrected = await this.#reconcileStatus(userId, logUuid);
     if (!restored) {
+      if (corrected) await this.#receipts()?.refresh(userId, logUuid);
       this.#logger.info?.('restoreLog.nothing', { conversationId, logUuid });
       await responseContext?.sendMessage?.('Nothing to restore — that entry is already back, or no longer available.', {});
       return { restored: 0, dates: [] };
     }
-    try {
-      const log = await this.#foodLogStore?.findByUuid?.(logUuid, userId);
-      if (log && log.status === 'deleted') await this.#foodLogStore.save(log.with({ status: 'accepted' }, new Date()));
-    } catch (error) {
-      // The ledger rows are what count; a stale capture status is cosmetic.
-      this.#logger.warn?.('restoreLog.statusFailed', { logUuid, error: error.message });
-    }
     await this.#receipts()?.refresh(userId, logUuid);
     this.#logger.info?.('restoreLog.done', { conversationId, logUuid, restored, dates: result.affectedDates });
     return { restored, dates: result.affectedDates || [] };
+  }
+
+  /** Never fails the restore: the ledger rows are already back. */
+  async #reconcileStatus(userId, logUuid) {
+    try {
+      return (await this.#reviewService.reconcileRestored({ userId, logUuid })).corrected;
+    } catch (error) {
+      this.#logger.warn?.('restoreLog.statusFailed', { logUuid, error: error.message });
+      return false;
+    }
   }
 }
 

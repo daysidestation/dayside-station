@@ -4,6 +4,7 @@ import path from 'node:path';
 import { YamlNutriListDatastore } from '../../adapters/persistence/yaml/YamlNutriListDatastore.mjs';
 import { describe, it, expect, vi } from 'vitest';
 import { BudgetService } from "./BudgetService.mjs";
+import { assessBudgetDay } from "../../../portable/contracts/health/budgetAssessment.mjs";
 
 const GOALS = {
   targetWeightLbs: 180, weeklyRateLbs: 1, activityBaseline: 1.35,
@@ -773,5 +774,26 @@ describe('BudgetService.getBudgetTimeline', () => {
     const svc = makeService({ healthStore: { loadWeightData: async () => ({}), getWorkoutsForRange } });
     expect(await svc.getBudgetTimeline('u', '2000-01-01')).toEqual({ through: '2000-01-01', days: [] });
     expect(getWorkoutsForRange).not.toHaveBeenCalled();
+  });
+});
+
+describe('home sessions that could not be read (J16-B)', () => {
+  const row = { calories: 50, minutes: 10 };
+  const svc = (extra) => makeService({ healthStore: {
+    getWorkoutsForDate: async () => ({ ledgers: [[row]], home: [], ...extra }),
+    getWorkoutsForRange: async () => ({ '2026-09-02': { ledgers: [[row]], home: [], ...extra } }),
+  } });
+
+  it('marks the day\'s exercise incomplete, so nobody judges the day on it', async () => {
+    const day = await svc({ homeUnreadable: true }).getBudget('member', '2026-09-02');
+    expect(day).toMatchObject({ exercise: 50, exerciseIncomplete: true });
+    expect(assessBudgetDay(day, { date: '2026-09-02', today: '2026-09-03' })).toMatchObject({ exercise: null, net: null, planState: 'unknown' });
+    expect((await svc({ homeUnreadable: true }).getBudgetRange('member', '2026-09-02', '2026-09-02'))[0].exerciseIncomplete).toBe(true);
+    expect((await svc({ homeUnreadable: true }).getBudgetTimeline('member', '2026-09-02')).days.at(-1).exerciseIncomplete).toBe(true);
+  });
+
+  it('a readable day has no such mark', async () => {
+    expect(await svc({}).getBudget('member', '2026-09-02')).not.toHaveProperty('exerciseIncomplete');
+    expect((await svc({}).getBudgetRange('member', '2026-09-02', '2026-09-02'))[0]).not.toHaveProperty('exerciseIncomplete');
   });
 });

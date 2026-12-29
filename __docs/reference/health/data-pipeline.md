@@ -19,8 +19,8 @@ The pipeline accepts events from the sources catalogued in [`health-system-archi
 | Quick-add from food catalog | Clones the catalog entry's nutrient values into a new food log entry without an LLM parse; bumps the catalog use count. | New log entry UUID |
 | Manual annotations | Applies the edit, deletion, color change, or note in place against the existing log entry; triggers re-aggregation of the affected day. | Target log entry UUID |
 | Smart scale reading | Stores as a measurement event tagged with reading time and body composition fields. | (user, timestamp) |
-| Fitness session | Stores the completed session record on session-end, including duration, intensity, calories, participants, and media context. | Session UUID |
-| Activity tracker integration | Pulls or receives passive signals (steps, heart rate, activities, calories, sleep) on the integration's cadence and tags them to the local date. | (source, native event ID) |
+| Fitness session | Stores the completed session record on session-end, including duration, intensity, calories, participants, and media context. | 14-digit local start key (`YYYYMMDDHHmmss`) |
+| Activity tracker integration | Pulls or receives passive signals (steps, heart rate, activities, calories, sleep) on the integration's cadence and tags them to the local date. | (source, native event ID); see [Which rows are one workout](#which-rows-are-one-workout) |
 | Coaching history | Persists each delivered message so the coach can reference it as memory in future commentary. | Message UUID |
 
 Every input carries the owning user as a stable username and a date in the user's local timezone. A user can have any subset of these inputs enabled. The pipeline tolerates missing sources and produces partial daily summaries from whatever it has — a day with weight but no food log is still a valid day.
@@ -50,13 +50,23 @@ The pipeline runs as five conceptual stages. Each stage operates per user; cross
 
 Each source has its own adapter that knows the source's native shape (a Telegram parse result, a scale reading, a session record, a third-party integration's webhook or pull). The adapter reads the source, extracts the events that are new since the last ingest, and tags each event with the owning user and the local date it occurred on. Events accumulate in per-source datastores keyed by date. Re-running ingest on the same source state produces the same set of events; an event that has already been written is recognized and not duplicated.
 
+Workouts arrive on two separate paths. Fitness stores a household session under a 14-digit local start key. The Health budget reads those household sessions itself and reconciles them with linked activities and overlapping time windows. The daily aggregate does not read them: it merges the external observations (Strava, then the watch lifelog) on its own.
+
+#### Which rows are one workout
+
+The watch lifelog can hold one workout twice, the second time with a corrected reading. Within one local day, two rows are one workout when they carry the same native ID, or the same title and the same start time. The later row replaces the earlier one. Without a start time only an exact repeat (title, minutes and calories) counts as the same, and rows with different native IDs stay apart. A near match without a clock is uncertain, so both rows are kept.
+
+Example: a 20 minute, 90 kcal "Walk" at 08:00 and another 20 minute, 90 kcal "Walk" at 17:30 are two workouts and 180 kcal. If the 08:00 walk arrives again with 110 kcal, the day holds two walks and 200 kcal.
+
+A workout belongs to its local date, also when UTC is already on the next day.
+
 ### Normalize
 
 Normalization brings every event into a small, consistent set of fields the rest of the pipeline understands. A weight reading becomes a number of pounds plus optional body composition fields. A workout record becomes a title, a duration, a calorie count, an intensity signal, and a source label — regardless of whether the underlying provider was a third-party tracker or the household's own fitness system. A food item becomes a name, calorie count, macro grams, micronutrient values, meal time, and color category. Source-specific fields are preserved as side data when they may matter later for reconciliation, but the normalized shape is what downstream stages read.
 
 ### Daily aggregate
 
-The daily aggregate produces one record per user per date. For a given date, the aggregator pulls the day's normalized events from every source, folds them into a single record, and writes that record to the user's health timeline. The same operation is run over a rolling window of recent days every time aggregation is triggered — so a late-arriving event for an earlier day causes that day's record to be recomputed. Workouts that appear in more than one source for the same day are merged into a single entry tagged with each contributing source; where sources disagree on a number, the merge keeps the maximum signal (e.g., the higher of two calorie estimates). The output of this stage is the **daily summary** described in `health-system-architecture.md`.
+The daily aggregate produces one record per user per date. For a given date, the aggregator pulls the day's normalized events from every source, folds them into a single record, and writes that record to the user's health timeline. The same operation is run over a rolling window of recent days every time aggregation is triggered — so a late-arriving event for an earlier day causes that day's record to be recomputed. The default window is 15 days. An older date is rebuilt by asking for it: `AggregateHealthUseCase.execute(userId, 1, date)` recomputes that one date and leaves the others. Weight is stored in pounds. Workouts that appear in more than one source for the same day are merged into a single entry tagged with each contributing source; where sources disagree on a number, the merge keeps the maximum signal (e.g., the higher of two calorie estimates). The output of this stage is the **daily summary** described in `health-system-architecture.md`.
 
 A reconciliation pass runs alongside daily aggregation. Reconciliation reads a recent window of weight readings, tracked nutrition, exercise, and step calories, derives the user's effective metabolic rate from observed weight change against logged intake, and produces an *adjusted* version of each day's nutrition that reflects tracking-accuracy estimation, portion correction, and phantom calories — calories the body's response indicates were eaten beyond what was logged. The adjusted nutrition is stored alongside the raw logged nutrition; both views are available downstream. Reconciliation is best-effort: a failure to reconcile leaves the raw daily summary intact and is reported but never blocks aggregation.
 
