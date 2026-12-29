@@ -1016,8 +1016,7 @@ test.describe('Fitness Happy Path', () => {
     const saveResult = await saveResponse.json();
     console.log('save_session response:', JSON.stringify({
       message: saveResult.message,
-      sessionId: saveResult.sessionId,
-      sessionId: saveResult.sessionData?.sessionId || saveResult.sessionData?.session?.id
+      sessionId: saveResult.sessionId
     }));
 
     expect(saveResult.message, 'Response should confirm save').toContain('saved');

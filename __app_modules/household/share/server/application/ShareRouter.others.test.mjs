@@ -22,3 +22,14 @@ it('a library item has the web choices after it as well', async () => {
 it('a plain link carries nothing extra', async () => {
   expect(await routed({})).not.toHaveProperty('details');
 });
+
+it('a play and its preview ask a handler the same question', async () => {
+  const asked = [];
+  const router = new ShareRouter({ logger: { info() {}, warn() {} }, handlers: [{
+    kind: 'media', matches: () => true, holds: async (_url, options) => { asked.push(options); return true; },
+    accept: async () => ({}), preview: async () => ({}),
+  }] });
+  await router.route({ text: 'https://example.com/a', target: 'tv', username: 'alice', features: ['pick'] });
+  await router.preview('https://example.com/a', { features: ['pick'] });
+  expect(asked).toEqual([{ features: ['pick'] }, { features: ['pick'] }]);
+});

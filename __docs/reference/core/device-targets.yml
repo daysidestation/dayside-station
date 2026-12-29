@@ -545,7 +545,7 @@
       firmware/test/test_ble_status/test_main.cpp: __app_modules/household/auto/esp32/obd/test/test_ble_status/test_main.cpp
       firmware/test/test_telemetry_logic/test_main.cpp: __app_modules/household/auto/esp32/obd/test/test_telemetry_logic/test_main.cpp
   baseline:
-    source: 66be845b07c3519a97301799a856a9a15daa16a711dfc95f79da9a5b2a0ce49c
+    source: 7ad9b65761fa5dc166624430badedddc01315fb1223e55f26f6fc5e33f514864
     protocols: 7a336ee04185189d0a28427319018aead05eaf105559e47a289deb4134b24ebc
     commands: 9456c7d3133f4d73a0b53a02fae7b425b4b7b52485af4673fb09a4e9957d12f9
     recipe: 050c36d89f5b14c943e7823207fb038fcf58c94e9e228b0618bb8be5c7852cad
