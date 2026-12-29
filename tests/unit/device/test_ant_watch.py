@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch, call
 
-MODULE = Path(__file__).resolve().parents[3] / 'linux/sensor-bridge'
+MODULE = Path(__file__).resolve().parents[3] / '__app_modules/wellness/fitness/linux/sensor-bridge'
 sys.path.insert(0, str(MODULE))
 import ant_watch as watch
 sys.path.pop(0)
@@ -391,3 +391,7 @@ class Watch(unittest.TestCase):
             self.assertIn(line, service)
         for line in ('OnUnitActiveSec=10s', 'AccuracySec=1s'):
             self.assertIn(line, timer)
+
+
+if __name__ == '__main__':
+    unittest.main()

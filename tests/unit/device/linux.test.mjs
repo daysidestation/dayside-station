@@ -35,7 +35,7 @@ it('asks the host only for what the selected features need', () => {
   expect(host.units).toEqual(['dayside-keypad.service'])
   expect(host.packages).toEqual(['python3-evdev', 'python3-yaml'])
   expect(host.usb).toEqual([])
-  expect(planned(all).host.units).toHaveLength(4)
+  expect(planned(all).host.units).toHaveLength(6)
 })
 
 it.each([
@@ -63,7 +63,8 @@ it('needs exactly one module in each used slot', () => {
 })
 
 it('builds one kiosk for X11 or for Sway, never without a display or with both', () => {
-  expect(planned(all).host.units).toEqual(['dayside-display-guard.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
+  expect(planned(all).host.units).toEqual(['dayside-ant-watch.service', 'dayside-ant-watch.timer',
+    'dayside-display-guard.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
   const { host } = planned(office)
   expect(host.units).toEqual(['dayside-display-guard.service', 'dayside-kiosk.service', 'dayside-mirror.service',
     'dayside-playback-check.service', 'dayside-playback-check.timer', 'dayside-tv-link.service', 'dayside-tv-link.timer'])
