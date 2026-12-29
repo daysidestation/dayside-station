@@ -1750,6 +1750,30 @@ it.each([1440, 390])('Actions layout reaches the action list of a role without a
   } finally { await page.close(); }
 }, 60000);
 
+it.each([1440, 320])('Actions layout puts methods of one address on one line unless one has a rule of its own at %i px', async width => {
+  const page = await open('/permissions?at=services&permission=nfc.tags.map', width, false, null, true, true);
+  try {
+    const use = page.locator('.access-map__use').first();
+    await use.waitFor();
+    // The same address twice, first with nothing more to say, then with a rule under the second method.
+    const lines = await use.evaluate(el => {
+      const [pair] = el.querySelectorAll('.access-map__pair');
+      pair.querySelectorAll('b, :scope > div').forEach(node => node.remove());
+      const second = pair.cloneNode(true);
+      second.append(document.createElement('div'));
+      el.replaceChildren(el.querySelector(':scope > code') ?? document.createElement('code'), pair, second);
+      const tops = () => [pair, second].map(node => Math.round(node.querySelector('a').getBoundingClientRect().top));
+      const quiet = tops();
+      second.lastChild.textContent = 'Also needs something';
+      return { quiet, ruled: tops() };
+    });
+    expect(lines.quiet[1]).toBe(lines.quiet[0]);
+    expect(lines.ruled[1]).toBeGreaterThan(lines.ruled[0]);
+    const hit = await page.evaluate(tapAreas, { include: '.access-map__pair > a' });
+    expect([hit.small, hit.meeting, hit.missed, hit.sideways]).toEqual([[], [], [], []]);
+  } finally { await page.close(); }
+}, 60000);
+
 it('Actions layout keeps the role filter beside its controls with many services at 900 px', async () => {
   const page = await open('/role/tutor', 900, false, 'wideRoleTree', true);
   try {

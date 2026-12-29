@@ -528,6 +528,14 @@
   grid-template-columns: minmax(0, 1fr);
   + .access-map__pair { border-top: 1px solid var(--line); }
 }
+// Methods of one address that have nothing of their own to say share a line.
+.access-map__use:not(:has(> .access-map__pair b, > .access-map__pair > div:not(:empty))) {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  > :not(.access-map__pair) { flex: 1 0 100%; }
+  > .access-map__pair + .access-map__pair { border-top: 0; }
+}
 .access-map__decision {
   display: flex;
   align-items: baseline;
