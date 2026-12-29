@@ -18,7 +18,7 @@ import { COLORS, FACES } from '../../../../__capabilities/gaming/portable/rulese
 
 vi.mock('../../../../__app_modules/learning/school/browser/Programs/LanguageReels/languageReelsApi.js', () => ({ createLanguageReelsApi: vi.fn(), languageReelsApi: { open: vi.fn(), attempt: vi.fn(), stage: vi.fn() } }));
 vi.mock('../../../../__app_modules/learning/school/browser/schoolApi.js', () => {
-  const api = { rubiksCubePreview: vi.fn(), rubiksCubeOpen: vi.fn(), earningsRoster: vi.fn(), wallet: vi.fn(), gems: vi.fn(), stateGates: vi.fn() };
+  const api = { rubiksCubePreview: vi.fn(), rubiksCubeOpen: vi.fn(), stateGates: vi.fn() };
   return { schoolApi: api, createSchoolApi: () => api };
 });
 
@@ -86,17 +86,10 @@ it('chess lessons', async () => {
   save('chess-board', view.container.innerHTML);
 });
 
+vi.mock('../../../../__app_modules/money/economy/browser/rewards/useRewards.js', () => import('../rewards-fixture.js'));
+
 it('rewards modal', async () => {
-  const snapshot = {
-    learnerId: 'one', week: '2026-11-09', mode: 'live', silver: 24, gold: 3, rings: 1260,
-    groups: [{ id: 'school', label: 'School' }, { id: 'home', label: 'Home' }],
-    gems: [
-      { id: 'reading', label: 'Reading', group: 'school', color: '#f2c94c', cell: { state: 'pending', week: 0, streak: { have: 3, need: 4, reach: 'on-track' }, parts: [] } },
-      { id: 'math', label: 'Math', group: 'school', color: '#56ccf2', cell: { state: 'earned', week: 1, streak: { have: 4, need: 4, reach: 'met' }, parts: [] } },
-      { id: 'chores', label: 'Chores', group: 'home', color: '#6fcf97', cell: { state: 'pending', week: 0, streak: { have: 1, need: 5, reach: 'behind' }, parts: [] } },
-    ],
-  };
-  render(<RewardsModal learner={{ id: 'one', name: 'Learner One' }} snapshot={snapshot} onClose={() => {}} idleMs={0} />);
-  await settle();
+  render(<RewardsModal learner={{ id: 'one', name: 'Learner One' }} onClose={() => {}} idleMs={0} />);
+  await screen.findByLabelText('Available balance');
   save('rewards-modal', document.body.innerHTML);
 });

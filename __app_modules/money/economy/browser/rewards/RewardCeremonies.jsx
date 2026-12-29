@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import RewardIcon from '@/lib/economy/RewardIcon.jsx';
+import RewardIcon from './RewardIcon.jsx';
 import { playCoinCue } from '@/lib/economy/coinCeremonyAudio.js';
 import { Avatar } from './GemGrid.jsx';
 import { useRewardEventFeed } from './useRewardEvents.js';

@@ -1,4 +1,4 @@
-import RewardIcon from '@/lib/economy/RewardIcon.jsx';
+import RewardIcon from './RewardIcon.jsx';
 import { ActivityIcon } from './GemGrid.jsx';
 import { ExchangeValue, RewardAmount } from './WalletSummary.jsx';
 

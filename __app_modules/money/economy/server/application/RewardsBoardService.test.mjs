@@ -141,7 +141,8 @@ it('Expose only permitted fields', async () => {
   expect(fitness.goals).toEqual([]);
   expect(fitness.settlement).toBeNull();
   const all = await service.view({ scope: household });
-  expect(Object.keys(all.rewards.personal)).toEqual(['a','b']);
+  expect(all.learners.map(row => row.learnerId)).toEqual(['a','b']);
+  expect(all).not.toHaveProperty('rewards');
   expect(all.contests).toHaveLength(2);
 });
 

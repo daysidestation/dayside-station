@@ -1,5 +1,5 @@
 import { IconArrowLeft, IconHistory, IconX } from '@tabler/icons-react';
-import RewardIcon from '@/lib/economy/RewardIcon.jsx';
+import RewardIcon from './RewardIcon.jsx';
 import { useRewards } from './useRewards.js';
 import { Avatar, ContestDetail, GemGrid } from './GemGrid.jsx';
 import { GoalDetail, PearlGoals, AchievementCollection } from './PearlGoals.jsx';

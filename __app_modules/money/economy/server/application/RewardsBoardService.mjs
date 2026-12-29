@@ -141,8 +141,7 @@ export class RewardsBoardService {
       return { ...row, holderIds, leaderIds, contenderIds, tied: (holderIds.length || contenderIds.length) > 1,
         standings: row.standings.filter(s => visible(s.learnerId)) };
     }) : [];
-    // Preserve existing clients' fields only inside this same scoped response.
-    const result = scopedRewards(board, full ? scope : { ...scope, fields: ['identity', 'silver'] });
+    const result = scopedRewards(board, scope);
     if (allowed('silver')) {
       for (const row of result.learners) row.available = wallets[row.learnerId]?.available ?? null;
     }

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { IconAlien, IconBallTennis, IconBike, IconBook, IconBooks, IconCards, IconChessKnight, IconCircles,
   IconDeviceGamepad2, IconGridDots, IconLanguage, IconMedal, IconMusic, IconPiano, IconSchool, IconSend,
   IconStar, IconTrendingUp, IconUser } from '@tabler/icons-react';
-import RewardIcon from '@/lib/economy/RewardIcon.jsx';
-import { formatMeasure } from '@/lib/economy/formatMeasure.js';
+import RewardIcon from './RewardIcon.jsx';
+import { formatMeasure } from './formatMeasure.js';
 import { ExchangeValue } from './WalletSummary.jsx';
 
 const icons = {

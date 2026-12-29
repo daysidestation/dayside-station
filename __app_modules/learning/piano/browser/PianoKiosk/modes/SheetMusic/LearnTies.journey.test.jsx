@@ -38,6 +38,7 @@ const bars = [
 ];
 const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${bars.map((bar, m) => `<measure number="${m}"${m === 0 ? ' implicit="yes"' : ''}>${m === 0 ? ATTR : ''}${bar.rh.map((x) => x === 'ottava' ? OTTAVA('down') : x === 'ottava-stop' ? OTTAVA('stop') : n(x, 1)).join('')}<backup><duration>${m === 0 ? 2 : 8}</duration></backup>${bar.lh.map((x) => n(x, 2)).join('')}</measure>`).join('')}</part></score-partwise>`;
 const stubs = [
+ [/lib\/economy\/RewardCollection\.jsx$/, `export const useRewards=()=>({view:null});`],
  // The ceremony curtain reads the game registry only for the game gate; its lazy games are not part of Learn.
  [/browser\/gameRegistry\.js$/, `export const getGameEntry=()=>null;`],
  [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data,at:Date.now()}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],

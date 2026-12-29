@@ -43,21 +43,23 @@ const learnerWeek = (learnerId, silver, pendingSilver = 0) => ({
 });
 
 async function installWorld(page, { bankFails = false, openRefusal = null } = {}) {
+  page.on('pageerror', error => console.error(error));
   const writes = [];
-  // The test flips `silver` right before it advances the poll. The board reads
-  // earnings twice at load (the roster arrives after the first render), so a
-  // count of reads cannot mark the moment.
-  const world = { silver: 9, writes, previewReads: 0 };
+  const world = { silver: 9, writes, rewardReads: 0, bankReads: 0 };
   await page.clock.install({ time: NOW });
   // Confine both APIs and sockets to this fixture; no household backend/HMR.
   await page.routeWebSocket('**/*', socket => socket.close());
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
-    const { pathname } = new URL(request.url());
+    const { pathname, searchParams } = new URL(request.url());
     const method = request.method();
     if (method !== 'GET') writes.push(`${method} ${pathname}`);
     const json = (value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
 
+    if (pathname === '/api/v1/auth/context') return json({ needsSetup: false, sessionMode: 'scoped', householdId: 'demo' });
+    if (pathname === '/api/v1/auth/me') return json({ householdId: 'demo', accountId: 'one', personId: 'test-learner',
+      sessionId: 'demo', apps: ['school'], policyRevision: 1 });
+    if (pathname === '/api/v1/economy/events') return json({ events: [], cursor: 'first' });
     // This rewards fixture models the ordinary household with supervision disabled.
     if (pathname === '/api/v1/supervision/bootstrap') return json({ enabled: false });
     if (pathname === '/api/v1/screens/portal') return json(SCREEN_CONFIG);
@@ -68,14 +70,20 @@ async function installWorld(page, { bankFails = false, openRefusal = null } = {}
       return json({ launchTarget: { kind: 'program', program: 'economy-bank', learnerId: request.postDataJSON().learnerId } });
     }
     if (pathname.startsWith('/api/v1/earnings/preview/')) return json(learnerWeek(pathname.split('/').at(-1), world.silver));
-    if (pathname === '/api/v1/earnings/rewards') return json({ mode: 'live', learners: ROSTER.map(k => ({ learnerId: k.id, name: k.name })), categories: [{ id: 'reading', label: 'Reading', color: '#82c5b8' }], cells: { reading: { 'test-learner': { state: 'earned', week: 1, held: 1, parts: [{ ruleId: 'reader', label: 'Story time', state: 'earned', week: 1 }] } } } });
-    if (pathname === '/api/v1/earnings/preview') {
-      world.previewReads += 1;
-      if (world.holdPreview) await world.holdPreview;
-      return json({ windows: { school: WEEK }, learners: [learnerWeek('test-learner', world.silver, 2), learnerWeek('test-learner-2', 4)] });
+    if (pathname === '/api/v1/earnings/rewards') {
+      const learnerId = searchParams.get('learnerId');
+      if (learnerId !== 'test-learner') return json({ error: 'Denied' }, 403);
+      world.rewardReads++;
+      const previous = searchParams.get('week');
+      if (previous && world.holdPrevious) await world.holdPrevious;
+      return json({ mode: 'live', learnerId, week: previous ?? WEEK.from, learners: [{ learnerId, name: 'Alpha' }],
+        freshness: { asOf: NOW.toISOString(), fresh: true }, wallet: { available: world.silver },
+        period: { earned: previous ? 31 : 14 }, actions: ['earnings.history'], goals: [], contests: [] });
     }
-    if (pathname === '/api/v1/school/status-board/coins') return json({ gold: 12 });
-    if (/^\/api\/v1\/economy\/users\/[^/]+\/bank$/.test(pathname)) return bankFails ? json({ error: 'down' }, 503) : json(BANK);
+    if (pathname.startsWith('/api/v1/economy/users/') && pathname.endsWith('/bank')) {
+      world.bankReads++;
+      return bankFails ? json({ error: 'down' }, 503) : json(BANK);
+    }
     if (pathname.endsWith('/agenda/preview')) {
       return json({ studyDay: STUDY_DAY, errors: [], entries: [{ unitId: 'math.01', subject: 'math' }],
         sections: [{ subject: 'math', next: { unitId: 'math.01', title: 'Fractions' }, obligation: { state: 'obligated' } }] });
@@ -113,14 +121,14 @@ async function openBankDetails(page) {
   await expect(modal).toHaveCount(0);
 }
 
-test('icon-only chests reveal individual rewards and bank details without public totals or ceremonies', async ({ page }) => {
+test('available Silver and weekly earnings remain separate and bank history waits for entry', async ({ page }) => {
   await page.setViewportSize(VIEWPORT);
   const world = await installWorld(page);
   await page.goto('/school');
   await expect(page.getByTestId('selfservice-keypad')).toBeVisible({ timeout: 20_000 });
   const door = page.getByRole('button', { name: "Open Alpha's rewards" });
   await expect(door).toBeVisible();
-  await expect(door).toHaveText('');
+  await expect(door).toContainText('9 Silver');
   await expect(door).toBeEnabled();
   await expect(page.getByRole('button', { name: "Open Beta's rewards" })).toBeVisible();
   await expect(page.getByTestId('board-coins-door')).toHaveCount(0);
@@ -130,6 +138,8 @@ test('icon-only chests reveal individual rewards and bank details without public
   const rewards = await openRewards(page);
   await expect(rewards.getByText('9', { exact: true })).toBeVisible();
   await expect(rewards).not.toContainText('Beta');
+  await expect(rewards.getByLabel('Weekly earnings')).toContainText('14 Silver earned');
+  expect(world.bankReads).toBe(0);
   await shot(page, '02-personal-rewards');
   await rewards.getByRole('button', { name: 'Bank log' }).click();
   const bank = page.getByTestId('bank-screen');
@@ -142,19 +152,8 @@ test('icon-only chests reveal individual rewards and bank details without public
   await expect(bank).toHaveCount(0);
   await expect(page.getByTestId('selfservice-keypad')).toBeVisible();
 
-  world.silver = 12;
-  await page.clock.fastForward('05:05');
-  await expect(page.getByTestId('coin-ceremony')).toHaveCount(0);
-  await expect(door).toHaveText('');
-  const updated = await openRewards(page);
-  await expect(updated.getByText('12', { exact: true }).first()).toBeVisible();
-  await expect(updated.getByText(/Loading/)).toHaveCount(0);
-  await expect(updated.getByText('1,260')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(updated).toHaveCount(0);
-  await expect(page.getByTestId('selfservice-keypad')).toBeVisible();
-  await expect(door).toBeFocused();
-  expect(world.previewReads).toBeGreaterThan(0);
+  await expect(page.locator('.ec-ceremony')).toHaveCount(0);
+  expect(world.bankReads).toBeGreaterThan(0);
   expect(world.writes.filter(w => /economy|earnings/.test(w))).toEqual([]);
 });
 
@@ -194,36 +193,31 @@ test('a refused open shows the refusal on "Whose bank?", outside the board, and 
 });
 
 
-test('preloaded rewards open without requests and stay fixed while a held background poll settles', async ({ page }) => {
+test('a slow previous week cannot replace current earnings', async ({ page }) => {
   await page.setViewportSize(VIEWPORT);
   const world = await installWorld(page);
   await page.goto('/school');
   const chest = page.getByRole('button', { name: "Open Alpha's rewards" });
-  await expect(chest).toBeEnabled({ timeout: 20000 });
-  let release;
-  world.silver = 31;
-  world.holdPreview = new Promise(resolve => { release = resolve; });
-  await page.clock.fastForward('01:01');
-  await expect.poll(() => world.previewReads).toBeGreaterThan(1);
-  const reads = world.previewReads;
+  await expect(chest).toContainText('9 Silver', { timeout: 20000 });
+  const reads = world.rewardReads;
   const modal = await openRewards(page);
-  await expect(modal.getByText('9', { exact: true })).toBeVisible();
-  await expect(modal.getByText(/Loading/)).toHaveCount(0);
-  const before = await modal.boundingBox();
-  const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/earnings/preview');
-  release(); world.holdPreview = null; await response;
+  await expect(modal.getByLabel('Available balance')).toContainText('9 Silver');
+  expect(world.rewardReads).toBe(reads);
+  let release;
+  world.holdPrevious = new Promise(resolve => { release = resolve; });
+  const previous = page.waitForRequest(r => r.url().includes('/earnings/rewards?') && r.url().includes('week='));
+  await modal.getByRole('button', { name: 'Previous' }).click();
+  await previous;
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  const current = await openRewards(page);
+  release();
   await page.clock.runFor(200);
-  await expect(modal.getByText('9', { exact: true })).toBeVisible();
-  expect(await modal.boundingBox()).toEqual(before);
-  expect(world.previewReads).toBe(reads);
-  await modal.getByRole('button', { name: 'Close rewards' }).click();
-  const refreshed = await openRewards(page);
-  await expect(refreshed.getByText('31', { exact: true })).toBeVisible();
-  expect(world.previewReads).toBe(reads);
+  await expect(current.getByLabel('Weekly earnings')).toContainText('14 Silver earned');
+  await expect(current).not.toContainText('31 Silver earned');
 });
 
-
-test('touch-down starts the chest before release and keyboard activation still works', async ({ page }) => {
+test('a completed tap opens the chest and keyboard activation still works', async ({ page }) => {
   await page.setViewportSize(VIEWPORT); await installWorld(page); await page.goto('/school');
   const chest = page.getByRole('button', { name: "Open Alpha's rewards" });
   await expect(chest).toBeEnabled({ timeout: 20000 });
@@ -231,11 +225,10 @@ test('touch-down starts the chest before release and keyboard activation still w
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   const box = await chest.boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
-  await expect(chest).toHaveClass(/is-opening/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.clock.runFor(500);
   const modal = page.getByRole('dialog', { name: "Alpha's rewards" });
-  await expect(modal).toBeVisible();
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
   await expect(modal).toBeVisible();
   await page.keyboard.press('Escape'); await expect(chest).toBeFocused();
   await page.keyboard.press('Enter'); await page.clock.runFor(500);

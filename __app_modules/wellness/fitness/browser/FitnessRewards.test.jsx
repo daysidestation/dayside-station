@@ -28,7 +28,7 @@ const race = { contestId: 'cycle', label: 'Cycle race', activity: 'race-pb', con
   standings: learners.map(({ learnerId }) => ({ learnerId, eligible: true, value: 17 })),
   holderIds: [], contenderIds: ['one'], leaderIds: ['one'] };
 const snapshot = { mode: 'live', week: '2026-12-28', learners, freshness: { asOf: new Date().toISOString() },
-  rewards: { personal: { one: { silver: 48 } } }, actions: ['room.view'],
+  actions: ['room.view'],
   contests: [race, { ...race, contestId: 'rings', activity: 'rings', label: 'Ring count', unit: 'rings' },
     { ...race, contestId: 'piano', contexts: ['piano'], label: 'Piano competition' }],
   goals: [{ ruleId: 'piano', contexts: ['piano'], label: 'Practice piano' },

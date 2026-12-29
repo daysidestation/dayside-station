@@ -146,3 +146,15 @@ it('returns keyboard focus to the selected period after loading another week', a
   expect(screen.getByRole('button', { name: 'Previous' })).toHaveFocus();
   expect(screen.queryByText('Practice piano')).toBeNull();
 });
+
+it('keeps Escape inside School when the period selector disappears during a slow read', async () => {
+  render(<Host scoped />);
+  const chest = await openChest();
+  DaysideAPI.mockImplementation(async path => path.includes('week=') ? new Promise(() => {}) : view);
+  const previous = screen.getByRole('button', { name: 'Previous' });
+  previous.focus();
+  await act(async () => fireEvent.click(previous));
+  expect(screen.getByRole('button', { name: 'Close rewards' })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(chest).toHaveFocus();
+});

@@ -536,7 +536,8 @@ it('validates each restricted display response against its registered schema', a
   expect(body.contests.some(c => c.activity === 'rings')).toBe(true);
   expect(validateApiPayload(schema, body, document)).toEqual([]);
   expect(validateApiPayload(schema, { ...body, wallet: { ...body.wallet, gold: 1 } }, document)).not.toEqual([]);
-  expect(body.rewards.personal).not.toHaveProperty('other');
+  expect(body).not.toHaveProperty('rewards');
+  expect(validateApiPayload(schema, { ...body, rewards: {} }, document)).not.toEqual([]);
   const roster = (await get(path + '?context=fitness').expect(200)).body;
   expect(roster.learners).toContainEqual({ learnerId: 'kid', name: 'Kid', available: 0 });
   expect(roster.goals).toEqual([]);

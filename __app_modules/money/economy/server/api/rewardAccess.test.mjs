@@ -77,7 +77,7 @@ it('Reject forged scope', async () => {
 it('requires a live area grant for GET, HEAD and recovery with an old cursor', async () => {
   const app = await fixture('fitness');
   await app.head(path).set(headers).expect(200);
-  const safe = { mode: 'live', week: board.week, learners: [board.learners[0]], rewards: { gems: [], personal: { kid: { silver: 4 } } } };
+  const safe = { mode: 'live', week: board.week, learners: [board.learners[0]] };
   await app.get(path).set(headers).expect(200, safe);
   await app.get(path + '?context=school').set(headers).expect(403);
   await app.get(path + '?learnerId=gone').set(headers).expect(403);
@@ -106,10 +106,10 @@ it('separates roster permission, self access and parent writes', async () => {
   await (await fixture('delegate')).get(path).expect(403);
   const admin = await fixture('admin');
   await admin.get(path).expect('Cache-Control', 'no-store').expect(200, {
-    ...board, learners: [board.learners[0]], rewards: { gems: [], personal: { kid: board.rewards.personal.kid } },
+    mode: board.mode, week: board.week, learners: [board.learners[0]],
   });
   await admin.get(path + '?subject=teacher').expect(200, {
-    ...board, learners: [], rewards: { gems: [], personal: {} },
+    mode: board.mode, week: board.week, learners: [],
   });
   await (await fixture('admin', null)).get(path).expect(503);
   await (await fixture('workload')).get(path).expect(401);

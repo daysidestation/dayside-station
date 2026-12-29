@@ -169,13 +169,14 @@ it('uses the server week for previous and filters participant names, standings a
   await answer(reads()[0], snapshot(0));
   expect(reads()[1].path).toContain('week=2026-12-21');
   await answer(reads()[1], { ...snapshot(0), week: '2026-12-21', learnerId: null,
+    // An earlier server can still include its duplicate roster during rollout.
+    rewards: { personal: { c: { silver: 12 } } },
     learners: [{ learnerId: 'a' }, { learnerId: 'c' }],
     contests: [{ leaderIds: ['c'], holderIds: [], tied: true, contenderIds: ['a', 'c'], standings: [{ learnerId: 'c' }] }],
-    rewards: { personal: { a: {}, c: {} }, gems: [{ holders: ['c'] }] },
   });
   expect(result.current.view.learners).toEqual([{ learnerId: 'a' }]);
   expect(result.current.view.contests[0]).toMatchObject({ leaderIds: [], standings: [], tied: false });
-  expect(result.current.view.rewards).toMatchObject({ personal: { a: {} }, gems: [] });
+  expect(result.current.view).not.toHaveProperty('rewards');
   await answer(streams()[0], page('base'));
   act(wake);
   const old = { ...event, id: 'prior', week: '2026-12-21' };

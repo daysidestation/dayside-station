@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import RewardIcon from '@/lib/economy/RewardIcon.jsx';
+import RewardIcon from './RewardIcon.jsx';
 import chestSheet from './treasure-chests.svg?url';
 import './RewardCollection.scss';
 

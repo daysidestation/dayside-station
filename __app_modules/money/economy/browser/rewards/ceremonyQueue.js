@@ -1,5 +1,3 @@
-import { workoutReceipts } from '@/lib/economy/rewardCeremony.js';
-
 const payment = new Set(['silver.earned','pearl.earned','gold.received','week.settled']);
 const results = new Set(['gem.leading','gem.won','gem.shared','pearl.progressed','medallion.earned','trophy.unlocked']);
 const progress = new Set(['pearl.progressed','gem.leading']);
@@ -90,4 +88,18 @@ export function createCeremonyQueue({ context, period, participants, learnerId, 
     },
     finish() { pending.shift(); },
   };
+}
+
+// Only the authorized workout /paid response has posted Silver. A balance,
+// projection or pending ring count cannot confirm a transaction.
+function workoutReceipts(body, participants, since) {
+  if (!body?.sessionId || body.mode !== 'live' || body.simulation || !participants?.length) return [];
+  return body.learners.flatMap(({ learnerId, entries }) => {
+    if (!participants.includes(learnerId)) return [];
+    return entries.filter(e => e.txnId && e.silver > 0 && Date.parse(e.at) >= since)
+      .map(({ txnId, at, silver }) => ({
+        id: txnId, transactionRef: txnId, occurredAt: at, amount: silver, subjects: [learnerId],
+        type: 'silver.earned', contexts: ['fitness'], ruleId: 'rings',
+      }));
+  });
 }

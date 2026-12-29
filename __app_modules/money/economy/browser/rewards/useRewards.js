@@ -77,8 +77,9 @@ function get(path, params, signal) {
 }
 
 // The roster endpoint has no participant-list selector. Narrow its approved
-// rows, including nested references and the legacy compatibility projection.
-function narrow(view, participants) {
+// rows, including nested references.
+// Discard a redundant roster from an earlier server before sharing any view.
+function narrow({ rewards: _retiredRoster, ...view }, participants) {
   if (!participants) return view;
   const include = id => participants.includes(id);
   const visible = row => include(row.learnerId);
@@ -88,9 +89,7 @@ function narrow(view, participants) {
       const contenderIds = row.contenderIds.filter(include);
       return { ...row, leaderIds: row.leaderIds.filter(include), holderIds, contenderIds,
         tied: (holderIds.length || contenderIds.length) > 1, standings: row.standings.filter(visible) };
-    }),
-    rewards: { ...view.rewards, gems: [], personal: Object.fromEntries(
-      Object.entries(view.rewards.personal).filter(([id]) => include(id))) } };
+    }) };
 }
 
 function createStore({ context, learnerId, participants, period }) {
@@ -145,7 +144,7 @@ function createStore({ context, learnerId, participants, period }) {
         // Study weeks belong to the server, regardless of the device clock.
         const current = await get('earnings/rewards', query, signal);
         if (signal.aborted) return;
-        if (!current.week) return publish({ view: current, loading: false });
+        if (!current.week) return publish({ view: narrow(current, participants), loading: false });
         query.week = new Date(Date.parse(current.week) - 7 * 86400000).toISOString().slice(0, 10);
       } else if (period !== 'current') query.week = period;
       const view = await get('earnings/rewards', query, signal);

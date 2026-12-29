@@ -26,15 +26,16 @@ for (const touch of [false, true]) {
 }
 for (const viewport of [{ width: 1280, height: 800 }, { width: 640, height: 360 }]) test(`square reward footprints and a large close control at ${viewport.width}×${viewport.height}`, async ({ page }) => {
   await page.setViewportSize(viewport); await page.goto(url);
-  const coin = await page.locator('.coin-icon').first().boundingBox();
-  const ring = await page.locator('.ring-icon').boundingBox();
-  const gem = await page.locator('.gem-glyph').boundingBox();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Available balance')).toContainText('24');
+  await expect(dialog.getByLabel('Weekly earnings')).toContainText('37 Silver earned');
+  for (const icon of ['.ec-balance svg', '.ec-weekly strong svg']) {
+    const box = await dialog.locator(icon).first().boundingBox();
+    expect(box.width).toBeCloseTo(box.height, 0);
+  }
   const close = await page.getByRole('button', { name: 'Close rewards' }).boundingBox();
-  const glyph = await page.locator('.school-rewards-modal__close svg').boundingBox();
-  for (const box of [coin, ring, gem]) { expect(box.width).toBeCloseTo(box.height, 0); expect(box.width).toBeCloseTo(coin.width, 0); }
-  expect(coin.width).toBeGreaterThanOrEqual(viewport.height === 800 ? 79 : 47);
-  expect(close.width).toBeGreaterThanOrEqual(56); expect(close.height).toBeGreaterThanOrEqual(56);
-  expect(glyph.width).toBeGreaterThanOrEqual(32);
+  expect(close.width).toBeGreaterThanOrEqual(44);
+  expect(close.height).toBeGreaterThanOrEqual(44);
 });
 for (const key of ['Enter', 'Space', 'Escape']) test(`${key} closes and returns focus to the opener`, async ({ page }) => {
   await page.goto(url); await expect(page.getByRole('button', { name: 'Close rewards' })).toBeFocused();
@@ -47,13 +48,9 @@ for (const viewport of [{ width: 320, height: 812 }, { width: 390, height: 844 }
     await page.setViewportSize(viewport);
     await page.goto(url);
     const dialog = await page.getByRole('dialog').boundingBox();
-    const contents = page.locator('.school-rewards-modal__totals > div > svg, .school-rewards-modal__totals > div > strong, .school-rewards-modal__totals > div > span');
-    await expect(contents).toHaveCount(9);
-    const gem = page.locator('.gem-glyph');
-    const gemLabel = page.locator('.school-rewards-modal__gem-label');
-    const icons = [await contents.nth(0).boundingBox(), await contents.nth(3).boundingBox(), await contents.nth(6).boundingBox(), await gem.boundingBox()];
-    for (const icon of icons) { expect(icon.width).toBeCloseTo(icons[0].width, 0); expect(icon.height).toBeCloseTo(icons[0].height, 0); }
-    for (const element of [...await contents.all(), gem, gemLabel]) {
+    const contents = page.locator('.ec-totals, .ec-weekly, .ec-balance');
+    await expect(contents).toHaveCount(3);
+    for (const element of await contents.all()) {
       const box = await element.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(dialog.x);
       expect(box.x + box.width).toBeLessThanOrEqual(dialog.x + dialog.width);

@@ -36,7 +36,12 @@ function PersonalRewards({ learner, session, onClose, onOpenBank, idleMs = 45_00
   const detailTrigger = useRef(null);
   const changingWeek = useRef(false);
   useLayoutEffect(() => {
-    if (!changingWeek.current || loading) return;
+    if (!changingWeek.current) return;
+    // The period selector unmounts while reading. Keep Escape in the dialog.
+    if (loading) {
+      closeButtonRef.current?.focus();
+      return;
+    }
     changingWeek.current = false;
     (bodyRef.current.querySelector('button[data-period][aria-pressed="true"]') ?? closeButtonRef.current)?.focus();
   }, [period, loading]);

@@ -32,7 +32,12 @@
       {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/rollout/migration","variant":"","operationId":"admin.economy.rollout.migration.head"},
       {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/settings","variant":"","operationId":"admin.economy.settings.head"},
       {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/settings/history","variant":"","operationId":"admin.economy.settings.history.head"},
-      {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/why","variant":"","operationId":"admin.economy.why.head"}
+      {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/why","variant":"","operationId":"admin.economy.why.head"},
+      {"surfaceId":"http.economy","channel":"http","operation":"GET /api/v1/admin/economy/weekly-draw","variant":"","operationId":"admin.economy.weekly-draw.get"},
+      {"surfaceId":"http.economy","channel":"http","operation":"GET /api/v1/admin/economy/settlement/preview","variant":"","operationId":"admin.economy.settlement.preview.get"},
+      {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/weekly-draw","variant":"","operationId":"admin.economy.weekly-draw.head"},
+      {"surfaceId":"http.economy","channel":"http","operation":"HEAD /api/v1/admin/economy/settlement/preview","variant":"","operationId":"admin.economy.settlement.preview.head"},
+      {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/weekly-draw","variant":"","operationId":"admin.economy.weekly-draw.post"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
@@ -60,7 +65,8 @@
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/free-grant","variant":"","operationId":"admin.economy.waiting.free-grant.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/redeem","variant":"","operationId":"admin.economy.waiting.redeem.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/admin/economy/waiting/switches","variant":"","operationId":"admin.economy.waiting.switches.post"},
-      {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/earn-rules","variant":"","operationId":"admin.economy.earn-rules.put"}
+      {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/earn-rules","variant":"","operationId":"admin.economy.earn-rules.put"},
+      {"surfaceId":"http.economy","channel":"http","operation":"PUT /api/v1/admin/economy/settings/weekly-rate","variant":"","operationId":"admin.economy.settings.weekly-rate.put"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],

@@ -66,14 +66,5 @@ export function resolveRewardScope(req, { action = 'earnings.roster.rewards.read
 // Keep the shared cache intact. Construct a new display result by inclusion.
 export function scopedRewards(board, scope) {
   const learners = board.learners.filter(l => scope.subjects.includes(l.learnerId)).map(({ learnerId, name }) => ({ learnerId, name }));
-  const privateRoster = scope.fields.includes('gold') && scope.fields.includes('rewards');
-  const personal = Object.fromEntries(learners.map(({ learnerId }) => {
-    const profile = board.rewards.personal[learnerId];
-    return [learnerId, privateRoster ? profile : { silver: profile?.silver ?? null }];
-  }));
-  // Contest results name other participants. Omit them on a narrowed roster.
-  const visible = new Set(learners.map(l => l.learnerId));
-  const gems = privateRoster && learners.length === board.learners.length ? board.rewards.gems.filter(gem =>
-    gem.holders.every(id => visible.has(id)) && (gem.standings ?? []).every(row => visible.has(row.learnerId))) : [];
-  return { mode: board.mode, week: board.week, learners, rewards: { legacy: board.rewards.legacy, gems, personal } };
+  return { mode: board.mode, week: board.week, learners };
 }
